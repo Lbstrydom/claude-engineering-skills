@@ -255,7 +255,7 @@ describe('sync summary surfaces the tracked-bootstrap verdicts (outdated / boots
     assert.match(describeCircularHydrate([missing]).join('\n'), /which is absent[\s\S]*Re-sync to write it, then commit it/);
     const uncommitted = circularHydrateEntry('b', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'absent', headScripts: () => canonical });
     assert.deepEqual(uncommitted.bootstrapUncommitted, ['skills:hydrate']);
-    assert.match(describeCircularHydrate([uncommitted]).join('\n'), /is not committed[\s\S]*Commit the sync's output/);
+    assert.match(describeCircularHydrate([uncommitted]).join('\n'), /is not committed[\s\S]*Commit both \S*hydrate-bootstrap\.mjs .*and the package\.json "skills:hydrate" entry/);
   });
 
   it('NEGATIVE CONTROL: committed canonical entry prints nothing', () => {

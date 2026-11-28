@@ -66,7 +66,7 @@ export function describeBootstrapHydrate(allEntries, { Y = '', D = '', X = '' } 
     ...block('bootstrapMissing', `skills:hydrate runs ${HYDRATE_BOOTSTRAP_DEST}, which is absent${X} ${D}(doctor probe hydration/remedy-missing):`,
       [`  ${D}Re-sync to write it, then commit it.${X}`]),
     ...block('bootstrapUncommitted', `skills:hydrate is not committed${X} ${D}- a worktree made from HEAD does not get ${HYDRATE_BOOTSTRAP_DEST} or the entry:${X}`,
-      [`  ${D}Commit the sync's output (including ${HYDRATE_BOOTSTRAP_DEST}) in each consumer.${X}`]),
+      [`  ${D}Commit both ${HYDRATE_BOOTSTRAP_DEST} (the sync writes it) and the package.json "skills:hydrate" entry (the sync never edits package.json) in each consumer.${X}`]),
   ];
 }
 

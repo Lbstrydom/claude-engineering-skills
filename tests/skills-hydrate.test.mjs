@@ -55,8 +55,10 @@ describe('planHydration — every branch, without touching a filesystem', () => 
 
   it('the consumer MAIN checkout is a no-op that says so — it never re-syncs', () => {
     const p = planHydration({
-      cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true,
+      cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true, manifestExists: true,
     });
+    // ...but not without the stamp every worktree copies from.
+    assert.equal(planHydration({ cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true }).code, 'no-stamp');
     assert.equal(p.action, 'noop');
     assert.equal(p.code, 'main-checkout');
   });
@@ -471,7 +473,7 @@ describe('CONSUMER_HYDRATE_NPM_SCRIPT — one line that runs the tracked bootstr
     if (withTooling) {
       fs.mkdirSync(path.join(main, SYNCED_TOOLING_DIR, 'lib'), { recursive: true });
       fs.writeFileSync(path.join(main, SYNCED_TOOLING_DIR, 'lib', 'b.mjs'), 'b');
-      fs.writeFileSync(path.join(main, SYNCED_MANIFEST_PATH), JSON.stringify({ commitSha: 'c'.repeat(40), files: { x: 'sha256:y' } }));
+      fs.writeFileSync(path.join(main, SYNCED_MANIFEST_PATH), JSON.stringify({ generatedAt: '2026-11-28T00:00:00Z', repo: 'o/r', branch: 'main', commitSha: 'c'.repeat(40), files: { 'scripts/.claude-skills/lib/b.mjs': `sha256:${'0'.repeat(64)}` } }));
     }
     return { root, main };
   }
@@ -559,7 +561,7 @@ describe('CONSUMER_HYDRATE_NPM_SCRIPT — one line that runs the tracked bootstr
     // main checkout
     const a = consumer();
     const mainOut = run(a.main);
-    assert.equal(mainOut.stdout.trim(), planHydration({ cwd: a.main, mainWorktree: a.main, packageName: 'x', sourceExists: true }).message);
+    assert.equal(mainOut.stdout.trim(), planHydration({ cwd: a.main, mainWorktree: a.main, packageName: 'x', sourceExists: true, manifestExists: true }).message);
     // no tooling in main
     const b = consumer({ withTooling: false });
     const wtB = path.join(b.root, 'wt');

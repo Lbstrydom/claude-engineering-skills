@@ -26,7 +26,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const BOOTSTRAP = path.join(ROOT, 'scripts', 'hydrate-bootstrap.mjs');
 const RETIRED = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/hydrate/retired-inline-recipe.json'), 'utf8'));
 const SHA = 'a'.repeat(40);
-const GOOD_STAMP = JSON.stringify({ commitSha: SHA, files: { 'scripts/.claude-skills/a.mjs': 'sha256:x' } });
+const GOOD_STAMP = JSON.stringify({ generatedAt: '2026-11-28T00:00:00Z', repo: 'o/r', branch: 'main', commitSha: SHA, files: { 'scripts/.claude-skills/a.mjs': `sha256:${'0'.repeat(64)}` } });
 
 const tmpRoots = [];
 after(() => {
@@ -98,6 +98,17 @@ describe('hydrate-bootstrap — the file itself', () => {
     const out = rewriteCommandSurface({ relPath: 'scripts/hydrate-bootstrap.mjs', content: src, config: { ownedSourceTails: owned } });
     assert.equal(out.changed, false);
     assert.equal(out.rewritten, src);
+  });
+
+  it('--selfcheck-relocation prints OK from a relocated copy (the .audit-loop/ destination)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-reloc-'));
+    tmpRoots.push(dir);
+    fs.mkdirSync(path.join(dir, '.audit-loop'));
+    const copy = path.join(dir, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST);
+    fs.copyFileSync(BOOTSTRAP, copy);
+    const r = spawnSync(process.execPath, [copy, '--selfcheck-relocation'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout.trim(), 'OK');
   });
 
   it('--help is a pure read: prints usage, exit 0', () => {
@@ -209,7 +220,8 @@ describe('hydrate-bootstrap — the contract, each with its negative control', (
 
   it('MALFORMED STAMP: unparseable, no commitSha, no files map each exit non-zero; control: a valid stamp hydrates and prints its sha', () => {
     for (const stamp of ['{not json', JSON.stringify({ files: { a: 'x' } }), JSON.stringify({ commitSha: 'nothex!', files: { a: 'x' } }),
-      JSON.stringify({ commitSha: SHA }), JSON.stringify({ commitSha: SHA, files: {} }), '[]']) {
+      JSON.stringify({ commitSha: SHA }), JSON.stringify({ commitSha: SHA, files: {} }), '[]',
+      GOOD_STAMP.replace('"repo":"o/r",', ''), GOOD_STAMP.replace(/sha256:0+/, 'sha256:x')]) {
       const fx = fixture({ stamp });
       const r = run(fx);
       assert.notEqual(r.status, 0, stamp);
@@ -228,6 +240,11 @@ describe('hydrate-bootstrap — the contract, each with its negative control', (
     const real = buildConsumerManifest({ generatedAt: '2026-11-28T00:00:00Z', repo: 'o/r', sourceGitMeta: { branch: 'main', commitSha: SHA }, files });
     SyncManifestSchema.parse(real);
     assert.equal(run(fixture({ stamp: JSON.stringify(real) })).status, 0);
+    // Both directions: what the schema rejects, the bootstrap rejects too.
+    for (const broken of [{ ...real, repo: '' }, { ...real, files: { 'scripts/.claude-skills/a.mjs': 'sha256:short' } }, { ...real, layout: 'other' }]) {
+      assert.equal(SyncManifestSchema.safeParse(broken).success, false, 'fixture invalid: the schema must reject it');
+      assert.equal(run(fixture({ stamp: JSON.stringify(broken) })).status, 1, JSON.stringify(broken).slice(0, 80));
+    }
     const noSha = buildConsumerManifest({ generatedAt: '2026-11-28T00:00:00Z', repo: 'o/r', sourceGitMeta: null, files });
     SyncManifestSchema.parse(noSha);
     assert.equal(run(fixture({ stamp: JSON.stringify(noSha) })).status, 1);
@@ -305,11 +322,17 @@ describe('hydrate-bootstrap — the contract, each with its negative control', (
     assert.ok(exists(fx.wt, 'scripts', '.sync-manifest.json'));
   });
 
-  it('MAIN CHECKOUT: a no-op that says so, compared by real path', () => {
+  it('MAIN CHECKOUT: a no-op that says so, compared by real path; but its stamp must still be valid', () => {
     const fx = fixture();
     const r = spawnSync(process.execPath, [BOOTSTRAP], { cwd: fx.main, env: fx.env, encoding: 'utf8' });
     assert.equal(r.status, 0);
     assert.match(r.stdout, /main checkout - nothing to do/);
+    for (const stamp of [null, '{not json']) {
+      const bad = fixture({ stamp });
+      const b = spawnSync(process.execPath, [BOOTSTRAP], { cwd: bad.main, env: bad.env, encoding: 'utf8' });
+      assert.equal(b.status, 1, String(stamp));
+      assert.match(b.stderr, /bundle stamp/);
+    }
   });
 
   it('CONCURRENCY: a held hydrate lock and a source mid-sync each refuse; control: lock absent hydrates', () => {

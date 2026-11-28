@@ -226,6 +226,18 @@ export function planHydration({
         to: dest,
       };
     }
+    // The tree every worktree copies FROM must carry its stamp (the bootstrap validates it too).
+    if (!manifestExists) {
+      const stampAt = path.resolve(base, SYNCED_MANIFEST_PATH);
+      return {
+        action: 'fail',
+        code: 'no-stamp',
+        message: `[hydrate] no bundle stamp at ${stampAt} - re-sync the main checkout first; `
+          + 'refusing to hydrate a tree that cannot say which upstream commit it came from',
+        from: src,
+        to: dest,
+      };
+    }
     return {
       action: 'noop',
       code: 'main-checkout',

@@ -51,7 +51,7 @@ function consumerWithWorktree(hydrateScript) {
   // The gitignored synced tree + its stamp, as a sync leaves them in the main checkout.
   fs.writeFileSync(path.join(main, 'scripts', '.claude-skills', 'fleet.mjs'), '// stub\n');
   fs.writeFileSync(path.join(main, 'scripts', '.sync-manifest.json'),
-    JSON.stringify({ commitSha: 'abc123def4567890', generatedAt: '2026-11-28T00:00:00Z', files: { 'scripts/.claude-skills/fleet.mjs': 'sha256:x' } }));
+    JSON.stringify({ commitSha: 'abc123def4567890', generatedAt: '2026-11-28T00:00:00Z', repo: 'o/r', branch: 'main', files: { 'scripts/.claude-skills/fleet.mjs': `sha256:${'0'.repeat(64)}` } }));
   const wt = path.join(base, 'wt');
   git(['worktree', 'add', '-b', 'wt', wt], main);
   return { main, wt };

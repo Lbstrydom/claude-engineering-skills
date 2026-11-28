@@ -1082,11 +1082,12 @@ npm run skills:hydrate -- --dry-run   # what would be added, updated and deleted
 Properties worth knowing, each pinned by `tests/hydrate-bootstrap.test.mjs`:
 
 - In the **main checkout** it is a no-op that says so — it never re-syncs, and
-  never masks a stale bundle as a fresh one. The check compares **real** paths.
+  never masks a stale bundle as a fresh one. The check compares **real** paths, and
+  it still exits 1 when the main checkout's own stamp is absent or malformed.
 - With **no tooling in the main checkout** it exits **1** naming the path,
   rather than leaving you with a half-populated tree.
-- With **no bundle stamp, or a malformed one** (unparseable, no hex `commitSha`,
-  no `files` map) it exits **1** before writing anything (fail-closed since
+- With **no bundle stamp, or a malformed one** (anything the sync's manifest
+  schema rejects, or no hex `commitSha`) it exits **1** before writing anything (fail-closed since
   2026-11-28; it used to copy and warn, and two consumers' worktree sessions ran
   on tooling that could not say which upstream commit it came from). A valid
   stamp's sha is printed.

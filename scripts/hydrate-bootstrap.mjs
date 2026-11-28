@@ -106,6 +106,7 @@ function parseArgs(argv) {
     if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--json') opts.json = true;
     else if (a === '--help' || a === '-h') opts.help = true;
+    else if (a === '--selfcheck-relocation') opts.selfcheck = true;
     else if (a === '--from') {
       const v = argv[i + 1];
       if (typeof v !== 'string' || v === '' || v.startsWith('--')) {
@@ -163,9 +164,10 @@ function resolveBase(opts, env, cwd) {
 }
 
 /**
- * Validate the bundle stamp: the fields every stamp reader consumes (readBundleStamp in
- * lib/upstream/commands.mjs, the doctor's probes). The full SyncManifestSchema needs zod,
- * which this file cannot load; a parity test proves writeManifest's output passes.
+ * Validate the bundle stamp against the consumer manifest contract (SyncManifestSchema in
+ * lib/sync-manifest.mjs, re-stated here because this file cannot load zod), and STRICTER in one
+ * place: `commitSha` is required, because a stamp that cannot name its commit is the state the
+ * fail-closed rule exists to stop. A parity test pins both directions against the real schema.
  */
 function validateStamp(bytes, where) {
   let parsed;
@@ -174,14 +176,22 @@ function validateStamp(bytes, where) {
   }
   const bad = (why) => new HydrateError('bad-stamp', `[hydrate] bundle stamp ${where} ${why} - re-sync the main checkout`);
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw bad('is not a JSON object');
+  const nonEmpty = (v) => typeof v === 'string' && v.length > 0;
+  for (const key of ['generatedAt', 'repo', 'branch']) if (!nonEmpty(parsed[key])) throw bad(`has no ${key}`);
   if (typeof parsed.commitSha !== 'string' || !/^[0-9a-f]{7,64}$/i.test(parsed.commitSha)) {
     throw bad('has no valid commitSha (a 7-64 character hex string)');
   }
+  if (parsed.sourceDirty !== undefined && parsed.sourceDirty !== null && typeof parsed.sourceDirty !== 'boolean') throw bad('has a non-boolean sourceDirty');
+  if (parsed.layout !== undefined && !['legacy', 'isolated'].includes(parsed.layout)) throw bad('has an unknown layout');
   const files = parsed.files;
   if (!files || typeof files !== 'object' || Array.isArray(files) || Object.keys(files).length === 0) {
     throw bad('has no files map');
   }
-  if (!Object.values(files).every((v) => typeof v === 'string')) throw bad('has a files map with non-string entries');
+  for (const [rel, hash] of Object.entries(files)) {
+    if (!rel || rel.length > 512 || typeof hash !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(hash)) {
+      throw bad(`has an invalid files entry (${JSON.stringify(rel).slice(0, 80)})`);
+    }
+  }
   return { commitSha: parsed.commitSha };
 }
 
@@ -270,6 +280,17 @@ function hydrate(opts, env, cwd) {
         + `of one checkout; it cannot fetch it. Install the bundle instead (${INSTALL_HINT}), or point this at a checkout `
         + `that has it with --from <path> / ${SOURCE_ENV_VAR}.`);
     }
+    // Nothing to copy, but the tree every worktree copies FROM must carry a valid stamp.
+    const mainStamp = path.join(base, STAMP_PATH);
+    const mainStampSt = lstatOrNull(mainStamp);
+    if (!mainStampSt) {
+      throw new HydrateError('no-stamp', `[hydrate] no bundle stamp at ${mainStamp} - re-sync the main checkout first; `
+        + 'refusing to hydrate a tree that cannot say which upstream commit it came from');
+    }
+    if (mainStampSt.isSymbolicLink() || !mainStampSt.isFile()) {
+      throw new HydrateError('source-link', `[hydrate] refusing: ${mainStamp} is not a regular file`, { path: mainStamp });
+    }
+    validateStamp(fs.readFileSync(mainStamp), mainStamp);
     return { code: 'main-checkout', message: '[hydrate] main checkout - nothing to do', from: base };
   }
 
@@ -517,6 +538,8 @@ function main() {
   try {
     opts = parseArgs(process.argv.slice(2));
     if (opts.help) { process.stdout.write(`${USAGE}\n`); return; }
+    // The CLI smoke contract: proves the file loads and runs from wherever it was placed.
+    if (opts.selfcheck) { process.stdout.write('OK\n'); return; }
     const res = hydrate(opts, process.env, process.cwd());
     if (opts.json) process.stdout.write(`${JSON.stringify(toJson(res, opts))}\n`);
     else process.stdout.write(`${report(res, opts).join('\n')}\n`);
