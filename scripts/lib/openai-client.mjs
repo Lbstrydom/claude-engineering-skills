@@ -52,6 +52,7 @@
 import { createHash } from 'node:crypto';
 import { azureConfig, auditShadowConfig } from './config.mjs';
 import { azureMaxRetries } from './azure-throttle.mjs';
+import { auditAvoidsAzure, AuditRouteError, AUDIT_ROUTE_VAR } from './audit-route.mjs';
 
 const VALID_PURPOSES = new Set(['gpt', 'foundry-claude', 'embed']);
 
@@ -173,6 +174,17 @@ export async function createOpenAIClient(options = {}) {
     const client = new OpenAI({ baseURL: normBase, apiKey, defaultHeaders: headers || undefined });
     _clientCache.set(cacheKey, client);
     return client;
+  }
+
+  // AUDIT_ROUTE=direct is enforced HERE as well as at the oracle: a call site in
+  // an audit process that forgot `auditAzureConfig()` must not reach Azure. An
+  // embedding client is exempt — it must stay in the vector space the
+  // architectural index was built in (provider-availability.mjs auditAzureConfig).
+  if (cfg.active && purpose !== 'embed' && auditAvoidsAzure()) {
+    throw new AuditRouteError(
+      `[openai-client] ${AUDIT_ROUTE_VAR}=direct, but purpose "${purpose}" was handed an ACTIVE Azure config — `
+      + 'an audit-path call site must pass auditAzureConfig() (scripts/lib/provider-availability.mjs).',
+    );
   }
 
   // Cache key from EFFECTIVE values (never the key material in plaintext beyond

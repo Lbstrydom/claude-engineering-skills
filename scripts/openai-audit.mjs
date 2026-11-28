@@ -91,10 +91,12 @@ import { recordDecision as _learningRecordDecision, flush as _learningFlush, ins
 import { deriveSignals as _deriveTierSignals, buildAuthorTierObservation as _buildAuthorTierObservation } from './lib/learning/author-tier-observation.mjs';
 import { loadDomainRules as _loadDomainRules, computeTargetDomains as _computeTargetDomains } from './lib/symbol-index/domain-tagger.mjs';
 import { PromptBandit, computeReward, buildContext } from './bandit.mjs';
-import { openaiConfig, PASS_NAMES, azureConfig, tieredAuditConfig } from './lib/config.mjs';
+import { openaiConfig, PASS_NAMES, tieredAuditConfig } from './lib/config.mjs';
 import { refreshModelCatalog, resolveModel } from './lib/model-resolver.mjs';
 import { priceFor } from './lib/model-pricing.mjs';
 import { createOpenAIClient } from './lib/openai-client.mjs';
+import { auditAzureConfig } from './lib/provider-availability.mjs';
+import { announceGptAuditRouteOrRefuse, declareAuditProcessOrExit } from './lib/audit/route-line.mjs';
 import {
   MODEL, setModel, getPassPrompt, buildCachePrompt, normalisePromptInput,
   _callGPTOnce, callGPT, safeCallGPT,
@@ -562,6 +564,7 @@ export async function runMultiPassCodeAudit(openai, planContent, projectContext,
 
 async function main() {
   assertRepoRoot(import.meta.url);
+  if (!declareAuditProcessOrExit()) return;   // AUDIT_ROUTE: this process is an audit; a bad value stops before any spend
   // Round cap: BEFORE the catalog refresh, sync check, brief or any provider — a refused round makes no inference request
   // and writes no --out file or gate evidence (docs/plans/audit-round-cap-structural-or-stop.md §2.1).
   const roundGate = await gateRoundCap(process.argv.slice(2), { metaReview: true, auditorModel: MODEL });   // meta-review: main() is the one eligible caller
@@ -737,17 +740,9 @@ async function main() {
     process.exit(1);
   }
 
-  // Azure work profile authenticates via AZURE_OPENAI_API_KEY through
-  // createOpenAIClient({purpose:'gpt'}) below — an Azure-only corporate
-  // install has no OPENAI_API_KEY at all, so this gate must not fire there
-  // (2026-07-14 fresh-installer audit: this unconditional check blocked the
-  // primary audit entry point for anyone following work-profile.env.example).
-  if (!azureConfig.active && !process.env.OPENAI_API_KEY) {
-    console.error('Error: OPENAI_API_KEY environment variable required');
-    console.error('Set it in .env or export OPENAI_API_KEY=sk-...');
-    console.error('(Azure users: set AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_API_KEY instead — see docs/runbooks/azure-work-profile.md)');
-    process.exit(1);
-  }
+  // The GPT route is the route oracle's answer (AUDIT_ROUTE-aware; never a raw OPENAI_API_KEY check — an Azure-only
+  // install has none), then the route line naming the file that supplied the key, before any spend (lib/audit/route-line.mjs).
+  if (!announceGptAuditRouteOrRefuse()) process.exit(1);
 
   // Refuse BEFORE spending when the store lacks migrations this checkout ships: it
   // cannot register the run, so the audit would converge and STILL ship
@@ -784,7 +779,7 @@ async function main() {
   const bandit = new PromptBandit();
   const fpTracker = new FalsePositiveTracker();
 
-  const openai = await createOpenAIClient({ purpose: 'gpt' });
+  const openai = await createOpenAIClient({ purpose: 'gpt', azure: auditAzureConfig() });
 
   // Increment run counter for meta-assessment interval tracking
   incrementRunCounter();

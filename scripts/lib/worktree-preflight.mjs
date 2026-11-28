@@ -161,7 +161,12 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   // the consumer's own spelling (consumer field report 2026-11-21; AGENTS.md
   // "seven shapes" #4). Existence checks passed throughout.
   const circular = checked.filter((name) => !missing.includes(name) && isCircularRemedy(scripts[name], scripts));
-  return { ok: missing.length === 0 && circular.length === 0, missing, circular, checked };
+  // RUNNABLE is not COMPLETE. A remedy that copies the tooling tree but never the
+  // bundle stamp leaves every hydrated worktree stampless forever, and re-running
+  // it cannot fix that (consumer report 2026-11-28; isStamplessRemedy).
+  const stampless = checked.filter((name) => !missing.includes(name) && !circular.includes(name)
+    && isStamplessRemedy(scripts[name], scripts));
+  return { ok: missing.length === 0 && circular.length === 0 && stampless.length === 0, missing, circular, stampless, checked };
 }
 
 /**
@@ -172,11 +177,15 @@ export function checkMarkerRemedies(rootDir, io = {}) {
  * @param {string} name consumer name
  * @param {string} repoPath consumer root
  * @param {{readPackageJson?: (dir: string) => object}} [io]
- * @returns {{name: string, circular: string[]}|null} null when nothing is circular (absent/unreadable is the probe's business)
+ * Also carries the STAMPLESS remedies ({@link isStamplessRemedy}) — the same oracle's other runnable-but-wrong verdict.
+ * @returns {{name: string, circular: string[], stampless: string[]}|null} null when nothing is circular or stampless
+ *   (absent/unreadable is the probe's business)
  */
 export function circularHydrateEntry(name, repoPath, io = {}) {
   const res = checkMarkerRemedies(repoPath, io);
-  return res.circular.length > 0 ? { name, circular: res.circular } : null;
+  return res.circular.length > 0 || res.stampless.length > 0
+    ? { name, circular: res.circular, stampless: res.stampless }
+    : null;
 }
 
 /**
@@ -218,6 +227,48 @@ export function isCircularRemedy(body, scripts = {}, seen = new Set()) {
     if (seen.has(name) || !Object.prototype.hasOwnProperty.call(scripts, name)) continue;
     seen.add(name);
     if (isCircularRemedy(scripts[name], scripts, seen)) return true;
+  }
+  return false;
+}
+
+/** The bundle stamp's file name — what a complete hydrate program must name. */
+const STAMP_FILE = /\.sync-manifest\.json/;
+/** An inline program that copies the synced tooling tree. */
+const COPIES_TOOLING = /\.claude-skills/;
+
+/**
+ * Does a remedy copy the tooling tree but NEVER the bundle stamp?
+ *
+ * **The report (2026-11-28, a work consumer).** Fleet warned "synced tooling has no
+ * bundle stamp" in every hydrated worktree, though the main checkout had
+ * `scripts/.sync-manifest.json` and every reader and writer agree on that path.
+ * The cause was the consumer's own `package.json`: its `skills:hydrate` was an
+ * inline `node -e` copy of `CONSUMER_HYDRATE_NPM_SCRIPT` from before that recipe
+ * copied the stamp. The sync never edits a consumer's package.json, so the stale
+ * recipe is permanent, and fleet's remedy ("run skills:hydrate") re-ran the very
+ * recipe that cannot stamp. Measured on one machine: three consumers carried it,
+ * and 14 of 14 sampled hydrated worktrees had tooling and no stamp.
+ *
+ * Judged only where the program is VISIBLE: an inline `node -e` body (or one
+ * reached through `npm run x` indirection). A file-based hydrator
+ * (`node scripts/hydrate.mjs`) is not judged — its body is not here, and a false
+ * "stampless" on a working hydrator would be worse than silence.
+ *
+ * @param {unknown} body
+ * @param {Record<string, unknown>} [scripts]
+ * @param {Set<string>} [seen]
+ * @returns {boolean}
+ */
+export function isStamplessRemedy(body, scripts = {}, seen = new Set()) {
+  if (typeof body !== 'string') return false;
+  if (STAMP_FILE.test(body)) return false; // names the stamp somewhere: complete, or at least not provably not
+  for (const m of body.matchAll(NODE_INLINE)) if (COPIES_TOOLING.test(m[1])) return true;
+  const shellOnly = body.replace(NODE_INLINE, 'node -e _');
+  for (const m of shellOnly.matchAll(SCRIPT_INDIRECTION)) {
+    const name = m[1];
+    if (seen.has(name) || !Object.prototype.hasOwnProperty.call(scripts, name)) continue;
+    seen.add(name);
+    if (isStamplessRemedy(scripts[name], scripts, seen)) return true;
   }
   return false;
 }

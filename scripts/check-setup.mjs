@@ -29,7 +29,7 @@ import './lib/help-guard-run.mjs'; import './lib/load-env.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  resolveCloudConfig, sharedEnvPath, discoverLocalEnvPath,
+  resolveCloudConfig, sharedEnvPath, localEnvPathsFor,
 } from './lib/shared-cloud-config.mjs';
 import { Report } from './lib/doctor/report.mjs';
 import { parseOriginRepo } from './lib/branch-protection.mjs';
@@ -174,7 +174,7 @@ function checkAuditApiKeys(env, report, repoPath = REPO_PATH, cloudConfigOverrid
   // (the false negative this repo's own status.md flagged as unfixed).
   const cloud = resolveCloudConfig({
     processEnv: env,
-    localEnvPath: discoverLocalEnvPath(repoPath),
+    localEnvPaths: localEnvPathsFor(repoPath),
     ...cloudConfigOverrides,
   });
 
@@ -236,7 +236,7 @@ async function checkAuditSupabase(env, report, repoPath = REPO_PATH) {
   // EVERY environment-loading call, not just `loadEnv` itself).
   const cloud = resolveCloudConfig({
     processEnv: env,                                     // env from loadEnv() — the target repo's local .env contents
-    localEnvPath: discoverLocalEnvPath(repoPath),
+    localEnvPaths: localEnvPathsFor(repoPath),
   });
   if (cloud.AUDIT_DB_URL.source === 'unset') {
     if (fs.existsSync(sharedEnvPath())) {
@@ -895,7 +895,7 @@ async function checkBrowser(report) {
 export function injectResolvedDbEnv(env, repoPath = REPO_PATH) {
   const cloud = resolveCloudConfig({
     processEnv: env,
-    localEnvPath: discoverLocalEnvPath(repoPath),
+    localEnvPaths: localEnvPathsFor(repoPath),
   });
   for (const key of ['AUDIT_DB_URL', 'AUDIT_DB_SSL_MODE']) {
     const v = cloud[key]?.value;

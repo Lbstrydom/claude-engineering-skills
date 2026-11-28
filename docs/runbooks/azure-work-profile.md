@@ -19,6 +19,7 @@ drifting from the work repo.
 | Embeddings | Gemini `gemini-embedding-001` | Azure OpenAI `text-embedding-3-large` (`dimensions: 768`) |
 | Author (coding) | your choice in the IDE | Sonnet 4.6 in VS Code (unchanged; out of the bundle's scope) |
 | `/brainstorm` voices | OpenAI + Gemini | **OpenAI + Foundry Claude** (`--models openai,azure-claude`, the default here) |
+| Audits only, profile still on | — | `AUDIT_ROUTE=direct` moves the audits to the direct providers; the index and drift stay on Azure (below) |
 
 ### `/brainstorm` voices on Azure
 
@@ -58,6 +59,49 @@ vanishes from the record with no error anywhere). And because the default itself
 is profile-dependent — `defaultProviders()` returns `openai,gemini` on a public
 install and `openai,azure-claude` on an active Azure profile — a new voice is
 never "just a constant": run it on **both** profiles before calling it done.
+
+## Keeping the audits off Azure (`AUDIT_ROUTE`)
+
+The profile is one switch (`AZURE_OPENAI_ENDPOINT`) for everything. When the
+**audit skills** should use the direct providers while the **architectural index
+and the drift task stay on Azure** (one embedding space; summaries ride the
+Azure GPT route), set **`AUDIT_ROUTE=direct`** — in the repo `.env` or
+`~/.audit-loop.env` — and leave the profile on. No more blanking the endpoint per
+command.
+
+| `AUDIT_ROUTE` | What the audits do |
+|---|---|
+| unset (default) | Today's behaviour: Azure when the profile is active, else public. |
+| `direct` | GPT auditor on `OPENAI_API_KEY`, final review auto-detects Gemini → Opus, `/brainstorm` defaults to OpenAI + Gemini, the audit's own Claude calls leave Azure. **No direct key = no route** (exit 1 naming `AUDIT_ROUTE`), never a silent move back to Azure. An explicit `azure-claude` final reviewer is refused as a contradiction. |
+| `azure` | The audits use Azure; with the profile OFF there is **no route** rather than a quiet public fallback. |
+| anything else | Exit 1 before any spend: `AUDIT_ROUTE="x" is not valid — use direct or azure`. |
+
+It binds to what the PROCESS is: `openai-audit.mjs` (also what the pre-push
+hook runs), `gemini-review.mjs` and `brainstorm-round.mjs` declare themselves
+audits; every other process (`arch:refresh`, drift, summarise, embed) never reads
+`AUDIT_ROUTE` and stays on Azure. **Embeddings are exempt even inside an audit**:
+an audit that queries architectural memory must embed into the vector space the
+index was built in. `check-setup`'s `audit route:` line answers the audit's
+question, so it agrees with what the next audit will do. Mechanism:
+[`scripts/lib/audit-route.mjs`](../../scripts/lib/audit-route.mjs), the oracle
+`auditAzureConfig` in [`provider-availability.mjs`](../../scripts/lib/provider-availability.mjs).
+
+**Every audit and final review now says its route** on one stderr line before
+it spends — the route per provider, the credential VARIABLE, and the FILE that
+supplied it (never the value):
+
+```
+  [route] audit: gpt=azure via AZURE_OPENAI_API_KEY from C:\GIT\my-repo\.env · AUDIT_ROUTE=default
+```
+
+**Worktree `.env` files layer over the main checkout's.** A linked worktree's own
+`.env` used to REPLACE the main checkout's, so a one-line worktree `.env` hid
+every main key and the GPT key fell through to a stale `~/.audit-loop.env`
+(2026-11-28: a 401 that read as "bad key"). Now the worktree's keys win and the
+main `.env` fills the gaps; one stderr notice names, by key NAME only, every main
+key the worktree overrides. An `.env` above the repo root is still never read, an
+empty `AUDIT_DB_URL=` in the worktree still means "cloud off", and an
+operator-set `DOTENV_CONFIG_PATH` still loads exactly one file.
 
 ## Setup
 

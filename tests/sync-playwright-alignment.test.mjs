@@ -190,7 +190,7 @@ describe('sync summary surfaces a circular skills:hydrate', () => {
     unmeasured: { verdict: null, lines: [] } };
 
   it('detects the circular entry via the doctor oracle, and nothing for a self-contained one', () => {
-    assert.deepEqual(entry, { name: 'wine', circular: ['skills:hydrate'] });
+    assert.deepEqual(entry, { name: 'wine', circular: ['skills:hydrate'], stampless: [] });
     const selfContained = { scripts: { 'skills:hydrate': 'node -e "console.log(1)"' } };
     assert.equal(circularHydrateEntry('ok', '/x', { readPackageJson: () => selfContained }), null);
   });
@@ -205,5 +205,27 @@ describe('sync summary surfaces a circular skills:hydrate', () => {
   it('NEGATIVE CONTROL: nothing circular prints nothing', () => {
     assert.deepEqual(describeCircularHydrate([]), []);
     assert.doesNotMatch(describeRunSummary(base).join('\n'), /skills:hydrate/);
+  });
+});
+
+describe('sync summary surfaces a STAMPLESS skills:hydrate (copies the tooling, never the bundle stamp)', () => {
+  // The pre-stamp copy of the canonical one-liner a consumer still carries (2026-11-28 report).
+  const preStamp = "node -e \"const p=require('node:path'),f=require('node:fs');const dir='scripts/.claude-skills';f.cpSync(p.join('..',dir),dir,{recursive:true})\"";
+  const entry = circularHydrateEntry('storyline', '/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': preStamp } }) });
+  const base = { dryRun: false, targetCount: 1, totalSkipped: 0, totalErrors: 0, totalNew: 0, totalUpdated: 1, totalUnchanged: 0,
+    unmeasured: { verdict: null, lines: [] } };
+
+  it('detects it through the same oracle and prints the consumer and the canonical entry', () => {
+    assert.deepEqual(entry, { name: 'storyline', circular: [], stampless: ['skills:hydrate'] });
+    const text = describeRunSummary({ ...base, circularHydrate: [entry] }).join('\n');
+    assert.match(text, /stampless skills:hydrate/);
+    assert.match(text, /storyline: "skills:hydrate"/);
+    assert.ok(text.includes(CONSUMER_HYDRATE_NPM_SCRIPT));
+    assert.doesNotMatch(text, /circular skills:hydrate/, 'a stampless entry is not a circular one');
+  });
+
+  it('NEGATIVE CONTROL: the canonical entry is neither circular nor stampless', () => {
+    const canonical = JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`);
+    assert.equal(circularHydrateEntry('ok', '/x', { readPackageJson: () => ({ scripts: canonical }) }), null);
   });
 });

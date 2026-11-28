@@ -21,6 +21,7 @@
  *
  * @module scripts/lib/azure-claude-route
  */
+import { auditAvoidsAzure, AuditRouteError, AUDIT_ROUTE_VAR } from './audit-route.mjs';
 
 /** The two services that can serve Claude in a tenant. */
 export const VALID_CLAUDE_ROUTES = new Set(['apim', 'foundry']);
@@ -129,4 +130,32 @@ export function resolveClaudeRouteFromEnv(env = process.env) {
   }
   const aiEndpoint = (env.AZURE_AI_ENDPOINT || '').trim() || null;
   return buildClaudeRoute(env, { openaiEndpoint, aiEndpoint, apiKey });
+}
+
+/**
+ * The route a bare `createAnthropicClient()` ADOPTS: the environment's own Azure
+ * Claude route, or null. In an audit process under `AUDIT_ROUTE=direct`
+ * (scripts/lib/audit-route.mjs) it is null — the audit's own Claude calls leave
+ * Azure with its GPT ones. Every other process: unchanged.
+ * @param {Record<string,string|undefined>} [env]
+ */
+export function resolveAmbientClaudeRoute(env = process.env) {
+  return auditAvoidsAzure({ env }) ? null : resolveClaudeRouteFromEnv(env);
+}
+
+/**
+ * An EXPLICIT Azure Claude route in an audit process under `AUDIT_ROUTE=direct`
+ * is a contradiction: throw before any request rather than pick a winner.
+ * Returns the route unchanged otherwise (null included).
+ * @param {object|null} route
+ * @param {Record<string,string|undefined>} [env]
+ */
+export function assertClaudeRouteAllowed(route, env = process.env) {
+  if (route && auditAvoidsAzure({ env })) {
+    throw new AuditRouteError(
+      `[anthropic-client] ${AUDIT_ROUTE_VAR}=direct, but this call passed an explicit Azure Claude route — `
+      + 'an audit set to the direct providers cannot use Azure.',
+    );
+  }
+  return route;
 }

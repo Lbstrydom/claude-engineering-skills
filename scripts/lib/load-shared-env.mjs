@@ -28,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import {
-  discoverLocalEnvPath, sharedEnvPath,
+  discoverLocalEnvLayers, sharedEnvPath, composeLocalEnvStack,
   DB_GROUP_KEYS as DB_GROUP_KEY_LIST, DSN_GROUP_KEYS,
 } from './shared-cloud-config.mjs';
 
@@ -42,16 +42,92 @@ let _loaded = false;      // shared layer: latched after first attempt (G2)
 let _readWarned = false;  // warn-once on an unreadable/malformed shared file
 let _inherited = null;    // process.env as launched, before any layer (first call only)
 
+/**
+ * The pin this loader WROTE into `DOTENV_CONFIG_PATH`, recorded so a child can
+ * tell its parent's pin from an operator's. A pin is loader-created iff the two
+ * are byte-identical; anything else (no sentinel, or a launcher that replaced
+ * the pin) is an operator pin and loads exactly that one file.
+ */
+export const ENV_PIN_SENTINEL = '_AUDIT_LOOP_ENV_PINNED';
+/** Once-per-process-tree latch for the layering notice (children inherit it). */
+const LAYERED_NOTICE_SENTINEL = '_AUDIT_LOOP_ENV_LAYERED';
+
+/**
+ * The local `.env` stack the runtime loads for `cwd`, highest precedence first.
+ * An OPERATOR pin is one file. A loader-created pin (a parent's) is not
+ * authoritative: the stack is re-discovered from `cwd`, so a child that runs
+ * somewhere else gets the files for where it runs. Values its parent already
+ * loaded still arrive as inherited and outrank these files, as for every child
+ * of every loader (docs/plans/audit-routing-azure-profile.md, Out of Scope).
+ *
+ * @param {string} cwd
+ * @param {Record<string,string|undefined>} env - the env whose pin decides
+ * @param {{onNotice?: Function}} [opts]
+ * @returns {{paths: string[], operatorPin: boolean, layered: boolean}}
+ */
+export function localEnvStack(cwd, env, opts = {}) {
+  const pin = env.DOTENV_CONFIG_PATH;
+  if (pin && pin !== env[ENV_PIN_SENTINEL]) {
+    return { paths: [path.resolve(cwd, pin)], operatorPin: true, layered: false };
+  }
+  const layers = discoverLocalEnvLayers(cwd, opts);
+  return { paths: layers.map((l) => l.path), operatorPin: false, layered: layers.length > 1 };
+}
+
+/**
+ * Read one `.env` layer for the loader. ENOENT (a file discovery saw that has
+ * since gone) is absent. Any other failure is said ONCE, naming the file and the
+ * error code, never a value — the layer contributes nothing, and the route line
+ * names the file each credential really came from, so a lower layer standing in
+ * is visible.
+ * @returns {Record<string,string>}
+ */
+function readLocalLayer(p) {
+  let raw;
+  try { raw = fs.readFileSync(p, 'utf8'); } catch (err) {
+    if (err?.code === 'ENOENT') return {};
+    process.stderr.write(`  [env] .env layer unreadable (${err?.code || 'read error'}): ${p} — its keys are NOT loaded\n`);
+    return {};
+  }
+  try { return dotenv.parse(raw); } catch {
+    process.stderr.write(`  [env] .env layer unparseable: ${p} — its keys are NOT loaded\n`);
+    return {};
+  }
+}
+
+/**
+ * The layering notice: key NAMES the worktree overrides, never values.
+ * @param {string} top @param {string} under
+ * @param {Record<string,string>} topParsed @param {Record<string,string>} underParsed
+ */
+export function formatLayeredNotice(top, under, topParsed, underParsed) {
+  const overridden = Object.keys(underParsed).filter((k) => Object.prototype.hasOwnProperty.call(topParsed, k)).sort();
+  const what = overridden.length
+    ? `the worktree overrides ${overridden.length} main key(s): ${overridden.join(', ')}; every other main key now fills the gaps`
+    : 'the worktree overrides no main key; every main key now fills the gaps';
+  return `  [env] worktree .env layered over the MAIN checkout's .env (${top} over ${under}): ${what}\n`;
+}
+
 function loadCwdLayer() {
   if (_cwdLoaded) return;
   _cwdLoaded = true;
-  // Mirror config.mjs's discoverDotenv: resolve + pin DOTENV_CONFIG_PATH once,
-  // then load it. dotenv's default is override:false → shell env wins.
-  if (!process.env.DOTENV_CONFIG_PATH) {
-    const found = discoverLocalEnvPath();
-    if (found) process.env.DOTENV_CONFIG_PATH = found;
+  const { paths, operatorPin, layered } = localEnvStack(process.cwd(), process.env);
+  // Pin the top file (every reader of DOTENV_CONFIG_PATH keeps working) and
+  // record that THIS loader wrote it.
+  if (!operatorPin && paths.length > 0) {
+    process.env.DOTENV_CONFIG_PATH = paths[0];
+    process.env[ENV_PIN_SENTINEL] = paths[0];
   }
-  dotenv.config({ path: process.env.DOTENV_CONFIG_PATH || '.env', quiet: true });
+  // dotenv's `override:false`, layer by layer: the first layer to set a key wins,
+  // and the launch environment wins over every layer.
+  const parsedStack = paths.map(readLocalLayer);
+  for (const parsed of parsedStack) {
+    for (const [k, v] of Object.entries(parsed)) if (process.env[k] === undefined) process.env[k] = v;
+  }
+  if (layered && process.env[LAYERED_NOTICE_SENTINEL] !== '1') {
+    process.stderr.write(formatLayeredNotice(paths[0], paths[1], parsedStack[0], parsedStack[1]));
+    process.env[LAYERED_NOTICE_SENTINEL] = '1';
+  }
 }
 
 /**
@@ -164,28 +240,36 @@ function parseEnvFile(p) {
  * wins (`loadCwdLayer` honours it), else the same worktree-safe discovery.
  *
  * @param {string} repoPath
- * @param {{inherited?: Record<string,string>, sharedPath?: string, localEnvPath?: string|null}} [opts]
- * @returns {{env: Record<string,string>, layers: {inherited: Record<string,string>, local: Record<string,string>, shared: Record<string,string>}, localEnvPath: string|null, sharedContributed: string[], errors: Array<{layer: 'local'|'shared', path: string, error: string}>}}
+ * The local layer is the `.env` STACK (`localEnvStack`: worktree over main in a
+ * linked worktree), composed top-first; `localFiles` keeps each file's own
+ * parse so a reader can name the FILE a key came from.
+ *
+ * @param {string} repoPath
+ * @param {{inherited?: Record<string,string>, sharedPath?: string, localEnvPath?: string|null, localEnvPaths?: string[]}} [opts]
+ * @returns {{env: Record<string,string>, layers: {inherited: Record<string,string>, local: Record<string,string>, shared: Record<string,string>}, localEnvPath: string|null, localFiles: Array<{path: string, parsed: Record<string,string>}>, sharedPath: string|null, sharedContributed: string[], errors: Array<{layer: 'local'|'shared', path: string, error: string}>}}
  */
 export function readEnvLayers(repoPath, opts = {}) {
   const inherited = opts.inherited ?? inheritedEnv();
-  const localEnvPath = opts.localEnvPath !== undefined
-    ? opts.localEnvPath
-    // A relative pin is relative to where the runtime runs: the repository's own root.
-    : (inherited.DOTENV_CONFIG_PATH ? path.resolve(repoPath, inherited.DOTENV_CONFIG_PATH) : discoverLocalEnvPath(repoPath, { onNotice() {} }));
+  const localEnvPaths = opts.localEnvPaths
+    ?? (opts.localEnvPath !== undefined
+      ? (opts.localEnvPath ? [opts.localEnvPath] : [])
+      // A relative pin is relative to where the runtime runs: the repository's own root.
+      : localEnvStack(repoPath, inherited, { onNotice() {} }).paths);
   const errors = [];
   const read = (layer, p) => {
     const { parsed, error } = parseEnvFile(p);
     if (error) errors.push({ layer, path: p, error });
     return parsed;
   };
-  const local = read('local', localEnvPath);
+  const localFiles = localEnvPaths.map((p) => ({ path: p, parsed: read('local', p) }));
+  const local = composeLocalEnvStack(localFiles.map((f) => f.parsed));
   // The runtime decides the disable switch BEFORE it touches the shared file; so
   // does this, so a disabled layer is neither read nor reported as a source.
   const sharedOff = (inherited.AUDIT_LOOP_DISABLE_SHARED ?? local.AUDIT_LOOP_DISABLE_SHARED) === '1';
-  const layers = { inherited, local, shared: sharedOff ? {} : read('shared', opts.sharedPath ?? sharedEnvPath()) };
+  const sharedPath = sharedOff ? null : (opts.sharedPath ?? sharedEnvPath());
+  const layers = { inherited, local, shared: sharedOff ? {} : read('shared', sharedPath) };
   const { env, sharedContributed } = composeEnvLayers(layers);
-  return { env, layers, localEnvPath: localEnvPath || null, sharedContributed, errors };
+  return { env, layers, localEnvPath: localEnvPaths[0] || null, localFiles, sharedPath, sharedContributed, errors };
 }
 
 /**

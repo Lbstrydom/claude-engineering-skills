@@ -41,7 +41,8 @@ import { readProjectContextForPass, extractPlanForPass } from '../context.mjs';
 import { R2_ROUND_MODIFIER, buildRulingsBlock } from '../ledger.mjs';
 import { getActivePrompt, bootstrapFromConstants } from '../prompt-registry.mjs';
 import { PASS_PROMPTS } from '../prompt-seeds.mjs';
-import { openaiConfig, azureConfig } from '../config.mjs';
+import { openaiConfig } from '../config.mjs';
+import { auditAzureConfig } from '../provider-availability.mjs';
 import { capReasoning } from '../reasoning-ceiling.mjs';
 import { supportsReasoningEffort } from '../model-resolver.mjs';
 import { requestKeyFor, lookupCallRecord, writeCallRecord, callRecordsActive, noteLiveCall, sha256, canonicalJson } from './call-record.mjs';
@@ -177,7 +178,10 @@ export function normalisePromptInput(opts) {
 // `openai-audit.mjs`'s `main()`, before any pass runs), so reading it after
 // the fact returns the same id the units were sent to.
 export function wireModel() {
-  return azureConfig.active ? azureConfig.gptDeployment : MODEL;
+  // The AUDIT view of the Azure config (AUDIT_ROUTE, provider-availability.mjs):
+  // under `direct` it reads "profile off", so the wire id is the public model.
+  const azure = auditAzureConfig();
+  return azure.active ? azure.gptDeployment : MODEL;
 }
 
 // Process-level latch: once a deployment proves it lacks the Responses route,
@@ -265,8 +269,9 @@ export function effectiveRequestFor(opts, openai = null) {
   // The endpoint is the SUPPLIED CLIENT's own base URL when it exposes one (two clients on different base URLs are two
   // routes), else the configured one.
   const clientBase = typeof openai?.baseURL === 'string' ? openai.baseURL : null;
-  const route = azureConfig.active
-    ? { transport: 'azure', endpoint: clientBase ?? azureConfig.openaiEndpoint, deployment: azureConfig.gptDeployment, apiVersion: azureConfig.apiVersion }
+  const azure = auditAzureConfig();
+  const route = azure.active
+    ? { transport: 'azure', endpoint: clientBase ?? azure.openaiEndpoint, deployment: azure.gptDeployment, apiVersion: azure.apiVersion }
     : { transport: 'openai', endpoint: clientBase ?? (process.env.OPENAI_BASE_URL || 'https://api.openai.com'), deployment: null, apiVersion: null };
   return { requestParams, effort, tokens, timeout, input, wm, route };
 }

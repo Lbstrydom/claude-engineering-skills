@@ -53,7 +53,12 @@ export function resolveAuditRoute(env) {
   try { azure = buildAzureConfig(env); } catch (err) {
     return { available: false, route: null, reason: `Azure profile half-configured: ${err?.message || err}` };
   }
-  return resolveProviderAvailability('openai', { env, azure });
+  // purpose 'audit' EXPLICITLY: check-setup is not an audit process, but this line must agree with what an audit
+  // will do under AUDIT_ROUTE (direct / azure / default), so it asks the oracle the audit's question.
+  try { return resolveProviderAvailability('openai', { env, azure, purpose: 'audit' }); } catch (err) {
+    if (!err?.auditRoute) throw err;
+    return { available: false, route: null, reason: err.message };
+  }
 }
 
 /**
@@ -67,7 +72,8 @@ export function checkAuditReadiness(env, report, repoPath, io = {}) {
   report.section('Audit readiness (before any spend)');
   const route = resolveAuditRoute(env);
   if (route.available) {
-    report.pass(`audit route: ${route.route}`, route.route === 'azure' ? 'GPT via the Azure work profile' : 'GPT via OPENAI_API_KEY');
+    const pinned = String(env?.AUDIT_ROUTE ?? '').trim() ? ` (AUDIT_ROUTE=${String(env.AUDIT_ROUTE).trim().toLowerCase()})` : '';
+    report.pass(`audit route: ${route.route}${pinned}`, route.route === 'azure' ? 'GPT via the Azure work profile' : 'GPT via OPENAI_API_KEY');
   } else {
     report.fail('audit route: MISSING', route.reason || 'no GPT route resolves',
       `Put the key (or the Azure profile) in ${SHARED_ENV_HINT} — per-user, read by every checkout and worktree. `

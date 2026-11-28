@@ -24,7 +24,30 @@ export { circularHydrateEntry } from './worktree-preflight.mjs';
  * @param {{Y?: string, D?: string, X?: string}} [colors]
  * @returns {string[]}
  */
-export function describeCircularHydrate(entries, { Y = '', D = '', X = '' } = {}) {
+export function describeCircularHydrate(allEntries, colors = {}) {
+  const { Y = '', D = '', X = '' } = colors;
+  const entries = (allEntries ?? []).filter((e) => e.circular?.length);
+  return [...describeCircularOnly(entries, { Y, D, X }), ...describeStamplessHydrate(allEntries, { Y, D, X })];
+}
+
+/**
+ * Lines naming consumers whose `skills:hydrate` copies the tooling but never the bundle stamp (a pre-stamp copy of the
+ * canonical entry): every worktree it hydrates is stampless, and fleet / upstream reports cannot tell its version. PURE.
+ * Printed, never applied: package.json is the consumer's.
+ * @param {Array<{name: string, stampless?: string[]}>} allEntries
+ */
+export function describeStamplessHydrate(allEntries, { Y = '', D = '', X = '' } = {}) {
+  const entries = (allEntries ?? []).filter((e) => e.stampless?.length);
+  if (!entries.length) return [];
+  return [
+    `${Y}⚠ stampless skills:hydrate${X} ${D}(doctor probe hydration/remedy-missing) — it copies scripts/.claude-skills/ but never scripts/.sync-manifest.json, so every worktree it hydrates has no bundle stamp:${X}`,
+    ...entries.map((e) => `  ${e.name}: ${e.stampless.map((n) => `"${n}"`).join(', ')}`),
+    `  ${D}Replace the entry in each consumer's package.json (not edited here) with:${X}`,
+    `  ${CONSUMER_HYDRATE_NPM_SCRIPT}`,
+  ];
+}
+
+function describeCircularOnly(entries, { Y = '', D = '', X = '' } = {}) {
   if (!entries?.length) return [];
   return [
     `${Y}⚠ circular skills:hydrate${X} ${D}(doctor probe hydration/remedy-missing) — it runs a file inside the gitignored scripts/.claude-skills/ it exists to copy, so it dies on MODULE_NOT_FOUND in a fresh worktree:${X}`,
