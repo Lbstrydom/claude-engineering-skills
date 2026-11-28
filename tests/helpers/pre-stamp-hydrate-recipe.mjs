@@ -1,0 +1,5 @@
+// The ONE canonical consumer `skills:hydrate` recipe CES published that copies the tooling tree but NOT the
+// bundle stamp (CONSUMER_HYDRATE_NPM_SCRIPT before 283d0ab0, 2026-09-07), verbatim from git history. Consumers
+// still carry it byte for byte (measured 2026-11-28), which is why fleet warned "no bundle stamp" in every
+// hydrated worktree. Tests use the real text, never a lookalike: the classifier recognises it exactly.
+export const PRE_STAMP_HYDRATE_RECIPE = "node -e \"const{execFileSync}=require('node:child_process'),p=require('node:path'),f=require('node:fs');const main=p.dirname(execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{encoding:'utf8'}).trim());const dir='scripts/.claude-skills';const src=p.join(main,dir);if(p.resolve(dir)===p.resolve(src)){console.log('[hydrate] main checkout - nothing to do');process.exit(0)}if(!f.existsSync(src)){console.error('[hydrate] no tooling at '+src+' - re-sync the main checkout first');process.exit(1)}f.cpSync(src,dir,{recursive:true});console.log('[hydrate] copied '+src)\"";

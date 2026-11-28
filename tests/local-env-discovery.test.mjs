@@ -484,3 +484,38 @@ describe('a child recomposes its own environment', () => {
     assert.match(stderr, /\.env layer has a malformed AUDIT_ROUTE line/);
   });
 });
+
+describe('the malformed-AUDIT_ROUTE check respects quoted multiline values', () => {
+  it('a line inside a quoted multiline value is not a declaration', () => {
+    const f = layeredFixture({ wtEnv: 'DESCRIPTION="first line\nAUDIT_ROUTE direct\nlast line"\nWT_ONLY=x\n' });
+    const { values, stderr } = loadKeysFrom(f.wt, ['WT_ONLY'], { home: f.home });
+    assert.doesNotMatch(stderr, /malformed AUDIT_ROUTE/);
+    assert.equal(values.WT_ONLY, 'x');
+  });
+});
+
+describe('launch environment and the layered DB bundle', () => {
+  it('a launch DSN never gets the MAIN checkout\'s SSL mode through the underlay', () => {
+    const f = layeredFixture({ wtEnv: 'WT_ONLY=x\n' });
+    fs.writeFileSync(f.repoEnvPath, 'AUDIT_DB_SSL_MODE=require\nMAIN_ONLY=main-only-value\n');
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_URL', 'AUDIT_DB_SSL_MODE', 'MAIN_ONLY'], { home: f.home, extraEnv: { AUDIT_DB_URL: 'postgres://launch' } });
+    assert.equal(values.AUDIT_DB_URL, 'postgres://launch');
+    assert.equal(values.AUDIT_DB_SSL_MODE, null, 'the underlay paired its SSL mode with a launch DSN');
+    assert.equal(values.MAIN_ONLY, 'main-only-value');
+  });
+
+  it('negative control: the TOP file still pairs with a launch DSN, exactly as a lone .env always did', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_DB_SSL_MODE=disable\n' });
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_SSL_MODE'], { home: f.home, extraEnv: { AUDIT_DB_URL: 'postgres://launch' } });
+    assert.equal(values.AUDIT_DB_SSL_MODE, 'disable');
+  });
+
+  it('AUDIT_LOOP_ENV_KEEP_INHERITED=1 keeps a parent value the launcher re-set to the same bytes', async () => {
+    const { injectionDigest } = await import('../scripts/lib/load-shared-env.mjs');
+    const f = layeredFixture({ wtEnv: 'MAIN_ONLY=wt-b-own-value\n' });
+    const record = JSON.stringify({ MAIN_ONLY: { d: injectionDigest('main-only-value'), o: 'local', f: f.repoEnvPath } });
+    const base = { _AUDIT_LOOP_ENV_INJECTED: record, MAIN_ONLY: 'main-only-value' };
+    assert.equal(loadKeysFrom(f.wt, ['MAIN_ONLY'], { home: f.home, extraEnv: base }).values.MAIN_ONLY, 'wt-b-own-value', 'control: dropped by default');
+    assert.equal(loadKeysFrom(f.wt, ['MAIN_ONLY'], { home: f.home, extraEnv: { ...base, AUDIT_LOOP_ENV_KEEP_INHERITED: '1' } }).values.MAIN_ONLY, 'main-only-value');
+  });
+});

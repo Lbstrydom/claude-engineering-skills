@@ -16,6 +16,7 @@ import { addDevDepsArgs, displayAddDev } from '../scripts/lib/package-manager.mj
 import { describeCircularHydrate, describeRunSummary } from '../scripts/lib/sync-run-summary.mjs';
 import { circularHydrateEntry, CONSUMER_HYDRATE_NPM_SCRIPT } from '../scripts/lib/worktree-preflight.mjs';
 import { seedInstalledDeps } from './helpers/consumer-fixture.mjs';
+import { PRE_STAMP_HYDRATE_RECIPE } from './helpers/pre-stamp-hydrate-recipe.mjs';
 
 describe('alignPlaywrightVersion (pure)', () => {
   it('pins to the installed @playwright/test version', () => {
@@ -210,7 +211,7 @@ describe('sync summary surfaces a circular skills:hydrate', () => {
 
 describe('sync summary surfaces a STAMPLESS skills:hydrate (copies the tooling, never the bundle stamp)', () => {
   // The pre-stamp copy of the canonical one-liner a consumer still carries (2026-11-28 report).
-  const preStamp = "node -e \"const p=require('node:path'),f=require('node:fs');const dir='scripts/.claude-skills';f.cpSync(p.join('..',dir),dir,{recursive:true})\"";
+  const preStamp = PRE_STAMP_HYDRATE_RECIPE;
   const entry = circularHydrateEntry('storyline', '/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': preStamp } }) });
   const base = { dryRun: false, targetCount: 1, totalSkipped: 0, totalErrors: 0, totalNew: 0, totalUpdated: 1, totalUnchanged: 0,
     unmeasured: { verdict: null, lines: [] } };

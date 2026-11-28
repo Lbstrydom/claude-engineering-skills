@@ -70,8 +70,9 @@ function runAudit(extra) {
     let stderr = '';
     child.stderr.on('data', (d) => { stderr += d; });
     child.stdout.on('data', () => {});
-    const timer = setTimeout(() => child.kill(), 120000);
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, stderr, pubHits: [...pub.hits], azHits: [...az.hits] }); });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill(); }, 120000);
+    child.on('close', (code) => { clearTimeout(timer); resolve({ code, timedOut, stderr, pubHits: [...pub.hits], azHits: [...az.hits] }); });
   });
 }
 
@@ -80,7 +81,9 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
     const r = await runAudit({ AUDIT_ROUTE: 'direct', OPENAI_API_KEY: 'sk-route-test' });
     assert.ok(r.pubHits.length > 0, `no request reached the public server\n${r.stderr.slice(-2000)}`);
     assert.deepEqual(r.azHits, [], 'an audit under AUDIT_ROUTE=direct reached Azure');
-    assert.match(r.stderr, /\[route\] audit: gpt=public via OPENAI_API_KEY from launch environment · AUDIT_ROUTE=direct/);
+    assert.match(r.stderr, /\[route\] audit: gpt=custom endpoint \(OPENAI_BASE_URL\) via OPENAI_API_KEY from launch environment · AUDIT_ROUTE=direct/);
+    assert.equal(r.timedOut, false, 'the audit hung after its first request');
+    assert.notEqual(r.code, 0, 'every request was refused with a 400, so the audit cannot have succeeded');
   });
 
   it('negative control — AUDIT_ROUTE unset: the same audit reaches the Azure server and not the public one', async () => {
@@ -88,6 +91,7 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
     assert.ok(r.azHits.length > 0, `no request reached the Azure server\n${r.stderr.slice(-2000)}`);
     assert.deepEqual(r.pubHits, []);
     assert.match(r.stderr, /\[route\] audit: gpt=azure via AZURE_OPENAI_API_KEY/);
+    assert.equal(r.timedOut, false, 'the audit hung after its first request');
   });
 
   it('an invalid AUDIT_ROUTE stops before ANY request', async () => {
@@ -108,7 +112,7 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
   it('the route line never carries the key value', async () => {
     const key = 'sk-route-test-SECRETVALUE-7f3a9c';
     const r = await runAudit({ AUDIT_ROUTE: 'direct', OPENAI_API_KEY: key });
-    assert.match(r.stderr, /\[route\] audit: gpt=public via OPENAI_API_KEY/, 'vacuous-pass guard: the route line was printed');
+    assert.match(r.stderr, /\[route\] audit: gpt=custom endpoint \(OPENAI_BASE_URL\) via OPENAI_API_KEY/, 'vacuous-pass guard: the route line was printed');
     assert.ok(!r.stderr.includes(key) && !r.stderr.includes('SECRETVALUE'), 'a key value reached stderr');
   });
 });

@@ -282,14 +282,17 @@ export function parseEnvFile(filePath) {
  * and a blank `AUDIT_DB_URL=` in the worktree is not undone by the main file's
  * `AUDIT_POSTGRES_URL`. With no DSN in any file the group merges key by key. A
  * single-file stack is exactly dotenv's own merge (no change from before
- * layering); the launch environment's own DSN pairing is the shared layer's rule
- * (`sharedLayerPlan`), not this one's.
+ * layering). When the LAUNCH environment already names a DSN, the layers BELOW
+ * the top file contribute no DB key at all: the top file pairs with a launch DSN
+ * exactly as a lone .env always did, and the underlay layering added can never
+ * attach its SSL mode to a DSN it did not supply.
  * @param {Array<Record<string,string>>} parsedStack
+ * @param {{launchNamesDsn?: boolean}} [opts]
  * @returns {Record<string,string>}
  */
-export function composeLocalEnvStack(parsedStack) {
+export function composeLocalEnvStack(parsedStack, { launchNamesDsn = false } = {}) {
   const namesDsn = (layer) => DSN_GROUP_KEYS.some((k) => layer?.[k] !== undefined);
-  const decider = parsedStack.findIndex(namesDsn); // -1: no file names a DSN
+  const decider = launchNamesDsn ? 0 : parsedStack.findIndex(namesDsn); // -1: no file names a DSN
   const dbGroup = new Set(DB_GROUP_KEYS);
   const out = {};
   parsedStack.forEach((parsed, i) => {

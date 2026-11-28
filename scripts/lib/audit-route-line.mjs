@@ -62,10 +62,11 @@ export function formatRouteLine({ label, providers, envLayers, auditRoute }) {
 }
 
 /** The GPT auditor's route under the audit view of the Azure config. */
-export function gptAuditProvider(azure = auditAzureConfig()) {
-  return azure.active
-    ? { name: 'gpt', route: 'azure', credentialVar: 'AZURE_OPENAI_API_KEY' }
-    : { name: 'gpt', route: 'public', credentialVar: 'OPENAI_API_KEY' };
+export function gptAuditProvider(azure = auditAzureConfig(), env = process.env) {
+  if (azure.active) return { name: 'gpt', route: 'azure', credentialVar: 'AZURE_OPENAI_API_KEY' };
+  // The public client honours OPENAI_BASE_URL; a custom endpoint is not "public OpenAI" and must not read as it.
+  const custom = (env.OPENAI_BASE_URL || '').trim();
+  return { name: 'gpt', route: custom ? 'custom endpoint (OPENAI_BASE_URL)' : 'public', credentialVar: 'OPENAI_API_KEY' };
 }
 
 /**

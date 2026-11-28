@@ -135,8 +135,13 @@ function readLocalLayer(p, { discovered = true } = {}) {
   }
   // dotenv ignores a malformed line; for the audit route switch that silently
   // means "default". Narrowly: a line naming AUDIT_ROUTE without an `=` is an error.
-  if (/^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE\b(?![ \t]*=)/m.test(raw)) return fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line');
-  try { return dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
+  // A line inside a quoted multiline VALUE is not a declaration: skip any line some parsed value contains.
+  let parsed;
+  try { parsed = dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
+  const values = Object.values(parsed);
+  const malformed = raw.split(/\r?\n/).some((line) => /^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE\b(?![ \t]*=)/.test(line)
+    && !values.some((v) => v.includes(line.trim())));
+  return malformed ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
 }
 
 /**
@@ -162,7 +167,11 @@ function loadCwdLayer() {
   // ITS shared layer, and a same-checkout child gets the identical result back.
   // A launcher that re-set a key changed its digest; that is a real override and
   // stays. Values are compared as digests only.
+  // Opt-out for a launcher that re-sets a key to the SAME value its parent loaded
+  // (a digest cannot tell the two apart): AUDIT_LOOP_ENV_KEEP_INHERITED=1 keeps
+  // every inherited value as the launcher's own.
   const injected = readInjectionRecord(process.env);
+  if (process.env.AUDIT_LOOP_ENV_KEEP_INHERITED === '1') for (const k of Object.keys(injected)) delete injected[k];
   for (const [k, rec] of Object.entries(injected)) {
     if (process.env[k] !== undefined && injectionDigest(process.env[k]) === rec?.d) {
       delete process.env[k];
@@ -187,7 +196,8 @@ function loadCwdLayer() {
   // dotenv's `override:false` across the stack (the DB group as one bundle:
   // composeLocalEnvStack); the launch environment wins over every layer.
   const parsedStack = paths.map((p) => readLocalLayer(p, { discovered: !operatorPin }));
-  for (const [k, v] of Object.entries(composeLocalEnvStack(parsedStack))) {
+  const launchNamesDsn = DSN_GROUP_KEYS.some((k) => process.env[k] !== undefined);
+  for (const [k, v] of Object.entries(composeLocalEnvStack(parsedStack, { launchNamesDsn }))) {
     if (process.env[k] !== undefined) continue;
     process.env[k] = v;
     injected[k] = { d: injectionDigest(v), o: 'local', f: paths[parsedStack.findIndex((p) => p[k] === v)] ?? paths[0] };
@@ -331,7 +341,7 @@ export function readEnvLayers(repoPath, opts = {}) {
     return parsed;
   };
   const localFiles = localEnvPaths.map((p) => ({ path: p, parsed: read('local', p) }));
-  const local = composeLocalEnvStack(localFiles.map((f) => f.parsed));
+  const local = composeLocalEnvStack(localFiles.map((f) => f.parsed), { launchNamesDsn: DSN_GROUP_KEYS.some((k) => inherited[k] !== undefined) });
   // The runtime decides the disable switch BEFORE it touches the shared file; so
   // does this, so a disabled layer is neither read nor reported as a source.
   const sharedOff = (inherited.AUDIT_LOOP_DISABLE_SHARED ?? local.AUDIT_LOOP_DISABLE_SHARED) === '1';
