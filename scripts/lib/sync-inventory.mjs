@@ -112,6 +112,10 @@ const CORE_ASSETS = [
   // import walker cannot follow. Remapped to `.audit-loop/own-model-coverage.json`
   // by sync-path-map; without it `check --static` has no config in a consumer.
   '.own-model-coverage.json',
+  // The consumer `skills:hydrate` bootstrap. Executed, never imported (it must run where no
+  // tooling tree exists yet), so the walker never reaches it. Remapped to the TRACKED
+  // `.audit-loop/hydrate-bootstrap.mjs` by sync-path-map.
+  'scripts/hydrate-bootstrap.mjs',
 ];
 
 /**

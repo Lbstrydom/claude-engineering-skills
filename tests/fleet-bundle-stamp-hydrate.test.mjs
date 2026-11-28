@@ -16,6 +16,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
 import { staleBundleWarning } from '../scripts/lib/fleet/bundle-stamp.mjs';
 import { CONSUMER_HYDRATE_NPM_SCRIPT, isStamplessRemedy, hydrateStampCapability } from '../scripts/lib/worktree-preflight.mjs';
 import { mkdtemp, gitFixtureEnv } from './helpers/fixtures.mjs';
@@ -42,12 +43,15 @@ function consumerWithWorktree(hydrateScript) {
   for (const [k, v] of [['user.email', 't@example.com'], ['user.name', 'T'], ['commit.gpgsign', 'false']]) git(['config', k, v], main);
   fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: { 'skills:hydrate': hydrateScript } }, null, 2));
   fs.writeFileSync(path.join(main, '.gitignore'), 'scripts/.claude-skills/\nscripts/.sync-manifest.json\n');
-  git(['add', 'package.json', '.gitignore'], main);
+  // The tracked bootstrap the canonical entry runs, as the sync writes and the consumer commits it.
+  fs.mkdirSync(path.join(main, '.audit-loop'), { recursive: true });
+  fs.copyFileSync(path.join(import.meta.dirname, '..', LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC), path.join(main, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST));
+  git(['add', 'package.json', '.gitignore', LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST], main);
   git(['commit', '-m', 'init'], main);
   // The gitignored synced tree + its stamp, as a sync leaves them in the main checkout.
   fs.writeFileSync(path.join(main, 'scripts', '.claude-skills', 'fleet.mjs'), '// stub\n');
   fs.writeFileSync(path.join(main, 'scripts', '.sync-manifest.json'),
-    JSON.stringify({ commitSha: 'abc123def4567890', generatedAt: '2026-11-28T00:00:00Z', files: {} }));
+    JSON.stringify({ commitSha: 'abc123def4567890', generatedAt: '2026-11-28T00:00:00Z', files: { 'scripts/.claude-skills/fleet.mjs': 'sha256:x' } }));
   const wt = path.join(base, 'wt');
   git(['worktree', 'add', '-b', 'wt', wt], main);
   return { main, wt };

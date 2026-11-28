@@ -27,22 +27,25 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isInvokedAsScript } from './cli-entry.mjs';
+import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
+
+/** Where the sync writes the consumer hydrate bootstrap — TRACKED, so every worktree has it. */
+export const HYDRATE_BOOTSTRAP_DEST = LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST;
 
 /**
  * The consumer-side `skills:hydrate` npm script, as documented in
  * `docs/runbooks/consumer-adoption.md` §"Linked git worktrees" → Remedy 1.
  *
- * **Why a second implementation of `scripts/skills-hydrate.mjs` is legitimate,
- * and why it is pinned anyway.** A consumer cannot run that script: it syncs
- * into `scripts/.claude-skills/`, which is precisely the gitignored tree absent
- * from every linked worktree — the bootstrap problem the remedy exists to solve.
- * So a consumer needs a package.json one-liner depending on nothing but node and
- * git. The duplication is FORCED, not sloppy. What is not forced is letting the
- * two drift: the runbook must quote this constant byte-for-byte, and
- * `tests/skills-hydrate.test.mjs` asserts the one-liner emits the same
- * user-visible messages `planHydration` does for the branches they share.
+ * **One line that never changes (2026-11-28).** Until then this constant was a
+ * ~1,200-char `node -e` one-liner: a second implementation of the hydrator living in each
+ * consumer's package.json, which the sync never edits — so every published revision was
+ * permanent wherever it was pasted, it could not be run by a test, and it failed open on a
+ * missing stamp and copied and deleted through links. The logic now lives in
+ * `scripts/hydrate-bootstrap.mjs`, which the sync writes, tracked, to
+ * {@link HYDRATE_BOOTSTRAP_DEST}; this entry only runs it. The runbook and the shared
+ * `references/worktree-preflight.md` still quote it byte-for-byte (`checkDocumentedRecipes`).
  */
-export const CONSUMER_HYDRATE_NPM_SCRIPT = "\"skills:hydrate\": \"node -e \\\"const{execFileSync}=require('node:child_process'),p=require('node:path'),f=require('node:fs');const main=p.dirname(execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{encoding:'utf8'}).trim());const dir='scripts/.claude-skills';const src=p.join(main,dir);if(p.resolve(dir)===p.resolve(src)){console.log('[hydrate] main checkout - nothing to do');process.exit(0)}if(!f.existsSync(src)){console.error('[hydrate] no tooling at '+src+' - re-sync the main checkout first');process.exit(1)}f.cpSync(src,dir,{recursive:true});const prune=(s,d)=>{if(!f.existsSync(d))return;for(const e of f.readdirSync(d,{withFileTypes:true})){const sp=p.join(s,e.name),dp=p.join(d,e.name);if(e.isDirectory()){if(!f.existsSync(sp)){f.rmSync(dp,{recursive:true,force:true});continue}prune(sp,dp);if(f.readdirSync(dp).length===0)f.rmSync(dp,{recursive:true,force:true})}else if(!f.existsSync(sp))f.rmSync(dp,{force:true})}};prune(src,dir);const man='scripts/.sync-manifest.json',ms=p.join(main,man),ok=f.existsSync(ms);if(ok){f.copyFileSync(ms,man)}console.log('[hydrate] copied '+(ok?2:1)+'/2 items from '+main+(ok?'':' - but NOT '+man+' (absent there): this tree has no bundle stamp'))\\\"\"";
+export const CONSUMER_HYDRATE_NPM_SCRIPT = `"skills:hydrate": "node ${HYDRATE_BOOTSTRAP_DEST}"`;
 
 /**
  * The canonical marker block, inserted verbatim into every in-scope SKILL.md.
@@ -136,9 +139,19 @@ export function markerNamedNpmScripts(block = MARKER_BLOCK) {
  * content, so a remedy absent from `package.json` is unreachable by
  * construction.
  *
+ * **Three verdicts for the tracked bootstrap era (2026-11-28).** `outdated`: a retired
+ * canonical inline one-liner (fails open on the stamp, copies and deletes through links).
+ * `bootstrapMissing`: the entry runs {@link HYDRATE_BOOTSTRAP_DEST} and the file is not
+ * here. `bootstrapUncommitted`: what a worktree made from HEAD receives is not the remedy
+ * on disk: HEAD lacks the bootstrap, or HEAD's package.json entry differs. A git error or
+ * no HEAD is not claimed either way.
+ *
  * @param {string} rootDir
- * @param {{readPackageJson?: (dir: string) => object}} [io] - injected for tests
- * @returns {{ok: boolean, missing: string[], checked: string[]}}
+ * @param {{readPackageJson?: (dir: string) => object, fileExists?: (p: string) => boolean,
+ *   headHasFile?: (dir: string, rel: string) => boolean|null,
+ *   headScripts?: (dir: string) => Record<string, unknown>|null}} [io] - injected for tests
+ * @returns {{ok: boolean, missing: string[], circular: string[], stampless: string[], outdated: string[],
+ *   bootstrapMissing: string[], bootstrapUncommitted: string[], stampCapability: object, checked: string[]}}
  */
 export function checkMarkerRemedies(rootDir, io = {}) {
   const read = io.readPackageJson
@@ -150,7 +163,7 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   } catch {
     // An unreadable package.json cannot prove the remedy exists, so report
     // every named script missing rather than passing on absence of evidence.
-    return { ok: false, missing: checked, circular: [], stampless: [], stampCapability: {}, checked };
+    return { ok: false, missing: checked, circular: [], stampless: [], outdated: [], bootstrapMissing: [], bootstrapUncommitted: [], stampCapability: {}, checked };
   }
   // A script that is PRESENT but not a runnable command (null, a number, an empty
   // string) is as absent as no entry: `hasOwnProperty` alone passed it.
@@ -168,7 +181,41 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   const stampCapability = Object.fromEntries(checked.filter((name) => !missing.includes(name) && !circular.includes(name))
     .map((name) => [name, hydrateStampCapability(scripts[name], scripts)]));
   const stampless = Object.keys(stampCapability).filter((name) => stampCapability[name] === 'stampless');
-  return { ok: missing.length === 0 && circular.length === 0 && stampless.length === 0, missing, circular, stampless, stampCapability, checked };
+  const live = Object.keys(stampCapability);
+  const outdated = live.filter((name) => !stampless.includes(name) && hydrateRecipeVintage(scripts[name], scripts) === 'retired');
+  const runsBootstrap = live.filter((name) => resolveScriptAlias(scripts[name], scripts).includes(HYDRATE_BOOTSTRAP_DEST));
+  const bootstrapPresent = (io.fileExists ?? fs.existsSync)(path.join(rootDir, HYDRATE_BOOTSTRAP_DEST));
+  const bootstrapMissing = bootstrapPresent ? [] : runsBootstrap;
+  const headHasFile = io.headHasFile ?? gitHeadHasFile;
+  const headScripts = io.headScripts ?? gitHeadScripts;
+  const bootstrapUncommitted = !bootstrapPresent ? [] : runsBootstrap.filter((name) => {
+    const has = headHasFile(rootDir, HYDRATE_BOOTSTRAP_DEST);
+    if (has === false) return true;
+    if (has === null) return false;
+    const head = headScripts(rootDir);
+    return head !== null && head !== undefined && head[name] !== scripts[name];
+  });
+  const ok = [missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted].every((l) => l.length === 0);
+  return { ok, missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted, stampCapability, checked };
+}
+
+/** Does HEAD contain `rel`? `null` when git cannot say (not a repo, no HEAD). */
+function gitHeadHasFile(dir, rel) {
+  try {
+    execFileSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', 'HEAD'], { stdio: 'ignore' });
+  } catch { return null; }
+  try {
+    execFileSync('git', ['-C', dir, 'cat-file', '-e', `HEAD:${rel}`], { stdio: 'ignore' });
+    return true;
+  } catch { return false; }
+}
+
+/** HEAD's package.json `scripts`, or `null` when git cannot say or HEAD has none parseable. */
+function gitHeadScripts(dir) {
+  try {
+    const raw = execFileSync('git', ['-C', dir, 'show', 'HEAD:package.json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return JSON.parse(raw)?.scripts ?? {};
+  } catch { return null; }
 }
 
 /**
@@ -180,14 +227,16 @@ export function checkMarkerRemedies(rootDir, io = {}) {
  * @param {string} repoPath consumer root
  * @param {{readPackageJson?: (dir: string) => object}} [io]
  * Also carries the STAMPLESS remedies ({@link isStamplessRemedy}) — the same oracle's other runnable-but-wrong verdict.
- * @returns {{name: string, circular: string[], stampless: string[]}|null} null when nothing is circular or stampless
+ * Also carries `outdated`, `bootstrapMissing` and `bootstrapUncommitted` from the same oracle.
+ * @returns {{name: string, circular: string[], stampless: string[], outdated: string[],
+ *   bootstrapMissing: string[], bootstrapUncommitted: string[]}|null} null when nothing is flagged
  *   (absent/unreadable is the probe's business)
  */
 export function circularHydrateEntry(name, repoPath, io = {}) {
   const res = checkMarkerRemedies(repoPath, io);
-  return res.circular.length > 0 || res.stampless.length > 0
-    ? { name, circular: res.circular, stampless: res.stampless }
-    : null;
+  const flagged = { circular: res.circular, stampless: res.stampless, outdated: res.outdated,
+    bootstrapMissing: res.bootstrapMissing, bootstrapUncommitted: res.bootstrapUncommitted };
+  return Object.values(flagged).some((l) => l.length > 0) ? { name, ...flagged } : null;
 }
 
 /**
@@ -245,6 +294,9 @@ const PRE_STAMP_RECIPE_SHA256 = new Set([
 ]);
 const STAMPING_RECIPE_SHA256 = new Set([
   '99029652cc06bda6445672a5e646885fa44fea5a66bb5810f48547c6875d3654',
+  // The last inline one-liner (worktree-preflight.mjs at c622c845), retired by the tracked
+  // bootstrap. Its body is tests/fixtures/hydrate/retired-inline-recipe.json.
+  '134a49e2700095dfe52c993241152ec840d654be0940205e692ee4937a701eb5',
 ]);
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const canonicalHydrateBody = () => JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`)['skills:hydrate'];
@@ -275,14 +327,42 @@ const canonicalHydrateBody = () => JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`
  */
 export function hydrateStampCapability(body, scripts = {}) {
   if (typeof body !== 'string') return 'unknown';
-  const alias = /^\s*(?:npm|pnpm|yarn|bun)\s+run\s+([\w:.-]+)\s*$/.exec(body);
-  if (alias && Object.prototype.hasOwnProperty.call(scripts, alias[1]) && scripts[alias[1]] !== body) {
-    return hydrateStampCapability(scripts[alias[1]], { ...scripts, [alias[1]]: null });
-  }
+  body = resolveScriptAlias(body, scripts);
+  if (!body) return 'unknown';
   const digest = sha256(body);
   if (body === canonicalHydrateBody() || STAMPING_RECIPE_SHA256.has(digest)) return 'stamps';
   if (PRE_STAMP_RECIPE_SHA256.has(digest)) return 'stampless';
   return 'unknown';
+}
+
+/**
+ * Follow `npm|pnpm|yarn|bun run <name>` aliases (cycle-safe) to the body they run.
+ * @param {unknown} body
+ * @param {Record<string, unknown>} [scripts]
+ * @returns {string} the resolved body ('' for a non-string)
+ */
+function resolveScriptAlias(body, scripts = {}) {
+  if (typeof body !== 'string') return '';
+  const alias = /^\s*(?:npm|pnpm|yarn|bun)\s+run\s+([\w:.-]+)\s*$/.exec(body);
+  if (alias && Object.prototype.hasOwnProperty.call(scripts, alias[1]) && scripts[alias[1]] !== body) {
+    return resolveScriptAlias(scripts[alias[1]], { ...scripts, [alias[1]]: null });
+  }
+  return body;
+}
+
+/**
+ * Is this hydrate body the CURRENT canonical entry, a RETIRED canonical one (any published
+ * inline one-liner, stamping or not), or neither? Recognition by sha256, never analysis.
+ * @param {unknown} body
+ * @param {Record<string, unknown>} [scripts]
+ * @returns {'current'|'retired'|'unknown'}
+ */
+export function hydrateRecipeVintage(body, scripts = {}) {
+  const resolved = resolveScriptAlias(body, scripts);
+  if (!resolved) return 'unknown';
+  if (resolved === canonicalHydrateBody()) return 'current';
+  const digest = sha256(resolved);
+  return STAMPING_RECIPE_SHA256.has(digest) || PRE_STAMP_RECIPE_SHA256.has(digest) ? 'retired' : 'unknown';
 }
 
 /** A remedy is a KNOWN pre-stamp recipe ({@link hydrateStampCapability}). */

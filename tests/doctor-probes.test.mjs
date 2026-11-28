@@ -103,6 +103,8 @@ describe('hydration probes against fixture trees', () => {
     git(mainRepo, ['commit', '-q', '-m', 'init']);
     fs.mkdirSync(path.join(mainRepo, 'scripts', '.claude-skills'), { recursive: true });
     fs.writeFileSync(path.join(mainRepo, 'scripts', '.claude-skills', 'stub.mjs'), '// stub');
+    // The bundle stamp a sync leaves beside the tree: without it the plan is a fail-closed `no-stamp`, not a copy.
+    fs.writeFileSync(path.join(mainRepo, 'scripts', '.sync-manifest.json'), JSON.stringify({ commitSha: 'a'.repeat(40), files: { x: 'y' } }));
 
     worktreeDir = path.join(mainRepo, '..', 'doctor-hydration-worktree-' + path.basename(mainRepo));
     git(mainRepo, ['worktree', 'add', worktreeDir, '-b', 'wt-branch']);

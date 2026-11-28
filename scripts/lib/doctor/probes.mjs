@@ -11,8 +11,8 @@ import path from 'node:path';
 
 import { ALL_GATES, runGates } from '../sync-isolation-verify.mjs';
 import { detectPackageManager, playwrightInstallHint, playwrightBootstrapHint } from '../package-manager.mjs';
-import { resolveMainWorktree, planHydration, SYNCED_TOOLING_DIR } from '../../skills-hydrate.mjs';
-import { checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT } from '../worktree-preflight.mjs';
+import { resolveMainWorktree, planHydration, SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH } from '../../skills-hydrate.mjs';
+import { checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from '../worktree-preflight.mjs';
 import { readBundleStamp } from '../upstream/commands.mjs';
 import { reportToProbeOutcome } from './report.mjs';
 import { OPERATING_PROBES } from './operating-fit.mjs';
@@ -155,7 +155,12 @@ function computeHydrationPlan(ctx) {
   const mainWorktree = resolveMainWorktree(run);
   const src = mainWorktree ? path.resolve(mainWorktree, SYNCED_TOOLING_DIR) : null;
   const { name: packageName, error: packageNameError } = readPackageName(cwd);
-  const plan = planHydration({ cwd, mainWorktree, packageName, sourceExists: src ? fs.existsSync(src) : false });
+  const manifest = mainWorktree ? path.resolve(mainWorktree, SYNCED_MANIFEST_PATH) : null;
+  const plan = planHydration({
+    cwd, mainWorktree, packageName,
+    sourceExists: src ? fs.existsSync(src) : false,
+    manifestExists: manifest ? fs.existsSync(manifest) : false,
+  });
   return packageNameError ? { ...plan, packageNameError } : plan;
 }
 
@@ -180,7 +185,7 @@ const HYDRATION_PROBES = [
       if (plan.packageNameError) return { status: 'unknown', detail: plan.packageNameError };
       if (plan.code === 'source-repo') return { status: 'not_applicable', detail: plan.message };
       if (plan.code === 'main-checkout') return { status: 'pass', detail: plan.message };
-      if (plan.code === 'no-git' || plan.code === 'no-tooling-in-main') {
+      if (plan.code === 'no-git' || plan.code === 'no-tooling-in-main' || plan.code === 'no-stamp') {
         return { status: 'unknown', detail: plan.message };
       }
       // code === 'hydrated': a linked worktree whose tooling tree is absent.
@@ -200,12 +205,35 @@ const HYDRATION_PROBES = [
       }
       const res = checkMarkerRemedies(ctx.subjectRoot);
       if (res.ok) return { status: 'pass', detail: '' };
+      const named = (list) => `"${list.join('", "')}"`;
+      if (res.missing.length === 0 && res.circular.length === 0 && res.bootstrapMissing?.length > 0) {
+        return {
+          status: 'fail',
+          detail: `${named(res.bootstrapMissing)} runs ${HYDRATE_BOOTSTRAP_DEST}, which is not in this checkout. Re-sync to write it, `
+            + 'then commit it with the rest of the sync output.',
+        };
+      }
+      if (res.missing.length === 0 && res.circular.length === 0 && res.bootstrapUncommitted?.length > 0) {
+        return {
+          status: 'fail',
+          detail: `${named(res.bootstrapUncommitted)} is not what a worktree made from HEAD receives: ${HYDRATE_BOOTSTRAP_DEST} `
+            + 'or the package.json entry is not committed. Commit both, or new worktrees run the old remedy (or none).',
+        };
+      }
       if (res.missing.length === 0 && res.circular.length === 0 && res.stampless?.length > 0) {
         return {
           status: 'fail',
           detail: `"${res.stampless.join('", "')}" copies scripts/.claude-skills/ but never scripts/.sync-manifest.json (a pre-stamp copy `
             + 'of the canonical entry), so every worktree it hydrates has NO bundle stamp and re-running it cannot add one. '
             + 'Replace it with the canonical entry.',
+        };
+      }
+      if (res.missing.length === 0 && res.circular.length === 0 && res.outdated?.length > 0) {
+        return {
+          status: 'fail',
+          detail: `${named(res.outdated)} is a retired inline copy of the canonical entry: it hydrates without a valid bundle stamp `
+            + 'and copies and deletes through a junction or symlink. Replace it with the one-line entry, which runs the tracked '
+            + `${HYDRATE_BOOTSTRAP_DEST} the sync keeps current.`,
         };
       }
       if (res.missing.length === 0) {
