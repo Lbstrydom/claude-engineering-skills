@@ -33,7 +33,7 @@ It runs the dependency-free bootstrap the sync writes to
 worktree made from HEAD will not have it. It copies `scripts/.claude-skills/` and
 the bundle stamp in from the main checkout, deletes what the source dropped, and
 refuses (exit 1, nothing written) on a missing or malformed stamp or any symlink
-or junction. `npm run skills:hydrate -- --dry-run` shows what it would change.
+or junction. `node .audit-loop/hydrate-bootstrap.mjs --dry-run` shows what it would change.
 
 A repo whose `skills:hydrate` is a long inline `node -e` one-liner has a retired
 copy: replace it with the entry above.
