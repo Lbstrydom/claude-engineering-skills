@@ -7,6 +7,7 @@
  * Default rule: `scripts/<rest>` → `scripts/.claude-skills/<rest>`.
  * Explicit exceptions (closed set, plan §2 KD #3):
  *   - `scripts/.sync-manifest.json` stays at its canonical path
+ *   - `scripts/hydrate-bootstrap.mjs` (source) ↔ `.audit-loop/hydrate-bootstrap.mjs` (consumer, tracked)
  *   - `supabase/migrations/*.sql` (source) ↔ `.audit-loop/migrations/*.sql` (consumer)
  *   - `.claude/skills/...`, `.claude/hooks/...`, `.claude/settings.json`,
  *     `.vscode/mcp.json`, `.github/prompts/*.prompt.md` all stay at their
@@ -40,6 +41,12 @@ export const LAYOUT_CONSTANTS = Object.freeze({
   // under `.audit-loop/` there, upstream-exclusive (replaced, never merged).
   OWN_MODEL_COVERAGE_SRC: '.own-model-coverage.json',
   OWN_MODEL_COVERAGE_DEST: '.audit-loop/own-model-coverage.json',
+  // The consumer `skills:hydrate` bootstrap (scripts/hydrate-bootstrap.mjs). It must run in a fresh
+  // linked worktree, where the gitignored tooling dir does not exist, so it lands TRACKED beside the
+  // migrations: the consumer commits it, every worktree gets it, and the sync updates it. Its
+  // package.json entry is one line that never changes (docs/plans/consumer-hydrate-bootstrap-hardening.md).
+  HYDRATE_BOOTSTRAP_SRC: 'scripts/hydrate-bootstrap.mjs',
+  HYDRATE_BOOTSTRAP_DEST: '.audit-loop/hydrate-bootstrap.mjs',
   MANIFEST_PATH: 'scripts/.sync-manifest.json',
   MARKER_BEGIN: '# managed-by:claude-engineering-skills-sync — DO NOT EDIT INSIDE',
   MARKER_END: '# /managed-by:claude-engineering-skills-sync',
@@ -182,6 +189,10 @@ export function sourceRelToDestRel(sourceRel) {
     return LAYOUT_CONSTANTS.OWN_MODEL_COVERAGE_DEST;
   }
 
+  if (p === LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC) {
+    return LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST;
+  }
+
   if (p.startsWith(LAYOUT_CONSTANTS.MIGRATIONS_SRC_PREFIX)) {
     return LAYOUT_CONSTANTS.MIGRATIONS_DEST_PREFIX +
       p.slice(LAYOUT_CONSTANTS.MIGRATIONS_SRC_PREFIX.length);
@@ -218,6 +229,10 @@ export function destRelToSourceRel(destRel) {
 
   if (p === LAYOUT_CONSTANTS.OWN_MODEL_COVERAGE_DEST) {
     return LAYOUT_CONSTANTS.OWN_MODEL_COVERAGE_SRC;
+  }
+
+  if (p === LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST) {
+    return LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC;
   }
 
   if (p.startsWith(LAYOUT_CONSTANTS.MIGRATIONS_DEST_PREFIX)) {

@@ -24,9 +24,14 @@
  *                                half-populated tree
  *   - worktree, tooling present→ copy, and say what was copied
  *
- * **The source repo is a fourth case, and it is why this is a script rather
- * than the runbook's package.json one-liner.** That one-liner is consumer-
- * shaped: it exits 1 when `scripts/.claude-skills/` is missing. In
+ * **The copy itself is `scripts/hydrate-bootstrap.mjs`'s, never this file's.** That
+ * dependency-free bootstrap is what a consumer's package.json runs (the sync writes it,
+ * tracked, to `.audit-loop/hydrate-bootstrap.mjs`), and it owns the link refusal, the
+ * fail-closed stamp, prune and `--dry-run`. This CLI plans (for the doctor and the
+ * source-repo case) and then SPAWNS that bootstrap, so the copy logic exists once.
+ *
+ * **The source repo is a fourth case.** The bootstrap is consumer-shaped: it exits 1
+ * when `scripts/.claude-skills/` is missing. In
  * claude-engineering-skills the tooling is TRACKED at `scripts/` and that
  * directory correctly never exists — so the consumer script would fail here on
  * a repo that has nothing to hydrate and needs nothing hydrated. Detected the
@@ -50,22 +55,24 @@
  * not have.
  *
  * Exit codes:
- *   0  hydrated, or a legitimate no-op (main checkout / source repo)
- *   1  a worktree that needs tooling the main checkout does not have
+ *   0  hydrated, a dry run, or a legitimate no-op (main checkout / source repo)
+ *   1  refused: no tooling or no valid bundle stamp in the source, a link, a busy
+ *      source, or the bootstrap is missing from this installation
  *   2  usage error
  *
  * @module scripts/skills-hydrate
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { detectPackageManager, displayDlx } from './lib/package-manager.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { probeEolHazard, EOL_FIX } from './lib/eol-hazard.mjs';
+import { LAYOUT_CONSTANTS } from './lib/sync-path-map.mjs';
 
-const KNOWN_FLAGS = ['--json', '--from'];
+const KNOWN_FLAGS = ['--json', '--from', '--dry-run'];
 /**
  * Env fallback for `--from`, so a CI step can set the source once rather than
  * threading a flag through every invocation.
@@ -104,24 +111,50 @@ export const INSTALL_ARGV = Object.freeze(['github:Lbstrydom/claude-engineering-
 export const DEFAULT_INSTALL_COMMAND = `npx ${INSTALL_ARGV.join(' ')}`;
 
 /**
+ * Is `<main>/.git` the common dir itself, or a `gitdir:` file pointing at it? A parent that merely
+ * holds SOME `.git` may be an unrelated checkout (plan audit R2 H1). Same rule as the bootstrap's.
+ * @param {string} main
+ * @param {string} common
+ * @returns {boolean}
+ */
+export function dotGitIsCommonDir(main, common) {
+  const dotgit = path.join(main, '.git');
+  const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  try {
+    const st = fs.statSync(dotgit); // follows a symlinked .git; realpath below compares the target
+    let target = dotgit;
+    if (st.isFile()) {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotgit, 'utf8'));
+      if (!m) return false;
+      target = path.resolve(main, m[1]);
+    } else if (!st.isDirectory()) return false;
+    return same(fs.realpathSync(target), fs.realpathSync(common));
+  } catch { return false; }
+}
+
+/**
  * Resolve the main working tree from the git COMMON dir. In a linked worktree
  * `--git-dir` points at `.git/worktrees/<name>` while `--git-common-dir` points
  * at the main `.git`, so its parent is the main checkout.
  *
- * Assumes the common dir's parent IS the main checkout — true for a normal
- * repo, wrong for a bare-repo-plus-worktrees layout (named in the runbook as a
- * known limit rather than silently handled).
+ * The common dir's parent is the main checkout only when it holds that `.git`:
+ * with `git init --separate-git-dir` or a bare repo it does not, and git itself
+ * cannot name the main checkout from a linked worktree (`git worktree list`
+ * reports the git dir). Then this answers null — "cannot say" — and the caller
+ * asks for `--from`, exactly as the bootstrap does, rather than guessing.
  *
  * @param {(cmd: string, args: string[]) => string} run
+ * @param {(main: string, common: string) => boolean} [isCommonDirOf] injected for tests
  * @returns {string|null} absolute path, or null when git cannot answer
  */
-export function resolveMainWorktree(run) {
+export function resolveMainWorktree(run, isCommonDirOf = dotGitIsCommonDir) {
   try {
     const common = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
     // `path.resolve` canonicalises separators: git answers with forward slashes
     // on Windows while `path.resolve` elsewhere yields backslashes, and an
     // un-normalised return would hand callers two spellings of one directory.
-    return common ? path.resolve(path.dirname(common)) : null;
+    const main = common ? path.resolve(path.dirname(common)) : null;
+    return main && isCommonDirOf(main, common) ? main : null;
   } catch {
     return null;
   }
@@ -164,7 +197,7 @@ export function planHydration({
     return {
       action: 'fail',
       code: 'no-git',
-      message: `[hydrate] could not resolve the main worktree (is this a git repo?) — pass --from <path> or set ${SOURCE_ENV_VAR} to name the tooling source explicitly`,
+      message: `[hydrate] could not resolve the main worktree (is this a git repo?) - pass --from <path> or set ${SOURCE_ENV_VAR} to name the tooling source explicitly`,
     };
   }
   const dest = path.resolve(cwd, SYNCED_TOOLING_DIR);
@@ -193,17 +226,43 @@ export function planHydration({
         to: dest,
       };
     }
+    // The tree every worktree copies FROM must carry its stamp (the bootstrap validates it too).
+    if (!manifestExists) {
+      const stampAt = path.resolve(base, SYNCED_MANIFEST_PATH);
+      return {
+        action: 'fail',
+        code: 'no-stamp',
+        message: `[hydrate] no bundle stamp at ${stampAt} - re-sync the main checkout first; `
+          + 'refusing to hydrate a tree that cannot say which upstream commit it came from',
+        from: src,
+        to: dest,
+      };
+    }
     return {
       action: 'noop',
       code: 'main-checkout',
-      message: '[hydrate] main checkout — nothing to do',
+      message: '[hydrate] main checkout - nothing to do',
     };
   }
   if (!sourceExists) {
     return {
       action: 'fail',
       code: 'no-tooling-in-main',
-      message: `[hydrate] no tooling at ${src} — re-sync the main checkout first`,
+      message: `[hydrate] no tooling at ${src} - re-sync the main checkout first`,
+      from: src,
+      to: dest,
+    };
+  }
+  // FAIL CLOSED on a missing stamp (2026-11-28). It used to copy the tree and warn, exit 0;
+  // two consumers' worktree sessions then ran on tooling that could not say which upstream
+  // commit it came from. The bootstrap refuses with this same message.
+  const stampFrom = path.resolve(base, SYNCED_MANIFEST_PATH);
+  if (!manifestExists) {
+    return {
+      action: 'fail',
+      code: 'no-stamp',
+      message: `[hydrate] no bundle stamp at ${stampFrom} - re-sync the main checkout first; `
+        + 'refusing to hydrate a tree that cannot say which upstream commit it came from',
       from: src,
       to: dest,
     };
@@ -215,72 +274,74 @@ export function planHydration({
     { rel: SYNCED_TOOLING_DIR, from: src, to: dest, present: true, recursive: true },
     {
       rel: SYNCED_MANIFEST_PATH,
-      from: path.resolve(base, SYNCED_MANIFEST_PATH),
+      from: stampFrom,
       to: path.resolve(cwd, SYNCED_MANIFEST_PATH),
       present: manifestExists,
       recursive: false,
     },
   ];
-  const copied = items.filter((i) => i.present);
-  // PARTIAL hydration must be visible on the line an operator actually reads.
-  // The old single-item report said "copied <path>" and exited 0 with the stamp
-  // silently absent; the nulls only showed up in --json, beside an `ok: true`.
-  const message = copied.length === items.length
-    ? `[hydrate] copied ${copied.length}/${items.length} items from ${base}: ${items.map((i) => i.rel).join(', ')}`
-    : `[hydrate] copied ${copied.length}/${items.length} items from ${base}: ${copied.map((i) => i.rel).join(', ')} `
-      + `— but NOT ${items.filter((i) => !i.present).map((i) => i.rel).join(', ')} (absent there). `
-      + 'This tree has NO bundle stamp: upstream reports file as "version unknown", and the doctor cannot run its '
-      + 'orphan or staleness probe. Re-sync the main checkout to produce the manifest.';
+  const message = `[hydrate] will copy ${items.length} items from ${base}: ${items.map((i) => i.rel).join(', ')}`;
   return { action: 'copy', code: 'hydrated', message, from: src, to: dest, items };
 }
 
 /**
- * Delete anything in `dest` that no longer exists in `src`. `fs.cpSync` is a
- * pure overlay — it adds and updates, but never removes, so a file deleted
- * or renamed in the source tree survives in every already-hydrated worktree
- * indefinitely: hydration overlays onto the EXISTING (possibly stale) mirror
- * rather than converging it to an exact snapshot (topicIds 7949a7c28e1c,
- * a1b7f50d0277, d19c7f929169, f19a74763f93). Call AFTER `fs.cpSync` has
- * already added/updated everything current, so nothing is deleted-then-
- * missed by a copy that hasn't run yet.
- *
- * Walks `dest`, not `src` — that is the only tree that can show what no
- * longer belongs there. A directory is removed once it is either absent
- * from `src` or left empty after its own contents were pruned.
- *
- * @param {string} src absolute source directory (the tree of record)
- * @param {string} dest absolute destination directory (the mirror)
- * @returns {string[]} paths removed, relative to `dest`
+ * Does the stamp at `file` parse and name a hex `commitSha`? The planner's (and the doctor's) reading
+ * of "the stamp exists": an unparseable or sha-less stamp is refused by the bootstrap, so it is not
+ * a stamp here either (final-gate G1). The bootstrap's full schema check stays the bootstrap's.
+ * @param {string} file
+ * @returns {boolean}
  */
-export function pruneStale(src, dest) {
-  const removed = [];
-  if (!fs.existsSync(dest)) return removed;
-  const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
-  const walk = (relDir) => {
-    const destDir = path.join(dest, relDir);
-    for (const entry of fs.readdirSync(destDir, { withFileTypes: true })) {
-      const rel = path.join(relDir, entry.name);
-      const srcPath = path.join(src, rel);
-      const destPath = path.join(dest, rel);
-      if (entry.isDirectory()) {
-        if (!fs.existsSync(srcPath)) {
-          rm(destPath);
-          removed.push(rel);
-          continue;
-        }
-        walk(rel);
-        if (fs.readdirSync(destPath).length === 0) {
-          rm(destPath);
-          removed.push(rel);
-        }
-      } else if (!fs.existsSync(srcPath)) {
-        rm(destPath);
-        removed.push(rel);
-      }
-    }
+export function stampNamesCommit(file) {
+  try {
+    const sha = JSON.parse(fs.readFileSync(file, 'utf-8'))?.commitSha;
+    return typeof sha === 'string' && /^[0-9a-f]{7,64}$/i.test(sha);
+  } catch { return false; }
+}
+
+/**
+ * Where the bootstrap lives for THIS installation, never under the data source: `--from`
+ * names the tooling to copy, not the program that copies it (plan audit R1 H4). In a
+ * consumer this file runs from `<root>/scripts/.claude-skills/`, and the sync wrote the
+ * bootstrap, tracked, to `<root>/.audit-loop/`; here in the source repo it is a sibling.
+ *
+ * @param {string} [selfDir] the directory this module runs from
+ * @returns {string} absolute path (may not exist; the caller reports that)
+ */
+export function resolveBootstrapPath(selfDir = import.meta.dirname) {
+  const toolingTail = path.normalize(LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR);
+  const norm = path.normalize(selfDir).replace(/[\\/]+$/, '');
+  if (norm.toLowerCase().endsWith(path.sep + toolingTail.toLowerCase())) {
+    const root = norm.slice(0, norm.length - toolingTail.length);
+    return path.join(root, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST);
+  }
+  return path.join(norm, path.basename(LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC));
+}
+
+/**
+ * Run the bootstrap for a copy plan and return the exit code this CLI takes. On success or a
+ * refusal the bootstrap itself prints the result (one JSON object under `--json`); when it cannot
+ * be started, is missing, or dies on a signal, THIS function prints the one structured failure, so
+ * `--json` never ends with nothing on stdout.
+ *
+ * @param {{bootstrap: string, base: string, cwd: string, asJson: boolean, dryRun?: boolean,
+ *   spawn?: typeof spawnSync, out?: {write: (s: string) => void}, err?: {write: (s: string) => void}}} args
+ * @returns {number}
+ */
+export function runBootstrap({ bootstrap, base, cwd, asJson, dryRun = false, spawn = spawnSync,
+  out = process.stdout, err = process.stderr }) {
+  const fail = (code, message) => {
+    if (asJson) out.write(`${JSON.stringify({ ok: false, code, message, path: bootstrap })}\n`);
+    err.write(`${message}\n`);
+    return 1;
   };
-  walk('');
-  return removed;
+  if (!fs.existsSync(bootstrap)) {
+    return fail('no-bootstrap', `[hydrate] the hydrate bootstrap is missing from this installation: ${bootstrap} - re-sync, then commit it`);
+  }
+  const args = [bootstrap, '--from', base, ...(asJson ? ['--json'] : []), ...(dryRun ? ['--dry-run'] : [])];
+  const r = spawn(process.execPath, args, { cwd, stdio: 'inherit' });
+  if (r.error) return fail('bootstrap-failed', `[hydrate] the bootstrap could not start: ${r.error.message}`);
+  if (r.signal) return fail('bootstrap-failed', `[hydrate] the bootstrap was killed by ${r.signal} before it finished`);
+  return r.status ?? 1;
 }
 
 /**
@@ -335,12 +396,13 @@ function readPackageName(cwd) {
  * The stderr notes a hydration run prints after its result line.
  * @param {{action: string}} plan
  * @param {{measured: boolean, hazard: boolean, reason: string|null}} eol
+ * @param {{keysNoted?: boolean}} [opts] keysNoted: the bootstrap already printed the keys note
  * @returns {string[]}
  */
-export function hydrationNotes(plan, eol) {
+export function hydrationNotes(plan, eol, { keysNoted = false } = {}) {
   const notes = [];
   if (eol?.hazard) notes.push(`[hydrate] WARN line endings: ${eol.reason}. Fix: ${EOL_FIX}`);
-  if (plan?.action === 'copy') {
+  if (plan?.action === 'copy' && !keysNoted) {
     notes.push('[hydrate] keys are not copied: put them in ~/.audit-loop.env (per-user; every worktree reads it). '
       + 'Run node scripts/check-setup.mjs and read its `audit route:` line before any spend.');
   }
@@ -376,7 +438,7 @@ function main() {
     mainWorktree,
     packageName: readPackageName(cwd),
     sourceExists: src ? fs.existsSync(src) : false,
-    manifestExists: manifestSrc ? fs.existsSync(manifestSrc) : false,
+    manifestExists: manifestSrc ? stampNamesCommit(manifestSrc) : false,
     explicitSource,
     // Resolved HERE, not inside the pure planner: detection reads the
     // filesystem, and a two-lockfile repo is deliberately left ambiguous by
@@ -384,32 +446,26 @@ function main() {
     installCommand: displayDlx(detectPackageManager(cwd), [...INSTALL_ARGV]),
   });
 
-  let pruned = [];
+  // The copy is the bootstrap's (one implementation): link refusal, stamp validation,
+  // prune, --dry-run, per-item counts. Its exit code is this run's.
+  let childStatus = null;
   if (plan.action === 'copy') {
-    for (const item of plan.items) {
-      if (!item.present) continue;
-      if (item.recursive) {
-        fs.cpSync(item.from, item.to, { recursive: true });
-        pruned = pruned.concat(pruneStale(item.from, item.to));
-      } else {
-        fs.mkdirSync(path.dirname(item.to), { recursive: true });
-        fs.copyFileSync(item.from, item.to);
-      }
-    }
+    childStatus = runBootstrap({ bootstrap: resolveBootstrapPath(), base, cwd, asJson, dryRun: process.argv.includes('--dry-run') });
   }
   // A fresh worktree is where these two bite, and neither is a copy problem:
   // the CRLF pair rewrites committed LF (byte-identity tests fail), and the keys
   // are never copied (no audit route) — see lib/eol-hazard.mjs and
   // lib/install/audit-readiness.mjs. Warn-only; never touches a .env.
   const eol = probeEolHazard(cwd);
-  const notes = hydrationNotes(plan, eol);
+  // The bootstrap already printed the keys note on a delegated copy.
+  const notes = hydrationNotes(plan, eol, { keysNoted: childStatus !== null });
   for (const n of notes) process.stderr.write(`${n}
 `);
+  if (childStatus !== null) { process.exitCode = childStatus; return; }
   if (asJson) {
-    console.log(JSON.stringify({ ok: plan.action !== 'fail', ...plan, pruned, eol }));
+    console.log(JSON.stringify({ ok: plan.action !== 'fail', ...plan, eol }));
   } else {
-    const message = pruned.length > 0 ? `${plan.message} (pruned ${pruned.length} stale item(s))` : plan.message;
-    (plan.action === 'fail' ? process.stderr : process.stdout).write(`${message}\n`);
+    (plan.action === 'fail' ? process.stderr : process.stdout).write(`${plan.message}\n`);
   }
   process.exit(plan.action === 'fail' ? 1 : 0);
 }

@@ -16,11 +16,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { gitFixtureEnv } from './helpers/fixtures.mjs';
 
 import {
-  planHydration, resolveMainWorktree, resolveExplicitSource, pruneStale,
+  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath, runBootstrap, dotGitIsCommonDir, stampNamesCommit,
   SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH, SOURCE_ENV_VAR, INSTALL_ARGV, DEFAULT_INSTALL_COMMAND,
 } from '../scripts/skills-hydrate.mjs';
 import { displayDlx } from '../scripts/lib/package-manager.mjs';
@@ -28,8 +28,13 @@ import { MANIFEST_RELATIVE_PATH } from '../scripts/lib/sync-manifest.mjs';
 import {
   markerNamedNpmScripts, checkMarkerRemedies, checkDocumentedRecipes,
   MARKER_BLOCK, PENDING_NOTE_READ_RECIPE, PENDING_NOTE_WRITE_RECIPE,
-  CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy,
+  CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy, hydrateRecipeVintage, HYDRATE_BOOTSTRAP_DEST,
 } from '../scripts/lib/worktree-preflight.mjs';
+import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
+
+const REPO_ROOT = path.resolve(import.meta.dirname, '..');
+const BOOTSTRAP_SRC = path.join(REPO_ROOT, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC);
+const RETIRED_ONE_LINER = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'tests/fixtures/hydrate/retired-inline-recipe.json'), 'utf8')).body;
 
 const MAIN = path.resolve('/repo');
 const WORKTREE = path.resolve('/repo/.claude/worktrees/wt');
@@ -50,8 +55,10 @@ describe('planHydration — every branch, without touching a filesystem', () => 
 
   it('the consumer MAIN checkout is a no-op that says so — it never re-syncs', () => {
     const p = planHydration({
-      cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true,
+      cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true, manifestExists: true,
     });
+    // ...but not without the stamp every worktree copies from.
+    assert.equal(planHydration({ cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true }).code, 'no-stamp');
     assert.equal(p.action, 'noop');
     assert.equal(p.code, 'main-checkout');
   });
@@ -75,7 +82,7 @@ describe('planHydration — every branch, without touching a filesystem', () => 
   it('an explicit --from source overrides the git-derived one', () => {
     const p = planHydration({
       cwd: MAIN, mainWorktree: MAIN, packageName: 'some-consumer',
-      sourceExists: true, explicitSource: OTHER,
+      sourceExists: true, manifestExists: true, explicitSource: OTHER,
     });
     assert.equal(p.action, 'copy');
     assert.ok(p.from.startsWith(OTHER), `${p.from} must come from the explicit source`);
@@ -84,7 +91,7 @@ describe('planHydration — every branch, without touching a filesystem', () => 
   it('an explicit source works where git can answer nothing at all', () => {
     const p = planHydration({
       cwd: MAIN, mainWorktree: null, packageName: 'some-consumer',
-      sourceExists: true, explicitSource: OTHER,
+      sourceExists: true, manifestExists: true, explicitSource: OTHER,
     });
     assert.equal(p.action, 'copy');
   });
@@ -154,7 +161,7 @@ describe('planHydration — every branch, without touching a filesystem', () => 
 
   it('a worktree with tooling in main copies it', () => {
     const p = planHydration({
-      cwd: WORKTREE, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true,
+      cwd: WORKTREE, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true, manifestExists: true,
     });
     assert.equal(p.action, 'copy');
     assert.equal(p.from, path.resolve(MAIN, SYNCED_TOOLING_DIR));
@@ -174,21 +181,21 @@ describe('planHydration — every branch, without touching a filesystem', () => 
     assert.equal(p.items[1].from, path.resolve(MAIN, SYNCED_MANIFEST_PATH));
     assert.equal(p.items[1].to, path.resolve(WORKTREE, SYNCED_MANIFEST_PATH));
     assert.equal(p.items[1].recursive, false, 'the manifest is a FILE, not a tree');
-    assert.match(p.message, /2\/2 items/);
+    assert.match(p.message, /will copy 2 items/);
   });
 
-  it('PARTIAL hydration says so on the line an operator reads', () => {
-    // The failure this replaces was silent: "copied <path>", exit 0, and the
-    // absent stamp visible only as a null inside --json.
+  it('A MISSING STAMP FAILS CLOSED (2026-11-28) — it used to copy the tree and warn, exit 0', () => {
+    // Two consumers' worktree sessions ran on tooling that could not say which upstream
+    // commit it came from; the old plan was a 'copy' with a warning nobody acted on.
     const p = planHydration({
       cwd: WORKTREE, mainWorktree: MAIN, packageName: 'some-consumer',
       sourceExists: true, manifestExists: false,
     });
-    assert.equal(p.action, 'copy', 'a missing stamp does not block the tooling copy');
-    assert.equal(p.items[1].present, false);
-    assert.match(p.message, /1\/2 items/);
-    assert.match(p.message, /NO bundle stamp/);
-    assert.match(p.message, new RegExp(SYNCED_MANIFEST_PATH.replace('.', '\\.')));
+    assert.equal(p.action, 'fail');
+    assert.equal(p.code, 'no-stamp');
+    assert.match(p.message, /no bundle stamp at .*re-sync the main checkout first/);
+    // negative control: with the stamp present the same facts copy.
+    assert.equal(planHydration({ cwd: WORKTREE, mainWorktree: MAIN, packageName: 'some-consumer', sourceExists: true, manifestExists: true }).action, 'copy');
   });
 
   it('the manifest path agrees with sync-manifest.mjs — N copies legal, drift not', () => {
@@ -210,7 +217,30 @@ describe('planHydration — every branch, without touching a filesystem', () => 
 describe('resolveMainWorktree', () => {
   it('returns the PARENT of the git common dir', () => {
     const run = () => `${MAIN.replace(/\\/g, '/')}/.git\n`;
-    assert.equal(resolveMainWorktree(run), path.resolve(MAIN));
+    assert.equal(resolveMainWorktree(run, () => true), path.resolve(MAIN));
+  });
+
+  it('a parent holding SOME .git that is not the common dir is rejected (an unrelated checkout)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-unrelated-'));
+    try {
+      const env = gitFixtureEnv();
+      execFileSync('git', ['init', '-q'], { cwd: root, env }); // root is an unrelated checkout
+      const common = path.join(root, 'separate.git');
+      fs.mkdirSync(common);
+      assert.equal(dotGitIsCommonDir(root, common), false, 'root/.git is not the separate git dir');
+      assert.equal(dotGitIsCommonDir(root, path.join(root, '.git')), true, 'control: its own .git is');
+      // A symlinked .git (Git supports it) is followed, then compared by real path.
+      const linked = path.join(root, 'linked');
+      fs.mkdirSync(path.join(linked, '.git-store'), { recursive: true });
+      fs.symlinkSync(path.join(linked, '.git-store'), path.join(linked, '.git'), process.platform === 'win32' ? 'junction' : 'dir');
+      assert.equal(dotGitIsCommonDir(linked, path.join(linked, '.git')), true, 'symlinked .git');
+      assert.equal(dotGitIsCommonDir(linked, path.join(linked, '.git-store')), true, 'same target by real path');
+    } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+
+  it('returns null when that parent holds no .git (separate-git-dir, bare): cannot say, never a guess', () => {
+    const run = () => '/elsewhere/repo.git\n';
+    assert.equal(resolveMainWorktree(run, () => false), null);
   });
 
   it('returns null when git throws, rather than propagating', () => {
@@ -227,7 +257,8 @@ describe('checkMarkerRemedies — the gate on the gate', () => {
 
   it('passes when package.json defines every named script', () => {
     const r = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': 'node …' } }) });
-    assert.deepEqual(r, { ok: true, missing: [], circular: [], stampless: [], stampCapability: { 'skills:hydrate': 'unknown' }, checked: ['skills:hydrate'] });
+    assert.deepEqual(r, { ok: true, missing: [], circular: [], stampless: [], outdated: [], bootstrapMissing: [], bootstrapUncommitted: [], bootstrapCommitUnknown: [],
+      stampCapability: { 'skills:hydrate': 'unknown' }, checked: ['skills:hydrate'] });
   });
 
   it('THE CONSUMER SHAPE: a remedy that runs a file inside scripts/.claude-skills/ fails as circular', () => {
@@ -262,7 +293,12 @@ describe('checkMarkerRemedies — the gate on the gate', () => {
       assert.equal(bad.ok, false);
       assert.deepEqual(bad.circular, ['skills:hydrate']);
       fs.writeFileSync(path.join(root, 'package.json'), `{${CONSUMER_HYDRATE_NPM_SCRIPT.replace(/^/, '"scripts": {')}}}`);
-      assert.equal(checkMarkerRemedies(root).ok, true, 'the canonical one-liner on disk must pass');
+      const noBootstrap = checkMarkerRemedies(root);
+      assert.deepEqual(noBootstrap.bootstrapMissing, ['skills:hydrate'], 'the entry alone cannot run: the file it names is absent');
+      fs.mkdirSync(path.join(root, '.audit-loop'));
+      fs.copyFileSync(BOOTSTRAP_SRC, path.join(root, HYDRATE_BOOTSTRAP_DEST));
+      // Not a git checkout, so commit state is not claimed either way.
+      assert.equal(checkMarkerRemedies(root).ok, true, 'the canonical entry with its bootstrap on disk must pass');
     } finally {
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
@@ -411,171 +447,236 @@ describe('the plain-clone remedy speaks the reader\u2019s package manager', () =
   });
 });
 
-describe('pruneStale — topicIds 7949a7c28e1c, a1b7f50d0277, d19c7f929169, f19a74763f93', () => {
+describe('CONSUMER_HYDRATE_NPM_SCRIPT — one line that runs the tracked bootstrap', () => {
+  // Prune, the stamp, link refusal and --dry-run are pinned against the bootstrap itself in
+  // tests/hydrate-bootstrap.test.mjs. Here: the entry, the doctor's reading of it, and the
+  // CES CLI that delegates to the same bootstrap.
   const tmpDirs = [];
-  function mkTmp() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-hydrate-prune-'));
-    tmpDirs.push(dir);
-    return dir;
-  }
   afterEach(() => {
     while (tmpDirs.length) {
       const dir = tmpDirs.pop();
       try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best-effort */ }
     }
   });
+  const env = gitFixtureEnv();
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  const commit = (cwd) => git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'c');
+  function consumer({ withTooling = true } = {}) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-entry-'));
+    tmpDirs.push(root);
+    const main = path.join(root, 'main');
+    fs.mkdirSync(main);
+    git(main, 'init', '-q');
+    fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: {} }));
+    git(main, 'add', 'package.json');
+    commit(main);
+    if (withTooling) {
+      fs.mkdirSync(path.join(main, SYNCED_TOOLING_DIR, 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(main, SYNCED_TOOLING_DIR, 'lib', 'b.mjs'), 'b');
+      fs.writeFileSync(path.join(main, SYNCED_MANIFEST_PATH), JSON.stringify({ generatedAt: '2026-11-28T00:00:00Z', repo: 'o/r', branch: 'main', commitSha: 'c'.repeat(40), files: { 'scripts/.claude-skills/lib/b.mjs': `sha256:${'0'.repeat(64)}` } }));
+    }
+    return { root, main };
+  }
+  const canonical = JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`);
 
-  it('removes a file present in dest but no longer present in src', () => {
-    const root = mkTmp();
-    const src = path.join(root, 'src');
-    const dest = path.join(root, 'dest');
-    fs.mkdirSync(src, { recursive: true });
-    fs.writeFileSync(path.join(src, 'a.mjs'), 'current');
-    fs.mkdirSync(dest, { recursive: true });
-    fs.writeFileSync(path.join(dest, 'a.mjs'), 'current');
-    fs.writeFileSync(path.join(dest, 'deleted-upstream.mjs'), 'stale — no longer in src');
-
-    const removed = pruneStale(src, dest);
-
-    assert.deepEqual(removed, ['deleted-upstream.mjs']);
-    assert.equal(fs.existsSync(path.join(dest, 'a.mjs')), true, 'a live file must survive');
-    assert.equal(fs.existsSync(path.join(dest, 'deleted-upstream.mjs')), false, 'the stale file must be gone');
+  it('is exactly "node <the tracked bootstrap destination>", and reads as current, stamping, not circular', () => {
+    assert.equal(canonical['skills:hydrate'], `node ${LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST}`);
+    assert.equal(hydrateRecipeVintage(canonical['skills:hydrate']), 'current');
+    assert.equal(isCircularRemedy(canonical['skills:hydrate']), false);
   });
 
-  it('removes a whole directory deleted upstream, recursively', () => {
-    const root = mkTmp();
-    const src = path.join(root, 'src');
-    const dest = path.join(root, 'dest');
-    fs.mkdirSync(src, { recursive: true });
-    fs.mkdirSync(path.join(dest, 'retired-dir', 'nested'), { recursive: true });
-    fs.writeFileSync(path.join(dest, 'retired-dir', 'x.mjs'), 'stale');
-    fs.writeFileSync(path.join(dest, 'retired-dir', 'nested', 'y.mjs'), 'stale');
-
-    const removed = pruneStale(src, dest);
-
-    assert.equal(fs.existsSync(path.join(dest, 'retired-dir')), false);
-    assert.ok(removed.includes('retired-dir'));
+  it('the RETIRED inline one-liner reads as outdated (fails open, deletes through links); control: the current entry does not', () => {
+    const r = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': RETIRED_ONE_LINER } }) });
+    assert.equal(r.ok, false);
+    assert.deepEqual(r.outdated, ['skills:hydrate']);
+    assert.deepEqual(r.stampless, [], 'it stamps; its defect is a different one');
+    const ok = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'same', headScripts: () => canonical });
+    assert.equal(ok.ok, true, JSON.stringify(ok));
+    const viaAlias = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': 'npm run real', real: RETIRED_ONE_LINER } }) });
+    assert.deepEqual(viaAlias.outdated, ['skills:hydrate'], 'an npm-run alias is followed');
   });
 
-  it('leaves a directory that still exists in src untouched even if pruning left it non-empty', () => {
-    const root = mkTmp();
-    const src = path.join(root, 'src');
-    const dest = path.join(root, 'dest');
-    fs.mkdirSync(path.join(src, 'lib'), { recursive: true });
-    fs.writeFileSync(path.join(src, 'lib', 'keep.mjs'), 'current');
-    fs.mkdirSync(path.join(dest, 'lib'), { recursive: true });
-    fs.writeFileSync(path.join(dest, 'lib', 'keep.mjs'), 'current');
-    fs.writeFileSync(path.join(dest, 'lib', 'gone.mjs'), 'stale');
-
-    const removed = pruneStale(src, dest);
-
-    assert.deepEqual(removed, [path.join('lib', 'gone.mjs')]);
-    assert.equal(fs.existsSync(path.join(dest, 'lib')), true, 'the directory itself is still current in src');
-    assert.equal(fs.existsSync(path.join(dest, 'lib', 'keep.mjs')), true);
+  it('COMMIT STATE in a real repo: untracked and staged-only read as uncommitted; committed passes; an uncommitted entry change is caught', () => {
+    const { main } = consumer({ withTooling: false });
+    fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: canonical }));
+    fs.mkdirSync(path.join(main, '.audit-loop'));
+    fs.copyFileSync(BOOTSTRAP_SRC, path.join(main, HYDRATE_BOOTSTRAP_DEST));
+    assert.deepEqual(checkMarkerRemedies(main).bootstrapUncommitted, ['skills:hydrate'], 'untracked');
+    git(main, 'add', HYDRATE_BOOTSTRAP_DEST, 'package.json');
+    assert.deepEqual(checkMarkerRemedies(main).bootstrapUncommitted, ['skills:hydrate'], 'staged only: a worktree from HEAD lacks it');
+    commit(main);
+    assert.equal(checkMarkerRemedies(main).ok, true, 'committed: what HEAD gives a worktree is the remedy on disk');
+    // The bootstrap is committed, but the package.json entry change is not.
+    git(main, 'rm', '-q', '--cached', 'package.json');
+    fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: {} }));
+    git(main, 'add', 'package.json');
+    commit(main);
+    fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: canonical }));
+    assert.deepEqual(checkMarkerRemedies(main).bootstrapUncommitted, ['skills:hydrate'], 'HEAD\'s package.json lacks the entry');
   });
 
-  it('a fully in-sync mirror is left completely alone', () => {
-    const root = mkTmp();
-    const src = path.join(root, 'src');
-    const dest = path.join(root, 'dest');
-    fs.mkdirSync(src, { recursive: true });
-    fs.writeFileSync(path.join(src, 'a.mjs'), 'current');
-    fs.mkdirSync(dest, { recursive: true });
-    fs.writeFileSync(path.join(dest, 'a.mjs'), 'current');
-
-    assert.deepEqual(pruneStale(src, dest), []);
-    assert.equal(fs.existsSync(path.join(dest, 'a.mjs')), true);
+  it('RUN FOR REAL: the canonical entry, executed in a linked worktree, hydrates through the committed bootstrap', () => {
+    const { root, main } = consumer();
+    fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: canonical }));
+    fs.mkdirSync(path.join(main, '.audit-loop'));
+    fs.copyFileSync(BOOTSTRAP_SRC, path.join(main, HYDRATE_BOOTSTRAP_DEST));
+    git(main, 'add', 'package.json', HYDRATE_BOOTSTRAP_DEST);
+    commit(main);
+    const wt = path.join(root, 'wt');
+    git(main, 'worktree', 'add', '-q', '--detach', wt);
+    const r = spawnSync(canonical['skills:hydrate'], { cwd: wt, env, shell: true, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(fs.existsSync(path.join(wt, SYNCED_TOOLING_DIR, 'lib', 'b.mjs')));
+    assert.ok(fs.existsSync(path.join(wt, SYNCED_MANIFEST_PATH)));
+    assert.match(r.stdout, /hydrated 2\/2 items/);
   });
 
-  it('a dest that does not exist yet is a no-op, not a crash', () => {
-    const root = mkTmp();
-    assert.deepEqual(pruneStale(path.join(root, 'src'), path.join(root, 'never-created')), []);
+  it('skills-hydrate.mjs DELEGATES the copy to the bootstrap of its own installation (--from names data only)', () => {
+    const { root, main } = consumer();
+    const wt = path.join(root, 'wt');
+    git(main, 'worktree', 'add', '-q', '--detach', wt);
+    // The source checkout has no .audit-loop/ at all: the bootstrap must come from this installation.
+    assert.equal(fs.existsSync(path.join(main, '.audit-loop')), false);
+    const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'skills-hydrate.mjs'), '--from', main], { cwd: wt, env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /scripts\/\.claude-skills: 1 files - 1 added/);
+    assert.ok(fs.existsSync(path.join(wt, SYNCED_MANIFEST_PATH)));
+    // The same refusal surface: no stamp in the source is exit 1 from the planner, before any spawn.
+    fs.rmSync(path.join(main, SYNCED_MANIFEST_PATH), { force: true, maxRetries: 3, retryDelay: 50, recursive: true });
+    const no = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'skills-hydrate.mjs'), '--from', main], { cwd: wt, env, encoding: 'utf8' });
+    assert.equal(no.status, 1);
+    assert.match(no.stderr, /no bundle stamp/);
   });
 
-  it('hydration converges a mirror across a real prune-then-copy cycle, not just an overlay', () => {
-    // The end-to-end contract this fixes: hydrate once, delete a file upstream,
-    // hydrate again — the second hydration must remove it from the mirror
-    // rather than leaving it there forever (the exact defect named in the
-    // linked topicIds).
-    const root = mkTmp();
-    const src = path.join(root, 'src');
-    const dest = path.join(root, 'dest');
-    fs.mkdirSync(src, { recursive: true });
-    fs.writeFileSync(path.join(src, 'a.mjs'), 'v1');
-    fs.writeFileSync(path.join(src, 'b.mjs'), 'v1');
+  it('resolveBootstrapPath: consumer layout -> <root>/.audit-loop/, source layout -> the sibling file', () => {
+    const consumerRoot = path.resolve('/c/repo');
+    assert.equal(resolveBootstrapPath(path.join(consumerRoot, 'scripts', '.claude-skills')),
+      path.join(consumerRoot, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST));
+    assert.equal(resolveBootstrapPath(path.join(REPO_ROOT, 'scripts')), BOOTSTRAP_SRC);
+    assert.ok(fs.existsSync(resolveBootstrapPath()), 'this installation has its bootstrap');
+  });
 
-    // First hydration.
-    fs.cpSync(src, dest, { recursive: true });
-    pruneStale(src, dest);
-    assert.deepEqual(fs.readdirSync(dest).sort(), ['a.mjs', 'b.mjs']);
-
-    // b.mjs is removed upstream.
-    fs.rmSync(path.join(src, 'b.mjs'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
-
-    // Second hydration — the overlay copy alone would leave b.mjs behind.
-    fs.cpSync(src, dest, { recursive: true });
-    pruneStale(src, dest);
-    assert.deepEqual(fs.readdirSync(dest).sort(), ['a.mjs'], 'b.mjs must not survive a re-hydration after upstream deletion');
+  it('SHARED MESSAGES: the planner and the bootstrap say the same thing on the branches they share', () => {
+    const run = (cwd) => spawnSync(process.execPath, [BOOTSTRAP_SRC], { cwd, env, encoding: 'utf8' });
+    // main checkout
+    const a = consumer();
+    const mainOut = run(a.main);
+    assert.equal(mainOut.stdout.trim(), planHydration({ cwd: a.main, mainWorktree: a.main, packageName: 'x', sourceExists: true, manifestExists: true }).message);
+    // no tooling in main
+    const b = consumer({ withTooling: false });
+    const wtB = path.join(b.root, 'wt');
+    git(b.main, 'worktree', 'add', '-q', '--detach', wtB);
+    const mainB = fs.realpathSync(b.main);
+    const expected = planHydration({ cwd: wtB, mainWorktree: resolveMainWorktree((c, args) => execFileSync(c, args, { cwd: wtB, encoding: 'utf8' })), packageName: 'x', sourceExists: false }).message;
+    assert.equal(run(wtB).stderr.trim(), expected, `main=${mainB}`);
+    // no stamp
+    fs.mkdirSync(path.join(b.main, SYNCED_TOOLING_DIR), { recursive: true });
+    fs.writeFileSync(path.join(b.main, SYNCED_TOOLING_DIR, 'a.mjs'), 'a');
+    const expectedNoStamp = planHydration({ cwd: wtB, mainWorktree: resolveMainWorktree((c, args) => execFileSync(c, args, { cwd: wtB, encoding: 'utf8' })), packageName: 'x', sourceExists: true, manifestExists: false }).message;
+    assert.equal(run(wtB).stderr.trim(), expectedNoStamp);
   });
 });
 
-describe('CONSUMER_HYDRATE_NPM_SCRIPT — the one-liner /ship-checked documents, run for real', () => {
-  // `pruneStale` above pins the repo's own `skills-hydrate.mjs`. A consumer
-  // never runs that: /ship-checked's Worktree preflight hands them this inline
-  // `node -e` one-liner (checkDocumentedRecipes pins the SKILL.md copy to the
-  // constant). Audit finding 4bb97a47 (2026-09-13): the one-liner was a bare
-  // recursive overlay, so a file deleted upstream survived every re-hydration,
-  // and the manifest was copied only when present, silently. Execute the
-  // constant itself in a real linked worktree, so dropping `prune` from it
-  // fails here rather than in a consumer.
-  const tmpDirs = [];
-  afterEach(() => {
-    while (tmpDirs.length) {
-      const dir = tmpDirs.pop();
-      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best-effort */ }
-    }
-  });
-
-  function hydrateCode() {
-    const cmd = JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`)['skills:hydrate'];
-    const m = cmd.match(/^node -e "([\s\S]*)"$/);
-    assert.ok(m, `unexpected one-liner shape: ${cmd.slice(0, 60)}`);
-    return m[1];
+describe('the doctor reads what a worktree made from HEAD receives (audit R1 H1/H4/H16)', () => {
+  const env = gitFixtureEnv();
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  const commit = (cwd) => git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'c');
+  const canonical = JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`);
+  const roots = [];
+  afterEach(() => { while (roots.length) { try { fs.rmSync(roots.pop(), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best effort */ } } });
+  function committedConsumer(scripts) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-head-'));
+    roots.push(root);
+    git(root, 'init', '-q');
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts }));
+    fs.mkdirSync(path.join(root, '.audit-loop'));
+    fs.copyFileSync(BOOTSTRAP_SRC, path.join(root, HYDRATE_BOOTSTRAP_DEST));
+    git(root, 'add', 'package.json', HYDRATE_BOOTSTRAP_DEST);
+    commit(root);
+    return root;
   }
 
-  it('converges the worktree mirror: an upstream deletion is pruned, and a missing manifest is named', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-oneliner-'));
-    tmpDirs.push(root);
-    const main = path.join(root, 'main');
-    const wt = path.join(root, 'wt');
-    const env = gitFixtureEnv();
-    const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    fs.mkdirSync(main);
-    git(main, 'init', '-q');
-    fs.writeFileSync(path.join(main, 'README.md'), 'x\n');
-    git(main, 'add', 'README.md');
-    git(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init');
-    git(main, 'worktree', 'add', '-q', '--detach', wt);
+  it('an edited-but-uncommitted bootstrap is uncommitted; control: committed reads ok', () => {
+    const root = committedConsumer(canonical);
+    assert.equal(checkMarkerRemedies(root).ok, true);
+    fs.appendFileSync(path.join(root, HYDRATE_BOOTSTRAP_DEST), '// a newer sync\n');
+    assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate'], 'HEAD holds the older blob');
+  });
 
-    const tooling = path.join(main, 'scripts', '.claude-skills');
-    fs.mkdirSync(path.join(tooling, 'lib'), { recursive: true });
-    fs.writeFileSync(path.join(tooling, 'a.mjs'), 'a');
-    fs.writeFileSync(path.join(tooling, 'lib', 'b.mjs'), 'b');
-    const run = () => execFileSync(process.execPath, ['-e', hydrateCode()], { cwd: wt, env, encoding: 'utf8' });
+  it('the alias chain is compared after resolution on both sides', () => {
+    const root = committedConsumer({ 'skills:hydrate': 'npm run h', h: 'echo old' });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts: { 'skills:hydrate': 'npm run h', h: canonical['skills:hydrate'] } }));
+    assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate'], 'HEAD\'s alias target is not the bootstrap');
+  });
 
-    const first = run();
-    const mirror = path.join(wt, 'scripts', '.claude-skills');
-    assert.ok(fs.existsSync(path.join(mirror, 'lib', 'b.mjs')), 'first hydration copies the tree');
-    assert.match(first, /copied 1\/2 items/);
-    assert.match(first, /NOT scripts\/\.sync-manifest\.json/, 'an absent manifest must be named, not skipped silently');
+  it('HEAD with no package.json is uncommitted, not unknown; a repo with no HEAD is unknown, never ok-and-silent', () => {
+    const root = committedConsumer({});
+    git(root, 'rm', '-q', '--cached', 'package.json');
+    commit(root);
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts: canonical }));
+    assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate']);
 
-    fs.rmSync(path.join(tooling, 'lib'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
-    fs.writeFileSync(path.join(main, 'scripts', '.sync-manifest.json'), '{}');
-    const second = run();
-    assert.equal(fs.existsSync(path.join(mirror, 'lib')), false,
-      'a directory deleted upstream must not survive re-hydration (overlay-only copy)');
-    assert.ok(fs.existsSync(path.join(mirror, 'a.mjs')));
-    assert.match(second, /copied 2\/2 items/);
-    assert.ok(fs.existsSync(path.join(wt, 'scripts', '.sync-manifest.json')), 'the manifest travels with the tree');
+    const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-nohead-'));
+    roots.push(fresh);
+    git(fresh, 'init', '-q');
+    fs.writeFileSync(path.join(fresh, 'package.json'), JSON.stringify({ name: 'c', scripts: canonical }));
+    fs.mkdirSync(path.join(fresh, '.audit-loop'));
+    fs.copyFileSync(BOOTSTRAP_SRC, path.join(fresh, HYDRATE_BOOTSTRAP_DEST));
+    const r = checkMarkerRemedies(fresh);
+    assert.deepEqual(r.bootstrapCommitUnknown, ['skills:hydrate']);
+    assert.deepEqual(r.bootstrapUncommitted, []);
+  });
+});
+
+describe('runBootstrap — under --json the delegation failures still emit one object (audit R1 H6)', () => {
+  const sink = () => { let t = ''; return { write: (s) => { t += s; }, text: () => t }; };
+  it('a missing bootstrap, a spawn error and a signal each print one JSON failure and return 1', () => {
+    for (const [bootstrap, spawn, code] of [
+      [path.join(os.tmpdir(), 'no-such-bootstrap.mjs'), () => ({ status: 0 }), 'no-bootstrap'],
+      [BOOTSTRAP_SRC, () => ({ error: new Error('EACCES') }), 'bootstrap-failed'],
+      [BOOTSTRAP_SRC, () => ({ signal: 'SIGKILL', status: null }), 'bootstrap-failed'],
+    ]) {
+      const out = sink(), err = sink();
+      assert.equal(runBootstrap({ bootstrap, base: '/b', cwd: '/c', asJson: true, spawn, out, err }), 1, code);
+      const lines = out.text().trim().split('\n');
+      assert.equal(lines.length, 1);
+      assert.equal(JSON.parse(lines[0]).code, code);
+      assert.ok(err.text().length > 0, 'diagnostics on stderr too');
+    }
+  });
+  it('control: a child that ran is its own result — nothing is added, its status is returned', () => {
+    const out = sink(), err = sink();
+    assert.equal(runBootstrap({ bootstrap: BOOTSTRAP_SRC, base: '/b', cwd: '/c', asJson: true, spawn: () => ({ status: 1 }), out, err }), 1);
+    assert.equal(out.text(), '');
+  });
+});
+
+describe('stampNamesCommit — the planner reads a stamp the way the bootstrap refuses one (final-gate G1)', () => {
+  it('absent, unparseable and sha-less are not a stamp; a hex sha is', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-stamp-'));
+    try {
+      const f = path.join(dir, 's.json');
+      assert.equal(stampNamesCommit(f), false, 'absent');
+      fs.writeFileSync(f, '{not json');
+      assert.equal(stampNamesCommit(f), false, 'unparseable');
+      fs.writeFileSync(f, JSON.stringify({ commitSha: null }));
+      assert.equal(stampNamesCommit(f), false, 'no sha');
+      fs.writeFileSync(f, JSON.stringify({ commitSha: 'a'.repeat(40) }));
+      assert.equal(stampNamesCommit(f), true, 'control');
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+
+  it('END TO END: skills-hydrate in a main checkout with a malformed stamp exits 1, like the bootstrap', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-mainstamp-'));
+    try {
+      const env = gitFixtureEnv();
+      execFileSync('git', ['init', '-q'], { cwd: root, env });
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'some-consumer' }));
+      fs.mkdirSync(path.join(root, SYNCED_TOOLING_DIR), { recursive: true });
+      fs.writeFileSync(path.join(root, SYNCED_MANIFEST_PATH), '{not json');
+      const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'skills-hydrate.mjs')], { cwd: root, env, encoding: 'utf8' });
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, /no bundle stamp/);
+    } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });

@@ -22,17 +22,37 @@ command that uses it dies on a bare `MODULE_NOT_FOUND`. The fix is the
 ## When the repo has no `skills:hydrate` script
 
 It has not adopted the remedy yet. Ask the user before changing their
-`package.json`; with their go-ahead, add this entry to its `scripts` and run it — it copies the tooling tree in from the main checkout, and
-leans on nothing but node and git:
-
+`package.json`; with their go-ahead, add this entry to its `scripts` and run it:
 
 ```json
-"skills:hydrate": "node -e \"const{execFileSync}=require('node:child_process'),p=require('node:path'),f=require('node:fs');const main=p.dirname(execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{encoding:'utf8'}).trim());const dir='scripts/.claude-skills';const src=p.join(main,dir);if(p.resolve(dir)===p.resolve(src)){console.log('[hydrate] main checkout - nothing to do');process.exit(0)}if(!f.existsSync(src)){console.error('[hydrate] no tooling at '+src+' - re-sync the main checkout first');process.exit(1)}f.cpSync(src,dir,{recursive:true});const prune=(s,d)=>{if(!f.existsSync(d))return;for(const e of f.readdirSync(d,{withFileTypes:true})){const sp=p.join(s,e.name),dp=p.join(d,e.name);if(e.isDirectory()){if(!f.existsSync(sp)){f.rmSync(dp,{recursive:true,force:true});continue}prune(sp,dp);if(f.readdirSync(dp).length===0)f.rmSync(dp,{recursive:true,force:true})}else if(!f.existsSync(sp))f.rmSync(dp,{force:true})}};prune(src,dir);const man='scripts/.sync-manifest.json',ms=p.join(main,man),ok=f.existsSync(ms);if(ok){f.copyFileSync(ms,man)}console.log('[hydrate] copied '+(ok?2:1)+'/2 items from '+main+(ok?'':' - but NOT '+man+' (absent there): this tree has no bundle stamp'))\""
+"skills:hydrate": "node .audit-loop/hydrate-bootstrap.mjs"
 ```
+
+It runs the dependency-free bootstrap the sync writes to
+`.audit-loop/hydrate-bootstrap.mjs`. It copies `scripts/.claude-skills/` and the
+bundle stamp in from the main checkout, deletes what the source dropped, and
+refuses (exit 1, nothing written) on a missing or malformed stamp or any symlink
+or junction. `node .audit-loop/hydrate-bootstrap.mjs --dry-run` shows what it would change.
+
+**The file must exist first, and it is tracked.** In order:
+
+1. The main checkout has `.audit-loop/hydrate-bootstrap.mjs` — a sync from
+   claude-engineering-skills writes it. Absent there: re-sync before anything else.
+2. Commit it (with the user's go-ahead, like the rest of the sync's output), or a
+   worktree made from HEAD will not have it.
+3. A worktree whose branch predates that commit can still be hydrated by running
+   the main checkout's copy by path from the worktree, with `$MAIN` set to the
+   main checkout's path: `node "$MAIN/.audit-loop/hydrate-bootstrap.mjs"` (it
+   hydrates the directory it is run from).
+
+**Replacing an existing inline `skills:hydrate`:** the doctor (`hydration/remedy-missing`)
+reports a known retired copy as `outdated`, and that one is safe to replace with
+the entry above. Any other inline hydrator is the repo's own: read what else it
+does before replacing it.
 
 ## Why this lives here and not in SKILL.md
 
-The recipe is ~1,700 characters (about 870 tokens) and used to be inlined in every
+The recipe was once ~1,700 characters (about 870 tokens), inlined in every
 skill's marker block, where it cost every invocation that budget and pushed the rest
 of the skill toward the 5,000-token prefix Claude Code keeps after context
 compaction. A skill's own `references/` directory is copied with the skill, so this

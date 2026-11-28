@@ -1060,29 +1060,60 @@ Add one script to the consumer's `package.json`. `package.json` is tracked, so
 it is present in every worktree — that is what makes this bootstrappable at all:
 
 ```json
-"skills:hydrate": "node -e \"const{execFileSync}=require('node:child_process'),p=require('node:path'),f=require('node:fs');const main=p.dirname(execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{encoding:'utf8'}).trim());const dir='scripts/.claude-skills';const src=p.join(main,dir);if(p.resolve(dir)===p.resolve(src)){console.log('[hydrate] main checkout - nothing to do');process.exit(0)}if(!f.existsSync(src)){console.error('[hydrate] no tooling at '+src+' - re-sync the main checkout first');process.exit(1)}f.cpSync(src,dir,{recursive:true});const prune=(s,d)=>{if(!f.existsSync(d))return;for(const e of f.readdirSync(d,{withFileTypes:true})){const sp=p.join(s,e.name),dp=p.join(d,e.name);if(e.isDirectory()){if(!f.existsSync(sp)){f.rmSync(dp,{recursive:true,force:true});continue}prune(sp,dp);if(f.readdirSync(dp).length===0)f.rmSync(dp,{recursive:true,force:true})}else if(!f.existsSync(sp))f.rmSync(dp,{force:true})}};prune(src,dir);const man='scripts/.sync-manifest.json',ms=p.join(main,man),ok=f.existsSync(ms);if(ok){f.copyFileSync(ms,man)}console.log('[hydrate] copied '+(ok?2:1)+'/2 items from '+main+(ok?'':' - but NOT '+man+' (absent there): this tree has no bundle stamp'))\""
+"skills:hydrate": "node .audit-loop/hydrate-bootstrap.mjs"
 ```
+
+**Commit `.audit-loop/hydrate-bootstrap.mjs` with the rest of the sync's output.**
+The sync writes it (source: `scripts/hydrate-bootstrap.mjs`), and it is TRACKED,
+like the migrations beside it — that is how it reaches a worktree that has no
+`scripts/.claude-skills/` yet. Until it is committed, a worktree made from HEAD
+does not have it; `doctor` (`hydration/remedy-missing`) and the sync's end-of-run
+summary both say so. A worktree whose branch predates that commit can still be
+hydrated by running the main checkout's copy by path from inside it, with `$MAIN`
+set to the main checkout's path: `node "$MAIN/.audit-loop/hydrate-bootstrap.mjs"`.
 
 Then, in the worktree:
 
 ```bash
 npm run skills:hydrate
+npm run skills:hydrate -- --dry-run   # what would be added, updated and deleted; writes nothing
 ```
 
-Five properties worth knowing, each verified by running the branch:
+Properties worth knowing, each pinned by `tests/hydrate-bootstrap.test.mjs`:
 
 - In the **main checkout** it is a no-op that says so — it never re-syncs, and
-  never masks a stale bundle as a fresh one.
+  never masks a stale bundle as a fresh one. The check compares **real** paths, and
+  it still exits 1 when the main checkout's own stamp is absent or malformed.
 - With **no tooling in the main checkout** it exits **1** naming the path,
   rather than leaving you with a half-populated tree.
+- With **no bundle stamp, or a malformed one** (anything the sync's manifest
+  schema rejects, or no hex `commitSha`) it exits **1** before writing anything (fail-closed since
+  2026-11-28; it used to copy and warn, and two consumers' worktree sessions ran
+  on tooling that could not say which upstream commit it came from). A valid
+  stamp's sha is printed.
+- It **refuses every symlink or junction** — at `scripts/`,
+  `scripts/.claude-skills/`, the stamp, or anywhere inside either tree. A copy or
+  delete through a link reaches another tree; one consumer lost a `node_modules`
+  that way. Every write and delete re-checks that its target resolves inside the
+  worktree. Remove the link and re-run.
+- It **converges, not just overlays**: entries the source no longer has are
+  pruned (by name in the report), including a file that became a directory or
+  the reverse.
+- It **reports each item by name with counts** (`N files - a added, u updated,
+  s unchanged, p pruned`, then the stamp). `--json` prints one object.
+- It **refuses while a sync is writing the source** (its lock or in-progress
+  journal present), serialises hydrations of one worktree with
+  `scripts/.hydrate.lock`, and, if the source stamp changed while it copied,
+  leaves the worktree **without** a stamp rather than with one that may not
+  describe it.
 - It **copies, so it can go stale.** Re-run it in each worktree after a
   re-sync from `claude-engineering-skills`.
-- It **converges, not just overlays**: after copying, it deletes anything under
-  `scripts/.claude-skills/` that no longer exists in the main checkout's copy —
-  a file deleted or renamed upstream does not survive in an already-hydrated
-  worktree forever (fixed 2026-09; `fs.cpSync` alone only adds/updates).
-- It carries **two items, and says how many it got**: the tooling tree and
-  `scripts/.sync-manifest.json`. See below for why the second one matters.
+
+**The old inline `node -e` one-liner is retired.** It lived in each consumer's
+`package.json`, which the sync never edits, so every published revision stayed
+wherever it was pasted; it exited 0 without a stamp and copied and deleted
+through links. `doctor` reports a known copy of it as `outdated` — replace it
+with the entry above.
 
 ### The manifest travels with the tree (fixed 2026-09-07)
 
@@ -1098,10 +1129,10 @@ probes both go blind. The symptom is invisible in the line an operator reads —
 
 Reported by a consumer 2026-09-07 (upstream 5bc7ff30) whose own hand-rolled
 hydrator had made the identical omission independently, which says the split is
-easy to miss rather than that one consumer got it wrong. Both
-`scripts/skills-hydrate.mjs` and the npm one-liner above now copy it and report
-`N/2 items`; a partial hydration says on the human line that the tree has no
-bundle stamp, rather than exiting 0 as though it were complete.
+easy to miss rather than that one consumer got it wrong. The bootstrap (and
+`scripts/skills-hydrate.mjs`, which delegates the copy to it) carries both items
+and, since 2026-11-28, refuses to hydrate at all when the stamp is absent or
+malformed.
 
 **This does NOT make a worktree able to run `sync-isolation-verify`** — the
 opposite. The manifest records what the last sync wrote to the MAIN checkout's
@@ -1110,8 +1141,8 @@ manufactured. That refusal used to happen by accident (no manifest ⇒
 `manifest missing` ⇒ exit 2); it is now explicit, and `runGates` rejects a
 proven linked worktree at `preflight` naming the main checkout as the remedy.
 
-Node-only, single-quoted internals: it survives both `sh` and `cmd.exe`, which
-a `$(…)` shell substitution in an npm script does not. It assumes the common
+Node-only, no dependencies: `node <file>` survives both `sh` and `cmd.exe`,
+which a `$(…)` shell substitution in an npm script does not. It assumes the common
 git dir's parent *is* the main checkout — true for a normal repo, wrong for a
 bare-repo-plus-worktrees layout.
 

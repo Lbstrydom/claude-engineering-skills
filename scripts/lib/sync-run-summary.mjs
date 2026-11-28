@@ -12,7 +12,7 @@
  * @module scripts/lib/sync-run-summary
  */
 
-import { CONSUMER_HYDRATE_NPM_SCRIPT } from './worktree-preflight.mjs';
+import { CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from './worktree-preflight.mjs';
 // Re-exported so the sync CLI (over the file-size ratchet) takes one import for the summary's producer and its consumer.
 export { circularHydrateEntry } from './worktree-preflight.mjs';
 
@@ -27,7 +27,8 @@ export { circularHydrateEntry } from './worktree-preflight.mjs';
 export function describeCircularHydrate(allEntries, colors = {}) {
   const { Y = '', D = '', X = '' } = colors;
   const entries = (allEntries ?? []).filter((e) => e.circular?.length);
-  return [...describeCircularOnly(entries, { Y, D, X }), ...describeStamplessHydrate(allEntries, { Y, D, X })];
+  return [...describeCircularOnly(entries, { Y, D, X }), ...describeStamplessHydrate(allEntries, { Y, D, X }),
+    ...describeBootstrapHydrate(allEntries, { Y, D, X })];
 }
 
 /**
@@ -44,6 +45,28 @@ export function describeStamplessHydrate(allEntries, { Y = '', D = '', X = '' } 
     ...entries.map((e) => `  ${e.name}: ${e.stampless.map((n) => `"${n}"`).join(', ')}`),
     `  ${D}Replace the entry in each consumer's package.json (not edited here) with:${X}`,
     `  ${CONSUMER_HYDRATE_NPM_SCRIPT}`,
+  ];
+}
+
+/**
+ * The tracked-bootstrap verdicts: a retired inline one-liner (`outdated`), an entry whose bootstrap file is absent
+ * (`bootstrapMissing`), and one a worktree made from HEAD would not get (`bootstrapUncommitted`, the normal state
+ * right after a sync until the consumer commits). PURE. Printed, never applied.
+ * @param {Array<{name: string, outdated?: string[], bootstrapMissing?: string[], bootstrapUncommitted?: string[]}>} allEntries
+ */
+export function describeBootstrapHydrate(allEntries, { Y = '', D = '', X = '' } = {}) {
+  const block = (key, head, tail) => {
+    const entries = (allEntries ?? []).filter((e) => e[key]?.length);
+    if (!entries.length) return [];
+    return [`${Y}⚠ ${head}${X}`, ...entries.map((e) => `  ${e.name}: ${e[key].map((n) => `"${n}"`).join(', ')}`), ...tail];
+  };
+  const replace = [`  ${D}Replace the entry in each consumer's package.json (not edited here) with:${X}`, `  ${CONSUMER_HYDRATE_NPM_SCRIPT}`];
+  return [
+    ...block('outdated', `outdated skills:hydrate${X} ${D}(doctor probe hydration/remedy-missing) - a retired inline one-liner: it hydrates without a valid bundle stamp and copies and deletes through links:`, replace),
+    ...block('bootstrapMissing', `skills:hydrate runs ${HYDRATE_BOOTSTRAP_DEST}, which is absent${X} ${D}(doctor probe hydration/remedy-missing):`,
+      [`  ${D}Re-sync to write it, then commit it.${X}`]),
+    ...block('bootstrapUncommitted', `skills:hydrate is not committed${X} ${D}- a worktree made from HEAD does not get ${HYDRATE_BOOTSTRAP_DEST} or the entry:${X}`,
+      [`  ${D}Commit both ${HYDRATE_BOOTSTRAP_DEST} (the sync writes it) and the package.json "skills:hydrate" entry (the sync never edits package.json) in each consumer.${X}`]),
   ];
 }
 
