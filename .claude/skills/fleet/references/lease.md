@@ -28,46 +28,12 @@ provider, so it NEVER takes the slot (a chip holding it for "audit-code r1" kept
 | `lease turn --minutes <15-240>` / `--clear` | This machine's turn length (default 60). |
 | `lease status` / `lease log [--limit n]` | Read the slot, windows, waiters, turn, peak hours / the journal, oldest first. |
 | `lease peak --hours "14:00-20:00[@days],..."` / `--clear` | Peak-cost hours (machine-local). A range runs Mon-Fri unless it names days: `@sat+sun`, `@mon+wed`, `@daily`. One crossing midnight belongs to its start day. |
-| `lease run [--kind] [--for 1-180] [--wait 0-720] [--timeout 1-720] [--end-turn] [--priority high] [--note] -- <cmd> [args...]` | Take the slot (waiting in the queue up to `--wait` minutes), run the command, release on every exit, exit with ITS code. See below. |
+| `lease run [--kind] [--for 1-180] [--wait 0-720] [--timeout 1-720] [--end-turn] [--priority high] [--note] [--outcome-file] -- <cmd> [args...]` | Take the slot (queuing only with `--wait`), run the command, release on every exit, exit with ITS code. See below. |
 
 ## Running a command under the lease (`lease run`)
 
-`lease acquire` then `release` is a protocol every caller has to get right, and two callers did not: a wrapper that ignored a
-REFUSED acquire and ran the command anyway (2026-10-14), and a `timeout` wrapper that SIGTERMed the push it was protecting
-(2026-10-15). `lease run -- <cmd>` is that protocol in one verb; `sync:pr` uses the same code (as the SOURCE repo, holder `sync-pr:<target>`; its CI window is the TARGET's):
-
-- It takes the slot **exclusively** (a second run under the same session is refused, never silently rotated), recording the
-  runner's own pid, then runs `<cmd>` with its argv **verbatim** (no shell; a `.cmd` on Windows needs `cmd /c`) and the child's
-  pid attached, so a child that outlives a killed runner still reads as alive.
-- **A refused acquire never runs the command.** With `--wait <min>` it retries every ~30 s; when the wait runs out it gives
-  up, its repo still queued. A stop signal while waiting, or its launcher gone (parent or up to two further ancestors: a
-  train script killed behind `cmd.exe` counts), ends the wait: it leaves the queue, the command does NOT run. The queue
-  reaps a waiting run whose pid is dead or that has not polled for 10 min.
-- `--priority high` is for the train: while it waits and could go, a fresh grant to a normal run of the SAME repo is
-  refused (`priority`, retried). Repos are never reordered.
-- It releases on **every catchable exit**: the command finishing, failing, timing out (`--timeout`), or the runner receiving
-  SIGINT/SIGTERM/SIGHUP/SIGBREAK. A stop kills the command's whole **process tree** (POSIX process group; Windows `taskkill /T /F`, forced in one call because descendants cannot be found once the root has exited),
-  then the slot is released. SIGKILL and power loss cannot be caught: the lease expires and the recorded pid decides takeover.
-  A heartbeat renews the lease while the job runs (to `--timeout`, else 12 h): a long run never reads EXPIRED; a job
-  whose process tree used no CPU for 30 min stops renewing. `lease status` shows the tree (UTC starts), its CPU and the
-  machine's; 85%+ warns of unleased load (so does `lease run`).
-  No waiter takes a live holder's slot; forcing is a person's call.
-- `--end-turn` yields the repo's turn on release (use it when nothing further is ready); with another job of the same repo waiting it keeps the turn and logs why.
-- The command owns stdout, so `--json` is refused; the lease speaks on stderr, prefixed `fleet lease run:`.
-- Windows: `npm`/`npx` run via npm's own entry point; any other `.cmd` (corepack, pnpm, npm global bins) only if it is an exact known launcher, else it and any `.bat` fail naming the path, with argv and cwd.
-
-| Exit | Meaning |
-|---|---|
-| the command's code | it ran and exited (a signal that stopped it is 128 + the signal number) |
-| **75** | not granted (held, a window, not your turn, a train first), or the launcher died while waiting - **the command did NOT run** |
-| **70** | the lease file could not be used (unreadable, newer version, lock contention) - the command did NOT run |
-| 124 | `--timeout` stopped it |
-| 127 | the command could not be started |
-| 130 / 143 | the runner was interrupted / terminated (while waiting: the command did NOT run) |
-| 2 | argument error, before anything was acquired |
-
-A caller that must distinguish these from the command's own codes (75 and 70 are rare for a command) uses the library,
-`runUnderLease`, which returns `ran`.
+The protocol, `--wait 0`, a `lease run` inside a leased command, exit codes and `--outcome-file`, and CI on a shared host:
+`references/lease-run.md`.
 
 ## Announce and acquire refuse each other
 

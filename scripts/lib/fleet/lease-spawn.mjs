@@ -18,9 +18,13 @@
 import cp from 'node:child_process';
 
 import { describeSpawnFailure, resolveSpawnTarget } from '../spawn-target.mjs';
+import { readProcessTable, treeOf } from './lease-cpu.mjs';
 
 // Moved to scripts/lib/spawn-target.mjs (shared-lib); re-exported so every existing importer is unchanged.
 export { describeSpawnFailure, resolveSpawnTarget };
+
+/** How far apart two reads' start times of ONE process may be on POSIX (derived from elapsed time). */
+const START_TOLERANCE_MS = 3_000;
 
 /** taskkill's "the process was not found" status: the tree is already gone, which is the goal. */
 const TASKKILL_NOT_FOUND = 128;
@@ -32,10 +36,15 @@ const TASKKILL_NOT_FOUND = 128;
  *
  *  - Windows: `taskkill` exit 0 = stopped, 128 = not found (gone); any other status, a spawn failure or a signal is a failure.
  *  - POSIX: `kill(-pid)` then `kill(pid)`; ESRCH (no such process) is gone, anything else (EPERM, ...) is a failure.
+ *  - POSIX with `tree: true` (a root that is NOT a group leader: a nested `lease run`'s command, which stays in the enclosing run's
+ *    group): every descendant the process table shows, deepest first, then the root - like `taskkill /T`. Each pid found is added to
+ *    `known`, so a later (forced) call still reaches descendants that a root which has since exited can no longer name. An unreadable
+ *    table signals what is known and says so: never a quiet ok.
  * @returns {{ok: true} | {ok: false, why: string}}
  */
-export function stopTree(pid, { force = false, platform = process.platform, kill = process.kill.bind(process), spawnSync = cp.spawnSync } = {}) {
+export function stopTree(pid, { force = false, tree = false, known = new Map(), rootAlive = true, readTable = readProcessTable, platform = process.platform, kill = process.kill.bind(process), spawnSync = cp.spawnSync } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return { ok: true };
+  if (tree && platform !== 'win32') return stopTreeByTable(pid, { force, known, rootAlive, readTable, kill });
   if (platform === 'win32') {
     // `force` is irrelevant here by design: the first call already forces the whole tree (see the header).
     let r;
@@ -57,24 +66,64 @@ export function stopTree(pid, { force = false, platform = process.platform, kill
 }
 
 /**
- * Run `cmd args...` to completion, stopping its whole tree when `signal` aborts or `timeoutMs` passes.
+ * `stopTree`'s POSIX tree walk. `known` maps every pid found so far to its start time, so a pid is only ever signalled while the
+ * table shows the SAME process (a reused pid has another start time and is dropped, never killed). Each call extends the set from
+ * the root AND from every known process still alive, so a descendant started by a surviving descendant is found too; deepest first,
+ * the root last. Stated limit: a process whose parent has already exited (re-parented: a SIGTERM handler that spawns and exits, a
+ * daemon) cannot be found from the tree - that needs an OS container, as `taskkill /T` has the same limit.
+ * The root's pid is only used while `rootAlive` (the caller has not reaped it, so the pid cannot have been reused). An unreadable
+ * table fails closed: nothing remembered is signalled unverified, only a live root, and the result says so.
+ */
+function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
+  const sig = force ? 'SIGKILL' : 'SIGTERM';
+  let rows = null;
+  try { rows = readTable(); } catch { rows = null; }
+  const startOf = new Map((rows ?? []).map((r) => [r.pid, r.startedAt ?? null]));
+  // A tolerance, not equality: `ps` gives elapsed time, so a start is the read clock minus it and wobbles between reads (as in launcherWatch).
+  const near = (a, b) => !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Math.abs(Date.parse(a) - Date.parse(b)) <= START_TOLERANCE_MS;
+  const same = (p, at) => !rows || (startOf.has(p) && (at === null || startOf.get(p) === null || near(startOf.get(p), at)));
+  if (rows) {
+    for (const [p, at] of [...known]) if (!same(p, at)) known.delete(p); // exited, or the pid now names another process
+    for (const from of [...(rootAlive ? [pid] : []), ...known.keys()]) {
+      for (const r of [...(treeOf(rows, from) ?? [])].reverse()) if (r.pid !== pid && !known.has(r.pid)) known.set(r.pid, r.startedAt ?? null);
+    }
+  }
+  const targets = rows ? [...known.keys()] : []; // deepest first: each walk is added leaves-up; unverifiable: none
+  if (rootAlive) targets.push(pid);
+  const failed = [];
+  for (const p of targets) {
+    try { kill(p, sig); } catch (e) { if (e?.code !== 'ESRCH') failed.push(`${p} (${e?.code ?? e?.message})`); }
+  }
+  if (failed.length) return { ok: false, why: `${sig} failed for ${failed.join(', ')}` };
+  if (!rows) return { ok: false, why: `the process table could not be read, so ${rootAlive ? `only the root (${pid}) was signalled` : 'nothing could be signalled safely'}; its descendants may still be running` };
+  return { ok: true };
+}
+
+/**
+ * Run `cmd args...` to completion, stopping its whole tree when `signal` aborts or `timeoutMs` passes. `env` is the child's whole
+ * environment (omitted: it inherits this process's), so a caller hands the child a value without mutating `process.env`.
+ * `ownGroup: false` (POSIX) keeps the child in THIS process's group, and its stops walk its process tree instead of signalling a
+ * group: a nested `lease run`'s command must stay where every enclosing run's group stop reaches it, at any depth, while its own
+ * `--timeout` still reaches its own descendants.
  * `stopFailed` is present (and non-empty) only when a stop request FAILED: the tree may still be running, whatever the root did next.
  * If the FORCED stop also failed and the root still has not closed `abandonMs` later, the child is ABANDONED: the result is delivered with
  * `abandoned: true` (code and signal null) instead of waiting on a process the caller was told it could not stop. A caller that sees
  * `abandoned` knows the tree is still running; nothing here claims it was terminated.
  * @returns {Promise<{code: number|null, signal: string|null, timedOut: boolean, stopped: boolean, spawnError?: string, stopFailed?: string[], abandoned?: boolean}>}
  */
-export function runChild({ cmd, args = [], signal, timeoutMs, graceMs = 10_000, abandonMs = 5_000, onSpawn, spawn = cp.spawn, stop = stopTree, platform = process.platform, execPath, exists, stdio = 'inherit' }) {
+export function runChild({ cmd, args = [], env, ownGroup = true, signal, timeoutMs, graceMs = 10_000, abandonMs = 5_000, onSpawn, spawn = cp.spawn, stop = stopTree, platform = process.platform, execPath, exists, stdio = 'inherit' }) {
   return new Promise((resolve) => {
     let child;
     const target = resolveSpawnTarget({ cmd, args, platform, ...(execPath ? { execPath } : {}), ...(exists ? { exists } : {}) });
     try {
-      child = spawn(target.cmd, target.args, { stdio, shell: false, detached: platform !== 'win32', windowsHide: true });
+      child = spawn(target.cmd, target.args, { stdio, shell: false, detached: ownGroup && platform !== 'win32', windowsHide: true, ...(env ? { env } : {}) });
     } catch (e) { resolve({ code: null, signal: null, timedOut: false, stopped: false, spawnError: e.message, target }); return; }
     let stopped = false; let timedOut = false; let graceTimer = null; let timeoutTimer = null; let abandonTimer = null; let settled = false;
     const stopFailed = [];
     // An injected `stop` that returns nothing (the old contract) is read as ok: only an explicit {ok: false} is a failure.
-    const attempt = (opts) => { const r = stop(child.pid, opts); if (r && r.ok === false) stopFailed.push(`${opts.force ? 'force' : 'first'} stop: ${r.why}`); };
+    const known = new Map(); // ownGroup false: pid -> start time of every descendant found so far, re-verified by every later stop
+    let exited = false; // reaped: from here the root's pid may name another process
+    const attempt = (opts) => { const r = stop(child.pid, ownGroup ? opts : { ...opts, tree: true, known, rootAlive: !exited }); if (r && r.ok === false) stopFailed.push(`${opts.force ? 'force' : 'first'} stop: ${r.why}`); };
     const onAbort = () => stopNow();
     const finish = (r) => {
       if (settled) return;
@@ -90,19 +139,22 @@ export function runChild({ cmd, args = [], signal, timeoutMs, graceMs = 10_000, 
     function stopNow() {
       if (stopped || settled) return;
       stopped = true;
-      attempt({ force: false });
-      graceTimer = setTimeout(() => {
+      const force = () => {
         const before = stopFailed.length;
         attempt({ force: true });
         // The forced stop FAILED too: waiting for `close` could be forever. Give the root a last chance to go, then report.
         if (stopFailed.length > before) abandonTimer = setTimeout(() => { release(); finish({ code: null, signal: null, abandoned: true }); }, abandonMs);
-      }, graceMs);
+      };
+      attempt({ force: false });
+      graceTimer = setTimeout(force, graceMs);
     }
     child.once('error', (e) => finish({ code: null, signal: null, spawnError: e.message }));
+    child.once('exit', () => { exited = true; });
     child.once('spawn', () => { try { onSpawn?.(child.pid); } catch { /* attaching is best effort */ } });
     child.once('close', (code, sig) => {
       // After a deliberate stop on POSIX, sweep the group once more so a descendant that ignored SIGTERM cannot outlive the release
       // (the group outlives its leader). On Windows the tree is already gone or unreachable: the root's pid no longer names it.
+      // Without a group of its own the sweep reaches the descendants the earlier stops found (the root no longer names them).
       if (stopped && platform !== 'win32' && Number.isInteger(child.pid)) attempt({ force: true });
       finish({ code, signal: sig });
     });
