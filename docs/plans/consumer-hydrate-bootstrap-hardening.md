@@ -1,7 +1,7 @@
 # Plan: Harden the consumer `skills:hydrate` step — a tracked, tested bootstrap
 
 - **Date**: 2026-11-28
-- **Status**: In Progress
+- **Status**: Complete — implemented and audited (GPT 6 rounds, Gemini APPROVE); PR open
 - **Author**: Claude + Louis
 - **Scope**: backend (CLI + sync layout + doctor probe + docs; no UI). Stack `js-ts`.
 

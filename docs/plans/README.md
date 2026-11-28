@@ -25,7 +25,6 @@ This is the list to read when asking "what is in flight?".
 | [Out-of-diff audit noise — a pre-existing tag (8a) and changed-chunk scoping (1c)](./audit-out-of-diff-noise.md) | `In Progress` | 8a and the 1c mechanism are built (1c is OFF by default); the recall campaign below has not run, so 1c stays… |
 | [Audit routing on the Azure work profile — env layering, AUDIT_ROUTE, route line, bundle stamp](./audit-routing-azure-profile.md) | `In Progress` |  |
 | [One CI-evidence oracle for fleet landing (approve, serial, ship-batch, rollup)](./ci-evidence-oracle.md) | `Draft` |  |
-| [Harden the consumer `skills:hydrate` step — a tracked, tested bootstrap](./consumer-hydrate-bootstrap-hardening.md) | `In Progress` |  |
 | [Coordinator-owned aggregate ship (one ship action per batch)](./coordinator-aggregate-ship.md) | `In Progress` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Fable 5.2 vs Opus 5.5 on coordinator-grade decisions](./fable-vs-opus-decision-eval.md) | `Approved` |  |
@@ -166,6 +165,7 @@ source comments that no docs linter sees — stays valid.
 | [Bound and adjudicate the consumer dependency install](./consumer-dep-install-bounding.md) | `Complete` | implemented, verified, and audited 2026-09-04; `/audit-code` 6 rounds + Gemini APPROVE |
 | [Harden consumer deployment — prevent silent local-patching of synced tooling](./consumer-deployment-hardening.md) | `Complete` | all three phases built, tested, and deployed (the "Draft" label was stale). Phase 1 banner:… |
 | [Consumer friction doctor + upstream-report ratchet](./consumer-friction-doctor.md) | `Complete` | audited 3 GPT plan rounds (18/18 findings accepted) + 2 Gemini plan rounds (4/4 addressed); implemented via… |
+| [Harden the consumer `skills:hydrate` step — a tracked, tested bootstrap](./consumer-hydrate-bootstrap-hardening.md) | `Complete` | implemented and audited (GPT 6 rounds, Gemini APPROVE); PR open |
 | [Degradation Disclosure — Debate Skip + Audit Prerequisite Ladder](./consumer-report-degradation-disclosure.md) | `Complete` | both changes shipped (`c2f9f068` brainstorm, `30445802` audit family) and audited over 6 GPT rounds plus the… |
 | [Consumer sync durability — making deliberate divergence survive](./consumer-sync-durability.md) | `Complete` | 2026-08-29 |
 | [Four consumer-sync operator-UX fixes (wine coordinator report, 2026-11-15)](./consumer-sync-operator-ux-fixes.md) | `Complete` | audit-code: 6 GPT rounds (cap reached, structural card 0 structural / 30 polish), Gemini final gate APPROVE… |
