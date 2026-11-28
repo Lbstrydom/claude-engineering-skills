@@ -42,21 +42,21 @@ export { settleQueue } from './lease-turns.mjs';
  * @returns {{ok: true, lease: object, heavy: object, renewed: boolean, rotated: boolean, event?: object} | {ok: false, code: string, reason: string}}
  */
 export function decideAcquire(lease, req, now, probe = defaultProbe()) {
-  const bad = badIdentity(req);
+  const bad = validateAcquireRequest(req);
   if (bad) return bad;
   const kind = req.kind ?? 'gate';
   const forMin = req.forMin ?? LIMITS.defaultForMin;
-  if (!KINDS.includes(kind)) return refuse('bad-request', `--kind must be one of ${KINDS.join(', ')}`);
-  if (!Number.isInteger(forMin) || forMin < 1 || forMin > LIMITS.maxForMin) return refuse('bad-request', `--for must be a whole number of minutes from 1 to ${LIMITS.maxForMin}`);
-  if (req.pid !== undefined && (!Number.isInteger(req.pid) || req.pid <= 0)) return refuse('bad-request', '--pid must be a positive whole number');
-  if (!checkNote(req.note)) return refuse('bad-request', `--note must be at most ${LIMITS.noteMax} characters with no control characters`);
-  if (req.priority !== undefined && !PRIORITIES.includes(req.priority)) return refuse('bad-request', `--priority must be one of ${PRIORITIES.join(', ')}`);
   const end = new Date(now.getTime() + forMin * MIN);
   // Validated; now settle time-driven state, then evaluate against the settled lease (plan D3b, three stages).
   const base = settleQueue(lease, now, probe);
   const keep = (r) => (base === lease ? r : { ...r, lease: base });
-  /** A refusal that means "someone else has the slot": this repo is now waiting, unless the list is full. */
+  /**
+   * A refusal that means "someone else has the slot": this repo is now waiting, unless the list is full - or unless the caller
+   * asked not to queue (`queue: false`, a `lease run --wait 0`): then no waiter is created or refreshed and only the refusal is
+   * journalled. The decision itself is the same either way: "don't queue me" is not "jump the queue".
+   */
   const waitRefusal = (code, reason) => {
+    if (req.queue === false) return { ...refuse(code, reason), queued: false, lease: journalRefusal(base, req, 'acquire', code, now, { job: { kind, forMin } }) };
     const o = openWait(base, req, { forMin, opener: 'refusal', refusal: { op: 'acquire', code }, now, scope: probe.scope });
     if (!o.queued) return { ...refuse(code, reason), queued: false, queueFull: true, lease: journalRefusal(base, req, 'acquire', code, now, { job: { kind, forMin } }) };
     return { ...refuse(code, reason), queued: true, lease: o.lease };
@@ -160,6 +160,42 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   }));
   next = settleQueue(next, now, probe);
   return { ok: true, lease: next, heavy, renewed, rotated, basis, ...(capped ? { capped } : {}), ...(event ? { event } : {}) };
+}
+
+/**
+ * The request checks of `acquire`, and of `lease run` BEFORE it chooses between re-entry and acquiring, so a nested run that
+ * passes through is validated exactly like one that acquires. null = valid, else the `bad-request` refusal.
+ */
+export function validateAcquireRequest(req) {
+  const bad = badIdentity(req);
+  if (bad) return bad;
+  const kind = req.kind ?? 'gate';
+  const forMin = req.forMin ?? LIMITS.defaultForMin;
+  if (!KINDS.includes(kind)) return refuse('bad-request', `--kind must be one of ${KINDS.join(', ')}`);
+  if (!Number.isInteger(forMin) || forMin < 1 || forMin > LIMITS.maxForMin) return refuse('bad-request', `--for must be a whole number of minutes from 1 to ${LIMITS.maxForMin}`);
+  if (req.pid !== undefined && (!Number.isInteger(req.pid) || req.pid <= 0)) return refuse('bad-request', '--pid must be a positive whole number');
+  if (!checkNote(req.note)) return refuse('bad-request', `--note must be at most ${LIMITS.noteMax} characters with no control characters`);
+  if (req.priority !== undefined && !PRIORITIES.includes(req.priority)) return refuse('bad-request', `--priority must be one of ${PRIORITIES.join(', ')}`);
+  return null;
+}
+
+/**
+ * May a `lease run` started inside a leased command's process tree run WITHOUT acquiring? Only when the token it inherited is
+ * the token of the LIVE slot held by this same identity. Read-only (it never returns a lease, so nothing is written): a sibling
+ * of `decideAttach` on the same predicates. A token that is not the live holder's - released, rotated, another identity's, an
+ * expired lease - is not proof of anything, so the run acquires like any other.
+ * @returns {{ok: true, heavy: object} | {ok: false, code: 'bad-request'|'free'|'not-holder'|'stale-token'|'expired', reason: string}}
+ */
+export function decideReentry(lease, req, now, probe = defaultProbe()) {
+  const bad = badIdentity(req);
+  if (bad) return bad;
+  if (typeof req.token !== 'string' || !/^[0-9a-f]{16}$/.test(req.token)) return refuse('bad-request', 'the inherited lease token is not a lease token');
+  const cur = lease.heavy;
+  if (!cur) return refuse('free', 'nothing holds the slot, so the inherited token is from a lease that has ended');
+  if (!sameIdentity(cur, req.identity)) return refuse('not-holder', `the slot is held by ${cur.holder} (${cur.repo}), not by this identity (${req.identity.holder})`);
+  if (cur.token !== req.token) return refuse('stale-token', 'the inherited token is not the current one for this slot (that lease ended)');
+  if (classifyHeavy(cur, now, probe).state !== 'held') return refuse('expired', `the lease expired at ${cur.expiresAt}`);
+  return { ok: true, heavy: cur };
 }
 
 /** The highest-priority runner waiting in `req`'s repo that outranks `req` and could take the slot now, else null. */

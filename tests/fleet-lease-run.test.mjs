@@ -171,7 +171,7 @@ describe('runUnderLease', () => {
     assert.deepEqual(journalKinds(fileLease()).filter((k) => k === 'acquired' || k === 'released'), ['acquired', 'released']);
   });
 
-  it('REFUSED with no wait: the job is never called, the result says it did not run, and the repo is queued', async () => {
+  it('REFUSED with no wait: the job is never called, the result says it did not run, and the repo is NOT queued', async () => {
     const w = world();
     seed(ok(acq(emptyLease(), B, { forMin: 60 }, '08:00')));
     let called = false;
@@ -180,9 +180,16 @@ describe('runUnderLease', () => {
     assert.equal(res.ran, false);
     assert.equal(res.outcome, 'not-granted');
     assert.equal(res.code, 'held');
+    assert.equal(res.queued, false);
+    assert.deepEqual(fileLease().waiters ?? [], [], 'a zero-wait refusal leaves no waiter (it used to hold the repo\'s place for 12 h)');
+    assert.equal(fileLease().heavy.holder, 'main', 'the other repo\'s slot is untouched');
+  });
+  it('REFUSED with no wait but queueOnRefusal (sync:pr): the repo is queued, as before - the positive control', async () => {
+    const w = world();
+    seed(ok(acq(emptyLease(), B, { forMin: 60 }, '08:00')));
+    const res = await R.runUnderLease(base(w, A, { queueOnRefusal: true }), async () => { throw new Error('never'); });
     assert.equal(res.queued, true);
     assert.equal(fileLease().waiters[0].repo, 'o/a');
-    assert.equal(fileLease().heavy.holder, 'main', 'the other repo\'s slot is untouched');
   });
 
   it('waits in the queue: refused, refused, then granted when the holder releases between polls; the wait is served', async () => {
@@ -389,5 +396,172 @@ describe('runUnderLease', () => {
     assert.equal(res.released.ok, false);
     assert.ok(logs.some((m) => /release/.test(m) && /fleet lease release/.test(m)), logs.join('|'));
     assert.ok(fileLease().heavy, 'the slot stays until its lease expires, as designed');
+  });
+});
+
+describe('re-entry by a LIVE token (a lease run inside a leased command)', () => {
+  const TOK = '1111111111111111';
+  const held = () => ok(acq(emptyLease(), A, { forMin: 60 }, '08:00')); // A holds, token TOK
+  const countingTransact = () => {
+    const calls = { n: 0, writes: 0 };
+    const t = (d, fn) => { calls.n += 1; return transactLease(d, (read) => { const r = fn(read); if (r.write) calls.writes += 1; return r; }); };
+    return { t, calls };
+  };
+
+  it('decideReentry: ok only for the live holder\'s token of the same identity; every other case says why', () => {
+    const l = held();
+    assert.equal(L.decideReentry(l, q(A, { token: TOK }), T('08:05'), probe).ok, true);
+    assert.equal(L.decideReentry(l, q(A, { token: TOK }), T('08:05'), probe).lease, undefined, 'read-only: it never returns a lease to write');
+    assert.equal(L.decideReentry(l, q(A, { token: '2222222222222222' }), T('08:05'), probe).code, 'stale-token');
+    assert.equal(L.decideReentry(l, q({ ...A, holder: 'other' }, { token: TOK }), T('08:05'), probe).code, 'not-holder');
+    assert.equal(L.decideReentry(l, q(B, { token: TOK }), T('08:05'), probe).code, 'not-holder', 'another repo is another identity');
+    assert.equal(L.decideReentry(l, q(A, { token: TOK }), T('09:30'), probe).code, 'expired');
+    const freed = ok(decideRelease(l, q(A, { token: TOK }), T('08:10'), probe));
+    assert.equal(L.decideReentry(freed, q(A, { token: TOK }), T('08:11'), probe).code, 'free', 'a token after its release is no proof of anything');
+    assert.equal(L.decideReentry(l, q(A, { token: 'not-a-token' }), T('08:05'), probe).code, 'bad-request');
+  });
+
+  it('a nested run with the LIVE token passes through: the job runs, nothing is acquired, queued, released or written', async () => {
+    const w = world('08:05');
+    seed(held());
+    const before = JSON.stringify(fileLease());
+    const { t, calls } = countingTransact();
+    let ctx = null;
+    const res = await R.runUnderLease(base(w, A, { inheritedToken: TOK, transact: t, endTurn: true }), async (c) => { ctx = c; return { code: 0 }; });
+    assert.equal(res.ran, true);
+    assert.equal(res.nested, true);
+    assert.equal(res.released, null, 'the enclosing run owns the release');
+    assert.equal(ctx.token, TOK);
+    assert.equal(ctx.nested, true);
+    assert.equal(await ctx.attach(999), false, 'attach is a no-op: the outer runner\'s recorded child pid stays');
+    assert.equal(calls.n, 1, 'one read-only decision, and nothing else');
+    assert.equal(calls.writes, 0);
+    assert.equal(JSON.stringify(fileLease()), before, 'the lease is byte-identical: no acquire, waiter, release or turn change (--end-turn ignored)');
+  });
+
+  it('positive control: the same nested run WITHOUT the token is refused (held) and never runs', async () => {
+    const w = world('08:05');
+    seed(held());
+    let ran = false;
+    const res = await R.runUnderLease(base(w, A), async () => { ran = true; });
+    assert.equal(ran, false);
+    assert.equal(res.code, 'held');
+  });
+
+  it('a STALE token (the slot was released and taken again) reads as unleased: the run acquires like anyone else and is refused', async () => {
+    const w = world('08:15');
+    const l = ok(decideRelease(held(), q(A, { token: TOK }), T('08:10'), probe));
+    seed(ok(decideAcquire(l, q(A, { newToken: '3333333333333333', pid: 4242, forMin: 60 }), T('08:12'), runProbe)));
+    const logs = [];
+    let ran = false;
+    const res = await R.runUnderLease(base(w, A, { inheritedToken: TOK, log: (m) => logs.push(m) }), async () => { ran = true; });
+    assert.equal(ran, false, 'a stale token is never read as held');
+    assert.equal(res.ran, false);
+    assert.equal(res.code, 'held', 'it took the acquire path, exclusive as today');
+    assert.ok(logs.some((m) => /inherited lease token was not honoured/.test(m) && /not the current one/.test(m)), logs.join('|'));
+  });
+
+  it('a stale token on a FREE slot acquires normally, and the run releases its own lease', async () => {
+    const w = world('08:15');
+    seed(ok(decideRelease(held(), q(A, { token: TOK }), T('08:10'), probe)));
+    const res = await R.runUnderLease(base(w, A, { inheritedToken: TOK }), async () => ({ code: 0 }));
+    assert.equal(res.ran, true);
+    assert.equal(res.nested, undefined);
+    assert.equal(res.released.ok, true);
+    assert.notEqual(res.token, TOK);
+  });
+
+  it('the request is validated BEFORE re-entry: a bad --kind is bad-request with a live token, a stale one and none', async () => {
+    for (const inheritedToken of [TOK, '9999999999999999', undefined]) {
+      const w = world('08:05');
+      seed(held());
+      const before = JSON.stringify(fileLease());
+      let ran = false;
+      const res = await R.runUnderLease(base(w, A, { kind: 'bogus', inheritedToken }), async () => { ran = true; });
+      assert.equal(ran, false);
+      assert.equal(res.outcome, 'bad-request', String(inheritedToken));
+      assert.equal(JSON.stringify(fileLease()), before);
+    }
+  });
+
+  it('a stop signal during a nested job aborts it and removes the handlers; nothing is released', async () => {
+    const w = world('08:05');
+    seed(held());
+    const signals = fakeSignals();
+    const res = await R.runUnderLease(base(w, A, { inheritedToken: TOK, signals }), async ({ signal }) => {
+      signals.fire('SIGTERM');
+      assert.equal(signal.aborted, true);
+      return { code: null, signal: 'SIGTERM' };
+    });
+    assert.equal(res.signalled, 'SIGTERM');
+    assert.equal(signals.removes, 1);
+    assert.equal(fileLease().heavy.token, TOK, 'the enclosing lease is untouched');
+  });
+});
+
+describe('--wait 0 never queues, and never changes the holder\'s --end-turn', () => {
+  const SIB = { repoKey: A.repoKey, holder: 'chip-2' };
+
+  it('a zero-wait refusal leaves a PRE-EXISTING same-repo waiter entry byte-identical (no create, no refresh, no withdrawal)', async () => {
+    const w = world('08:05');
+    let l = ok(acq(emptyLease(), B, { forMin: 60 }, '08:00'));
+    // another session of repo A is already waiting, as a runner with its own live pid
+    l = decideAcquire(l, q(SIB, { exclusive: true, pid: 4242, forMin: 20 }), T('08:01'), runProbe).lease;
+    seed(l);
+    const before = JSON.stringify(fileLease().waiters);
+    const res = await R.runUnderLease(base(w, A, { pid: 5151 }), async () => { throw new Error('never'); });
+    assert.equal(res.ran, false);
+    assert.equal(res.code, 'held');
+    assert.equal(JSON.stringify(fileLease().waiters), before);
+    assert.ok(!fileLease().journal.some((e) => e.kind === 'waiting' && e.at === T('08:05').toISOString()));
+  });
+
+  it('decideAcquire queue:false: the same refusal (code and reason) as queue:true, journalled once and compressed when repeated', () => {
+    const l = ok(acq(emptyLease(), B, { forMin: 60 }, '08:00'));
+    const queued = decideAcquire(l, q(A, { forMin: 20 }), T('08:05'), probe);
+    const notQueued = decideAcquire(l, q(A, { forMin: 20, queue: false }), T('08:05'), probe);
+    assert.equal(notQueued.code, queued.code);
+    assert.equal(notQueued.reason, queued.reason, '"don\'t queue me" is not "jump the queue"');
+    assert.equal(queued.queued, true);
+    assert.equal(notQueued.queued, false);
+    assert.deepEqual(notQueued.lease.waiters ?? [], []);
+    const again = decideAcquire(notQueued.lease, q(A, { forMin: 20, queue: false }), T('08:06'), probe);
+    const refused = again.lease.journal.filter((e) => e.kind === 'refused');
+    assert.equal(refused.length, 1);
+    assert.equal(refused[0].n, 2);
+  });
+
+  it('--end-turn after a same-repo zero-wait refusal yields the turn exactly as with no refusal; the old queueing path kept it', async () => {
+    const endTurnAfter = async (refusal) => {
+      const w = world('08:00');
+      seed(emptyLease());
+      return R.runUnderLease(base(w, A, { endTurn: true }), async () => {
+        if (refusal) await R.runUnderLease(base(w, SIB, { signals: fakeSignals(), ...refusal }), async () => { throw new Error('never'); });
+        return { code: 0 };
+      }).then((res) => ({ res, turn: fileLease().turn }));
+    };
+    const none = await endTurnAfter(null);
+    const zero = await endTurnAfter({});
+    const old = await endTurnAfter({ queueOnRefusal: true });
+    assert.equal(none.res.released.turnKept, undefined);
+    assert.equal(none.turn, undefined, 'no refusal: the turn is yielded');
+    assert.equal(zero.res.released.turnKept, undefined, 'a zero-wait refusal does not downgrade --end-turn');
+    assert.equal(zero.turn, undefined);
+    assert.equal(old.res.released.turnKept.reason, 'same-repo-waiting', 'positive control: the queueing refusal is what downgraded it');
+  });
+});
+
+describe('bad-request is its own outcome', () => {
+  it('nothing is read or written, ran is false, and outcome/code are bad-request - distinct from a refusal', async () => {
+    const w = world();
+    const { calls, t } = (() => { const c = { n: 0 }; return { calls: c, t: (d, fn) => { c.n += 1; return transactLease(d, fn); } }; })();
+    for (const bad of [{ kind: 'bogus' }, { priority: 'urgent' }, { forMin: 999 }, { note: 'x'.repeat(L.LIMITS.noteMax + 1) }]) {
+      const res = await R.runUnderLease(base(w, A, { ...bad, transact: t }), async () => { throw new Error('never'); });
+      assert.equal(res.ran, false);
+      assert.equal(res.outcome, 'bad-request', JSON.stringify(bad));
+      assert.equal(res.code, 'bad-request');
+      assert.equal(res.queued, undefined);
+    }
+    assert.equal(calls.n, 0, 'validated before any lease transaction');
   });
 });

@@ -181,6 +181,8 @@ export function scrubbedEnv(extra = {}, { prependPath = [], basePath } = {}) {
   env[key] = [...prependPath, ...kept].join(path.delimiter);
   delete env.NODE_OPTIONS;
   delete env.FLEET_NOW;
+  // A suite run under `fleet lease run` inherits its lease token; a test's CLI must not see it (it would read as a nested run).
+  delete env.FLEET_LEASE_RUN_TOKEN;
   return { ...env, FLEET_MACHINE_DIR: TEST_MACHINE_DIR, ...extra };
 }
 

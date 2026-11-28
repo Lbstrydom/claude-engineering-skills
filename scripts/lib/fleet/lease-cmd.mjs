@@ -12,9 +12,12 @@
  *
  * @module scripts/lib/fleet/lease-cmd
  */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { ArgvError } from '../cli-io.mjs';
-import { exitCodeForSignal, launcherWatch, runUnderLease } from './lease-run.mjs';
+import { atomicWriteFileSync } from '../file-io.mjs';
+import { LEASE_RUN_TOKEN_ENV, exitCodeForSignal, launcherWatch, runUnderLease } from './lease-run.mjs';
 import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
 import { cpuSaturationLine, machineCpu, sampleTree } from './lease-cpu.mjs';
 import { failed, ok, refused, selfId } from './commands.mjs';
@@ -39,7 +42,7 @@ export const ALLOWED = Object.freeze({
   log: ['--limit'],
   grant: ['--window', '--from', '--until', '--to', '--id'],
   turn: ['--minutes', '--clear'],
-  run: ['--kind', '--for', '--wait', '--timeout', '--end-turn', '--note', '--id', '--priority'],
+  run: ['--kind', '--for', '--wait', '--timeout', '--end-turn', '--note', '--id', '--priority', '--outcome-file'],
 });
 
 const hhmm = (d) => `${d.toISOString().slice(11, 16)}Z`;
@@ -92,9 +95,78 @@ const unreadableResult = (read, sub, cmd) => failed(
  * `fleet lease run [flags] -- <cmd> [args...]` (plan D7): take the slot (waiting in the queue when allowed), run the command with
  * its argv verbatim, release on every catchable exit, and exit with the COMMAND'S code. The lease's own outcomes use codes an
  * ordinary command rarely does, and each says so on stderr: not granted 75 (EX_TEMPFAIL), lease unusable 70 (EX_SOFTWARE),
- * timeout 124, command not startable 127. The command does NOT run after a refusal.
+ * timeout 124, command not startable 127. The command does NOT run after a refusal. Exit codes alone cannot say which
+ * invocation did not run (the command may exit 75 itself), so `--outcome-file` records it.
  */
-async function cmdRun(ctx, flags, positionals, { dir, repo }) {
+async function cmdRun(ctx, flags, positionals, ctxRepo) {
+  const say = (m) => process.stderr.write(`fleet lease run: ${m}\n`);
+  const outcome = reserveOutcome(flags); // first, so an argument error after it is still recorded in it
+  let r;
+  try { r = await leaseRun(ctx, flags, positionals, ctxRepo, say); } catch (e) {
+    if (!outcome || !(e instanceof ArgvError)) throw e;
+    if (publishOutcome(outcome, { ran: false, outcome: 'bad-request', code: 'bad-request', exitCode: 2 }, say)) throw e;
+    // The record could not be published: 70, as for any did-not-run outcome nobody can read (a command may itself exit 2).
+    say(e.message);
+    return { ok: false, code: 'error', exitCode: 70, quiet: true, text: '' };
+  }
+  if (outcome) {
+    const published = publishOutcome(outcome, {
+      ran: r.ran === true, outcome: r.outcome, ...(r.leaseCode ? { code: r.leaseCode } : {}), exitCode: r.exitCode,
+      // A nested run releases nothing of its own: `released: null`, never a success it did not have.
+      ...(r.nested ? { nested: true, released: null } : r.ran === true ? { released: r.released === true } : {}),
+      ...(r.treeStopFailed ? { treeStopFailed: r.treeStopFailed } : {}),
+    }, say);
+    // Not published and the command did not run: 70, so the caller is not left to read the exit as the command's own.
+    if (!published && r.ran !== true) return { ...r, exitCode: 70, ok: false, code: 'error' };
+  }
+  return r;
+}
+
+/** The stderr line every did-not-run outcome ends with; a command's own exit never prints it. Human text: a script reads `--outcome-file`. */
+export const DID_NOT_RUN = 'The command did NOT run.';
+
+/** Flags that act on the lease: a nested run (inside the enclosing run's lease) says they do not apply, never drops them silently. */
+const LEASE_ONLY_FLAGS = Object.freeze(['--kind', '--for', '--wait', '--end-turn', '--note', '--priority']);
+
+/**
+ * `--outcome-file <path>`: the one channel that says which INVOCATION did or did not run its command (an exit code cannot: the
+ * command may itself exit 75 or 70, or run a refused nested `lease run` whose stderr line it inherits).
+ * The path is RESERVED before anything else, with an exclusive create of `{state: 'running', invocation}`: a path that already
+ * exists (an earlier run's record, or a concurrent run holding it) is an argument error, and nothing is written or removed.
+ * At the end the reservation is replaced, atomically, by `{state: 'done', ...}` - only while it is still this invocation's.
+ * A reader takes only `state: 'done'`; `running` after the process exited, a missing or a malformed file is unknown.
+ * @returns {{path: string, invocation: string} | null}
+ */
+function reserveOutcome(flags) {
+  if (flags['--outcome-file'] === undefined) return null;
+  const p = String(flags['--outcome-file']);
+  if (!p.trim()) throw new ArgvError('fleet lease run: --outcome-file needs a path');
+  const invocation = crypto.randomBytes(8).toString('hex');
+  try { atomicWriteFileSync(p, `${JSON.stringify({ v: 1, state: 'running', invocation, pid: process.pid })}\n`, { exclusive: true }); } catch (e) {
+    // EEXIST also comes from creating a parent directory that is a FILE: "already exists" only when the path itself does.
+    if (e.code === 'EEXIST' && fs.existsSync(p)) throw new ArgvError(`fleet lease run: --outcome-file ${p} already exists; pass a fresh path for each run (the path is how a reader knows the outcome is this run's)`);
+    throw new ArgvError(`fleet lease run: --outcome-file ${p} cannot be created (${e.code ?? e.message})`);
+  }
+  return { path: p, invocation };
+}
+
+/** Replace this invocation's reservation with its outcome; false (said on stderr) when it cannot, including a reservation that is no longer ours. */
+function publishOutcome({ path: p, invocation }, record, say) {
+  try {
+    const cur = JSON.parse(fs.readFileSync(p, 'utf8'));
+    if (cur?.invocation !== invocation || cur?.state !== 'running') {
+      say(`--outcome-file ${p} no longer holds this run's reservation; it was left as found, so a reader of it cannot learn this run's outcome`);
+      return false;
+    }
+    atomicWriteFileSync(p, `${JSON.stringify({ v: 1, state: 'done', invocation, ...record })}\n`);
+    return true;
+  } catch (e) {
+    say(`could not write --outcome-file ${p} (${e.code ?? e.message}); a reader of it will find no outcome (unknown)`);
+    return false;
+  }
+}
+
+async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
   if (flags['--json']) throw new ArgvError('fleet lease run: --json is not supported (the command owns stdout)');
   if (!(ctx.argv ?? []).includes('--')) throw new ArgvError('fleet lease run: put -- before the command: fleet lease run [flags] -- <cmd> [args...]');
   const [, cmd, ...args] = positionals;
@@ -104,7 +176,7 @@ async function cmdRun(ctx, flags, positionals, { dir, repo }) {
   const timeoutMin = wholeNumber(flags, '--timeout');
   if (waitMin > 720) throw new ArgvError('fleet lease run: --wait is at most 720 minutes');
   if (timeoutMin !== undefined && (timeoutMin < 1 || timeoutMin > 720)) throw new ArgvError('fleet lease run: --timeout must be from 1 to 720 minutes');
-  const say = (m) => process.stderr.write(`fleet lease run: ${m}\n`);
+  const inheritedToken = ctx.env[LEASE_RUN_TOKEN_ENV] || undefined;
   // FLEET_NOW pins the clock for tests; polling and the wait deadline still need time to pass, so it advances in real time from there.
   const t0 = ctx.now.getTime(); const r0 = Date.now();
   const res = await runUnderLease({
@@ -116,7 +188,17 @@ async function cmdRun(ctx, flags, positionals, { dir, repo }) {
     now: () => new Date(t0 + (Date.now() - r0)),
     // Sampled after the grant and before the job starts, so the reading is the load that was ALREADY running.
     onGranted: async () => { const warn = cpuSaturationLine(await machineCpu({ env: ctx.env }), { starting: true }); if (warn) say(warn); },
-  }, ({ attach, signal }) => runChild({ cmd, args, signal, timeoutMs: timeoutMin ? timeoutMin * 60_000 : undefined, onSpawn: attach }));
+    inheritedToken,
+  }, ({ token, attach, signal, nested }) => {
+    if (nested) {
+      const ignored = LEASE_ONLY_FLAGS.filter((f) => flags[f] !== undefined);
+      say(`running inside the lease this process tree already holds (the enclosing lease run acquires, renews and releases it)${ignored.length ? `; ${ignored.join(', ')} do not apply here` : ''}`);
+    }
+    // The command's tree inherits the token, so a `lease run` inside it runs within this lease instead of being refused.
+    // A NESTED command stays in the enclosing run's process group (POSIX), so an enclosing stop reaches it at any depth; its own
+    // --timeout and stop walk its process tree instead.
+    return runChild({ cmd, args, env: { ...process.env, [LEASE_RUN_TOKEN_ENV]: token }, ownGroup: !nested, signal, timeoutMs: timeoutMin ? timeoutMin * 60_000 : undefined, onSpawn: attach });
+  });
 
   return leaseRunResult(res, { say, cmd, timeoutMin, cmdName: ctx.cmd });
 }
@@ -134,33 +216,37 @@ export function leaseRunResult(res, { say = () => {}, cmd, timeoutMin, cmdName =
   if (!res.ran) {
     if (res.outcome === 'bad-request') throw new ArgvError(`fleet lease run: ${res.reason}`);
     if (res.outcome === 'not-granted' && res.code === 'stopped') {
-      say(`stopped by ${res.signalled} while waiting for the slot; it left the queue. The command did NOT run.`);
-      return { ...done(exitCodeForSignal(res.signalled)), code: 'refused', ran: false, outcome: res.outcome };
+      say(`stopped by ${res.signalled} while waiting for the slot; it left the queue. ${DID_NOT_RUN}`);
+      return { ...done(exitCodeForSignal(res.signalled)), code: 'refused', ran: false, outcome: res.outcome, leaseCode: res.code };
     }
     if (res.outcome === 'not-granted' && res.code === 'orphaned') {
-      say(`${res.reason}; it left the queue. The command did NOT run.`);
-      return { ...done(75), code: 'refused', ran: false, outcome: res.outcome };
+      say(`${res.reason}; it left the queue. ${DID_NOT_RUN}`);
+      return { ...done(75), code: 'refused', ran: false, outcome: res.outcome, leaseCode: res.code };
     }
     if (res.outcome === 'not-granted') {
-      say(`REFUSED (${res.code}): ${res.reason}${res.queued ? ` This repo is now waiting for the slot (\`${cmdName} lease wait --cancel\` withdraws it).` : ''} The command did NOT run.`);
-      return { ...done(75), code: 'refused', ran: false, outcome: res.outcome };
+      const queue = res.queued ? ` This repo is now waiting for the slot (\`${cmdName} lease wait --cancel\` withdraws it).` : ' Not queued.';
+      say(`REFUSED (${res.code}): ${res.reason}${queue} ${DID_NOT_RUN}`);
+      return { ...done(75), code: 'refused', ran: false, outcome: res.outcome, leaseCode: res.code };
     }
-    say(`${res.reason}. The command did NOT run.`);
+    say(`${res.reason}. ${DID_NOT_RUN}`);
     return done(70, { ran: false, outcome: res.outcome });
   }
   const o = res.result;
-  const released = res.released?.ok === true;
+  // Inside an enclosing run's lease there is nothing of ours to release: that is not a failed release.
+  const released = res.nested === true || res.released?.ok === true;
+  const slotWord = res.nested ? ' (the enclosing lease run owns the slot)' : released ? ' and the slot released' : ' but the slot could NOT be released (see above)';
   const stopFailed = o.stopFailed?.length ? o.stopFailed : null;
   // c729: a stop that FAILED leaves the tree possibly running while the slot is released below - say so, never a quiet "stopped".
-  if (stopFailed) say(`WARNING: stopping the command's process tree FAILED (${stopFailed.join('; ')}). ${o.abandoned ? 'The command was ABANDONED still running. ' : ''}It may still be running on this machine and the slot is released regardless: check for stray processes before starting heavy work.`);
+  if (stopFailed) say(`WARNING: stopping the command's process tree FAILED (${stopFailed.join('; ')}). ${o.abandoned ? 'The command was ABANDONED still running. ' : ''}It may still be running on this machine and ${res.nested ? 'the enclosing lease run still holds the slot' : released ? 'the slot is released regardless' : 'the slot could not be released either'}: check for stray processes before starting heavy work.`);
   let exitCode;
   let child = false;
   if (o.spawnError) { say(describeSpawnFailure({ cmd, spawnError: o.spawnError, target: o.target, cwd: process.cwd() })); exitCode = 127; }
-  else if (res.signalled) { say(`stopped by ${res.signalled}; ${stopFailed ? "the command's process tree was NOT confirmed stopped (see WARNING above)" : "the command's process tree was stopped"}${released ? ' and the slot released' : ' but the slot could NOT be released (see above)'}`); exitCode = exitCodeForSignal(res.signalled); }
+  else if (res.signalled) { say(`stopped by ${res.signalled}; ${stopFailed ? "the command's process tree was NOT confirmed stopped (see WARNING above)" : "the command's process tree was stopped"}${slotWord}`); exitCode = exitCodeForSignal(res.signalled); }
   else if (o.timedOut) { say(`the command ran past --timeout ${timeoutMin} minute(s) and ${stopFailed ? 'a stop was requested but NOT confirmed (see WARNING above)' : 'was stopped'}`); exitCode = 124; child = true; }
   else if (o.signal) { exitCode = exitCodeForSignal(o.signal); child = true; }
   else { exitCode = o.code ?? 1; child = true; }
-  const extra = { released, ...(stopFailed ? { treeStopFailed: stopFailed } : {}) };
+  // A command that could not start did not run: the job ran, the command did not.
+  const extra = { released, ran: !o.spawnError, outcome: o.spawnError ? 'not-started' : 'ran', ...(res.nested ? { nested: true } : {}), ...(stopFailed ? { treeStopFailed: stopFailed } : {}) };
   // A release that did not land, or a tree stop that failed, is the wrapper's own failure: recorded as a fleet
   // error WHATEVER the child did. The exit stays the child's, so a caller's `$?` still reports the job (stderr
   // already said what to do by hand); only the event's outcome changes.

@@ -25,10 +25,17 @@
  * @module scripts/lib/fleet/lease-run
  */
 import {
-  LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
+  LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideReentry, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
+  validateAcquireRequest,
 } from './lease.mjs';
 import { launcherChain, processTreeActivity, readProcessTableAsync } from './lease-cpu.mjs';
 import { isPidAlive } from '../file-lock.mjs';
+
+/**
+ * The environment variable a `lease run` hands its command's process tree: the token of the lease it holds. A `lease run`
+ * inside that tree runs without acquiring ONLY when the token is still the live holder's for its own identity (`decideReentry`).
+ */
+export const LEASE_RUN_TOKEN_ENV = 'FLEET_LEASE_RUN_TOKEN';
 
 /** Interval timers for the heartbeat, unref'd so a beat can never keep the process alive after its job. */
 export const realTimers = {
@@ -169,11 +176,21 @@ export function runDecision(transact, dir, decide) {
  * @param {(code: number) => void} [opts.forceExit] - a SECOND signal while stopping
  * @param {'normal'|'high'} [opts.priority] - order among this repo's OWN waiting runs (a train is `high`); default normal
  * @param {{gone: () => Promise<string|null>}|null} [opts.launcher] - asked each poll; gone ends the wait (`code: 'orphaned'`)
+ * @param {string} [opts.inheritedToken] - a token handed down by an enclosing `lease run` (`LEASE_RUN_TOKEN_ENV`): when it is the
+ *   LIVE holder's for this identity, the job runs inside that lease - no acquire, queue, heartbeat, release or turn change
+ * @param {boolean} [opts.queueOnRefusal] - queue this repo as a waiter when refused; default `waitMin > 0`, so a zero-wait attempt
+ *   neither creates nor refreshes a waiter (sync:pr opts in: its deferred consumer keeps a place)
  * @param {typeof transactLease} [opts.transact]
  * @param {(line: string) => void} [opts.log]
  * @param {(ctx: {token: string, attach: (pid: number) => Promise<boolean>, signal: AbortSignal}) => Promise<any>} job
- * @returns {Promise<{ran: boolean, outcome: 'ran'|'not-granted'|'lease-error'|'bad-request', code?: string, reason?: string, queued?: boolean,
- *   result?: any, token?: string, signalled?: string, released?: {ok: boolean, mode?: 'plain'|'ci-window', window?: object, turnKept?: {reason: string, since: string}, reason?: string}, waitedMs?: number}>}
+ * `ran` says only whether the JOB ran. When it did not, `outcome` says why, and the three are different things to a caller:
+ *  - `not-granted`: the slot was not granted (held, a window, a turn, a priority run; or the wait was stopped/orphaned) - may be retried;
+ *  - `lease-error`: the lease could not be used (unreadable, newer version, contention) - needs a person or a retry;
+ *  - `bad-request` (`code: 'bad-request'`): the request itself is invalid (a bad --kind, --for, --priority, note...). Nothing was read,
+ *    acquired or queued, and retrying the same request can never help: it is the caller's argument error, never a wait for the slot.
+ * `nested: true` (with `released: null`): the job ran inside an enclosing lease run's lease, which owns the release.
+ * @returns {Promise<{ran: boolean, outcome: 'ran'|'not-granted'|'lease-error'|'bad-request', code?: string, reason?: string, queued?: boolean, nested?: boolean,
+ *   result?: any, token?: string, signalled?: string, released?: null|{ok: boolean, mode?: 'plain'|'ci-window', window?: object, turnKept?: {reason: string, since: string}, reason?: string}, waitedMs?: number}>}
  */
 export async function runUnderLease(opts, job) {
   const {
@@ -182,11 +199,17 @@ export async function runUnderLease(opts, job) {
     probe = defaultProbe(), signals = processSignals, transact = transactLease, log = () => {},
     sleep = cancellableSleep, forceExit = (code) => process.exit(code),
     heartbeatMs = LIMITS.heartbeatMs, ceilingMin, cpuOf = (p) => processTreeActivity(p), timers = realTimers, onGranted = null,
-    priority, launcher = null,
+    priority, launcher = null, inheritedToken, queueOnRefusal = waitMin > 0,
   } = opts;
   const startedAt = now().getTime();
   const deadline = startedAt + Math.max(0, waitMin) * 60_000;
-  const req = { identity, repo, kind, forMin, pid, exclusive: true, ...(note !== undefined ? { note } : {}), ...(priority !== undefined ? { priority } : {}) };
+  const req = {
+    identity, repo, kind, forMin, pid, exclusive: true, ...(note !== undefined ? { note } : {}), ...(priority !== undefined ? { priority } : {}),
+    ...(queueOnRefusal ? {} : { queue: false }),
+  };
+  // 0. Validate first, whatever follows: a nested run that passes through is checked exactly like one that acquires.
+  const invalid = validateAcquireRequest(req);
+  if (invalid) return { ran: false, outcome: 'bad-request', code: 'bad-request', reason: invalid.reason, waitedMs: 0 };
 
   // Stop signals are handled from the FIRST moment (D3): while waiting, a stop ends the wait and the job never starts; once
   // granted, it aborts the job. A second one forces the exit in either phase. Installed before the wait, removed after the release.
@@ -198,13 +221,32 @@ export async function runUnderLease(opts, job) {
     abort.abort();
   });
   const stopped = new Promise((r) => { abort.signal.addEventListener('abort', r, { once: true }); });
+  // Did a refusal record THIS runner on the repo's waiter entry? Only then is there anything of ours to withdraw: a zero-wait
+  // attempt registered nothing and must not touch an entry another session's run, or a pid-less request, owns.
+  let registered = false;
   /** The wait ends without the job: this runner leaves the queue (`keepPlace`: the repo stays queued, as a refused acquire does). */
   const giveUp = (res, keepPlace) => {
+    if (!registered) { removeSignals(); return { ...res, waitedMs: now().getTime() - startedAt }; }
     const w = runDecision(transact, dir, (lease) => decideWithdrawRunner(lease, { identity, repo, pid }, now(), probe, { keepPlace }));
     if (w.status !== 'decided') log(`could not leave the queue (${w.reason}); the entry is reaped once this process has exited`);
     removeSignals();
     return { ...res, waitedMs: now().getTime() - startedAt };
   };
+
+  // 0b. Inside an enclosing `lease run`: when the inherited token is the LIVE holder's for this identity, run inside that lease.
+  //     The outer run owns the heartbeat, the release and the turn; this one only runs the job and stops it on a signal.
+  if (inheritedToken) {
+    const re = runDecision(transact, dir, (lease) => decideReentry(lease, { identity, repo, token: inheritedToken }, now(), probe));
+    if (re.status === 'decided' && re.decision.ok) {
+      let result; let threw = false; let thrown;
+      try {
+        result = signalled ? {} : await job({ token: inheritedToken, attach: async () => false, signal: abort.signal, nested: true });
+      } catch (e) { threw = true; thrown = e; } finally { removeSignals(); }
+      if (threw) throw thrown;
+      return { ran: true, outcome: 'ran', nested: true, result, token: inheritedToken, released: null, ...(signalled ? { signalled } : {}), waitedMs: now().getTime() - startedAt };
+    }
+    log(`the inherited lease token was not honoured (${re.status === 'decided' ? re.decision.reason : re.reason}); taking the slot as an independent run`);
+  }
 
   // 1-2. Acquire, waiting in the queue when allowed. The job does not run unless this loop ends in a grant.
   let grant;
@@ -225,8 +267,9 @@ export async function runUnderLease(opts, job) {
       return { ...res, waitedMs: now().getTime() - startedAt };
     }
     const d = out.decision;
+    if (d.queued === true) registered = true;
     if (d.ok) { grant = d; break; }
-    if (d.code === 'bad-request') { removeSignals(); return { ran: false, outcome: 'bad-request', reason: d.reason }; }
+    if (d.code === 'bad-request') return giveUp({ ran: false, outcome: 'bad-request', code: 'bad-request', reason: d.reason }, true);
     const left = deadline - now().getTime();
     if (!RETRYABLE.has(d.code) || left <= 0) {
       return giveUp({ ran: false, outcome: 'not-granted', code: d.code, reason: d.reason, queued: d.queued === true }, true);

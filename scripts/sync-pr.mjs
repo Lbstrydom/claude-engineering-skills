@@ -186,6 +186,9 @@ async function runLeased({ lease, repoRoot, name, job, opts, out }) {
   if (!source) return { ran: false, outcome: 'lease-error', reason: 'could not identify the source repository for the lease' };
   return runUnderLease({
     dir, identity: { repoKey: source.repoKey, holder: `sync-pr:${name}` }, repo: source.repo, windowRepo: { repoKey: target.repoKey, repo: target.repo }, kind: 'gate', forMin: opts.leaseFor, waitMin: opts.leaseWait,
+    // A deferred consumer KEEPS a place even with --lease-wait 0 ("queued; run again when it is this repo's turn"): sync:pr opts in
+    // explicitly, because a zero-wait `runUnderLease` no longer queues by default.
+    queueOnRefusal: true,
     endTurn: true, releaseToCiWindow: opts.ciWindow, cmdName: 'node scripts/fleet.mjs', log: (m) => out.write(`  ${D}lease: ${m}${X}\n`), ...(lease.inject ?? {}),
   }, job);
 }
@@ -274,6 +277,12 @@ export async function main(argv = process.argv, out = process.stdout, deps = {})
       return { ...r, remoteReached: remoteReachedOf(r, { run, repoRoot }) };
     };
     const leased = await runLeased({ lease, repoRoot, name: t.name, job, opts: { leaseFor, leaseWait, ciWindow }, out });
+    // An invalid lease request is this run's own error: waiting for the slot can never fix it, so it is never "deferred".
+    if (!leased.ran && leased.outcome === 'bad-request') {
+      errored++;
+      out.write(`  ${R}failed${X} the lease request was invalid (${leased.reason}); nothing was acquired or queued\n`);
+      continue;
+    }
     if (!leased.ran) {
       deferred++;
       out.write(`  ${Y}deferred${X} the machine lease was not granted (${leased.code ?? leased.outcome}): ${leased.reason}${leased.queued ? ` ${D}— queued; run again when it is this repo's turn${X}` : ''}\n`);

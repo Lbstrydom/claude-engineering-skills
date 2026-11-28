@@ -566,8 +566,20 @@ describe('sync-pr CLI on real git — a same-bundle re-run retries a failed supe
       assert.match(r.printed, /the machine lease was not granted \(held\)/);
       assert.deepEqual(r.ghCalls, [], 'the incident of 2026-10-14: a refused acquire must never reach the push');
       assert.equal(refs(), before, 'no branch was created');
-      assert.equal(readLease(leaseDir).lease.waiters.length, 1, 'the consumer waits its turn in the queue');
+      assert.equal(readLease(leaseDir).lease.waiters.length, 1, 'the consumer waits its turn in the queue (sync:pr opts in to queueOnRefusal even at --lease-wait 0)');
       assert.equal(readLease(leaseDir).lease.heavy.holder, 'main', 'the other repo slot is untouched');
+    });
+
+    it('an INVALID lease request is an error, never "deferred": nothing is acquired, queued, pushed or asked of gh', async () => {
+      const before = refs();
+      const r = await syncThenSyncPr(() => undefined, [], { leaseDeps: { dir: leaseDir, inject: { kind: 'bogus' } } });
+      assert.doesNotMatch(r.printed, /deferred/, 'a bad request must not read as a wait for the slot');
+      assert.match(r.printed, /the lease request was invalid \(--kind must be one of/);
+      assert.notEqual(r.code, 0);
+      assert.deepEqual(r.ghCalls, []);
+      assert.equal(refs(), before);
+      const l = readLease(leaseDir);
+      assert.ok(l.state === 'absent' || (!l.lease.heavy && (l.lease.waiters ?? []).length === 0), 'nothing written to the lease');
     });
 
     it('D13: the lease belongs to the SOURCE repo (holder sync-pr:<target>), the CI window stays with the TARGET', async () => {

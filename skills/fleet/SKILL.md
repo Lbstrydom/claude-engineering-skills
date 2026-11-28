@@ -44,10 +44,10 @@ Usage:
   /fleet propose --what "..." --where "..." --why "..." [--evidence "..."] [--theme <slug>] [--blocked-by <#PR|branch>]
   /fleet proposal <id> --folded <session> | --queued <reason> | --declined <reason> | --done <PR>  # set its outcome
   /fleet proposals [--all]                       # the findings queue by theme
-  /fleet lease acquire [--kind gate|test|timing|maintenance] [--for <1-180>] [--pid <n>] [--token <t>] [--note "..."]  # the machine's one heavy slot
+  /fleet lease acquire [--kind <k>] [--for <1-180>] [--pid <n>] [--token <t>] [--note "..."]  # the one heavy slot
   /fleet lease attach --pid <n> | release [--end-turn] [--force --reason "..."] | status | log | wait
   /fleet lease announce --kind quiet|ci --until <iso|+Nm> [--over-held] | --clear-window | peak --hours "..."
-  /fleet lease grant --window <id> --until <t> [--to <r>] | turn --minutes <n> | run [--wait <m>] -- <cmd>  
+  /fleet lease grant --window <id> --until <t> [--to <r>] | turn --minutes <n> | run [--wait <m>] -- <cmd>
   /fleet hold on [--reason "..."] [--notify] | off [--note "..."]
   /fleet repair --quarantine <file>
   /fleet land [--select a,b] [--dry-run [--tier <t>]] [--include-stale]  # one test run
@@ -115,15 +115,14 @@ args, 3 blocked/refused, 4 a train ran red (land). `--json` to parse.
   host's session list (pinned, dormant included) for a session whose cwd is it, and ask the user about other hosts'
   sessions (`references/hosts.md`); if one may exist, do not remove it.
   Both verbs also refuse while another worktree's `core.hooksPath` points inside it: run the printed re-point command first.
-- Each `FYI` line in `next` or the footer (prune counts, unregistered work, pending proposals, upstream issues) and the
-  machine lease line are information, not a `DO`: relay them; never claim, archive or prune on one.
+- Each `FYI` line in `next` or the footer, and the machine lease line, are information, not a `DO`: relay them; never claim, archive or prune on one.
 - Coordinating, not participating (chip authority, routing, ship-ready end state, consumer sync, titles, sweeps, push lanes): `references/coordination.md`; the why: `references/coordination-rationale.md`.
 - **Background runs** go under `node scripts/run-heartbeat.mjs run …`, with `watch` armed on Monitor; STALE or UNKNOWN is never healthy, an expired watcher is no verdict: `references/background-runs.md`.
 - pr-mode `land --approve` prints a plan ONLY when every PR's required checks passed (a skipped check never ran; pending, missing and unknown refuse, with no plan): relay the refusal, approve again when green, and prefer `--serial`, which re-assesses before each merge. A head moved since `ready` reads `ready (stale)`: re-run `ready`. Interrupted `land`/`--serial`/`restack`: `references/landing.md`.
 
 ## Config — optional `.fleet.json` at the repo root
 
-Never synced; read from the checkout you run in, so commit it. Every key is optional; keys, defaults, a monorepo example: `references/config.md`.
+Never synced; read from the checkout you run in, so commit it. Every key is optional: `references/config.md`.
 
 Every verb records one counts-only usage event; `FLEET_TELEMETRY=off` disables it (`references/telemetry.md`).
 
@@ -148,6 +147,7 @@ situations — read them only when the trigger applies.
 | `references/landing.md` | Landing beyond one combined run — required checks that ran, serial landing, restack, append-only files. | You approve a train, land serially, restack, or set append-only files. |
 | `references/ship-batch.md` | Landing shipped chips in one action — the standing grant, `land --ship-batch` and the needs-user fallback. | You land shipped chips. |
 | `references/lease.md` | The machine lease - slot, windows, waiting and the journal. | You use or change `fleet lease`. |
+| `references/lease-run.md` | lease run - nesting, outcomes, --wait 0, CI on a shared host. | You use `lease run`. |
 | `references/background-runs.md` | Background-run heartbeats — launch a long job under a journal, arm a stale-watch that wakes its session. | You launch or check a long background run. |
 | `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run fleet on VS Code, Copilot or Codex. |
 | `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record a ledger event or purge one. |
