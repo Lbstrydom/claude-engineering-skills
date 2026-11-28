@@ -126,7 +126,9 @@ describe('checkSkill — marker states', () => {
   });
 
   test('reference-edited when the reference no longer carries the recipe byte-for-byte', () => {
-    const drifted = `# remedy\n\n${CONSUMER_HYDRATE_NPM_SCRIPT.replace('process.exit(1)', 'process.exit(2)')}\n`;
+    const edited = CONSUMER_HYDRATE_NPM_SCRIPT.replace('hydrate-bootstrap.mjs', 'hydrate-bootstrap-old.mjs');
+    assert.notEqual(edited, CONSUMER_HYDRATE_NPM_SCRIPT, 'fixture invalid: the drifted copy must actually differ');
+    const drifted = `# remedy\n\n${edited}\n`;
     const root = makeRepo({}, { s: WITH_MARKER }, { reference: drifted });
     assert.equal(checkSkill(root, 's').status, 'reference-edited');
   });

@@ -371,6 +371,10 @@ describe('main-checkout derivation population', () => {
     ['scripts/skills-hydrate.mjs',
       'Bootstraps the tooling tree; it runs where scripts/lib may not be hydrated yet, so it '
       + 'cannot depend on a lib module to find the checkout it is about to populate.'],
+    ['scripts/hydrate-bootstrap.mjs',
+      'The consumer hydrate bootstrap, synced TRACKED to .audit-loop/ and run in a worktree that has no '
+      + 'scripts/.claude-skills/ yet: node: builtins only by contract (tests/hydrate-bootstrap.test.mjs), so it '
+      + 'cannot import resolveMainRoot from the tree it is about to create.'],
     ['scripts/lib/worktree-preflight.mjs',
       'Not a derivation — canonical RECIPE strings, compared against the one-liners in synced '
       + 'SKILL.md prose so documented commands cannot drift from the code.'],
