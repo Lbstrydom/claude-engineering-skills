@@ -232,14 +232,14 @@ export async function assembleFindings(data) {
     const sharedConsumers = new Set(['wiring', 'be-routes', 'be-services', 'backend', 'frontend']);
     ci.recorder?.markPass?.('shared-context', passRegistry.some((e) => sharedConsumers.has(e.name) && fullyComplete(e)));
     // The four mechanical waves read JS/TS only. Each reports how much of the change it could read (`_wave`); the rest is
-    // derived from how it finished. A wave that never ran is `unavailable`, with the state it gave as the reason.
+    // derived from how it finished (never ran: `unavailable`, its state or `--passes` as reason). Any pass with a `_wave` joins.
     const WAVE_IDS = new Set(['duplication', 'adjacency', 'orphan-introduced', 'event-wiring-symmetry']);
     const skipReason = { 'orphan-introduced': orphanState, 'event-wiring-symmetry': eventWiringState };
-    const waves = ci.waves ?? passRegistry.filter((e) => WAVE_IDS.has(e.name)).map((e) => {
+    const waves = ci.waves ?? passRegistry.filter((e) => WAVE_IDS.has(e.name) || e._result?._wave).map((e) => {
       const w = e._result?._wave;
       if (w) return { id: e.name, ...w };
       if (e.status === 'failed') return { id: e.name, state: 'errored', eligible: null, changed: null, reason: String(e.failureReason ?? 'failed') };
-      if (e.status === 'skipped') return { id: e.name, state: 'unavailable', eligible: null, changed: null, reason: skipReason[e.name] ?? 'not run' };
+      if (e.status === 'skipped') return { id: e.name, state: 'unavailable', eligible: null, changed: null, reason: skipReason[e.name] ?? 'excluded by --passes' };
       return { id: e.name, state: 'completed', eligible: null, changed: null, reason: null };
     });
     coverage = buildCoverageReport({ ...ci, waves });

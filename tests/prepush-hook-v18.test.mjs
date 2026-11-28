@@ -78,6 +78,7 @@ describe('A - the 128 cause: a scratch root is not a work tree', () => {
         async extractSymbolsForFiles(root, files, opts) { seen.push({ root, opts }); return []; },
         async gitShowAtRevision() { return { ok: true, content: 'old' }; },
         async embedText() { return [0, 0, 0, 0]; },
+        embedRoute() { return { available: true, route: 'public', code: null, reason: null }; },
         async callNeighbourhoodRpc() { return []; },
         gateSymbolForEgress() { return { category: null }; },
         readFileSync() { return ''; },

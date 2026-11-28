@@ -144,6 +144,7 @@ source comments that no docs linter sees — stays valid.
 | [Plan — Consumer-side audit-tool staleness check (Option A)](./audit-tool-staleness-check.md) | `Complete` | shipped 2026-05-13 as commit bc537f0. |
 | [Audit-Transcript Durability Across Worktree Teardown](./audit-transcript-durability.md) | `Complete` | mirror-at-write + filesystem sweep backstop shipped with `tests/audit-transcript-durability.test.mjs`… |
 | [Audit honesty — unadmitted changed files, and the bundle's own generated stores](./audit-unadmitted-files.md) | `Complete` | shipped in #258, #259, #261 (status reconciled against merged PRs 2026-10-25) |
+| [A route-less audit wave reports itself SKIPPED, never as 0 findings](./audit-wave-skipped-reporting.md) | `Complete` |  |
 | [Auditor Controls Execution Wiring](./auditor-controls-execution-wiring.md) | `Complete` | implemented and shipped… |
 | [Azure Embedding-Deployment Discovery + Provenance Truth](./azure-embed-deployment-discovery.md) | `Complete` | (2026-07-17) — all 3 clusters implemented + audited; consolidated Gemini gate APPROVE (0 findings);… |
 | [Azure AI Foundry Work Profile](./azure-work-profile.md) | `Complete` |  |

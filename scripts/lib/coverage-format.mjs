@@ -18,6 +18,49 @@ export function oneLine(text) {
   return String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '?');
 }
 
+/** A wave reason is repository/environment text: rendered on one line and bounded, the ledger keeping the full reason. */
+export const WAVE_REASON_MAX_CHARS = 160;
+
+/**
+ * The mechanical waves that produced no review of this change: state `unavailable` (could not run — a missing route,
+ * store or graph, or excluded by `--passes` — or withheld its results) or `errored` (failed part-way). `completed`,
+ * `ineligible` and `partial` are not listed: the first two say what they are already, and `partial` is an eligibility
+ * note, unchanged. The census is `_coverage.waves` (wave-eligibility.mjs `waveRecord`); this is its one reader.
+ *
+ * @param {object|null|undefined} cov a `_coverage` (canonical or reviewer projection — `waves` rides both)
+ * @returns {Array<{id: string, state: 'unavailable'|'errored', reason: string|null}>}
+ */
+export function unmeasuredWaves(cov) {
+  const waves = Array.isArray(cov?.waves) ? cov.waves : [];
+  return waves.filter((w) => w && (w.state === 'unavailable' || w.state === 'errored'));
+}
+
+/**
+ * ONE rendering of an unmeasured wave, shared by the summary-line suffix and the final-gate envelope:
+ * `duplication (no embedding route — …)`, the reason one-lined, backticks neutralised, and capped with a visible
+ * truncation marker.
+ *
+ * @param {{id: string, reason?: string|null}} w
+ * @returns {string}
+ */
+export function describeUnmeasuredWave(w) {
+  // Backticks too: the reason is environment/tool text that reaches the final reviewer's prompt, and must not be able to
+  // open or close a code span or fence there.
+  const reason = oneLine(w?.reason ?? 'no reason recorded').replaceAll('`', "'");
+  const bounded = reason.length > WAVE_REASON_MAX_CHARS ? `${reason.slice(0, WAVE_REASON_MAX_CHARS)}… (truncated)` : reason;
+  return `${oneLine(w?.id ?? 'unknown-wave')} (${bounded})`;
+}
+
+/** `skipped: duplication (…); errored: adjacency (…)` — '' when every wave produced a review. */
+function unmeasuredWavesLine(cov) {
+  const waves = unmeasuredWaves(cov);
+  const of = (state) => waves.filter((w) => w.state === state).map(describeUnmeasuredWave);
+  const skipped = of('unavailable');
+  const errored = of('errored');
+  return [skipped.length ? `skipped: ${skipped.join(', ')}` : '', errored.length ? `errored: ${errored.join(', ')}` : '']
+    .filter(Boolean).join('; ');
+}
+
 /** The ledger records of `cov`, whichever shape it is in. */
 function recordsOf(cov) {
   return Array.isArray(cov?.files) ? cov.files : (cov?.filesProjection?.shown ?? []);
@@ -89,6 +132,10 @@ export function formatCoverageSuffix(cov) {
   if ((c.excludedRequired || 0) > 0) parts.push(`${c.excludedRequired} source file(s) excluded by policy`);
   const req = requiredSubjectsLine(cov);
   if (req) parts.push(req);
+  // A wave that could not run must never read as a wave that looked and found nothing: `Verdict: PASS | H:0 M:0 L:0`
+  // alone was byte-identical for both. A run whose waves all produced a review adds nothing here.
+  const waves = unmeasuredWavesLine(cov);
+  if (waves) parts.push(waves);
   return parts.join('; ');
 }
 

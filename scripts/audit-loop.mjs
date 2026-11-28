@@ -105,6 +105,21 @@ function countFindings(results) {
   return { high, medium, low, total: findings.length, failed, coverage, coverageBlocked };
 }
 
+/**
+ * The lines the CONVERGED banner adds below its counts: why this round is NOT a full audit of the change (changed
+ * source unaudited, or a mechanical wave skipped/errored — both worded by `formatCoverageSuffix`), or that no ledger
+ * exists at all. `[]` for a fully covered round whose waves all produced a review. Pure, so the banner is testable.
+ *
+ * @param {object|null|undefined} coverage the round's `_coverage`
+ * @returns {string[]}
+ */
+function convergedBannerNotes(coverage) {
+  const covSuffix = formatCoverageSuffix(coverage);
+  if (covSuffix) return [`NOT a full audit of the change — ${covSuffix}`];
+  if (!coverage) return [coverageMissingNote];
+  return [];
+}
+
 function isConverged(counts) {
   // A failed/crashed audit round must never look converged
   if (counts.failed) return false;
@@ -421,10 +436,8 @@ ${R}Round ${round} stopped at the round cap${X} — read the structural-or-stop 
 
       if (stableCount >= 1 || round >= args.maxRounds) {
         console.log(`\n${G}Converged${X} after ${round} round(s). H:${counts.high} M:${counts.medium}`);
-        // A converged run that left changed source unaudited must not read as a full audit.
-        const covSuffix = formatCoverageSuffix(counts.coverage);
-        if (covSuffix) console.log(`${Y}  NOT a full audit of the change — ${covSuffix}${X}`);
-        else if (!counts.coverage) console.log(`${Y}  ${coverageMissingNote}${X}`);
+        // A converged run that left changed source unaudited, or a wave that did not run, must not read as a full audit.
+        for (const note of convergedBannerNotes(counts.coverage)) console.log(`${Y}  ${note}${X}`);
         // No `r2SkipReason` stamp here (removed 2026-09-07). Why the run stopped
         // is already recorded — durably and per-round — by
         // `durableWrite('audit.convergenceState')` in lib/audit/run-persistence.mjs,
@@ -689,7 +702,7 @@ ${R}Round ${round} stopped at the round cap${X} — read the structural-or-stop 
 // `countFindings` and `isConverged` decide whether a round counts as evidence,
 // and until this guard existed importing this module to test that decision
 // would have started a real audit loop.
-export { countFindings, isConverged };
+export { countFindings, isConverged, convergedBannerNotes };
 
 if (isInvokedAsScript(import.meta.url)) {
   main().catch(err => {

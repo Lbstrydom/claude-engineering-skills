@@ -25,7 +25,8 @@ import { redactSecrets } from './secret-patterns.mjs';
 import { describeSchemaFault } from './db/errors.mjs';
 import { assertEgressSafe } from './sensitive-egress-gate.mjs';
 import { NORMALIZE_PROMPT_VERSION } from './arch-memory/normalize-intent.mjs';
-import { embedText, azureProvenanceId } from './embed-text.mjs';
+import { embedText } from './embed-text.mjs';
+import { resolveEmbedRoute } from './provider-availability.mjs';
 
 const CACHE_REL = '.audit-loop/cache/intent-embeddings.json';
 const CACHE_TTL_MS_DEFAULT = 24 * 60 * 60 * 1000;
@@ -103,44 +104,17 @@ function putCached(repoRoot, key, embedding, ttlMs) {
  * @returns {Promise<{result: number[], usage: {totalTokens: number}, latencyMs: number}>}
  */
 export async function generateIntentEmbedding(intentDescription, activeModel, activeDim) {
-  // Provenance guard (Gemini-R2-H1 / consolidated-gate-H1): the query MUST
-  // embed in the SAME vector space the index was built in. We detect the
-  // GEMINI provider (its model ids always contain `gemini` or the `models/`
-  // prefix) and treat everything else — including arbitrary custom Azure
-  // deployment names like `corporate-embed` — as Azure. Inferring "is Azure"
-  // from a name prefix would misclassify custom deployment names; inferring
-  // "is Gemini" is robust because Gemini's naming is fixed. A cross-provider
-  // query returns garbage similarity even at equal dim — refuse it.
-  const storedIsGemini = /gemini|^models\//i.test(String(activeModel));
-  const storedIsAzure = !storedIsGemini;
-  if (storedIsAzure !== azureConfig.active) {
-    const err = new Error(
-      `Embedding provider mismatch: index built with "${activeModel}" but the active profile is ` +
-      `${azureConfig.active ? 'Azure OpenAI' : 'Gemini'}. Re-run \`npm run arch:refresh\` under the ` +
-      `current profile to rebuild the index in the matching vector space.`,
-    );
+  // Vector-space guard (Gemini-R2-H1 / consolidated-gate-H1 / R2-H, endpoint-qualified per H8): the query MUST
+  // embed in the SAME vector space the index was built in — a cross-provider query, or another Azure deployment
+  // or endpoint behind the same alias, returns garbage similarity even at equal dim. The rule lives in ONE oracle,
+  // `resolveEmbedRoute` (provider-availability.mjs), which the duplication wave also asks before it embeds; every
+  // mismatch is refused here with the oracle's own code and message. `NO_ROUTE` (a Gemini index with no key) is
+  // left to `embedText`, which refuses it with `EMBED_FAILED` before any call — that contract is unchanged.
+  const embedRoute = resolveEmbedRoute(activeModel, { azure: azureConfig });
+  if (embedRoute.code === 'EMBEDDING_MISMATCH') {
+    const err = new Error(embedRoute.reason);
     err.code = 'EMBEDDING_MISMATCH';
     throw err;
-  }
-  // Intra-Azure guard (consolidated-gate R2-H; endpoint-qualified per H8): under
-  // Azure, embedText embeds with `azureConfig.embedDeployment` and ignores
-  // `activeModel`. Two different Azure embedding deployments — OR the SAME
-  // deployment alias on a different endpoint/resource — can share dim 768 yet
-  // occupy different vector spaces, which the provider + dim guards both miss.
-  // Compare against the endpoint-qualified provenance id the index now publishes;
-  // a legacy bare-name index (`text-embedding-3-large`) also correctly mismatches
-  // the qualified form and forces the one rebuild that finally clears it.
-  if (azureConfig.active) {
-    const activeProvenance = azureProvenanceId(azureConfig);
-    if (String(activeModel) !== activeProvenance) {
-      const err = new Error(
-        `Embedding provenance mismatch: index built with "${activeModel}" but the active Azure embed ` +
-        `provenance is "${activeProvenance}". Re-run \`npm run arch:refresh -- --full\` to rebuild the ` +
-        `index in the current vector space.`,
-      );
-      err.code = 'EMBEDDING_MISMATCH';
-      throw err;
-    }
   }
   // embedText routes to the active provider, redacts at the boundary
   // (defense-in-depth; idempotent with any caller pre-redaction), validates the
