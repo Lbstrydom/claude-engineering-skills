@@ -42,7 +42,7 @@ export const ALLOWED = Object.freeze({
   log: ['--limit'],
   grant: ['--window', '--from', '--until', '--to', '--id'],
   turn: ['--minutes', '--clear'],
-  run: ['--kind', '--for', '--wait', '--timeout', '--end-turn', '--note', '--id', '--priority', '--outcome-file'],
+  run: ['--kind', '--for', '--wait', '--timeout', '--end-turn', '--note', '--id', '--priority', '--outcome-file', '--ci'],
 });
 
 const hhmm = (d) => `${d.toISOString().slice(11, 16)}Z`;
@@ -126,7 +126,7 @@ async function cmdRun(ctx, flags, positionals, ctxRepo) {
 export const DID_NOT_RUN = 'The command did NOT run.';
 
 /** Flags that act on the lease: a nested run (inside the enclosing run's lease) says they do not apply, never drops them silently. */
-const LEASE_ONLY_FLAGS = Object.freeze(['--kind', '--for', '--wait', '--end-turn', '--note', '--priority']);
+const LEASE_ONLY_FLAGS = Object.freeze(['--kind', '--for', '--wait', '--end-turn', '--note', '--priority', '--ci']);
 
 /**
  * `--outcome-file <path>`: the one channel that says which INVOCATION did or did not run its command (an exit code cannot: the
@@ -182,6 +182,8 @@ async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
   const res = await runUnderLease({
     dir, identity: { repoKey: repo.repoKey, holder: String(selfId(ctx, flags)) }, repo: repo.repo, kind: text(flags['--kind']), forMin,
     note: text(flags['--note']), waitMin, ceilingMin: timeoutMin, priority: text(flags['--priority']),
+    // CI is DECLARED, never inferred: `CI`/`GITHUB_ACTIONS` are not read (plan fleet-lease-ci-cross-repo-holdback D1).
+    ...(flags['--ci'] === true ? { ci: true } : {}),
     // A waiting runner stops when what launched it is gone (a killed train script): it would otherwise start the job for nobody.
     launcher: waitMin > 0 ? launcherWatch({ log: say }) : null, endTurn: flags['--end-turn'] === true, cmdName: ctx.cmd, log: say,
     pollMs: Number(ctx.env.FLEET_LEASE_POLL_MS) > 0 ? Number(ctx.env.FLEET_LEASE_POLL_MS) : undefined, // a test seam for the wait loop's interval only
