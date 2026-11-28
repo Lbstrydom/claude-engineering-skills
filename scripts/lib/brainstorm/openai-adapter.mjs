@@ -1,5 +1,5 @@
 import { createOpenAIClient } from '../openai-client.mjs';
-import { azureConfig } from '../config.mjs';
+import { auditAzureConfig } from '../provider-availability.mjs';
 import { BRAINSTORM_SYSTEM_PROMPT } from './prompt.mjs';
 import { estimateCostUsd } from './pricing.mjs';
 import { isAbortFailure, abortMessage } from './error-classify.mjs';
@@ -12,7 +12,8 @@ import { truncatedMessage } from './depth-config.mjs';
 // while the README promised the whole bundle runs on Azure.
 let _client = null;
 async function client() {
-  if (!_client) _client = await createOpenAIClient({ purpose: 'gpt' });
+  // The AUDIT view (AUDIT_ROUTE): /brainstorm declares itself an audit-family process.
+  if (!_client) _client = await createOpenAIClient({ purpose: 'gpt', azure: auditAzureConfig() });
   return _client;
 }
 
@@ -20,7 +21,8 @@ async function client() {
 // same substitution rule as lib/audit/llm-helpers.mjs `wireModel()` (the
 // resolved sentinel stays for logging/pricing only).
 function wireModel(model) {
-  return azureConfig.active ? azureConfig.gptDeployment : model;
+  const azure = auditAzureConfig();
+  return azure.active ? azure.gptDeployment : model;
 }
 
 /**

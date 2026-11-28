@@ -31,7 +31,7 @@
 import { assertKnownFlags, ArgvError, emit } from './lib/cli-io.mjs';
 import { buildDoctorContext } from './lib/doctor/context.mjs';
 import { REGISTRY, validateRegistry, runProbe, probeIds } from './lib/doctor/registry.mjs';
-import { resolveCloudConfig, discoverLocalEnvPath } from './lib/shared-cloud-config.mjs';
+import { resolveCloudConfig, localEnvPathsFor } from './lib/shared-cloud-config.mjs';
 // Composition layer: fleet's evidence providers are handed to the shared-lib probes through ctx, so doctor's measurement
 // code never imports fleet (domain-map: scripts -> fleet, justified there).
 import { fleetEvidence } from './lib/fleet/operating-evidence.mjs';
@@ -215,7 +215,7 @@ async function main() {
   // then the ambient process env) — no `lib/load-env.mjs` side-effect import
   // is needed here since `resolveCloudConfig` reads files directly rather
   // than mutating `process.env`.
-  const resolvedCloud = resolveCloudConfig({ localEnvPath: discoverLocalEnvPath(doctorCtx.subjectRoot) });
+  const resolvedCloud = resolveCloudConfig({ localEnvPaths: localEnvPathsFor(doctorCtx.subjectRoot) });
 
   const ctx = {
     ...doctorCtx,

@@ -24,6 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isInvokedAsScript } from './cli-entry.mjs';
 
@@ -149,7 +150,7 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   } catch {
     // An unreadable package.json cannot prove the remedy exists, so report
     // every named script missing rather than passing on absence of evidence.
-    return { ok: false, missing: checked, circular: [], checked };
+    return { ok: false, missing: checked, circular: [], stampless: [], stampCapability: {}, checked };
   }
   // A script that is PRESENT but not a runnable command (null, a number, an empty
   // string) is as absent as no entry: `hasOwnProperty` alone passed it.
@@ -161,7 +162,13 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   // the consumer's own spelling (consumer field report 2026-11-21; AGENTS.md
   // "seven shapes" #4). Existence checks passed throughout.
   const circular = checked.filter((name) => !missing.includes(name) && isCircularRemedy(scripts[name], scripts));
-  return { ok: missing.length === 0 && circular.length === 0, missing, circular, checked };
+  // RUNNABLE is not COMPLETE. A remedy that copies the tooling tree but never the
+  // bundle stamp leaves every hydrated worktree stampless forever, and re-running
+  // it cannot fix that (consumer report 2026-11-28; isStamplessRemedy).
+  const stampCapability = Object.fromEntries(checked.filter((name) => !missing.includes(name) && !circular.includes(name))
+    .map((name) => [name, hydrateStampCapability(scripts[name], scripts)]));
+  const stampless = Object.keys(stampCapability).filter((name) => stampCapability[name] === 'stampless');
+  return { ok: missing.length === 0 && circular.length === 0 && stampless.length === 0, missing, circular, stampless, stampCapability, checked };
 }
 
 /**
@@ -172,11 +179,15 @@ export function checkMarkerRemedies(rootDir, io = {}) {
  * @param {string} name consumer name
  * @param {string} repoPath consumer root
  * @param {{readPackageJson?: (dir: string) => object}} [io]
- * @returns {{name: string, circular: string[]}|null} null when nothing is circular (absent/unreadable is the probe's business)
+ * Also carries the STAMPLESS remedies ({@link isStamplessRemedy}) — the same oracle's other runnable-but-wrong verdict.
+ * @returns {{name: string, circular: string[], stampless: string[]}|null} null when nothing is circular or stampless
+ *   (absent/unreadable is the probe's business)
  */
 export function circularHydrateEntry(name, repoPath, io = {}) {
   const res = checkMarkerRemedies(repoPath, io);
-  return res.circular.length > 0 ? { name, circular: res.circular } : null;
+  return res.circular.length > 0 || res.stampless.length > 0
+    ? { name, circular: res.circular, stampless: res.stampless }
+    : null;
 }
 
 /**
@@ -220,6 +231,63 @@ export function isCircularRemedy(body, scripts = {}, seen = new Set()) {
     if (isCircularRemedy(scripts[name], scripts, seen)) return true;
   }
   return false;
+}
+
+/**
+ * sha256 of every canonical consumer `skills:hydrate` body CES has published, by what it
+ * does with the bundle stamp — taken from the git history of `CONSUMER_HYDRATE_NPM_SCRIPT`
+ * (measured 2026-11-28: three versions; one, retired by 283d0ab0 on 2026-09-07, copies
+ * the tooling tree but NOT `scripts/.sync-manifest.json`). The current constant is
+ * recognised directly, so only RETIRED versions are listed here.
+ */
+const PRE_STAMP_RECIPE_SHA256 = new Set([
+  'ffa3a7694b5360f3d3777e08220f0f7a0debc59caaede590961ec26bce77140a',
+]);
+const STAMPING_RECIPE_SHA256 = new Set([
+  '99029652cc06bda6445672a5e646885fa44fea5a66bb5810f48547c6875d3654',
+]);
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const canonicalHydrateBody = () => JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`)['skills:hydrate'];
+
+/**
+ * Does a hydrate remedy copy the bundle stamp? `'stamps'`, `'stampless'` or `'unknown'`.
+ *
+ * **The report (2026-11-28, a work consumer).** Fleet warned "synced tooling has no
+ * bundle stamp" in every hydrated worktree, though the main checkout had
+ * `scripts/.sync-manifest.json` and every reader and writer agree on that path. The
+ * cause was the consumer's own `package.json`: its `skills:hydrate` is, byte for byte,
+ * the canonical recipe as published BEFORE it copied the stamp. The sync never edits
+ * a consumer's package.json, so the stale recipe is permanent, and fleet's remedy
+ * ("run skills:hydrate") re-ran the very recipe that cannot stamp. Measured on one
+ * machine: three consumers carried it, and 14 of 14 sampled hydrated worktrees had
+ * tooling and no stamp.
+ *
+ * **Recognition, not analysis.** Three audit rounds of static analysis over
+ * arbitrary scripts (a mention vs a copy, opaque helpers, `npm exec`, split
+ * scripts) each found a new way to be wrong. What is KNOWN is the set of recipes this
+ * repo published, so the verdict is exact: the current or a retired stamping recipe
+ * (followed through one `npm run <name>` alias) → `stamps`; the retired pre-stamp recipe
+ * → `stampless`; anything else → `unknown`, which no caller reports as either.
+ *
+ * @param {unknown} body
+ * @param {Record<string, unknown>} [scripts]
+ * @returns {'stamps'|'stampless'|'unknown'}
+ */
+export function hydrateStampCapability(body, scripts = {}) {
+  if (typeof body !== 'string') return 'unknown';
+  const alias = /^\s*(?:npm|pnpm|yarn|bun)\s+run\s+([\w:.-]+)\s*$/.exec(body);
+  if (alias && Object.prototype.hasOwnProperty.call(scripts, alias[1]) && scripts[alias[1]] !== body) {
+    return hydrateStampCapability(scripts[alias[1]], { ...scripts, [alias[1]]: null });
+  }
+  const digest = sha256(body);
+  if (body === canonicalHydrateBody() || STAMPING_RECIPE_SHA256.has(digest)) return 'stamps';
+  if (PRE_STAMP_RECIPE_SHA256.has(digest)) return 'stampless';
+  return 'unknown';
+}
+
+/** A remedy is a KNOWN pre-stamp recipe ({@link hydrateStampCapability}). */
+export function isStamplessRemedy(body, scripts = {}) {
+  return hydrateStampCapability(body, scripts) === 'stampless';
 }
 
 /**

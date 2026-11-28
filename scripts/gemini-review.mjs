@@ -165,6 +165,7 @@ export {
   applyProviderSetting,
   SETTING_PROVIDERS,
 } from './lib/final-review/providers.mjs';
+import { routeLineFor, finalReviewProvider, declareAuditProcessOrExit } from './lib/audit-route-line.mjs';
 import {
   PROVIDERS,
   resolveCompatCreds,
@@ -835,6 +836,7 @@ function selectProviderOrExit(choice) {
 
 async function main() {
   assertRepoRoot(import.meta.url);
+  if (!declareAuditProcessOrExit()) return;   // AUDIT_ROUTE: the final review is an audit-family process (lib/audit-route.mjs)
   await refreshProviderModels();
 
   const args = process.argv.slice(2);
@@ -890,6 +892,7 @@ async function main() {
 
   // CLI --provider wins; else the persistent FINAL_REVIEW_PROVIDER setting; else auto-detect.
   const provider = selectProviderOrExit(providerOverride || resolveProviderSetting());
+  process.stderr.write(routeLineFor('final review', [finalReviewProvider(provider)])); // route + key FILE, never a value
   const planContent = readFileOrDie(planFile);
   const transcriptContent = readFileOrDie(transcriptFile);
   const reviewedEvidence = readGateEvidenceSnapshot(process.cwd()); // what this review is OF; the marker refuses evidence that moved meanwhile

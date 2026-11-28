@@ -155,6 +155,15 @@ describe('hydration probes against fixture trees', () => {
     const r = await runProbe(probe, makeCtx(mainRepo));
     assert.equal(r.status, 'pass');
   });
+
+  it('a STAMPLESS skills:hydrate (copies the tooling, never the stamp) fails with the reason', async () => {
+    const { PRE_STAMP_HYDRATE_RECIPE: preStamp } = await import('./helpers/pre-stamp-hydrate-recipe.mjs');
+    fs.writeFileSync(path.join(mainRepo, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: { 'skills:hydrate': preStamp } }));
+    const probe = REGISTRY.find((p) => p.id === 'hydration/remedy-missing');
+    const r = await runProbe(probe, makeCtx(mainRepo));
+    assert.equal(r.status, 'fail');
+    assert.match(r.detail, /never scripts\/\.sync-manifest\.json/);
+  });
 });
 
 describe('sync gate probes: a missing/unreadable manifest FAILS, never unknown (closes round-3 audit H4)', () => {

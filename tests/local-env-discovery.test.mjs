@@ -290,3 +290,269 @@ describe('load-env oracle — end-to-end through the real loader', () => {
     assert.equal(probe, 'explicit-override');
   });
 });
+
+// ── Layering: a worktree .env sits OVER the main checkout's, never instead of it ──
+//
+// The incident (2026-11-28, a work consumer on the Azure profile): a one-line
+// worktree `.env` (`FINAL_REVIEW_PROVIDER=gemini`) REPLACED the main checkout's,
+// so `OPENAI_API_KEY` fell through to a stale `~/.audit-loop.env` key and the
+// audit died on a 401. Every case reads the values back out of a child's
+// `process.env` through the real loader. Negative control: an OPERATOR pin to
+// the worktree file is the old single-file behaviour, and must still lose the
+// main checkout's keys — if it ever stops doing so, these cases prove nothing.
+
+function loadKeysFrom(cwd, keys, { home, extraEnv = {} }) {
+  const code =
+    `await import(${JSON.stringify(pathToFileURL(ORACLE).href)});\n` +
+    `const out = {}; for (const k of ${JSON.stringify(keys)}) out[k] = process.env[k] ?? null;\n` +
+    'process.stdout.write(JSON.stringify(out));';
+  const env = {
+    ...gitFixtureEnv(), PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, ComSpec: process.env.ComSpec,
+    HOME: home, USERPROFILE: home, AUDIT_LOOP_DISABLE_SHARED: '1', ...extraEnv,
+  };
+  for (const k of [...keys, 'DOTENV_CONFIG_PATH', '_AUDIT_LOOP_ENV_PINNED', '_AUDIT_LOOP_ENV_LAYERED', '_AUDIT_LOOP_ENV_INJECTED']) {
+    if (!(k in extraEnv)) delete env[k];
+  }
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd, encoding: 'utf-8', env });
+  assert.equal(res.status, 0, `child failed: ${res.stderr}`);
+  return { values: JSON.parse(res.stdout), stderr: res.stderr };
+}
+
+function layeredFixture({ wtEnv = 'ENV_PROBE=wt-own\nWT_ONLY=wt-only-value\n' } = {}) {
+  const f = makeFixture({ worktree: 'nested' });
+  fs.writeFileSync(f.strayEnv, 'ENV_PROBE=stray-outside-repo\nSTRAY_ONLY=stray-value\n');
+  fs.writeFileSync(f.repoEnvPath, 'ENV_PROBE=repo-own\nMAIN_ONLY=main-only-value\nAUDIT_DB_URL=postgres://main-dsn\n');
+  const wtEnvPath = path.join(f.wt, '.env');
+  if (wtEnv !== null) fs.writeFileSync(wtEnvPath, wtEnv);
+  return { ...f, wtEnvPath, home: path.join(f.base, 'home') };
+}
+
+const KEYS = ['ENV_PROBE', 'WT_ONLY', 'MAIN_ONLY', 'STRAY_ONLY', 'AUDIT_DB_URL'];
+
+describe('worktree .env layered over the main checkout .env', () => {
+  it('a one-key worktree .env still sees every other main key, and the worktree wins', () => {
+    const f = layeredFixture();
+    const { values, stderr } = loadKeysFrom(f.wt, KEYS, { home: f.home });
+    assert.equal(values.ENV_PROBE, 'wt-own', 'the worktree key must win');
+    assert.equal(values.WT_ONLY, 'wt-only-value');
+    assert.equal(values.MAIN_ONLY, 'main-only-value', 'the main .env must fill the gaps');
+    assert.equal(values.AUDIT_DB_URL, 'postgres://main-dsn');
+    assert.equal(values.STRAY_ONLY, null, 'a .env ABOVE the repo root must stay unreachable');
+    assert.match(stderr, /worktree \.env layered over the MAIN checkout's \.env/);
+    assert.match(stderr, /overrides 1 main key\(s\): ENV_PROBE;/);
+    assert.match(stderr, /every other main key now fills the gaps/);
+    for (const value of ['wt-own', 'repo-own', 'main-only-value', 'postgres://main-dsn']) {
+      assert.ok(!stderr.includes(value), `the notice printed a value: ${value}`);
+    }
+  });
+
+  it('negative control: an operator pin to the worktree file is single-file and loses the main keys', () => {
+    const f = layeredFixture();
+    const { values } = loadKeysFrom(f.wt, KEYS, { home: f.home, extraEnv: { DOTENV_CONFIG_PATH: f.wtEnvPath } });
+    assert.equal(values.ENV_PROBE, 'wt-own');
+    assert.equal(values.MAIN_ONLY, null, 'an operator pin must load exactly one file');
+  });
+
+  it('an EMPTY DSN in the worktree .env still blocks the main DSN (the air-gap signal)', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_DB_URL=\n' });
+    const { values } = loadKeysFrom(f.wt, KEYS, { home: f.home });
+    assert.equal(values.AUDIT_DB_URL, '', 'an explicitly blank DSN must win over the main one');
+    assert.equal(values.MAIN_ONLY, 'main-only-value');
+  });
+
+  it('child protocol: a loader-created pin from a main-checkout parent re-discovers from the child cwd', () => {
+    const f = layeredFixture();
+    const { values } = loadKeysFrom(f.wt, KEYS, {
+      home: f.home, extraEnv: { DOTENV_CONFIG_PATH: f.repoEnvPath, _AUDIT_LOOP_ENV_PINNED: f.repoEnvPath },
+    });
+    assert.equal(values.WT_ONLY, 'wt-only-value', 'a parent\'s own pin must not hide the child\'s worktree .env');
+  });
+
+  it('child protocol: the same pin WITHOUT the sentinel is an operator pin (one file)', () => {
+    const f = layeredFixture();
+    const { values } = loadKeysFrom(f.wt, KEYS, { home: f.home, extraEnv: { DOTENV_CONFIG_PATH: f.repoEnvPath } });
+    assert.equal(values.WT_ONLY, null);
+    assert.equal(values.MAIN_ONLY, 'main-only-value');
+  });
+
+  it('child protocol: a child that REPLACES an inherited pin loads exactly the new file', () => {
+    const f = layeredFixture();
+    const explicit = path.join(f.base, 'explicit.env');
+    fs.writeFileSync(explicit, 'ENV_PROBE=explicit-override\n');
+    const { values } = loadKeysFrom(f.wt, KEYS, {
+      home: f.home, extraEnv: { DOTENV_CONFIG_PATH: explicit, _AUDIT_LOOP_ENV_PINNED: f.repoEnvPath },
+    });
+    assert.equal(values.ENV_PROBE, 'explicit-override');
+    assert.equal(values.MAIN_ONLY, null, 'an inherited sentinel must not attach the main .env to a pin it did not write');
+    assert.equal(values.WT_ONLY, null);
+  });
+
+  it('an unreadable worktree layer is said out loud (path + code, no value) and the main keys still load', () => {
+    const f = layeredFixture({ wtEnv: null });
+    fs.mkdirSync(f.wtEnvPath); // a directory named .env: discovery sees it, the read fails with EISDIR
+    const { values, stderr } = loadKeysFrom(f.wt, KEYS, { home: f.home });
+    assert.match(stderr, /\[env\] \.env layer unreadable \(E[A-Z]+\): .*\.env — its keys are NOT loaded/);
+    assert.equal(values.MAIN_ONLY, 'main-only-value');
+  });
+
+  it('the doctor view reads the same stack, file by file', async () => {
+    const f = layeredFixture();
+    const { readEnvLayers } = await import('../scripts/lib/load-shared-env.mjs');
+    const r = readEnvLayers(f.wt, { inherited: {}, sharedPath: path.join(f.base, 'no-shared.env') });
+    assert.equal(r.localFiles.length, 2);
+    samePath(r.localFiles[0].path, f.wtEnvPath);
+    samePath(r.localFiles[1].path, f.repoEnvPath);
+    assert.equal(r.env.ENV_PROBE, 'wt-own');
+    assert.equal(r.env.MAIN_ONLY, 'main-only-value');
+  });
+});
+
+describe('layering: cross-checkout children and the DB bundle', () => {
+  it('a child in ANOTHER checkout drops the parent\'s untouched file values and loads its own', async () => {
+    const { injectionDigest } = await import('../scripts/lib/load-shared-env.mjs');
+    const f = layeredFixture({ wtEnv: 'MAIN_ONLY=wt-b-own-value\n' });
+    const parentTop = path.join(f.base, 'other-wt', '.env');
+    const record = JSON.stringify({ MAIN_ONLY: { d: injectionDigest('main-only-value'), o: 'local', f: f.repoEnvPath } });
+    const { values } = loadKeysFrom(f.wt, KEYS, { home: f.home, extraEnv: {
+      DOTENV_CONFIG_PATH: parentTop, _AUDIT_LOOP_ENV_PINNED: parentTop, _AUDIT_LOOP_ENV_INJECTED: record, MAIN_ONLY: 'main-only-value',
+    } });
+    assert.equal(values.MAIN_ONLY, 'wt-b-own-value', 'a parent\'s file value outranked this checkout\'s own file');
+  });
+
+  it('negative control: a value the LAUNCHER re-set (digest changed) is a real override and stays', async () => {
+    const { injectionDigest } = await import('../scripts/lib/load-shared-env.mjs');
+    const f = layeredFixture({ wtEnv: 'MAIN_ONLY=wt-b-own-value\n' });
+    const parentTop = path.join(f.base, 'other-wt', '.env');
+    const record = JSON.stringify({ MAIN_ONLY: { d: injectionDigest('main-only-value'), o: 'local', f: f.repoEnvPath } });
+    const { values } = loadKeysFrom(f.wt, KEYS, { home: f.home, extraEnv: {
+      DOTENV_CONFIG_PATH: parentTop, _AUDIT_LOOP_ENV_PINNED: parentTop, _AUDIT_LOOP_ENV_INJECTED: record, MAIN_ONLY: 'launcher-set-value',
+    } });
+    assert.equal(values.MAIN_ONLY, 'launcher-set-value');
+  });
+
+  it('the DB group comes whole from the worktree when it names a DSN (no main SSL mode attached)', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_DB_URL=postgres://wt-dsn\n' });
+    fs.writeFileSync(f.repoEnvPath, 'AUDIT_DB_URL=postgres://main-dsn\nAUDIT_DB_SSL_MODE=require\nMAIN_ONLY=main-only-value\n');
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_URL', 'AUDIT_DB_SSL_MODE', 'MAIN_ONLY'], { home: f.home });
+    assert.equal(values.AUDIT_DB_URL, 'postgres://wt-dsn');
+    assert.equal(values.AUDIT_DB_SSL_MODE, null, 'the main SSL mode was paired with the worktree DSN');
+    assert.equal(values.MAIN_ONLY, 'main-only-value', 'non-DB keys still fill the gaps');
+  });
+
+  it('a BLANK worktree DSN also blocks the main file\'s other DSN spelling', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_DB_URL=\n' });
+    fs.writeFileSync(f.repoEnvPath, 'AUDIT_POSTGRES_URL=postgres://main-alias\n');
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_URL', 'AUDIT_POSTGRES_URL'], { home: f.home });
+    assert.equal(values.AUDIT_DB_URL, '');
+    assert.equal(values.AUDIT_POSTGRES_URL, null);
+  });
+
+  it('negative control: with no DSN in the worktree the main DB group arrives whole', () => {
+    const f = layeredFixture({ wtEnv: 'WT_ONLY=x\n' });
+    fs.writeFileSync(f.repoEnvPath, 'AUDIT_DB_URL=postgres://main-dsn\nAUDIT_DB_SSL_MODE=require\n');
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_URL', 'AUDIT_DB_SSL_MODE'], { home: f.home });
+    assert.deepEqual(values, { AUDIT_DB_URL: 'postgres://main-dsn', AUDIT_DB_SSL_MODE: 'require' });
+  });
+});
+
+describe('a child recomposes its own environment', () => {
+  it('a child in a checkout with NO .env drops the parent\'s untouched file values', async () => {
+    const { injectionDigest } = await import('../scripts/lib/load-shared-env.mjs');
+    const f = makeFixture({ repoEnv: false, stray: false });
+    const parentFile = path.join(f.base, 'parent', '.env');
+    const record = JSON.stringify({ PARENT_ONLY: { d: injectionDigest('parent-value'), o: 'local', f: parentFile } });
+    const { values } = loadKeysFrom(f.main, ['PARENT_ONLY', 'DOTENV_CONFIG_PATH'], { home: path.join(f.base, 'home'), extraEnv: {
+      DOTENV_CONFIG_PATH: parentFile, _AUDIT_LOOP_ENV_PINNED: parentFile, _AUDIT_LOOP_ENV_INJECTED: record, PARENT_ONLY: 'parent-value',
+    } });
+    assert.equal(values.PARENT_ONLY, null, 'a parent file value survived into a checkout that has no .env');
+    assert.equal(values.DOTENV_CONFIG_PATH, null, 'the parent\'s loader-created pin outlived its stack');
+  });
+
+  it('a child\'s own local value beats a value the parent took from the SHARED file', async () => {
+    const { injectionDigest } = await import('../scripts/lib/load-shared-env.mjs');
+    const f = layeredFixture({ wtEnv: 'AUDIT_DB_URL=\n' });
+    const record = JSON.stringify({ AUDIT_DB_URL: { d: injectionDigest('postgres://shared-dsn'), o: 'shared', f: '/home/.audit-loop.env' } });
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_URL'], { home: f.home, extraEnv: {
+      _AUDIT_LOOP_ENV_INJECTED: record, AUDIT_DB_URL: 'postgres://shared-dsn',
+    } });
+    assert.equal(values.AUDIT_DB_URL, '', 'the child\'s blank local DSN (air gap) lost to the parent\'s shared one');
+  });
+
+  it('a malformed AUDIT_ROUTE line in a layer is recorded as a layer error (audits refuse it)', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_ROUTE direct\n' });
+    const { stderr } = loadKeysFrom(f.wt, ['AUDIT_ROUTE'], { home: f.home });
+    assert.match(stderr, /\.env layer has a malformed AUDIT_ROUTE line/);
+  });
+});
+
+describe('the malformed-AUDIT_ROUTE check fails CLOSED on ambiguity', () => {
+  it('a multiline value whose content line starts with the token, and no real declaration, is refused (named file)', () => {
+    const f = layeredFixture({ wtEnv: 'DESCRIPTION="first line\nAUDIT_ROUTE direct\nlast line"\nWT_ONLY=x\n' });
+    const { stderr } = loadKeysFrom(f.wt, ['WT_ONLY'], { home: f.home });
+    assert.match(stderr, /has a malformed AUDIT_ROUTE line/);
+  });
+  it('negative control: a plain AUDIT_ROUTE=direct layer loads, unrefused', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_ROUTE=direct\n' });
+    const { values, stderr } = loadKeysFrom(f.wt, ['AUDIT_ROUTE'], { home: f.home });
+    assert.doesNotMatch(stderr, /malformed AUDIT_ROUTE/);
+    assert.equal(values.AUDIT_ROUTE, 'direct');
+  });
+});
+
+describe('launch environment and the layered DB bundle', () => {
+  it('a launch DSN never gets the MAIN checkout\'s SSL mode through the underlay', () => {
+    const f = layeredFixture({ wtEnv: 'WT_ONLY=x\n' });
+    fs.writeFileSync(f.repoEnvPath, 'AUDIT_DB_SSL_MODE=require\nMAIN_ONLY=main-only-value\n');
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_URL', 'AUDIT_DB_SSL_MODE', 'MAIN_ONLY'], { home: f.home, extraEnv: { AUDIT_DB_URL: 'postgres://launch' } });
+    assert.equal(values.AUDIT_DB_URL, 'postgres://launch');
+    assert.equal(values.AUDIT_DB_SSL_MODE, null, 'the underlay paired its SSL mode with a launch DSN');
+    assert.equal(values.MAIN_ONLY, 'main-only-value');
+  });
+
+  it('negative control: the TOP file still pairs with a launch DSN, exactly as a lone .env always did', () => {
+    const f = layeredFixture({ wtEnv: 'AUDIT_DB_SSL_MODE=disable\n' });
+    const { values } = loadKeysFrom(f.wt, ['AUDIT_DB_SSL_MODE'], { home: f.home, extraEnv: { AUDIT_DB_URL: 'postgres://launch' } });
+    assert.equal(values.AUDIT_DB_SSL_MODE, 'disable');
+  });
+
+  it('AUDIT_LOOP_ENV_KEEP_INHERITED=1 keeps a parent value the launcher re-set to the same bytes', async () => {
+    const { injectionDigest } = await import('../scripts/lib/load-shared-env.mjs');
+    const f = layeredFixture({ wtEnv: 'MAIN_ONLY=wt-b-own-value\n' });
+    const record = JSON.stringify({ MAIN_ONLY: { d: injectionDigest('main-only-value'), o: 'local', f: f.repoEnvPath } });
+    const base = { _AUDIT_LOOP_ENV_INJECTED: record, MAIN_ONLY: 'main-only-value' };
+    assert.equal(loadKeysFrom(f.wt, ['MAIN_ONLY'], { home: f.home, extraEnv: base }).values.MAIN_ONLY, 'wt-b-own-value', 'control: dropped by default');
+    assert.equal(loadKeysFrom(f.wt, ['MAIN_ONLY'], { home: f.home, extraEnv: { ...base, AUDIT_LOOP_ENV_KEEP_INHERITED: '1' } }).values.MAIN_ONLY, 'main-only-value');
+  });
+});
+
+describe('hasMalformedAuditRoute: per line, fail closed', () => {
+  const check = async (raw) => {
+    const { hasMalformedAuditRoute } = await import('../scripts/lib/load-shared-env.mjs');
+    return hasMalformedAuditRoute(raw);
+  };
+  it('a valid declaration does not mask a later ignored one; Unicode whitespace is whitespace', async () => {
+    assert.equal(await check('AUDIT_ROUTE=direct\nAUDIT_ROUTE azure\n'), true);
+    assert.equal(await check('AUDIT_ROUTE=azure\nAUDIT_ROUTE direct\n'), true);
+    assert.equal(await check(' AUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('export AUDIT_ROUTE direct\n'), true);
+  });
+  it('flags a declaration dotenv did not take — whatever surrounds it', async () => {
+    assert.equal(await check('AUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('NOTE="AUDIT_ROUTE direct"\nAUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('NOTE="unterminated\nAUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('export AUDIT_ROUTE direct\n'), true);
+  });
+  it('passes every syntax dotenv accepts, and other keys that share the prefix', async () => {
+    assert.equal(await check('AUDIT_ROUTE=direct\n'), false);
+    assert.equal(await check('AUDIT_ROUTE: direct\n'), false);
+    assert.equal(await check('AUDIT_ROUTE_NOTE=x\nAUDIT_ROUTE-NOTE=y\nAUDIT_ROUTE.NOTE=z\n'), false);
+    assert.equal(await check('NOTE=x\n'), false, 'negative control: no AUDIT_ROUTE line at all');
+  });
+});
+
+describe('composeLocalEnvStack keeps keys named like Object.prototype members', () => {
+  it('constructor / toString are ordinary keys', async () => {
+    const { composeLocalEnvStack } = await import('../scripts/lib/shared-cloud-config.mjs');
+    assert.deepEqual(composeLocalEnvStack([{ constructor: 'a' }, { toString: 'b' }]), { constructor: 'a', toString: 'b' });
+  });
+});

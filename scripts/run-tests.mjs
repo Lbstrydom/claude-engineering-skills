@@ -109,7 +109,7 @@ export const SCRUBBED_ROUTING_ENV = Object.freeze([
   'AZURE_CLAUDE_ROUTE',
   'ANTHROPIC_BASE_URL',
   'OPENAI_BASE_URL',
-  'CLAUDE_BACKEND',
+  'CLAUDE_BACKEND', 'AUDIT_ROUTE',
 ]);
 
 /** Pure: a copy of `env` with the routing selectors removed. Exported so the

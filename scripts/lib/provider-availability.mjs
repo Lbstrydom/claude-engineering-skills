@@ -1,4 +1,31 @@
-import { azureConfig } from './config.mjs';
+import { azureConfig, buildAzureConfig } from './config.mjs';
+import { parseAuditRoute, routePurpose, AUDIT_ROUTE_VAR } from './audit-route.mjs';
+
+/** The inactive Azure snapshot — what an audit sees under `AUDIT_ROUTE=direct`. */
+const INERT_AZURE = buildAzureConfig({});
+
+/**
+ * The Azure config an AUDIT-purpose request may use — the one statement of what
+ * `AUDIT_ROUTE` does to routing (scripts/lib/audit-route.mjs). `direct` → the
+ * inert snapshot, so every Azure branch downstream reads "profile off" and the
+ * public route (or no route) is what remains; `azure` / default → `azure`
+ * unchanged. A non-audit purpose (the arch index, the drift task, every
+ * undeclared process) always gets `azure` unchanged.
+ *
+ * NOT for `purpose:'embed'` clients: an audit that queries architectural memory
+ * must embed into the vector space the index was built in, so embeddings keep
+ * `azureConfig` in every process.
+ *
+ * @param {{azure?: object, env?: Record<string,string|undefined>, purpose?: string|null}} [options]
+ *   `purpose` defaults to the declared process purpose.
+ * @returns {object} an azureConfig-shaped snapshot
+ */
+export function auditAzureConfig(options = {}) {
+  const azure = options.azure || azureConfig;
+  const purpose = options.purpose !== undefined ? options.purpose : routePurpose();
+  if (purpose !== 'audit') return azure;
+  return parseAuditRoute(options.env || process.env) === 'direct' ? INERT_AZURE : azure;
+}
 
 /**
  * Single oracle for "can this brainstorm provider actually be called?".
@@ -34,12 +61,27 @@ import { azureConfig } from './config.mjs';
  * @param {object} [options]
  * @param {object} [options.azure] Injected azureConfig snapshot (tests).
  * @param {Record<string,string|undefined>} [options.env] Injected env (tests).
+ * @param {string|null} [options.purpose] `'audit'` applies `AUDIT_ROUTE`; defaults
+ *   to the declared process purpose. Throws `AuditRouteError` on an invalid value.
  * @returns {ProviderAvailability}
  */
 export function resolveProviderAvailability(provider, options = {}) {
-  const azure = options.azure || azureConfig;
   const env = options.env || process.env;
+  const purpose = options.purpose !== undefined ? options.purpose : routePurpose();
+  const auditRoute = purpose === 'audit' ? parseAuditRoute(env) : 'default';
+  const azure = auditAzureConfig({ azure: options.azure, env, purpose });
   const has = (name) => Boolean((env[name] || '').trim());
+
+  // AUDIT_ROUTE=azure asks for Azure and nothing else: with the profile off there
+  // is NO route, rather than a quiet move to a public provider.
+  if (auditRoute === 'azure' && !azure.active) {
+    return {
+      available: false,
+      route: null,
+      reason: `${AUDIT_ROUTE_VAR}=azure but the Azure work profile is not active (AZURE_OPENAI_ENDPOINT unset) — `
+        + `set the profile, or set ${AUDIT_ROUTE_VAR}=direct / unset it`,
+    };
+  }
 
   if (provider === 'openai') {
     // Azure first: when the work profile is active the GPT auditor
@@ -50,6 +92,14 @@ export function resolveProviderAvailability(provider, options = {}) {
     // key gate.
     if (azure.active) return { available: true, route: 'azure', reason: null };
     if (has('OPENAI_API_KEY')) return { available: true, route: 'public', reason: null };
+    if (auditRoute === 'direct') {
+      return {
+        available: false,
+        route: null,
+        reason: `${AUDIT_ROUTE_VAR}=direct but OPENAI_API_KEY is not set — no direct GPT route `
+          + '(Azure is deliberately not used for audits; set OPENAI_API_KEY, or unset AUDIT_ROUTE)',
+      };
+    }
     return {
       available: false,
       route: null,
@@ -60,6 +110,10 @@ export function resolveProviderAvailability(provider, options = {}) {
   }
 
   if (provider === 'gemini') {
+    // AUDIT_ROUTE=azure is Azure ONLY: a public voice is refused even when its key is set.
+    if (auditRoute === 'azure') {
+      return { available: false, route: null, reason: `${AUDIT_ROUTE_VAR}=azure — Gemini has no Azure route, and audits are set to Azure only` };
+    }
     if (has('GEMINI_API_KEY')) return { available: true, route: 'public', reason: null };
     // Distinguish the two reasons a Gemini leg is dark. On a public install a
     // key is simply missing; under an active Azure profile there is no Gemini
@@ -81,6 +135,13 @@ export function resolveProviderAvailability(provider, options = {}) {
     // Three independent things must hold, and they are separately absent in
     // practice: the profile itself, a resolved route (endpoint + credential +
     // auth mode as ONE unit — never a bare baseURL), and a deployment name.
+    if (auditRoute === 'direct') {
+      return {
+        available: false,
+        route: null,
+        reason: `${AUDIT_ROUTE_VAR}=direct — this voice exists only on Azure, which audits are set not to use`,
+      };
+    }
     if (!azure.active) {
       return {
         available: false,
@@ -130,9 +191,11 @@ export function resolveProviderAvailability(provider, options = {}) {
  *
  * @param {object} [options]
  * @param {object} [options.azure] Injected azureConfig snapshot (tests).
+ * @param {Record<string,string|undefined>} [options.env]
+ * @param {string|null} [options.purpose] defaults to the declared process purpose
  * @returns {string[]}
  */
 export function defaultProviders(options = {}) {
-  const azure = options.azure || azureConfig;
+  const azure = auditAzureConfig(options);
   return azure.active ? ['openai', 'azure-claude'] : ['openai', 'gemini'];
 }

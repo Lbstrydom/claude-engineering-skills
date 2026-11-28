@@ -200,36 +200,65 @@ function defaultEnvNotice({ path: resolved, reason }) {
  *   for tests; the default writes one line to stderr.
  * @returns {string|null}
  */
-export function discoverLocalEnvPath(cwd = process.cwd(), { onNotice = defaultEnvNotice } = {}) {
+export function discoverLocalEnvPath(cwd = process.cwd(), opts = {}) {
+  return discoverLocalEnvLayers(cwd, opts)[0]?.path ?? null;
+}
+
+/** The stack's paths only, highest precedence first (for `resolveCloudConfig({localEnvPaths})`). */
+export function localEnvPathsFor(cwd = process.cwd(), opts = {}) {
+  return discoverLocalEnvLayers(cwd, opts).map((l) => l.path);
+}
+
+/**
+ * The local `.env` STACK for `cwd`, highest precedence first — the one decision
+ * {@link discoverLocalEnvPath} is a view of (its answer is entry 0).
+ *
+ * Entry 0 is chosen exactly as documented above. In a LINKED worktree whose own
+ * search found a `.env`, the MAIN checkout's root `.env` is appended as an
+ * UNDERLAY: the worktree's keys win, the main file fills the gaps.
+ *
+ * **The incident (2026-11-28, a work consumer on the Azure profile).** A one-line
+ * worktree `.env` (`FINAL_REVIEW_PROVIDER=gemini`) used to REPLACE the main
+ * checkout's, because a found file ended the search. Every key in the main
+ * `.env` vanished; `OPENAI_API_KEY` fell through to `~/.audit-loop.env`, whose key
+ * was stale, and the audit died on a 401 that read as "bad key". Nothing above
+ * a repository root becomes reachable here: the only file added is the one the
+ * `main-worktree` branch already reaches, `--git-common-dir/..`/`.env`.
+ *
+ * @param {string} [cwd]
+ * @param {{onNotice?: (info: {path: string, reason: string}) => void}} [opts]
+ * @returns {Array<{path: string, role: 'worktree'|'main'|'repo'|'outside-repo'}>}
+ */
+export function discoverLocalEnvLayers(cwd = process.cwd(), { onNotice = defaultEnvNotice } = {}) {
   const ctx = gitContext(cwd);
 
   if (ctx) {
+    const linked = !!ctx.mainRoot && pathKey(ctx.mainRoot) !== pathKey(ctx.repoRoot);
+    const main = linked ? path.join(ctx.mainRoot, '.env') : null;
     for (const dir of chainWithinRepo(cwd, ctx.repoRoot)) {
       const p = path.join(dir, '.env');
       if (!fs.existsSync(p)) continue;
       if (pathKey(dir) !== pathKey(ctx.repoRoot)) onNotice({ path: p, reason: 'repo-subdirectory' });
-      return p;
+      if (main && fs.existsSync(main)) return [{ path: p, role: 'worktree' }, { path: main, role: 'main' }];
+      return [{ path: p, role: 'repo' }];
     }
-    if (ctx.mainRoot && pathKey(ctx.mainRoot) !== pathKey(ctx.repoRoot)) {
-      const main = path.join(ctx.mainRoot, '.env');
-      if (fs.existsSync(main)) {
-        onNotice({ path: main, reason: 'main-worktree' });
-        return main;
-      }
+    if (main && fs.existsSync(main)) {
+      onNotice({ path: main, reason: 'main-worktree' });
+      return [{ path: main, role: 'main' }];
     }
     // Deliberately NOT falling through to the unbounded walk: we know which
     // repository this is, and it has no .env.
-    return null;
+    return [];
   }
 
   for (const dir of ancestorChain(cwd)) {
     const p = path.join(dir, '.env');
     if (fs.existsSync(p)) {
       onNotice({ path: p, reason: 'outside-repo' });
-      return p;
+      return [{ path: p, role: 'outside-repo' }];
     }
   }
-  return null;
+  return [];
 }
 
 // ── Env parsing + serialization ────────────────────────────────────────────
@@ -242,6 +271,38 @@ export function parseEnvText(text) {
 export function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
   return parseEnvText(fs.readFileSync(filePath, 'utf-8'));
+}
+
+/**
+ * Compose a parsed `.env` stack (highest precedence first) the way the runtime
+ * loader does — dotenv `override:false`, so the first file to set a key wins —
+ * with the DB group as ONE bundle across FILES: it comes whole from the highest
+ * file that names a DSN (either spelling, set OR blank — blank is the air-gap
+ * signal). So a worktree DSN is never paired with the main checkout's SSL mode,
+ * and a blank `AUDIT_DB_URL=` in the worktree is not undone by the main file's
+ * `AUDIT_POSTGRES_URL`. With no DSN in any file the group merges key by key. A
+ * single-file stack is exactly dotenv's own merge (no change from before
+ * layering). When the LAUNCH environment already names a DSN, the layers BELOW
+ * the top file contribute no DB key at all: the top file pairs with a launch DSN
+ * exactly as a lone .env always did, and the underlay layering added can never
+ * attach its SSL mode to a DSN it did not supply.
+ * @param {Array<Record<string,string>>} parsedStack
+ * @param {{launchNamesDsn?: boolean}} [opts]
+ * @returns {Record<string,string>}
+ */
+export function composeLocalEnvStack(parsedStack, { launchNamesDsn = false } = {}) {
+  const namesDsn = (layer) => DSN_GROUP_KEYS.some((k) => layer?.[k] !== undefined);
+  const decider = launchNamesDsn ? 0 : parsedStack.findIndex(namesDsn); // -1: no file names a DSN
+  const dbGroup = new Set(DB_GROUP_KEYS);
+  const out = {};
+  parsedStack.forEach((parsed, i) => {
+    for (const [k, v] of Object.entries(parsed || {})) {
+      if (Object.prototype.hasOwnProperty.call(out, k)) continue; // own keys only: `constructor` is a valid .env key
+      if (dbGroup.has(k) && decider >= 0 && i !== decider) continue;
+      out[k] = v;
+    }
+  });
+  return out;
 }
 
 // Round-trip-safe writer. Raw `KEY=value` doesn't round-trip values with
@@ -461,12 +522,20 @@ export function writeSharedEnv(filePath, managedVars, { mode = 0o600 } = {}) {
 // The differ-check is load-bearing: config.mjs's dotenv.config() ALREADY
 // copies local + shared into process.env, so a naïve "process.env first"
 // check would always report source: 'process-env' after the loader runs.
+//
+// The local layer is the `.env` STACK (`discoverLocalEnvLayers`), composed with
+// the top file winning — the runtime's own composition, so check-setup in a
+// worktree reports the DSN the runtime will actually see. `localEnvPath` (one
+// file) is kept for callers that pin a single file.
 export function resolveCloudConfig({
   processEnv     = process.env,
-  localEnvPath   = discoverLocalEnvPath(),
+  localEnvPath,
+  localEnvPaths  = localEnvPath !== undefined
+    ? (localEnvPath ? [localEnvPath] : [])
+    : discoverLocalEnvLayers().map((l) => l.path),
   sharedPath: sp = sharedEnvPath(),
 } = {}) {
-  const local  = localEnvPath ? parseEnvFile(localEnvPath) : {};
+  const local  = composeLocalEnvStack(localEnvPaths.map((p) => parseEnvFile(p)));
   const shared = parseEnvFile(sp);
   const result = {};
   for (const key of SHARED_VARS) {

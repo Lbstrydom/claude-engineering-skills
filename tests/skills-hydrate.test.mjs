@@ -227,7 +227,7 @@ describe('checkMarkerRemedies — the gate on the gate', () => {
 
   it('passes when package.json defines every named script', () => {
     const r = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': 'node …' } }) });
-    assert.deepEqual(r, { ok: true, missing: [], circular: [], checked: ['skills:hydrate'] });
+    assert.deepEqual(r, { ok: true, missing: [], circular: [], stampless: [], stampCapability: { 'skills:hydrate': 'unknown' }, checked: ['skills:hydrate'] });
   });
 
   it('THE CONSUMER SHAPE: a remedy that runs a file inside scripts/.claude-skills/ fails as circular', () => {

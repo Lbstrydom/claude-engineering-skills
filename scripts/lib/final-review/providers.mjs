@@ -31,6 +31,8 @@ import { atomicWriteFileSync } from '../file-io.mjs';
 import { applyEnvSetting } from '../env-setting.mjs';
 import { finalReviewModelSpec } from '../final-review-config.mjs';
 import { geminiConfig, claudeConfig, azureConfig, finalReviewConfig, auditShadowConfig } from '../config.mjs';
+import { auditAzureConfig } from '../provider-availability.mjs';
+import { auditAvoidsAzure, auditRequiresAzure, AUDIT_ROUTE_VAR } from '../audit-route.mjs';
 import {
   refreshModelCatalog, resolveModel, resolveXaiCreds, resolveAlibabaCreds, resolveDeepseekCreds,
 } from '../model-resolver.mjs';
@@ -376,7 +378,18 @@ export function resolveOpenRouterCreds() {
  * @param {string|null} choice - explicit provider (flag or setting), or null
  * @param {{env?:object, azureActive?:boolean, assertAzure?:Function}} [deps] - injected for tests
  */
-export function selectProvider(choice, { env = process.env, azureActive = azureConfig.active, assertAzure = assertAzureClaudeReady } = {}) {
+export function selectProvider(choice, { env = process.env, azureActive, assertAzure = assertAzureClaudeReady, purpose } = {}) {
+  // AUDIT_ROUTE (scripts/lib/audit-route.mjs): the final review is an audit-family
+  // process. Under `direct` the auto-detect reads the profile as off, and an
+  // explicit azure-claude choice is a contradiction that fails loudly.
+  const routeOpts = { env, ...(purpose !== undefined ? { purpose } : {}) };
+  const avoidAzure = auditAvoidsAzure(routeOpts);
+  if (azureActive === undefined) azureActive = auditAzureConfig(routeOpts).active;
+  // AUDIT_ROUTE=azure is Azure ONLY: any other provider, or no active profile, is refused before any request.
+  if (auditRequiresAzure(routeOpts) && (!azureActive || (choice && choice !== 'azure-claude'))) {
+    throw new ProviderNotReadyError(`${AUDIT_ROUTE_VAR}=azure requires the azure-claude final reviewer on an active Azure profile `
+      + `(${azureActive ? `"${choice}" is not an Azure route` : 'AZURE_OPENAI_ENDPOINT is not set'}) — pick azure-claude, or unset ${AUDIT_ROUTE_VAR}`);
+  }
   // ── 1. Explicit choice (flag or FINAL_REVIEW_PROVIDER setting) — always wins.
   if (choice === 'anthropic' || choice === 'claude-opus') {
     if (!env.ANTHROPIC_API_KEY) {
@@ -391,6 +404,10 @@ export function selectProvider(choice, { env = process.env, azureActive = azureC
     return 'gemini';
   }
   if (choice === 'azure-claude') {
+    if (avoidAzure) {
+      throw new ProviderNotReadyError(`provider "azure-claude" contradicts ${AUDIT_ROUTE_VAR}=direct (audits are set not to use Azure) — `
+        + `pick gemini or anthropic, or unset ${AUDIT_ROUTE_VAR}`);
+    }
     assertAzure({ env });
     return 'azure-claude';
   }

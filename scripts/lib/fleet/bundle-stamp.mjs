@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { samePath } from '../harness-paths.mjs';
 import { gitCommonDir, repoToplevel } from './git-facts.mjs';
+import { checkMarkerRemedies } from '../worktree-preflight.mjs';
 
 export const HYDRATE_HINT = 'npm run skills:hydrate';
 const SYNCED_DIR = '.claude-skills';
@@ -35,7 +36,7 @@ function readStamp(file) {
  * @param {{scriptDir: string}} a scriptDir = the directory the running fleet.mjs lives in
  * @returns {string|null}
  */
-export function staleBundleWarning({ scriptDir }, { top = repoToplevel, common = gitCommonDir } = {}) {
+export function staleBundleWarning({ scriptDir }, { top = repoToplevel, common = gitCommonDir, remedies = checkMarkerRemedies } = {}) {
   // Only a synced copy can be stale: `<root>/scripts/.claude-skills/fleet.mjs`.
   const dir = path.resolve(scriptDir);
   if (path.basename(dir) !== SYNCED_DIR || path.basename(path.dirname(dir)) !== 'scripts') return null;
@@ -48,10 +49,35 @@ export function staleBundleWarning({ scriptDir }, { top = repoToplevel, common =
   const mine = readStamp(path.join(t.dir, MANIFEST));
   const theirs = readStamp(path.join(mainRoot, MANIFEST));
   if (!theirs.ok) return null; // nothing to compare against: the main checkout has no stamp either
-  if (!mine.ok) return `fleet: this worktree's synced tooling has no bundle stamp (${mine.reason}) while the main checkout's is ${String(theirs.commitSha ?? '?').slice(0, 12)} — it may be older; run ${HYDRATE_HINT}`;
+  if (!mine.ok) return missingStampWarning(t.dir, mine.reason, theirs.commitSha, remedies);
   if (mine.commitSha === theirs.commitSha) return null;
   if (mine.at !== null && theirs.at !== null && mine.at >= theirs.at) return null; // newer or equal here
   return `fleet: this worktree's synced tooling (${String(mine.commitSha ?? '?').slice(0, 12)}) is older than the main checkout's (${String(theirs.commitSha ?? '?').slice(0, 12)}) — run ${HYDRATE_HINT}`;
+}
+
+/**
+ * WHY this worktree has no stamp, and the remedy that actually fixes it. The paths agree (hydrate writes
+ * `scripts/.sync-manifest.json`, this reads it); the measured cause (2026-11-28) was a consumer `skills:hydrate` that is a
+ * pre-stamp copy of the canonical one-liner, so re-running it can NEVER stamp the tree — the old "run skills:hydrate" remedy
+ * was a loop. Never "copy the stamp alone": a stamp over older tooling would certify that tooling as the main checkout's.
+ * @param {string} worktree @param {string} reason @param {string|null} mainSha @param {typeof checkMarkerRemedies} remedies
+ */
+function missingStampWarning(worktree, reason, mainSha, remedies) {
+  const head = `fleet: this worktree's synced tooling has no bundle stamp (${reason}) while the main checkout's is ${String(mainSha ?? '?').slice(0, 12)} — it may be older`;
+  let res = null;
+  try { res = remedies(worktree); } catch { /* an unreadable package.json: nothing is known about the hydrator */ }
+  const stampless = res?.stampless ?? [];
+  if (stampless.length > 0) {
+    return `${head}. This repo's package.json "${stampless.join('", "')}" copies the tooling but NOT the stamp (it predates the stamp copy), `
+      + `so re-running it will not fix this: replace it with the canonical entry (the doctor probe hydration/remedy-missing prints it), then run ${HYDRATE_HINT} here`;
+  }
+  const caps = Object.values(res?.stampCapability ?? {});
+  if (caps.length > 0 && caps.every((c) => c === 'stamps')) {
+    return `${head}: it was hydrated before its hydrator copied the stamp, or not since — run ${HYDRATE_HINT}`;
+  }
+  // A file-based hydrator, or none readable: its program is not visible here, so do not claim it copies the stamp.
+  return `${head}. Could not verify that this repo's hydrate script copies scripts/.sync-manifest.json — check that it does `
+    + `(the canonical entry is printed by the doctor probe hydration/remedy-missing), then run ${HYDRATE_HINT}`;
 }
 
 /**

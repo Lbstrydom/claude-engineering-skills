@@ -21,6 +21,7 @@
  *
  * @module scripts/lib/azure-claude-route
  */
+import { auditAvoidsAzure, auditRequiresAzure, AuditRouteError, AUDIT_ROUTE_VAR } from './audit-route.mjs';
 
 /** The two services that can serve Claude in a tenant. */
 export const VALID_CLAUDE_ROUTES = new Set(['apim', 'foundry']);
@@ -129,4 +130,38 @@ export function resolveClaudeRouteFromEnv(env = process.env) {
   }
   const aiEndpoint = (env.AZURE_AI_ENDPOINT || '').trim() || null;
   return buildClaudeRoute(env, { openaiEndpoint, aiEndpoint, apiKey });
+}
+
+/**
+ * The Azure Claude route a `createAnthropicClient()` call gets, under the
+ * process's audit route (scripts/lib/audit-route.mjs) — the ONE enforcement point
+ * for the Anthropic seam, decided before any request:
+ *
+ *   - `AUDIT_ROUTE=direct` (audit process): no ambient Azure route; an EXPLICIT one
+ *     is a contradiction and throws.
+ *   - `AUDIT_ROUTE=azure` (audit process): a route is REQUIRED; a call that would
+ *     reach a public Claude (no route resolved, an explicit `azureRoute: null`, or
+ *     a backend that cannot honour one) throws.
+ *   - every other process / the default: today's behaviour exactly.
+ *
+ * @param {boolean} explicit - the caller passed `azureRoute` (null included)
+ * @param {object|null} given - the explicit route, when `explicit`
+ * @param {boolean} ambientEligible - may the environment's own route be adopted (sdk, no baseURL/apiKey)
+ * @param {Record<string,string|undefined>} [env]
+ * @returns {object|null}
+ */
+export function auditClaudeRoute(explicit, given, ambientEligible, env = process.env) {
+  if (auditAvoidsAzure({ env })) {
+    if (explicit && given) {
+      throw new AuditRouteError(`[anthropic-client] ${AUDIT_ROUTE_VAR}=direct, but this call passed an explicit Azure Claude route — `
+        + 'an audit set to the direct providers cannot use Azure.');
+    }
+    return null;
+  }
+  const route = explicit ? given : (ambientEligible ? resolveClaudeRouteFromEnv(env) : null);
+  if (!route && auditRequiresAzure({ env })) {
+    throw new AuditRouteError(`[anthropic-client] ${AUDIT_ROUTE_VAR}=azure, but this Claude call has no Azure route `
+      + '(profile off, an explicit public route, or a backend that cannot use one) — an audit set to Azure only cannot use a public Claude.');
+  }
+  return route;
 }

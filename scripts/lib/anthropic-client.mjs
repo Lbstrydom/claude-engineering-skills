@@ -45,7 +45,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { resolveClaudeRouteFromEnv } from './azure-claude-route.mjs';
+import { resolveClaudeRouteFromEnv, auditClaudeRoute } from './azure-claude-route.mjs';
 import { cliFaithfulnessVerdict } from './anthropic-cli-faithfulness.mjs';
 
 /** Short, non-reversible token for cache keys — never store raw key material. */
@@ -463,11 +463,9 @@ export async function createAnthropicClient(options = {}) {
   // baseURL — auto-adopting there would coerce or throw rather than route.
   const routeWasGiven = Object.prototype.hasOwnProperty.call(options, 'azureRoute');
   const candidateBackend = options.backend || resolveBackend();
-  const azureRoute = routeWasGiven
-    ? (options.azureRoute || null)
-    : ((candidateBackend === 'sdk' && !options.baseURL && !options.apiKey)
-      ? resolveClaudeRouteFromEnv()
-      : null);
+  // AUDIT_ROUTE (audit processes) is enforced here, before any request: azure-claude-route.mjs auditClaudeRoute.
+  const azureRoute = auditClaudeRoute(routeWasGiven, options.azureRoute || null,
+    candidateBackend === 'sdk' && !options.baseURL && !options.apiKey);
   const effectiveBaseURL = normalizeBaseUrl(
     azureRoute?.baseUrl || options.baseURL || process.env.ANTHROPIC_BASE_URL || '',
   );

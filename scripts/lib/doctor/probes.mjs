@@ -200,6 +200,14 @@ const HYDRATION_PROBES = [
       }
       const res = checkMarkerRemedies(ctx.subjectRoot);
       if (res.ok) return { status: 'pass', detail: '' };
+      if (res.missing.length === 0 && res.circular.length === 0 && res.stampless?.length > 0) {
+        return {
+          status: 'fail',
+          detail: `"${res.stampless.join('", "')}" copies scripts/.claude-skills/ but never scripts/.sync-manifest.json (a pre-stamp copy `
+            + 'of the canonical entry), so every worktree it hydrates has NO bundle stamp and re-running it cannot add one. '
+            + 'Replace it with the canonical entry.',
+        };
+      }
       if (res.missing.length === 0) {
         return {
           status: 'fail',
