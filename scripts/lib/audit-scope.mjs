@@ -13,7 +13,7 @@ import { isSourceRepoRoot } from './is-source-repo.mjs';
 import { scanEgressPayload, redactSecrets } from './sensitive-egress-gate.mjs';
 import { fenceLanguageFor, commentPrefixFor } from './file-taxonomy.mjs';
 import {
-  assembleBlocks, changedLineRanges, charsInRanges, formatRanges, gapMarkerFor, planHunkWindow, prefixRange, renderRanges,
+  assembleBlocks, changedLineRanges, charsInRanges, formatRanges, gapMarkerFor, headCutBody, planHunkWindow, prefixRange, renderRanges,
 } from './hunk-window.mjs';
 // normalizePath not used directly here but re-exported via file-io.mjs barrel
 
@@ -218,9 +218,10 @@ function plainFileBlocks(relPath, raw, fileHunks, maxPerFile, redactionNote, gro
   const whole = raw.length <= (Array.isArray(fileHunks) ? growWholeUpTo : growUnknownUpTo)
     ? { grown: wrap('', raw), grownMeta: { cut: false } } : null;
   if (changed.length === 0) {
+    const { body, shown } = headCutBody(raw, maxPerFile);   // whole lines, never a mid-token cut (audit-render-cut-markers D1)
     return {
-      base: wrap('', raw.slice(0, maxPerFile) + `\n... [TRUNCATED — ${raw.length} chars total]`),
-      baseMeta: { cut: true, charsRendered: maxPerFile, ranges: [prefixRange(raw, maxPerFile)], windowed: false },
+      base: wrap('', body),
+      baseMeta: { cut: true, charsRendered: shown, ranges: [prefixRange(raw, shown)], windowed: false },
       ...whole,
     };
   }

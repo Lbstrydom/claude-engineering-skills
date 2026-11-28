@@ -113,6 +113,7 @@ export async function finalizeRun(data, writeOutcomes) {
   if (assembled.debtMemoryData !== undefined) mergedResult._debtMemory = assembled.debtMemoryData;
   if (assembled.ledgerRejectedCount !== undefined) mergedResult._ledgerRejectedCount = assembled.ledgerRejectedCount;
   if (assembled.ledgerWriteError !== undefined) mergedResult._ledgerWriteError = assembled.ledgerWriteError;
+  if (assembled.renderArtifacts !== undefined) mergedResult._renderArtifacts = assembled.renderArtifacts;
   if (assembled.linterOverlapData !== undefined) mergedResult._linterOverlap = assembled.linterOverlapData;
 
   // Attach cloud run ID to result for orchestrator reference. The /audit-code

@@ -469,7 +469,7 @@ export async function assembleFindings(data) {
     populateFindingMetadata(f, f._pass);
   }
   // lineQuote -> lineStart/lineEnd (finding-lines.mjs): after `_primaryFile` exists, before suppression; never touches the hash.
-  process.stderr.write(applyLineResolution(allFindings, { llmPrefixes: llmPassPrefixes(passRegistry), reader: createSnapshotReader({ auditedSha: data.ctx?.auditedSha ?? null }) }).line);
+  const { line: lineResLine, renderArtifacts } = applyLineResolution(allFindings, { llmPrefixes: llmPassPrefixes(passRegistry), reader: createSnapshotReader({ auditedSha: data.ctx?.auditedSha ?? null }) }); process.stderr.write(lineResLine); // flags quotes across a renderer seam (audit-render-cut-markers D4)
 
   if (mergedLedger.entries.length > 0) {
     let { kept, suppressed, reopened, reopenTelemetry, nearMisses, concernTelemetry } = suppressReRaises(allFindings, mergedLedger, { changedFiles, impactSet });
@@ -993,5 +993,6 @@ export async function assembleFindings(data) {
     ...(debtMemoryData !== undefined ? { debtMemoryData } : {}),
     ...(ledgerRejectedCount !== undefined ? { ledgerRejectedCount } : {}),
     ...(ledgerWriteError !== undefined ? { ledgerWriteError } : {}),
+    ...(renderArtifacts.length > 0 ? { renderArtifacts } : {}),
   };
 }

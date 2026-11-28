@@ -20,7 +20,9 @@ import { ProducerFindingSchema, ReduceStatus, reduceStatusFromErrorCategory, bui
 import { ReduceDecisionSchema } from '../reduce-decision-schema.mjs';
 import { safeInt, normalizePath, readFilesAsContext } from '../file-io.mjs';
 import { buildAuditUnits, chunkScopeMode, measureContextChars, REDUCE_SYSTEM_PROMPT } from '../code-analysis.mjs';
-import { classifyFindingScope, PRE_EXISTING, strictChunkRanges } from '../finding-scope.mjs';
+import { chunkHeadLines, classifyFindingScope, PRE_EXISTING, strictChunkRanges } from '../finding-scope.mjs';
+import { formatRanges, gapMarkerFor } from '../hunk-window.mjs';
+import { commentPrefixFor } from '../file-taxonomy.mjs';
 import { callGPT, safeCallGPT } from './llm-helpers.mjs';
 import {
   buildReducePayload, applyReduceDecisions, MAX_REDUCE_JSON_CHARS, MAP_FAILURE_THRESHOLD,
@@ -210,6 +212,46 @@ export function chunkUnitReadStats(unit) {
   };
 }
 
+/**
+ * The text a CHUNKED unit's model reads (docs/plans/audit-render-cut-markers.md D2). Rendered over ordered SOURCE RANGES —
+ * the head (lines before the first item only, so it is never printed twice), then each item — with one gap marker
+ * wherever lines are left out: before the first range when it starts after line 1, between ranges, and after the last.
+ * The old template glued the head to every chunk with a `\n\n` the file does not contain and printed lines 1… twice in
+ * chunk 1; a model read that seam as damage in the file (six false MEDIUMs on a 266 KB stylesheet).
+ * @param {string} filePath
+ * @param {{imports?: string, importLines?: number, lineCount?: number, items: Array<{source: string, startLine: number}>}} chunk
+ * @returns {string}
+ */
+export function renderChunkContext(filePath, chunk) {
+  const gap = gapMarkerFor(commentPrefixFor(filePath));
+  const itemRanges = strictChunkRanges(chunk, { withImports: false });
+  if (!itemRanges) {
+    // Unlocatable items (no line numbers): nothing to name, but every edge is a possible cut, so each is marked — before
+    // the first part, between parts and after the last — with an unknown range, never an invented one.
+    const unknown = gap('?', '?');
+    const parts = [chunk.imports, ...chunk.items.map((it) => it?.source ?? '')].filter((p) => typeof p === 'string' && p.length > 0);
+    return `// ${filePath} (chunk: lines unknown)\n${[unknown, ...parts.flatMap((p) => [p, unknown])].join('\n')}`;
+  }
+  const headText = typeof chunk.imports === 'string' ? chunk.imports : '';
+  const headLines = chunkHeadLines(chunk);
+  const segments = chunk.items.map((it, i) => ({ start: itemRanges[i][0], end: itemRanges[i][1], text: it.source }))
+    .sort((a, b) => a.start - b.start);
+  const headEnd = Math.min(headLines, segments[0].start - 1);
+  if (headEnd >= 1) segments.unshift({ start: 1, end: headEnd, text: headText.split('\n').slice(0, headEnd).join('\n') });
+  const total = Number.isInteger(chunk.lineCount) ? chunk.lineCount : null;
+  const parts = [];
+  let cursor = 1;
+  for (const seg of segments) {
+    if (seg.start > cursor) parts.push(gap(cursor, seg.start - 1));
+    parts.push(seg.text);
+    cursor = Math.max(cursor, seg.end + 1);
+  }
+  if (total === null) parts.push(gap(cursor, '?'));   // an older producer's chunk: the file's length is unknown, never guessed
+  else if (cursor <= total) parts.push(gap(cursor, total));
+  const shown = formatRanges(segments.map((s) => [s.start, s.end]));
+  return `// ${filePath} (chunk: lines ${shown} of ${total ?? '?'})\n${parts.join('\n')}`;
+}
+
 /** The line ranges a CHUNKED unit's items span (the same ranges `chunkUnitReadStats` credits). */
 export function chunkLineRanges(unit) {
   return strictChunkRanges(unit.chunk);   // null when any item is unlocatable: no scope evidence is stamped (fail closed)
@@ -228,7 +270,7 @@ export async function runOneMapUnit(openai, unit, i, totalUnits, passName, build
   try {
     let context;
     if (unit.chunk) {
-      context = `// ${unit.files[0]} (chunk)\n${unit.chunk.imports}\n\n${unit.chunk.items.map(it => it.source).join('\n\n')}`;
+      context = renderChunkContext(unit.files[0], unit.chunk);
       coverage?.coverageRecorder?.recordRead(passName, chunkUnitReadStats(unit));
     } else if (typeof coverage?.renderFor === 'function') {
       context = coverage.renderFor(passName, unit.files, { maxPerFile: 10000, maxTotal: 80000 });

@@ -30,11 +30,12 @@
  */
 import { execFileSync } from 'node:child_process';
 import { safeReadFile } from '../audit-scope.mjs';
+import { isRenderMarkerLine } from '../hunk-window.mjs';
 
 /** Max consecutive lines a quote may span (the schema's 400-char cap bounds the rest). */
 export const MAX_QUOTE_LINES = 3;
 
-export const LINE_STATUSES = Object.freeze(['anchored', 'no-quote', 'not-found', 'ambiguous', 'dirty', 'no-basis', 'no-file']);
+export const LINE_STATUSES = Object.freeze(['anchored', 'no-quote', 'not-found', 'ambiguous', 'dirty', 'no-basis', 'no-file', 'render-marker', 'across-cut']);
 
 const SHA_RE = /^[0-9a-f]{40,64}$/;
 // CRLF -> LF ONLY. A standalone CR is NOT a line break to git (its line counting, and the hunks the signal maps through,
@@ -71,7 +72,10 @@ export function createSnapshotReader({ cwd = process.cwd(), auditedSha = null, s
         const blob = auditedSha ? showText(cwd, auditedSha, key) : null;
         if (blob === null || blob === undefined) out = { status: 'no-basis' };
         else if (fold(blob) !== fold(file.content)) out = { status: 'dirty' };
-        else out = { status: 'ok', lines: fold(file.content).split('\n') };
+        else {
+          const lines = fold(file.content).split('\n');
+          out = { status: 'ok', lines, lineSet: new Set(lines) };   // one set per file, reused by every finding's quote check
+        }
       }
       cache.set(key, out);
       return out;
@@ -83,9 +87,10 @@ export function createSnapshotReader({ cwd = process.cwd(), auditedSha = null, s
  * Find a verbatim quote in a file's lines. Exact match, consecutive lines, unique or null.
  * @param {string[]} fileLines
  * @param {string} quote
- * @returns {{status: 'anchored', lineStart: number, lineEnd: number} | {status: 'no-quote'|'not-found'|'ambiguous'}}
+ * @param {Set<string>} [lineSet] the file's lines as a set (the snapshot reader's cached one); built here when absent
+ * @returns {{status: 'anchored', lineStart: number, lineEnd: number} | {status: 'no-quote'|'not-found'|'ambiguous'|'render-marker'|'across-cut'}}
  */
-export function locateQuote(fileLines, quote) {
+export function locateQuote(fileLines, quote, lineSet = undefined) {
   if (typeof quote !== 'string') return { status: 'no-quote' };
   const q = fold(quote).split('\n');
   while (q.length > 0 && q.at(-1) === '') q.pop(); // a trailing newline is not a line
@@ -96,9 +101,28 @@ export function locateQuote(fileLines, quote) {
     for (let j = 0; j < q.length; j++) if (fileLines[i + j] !== q[j]) { ok = false; break; }
     if (ok) { count++; if (first < 0) first = i; if (count > 1) break; }
   }
-  if (count === 0) return { status: 'not-found' };
+  if (count === 0) return { status: classifyUnfoundQuote(fileLines, q, lineSet) };
   if (count > 1) return { status: 'ambiguous' };
   return { status: 'anchored', lineStart: first + 1, lineEnd: first + q.length };
+}
+
+/**
+ * Why a quote with no consecutive match is not in the file (docs/plans/audit-render-cut-markers.md D4):
+ *   - `render-marker` — a quote line has a renderer marker's shape AND is not a line of the file: the quote is not
+ *     wholly source text, so it is no location evidence. It does NOT prove the defect false (a real defective line can be
+ *     quoted beside a marker — code audit R1-H1..H3), so the finding is flagged and KEPT;
+ *   - `across-cut` — every non-blank quote line IS a file line, just not consecutively: a join across a shown
+ *     discontinuity, or shorthand for two real lines. Flagged and KEPT;
+ *   - `not-found` — anything else (a paraphrase), unchanged.
+ * @param {string[]} fileLines
+ * @param {string[]} q the quote's lines (trailing blank lines dropped)
+ * @param {Set<string>} [lineSet] the file's lines as a set, reused across findings on the same file
+ */
+function classifyUnfoundQuote(fileLines, q, lineSet = new Set(fileLines)) {
+  if (q.some((l) => isRenderMarkerLine(l) && !lineSet.has(l))) return 'render-marker';
+  const solid = q.filter((l) => l.trim() !== '');
+  if (solid.length > 0 && solid.every((l) => lineSet.has(l))) return 'across-cut';
+  return 'not-found';
 }
 
 /**
@@ -112,7 +136,7 @@ export function resolveFindingLines(finding, reader) {
   if (!file) return none('no-file');
   const snap = reader.read(file);
   if (snap.status !== 'ok') return none(snap.status);
-  const hit = locateQuote(snap.lines, finding.lineQuote);
+  const hit = locateQuote(snap.lines, finding.lineQuote, snap.lineSet);
   return hit.status === 'anchored' ? { status: 'anchored', lineStart: hit.lineStart, lineEnd: hit.lineEnd } : none(hit.status);
 }
 
@@ -143,18 +167,31 @@ export function llmPassPrefixes(passRegistry) {
 /**
  * Resolve every eligible finding in place and report coverage. Writes the pair together
  * on `anchored`; clears both otherwise. Ineligible findings (tool, mechanical) are untouched.
- * @returns {{total: number, counts: Record<string, number>, line: string}}
+ *
+ * Render artifacts (docs/plans/audit-render-cut-markers.md D4): a `render-marker` or `across-cut` finding is FLAGGED, never
+ * removed — a quote that is not wholly consecutive source is no location evidence, but it does not prove the defect false
+ * (code audit R1-H1..H3). Each is returned in `renderArtifacts` (stamped on the result as `_renderArtifacts`) and named on
+ * stderr, so a reviewer sees which findings rest on a renderer seam.
+ * @returns {{total: number, counts: Record<string, number>, line: string, renderArtifacts: object[]}}
  */
 export function applyLineResolution(findings, { llmPrefixes, reader }) {
   const counts = Object.fromEntries(LINE_STATUSES.map((s) => [s, 0]));
   let total = 0;
+  const renderArtifacts = [];
   for (const f of findings || []) {
     if (!llmPrefixes.has(f._pass)) continue;
     const r = resolveFindingLines(f, reader);
     f.lineStart = r.lineStart;
     f.lineEnd = r.lineEnd;
     counts[r.status]++; total++;
+    if (r.status === 'render-marker' || r.status === 'across-cut') {
+      renderArtifacts.push({
+        id: f.id, severity: f.severity, _hash: f._hash, _pass: f._pass, _primaryFile: f._primaryFile ?? null,
+        lineQuote: f.lineQuote, reason: r.status,
+      });
+    }
   }
-  const line = `  [lines] ${total} findings: ${LINE_STATUSES.map((s) => `${s} ${counts[s]}`).join(', ')}\n`;
-  return { total, counts, line };
+  const named = renderArtifacts.map((a) => `  [render-artifact] flagged ${a.id} (${a.reason}) ${a._primaryFile ?? '?'} — the quote crosses a renderer seam; verify the claim against the file\n`).join('');
+  const line = `  [lines] ${total} findings: ${LINE_STATUSES.map((s) => `${s} ${counts[s]}`).join(', ')}\n${named}`;
+  return { total, counts, line, renderArtifacts };
 }

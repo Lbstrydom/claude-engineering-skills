@@ -55,8 +55,25 @@ export function strictChunkRanges(chunk, { withImports = true } = {}) {
     out.push([it.startLine, it.startLine + it.source.split('\n').length - 1]);
   }
   // The import block is shown with EVERY chunk (and starts at line 1), so a change to it is a change to what each chunk's model saw.
-  if (withImports && typeof chunk.imports === 'string' && chunk.imports.length > 0) out.push([1, chunk.imports.split('\n').length]);
+  const headLines = chunkHeadLines(chunk);
+  if (withImports && headLines > 0) out.push([1, headLines]);
   return out;
+}
+
+/**
+ * How many source lines (from line 1) a chunk's import head holds — the ONE count the chunk renderer
+ * (`renderChunkContext`) and the scope ranges above share (docs/plans/audit-render-cut-markers.md D1). `importLines`
+ * (code-analysis `extractImportHead`) is exact; text alone cannot tell 0 lines from one empty line. A chunk without it
+ * (a hand-built one) counts its text, a trailing newline closing the last line rather than opening another.
+ * @param {{imports?: string, importLines?: number}|null|undefined} chunk
+ * @returns {number}
+ */
+export function chunkHeadLines(chunk) {
+  if (Number.isInteger(chunk?.importLines) && chunk.importLines >= 0) return chunk.importLines;
+  const text = typeof chunk?.imports === 'string' ? chunk.imports : '';
+  if (text.length === 0) return 0;
+  const n = text.split('\n').length;
+  return text.endsWith('\n') ? n - 1 : n;
 }
 
 /** One evidence item -> `{file, ranges}` or null when it does not name a file and a usable line range. */

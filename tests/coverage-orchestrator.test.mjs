@@ -250,7 +250,7 @@ describe('R1 --files + --diff: the supplied diff windows the read (no change rec
     const f = file(res._coverage, BIG);
     assert.equal(f.read.state, 'full', JSON.stringify(f.read));
     assert.ok(sent.includes('MARK_300 '), 'the whole file reached the model');
-    assert.ok(!sent.includes('[WINDOWED'), 'no diff evidence: never a hunk window');
+    assert.ok(!/\[WINDOWED — shows lines \d/.test(sent), 'no diff evidence: never a hunk window (the prompt names the marker form; a real header carries numbers)');
   });
 });
 

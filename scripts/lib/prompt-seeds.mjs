@@ -293,6 +293,21 @@ longer than 400 characters (never truncate a quote).
 `;
 
 /**
+ * Render-marker instruction (docs/plans/audit-render-cut-markers.md D3). Appended per run beside LINE_ANCHOR_BLOCK, so
+ * the PASS_PROMPTS seeds stay byte-unchanged (no prompt-registry rollout). Every marker form named here is one a
+ * renderer emits (`hunk-window.mjs` RENDER_MARKER_RES; pinned by tests/audit-render-cut-markers.test.mjs). ~75 tokens.
+ */
+export const RENDER_MARKER_BLOCK = `
+
+## Render markers
+Standalone lines such as \`... [lines X-Y not shown] ...\`, \`... [TRUNCATED ...]\`, a \`[WINDOWED — shows lines ...]\`
+header or a \`(chunk: lines ...)\` header are inserted by the audit's renderer where it left part of a file out (the same
+text inside a string or comment of the code is ordinary source). They are not in the file and are never evidence about
+it: the file continues normally on both sides. Do not report a defect that exists only where shown code meets such a
+marker, and never quote a marker in \`lineQuote\`.
+`;
+
+/**
  * All pass prompts as a map, for prompt-registry bootstrap.
  */
 /**

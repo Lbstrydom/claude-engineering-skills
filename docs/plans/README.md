@@ -134,6 +134,7 @@ source comments that no docs linter sees — stays valid.
 | [Split `/audit-loop` into `/audit-plan` + `/audit-code`](./audit-loop-skill-split.md) | `Complete` | all 6 phases shipped 2026-04-27 |
 | [Claude Audit Loop v1.0](./audit-loop-v1.md) | `Complete` |  |
 | [Audit Orchestrator Hardening](./audit-orchestrator-hardening.md) | `Complete` | implemented (9 phases, 5 clusters), audit-code gate-clear (2 rounds, 6 genuine bugs fixed), covered by the… |
+| [An audit render cut never reads as damage in the file](./audit-render-cut-markers.md) | `Complete` | implemented 2026-11-28; code audit converged (R2 PASS); final gate in §9 |
 | [Enforced audit round cap + structural-or-stop card](./audit-round-cap-structural-or-stop.md) | `Complete` | shipped in #292, #293 (status reconciled against merged PRs 2026-10-25) |
 | [Audit-store write durability and failure contract](./audit-store-write-durability.md) | `Complete` | all 6 phases shipped; the final gate ran twice over the union diff… |
 | [Correct audit-target identity readers off `commit_sha` onto `audited_sha`/`audited_tree`](./audit-target-identity-commit-sha-correction.md) | `Complete` |  |

@@ -129,7 +129,7 @@ import { finalizeRun } from './run-finalization.mjs';
 // consumers importing it from this module (only run-persistence.mjs, its
 // real owner, and this decomposition's own tests reference it now).
 import {
-  PASS_BACKEND_RUBRIC, PASS_FRONTEND_RUBRIC, PASS_SUSTAINABILITY_RUBRIC, buildClassificationRubric, LINE_ANCHOR_BLOCK,
+  PASS_BACKEND_RUBRIC, PASS_FRONTEND_RUBRIC, PASS_SUSTAINABILITY_RUBRIC, buildClassificationRubric, LINE_ANCHOR_BLOCK, RENDER_MARKER_BLOCK,
 } from '../prompt-seeds.mjs';
 import { getActiveRevisionId } from '../prompt-registry.mjs'; import { runStartIdentity } from './audit-identity.mjs';
 import { incrementRunCounter } from '../llm-auditor.mjs';
@@ -876,7 +876,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   }
 
   const focusBlock = priorityBlock + classificationBlock + (lintContext ? '\n\n' + lintContext : '');
-  const lineFocusBlock = focusBlock + LINE_ANCHOR_BLOCK; // ProducerFindingSchema passes only; architecture/duplication/adjacency keep focusBlock
+  const lineFocusBlock = focusBlock + LINE_ANCHOR_BLOCK + RENDER_MARKER_BLOCK; // ProducerFindingSchema passes only (+ render markers, audit-render-cut-markers D3); architecture/duplication/adjacency keep focusBlock
 
   // Read shared files ONCE — reuse across passes that need them
   const sharedContext = shared.length > 0 ? renderFor('shared-context', shared, { maxPerFile: 6000, maxTotal: 20000 }, false) : '';

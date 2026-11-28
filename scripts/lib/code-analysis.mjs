@@ -8,6 +8,7 @@ import path from 'node:path';
 import { normalizePath } from './file-io.mjs';
 import { rangeTouchesHunks, strictChunkRanges } from './finding-scope.mjs';
 import { getProfileForFile, getProfile } from './language-profiles.mjs';
+import { wholeLinePrefix } from './hunk-window.mjs';
 
 /**
  * Default profile for legacy callers that don't supply a profile argument.
@@ -45,16 +46,28 @@ export function estimateTokens(text) {
  * @returns {string} Import/header block
  */
 export function extractImportBlock(source, profile = DEFAULT_PROFILE) {
+  return extractImportHead(source, profile).text;
+}
+
+/** Characters the degraded (no-boundary) head may hold. */
+const DEGRADED_HEAD_CHARS = 2000;
+
+/**
+ * The import/header block AND its line count: lines `[1, lines]` joined with '\n', no trailing newline. The degraded
+ * head (no profile, or no boundary found) is the whole lines that fit in DEGRADED_HEAD_CHARS — never a character cut,
+ * which left `.ai-organi` in a CSS head and read to the model as a broken selector
+ * (docs/plans/audit-render-cut-markers.md D1). The count travels explicitly because `''` cannot tell 0 lines from one
+ * empty line.
+ * @param {string} source
+ * @param {object} [profile]
+ * @returns {{text: string, lines: number}}
+ */
+export function extractImportHead(source, profile = DEFAULT_PROFILE) {
   const effectiveProfile = profile || DEFAULT_PROFILE;
-  if (!effectiveProfile.getBoundaries) {
-    return source.slice(0, Math.min(source.length, 2000));
-  }
   const lines = source.split('\n');
-  const boundaries = effectiveProfile.getBoundaries(lines);
-  if (boundaries.length === 0) {
-    return source.slice(0, Math.min(source.length, 2000));
-  }
-  return lines.slice(0, boundaries[0]).join('\n');
+  const boundaries = effectiveProfile.getBoundaries ? effectiveProfile.getBoundaries(lines) : [];
+  const k = boundaries.length === 0 ? wholeLinePrefix(lines, DEGRADED_HEAD_CHARS) : boundaries[0];
+  return { text: lines.slice(0, k).join('\n'), lines: k };
 }
 
 /**
@@ -120,8 +133,10 @@ function reportChunking(source, filePath, profile) {
 export function chunkLargeFile(source, filePath, maxChunkTokens = 6000, profile = null) {
   const resolvedProfile = profile || getProfileForFile(filePath);
   reportChunking(source, filePath, resolvedProfile);
-  const imports = extractImportBlock(source, resolvedProfile);
+  const { text: imports, lines: importLines } = extractImportHead(source, resolvedProfile);
   const functions = splitAtFunctionBoundaries(source, resolvedProfile);
+  // `importLines` / `lineCount` let the renderer mark every elided span by real line number (renderChunkContext).
+  const lineCount = source.split('\n').length;
 
   if (functions.length <= 1) {
     // No function boundaries found — line-count fallback
@@ -131,7 +146,7 @@ export function chunkLargeFile(source, filePath, maxChunkTokens = 6000, profile 
     const chunks = [];
     for (let i = 0; i < lines.length; i += linesPerChunk) {
       chunks.push({
-        imports,
+        imports, importLines, lineCount,
         items: [{ source: lines.slice(i, i + linesPerChunk).join('\n'), startLine: i + 1 }],
         tokens: estimateTokens(imports) + estimateTokens(lines.slice(i, i + linesPerChunk).join('\n'))
       });
@@ -140,13 +155,13 @@ export function chunkLargeFile(source, filePath, maxChunkTokens = 6000, profile 
   }
 
   const chunks = [];
-  let current = { imports, items: [], tokens: estimateTokens(imports) };
+  let current = { imports, importLines, lineCount, items: [], tokens: estimateTokens(imports) };
 
   for (const fn of functions) {
     const fnTokens = estimateTokens(fn.source);
     if (current.tokens + fnTokens > maxChunkTokens && current.items.length > 0) {
       chunks.push(current);
-      current = { imports, items: [], tokens: estimateTokens(imports) };
+      current = { imports, importLines, lineCount, items: [], tokens: estimateTokens(imports) };
     }
     current.items.push(fn);
     current.tokens += fnTokens;

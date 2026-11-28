@@ -987,6 +987,8 @@ export const AuditRunResultSchema = z.object({
   _debtMemory: z.record(z.string(), z.any()).optional(),
   _ledgerRejectedCount: z.number().optional(),
   _ledgerWriteError: z.string().optional(),
+  // Findings whose quote crosses a renderer seam: marker text or a non-adjacent join (flagged, kept) — audit-render-cut-markers D4.
+  _renderArtifacts: z.array(z.record(z.string(), z.any())).optional(),
   _linterOverlap: z.record(z.string(), z.any()).optional(),
   _cloudRunId: z.string().optional(),
   _modelAbShadow: z.record(z.string(), z.any()).optional(),

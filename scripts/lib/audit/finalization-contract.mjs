@@ -168,6 +168,8 @@ export const AssembledFindingsSchema = z.object({
   debtMemoryData: z.unknown().optional(),
   ledgerRejectedCount: z.number().int().optional(),
   ledgerWriteError: z.string().optional(),
+  // Render artifacts (finding-lines `applyLineResolution`, audit-render-cut-markers D4): findings whose quote crosses a renderer seam (flagged, kept).
+  renderArtifacts: z.array(z.record(z.string(), z.unknown())).optional(),
   linterOverlapData: z.unknown().optional(),
   reopenedSet: z.instanceof(Set),
   // Registry-derived usage/cache/timing/summary accounting — computed here
