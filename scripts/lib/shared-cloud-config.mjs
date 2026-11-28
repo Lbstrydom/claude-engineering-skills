@@ -297,7 +297,7 @@ export function composeLocalEnvStack(parsedStack, { launchNamesDsn = false } = {
   const out = {};
   parsedStack.forEach((parsed, i) => {
     for (const [k, v] of Object.entries(parsed || {})) {
-      if (k in out) continue;
+      if (Object.prototype.hasOwnProperty.call(out, k)) continue; // own keys only: `constructor` is a valid .env key
       if (dbGroup.has(k) && decider >= 0 && i !== decider) continue;
       out[k] = v;
     }

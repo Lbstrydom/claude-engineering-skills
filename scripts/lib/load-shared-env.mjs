@@ -135,13 +135,28 @@ function readLocalLayer(p, { discovered = true } = {}) {
   }
   // dotenv ignores a malformed line; for the audit route switch that silently
   // means "default". Narrowly: a line naming AUDIT_ROUTE without an `=` is an error.
-  // A line inside a quoted multiline VALUE is not a declaration: skip any line some parsed value contains.
   let parsed;
   try { parsed = dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
-  const values = Object.values(parsed);
-  const malformed = raw.split(/\r?\n/).some((line) => /^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE\b(?![ \t]*=)/.test(line)
-    && !values.some((v) => v.includes(line.trim())));
-  return malformed ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
+  return hasMalformedAuditRoute(raw) ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
+}
+
+/**
+ * Does a `.env` text declare `AUDIT_ROUTE` on a line dotenv will IGNORE (no `=`)?
+ * A quote-state scan, so a line INSIDE a quoted multiline value is content, not a
+ * declaration — and a quoted value elsewhere that happens to contain the same
+ * text cannot mask a real malformed line.
+ * @param {string} raw
+ * @returns {boolean}
+ */
+export function hasMalformedAuditRoute(raw) {
+  let open = null; // the quote char of a multiline value still open
+  for (const line of String(raw).split(/\r?\n/)) {
+    if (open) { if (line.includes(open)) open = null; continue; }
+    const assign = /^[ \t]*(?:export[ \t]+)?[\w.-]+[ \t]*=[ \t]*(["'\x60])(.*)$/.exec(line);
+    if (assign) { if (!assign[2].includes(assign[1])) open = assign[1]; continue; }
+    if (/^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE\b(?![ \t]*=)/.test(line)) return true;
+  }
+  return false;
 }
 
 /**

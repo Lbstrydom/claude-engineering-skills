@@ -519,3 +519,26 @@ describe('launch environment and the layered DB bundle', () => {
     assert.equal(loadKeysFrom(f.wt, ['MAIN_ONLY'], { home: f.home, extraEnv: { ...base, AUDIT_LOOP_ENV_KEEP_INHERITED: '1' } }).values.MAIN_ONLY, 'main-only-value');
   });
 });
+
+describe('hasMalformedAuditRoute: a quote-state scan', () => {
+  it('flags a bare declaration, even when a quoted value elsewhere contains the same text', async () => {
+    const { hasMalformedAuditRoute } = await import('../scripts/lib/load-shared-env.mjs');
+    assert.equal(hasMalformedAuditRoute('AUDIT_ROUTE direct\n'), true);
+    assert.equal(hasMalformedAuditRoute('NOTE="AUDIT_ROUTE direct"\nAUDIT_ROUTE direct\n'), true);
+    assert.equal(hasMalformedAuditRoute('export AUDIT_ROUTE direct\n'), true);
+  });
+  it('does not flag content inside a multiline value, a valid assignment, or another key', async () => {
+    const { hasMalformedAuditRoute } = await import('../scripts/lib/load-shared-env.mjs');
+    assert.equal(hasMalformedAuditRoute('D="a\nAUDIT_ROUTE direct\nb"\n'), false);
+    assert.equal(hasMalformedAuditRoute("D='a\nAUDIT_ROUTE direct\nb'\n"), false);
+    assert.equal(hasMalformedAuditRoute('AUDIT_ROUTE=direct\nAUDIT_ROUTE = azure\n'), false);
+    assert.equal(hasMalformedAuditRoute('AUDIT_ROUTE_NOTE=x\n'), false);
+  });
+});
+
+describe('composeLocalEnvStack keeps keys named like Object.prototype members', () => {
+  it('constructor / toString are ordinary keys', async () => {
+    const { composeLocalEnvStack } = await import('../scripts/lib/shared-cloud-config.mjs');
+    assert.deepEqual(composeLocalEnvStack([{ constructor: 'a' }, { toString: 'b' }]), { constructor: 'a', toString: 'b' });
+  });
+});
