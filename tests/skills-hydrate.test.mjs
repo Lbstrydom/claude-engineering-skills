@@ -20,7 +20,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { gitFixtureEnv } from './helpers/fixtures.mjs';
 
 import {
-  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath, runBootstrap, dotGitIsCommonDir,
+  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath, runBootstrap, dotGitIsCommonDir, stampNamesCommit,
   SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH, SOURCE_ENV_VAR, INSTALL_ARGV, DEFAULT_INSTALL_COMMAND,
 } from '../scripts/skills-hydrate.mjs';
 import { displayDlx } from '../scripts/lib/package-manager.mjs';
@@ -648,5 +648,35 @@ describe('runBootstrap — under --json the delegation failures still emit one o
     const out = sink(), err = sink();
     assert.equal(runBootstrap({ bootstrap: BOOTSTRAP_SRC, base: '/b', cwd: '/c', asJson: true, spawn: () => ({ status: 1 }), out, err }), 1);
     assert.equal(out.text(), '');
+  });
+});
+
+describe('stampNamesCommit — the planner reads a stamp the way the bootstrap refuses one (final-gate G1)', () => {
+  it('absent, unparseable and sha-less are not a stamp; a hex sha is', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-stamp-'));
+    try {
+      const f = path.join(dir, 's.json');
+      assert.equal(stampNamesCommit(f), false, 'absent');
+      fs.writeFileSync(f, '{not json');
+      assert.equal(stampNamesCommit(f), false, 'unparseable');
+      fs.writeFileSync(f, JSON.stringify({ commitSha: null }));
+      assert.equal(stampNamesCommit(f), false, 'no sha');
+      fs.writeFileSync(f, JSON.stringify({ commitSha: 'a'.repeat(40) }));
+      assert.equal(stampNamesCommit(f), true, 'control');
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+
+  it('END TO END: skills-hydrate in a main checkout with a malformed stamp exits 1, like the bootstrap', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-mainstamp-'));
+    try {
+      const env = gitFixtureEnv();
+      execFileSync('git', ['init', '-q'], { cwd: root, env });
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'some-consumer' }));
+      fs.mkdirSync(path.join(root, SYNCED_TOOLING_DIR), { recursive: true });
+      fs.writeFileSync(path.join(root, SYNCED_MANIFEST_PATH), '{not json');
+      const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'skills-hydrate.mjs')], { cwd: root, env, encoding: 'utf8' });
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, /no bundle stamp/);
+    } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });

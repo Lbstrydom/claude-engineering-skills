@@ -11,7 +11,7 @@ import path from 'node:path';
 
 import { ALL_GATES, runGates } from '../sync-isolation-verify.mjs';
 import { detectPackageManager, playwrightInstallHint, playwrightBootstrapHint } from '../package-manager.mjs';
-import { resolveMainWorktree, planHydration, SYNCED_TOOLING_DIR } from '../../skills-hydrate.mjs';
+import { resolveMainWorktree, planHydration, stampNamesCommit, SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH } from '../../skills-hydrate.mjs';
 import { checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from '../worktree-preflight.mjs';
 import { readBundleStamp } from '../upstream/commands.mjs';
 import { reportToProbeOutcome } from './report.mjs';
@@ -156,12 +156,11 @@ function computeHydrationPlan(ctx) {
   const src = mainWorktree ? path.resolve(mainWorktree, SYNCED_TOOLING_DIR) : null;
   const { name: packageName, error: packageNameError } = readPackageName(cwd);
   // A stamp that does not parse or names no commit is refused by the bootstrap, so the probe reads it
-  // as absent too (audit R6 M1); readBundleStamp is the reader every stamp consumer uses.
-  const stamp = mainWorktree ? readBundleStamp(mainWorktree) : null;
+  // as absent too (audit R6 M1) — through the same helper skills-hydrate.mjs uses (final-gate G1).
   const plan = planHydration({
     cwd, mainWorktree, packageName,
     sourceExists: src ? fs.existsSync(src) : false,
-    manifestExists: Boolean(stamp?.commitSha && /^[0-9a-f]{7,64}$/i.test(stamp.commitSha)),
+    manifestExists: mainWorktree ? stampNamesCommit(path.resolve(mainWorktree, SYNCED_MANIFEST_PATH)) : false,
   });
   return packageNameError ? { ...plan, packageNameError } : plan;
 }

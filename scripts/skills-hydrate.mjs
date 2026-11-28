@@ -285,6 +285,20 @@ export function planHydration({
 }
 
 /**
+ * Does the stamp at `file` parse and name a hex `commitSha`? The planner's (and the doctor's) reading
+ * of "the stamp exists": an unparseable or sha-less stamp is refused by the bootstrap, so it is not
+ * a stamp here either (final-gate G1). The bootstrap's full schema check stays the bootstrap's.
+ * @param {string} file
+ * @returns {boolean}
+ */
+export function stampNamesCommit(file) {
+  try {
+    const sha = JSON.parse(fs.readFileSync(file, 'utf-8'))?.commitSha;
+    return typeof sha === 'string' && /^[0-9a-f]{7,64}$/i.test(sha);
+  } catch { return false; }
+}
+
+/**
  * Where the bootstrap lives for THIS installation, never under the data source: `--from`
  * names the tooling to copy, not the program that copies it (plan audit R1 H4). In a
  * consumer this file runs from `<root>/scripts/.claude-skills/`, and the sync wrote the
@@ -424,7 +438,7 @@ function main() {
     mainWorktree,
     packageName: readPackageName(cwd),
     sourceExists: src ? fs.existsSync(src) : false,
-    manifestExists: manifestSrc ? fs.existsSync(manifestSrc) : false,
+    manifestExists: manifestSrc ? stampNamesCommit(manifestSrc) : false,
     explicitSource,
     // Resolved HERE, not inside the pure planner: detection reads the
     // filesystem, and a two-lockfile repo is deliberately left ambiguous by
