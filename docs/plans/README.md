@@ -35,6 +35,7 @@ This is the list to read when asking "what is in flight?".
 | [fleet feedback cluster 3 — remote-only `add`, flaky remote reads, abandon cleanup, EOL flips, ignored `--dry-run`](./fleet-feedback-cluster3-land-add-eol.md) | `In Progress` | plan audited (2 GPT rounds + Gemini), implemented on claude/fleet-cluster3-land-add-eol |
 | [fleet feedback cluster 4 — a ready mark on a test subset, then a red train (#5)](./fleet-feedback-cluster4-shared-surface.md) | `In Progress` | plan audited (2 GPT rounds + Gemini), implemented on claude/fleet-cluster4-shared-surface |
 | [fleet hygiene — detached worktrees in prune, a prune ASK threshold, ghAccount in the PR probe](./fleet-hygiene.md) | `In Progress` |  |
+| [`fleet lease run --ci` — a waiting same-host CI job holds back fresh grants from every repo](./fleet-lease-ci-cross-repo-holdback.md) | `In Progress` |  |
 | [`fleet lease run` — re-entry by live token, `--wait 0` never queues, `bad-request` distinct, CI participation](./fleet-lease-run-reentry-and-zero-wait.md) | `In Progress` |  |
 | [fleet train id collision within one second (CI flake, run 44940239208)](./fleet-train-id-collision.md) | `In Progress` | implemented on branch claude/fleet-trainid-collision-9f2c, awaiting audit |
 | [fleet train landing friction — classified tier failures, kind-aware rerun, guard-only approval, git timeouts, contained branches, reason codes](./fleet-train-landing-friction.md) | `In Progress` |  |

@@ -156,6 +156,8 @@ const JournalSchema = z.object({ at: iso, kind: z.string().min(1).max(40), by: n
 });
 const RunnerSchema = z.object({
   holder: label, pid: z.number().int().positive(), scope: name, priority: z.enum(PRIORITIES), forMin: z.number().int().min(1).max(LIMITS.maxForMin), since: iso, at: iso,
+  /** A same-host CI job (`lease run --ci`, plan fleet-lease-ci-cross-repo-holdback D1): written only as `true`, never `false`. */
+  ci: z.literal(true).optional(),
 }).passthrough();
 const WaiterSchema = z.object({
   repoKey: hex(12), repo: label, by: name, since: iso, forMin: z.number().int().min(1).max(LIMITS.maxForMin),
@@ -397,10 +399,13 @@ export function withRunner(w, req, { forMin, now, scope, joined = false }) {
   const stamp = now.toISOString();
   const list = w.runners ?? [];
   const prev = list.find((x) => sameRunner(x, req.identity.holder, req.pid, scope));
-  const r = { holder: req.identity.holder, pid: req.pid, scope: scope ?? 'unknown', priority: req.priority ?? 'normal', forMin, since: prev?.since ?? stamp, at: stamp };
+  const r = { holder: req.identity.holder, pid: req.pid, scope: scope ?? 'unknown', priority: req.priority ?? 'normal', forMin, since: prev?.since ?? stamp, at: stamp, ...(req.ci === true ? { ci: true } : {}) };
   let others = list.filter((x) => x !== prev);
   if (others.length >= LIMITS.maxRunners) {
-    const evictable = others.filter((x) => rankOf(x.priority) <= rankOf(r.priority)).sort((a, b) => ms(a.at) - ms(b.at))[0];
+    // A CI job's runner is what holds other repos back and its `since` is its place among CI jobs (plan
+    // fleet-lease-ci-cross-repo-holdback D7): it is never evicted, and a CI run may evict ANY non-CI runner (whatever its
+    // priority: priority orders runs inside one repo, CI outranks it). An entry full of CI runners records no further run.
+    const evictable = others.filter((x) => !x.ci && (r.ci || rankOf(x.priority) <= rankOf(r.priority))).sort((a, b) => ms(a.at) - ms(b.at))[0];
     if (!evictable) return { ...w, runners: others, pidless: true };
     // The evicted run still waits, unrecorded: the entry must not be reaped for want of it (audit R2 H2).
     return { ...w, runners: [...others.filter((x) => x !== evictable), r], pidless: true };

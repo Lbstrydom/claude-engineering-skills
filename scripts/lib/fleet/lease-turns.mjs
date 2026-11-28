@@ -13,7 +13,7 @@
  * @module scripts/lib/fleet/lease-turns
  */
 import {
-  LIMITS, admissionCheck, appendJournal, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, uniqueEpisode, waitEndedEntry,
+  LIMITS, admissionCheck, appendJournal, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
 } from './lease-model.mjs';
 
 export const turnMinOf = (lease) => lease.turnMin ?? LIMITS.defaultTurnMin;
@@ -202,4 +202,41 @@ export function turnRule(lease, req, now, probe, { namedGap = false } = {}) {
   const first = earlier.find((w) => wouldFit(lease, w, now, probe));
   if (first) return { ok: false, first: first.repo, reason: `${first.repo} has waited since ${hhmmOf(new Date(first.since))} and goes first` };
   return { ok: true, basis: 'backfill' };
+}
+
+const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+/** CI runners' total order: first refused attempt (`since`), then repoKey, holder, pid, pid scope. */
+const ciOrder = (a, b) => ms(a.r.since) - ms(b.r.since) || cmp(a.repoKey, b.repoKey) || cmp(a.r.holder, b.r.holder) || a.r.pid - b.r.pid || cmp(a.r.scope, b.r.scope);
+
+/**
+ * Same-host CI precedence (plan docs/plans/fleet-lease-ci-cross-repo-holdback.md D2): a stage of its own, consulted for a FRESH
+ * grant only, before `turnRule` - a renewal never reads it, so a live job is never refused its extension (no preemption).
+ * A CI runner (`lease run --ci`) on ANY repo's waiter entry - already settled, so reaped runners are gone - that could take the
+ * slot now (`admissionCheck`, the predicate `wouldFit` uses) refuses every fresh grant to a non-CI request. A CI request is
+ * ordered among CI runners only - oldest first, an unrecorded first attempt behind every recorded one - and is otherwise granted
+ * ahead of the turn order: answering to `turnRule` would deadlock (CI refused `turn`, the head refused `ci-waiting`).
+ * Bounded: at most maxWaiters x maxRunners admission checks, in memory.
+ * @returns {null | {ok: true, basis: 'ci'} | {ok: false, reason: string, first: string}} null: no CI precedence applies
+ */
+export function ciPrecedence(lease, req, now, probe) {
+  const { repoKey, holder } = req.identity;
+  const ci = req.ci === true;
+  const able = [];
+  let own = null;
+  for (const w of lease.waiters ?? []) {
+    for (const r of w.runners ?? []) {
+      if (!r.ci) continue;
+      // Only a CI request has a place among CI runners: a non-CI request yields to EVERY CI runner that can go, even one
+      // recorded under its own (holder, pid) - another invocation in the same process (audit R1 H3/H5).
+      if (ci && w.repoKey === repoKey && sameRunner(r, holder, req.pid, probe.scope)) { own = r; continue; }
+      if (admissionCheck(lease, { repoKey: w.repoKey, holder: r.holder }, r.forMin, now, probe).ok) able.push({ repoKey: w.repoKey, repo: w.repo, r });
+    }
+  }
+  if (!ci && !able.length) return null;
+  const me = own ? { repoKey, r: own } : null;
+  const ahead = able.filter((x) => !me || ciOrder(x, me) < 0).sort(ciOrder);
+  if (!ahead.length) return { ok: true, basis: 'ci' };
+  const first = ahead[0];
+  const why = `a CI job of ${first.repo} (${first.r.holder}, waiting since ${hhmmOf(new Date(first.r.since))}) goes first`;
+  return { ok: false, first: first.repo, reason: ci ? why : `${why}: a waiting same-host CI job holds back every fresh heavy run` };
 }

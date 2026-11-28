@@ -30,6 +30,8 @@ import {
 } from './lease.mjs';
 import { launcherChain, processTreeActivity, readProcessTableAsync } from './lease-cpu.mjs';
 import { isPidAlive } from '../file-lock.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * The environment variable a `lease run` hands its command's process tree: the token of the lease it holds. A `lease run`
@@ -61,7 +63,7 @@ export const processSignals = {
 };
 
 /** Retrying can help for these refusals; `unverifiable` needs a person, so waiting would only hide it. */
-const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority']);
+const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting']);
 
 /**
  * Has the process that launched this runner gone? The chain (parent and up to two further ancestors, `launcherChain`) is read
@@ -153,6 +155,31 @@ export function runDecision(transact, dir, decide) {
 }
 
 /**
+ * Runs of THIS process waiting or running under one (repo, holder, pid): a waiting runner's identity is that triple, so two
+ * concurrent library calls sharing it would be ONE runner - serving or withdrawing one would drop the other's record. Harmless
+ * between two non-CI runs (they re-record on their next poll, as before); with a CI run among them it would silently stop the CI
+ * job holding other repos back, so that pairing is refused (plan fleet-lease-ci-cross-repo-holdback, audit R2 H1). Reserved only
+ * once a run is going to ACQUIRE - after an inherited token was checked and not honoured - so a nested run inside a live lease is
+ * never counted, and keyed by the lease directory's real path (a symlink to the same store is the same store; audit R3/R4).
+ * @type {Map<string, {ci: number, other: number}>}
+ */
+const inFlight = new Map();
+
+/** A directory's real path, even before it exists: the nearest existing ancestor is resolved and the rest appended (audit R5). */
+export function canonicalDir(dir) {
+  let cur = path.resolve(String(dir));
+  const rest = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(cur), ...rest); } catch {
+      const up = path.dirname(cur);
+      if (up === cur) return path.resolve(String(dir));
+      rest.unshift(path.basename(cur));
+      cur = up;
+    }
+  }
+}
+
+/**
  * @param {object} opts
  * @param {string} opts.dir - the machine lease directory
  * @param {{repoKey: string, holder: string}} opts.identity
@@ -193,23 +220,56 @@ export function runDecision(transact, dir, decide) {
  *   result?: any, token?: string, signalled?: string, released?: null|{ok: boolean, mode?: 'plain'|'ci-window', window?: object, turnKept?: {reason: string, since: string}, reason?: string}, waitedMs?: number}>}
  */
 export async function runUnderLease(opts, job) {
+  let held = null;
+  /** Reserve this run's (store, repo, holder, pid) for its acquisition; false when the pairing is refused. Released on every exit. */
+  const reserve = () => {
+    if (!opts.identity) return true;
+    const key = `${canonicalDir(opts.dir)}|${opts.identity.repoKey}|${opts.identity.holder}|${opts.pid ?? process.pid}`;
+    const kind = opts.ci === true ? 'ci' : 'other';
+    const cur = inFlight.get(key) ?? { ci: 0, other: 0 };
+    if (kind === 'ci' ? cur.ci + cur.other > 0 : cur.ci > 0) return false;
+    cur[kind] += 1;
+    inFlight.set(key, cur);
+    held = { key, kind, cur };
+    return true;
+  };
+  try {
+    return await runUnderLeaseOnce({ ...opts, reserveIdentity: reserve }, job);
+  } finally {
+    if (held) {
+      held.cur[held.kind] -= 1;
+      if (held.cur.ci + held.cur.other === 0) inFlight.delete(held.key);
+    }
+  }
+}
+
+async function runUnderLeaseOnce(opts, job) {
   const {
     dir, identity, repo, kind = 'gate', forMin = 30, note, pid = process.pid, waitMin = 0, pollMs = 30_000, jitter = 0.2,
     endTurn = false, releaseToCiWindow = 0, windowRepo, cmdName = 'fleet', now = () => new Date(), random = Math.random,
     probe = defaultProbe(), signals = processSignals, transact = transactLease, log = () => {},
     sleep = cancellableSleep, forceExit = (code) => process.exit(code),
     heartbeatMs = LIMITS.heartbeatMs, ceilingMin, cpuOf = (p) => processTreeActivity(p), timers = realTimers, onGranted = null,
-    priority, launcher = null, inheritedToken, queueOnRefusal = waitMin > 0,
+    priority, launcher = null, inheritedToken, queueOnRefusal = waitMin > 0, ci,
   } = opts;
   const startedAt = now().getTime();
   const deadline = startedAt + Math.max(0, waitMin) * 60_000;
   const req = {
     identity, repo, kind, forMin, pid, exclusive: true, ...(note !== undefined ? { note } : {}), ...(priority !== undefined ? { priority } : {}),
-    ...(queueOnRefusal ? {} : { queue: false }),
+    ...(ci !== undefined ? { ci } : {}), ...(queueOnRefusal ? {} : { queue: false }),
   };
   // 0. Validate first, whatever follows: a nested run that passes through is checked exactly like one that acquires.
   const invalid = validateAcquireRequest(req);
   if (invalid) return { ran: false, outcome: 'bad-request', code: 'bad-request', reason: invalid.reason, waitedMs: 0 };
+  // A CI run that does not wait records no runner and holds nothing back: the flag would be a silent no-op (plan D1). Checked here,
+  // at the boundary every caller shares, not only in the CLI.
+  if (ci === true && !(Number.isInteger(waitMin) && waitMin >= 1)) {
+    return { ran: false, outcome: 'bad-request', code: 'bad-request', reason: '--ci needs --wait of at least 1 minute (a CI job that does not wait holds nothing back)', waitedMs: 0 };
+  }
+  if (ci === true && !queueOnRefusal) {
+    return { ran: false, outcome: 'bad-request', code: 'bad-request', reason: 'a CI run must queue on refusal (queueOnRefusal: false would record no CI waiter, so it would hold nothing back)', waitedMs: 0 };
+  }
+  let saidUnrecorded = false;
 
   // Stop signals are handled from the FIRST moment (D3): while waiting, a stop ends the wait and the job never starts; once
   // granted, it aborts the job. A second one forces the exit in either phase. Installed before the wait, removed after the release.
@@ -247,6 +307,11 @@ export async function runUnderLease(opts, job) {
     }
     log(`the inherited lease token was not honoured (${re.status === 'decided' ? re.decision.reason : re.reason}); taking the slot as an independent run`);
   }
+  // From here this run ACQUIRES: reserve its runner identity in this process first (audit R2 H1, R4).
+  if (opts.reserveIdentity && !opts.reserveIdentity()) {
+    removeSignals();
+    return { ran: false, outcome: 'bad-request', code: 'bad-request', reason: 'another run of this process shares this identity (lease store, repo, holder, pid) and one of them is a CI run: give each its own holder', waitedMs: 0 };
+  }
 
   // 1-2. Acquire, waiting in the queue when allowed. The job does not run unless this loop ends in a grant.
   let grant;
@@ -269,6 +334,10 @@ export async function runUnderLease(opts, job) {
     const d = out.decision;
     if (d.queued === true) registered = true;
     if (d.ok) { grant = d; break; }
+    if (d.ciUnrecorded && !saidUnrecorded) {
+      saidUnrecorded = true;
+      log('not recorded as a waiting CI job (its repo\'s queue entry is full), so it holds nothing back; it still waits and retries');
+    }
     if (d.code === 'bad-request') return giveUp({ ran: false, outcome: 'bad-request', code: 'bad-request', reason: d.reason }, true);
     const left = deadline - now().getTime();
     if (!RETRYABLE.has(d.code) || left <= 0) {

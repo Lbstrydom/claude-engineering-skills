@@ -27,7 +27,7 @@ import path from 'node:path';
 import {
   KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
 } from './lease-model.mjs';
-import { endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
+import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
 export {
@@ -58,8 +58,11 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   const waitRefusal = (code, reason) => {
     if (req.queue === false) return { ...refuse(code, reason), queued: false, lease: journalRefusal(base, req, 'acquire', code, now, { job: { kind, forMin } }) };
     const o = openWait(base, req, { forMin, opener: 'refusal', refusal: { op: 'acquire', code }, now, scope: probe.scope });
-    if (!o.queued) return { ...refuse(code, reason), queued: false, queueFull: true, lease: journalRefusal(base, req, 'acquire', code, now, { job: { kind, forMin } }) };
-    return { ...refuse(code, reason), queued: true, lease: o.lease };
+    // A CI run whose runner could not be recorded (its entry full of CI runners, or the queue full) holds nothing back: said as data (plan D7).
+    const recorded = o.queued && (o.lease.waiters ?? []).find((w) => w.repoKey === req.identity.repoKey)?.runners?.some((r) => r.ci && sameRunner(r, req.identity.holder, req.pid, probe.scope));
+    const extra = req.ci === true && !recorded ? { ciUnrecorded: true } : {};
+    if (!o.queued) return { ...refuse(code, reason), queued: false, queueFull: true, ...extra, lease: journalRefusal(base, req, 'acquire', code, now, { job: { kind, forMin } }) };
+    return { ...refuse(code, reason), queued: true, ...extra, lease: o.lease };
   };
   const cur = base.heavy;
   const cls = classifyHeavy(cur, now, probe);
@@ -94,7 +97,14 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   // Stage 2: the turn rule decides a FRESH grant. A renewal or rotation is the same running job, never a new one.
   let basis = 'same-job';
   let turnBasis = null; // what the turn rule said (a renewal's is judged on its projection); only 'in-turn' is capped below
-  if (!(cur && mine)) {
+  // Stage 2a (plan fleet-lease-ci-cross-repo-holdback D2): a waiting same-host CI job goes before every repo's fresh grant, and a
+  // CI request is ordered among CI jobs only. Fresh grants only: a renewal never reads it, so nothing live is preempted.
+  const ci = cur && mine ? null : ciPrecedence(base, req, now, probe);
+  if (ci && !ci.ok) return waitRefusal('ci-waiting', ci.reason);
+  if (ci) {
+    basis = 'ci';
+    turnBasis = 'ci';
+  } else if (!(cur && mine)) {
     const tr = turnRule(base, req, now, probe, { namedGap: usesNamedGap(base, req.identity.repoKey, now, end) });
     if (!tr.ok) return waitRefusal('turn', tr.reason);
     basis = tr.basis;
@@ -150,8 +160,9 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   if (event) next = appendEvent(next, event);
   const served = (base.waiters ?? []).find((w) => w.repoKey === req.identity.repoKey);
   // Only a FRESH grant serves the repo's wait: a renewal or rotation grants nothing new, so a sibling job's wait stays open (D11).
-  if (served && basis !== 'same-job') next = endWait(next, served.repoKey, 'served', now, byOf(req));
-  if (basis !== 'same-job' && basis !== 'gap') {
+  if (served && basis !== 'same-job') next = serveWait(next, served, req, now, probe.scope);
+  // A gap or a CI grant interrupts the queue's order: neither starts nor extends a turn (plan fleet-lease-ci-cross-repo-holdback D3).
+  if (basis !== 'same-job' && basis !== 'gap' && basis !== 'ci') {
     if (turnActive(base, req.identity.repoKey, now)) { const { lastReleasedAt, ...t } = next.turn; next = { ...next, turn: t }; } else next = startTurn(next, req, now);
   }
   next = appendJournal(next, jentry(now, 'acquired', req, {
@@ -160,6 +171,29 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   }));
   next = settleQueue(next, now, probe);
   return { ok: true, lease: next, heavy, renewed, rotated, basis, ...(capped ? { capped } : {}), ...(event ? { event } : {}) };
+}
+
+/**
+ * A fresh grant serves its repo's wait (plan fleet-lease-ci-cross-repo-holdback D3a). When the entry holds a waiting run OTHER
+ * than the granted request's own runner, the entry stays - its `since`, episode and those runners - and only the granted runner
+ * leaves it (a served pid-less request clears `pidless`; a still-waiting one re-marks it on its next refusal). Otherwise the
+ * episode ends `served`. Dropping a sibling would send it - a CI job among them - to the back of the queue.
+ */
+function serveWait(lease, served, req, now, scope) {
+  const others = (served.runners ?? []).filter((r) => !sameRunner(r, req.identity.holder, req.pid, scope));
+  // Only RECORDED runners keep the entry. `pidless` alone does not: it cannot say whether its participant still waits (a
+  // one-shot acquire that already gave up, or the granted run's own earlier trace), and a phantom head is offered the slot
+  // and blocks other repos until it lapses (15 min); a participant that does still wait re-queues on its next refusal.
+  if (!others.length) return endWait(lease, served.repoKey, 'served', now, byOf(req));
+  return {
+    ...lease,
+    waiters: lease.waiters.map((x) => {
+      if (x.repoKey !== served.repoKey) return x;
+      if (isRunnerRequest(req)) return { ...x, runners: others };
+      const { pidless, ...rest } = x;
+      return { ...rest, runners: others };
+    }),
+  };
 }
 
 /**
@@ -176,6 +210,9 @@ export function validateAcquireRequest(req) {
   if (req.pid !== undefined && (!Number.isInteger(req.pid) || req.pid <= 0)) return refuse('bad-request', '--pid must be a positive whole number');
   if (!checkNote(req.note)) return refuse('bad-request', `--note must be at most ${LIMITS.noteMax} characters with no control characters`);
   if (req.priority !== undefined && !PRIORITIES.includes(req.priority)) return refuse('bad-request', `--priority must be one of ${PRIORITIES.join(', ')}`);
+  // Optional: absent (every caller before this plan) and false mean not CI. True only on a runner, whose death can be proved.
+  if (req.ci !== undefined && typeof req.ci !== 'boolean') return refuse('bad-request', 'ci must be true or false');
+  if (req.ci === true && !isRunnerRequest(req)) return refuse('bad-request', '--ci is for a `lease run` (a waiting process with its own pid), never a one-shot acquire');
   return null;
 }
 
@@ -787,7 +824,8 @@ const runnersText = (w) => {
   const rs = w.runners ?? [];
   if (!rs.length) return '';
   const high = rs.filter((r) => r.priority === 'high').map((r) => r.holder);
-  return ` [${rs.length} waiting run${rs.length === 1 ? '' : 's'}${high.length ? `; first: ${high.join(', ')} (high priority)` : ''}]`;
+  const ci = rs.filter((r) => r.ci).map((r) => r.holder);
+  return ` [${rs.length} waiting run${rs.length === 1 ? '' : 's'}${ci.length ? `; CI: ${ci.join(', ')} (goes before every repo)` : ''}${high.length ? `; first: ${high.join(', ')} (high priority)` : ''}]`;
 };
 
 export function renderStatus(s, { dir, now, repoKey, cmd = 'fleet', tree = null }) {

@@ -11,7 +11,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { cleanupFleetRoots, runFleetAsync, FLEET_CLI } from './helpers/fleet-repo.mjs';
-import { world } from './helpers/fleet-lease-world.mjs';
+import { deadPid, world } from './helpers/fleet-lease-world.mjs';
+import { currentScope } from '../scripts/lib/fleet/lease.mjs';
 import { runChild, stopTree } from '../scripts/lib/fleet/lease-spawn.mjs';
 
 after(cleanupFleetRoots);
@@ -471,5 +472,53 @@ describe('runChild (the tree stop, timeout and abort, with real processes)', () 
     const seven = await runChild({ cmd: NODE, args: ['-e', 'process.exit(7)'] });
     assert.equal(seven.code, 7);
     assert.equal(seven.timedOut, false);
+  });
+});
+
+describe('lease run --ci (plan docs/plans/fleet-lease-ci-cross-repo-holdback.md)', () => {
+  it('--ci without a wait of at least 1 minute is exit 2 before anything is acquired', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'run', '--ci', '--', NODE, '-v']).status, 2);
+    assert.equal(w.runA(['lease', 'run', '--ci', '--wait', '0', '--', NODE, '-v']).status, 2);
+    assert.equal(fs.existsSync(w.leaseFile), false, 'nothing was acquired or written');
+  });
+
+  it('CI is declared by --ci only: CI=true and GITHUB_ACTIONS=true record a plain runner, --ci a CI one', async () => {
+    for (const [flags, env, ci] of [[[], { CI: 'true', GITHUB_ACTIONS: 'true' }, undefined], [['--ci'], {}, true]]) {
+      const w = world();
+      assert.equal(w.runB(['lease', 'acquire', '--for', '30']).status, 0);
+      const running = runFleetAsync(['lease', 'run', ...flags, '--wait', '2', '--', NODE, '-e', '0'], { cwd: w.a.repo, env: w.env({ FLEET_LEASE_POLL_MS: '300', ...env }) });
+      assert.equal(await until(() => (w.read().waiters ?? []).some((x) => x.runners?.length)), true, 'it queued behind the holder');
+      const runner = w.read().waiters.find((x) => x.runners?.length).runners[0];
+      assert.equal(runner.ci, ci, JSON.stringify(runner));
+      assert.equal(w.runB(['lease', 'release', '--end-turn']).status, 0);
+      const done = await running;
+      assert.equal(done.status, 0, done.stderr);
+    }
+  });
+
+  it('a local run held back by a waiting CI job exits 75, did NOT run, and its outcome file says ci-waiting; a dead CI waiter holds nothing back', () => {
+    for (const [pid, expectHeld] of [[process.pid, true], [deadPid(), false]]) {
+      const w = world();
+      assert.equal(w.runB(['lease', 'wait', '--for', '30']).status, 0); // gives B a waiter entry, whose repoKey we reuse
+      const lease = w.read();
+      const entry = lease.waiters[0];
+      delete entry.pidless;
+      entry.runners = [{ holder: 'gha', pid, scope: currentScope(), priority: 'normal', forMin: 30, since: entry.since, at: entry.since, ci: true }];
+      fs.writeFileSync(w.leaseFile, JSON.stringify(lease));
+      const marker = path.join(tmp(), 'ran.txt');
+      const out = path.join(tmp(), 'outcome.json');
+      const r = w.runA(['lease', 'run', '--outcome-file', out, '--', NODE, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran')`]);
+      if (expectHeld) {
+        assert.equal(r.status, 75, r.stderr);
+        assert.match(r.stderr, /a CI job of .* \(gha, waiting since .*\) goes first/);
+        assert.match(r.stderr, /The command did NOT run/);
+        assert.equal(fs.existsSync(marker), false);
+        assert.deepEqual(outcomeOf(out), { v: 1, state: 'done', ran: false, outcome: 'not-granted', code: 'ci-waiting', exitCode: 75 });
+      } else {
+        assert.equal(r.status, 0, `control: a dead CI waiter is reaped and the run goes\n${r.stderr}`);
+        assert.equal(fs.readFileSync(marker, 'utf8'), 'ran');
+      }
+    }
   });
 });

@@ -38,7 +38,7 @@ export const VERBS = Object.freeze({
   proposal: { bool: ['--json'], value: ['--folded', '--queued', '--declined', '--done', '--id'], repeat: [], positionals: [1, 1] },
   proposals: { bool: ['--json', '--all'], value: [], repeat: [], positionals: [0, 0] },
   lease: {
-    bool: ['--json', '--force', '--clear', '--cancel', '--over-held', '--over-turn', '--end-turn'],
+    bool: ['--json', '--force', '--clear', '--cancel', '--over-held', '--over-turn', '--end-turn', '--ci'],
     value: ['--kind', '--for', '--pid', '--token', '--note', '--id', '--reason', '--from', '--until', '--hours', '--clear-window', '--limit', '--window', '--to', '--minutes', '--wait', '--timeout', '--priority', '--outcome-file'], repeat: [], positionals: [1, 256],
   },
   land: {

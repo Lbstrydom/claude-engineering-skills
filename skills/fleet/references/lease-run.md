@@ -20,6 +20,7 @@ REFUSED acquire and ran the command anyway (2026-10-14), and a `timeout` wrapper
 - `--priority high` is for the train, and it orders runs **inside one repo only**: while a high run of a repo waits and could
   go, a fresh grant to a normal run of the SAME repo is refused (`priority`, retried). It never moves a repo ahead of another
   repo's waiter (cross-repo order is the turn rule's, which ignores priority) and never takes a slot from a live holder.
+  Cross-repo precedence for same-host CI is `--ci` (`references/lease.md` §Same-host CI goes first).
 - It releases on **every catchable exit**: the command finishing, failing, timing out (`--timeout`), or the runner receiving
   SIGINT/SIGTERM/SIGHUP/SIGBREAK. A stop kills the command's whole **process tree** (POSIX process group; Windows `taskkill /T /F`, forced in one call because descendants cannot be found once the root has exited),
   then the slot is released. SIGKILL and power loss cannot be caught: the lease expires and the recorded pid decides takeover.
@@ -55,7 +56,7 @@ the lease is still held.
 | Exit | Meaning |
 |---|---|
 | the command's code | it ran and exited (a signal that stopped it is 128 + the signal number) |
-| **75** | not granted (held, a window, not your turn, a train first), or the launcher died while waiting - **the command did NOT run** |
+| **75** | not granted (held, a window, not your turn, a train or a waiting CI job first), or the launcher died while waiting - **the command did NOT run** |
 | **70** | the lease file could not be used (unreadable, newer version, lock contention) - the command did NOT run |
 | 124 | `--timeout` stopped it |
 | 127 | the command could not be started |
@@ -88,7 +89,7 @@ minute. A lease that cannot see CI cannot prevent that; the gate failed on innoc
   is the remedy - never `neutral` or `skipped`, which satisfy a required check, and never "tests failed". `bad-request`,
   `lease-error`, `not-started` and unknown → a CI configuration error. `ran` → the command's `exitCode` decides the test
   result; `released: false` or `treeStopFailed` additionally fails the job as an infrastructure error, reported beside it.
-- The trade-off is real: a cooperative lease cannot make CI both start immediately AND never overlap a developer run. With
-  `--wait 0` CI does not run while a developer holds the slot; with `--wait <min>` the job queues - and a queued job holds
-  the only runner while it waits. `--priority high` does not help across repos or against a holder (above). Choose per repo,
-  and say which in its CI docs.
+- Declare it: `lease run --ci --wait <min>`. While it waits, no repo's local run is granted the slot fresh, so CI takes it
+  at the holder's release (`references/lease.md` §Same-host CI goes first). A live holder is never preempted, so CI still
+  waits out a run already holding the slot - and a queued job holds the only runner while it waits. Size `--wait` to the
+  longest local run you accept, and say so in the repo's CI docs.

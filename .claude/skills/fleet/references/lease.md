@@ -28,7 +28,7 @@ provider, so it NEVER takes the slot (a chip holding it for "audit-code r1" kept
 | `lease turn --minutes <15-240>` / `--clear` | This machine's turn length (default 60). |
 | `lease status` / `lease log [--limit n]` | Read the slot, windows, waiters, turn, peak hours / the journal, oldest first. |
 | `lease peak --hours "14:00-20:00[@days],..."` / `--clear` | Peak-cost hours (machine-local). A range runs Mon-Fri unless it names days: `@sat+sun`, `@mon+wed`, `@daily`. One crossing midnight belongs to its start day. |
-| `lease run [--kind] [--for 1-180] [--wait 0-720] [--timeout 1-720] [--end-turn] [--priority high] [--note] [--outcome-file] -- <cmd> [args...]` | Take the slot (queuing only with `--wait`), run the command, release on every exit, exit with ITS code. See below. |
+| `lease run [--kind] [--for 1-180] [--wait 0-720] [--timeout 1-720] [--end-turn] [--priority high] [--ci] [--note] [--outcome-file] -- <cmd> [args...]` | Take the slot (queuing only with `--wait`), run the command, release on every exit, exit with ITS code. See below. |
 
 ## Running a command under the lease (`lease run`)
 
@@ -68,7 +68,7 @@ its time. A FREE slot is not a turn.
   never cut; its next release hands over. After a release the repo keeps the turn **10 minutes** for its next job; **pass `--end-turn` when nothing further is ready**, or the next repo waits out the gap. It works on a FREE slot too (`lease release --end-turn` between jobs yields the turn). If another job
   of your own repo is already waiting, `--end-turn` is downgraded to a plain release (the turn stays with your repo and the
   output says so); `lease wait --cancel` first if you really mean to hand it over.
-- **The rule for a fresh grant.** A gap named for the repo; else its own active turn (`in-turn`); else, if another repo's
+- **The rule for a fresh grant.** First, same-host CI (below). Then a gap named for the repo; else its own active turn (`in-turn`); else, if another repo's
   turn is active and anyone waits, refused (`turn`: the incumbent goes first); else if nobody else waits, granted; else
   the repo goes if it is the head, or if every repo that has waited longer cannot take the slot right now (`backfill`,
   so a head that cannot fit before a window does not block a shorter job that can). Renewing the running job (or taking
@@ -81,6 +81,24 @@ its time. A FREE slot is not a turn.
 - **A waiter cannot block the machine.** The head is offered the slot when it could take it. After 15 minutes of
   continuously being able to and not coming, it goes to the back with a new episode (`lapsed`). An offer is withdrawn the
   moment a window or a job makes the head unable to go.
+
+## Same-host CI goes first (`lease run --ci`)
+
+A CI job on a self-hosted runner on THIS machine declares itself: `lease run --ci --wait <1-720>`. Nothing is inferred -
+`CI=true` and `GITHUB_ACTIONS` mean nothing - and `--ci` without a wait is exit 2 (a CI that does not wait holds nothing back).
+
+- **While a CI run waits and could take the slot** (no window blocks it), every fresh grant to a non-CI run, from ANY repo,
+  is refused `ci-waiting` ("a CI job of o/x ... goes first"); a `lease run` says the command did NOT run (75, outcome
+  `not-granted`, code `ci-waiting`), and with `--wait` keeps waiting. CI runs queue among themselves, oldest first; a CI
+  grant (`basis: ci`) goes ahead of the turn order and starts no turn. `lease status` marks waiting CI runs.
+- **No preemption.** A live holder is never cut and its renewals are never refused for CI: CI gets the slot at the holder's
+  release (normally at its next poll, ~30 s). A nested run inside a live lease (`lease-run.md`) runs whatever CI waits.
+- **A dead or silent CI waiter** stops holding back when it is reaped: its pid dead (this pid scope), or no poll for 10 min.
+- A grant keeps the repo's OTHER waiting runs on its entry (`since` unchanged), so a sibling CI job keeps its place. An entry
+  full of CI runners (10) records no further one: it is told so, and holds nothing back.
+- A stream of CI jobs can keep local runs waiting: that is the policy; bound it with the runner's own concurrency.
+- **Only checkouts running this version hold back.** An older checkout ignores `ci` (below), so its local runs are still
+  granted ahead of CI: re-sync EVERY repo that shares the machine, not only the one whose CI declares `--ci`.
 
 ## The journal
 
