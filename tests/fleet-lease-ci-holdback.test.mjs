@@ -353,12 +353,12 @@ describe('runUnderLease: the CI declaration at the shared run boundary', () => {
       const notYet = path.join(dir, 'not-yet', 'deeper');
       assert.equal(R.canonicalDir(path.join(linkParent, path.basename(dir), 'not-yet', 'deeper')), R.canonicalDir(notYet));
       assert.equal(R.canonicalDir(notYet), path.join(fs.realpathSync.native(dir), 'not-yet', 'deeper'));
-    } finally { fs.rmSync(linkRoot, { recursive: true, force: true }); }
+    } finally { fs.rmSync(linkRoot, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
     const otherDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-lease-ci-2-'));
     try {
       const elsewhere = await R.runUnderLease(opts({ dir: otherDir }), async () => {});
       assert.equal(elsewhere.outcome, 'ran', 'another lease store shares no queue (audit R3 H2)');
-    } finally { fs.rmSync(otherDir, { recursive: true, force: true }); }
+    } finally { fs.rmSync(otherDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
     stop('SIGTERM');
     assert.equal((await ciRun).code, 'stopped');
     const after = await R.runUnderLease(opts({}), async () => {});
