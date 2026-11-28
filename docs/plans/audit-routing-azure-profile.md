@@ -482,3 +482,16 @@ the red/green pair, and the full-suite CI run on the PR head.
 - Plan audit (GPT): R1 H:4 M:2 (acceptance 100%, H4/M2 compromise), R2 H:1
   (accepted), R3 H:1 (overclaim corrected; inheritance reconciliation deferred
   above with its independence). Stopped at the 3-round default cap.
+- Code audit (GPT, SID audit-code-1795873958397-82604): R1 H:15 M:10 L:1 (88%
+  accepted; H3 dismissed by deliberation; M7 brainstorm 400-retry and M8
+  provider-env sibling scopes deferred as pre-existing and independent, captured
+  as debt) · R2 H:8 M:2 (H5/H6 compromised to narrow fixes; coverage invalid that
+  round from a duplicated `--changed` path, so it was re-run as R3) · R3 H:6 M:6
+  (pivot on the third recurrence of the stamp-detector concern: static analysis
+  replaced by exact recognition of published recipes; H3 dismissed) · R4 H:2 M:1 ·
+  R5 H:2 M:2 · R6 H:3, all on the narrow malformed-`AUDIT_ROUTE` line check, fixed
+  after R6 (per-line, Unicode whitespace). **Not converged to 2 stable rounds at
+  the 6-round cap**; the residual concern narrowed each round to that one
+  fail-closed check.
+- Final gate: Gemini (gemini-4-argon) APPROVE, gate `approve`, 0 blocking, 0 debt,
+  Code: FULL, round 1 of 2, over the union diff at e36c6c03.

@@ -138,7 +138,9 @@ export function declareAuditProcessOrExit(env = process.env) {
 export function announceGptAuditRouteOrRefuse() {
   const gpt = resolveProviderAvailability('openai');
   if (!gpt.available) {
-    process.stderr.write(`Error: no GPT route — ${gpt.reason}\n`
+    // The plain no-key case keeps its long-standing first line, which readers match on.
+    const head = /^OPENAI_API_KEY not set/.test(gpt.reason || '') ? 'OPENAI_API_KEY environment variable required' : 'no GPT route';
+    process.stderr.write(`Error: ${head} — ${gpt.reason}\n`
       + 'Set the key in .env or ~/.audit-loop.env (Azure: see docs/runbooks/azure-work-profile.md).\n');
     return false;
   }

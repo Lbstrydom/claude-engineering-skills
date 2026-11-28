@@ -171,7 +171,7 @@ export function formatLayeredNotice(top, under, topParsed, underParsed) {
   const what = overridden.length
     ? `the worktree overrides ${overridden.length} main key(s): ${overridden.join(', ')}; every other main key now fills the gaps`
     : 'the worktree overrides no main key; every main key now fills the gaps';
-  return `  [env] worktree .env layered over the MAIN checkout's .env (${top} over ${under}): ${what}\n`;
+  return `  [env] worktree .env layered over the MAIN checkout's .env (${top} over ${under}): ${what}`;
 }
 
 function loadCwdLayer() {
@@ -221,7 +221,7 @@ function loadCwdLayer() {
   }
   writeInjectionRecord(injected);
   if (layered && process.env[LAYERED_NOTICE_SENTINEL] !== '1') {
-    process.stderr.write(formatLayeredNotice(paths[0], paths[1], parsedStack[0], parsedStack[1]));
+    process.stderr.write(`${formatLayeredNotice(paths[0], paths[1], parsedStack[0], parsedStack[1])}\n`);
     process.env[LAYERED_NOTICE_SENTINEL] = '1';
   }
 }

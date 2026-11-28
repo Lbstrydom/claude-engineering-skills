@@ -150,7 +150,7 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   } catch {
     // An unreadable package.json cannot prove the remedy exists, so report
     // every named script missing rather than passing on absence of evidence.
-    return { ok: false, missing: checked, circular: [], checked };
+    return { ok: false, missing: checked, circular: [], stampless: [], stampCapability: {}, checked };
   }
   // A script that is PRESENT but not a runnable command (null, a number, an empty
   // string) is as absent as no entry: `hasOwnProperty` alone passed it.
