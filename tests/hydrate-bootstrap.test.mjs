@@ -219,9 +219,12 @@ describe('hydrate-bootstrap — the contract, each with its negative control', (
   });
 
   it('MALFORMED STAMP: unparseable, no commitSha, no files map each exit non-zero; control: a valid stamp hydrates and prints its sha', () => {
-    for (const stamp of ['{not json', JSON.stringify({ files: { a: 'x' } }), JSON.stringify({ commitSha: 'nothex!', files: { a: 'x' } }),
-      JSON.stringify({ commitSha: SHA }), JSON.stringify({ commitSha: SHA, files: {} }), '[]',
-      GOOD_STAMP.replace('"repo":"o/r",', ''), GOOD_STAMP.replace(/sha256:0+/, 'sha256:x')]) {
+    // Each case changes ONE field of a schema-valid stamp, so it proves that field's check (audit R6 M2).
+    const good = JSON.parse(GOOD_STAMP);
+    const without = (k) => { const c = { ...good }; delete c[k]; return JSON.stringify(c); };
+    for (const stamp of ['{not json', '[]', without('commitSha'), JSON.stringify({ ...good, commitSha: 'nothex!' }),
+      JSON.stringify({ ...good, commitSha: null }), without('files'), JSON.stringify({ ...good, files: {} }),
+      without('repo'), JSON.stringify({ ...good, files: { 'scripts/.claude-skills/a.mjs': 'sha256:x' } })]) {
       const fx = fixture({ stamp });
       const r = run(fx);
       assert.notEqual(r.status, 0, stamp);
