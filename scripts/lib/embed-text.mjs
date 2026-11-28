@@ -34,6 +34,7 @@ import { redactSecrets } from './secret-patterns.mjs';
 import { getGeminiClient } from './llm-wrappers.mjs';
 import { createOpenAIClient } from './openai-client.mjs';
 import { azureThrottle } from './azure-throttle.mjs';
+import { azureProvenanceId } from './provider-availability.mjs';
 
 /**
  * Default Gemini embedding model — single source of truth is
@@ -53,23 +54,9 @@ export function providerTag(opts = {}) {
   return `gemini:${opts.model || DEFAULT_GEMINI_EMBED_MODEL}`;
 }
 
-/**
- * The endpoint-qualified vector-space identity for the ACTIVE Azure resource.
- *
- * A bare deployment name is NOT a unique vector space: the same alias (e.g.
- * `text-embedding-3-large`) on a different `AZURE_OPENAI_ENDPOINT` can map to a
- * different underlying model / dimension. Qualifying with the endpoint origin
- * makes the identity actually identify the space, so the refresh promotion
- * check and the query guard can detect a resource switch that keeps the alias.
- * The origin is normalized (lower-cased, path/query stripped) so trailing-slash
- * or case noise doesn't spuriously invalidate an index.
- *
- * @param {typeof azureConfig} azure - an active Azure config snapshot
- * @returns {string} e.g. `https://contoso-ai-dev.openai.azure.com::text-embedding-3-large`
- */
-export function azureProvenanceId(azure) {
-  return `${new URL(azure.openaiEndpoint).origin.toLowerCase()}::${azure.embedDeployment}`;
-}
+// `azureProvenanceId` — the endpoint-qualified vector-space identity — lives with the embed-route oracle in
+// provider-availability.mjs (pure, no SDK imports) and is re-exported here unchanged for existing importers.
+export { azureProvenanceId };
 
 /**
  * Resolve the ONE embedding profile every consumer must share — the fix for the

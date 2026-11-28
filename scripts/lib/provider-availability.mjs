@@ -28,6 +28,105 @@ export function auditAzureConfig(options = {}) {
 }
 
 /**
+ * The endpoint-qualified vector-space identity for the ACTIVE Azure resource.
+ *
+ * A bare deployment name is NOT a unique vector space: the same alias (e.g.
+ * `text-embedding-3-large`) on a different `AZURE_OPENAI_ENDPOINT` can map to a
+ * different underlying model / dimension. Qualifying with the endpoint origin
+ * makes the identity actually identify the space, so the refresh promotion
+ * check and the query guard can detect a resource switch that keeps the alias.
+ * The origin is normalized (lower-cased, path/query stripped) so trailing-slash
+ * or case noise doesn't spuriously invalidate an index. `arch:refresh` stores
+ * exactly this string as the snapshot's `activeEmbeddingModel`.
+ *
+ * Lives here (pure, no SDK imports) so `resolveEmbedRoute` can use it; re-exported
+ * unchanged from embed-text.mjs.
+ *
+ * @param {typeof azureConfig} azure - an active Azure config snapshot
+ * @returns {string} e.g. `https://contoso-ai-dev.openai.azure.com::text-embedding-3-large`
+ */
+export function azureProvenanceId(azure) {
+  return `${new URL(azure.openaiEndpoint).origin.toLowerCase()}::${azure.embedDeployment}`;
+}
+
+/** The shape `azureProvenanceId` produces: an http(s) origin, `::`, a deployment name. */
+const AZURE_PROVENANCE_RE = /^https?:\/\/[^/\s:]+(?::\d+)?::\S+$/i;
+
+/**
+ * Single oracle for "is there an embedding route INTO the vector space this index was built in?".
+ *
+ * The question is never "is a key set": a set `GEMINI_API_KEY` is a route, but to the WRONG space for an
+ * index built on Azure, and a query embedded there returns garbage similarity even at equal dim. The
+ * duplication wave asks this BEFORE it extracts or embeds anything, so a missing route reports the wave
+ * SKIPPED with this reason instead of surfacing mid-loop as an internal failure (or not at all);
+ * `generateIntentEmbedding` asks it too and throws on a mismatch, so the rule has one statement.
+ *
+ * Embeddings keep the raw `azureConfig` in every process — never `auditAzureConfig` — because an audit must
+ * embed into the space the index was built in, `AUDIT_ROUTE=direct` or not (see auditAzureConfig above).
+ *
+ * @typedef {object} EmbedRoute
+ * @property {boolean} available
+ * @property {'azure'|'public'|null} route
+ * @property {null|'NO_ROUTE'|'EMBEDDING_MISMATCH'} code
+ * @property {string|null} reason operator-facing; names what to set or re-run
+ *
+ * @param {string} activeModel the snapshot's `activeEmbeddingModel` — for an Azure index the provenance id
+ * @param {{azure?: object, env?: Record<string,string|undefined>}} [options] injected for tests
+ * @returns {EmbedRoute}
+ */
+export function resolveEmbedRoute(activeModel, options = {}) {
+  const azure = options.azure || azureConfig;
+  const env = options.env || process.env;
+  const model = String(activeModel ?? '');
+  // No recorded model = nothing to match a route against. Fail closed, as a mismatch: that is what the query guard
+  // this replaced threw for it, and it keeps `generateIntentEmbedding` from embedding into an unverified space.
+  if (!model.trim()) {
+    return { available: false, route: null, code: 'EMBEDDING_MISMATCH', reason: 'the index records no embedding model, so no route can be matched to its vector space — run `npm run arch:refresh`' };
+  }
+  // An endpoint-qualified provenance (`https://<host>::<deployment>`, what arch:refresh stores for Azure) is Azure by its
+  // SHAPE, whatever its host or deployment is called — `https://gemini-prod.openai.azure.com::…` is an Azure index.
+  // Only a bare id is classified by name: Gemini's ids are fixed-shape (`gemini…` / `models/…`), anything else (a
+  // legacy bare Azure deployment name) is Azure. Inferring "is Gemini" is robust; inferring "is Azure" from a name is not.
+  const storedIsGemini = !AZURE_PROVENANCE_RE.test(model) && /gemini|^models\//i.test(model);
+  if (storedIsGemini === Boolean(azure.active)) {
+    const hint = storedIsGemini
+      ? ''
+      : ' (an index built on Azure needs the Azure work profile: set AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_API_KEY + '
+        + `AZURE_OPENAI_EMBED_DEPLOYMENT — ${AUDIT_ROUTE_VAR}=direct keeps embeddings on Azure, so it is not the cause)`;
+    return {
+      available: false,
+      route: null,
+      code: 'EMBEDDING_MISMATCH',
+      reason: `Embedding provider mismatch: index built with "${model}" but the active profile is `
+        + `${azure.active ? 'Azure OpenAI' : 'Gemini'}. Re-run \`npm run arch:refresh\` under the `
+        + `current profile to rebuild the index in the matching vector space.${hint}`,
+    };
+  }
+  if (azure.active) {
+    // Two Azure deployments — OR the same alias on another endpoint — can share a dim yet differ in space.
+    const activeProvenance = azureProvenanceId(azure);
+    if (model !== activeProvenance) {
+      return {
+        available: false,
+        route: null,
+        code: 'EMBEDDING_MISMATCH',
+        reason: `Embedding provenance mismatch: index built with "${model}" but the active Azure embed `
+          + `provenance is "${activeProvenance}". Re-run \`npm run arch:refresh -- --full\` to rebuild the `
+          + 'index in the current vector space.',
+      };
+    }
+    return { available: true, route: 'azure', code: null, reason: null };
+  }
+  if ((env.GEMINI_API_KEY || '').trim()) return { available: true, route: 'public', code: null, reason: null };
+  return {
+    available: false,
+    route: null,
+    code: 'NO_ROUTE',
+    reason: `index built with "${model}" (Gemini) but GEMINI_API_KEY is not set — no route into its vector space`,
+  };
+}
+
+/**
  * Single oracle for "can this brainstorm provider actually be called?".
  *
  * **The question is not "is the public API key set?" — it is "does a route to

@@ -17,6 +17,8 @@ function baseAdapters(overrides = {}) {
     async extractSymbolsForFiles() { return []; },
     async gitShowAtRevision() { return { ok: false, error: { code: 'BAD_REVISION', message: 'not found' } }; },
     async embedText() { return new Array(768).fill(0.1); },
+    // A fixture never consults the machine's real profile: the route is injected like every other seam.
+    embedRoute() { return { available: true, route: 'public', code: null, reason: null }; },
     async callNeighbourhoodRpc() { return []; },
     gateSymbolForEgress() { return { category: null }; },
     readFileSync() { return ''; },

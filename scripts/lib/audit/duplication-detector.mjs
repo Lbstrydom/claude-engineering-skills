@@ -33,6 +33,7 @@ import { resolveRepoIdentity } from '../repo-identity.mjs';
 import { resolveAndClassify } from '../sensitive-paths.mjs';
 import { compose } from '../symbol-index.mjs';
 import { generateIntentEmbedding } from '../neighbourhood-query.mjs';
+import { resolveEmbedRoute } from '../provider-availability.mjs';
 import { isDuplicationQueryExcluded } from './duplication-report.mjs';
 import { PRAGMA_RE } from '../duplicate-justification-pragma.mjs';
 import { noteDegradedScan } from '../disowned-paths.mjs';
@@ -73,6 +74,10 @@ function defaultAdapters() {
     async embedText(text, model, dim) {
       const { result } = await generateIntentEmbedding(text, model, dim);
       return result;
+    },
+    /** Is there an embedding route into the index's vector space? The one oracle (provider-availability.mjs). */
+    embedRoute(activeModel) {
+      return resolveEmbedRoute(activeModel);
     },
     async callNeighbourhoodRpc(args) {
       return callNeighbourhoodRpc(args);
@@ -189,6 +194,11 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
     const snap = await a.getActiveSnapshot(repoId);
     if (!snap || !snap.refreshId) return { state: 'unavailable', reason: 'no active architectural-memory snapshot — run `npm run arch:refresh`', ...empty() };
     if (!snap.activeEmbeddingModel || !snap.activeEmbeddingDim) return { state: 'unavailable', reason: 'active snapshot has no embedding model/dim configured (EMBEDDING_MISMATCH)', ...empty() };
+    // Route preflight, BEFORE extraction or any embed call: a missing route is a precondition this audit cannot meet,
+    // so the wave reports itself SKIPPED with the oracle's reason. Left to the per-candidate embed it surfaced as a
+    // mid-loop throw -> 'failed' -> a generic "detector failed" finding, which named neither the cause nor the fix.
+    const route = a.embedRoute(snap.activeEmbeddingModel);
+    if (!route?.available) return { state: 'unavailable', reason: `no embedding route — ${route?.reason || 'the route oracle gave no answer'}`, ...empty() };
 
     // ── Step 2: extract both sides via Git (no DB) ──
     const currentPaths = eligible.map((e) => e.currentPath);

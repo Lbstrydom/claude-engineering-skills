@@ -39,6 +39,7 @@ function baseAdapters(overrides = {}) {
     async extractSymbolsForFiles() { return []; },
     async gitShowAtRevision() { return { ok: false, error: { code: 'BAD_REVISION', message: 'x' } }; },
     async embedText() { return new Array(768).fill(0.1); },
+    embedRoute() { return { available: true, route: 'public', code: null, reason: null }; },
     async callNeighbourhoodRpc() { return []; },
     gateSymbolForEgress(p, repoRoot) { return resolveAndClassify(p, { repoRoot }); },
     readFileSync(p) { return fs.readFileSync(p, 'utf-8'); },
