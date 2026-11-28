@@ -93,7 +93,8 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
   it('an invalid AUDIT_ROUTE stops before ANY request', async () => {
     const r = await runAudit({ AUDIT_ROUTE: 'bogus', OPENAI_API_KEY: 'sk-route-test' });
     assert.equal(r.code, 1);
-    assert.match(r.stderr, /AUDIT_ROUTE="bogus" is not valid/);
+    assert.match(r.stderr, /AUDIT_ROUTE is set to an invalid value/);
+    assert.ok(!r.stderr.includes('bogus'), 'the invalid value must not be echoed');
     assert.deepEqual([r.pubHits, r.azHits], [[], []]);
   });
 
@@ -105,7 +106,20 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
   });
 
   it('the route line never carries the key value', async () => {
-    const r = await runAudit({ AUDIT_ROUTE: 'direct', OPENAI_API_KEY: 'sk-route-test-SECRETVALUE' });
-    assert.ok(!r.stderr.includes('SECRETVALUE'), 'a key value reached stderr');
+    const key = 'sk-route-test-SECRETVALUE-7f3a9c';
+    const r = await runAudit({ AUDIT_ROUTE: 'direct', OPENAI_API_KEY: key });
+    assert.match(r.stderr, /\[route\] audit: gpt=public via OPENAI_API_KEY/, 'vacuous-pass guard: the route line was printed');
+    assert.ok(!r.stderr.includes(key) && !r.stderr.includes('SECRETVALUE'), 'a key value reached stderr');
+  });
+});
+
+describe('openai-audit.mjs fails CLOSED on a discovered .env it cannot read', () => {
+  it('an unreadable local layer stops the audit before any request', async () => {
+    const dirAsEnv = path.join(tmp, 'unreadable.env');
+    fs.mkdirSync(dirAsEnv, { recursive: true }); // EISDIR on read
+    const r = await runAudit({ OPENAI_API_KEY: 'sk-route-test', DOTENV_CONFIG_PATH: dirAsEnv });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /a discovered \.env layer could not be read/);
+    assert.deepEqual([r.pubHits, r.azHits], [[], []]);
   });
 });

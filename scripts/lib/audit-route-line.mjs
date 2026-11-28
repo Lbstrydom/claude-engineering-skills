@@ -13,18 +13,20 @@
  * Attribution is `resolveVariable` (lib/env-provenance.mjs) over `readEnvLayers`
  * (lib/load-shared-env.mjs) — the runtime's own composition — taken to the
  * FILE: the `.env` in the local stack that holds the key (worktree before main),
- * or the shared file. A launch-environment value equal to a file is named as that
- * file `(via parent process)`; one that differs from every file is a real
- * override and is named `launch environment`. Values are compared in-process and
- * never reach the line.
+ * or the shared file. A launch-environment value is named as a file
+ * `(via parent process)` only when a parent loader's injection record
+ * (`_AUDIT_LOOP_ENV_INJECTED`: name, digest, file) says it put that value there —
+ * equal-to-a-file is not an origin, since a launcher may set the same value on
+ * purpose. Anything else is `launch environment`. Values are compared in-process
+ * (as digests) and never reach the line.
  *
- * @module scripts/lib/audit/route-line
+ * @module scripts/lib/audit-route-line
  */
-import { resolveVariable } from '../env-provenance.mjs';
-import { readEnvLayers } from '../load-shared-env.mjs';
-import { azureConfig } from '../config.mjs';
-import { auditAzureConfig, resolveProviderAvailability } from '../provider-availability.mjs';
-import { parseAuditRoute, declareRoutePurpose, AUDIT_ROUTE_VAR } from '../audit-route.mjs';
+import { resolveVariable } from './env-provenance.mjs';
+import { readEnvLayers, injectionDigest, localEnvLayerErrors } from './load-shared-env.mjs';
+import { azureConfig } from './config.mjs';
+import { auditAzureConfig, resolveProviderAvailability } from './provider-availability.mjs';
+import { parseAuditRoute, declareRoutePurpose, AUDIT_ROUTE_VAR } from './audit-route.mjs';
 
 /**
  * Where one credential came from, as a path or a layer name — never its value.
@@ -37,10 +39,13 @@ export function credentialOrigin(name, envLayers) {
   const v = resolveVariable(name, envLayers.layers, { sharedActive });
   if (v.source === 'unset' || v.value === '') return 'not set';
   const localFileWith = (value) => (envLayers.localFiles || []).find((f) => f.parsed?.[name] === value)?.path ?? '.env';
-  const fileFor = (source) => (source === 'local' ? localFileWith(v.value) : envLayers.sharedPath ?? '~/.audit-loop.env');
-  if (v.source === 'local' || v.source === 'shared') return fileFor(v.source);
-  // inherited: a value a parent loaded out of a file arrives here equal to it.
-  if (v.equalTo?.length) return `${fileFor(v.equalTo[0])} (via parent process)`;
+  if (v.source === 'local') return localFileWith(v.value);
+  if (v.source === 'shared') return envLayers.sharedPath ?? '~/.audit-loop.env';
+  // inherited: a PARENT's loader recorded what it injected (name, digest, file).
+  // Only that record makes it a file value; equal-to-a-file is not an origin —
+  // a launcher can set the same value on purpose.
+  const rec = envLayers.injected?.[name];
+  if (rec?.f && rec.d === injectionDigest(v.value)) return `${rec.f} (via parent process)`;
   return 'launch environment';
 }
 
@@ -105,6 +110,16 @@ export function routeLineFor(label, providers, { cwd = process.cwd(), env = proc
 export function declareAuditProcessOrExit(env = process.env) {
   try {
     declareRoutePurpose('audit', env);
+    // Fail CLOSED on a partial environment: a discovered .env that could not be
+    // read may hold the very route or key this audit was meant to use, and
+    // proceeding would silently use a lower layer's instead.
+    const unread = localEnvLayerErrors();
+    if (unread.length > 0) {
+      process.stderr.write(`Error: a discovered .env layer could not be read (${unread.map((e) => `${e.code}: ${e.path}`).join('; ')}) — `
+        + 'an audit will not run on a partial environment. Fix the file, or remove it.\n');
+      process.exitCode = 1;
+      return false;
+    }
     return true;
   } catch (err) {
     if (!err?.auditRoute) throw err;

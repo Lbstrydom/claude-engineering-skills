@@ -96,7 +96,7 @@ import { refreshModelCatalog, resolveModel } from './lib/model-resolver.mjs';
 import { priceFor } from './lib/model-pricing.mjs';
 import { createOpenAIClient } from './lib/openai-client.mjs';
 import { auditAzureConfig } from './lib/provider-availability.mjs';
-import { announceGptAuditRouteOrRefuse, declareAuditProcessOrExit } from './lib/audit/route-line.mjs';
+import { announceGptAuditRouteOrRefuse, declareAuditProcessOrExit } from './lib/audit-route-line.mjs';
 import {
   MODEL, setModel, getPassPrompt, buildCachePrompt, normalisePromptInput,
   _callGPTOnce, callGPT, safeCallGPT,
@@ -741,7 +741,7 @@ async function main() {
   }
 
   // The GPT route is the route oracle's answer (AUDIT_ROUTE-aware; never a raw OPENAI_API_KEY check — an Azure-only
-  // install has none), then the route line naming the file that supplied the key, before any spend (lib/audit/route-line.mjs).
+  // install has none), then the route line naming the file that supplied the key, before any spend (lib/audit-route-line.mjs).
   if (!announceGptAuditRouteOrRefuse()) process.exit(1);
 
   // Refuse BEFORE spending when the store lacks migrations this checkout ships: it

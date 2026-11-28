@@ -110,6 +110,10 @@ export function resolveProviderAvailability(provider, options = {}) {
   }
 
   if (provider === 'gemini') {
+    // AUDIT_ROUTE=azure is Azure ONLY: a public voice is refused even when its key is set.
+    if (auditRoute === 'azure') {
+      return { available: false, route: null, reason: `${AUDIT_ROUTE_VAR}=azure — Gemini has no Azure route, and audits are set to Azure only` };
+    }
     if (has('GEMINI_API_KEY')) return { available: true, route: 'public', reason: null };
     // Distinguish the two reasons a Gemini leg is dark. On a public install a
     // key is simply missing; under an active Azure profile there is no Gemini

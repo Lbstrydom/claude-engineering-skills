@@ -94,7 +94,7 @@ Reused: `discoverLocalEnvPath`'s git-context boundary, `readEnvLayers` /
 as the ONE route oracle, `createOpenAIClient`'s existing `options.azure` and
 `options.fetch` injection, `checkMarkerRemedies` / `circularHydrateEntry` and the
 sync summary's circular-hydrate block. New: one side-effect-free module
-(`scripts/lib/audit-route.mjs`) and one formatter (`scripts/lib/audit/route-line.mjs`).
+(`scripts/lib/audit-route.mjs`) and one formatter (`scripts/lib/audit-route-line.mjs`).
 
 ### Neighbourhood considered
 
@@ -264,7 +264,7 @@ public egress for a repo that asked for Azure). "Not ready" is a
 
 ### Item 3 — the route line
 
-`scripts/lib/audit/route-line.mjs` `formatRouteLine({label, providers, env, layers})`,
+`scripts/lib/audit-route-line.mjs` `formatRouteLine({label, providers, env, layers})`,
 pure. Per provider: name, route (`azure` / `public`), the credential VARIABLE the
 route reads, and where it came from — `launch environment`, the exact `.env`
 FILE path (from `localFiles`, top first), or the `~/.audit-loop.env` path — plus
@@ -352,7 +352,7 @@ override notice, attribution. Files: `scripts/lib/shared-cloud-config.mjs` (modi
 `scripts/lib/openai-client.mjs` (modify), `scripts/lib/install/audit-readiness.mjs` (modify),
 `tests/audit-route.test.mjs` (create).
 
-**Phase 3 — Route line**: Files: `scripts/lib/audit/route-line.mjs` (create),
+**Phase 3 — Route line**: Files: `scripts/lib/audit-route-line.mjs` (create),
 `scripts/openai-audit.mjs` (modify), `scripts/gemini-review.mjs` (modify),
 `tests/audit-route-line.test.mjs` (create).
 

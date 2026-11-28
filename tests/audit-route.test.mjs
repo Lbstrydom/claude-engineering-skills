@@ -52,11 +52,12 @@ describe('parseAuditRoute', () => {
     assert.equal(parseAuditRoute({}), 'default');
   });
   it('an invalid value fails loudly and names the variable and the legal values', () => {
-    assert.throws(() => parseAuditRoute({ AUDIT_ROUTE: 'public' }), (e) => e.auditRoute && /AUDIT_ROUTE="public" is not valid — use direct or azure/.test(e.message));
+    assert.throws(() => parseAuditRoute({ AUDIT_ROUTE: 'public' }), (e) => e.auditRoute && /AUDIT_ROUTE is set to an invalid value — use direct or azure/.test(e.message));
   });
-  it('a value that is not route-shaped is never echoed (a pasted key must not reach a message)', () => {
-    assert.throws(() => parseAuditRoute({ AUDIT_ROUTE: 'sk-proj-ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' }),
-      (e) => !e.message.includes('ABCDEFGHIJ') && /not a route name/.test(e.message));
+  it('the invalid value is NEVER echoed — not even an identifier-shaped one (a pasted hex key)', () => {
+    const hexKey = '0123456789abcdef0123456789abcdef';
+    assert.throws(() => parseAuditRoute({ AUDIT_ROUTE: hexKey }), (e) => e.auditRoute && !e.message.includes(hexKey));
+    assert.throws(() => parseAuditRoute({ AUDIT_ROUTE: 'public' }), (e) => !e.message.includes('public'));
   });
 });
 
@@ -182,5 +183,48 @@ describe('the route oracle under AUDIT_ROUTE', () => {
     assert.throws(() => selectProvider('azure-claude', { env, purpose: 'audit', assertAzure: () => {} }), /contradicts AUDIT_ROUTE=direct/);
     // Negative control: unset → today's work-profile rule (azure-claude).
     assert.equal(selectProvider(null, { env: { ...env, AUDIT_ROUTE: '' }, purpose: 'audit', azureActive: true, assertAzure: () => {} }), 'azure-claude');
+  });
+});
+
+describe('AUDIT_ROUTE=azure is Azure ONLY, at every seam', () => {
+  beforeEach(() => { providerEnv.beforeEach(); _resetRoutePurposeForTest(); _resetClientCache(); });
+  afterEach(() => { providerEnv.afterEach(); _resetRoutePurposeForTest(); _resetClientCache(); });
+
+  it('Gemini is unavailable under azure even with an active profile and a key', () => {
+    const r = resolveProviderAvailability('gemini', { azure: ACTIVE, env: { AUDIT_ROUTE: 'azure', GEMINI_API_KEY: 'g' }, purpose: 'audit' });
+    assert.equal(r.available, false);
+    assert.match(r.reason, /AUDIT_ROUTE=azure — Gemini has no Azure route/);
+    // Negative control: default keeps today's behaviour (a named Gemini voice is callable).
+    assert.equal(resolveProviderAvailability('gemini', { azure: ACTIVE, env: { GEMINI_API_KEY: 'g' }, purpose: 'audit' }).available, true);
+  });
+
+  it('final review: any non-Azure choice, or an inactive profile, is refused under azure', () => {
+    const env = { ...AZURE_ENV, GEMINI_API_KEY: 'g', ANTHROPIC_API_KEY: 'a', AUDIT_ROUTE: 'azure' };
+    assert.throws(() => selectProvider('gemini', { env, purpose: 'audit', azureActive: true, assertAzure: () => {} }), /AUDIT_ROUTE=azure requires the azure-claude/);
+    assert.throws(() => selectProvider(null, { env, purpose: 'audit', azureActive: false, assertAzure: () => {} }), /AZURE_OPENAI_ENDPOINT is not set/);
+    assert.equal(selectProvider(null, { env, purpose: 'audit', azureActive: true, assertAzure: () => {} }), 'azure-claude');
+  });
+
+  it('Anthropic seam: with the profile OFF a bare client is refused before any request', async () => {
+    setEnv({ AUDIT_ROUTE: 'azure', ANTHROPIC_API_KEY: 'sk-ant-test' });
+    declareRoutePurpose('audit');
+    const t = captureTransport({});
+    await assert.rejects(createAnthropicClient({ backend: 'sdk', fresh: true, fetch: t.fetchImpl }), (e) => e.auditRoute === true);
+    assert.equal(t.calls.length, 0);
+  });
+
+  it('Anthropic seam: an explicit public route (azureRoute: null) is refused under azure', async () => {
+    setEnv({ ...AZURE_ENV, AUDIT_ROUTE: 'azure', ANTHROPIC_API_KEY: 'sk-ant-test' });
+    declareRoutePurpose('audit');
+    await assert.rejects(createAnthropicClient({ backend: 'sdk', fresh: true, azureRoute: null }), (e) => e.auditRoute === true);
+  });
+
+  it('negative control: with the profile ON a bare client adopts the Azure route under azure', async () => {
+    setEnv({ ...AZURE_ENV, AUDIT_ROUTE: 'azure', ANTHROPIC_API_KEY: 'sk-ant-test' });
+    declareRoutePurpose('audit');
+    const t = captureTransport({ id: 'm', type: 'message', role: 'assistant', model: 'x', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } });
+    const client = await createAnthropicClient({ backend: 'sdk', fresh: true, fetch: t.fetchImpl });
+    await client.messages.create({ model: 'claude-x', max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] });
+    assert.equal(new URL(t.calls[0].url).host, AZURE_HOST);
   });
 });

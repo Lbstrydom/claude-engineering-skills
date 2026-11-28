@@ -26,6 +26,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import dotenv from 'dotenv';
 import {
   discoverLocalEnvLayers, sharedEnvPath, composeLocalEnvStack,
@@ -51,6 +52,43 @@ let _inherited = null;    // process.env as launched, before any layer (first ca
 export const ENV_PIN_SENTINEL = '_AUDIT_LOOP_ENV_PINNED';
 /** Once-per-process-tree latch for the layering notice (children inherit it). */
 const LAYERED_NOTICE_SENTINEL = '_AUDIT_LOOP_ENV_LAYERED';
+
+/**
+ * What this loader (and its ancestors) INJECTED, by key NAME: `{name: {d, o, f}}`
+ * — a 12-hex sha256 prefix of the value (never the value), the layer (`local` /
+ * `shared`) and the file. Children inherit it, which is what lets them tell a
+ * value a parent LOADED from one a launcher SET (value equality cannot), and
+ * drop a parent's file values when they run in a different checkout
+ * (lib/audit-route-line.mjs reads it for attribution).
+ */
+export const ENV_INJECTED_SENTINEL = '_AUDIT_LOOP_ENV_INJECTED';
+/** @param {string} v @returns {string} a non-reversible 12-hex digest */
+export function injectionDigest(v) {
+  return createHash('sha256').update(String(v)).digest('hex').slice(0, 12);
+}
+/** @param {Record<string,string|undefined>} env */
+export function readInjectionRecord(env) {
+  try {
+    const j = JSON.parse(env?.[ENV_INJECTED_SENTINEL] || '{}');
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
+  } catch { return {}; }
+}
+function writeInjectionRecord(rec) {
+  process.env[ENV_INJECTED_SENTINEL] = JSON.stringify(rec);
+}
+
+/** Discovered local layers this process could not read or parse. */
+const _localLayerErrors = [];
+/**
+ * The local `.env` layers this process discovered but could not read. An
+ * audit-family process refuses to run on a partial environment
+ * (lib/audit-route-line.mjs `declareAuditProcessOrExit`): the unread file could
+ * hold the very route or key it was meant to use. Other processes warn and go on.
+ * @returns {Array<{path: string, code: string}>}
+ */
+export function localEnvLayerErrors() {
+  return [..._localLayerErrors];
+}
 
 /**
  * The local `.env` stack the runtime loads for `cwd`, highest precedence first.
@@ -82,17 +120,23 @@ export function localEnvStack(cwd, env, opts = {}) {
  * is visible.
  * @returns {Record<string,string>}
  */
-function readLocalLayer(p) {
+function readLocalLayer(p, { discovered = true } = {}) {
+  const fail = (code, what) => {
+    _localLayerErrors.push({ path: p, code });
+    process.stderr.write(`  [env] .env layer ${what}: ${p} — its keys are NOT loaded\n`);
+    return {};
+  };
   let raw;
   try { raw = fs.readFileSync(p, 'utf8'); } catch (err) {
-    if (err?.code === 'ENOENT') return {};
-    process.stderr.write(`  [env] .env layer unreadable (${err?.code || 'read error'}): ${p} — its keys are NOT loaded\n`);
-    return {};
+    // An OPERATOR pin to an absent file is the "load no .env" idiom. A DISCOVERED
+    // file was there a moment ago: gone now is a stack that changed under us.
+    if (err?.code === 'ENOENT' && !discovered) return {};
+    return fail(err?.code || 'read error', `unreadable (${err?.code || 'read error'})`);
   }
-  try { return dotenv.parse(raw); } catch {
-    process.stderr.write(`  [env] .env layer unparseable: ${p} — its keys are NOT loaded\n`);
-    return {};
-  }
+  // dotenv ignores a malformed line; for the audit route switch that silently
+  // means "default". Narrowly: a line naming AUDIT_ROUTE without an `=` is an error.
+  if (/^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE\b(?![ \t]*=)/m.test(raw)) return fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line');
+  try { return dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
 }
 
 /**
@@ -111,19 +155,44 @@ export function formatLayeredNotice(top, under, topParsed, underParsed) {
 function loadCwdLayer() {
   if (_cwdLoaded) return;
   _cwdLoaded = true;
+  // A CHILD recomposes, it does not inherit a parent's composition. Every value a
+  // parent's loader injected (local or shared) that the launcher left untouched
+  // (digest unchanged) is dropped before this process loads its own stack — so a
+  // child in another checkout, with or without its own .env, gets ITS files over
+  // ITS shared layer, and a same-checkout child gets the identical result back.
+  // A launcher that re-set a key changed its digest; that is a real override and
+  // stays. Values are compared as digests only.
+  const injected = readInjectionRecord(process.env);
+  for (const [k, rec] of Object.entries(injected)) {
+    if (process.env[k] !== undefined && injectionDigest(process.env[k]) === rec?.d) {
+      delete process.env[k];
+      if (_inherited) delete _inherited[k];
+    }
+    delete injected[k];
+  }
+  // A parent's loader-created pin is not this child's: drop it so it cannot
+  // outlive the stack it named (localEnvStack re-discovers either way).
+  if (process.env.DOTENV_CONFIG_PATH && process.env.DOTENV_CONFIG_PATH === process.env[ENV_PIN_SENTINEL]) {
+    delete process.env.DOTENV_CONFIG_PATH;
+    if (_inherited) delete _inherited.DOTENV_CONFIG_PATH;
+  }
   const { paths, operatorPin, layered } = localEnvStack(process.cwd(), process.env);
   // Pin the top file (every reader of DOTENV_CONFIG_PATH keeps working) and
   // record that THIS loader wrote it.
+  delete process.env[ENV_PIN_SENTINEL];
   if (!operatorPin && paths.length > 0) {
     process.env.DOTENV_CONFIG_PATH = paths[0];
     process.env[ENV_PIN_SENTINEL] = paths[0];
   }
-  // dotenv's `override:false`, layer by layer: the first layer to set a key wins,
-  // and the launch environment wins over every layer.
-  const parsedStack = paths.map(readLocalLayer);
-  for (const parsed of parsedStack) {
-    for (const [k, v] of Object.entries(parsed)) if (process.env[k] === undefined) process.env[k] = v;
+  // dotenv's `override:false` across the stack (the DB group as one bundle:
+  // composeLocalEnvStack); the launch environment wins over every layer.
+  const parsedStack = paths.map((p) => readLocalLayer(p, { discovered: !operatorPin }));
+  for (const [k, v] of Object.entries(composeLocalEnvStack(parsedStack))) {
+    if (process.env[k] !== undefined) continue;
+    process.env[k] = v;
+    injected[k] = { d: injectionDigest(v), o: 'local', f: paths[parsedStack.findIndex((p) => p[k] === v)] ?? paths[0] };
   }
+  writeInjectionRecord(injected);
   if (layered && process.env[LAYERED_NOTICE_SENTINEL] !== '1') {
     process.stderr.write(formatLayeredNotice(paths[0], paths[1], parsedStack[0], parsedStack[1]));
     process.env[LAYERED_NOTICE_SENTINEL] = '1';
@@ -269,7 +338,7 @@ export function readEnvLayers(repoPath, opts = {}) {
   const sharedPath = sharedOff ? null : (opts.sharedPath ?? sharedEnvPath());
   const layers = { inherited, local, shared: sharedOff ? {} : read('shared', sharedPath) };
   const { env, sharedContributed } = composeEnvLayers(layers);
-  return { env, layers, localEnvPath: localEnvPaths[0] || null, localFiles, sharedPath, sharedContributed, errors };
+  return { env, layers, localEnvPath: localEnvPaths[0] || null, localFiles, sharedPath, sharedContributed, errors, injected: readInjectionRecord(inherited) };
 }
 
 /**
@@ -345,6 +414,11 @@ export function loadSharedEnv(opts = {}) {
   // the store it read, which is what makes the CI case self-diagnosing.
   const { contributed, dsnExplicitlyEmpty, higherHasDsn } = sharedLayerPlan(parsed, process.env);
   for (const k of contributed) process.env[k] = parsed[k];
+  if (contributed.length > 0) {
+    const injected = readInjectionRecord(process.env);
+    for (const k of contributed) injected[k] = { d: injectionDigest(parsed[k]), o: 'shared', f: sharedEnvPath() };
+    writeInjectionRecord(injected);
+  }
 
   // THE STATE THAT COST THREE CI DISPATCHES, SAID OUT LOUD. Two conditions keep
   // it from becoming noise, and noise is how a real warning gets ignored:
@@ -390,5 +464,6 @@ export function _resetSharedEnvForTest() {
   _loaded = false;
   _readWarned = false;
   _inherited = null;
+  _localLayerErrors.length = 0;
   delete process.env._AUDIT_LOOP_SHARED_LOADED;
 }

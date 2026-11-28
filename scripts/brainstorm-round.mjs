@@ -20,7 +20,7 @@ import { callOpenAI } from './lib/brainstorm/openai-adapter.mjs';
 import { callGemini } from './lib/brainstorm/gemini-adapter.mjs';
 import { callAzureClaude } from './lib/brainstorm/azure-claude-adapter.mjs';
 import { resolveProviderAvailability, defaultProviders } from './lib/provider-availability.mjs';
-import { declareAuditProcessOrExit } from './lib/audit/route-line.mjs';
+import { declareAuditProcessOrExit } from './lib/audit-route-line.mjs';
 import { azureConfig } from './lib/config.mjs';
 import { preflightEstimateUsd } from './lib/brainstorm/pricing.mjs';
 import { resolveOutputBudget, resolveProviderCall, DEPTH_TOKENS } from './lib/brainstorm/depth-config.mjs';

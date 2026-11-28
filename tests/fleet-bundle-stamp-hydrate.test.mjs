@@ -43,7 +43,7 @@ function consumerWithWorktree(hydrateScript) {
   for (const [k, v] of [['user.email', 't@example.com'], ['user.name', 'T'], ['commit.gpgsign', 'false']]) git(['config', k, v], main);
   fs.writeFileSync(path.join(main, 'package.json'), JSON.stringify({ name: 'some-consumer', scripts: { 'skills:hydrate': hydrateScript } }, null, 2));
   fs.writeFileSync(path.join(main, '.gitignore'), 'scripts/.claude-skills/\nscripts/.sync-manifest.json\n');
-  git(['add', '.'], main);
+  git(['add', 'package.json', '.gitignore'], main);
   git(['commit', '-m', 'init'], main);
   // The gitignored synced tree + its stamp, as a sync leaves them in the main checkout.
   fs.writeFileSync(path.join(main, 'scripts', '.claude-skills', 'fleet.mjs'), '// stub\n');
@@ -98,5 +98,45 @@ describe('hydrate, then fleet: the bundle stamp', () => {
 
   it('a file-based hydrator is not judged stampless (its body is not visible)', () => {
     assert.equal(isStamplessRemedy('node scripts/hydrate-skills.mjs'), false);
+  });
+});
+
+describe('stamp capability reads the WHOLE remedy, and says unknown when it cannot see', () => {
+  it('a split remedy (tooling in one script, stamp in another) stamps — not stampless', async () => {
+    const { hydrateStampCapability } = await import('../scripts/lib/worktree-preflight.mjs');
+    const scripts = { 'copy-tooling': PRE_STAMP, 'copy-stamp': "node -e \"require('fs').copyFileSync('../m/scripts/.sync-manifest.json','scripts/.sync-manifest.json')\"" };
+    assert.equal(hydrateStampCapability('npm run copy-tooling && npm run copy-stamp', scripts), 'stamps');
+    assert.equal(hydrateStampCapability('npm run copy-tooling', scripts), 'stampless', 'negative control: without the stamp script it IS stampless');
+  });
+
+  it('an inline existence check that merely NAMES the tree is not a copy', async () => {
+    const { hydrateStampCapability } = await import('../scripts/lib/worktree-preflight.mjs');
+    assert.equal(hydrateStampCapability("node -e \"console.log(require('fs').existsSync('scripts/.claude-skills'))\""), 'unknown');
+  });
+
+  it('a file-based hydrator that copies no stamp: fleet says it cannot verify, never "re-run fixes it"', () => {
+    const { wt } = consumerWithWorktree('node scripts/hydrate-skills.mjs');
+    fs.cpSync(path.join(path.dirname(wt), 'main', 'scripts', '.claude-skills'), fleetDir(wt), { recursive: true });
+    const w = staleBundleWarning({ scriptDir: fleetDir(wt) });
+    assert.match(w, /Could not verify that this repo's hydrate script copies scripts\/\.sync-manifest\.json/);
+    assert.doesNotMatch(w, /hydrated before its hydrator copied the stamp/);
+  });
+});
+
+describe('stamp capability is conservative: a mention, a shell script or a spawn is not proof', () => {
+  it('an existsSync of the stamp beside the tree copy is unknown, not stamps', async () => {
+    const { hydrateStampCapability } = await import('../scripts/lib/worktree-preflight.mjs');
+    const body = "node -e \"const f=require('fs');f.existsSync('scripts/.sync-manifest.json');f.cpSync('a/scripts/.claude-skills','scripts/.claude-skills',{recursive:true})\"";
+    assert.equal(hydrateStampCapability(body), 'unknown');
+  });
+  it('a tooling copy followed by an opaque shell script is unknown, not stampless', async () => {
+    const { hydrateStampCapability } = await import('../scripts/lib/worktree-preflight.mjs');
+    assert.equal(hydrateStampCapability(`${PRE_STAMP} && ./hydrate-stamp.sh`), 'unknown');
+    assert.equal(hydrateStampCapability(PRE_STAMP), 'stampless', 'negative control: alone it IS stampless');
+  });
+  it('an inline program that spawns a helper (not git) is unknown', async () => {
+    const { hydrateStampCapability } = await import('../scripts/lib/worktree-preflight.mjs');
+    const body = "node -e \"const c=require('child_process');require('fs').cpSync('a/scripts/.claude-skills','scripts/.claude-skills',{recursive:true});c.execFileSync('node',['copy-stamp.mjs'])\"";
+    assert.equal(hydrateStampCapability(body), 'unknown');
   });
 });

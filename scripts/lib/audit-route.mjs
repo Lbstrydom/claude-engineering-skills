@@ -48,11 +48,10 @@ export function parseAuditRoute(env = process.env) {
   if (raw === '') return 'default';
   const v = raw.toLowerCase();
   if (AUDIT_ROUTE_VALUES.includes(v)) return v;
-  // The value is the operator's own routing word, not a secret — but keep it
-  // short and identifier-shaped so a pasted key can never land in a message.
-  const shown = /^[\w.-]{1,32}$/.test(raw) ? `"${raw}"` : '(not a route name)';
+  // The value is NEVER echoed: an identifier-shaped filter still passes a pasted
+  // hex key, so the message names only the variable and the legal values.
   throw new AuditRouteError(
-    `${AUDIT_ROUTE_VAR}=${shown} is not valid — use ${AUDIT_ROUTE_VALUES.join(' or ')} (or unset it for the default).`,
+    `${AUDIT_ROUTE_VAR} is set to an invalid value — use ${AUDIT_ROUTE_VALUES.join(' or ')} (or unset it for the default).`,
   );
 }
 
@@ -87,6 +86,15 @@ export function routePurpose() {
  */
 export function auditAvoidsAzure({ env = process.env, purpose = routePurpose() } = {}) {
   return purpose === 'audit' && parseAuditRoute(env) === 'direct';
+}
+
+/**
+ * Does an audit-purpose request REQUIRE Azure (`AUDIT_ROUTE=azure`)? Then every
+ * non-Azure provider and client route is refused, profile active or not.
+ * @param {{env?: Record<string,string|undefined>, purpose?: string|null}} [opts]
+ */
+export function auditRequiresAzure({ env = process.env, purpose = routePurpose() } = {}) {
+  return purpose === 'audit' && parseAuditRoute(env) === 'azure';
 }
 
 /** For tests only. */

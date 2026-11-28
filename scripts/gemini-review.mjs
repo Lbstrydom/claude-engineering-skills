@@ -165,7 +165,7 @@ export {
   applyProviderSetting,
   SETTING_PROVIDERS,
 } from './lib/final-review/providers.mjs';
-import { routeLineFor, finalReviewProvider, declareAuditProcessOrExit } from './lib/audit/route-line.mjs';
+import { routeLineFor, finalReviewProvider, declareAuditProcessOrExit } from './lib/audit-route-line.mjs';
 import {
   PROVIDERS,
   resolveCompatCreds,

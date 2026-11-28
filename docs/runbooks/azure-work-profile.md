@@ -73,8 +73,8 @@ command.
 |---|---|
 | unset (default) | Today's behaviour: Azure when the profile is active, else public. |
 | `direct` | GPT auditor on `OPENAI_API_KEY`, final review auto-detects Gemini → Opus, `/brainstorm` defaults to OpenAI + Gemini, the audit's own Claude calls leave Azure. **No direct key = no route** (exit 1 naming `AUDIT_ROUTE`), never a silent move back to Azure. An explicit `azure-claude` final reviewer is refused as a contradiction. |
-| `azure` | The audits use Azure; with the profile OFF there is **no route** rather than a quiet public fallback. |
-| anything else | Exit 1 before any spend: `AUDIT_ROUTE="x" is not valid — use direct or azure`. |
+| `azure` | Azure **only**: the GPT auditor, the final review (azure-claude) and the audit's own Claude calls must have an Azure route, and every public provider (Gemini, public Opus, OpenRouter) is refused even when its key is set. With the profile OFF there is **no route**, never a quiet public fallback. |
+| anything else | Exit 1 before any spend: `AUDIT_ROUTE is set to an invalid value — use direct or azure` (the value itself is never echoed). |
 
 It binds to what the PROCESS is: `openai-audit.mjs` (also what the pre-push
 hook runs), `gemini-review.mjs` and `brainstorm-round.mjs` declare themselves
@@ -101,7 +101,7 @@ every main key and the GPT key fell through to a stale `~/.audit-loop.env`
 main `.env` fills the gaps; one stderr notice names, by key NAME only, every main
 key the worktree overrides. An `.env` above the repo root is still never read, an
 empty `AUDIT_DB_URL=` in the worktree still means "cloud off", and an
-operator-set `DOTENV_CONFIG_PATH` still loads exactly one file.
+operator-set `DOTENV_CONFIG_PATH` still loads exactly one file. The DB settings travel as one bundle: a worktree that names a DSN (set or blank) takes none of the main file's DB keys. A discovered `.env` that cannot be read stops an audit (exit 1, the path and error code named) rather than letting a lower layer's key stand in.
 
 ## Setup
 

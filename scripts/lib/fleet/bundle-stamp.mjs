@@ -64,13 +64,20 @@ export function staleBundleWarning({ scriptDir }, { top = repoToplevel, common =
  */
 function missingStampWarning(worktree, reason, mainSha, remedies) {
   const head = `fleet: this worktree's synced tooling has no bundle stamp (${reason}) while the main checkout's is ${String(mainSha ?? '?').slice(0, 12)} — it may be older`;
-  let stampless = [];
-  try { stampless = remedies(worktree).stampless ?? []; } catch { /* an unreadable package.json: fall back to the generic remedy */ }
+  let res = null;
+  try { res = remedies(worktree); } catch { /* an unreadable package.json: nothing is known about the hydrator */ }
+  const stampless = res?.stampless ?? [];
   if (stampless.length > 0) {
     return `${head}. This repo's package.json "${stampless.join('", "')}" copies the tooling but NOT the stamp (it predates the stamp copy), `
       + `so re-running it will not fix this: replace it with the canonical entry (the doctor probe hydration/remedy-missing prints it), then run ${HYDRATE_HINT} here`;
   }
-  return `${head}: it was hydrated before its hydrator copied the stamp, or not since — run ${HYDRATE_HINT}`;
+  const caps = Object.values(res?.stampCapability ?? {});
+  if (caps.length > 0 && caps.every((c) => c === 'stamps')) {
+    return `${head}: it was hydrated before its hydrator copied the stamp, or not since — run ${HYDRATE_HINT}`;
+  }
+  // A file-based hydrator, or none readable: its program is not visible here, so do not claim it copies the stamp.
+  return `${head}. Could not verify that this repo's hydrate script copies scripts/.sync-manifest.json — check that it does `
+    + `(the canonical entry is printed by the doctor probe hydration/remedy-missing), then run ${HYDRATE_HINT}`;
 }
 
 /**

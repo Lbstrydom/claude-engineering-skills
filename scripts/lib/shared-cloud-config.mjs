@@ -275,15 +275,30 @@ export function parseEnvFile(filePath) {
 
 /**
  * Compose a parsed `.env` stack (highest precedence first) the way the runtime
- * loader does — dotenv `override:false`, so the first file to set a key wins.
+ * loader does — dotenv `override:false`, so the first file to set a key wins —
+ * with the DB group as ONE bundle across FILES: it comes whole from the highest
+ * file that names a DSN (either spelling, set OR blank — blank is the air-gap
+ * signal). So a worktree DSN is never paired with the main checkout's SSL mode,
+ * and a blank `AUDIT_DB_URL=` in the worktree is not undone by the main file's
+ * `AUDIT_POSTGRES_URL`. With no DSN in any file the group merges key by key. A
+ * single-file stack is exactly dotenv's own merge (no change from before
+ * layering); the launch environment's own DSN pairing is the shared layer's rule
+ * (`sharedLayerPlan`), not this one's.
  * @param {Array<Record<string,string>>} parsedStack
  * @returns {Record<string,string>}
  */
 export function composeLocalEnvStack(parsedStack) {
+  const namesDsn = (layer) => DSN_GROUP_KEYS.some((k) => layer?.[k] !== undefined);
+  const decider = parsedStack.findIndex(namesDsn); // -1: no file names a DSN
+  const dbGroup = new Set(DB_GROUP_KEYS);
   const out = {};
-  for (const parsed of parsedStack) {
-    for (const [k, v] of Object.entries(parsed || {})) if (!(k in out)) out[k] = v;
-  }
+  parsedStack.forEach((parsed, i) => {
+    for (const [k, v] of Object.entries(parsed || {})) {
+      if (k in out) continue;
+      if (dbGroup.has(k) && decider >= 0 && i !== decider) continue;
+      out[k] = v;
+    }
+  });
   return out;
 }
 

@@ -21,7 +21,7 @@
  *
  * @module scripts/lib/azure-claude-route
  */
-import { auditAvoidsAzure, AuditRouteError, AUDIT_ROUTE_VAR } from './audit-route.mjs';
+import { auditAvoidsAzure, auditRequiresAzure, AuditRouteError, AUDIT_ROUTE_VAR } from './audit-route.mjs';
 
 /** The two services that can serve Claude in a tenant. */
 export const VALID_CLAUDE_ROUTES = new Set(['apim', 'foundry']);
@@ -133,29 +133,35 @@ export function resolveClaudeRouteFromEnv(env = process.env) {
 }
 
 /**
- * The route a bare `createAnthropicClient()` ADOPTS: the environment's own Azure
- * Claude route, or null. In an audit process under `AUDIT_ROUTE=direct`
- * (scripts/lib/audit-route.mjs) it is null — the audit's own Claude calls leave
- * Azure with its GPT ones. Every other process: unchanged.
+ * The Azure Claude route a `createAnthropicClient()` call gets, under the
+ * process's audit route (scripts/lib/audit-route.mjs) — the ONE enforcement point
+ * for the Anthropic seam, decided before any request:
+ *
+ *   - `AUDIT_ROUTE=direct` (audit process): no ambient Azure route; an EXPLICIT one
+ *     is a contradiction and throws.
+ *   - `AUDIT_ROUTE=azure` (audit process): a route is REQUIRED; a call that would
+ *     reach a public Claude (no route resolved, an explicit `azureRoute: null`, or
+ *     a backend that cannot honour one) throws.
+ *   - every other process / the default: today's behaviour exactly.
+ *
+ * @param {boolean} explicit - the caller passed `azureRoute` (null included)
+ * @param {object|null} given - the explicit route, when `explicit`
+ * @param {boolean} ambientEligible - may the environment's own route be adopted (sdk, no baseURL/apiKey)
  * @param {Record<string,string|undefined>} [env]
+ * @returns {object|null}
  */
-export function resolveAmbientClaudeRoute(env = process.env) {
-  return auditAvoidsAzure({ env }) ? null : resolveClaudeRouteFromEnv(env);
-}
-
-/**
- * An EXPLICIT Azure Claude route in an audit process under `AUDIT_ROUTE=direct`
- * is a contradiction: throw before any request rather than pick a winner.
- * Returns the route unchanged otherwise (null included).
- * @param {object|null} route
- * @param {Record<string,string|undefined>} [env]
- */
-export function assertClaudeRouteAllowed(route, env = process.env) {
-  if (route && auditAvoidsAzure({ env })) {
-    throw new AuditRouteError(
-      `[anthropic-client] ${AUDIT_ROUTE_VAR}=direct, but this call passed an explicit Azure Claude route — `
-      + 'an audit set to the direct providers cannot use Azure.',
-    );
+export function auditClaudeRoute(explicit, given, ambientEligible, env = process.env) {
+  if (auditAvoidsAzure({ env })) {
+    if (explicit && given) {
+      throw new AuditRouteError(`[anthropic-client] ${AUDIT_ROUTE_VAR}=direct, but this call passed an explicit Azure Claude route — `
+        + 'an audit set to the direct providers cannot use Azure.');
+    }
+    return null;
+  }
+  const route = explicit ? given : (ambientEligible ? resolveClaudeRouteFromEnv(env) : null);
+  if (!route && auditRequiresAzure({ env })) {
+    throw new AuditRouteError(`[anthropic-client] ${AUDIT_ROUTE_VAR}=azure, but this Claude call has no Azure route `
+      + '(profile off, an explicit public route, or a backend that cannot use one) — an audit set to Azure only cannot use a public Claude.');
   }
   return route;
 }

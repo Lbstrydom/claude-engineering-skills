@@ -164,9 +164,10 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   // RUNNABLE is not COMPLETE. A remedy that copies the tooling tree but never the
   // bundle stamp leaves every hydrated worktree stampless forever, and re-running
   // it cannot fix that (consumer report 2026-11-28; isStamplessRemedy).
-  const stampless = checked.filter((name) => !missing.includes(name) && !circular.includes(name)
-    && isStamplessRemedy(scripts[name], scripts));
-  return { ok: missing.length === 0 && circular.length === 0 && stampless.length === 0, missing, circular, stampless, checked };
+  const stampCapability = Object.fromEntries(checked.filter((name) => !missing.includes(name) && !circular.includes(name))
+    .map((name) => [name, hydrateStampCapability(scripts[name], scripts)]));
+  const stampless = Object.keys(stampCapability).filter((name) => stampCapability[name] === 'stampless');
+  return { ok: missing.length === 0 && circular.length === 0 && stampless.length === 0, missing, circular, stampless, stampCapability, checked };
 }
 
 /**
@@ -233,11 +234,41 @@ export function isCircularRemedy(body, scripts = {}, seen = new Set()) {
 
 /** The bundle stamp's file name — what a complete hydrate program must name. */
 const STAMP_FILE = /\.sync-manifest\.json/;
-/** An inline program that copies the synced tooling tree. */
-const COPIES_TOOLING = /\.claude-skills/;
+/** An inline program that names the synced tooling tree … */
+const NAMES_TOOLING = /\.claude-skills/;
+/** … and actually COPIES something (a mention alone, e.g. an existence check, is not a copy). */
+const COPY_CALL = /\b(?:cpSync|copyFileSync|cp|copy|xcopy|robocopy|rsync)\b/;
+/** A SINGLE-FILE write — how a program copies the stamp (the tree copy is a recursive cpSync, which proves nothing about it). */
+const FILE_COPY_CALL = /\b(?:copyFileSync|copyFile|writeFileSync|writeFile)\s*\(/;
+/** A shell segment whose effect is understood here; anything else is opaque. */
+const KNOWN_SEGMENT = /^(?:node -e _|(?:npm|pnpm|yarn|bun)\b.*|echo\b.*|cd\b.*|true|(?:cp|copy|xcopy|robocopy|rsync)\b.*)?$/;
+/** A shell copy command, and what it names. */
+const SHELL_COPY = /^(?:cp|copy|xcopy|robocopy|rsync)\b/;
+/** An inline program that spawns anything other than git: its effects are not visible. */
+const INLINE_SPAWN = /\b(?:exec|execFile|spawn|fork)(?:Sync)?\s*\(\s*(?!['"`]git['"`])/;
+
+/** Every script body reachable from `body` through `npm run x` indirection, `body` first. */
+function reachableBodies(body, scripts, seen = new Set()) {
+  if (typeof body !== 'string') return [];
+  const out = [body];
+  for (const m of body.replace(NODE_INLINE, 'node -e _').matchAll(SCRIPT_INDIRECTION)) {
+    const name = m[1];
+    if (seen.has(name) || !Object.prototype.hasOwnProperty.call(scripts, name)) continue;
+    seen.add(name);
+    out.push(...reachableBodies(scripts[name], scripts, seen));
+  }
+  return out;
+}
+
+/** One body as visible operations: its inline programs and its shell segments. */
+function operationsOf(body) {
+  const programs = [...body.matchAll(NODE_INLINE)].map((m) => m[1]);
+  const segments = body.replace(NODE_INLINE, 'node -e _').split(/&&|\|\||;|\|/).map((x) => x.trim());
+  return { programs, segments };
+}
 
 /**
- * Does a remedy copy the tooling tree but NEVER the bundle stamp?
+ * Does a hydrate remedy copy the bundle stamp? `'stamps'`, `'stampless'` or `'unknown'`.
  *
  * **The report (2026-11-28, a work consumer).** Fleet warned "synced tooling has no
  * bundle stamp" in every hydrated worktree, though the main checkout had
@@ -249,28 +280,37 @@ const COPIES_TOOLING = /\.claude-skills/;
  * recipe that cannot stamp. Measured on one machine: three consumers carried it,
  * and 14 of 14 sampled hydrated worktrees had tooling and no stamp.
  *
- * Judged only where the program is VISIBLE: an inline `node -e` body (or one
- * reached through `npm run x` indirection). A file-based hydrator
- * (`node scripts/hydrate.mjs`) is not judged — its body is not here, and a false
- * "stampless" on a working hydrator would be worse than silence.
+ * Read conservatively, over the WHOLE reachable script graph as one remedy
+ * (`npm run copy-tooling && npm run copy-stamp` is one remedy):
+ *   - `stamps` — an inline program names the stamp AND makes a single-file
+ *     write/copy call, or a shell copy names it (a mention alone, e.g. an
+ *     `existsSync` beside the tree's recursive cpSync, establishes nothing);
+ *   - `stampless` — a visible copy of the tooling tree, nothing names the stamp,
+ *     and NOTHING in the graph is opaque (a script file, another tool, an inline
+ *     program spawning anything but git);
+ *   - `unknown` — everything else. A false "stampless" on a working hydrator is
+ *     worse than saying "unknown".
  *
  * @param {unknown} body
  * @param {Record<string, unknown>} [scripts]
- * @param {Set<string>} [seen]
- * @returns {boolean}
+ * @returns {'stamps'|'stampless'|'unknown'}
  */
-export function isStamplessRemedy(body, scripts = {}, seen = new Set()) {
-  if (typeof body !== 'string') return false;
-  if (STAMP_FILE.test(body)) return false; // names the stamp somewhere: complete, or at least not provably not
-  for (const m of body.matchAll(NODE_INLINE)) if (COPIES_TOOLING.test(m[1])) return true;
-  const shellOnly = body.replace(NODE_INLINE, 'node -e _');
-  for (const m of shellOnly.matchAll(SCRIPT_INDIRECTION)) {
-    const name = m[1];
-    if (seen.has(name) || !Object.prototype.hasOwnProperty.call(scripts, name)) continue;
-    seen.add(name);
-    if (isStamplessRemedy(scripts[name], scripts, seen)) return true;
-  }
-  return false;
+export function hydrateStampCapability(body, scripts = {}) {
+  const ops = reachableBodies(body, scripts).map(operationsOf);
+  if (ops.length === 0) return 'unknown';
+  const programs = ops.flatMap((o) => o.programs);
+  const segments = ops.flatMap((o) => o.segments);
+  const copies = (text, what) => what.test(text) && COPY_CALL.test(text);
+  if (programs.some((t) => STAMP_FILE.test(t) && FILE_COPY_CALL.test(t)) || segments.some((t) => SHELL_COPY.test(t) && STAMP_FILE.test(t))) return 'stamps';
+  if ([...programs, ...segments].some((t) => STAMP_FILE.test(t))) return 'unknown'; // named, but not provably copied
+  if (segments.some((t) => !KNOWN_SEGMENT.test(t)) || programs.some((t) => INLINE_SPAWN.test(t))) return 'unknown';
+  const copiesTooling = programs.some((t) => copies(t, NAMES_TOOLING)) || segments.some((t) => SHELL_COPY.test(t) && NAMES_TOOLING.test(t));
+  return copiesTooling ? 'stampless' : 'unknown';
+}
+
+/** A remedy PROVABLY copies the tooling but never the stamp ({@link hydrateStampCapability}). */
+export function isStamplessRemedy(body, scripts = {}) {
+  return hydrateStampCapability(body, scripts) === 'stampless';
 }
 
 /**
