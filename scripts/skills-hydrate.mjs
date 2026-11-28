@@ -111,6 +111,28 @@ export const INSTALL_ARGV = Object.freeze(['github:Lbstrydom/claude-engineering-
 export const DEFAULT_INSTALL_COMMAND = `npx ${INSTALL_ARGV.join(' ')}`;
 
 /**
+ * Is `<main>/.git` the common dir itself, or a `gitdir:` file pointing at it? A parent that merely
+ * holds SOME `.git` may be an unrelated checkout (plan audit R2 H1). Same rule as the bootstrap's.
+ * @param {string} main
+ * @param {string} common
+ * @returns {boolean}
+ */
+export function dotGitIsCommonDir(main, common) {
+  const dotgit = path.join(main, '.git');
+  const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+  try {
+    const st = fs.lstatSync(dotgit);
+    let target = dotgit;
+    if (st.isFile()) {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotgit, 'utf8'));
+      if (!m) return false;
+      target = path.resolve(main, m[1]);
+    } else if (!st.isDirectory()) return false;
+    return same(fs.realpathSync(target), fs.realpathSync(common));
+  } catch { return false; }
+}
+
+/**
  * Resolve the main working tree from the git COMMON dir. In a linked worktree
  * `--git-dir` points at `.git/worktrees/<name>` while `--git-common-dir` points
  * at the main `.git`, so its parent is the main checkout.
@@ -122,17 +144,17 @@ export const DEFAULT_INSTALL_COMMAND = `npx ${INSTALL_ARGV.join(' ')}`;
  * asks for `--from`, exactly as the bootstrap does, rather than guessing.
  *
  * @param {(cmd: string, args: string[]) => string} run
- * @param {(p: string) => boolean} [exists] injected for tests
+ * @param {(main: string, common: string) => boolean} [isCommonDirOf] injected for tests
  * @returns {string|null} absolute path, or null when git cannot answer
  */
-export function resolveMainWorktree(run, exists = fs.existsSync) {
+export function resolveMainWorktree(run, isCommonDirOf = dotGitIsCommonDir) {
   try {
     const common = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
     // `path.resolve` canonicalises separators: git answers with forward slashes
     // on Windows while `path.resolve` elsewhere yields backslashes, and an
     // un-normalised return would hand callers two spellings of one directory.
     const main = common ? path.resolve(path.dirname(common)) : null;
-    return main && exists(path.join(main, '.git')) ? main : null;
+    return main && isCommonDirOf(main, common) ? main : null;
   } catch {
     return null;
   }

@@ -124,6 +124,25 @@ function parseArgs(argv) {
   return opts;
 }
 
+/**
+ * Is `<main>/.git` the common dir itself (a normal checkout), or a `gitdir:` file pointing at it?
+ * A parent that merely holds SOME `.git` may be an unrelated checkout. Same rule as
+ * skills-hydrate.mjs `resolveMainWorktree`.
+ */
+function dotGitIsCommonDir(main, common) {
+  const dotgit = path.join(main, '.git');
+  try {
+    const st = fs.lstatSync(dotgit);
+    let target = dotgit;
+    if (st.isFile()) {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotgit, 'utf8'));
+      if (!m) return false;
+      target = path.resolve(main, m[1]);
+    } else if (!st.isDirectory()) return false;
+    return samePath(fs.realpathSync(target), fs.realpathSync(common));
+  } catch { return false; }
+}
+
 function resolveBase(opts, env, cwd) {
   if (opts.from) return path.resolve(cwd, opts.from);
   if (env[SOURCE_ENV_VAR]) return path.resolve(cwd, env[SOURCE_ENV_VAR]);
@@ -136,7 +155,7 @@ function resolveBase(opts, env, cwd) {
   // `git init --separate-git-dir` (or a bare repo) it does not, and git itself cannot name the main
   // checkout from a linked worktree (`git worktree list` reports the git dir), so refuse, never guess.
   const main = common ? path.dirname(path.resolve(common)) : null;
-  if (!main || !fs.existsSync(path.join(main, '.git'))) {
+  if (!main || !dotGitIsCommonDir(main, common)) {
     throw new HydrateError('no-git', '[hydrate] could not resolve the main worktree (is this a git repo?) - '
       + `pass --from <path> or set ${SOURCE_ENV_VAR} to name the tooling source explicitly`);
   }
@@ -206,9 +225,9 @@ function planTree(src, dest, srcWalk, destWalk) {
   const prune = [];
   const pruned = new Set();
   const underPruned = (rel) => {
-    const parts = rel.split('/');
-    for (let i = 1; i <= parts.length; i++) if (pruned.has(parts.slice(0, i).join('/'))) return true;
-    return false;
+    if (pruned.size === 0) return false;
+    for (let i = rel.indexOf('/'); i !== -1; i = rel.indexOf('/', i + 1)) if (pruned.has(rel.slice(0, i))) return true;
+    return pruned.has(rel);
   };
   for (const [rel, type] of destWalk.entries) { // pre-order: a parent is seen before its children
     if (underPruned(rel)) continue;

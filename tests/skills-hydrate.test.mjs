@@ -20,7 +20,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { gitFixtureEnv } from './helpers/fixtures.mjs';
 
 import {
-  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath, runBootstrap,
+  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath, runBootstrap, dotGitIsCommonDir,
   SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH, SOURCE_ENV_VAR, INSTALL_ARGV, DEFAULT_INSTALL_COMMAND,
 } from '../scripts/skills-hydrate.mjs';
 import { displayDlx } from '../scripts/lib/package-manager.mjs';
@@ -216,6 +216,18 @@ describe('resolveMainWorktree', () => {
   it('returns the PARENT of the git common dir', () => {
     const run = () => `${MAIN.replace(/\\/g, '/')}/.git\n`;
     assert.equal(resolveMainWorktree(run, () => true), path.resolve(MAIN));
+  });
+
+  it('a parent holding SOME .git that is not the common dir is rejected (an unrelated checkout)', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-unrelated-'));
+    try {
+      const env = gitFixtureEnv();
+      execFileSync('git', ['init', '-q'], { cwd: root, env }); // root is an unrelated checkout
+      const common = path.join(root, 'separate.git');
+      fs.mkdirSync(common);
+      assert.equal(dotGitIsCommonDir(root, common), false, 'root/.git is not the separate git dir');
+      assert.equal(dotGitIsCommonDir(root, path.join(root, '.git')), true, 'control: its own .git is');
+    } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 
   it('returns null when that parent holds no .git (separate-git-dir, bare): cannot say, never a guess', () => {

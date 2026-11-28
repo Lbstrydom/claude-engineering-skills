@@ -210,21 +210,38 @@ const gitRead = (dir, args) => execFileSync('git', ['-C', dir, ...args], { encod
 const hasHead = (dir) => { try { gitRead(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']); return true; } catch { return false; } };
 
 /**
- * Does HEAD hold the same blob for `rel` as the working file (`git hash-object`, which applies the
- * repo's own filters, as `git add` would)? `null` when git cannot say (not a repo, no HEAD).
+ * HEAD's tree entry for `rel` WITHOUT reading the blob: `{sha}`, `'absent'` (git answered: no such
+ * entry), or `null` (git could not answer). `ls-tree` keeps those apart; a failed `show` does not.
  */
-function gitHeadBlobState(dir, rel) {
+function headEntry(dir, rel) {
   if (!hasHead(dir)) return null;
-  let committed;
-  try { committed = gitRead(dir, ['rev-parse', '--verify', '--quiet', `HEAD:${rel}`]); } catch { return 'absent'; }
-  try { return gitRead(dir, ['hash-object', '--', rel]) === committed ? 'same' : 'differs'; } catch { return null; }
+  let line;
+  try { line = gitRead(dir, ['ls-tree', 'HEAD', '--', rel]); } catch { return null; }
+  if (!line) return 'absent';
+  const m = /^\d+ blob ([0-9a-f]+)\t/.exec(line);
+  return m ? { sha: m[1] } : 'absent';
 }
 
-/** HEAD's package.json `scripts`: `{}` when HEAD has no (or an unparseable) package.json, `null` when git cannot say. */
+/**
+ * Does HEAD hold the same blob for `rel` as the working file (`git hash-object`, which applies the
+ * repo's own filters, as `git add` would)? `null` when git cannot say.
+ */
+function gitHeadBlobState(dir, rel) {
+  const entry = headEntry(dir, rel);
+  if (entry === null || entry === 'absent') return entry;
+  try { return gitRead(dir, ['hash-object', '--', rel]) === entry.sha ? 'same' : 'differs'; } catch { return null; }
+}
+
+/**
+ * HEAD's package.json `scripts`: `{}` when HEAD has no package.json or an unparseable one (what a
+ * worktree from HEAD would get), `null` when git could not answer or the blob could not be read.
+ */
 function gitHeadScripts(dir) {
-  if (!hasHead(dir)) return null;
+  const entry = headEntry(dir, 'package.json');
+  if (entry === null) return null;
+  if (entry === 'absent') return {};
   let raw;
-  try { raw = gitRead(dir, ['show', 'HEAD:package.json']); } catch { return {}; }
+  try { raw = gitRead(dir, ['cat-file', 'blob', entry.sha]); } catch { return null; }
   try { return JSON.parse(raw)?.scripts ?? {}; } catch { return {}; }
 }
 
