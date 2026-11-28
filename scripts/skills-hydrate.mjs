@@ -115,20 +115,24 @@ export const DEFAULT_INSTALL_COMMAND = `npx ${INSTALL_ARGV.join(' ')}`;
  * `--git-dir` points at `.git/worktrees/<name>` while `--git-common-dir` points
  * at the main `.git`, so its parent is the main checkout.
  *
- * Assumes the common dir's parent IS the main checkout — true for a normal
- * repo, wrong for a bare-repo-plus-worktrees layout (named in the runbook as a
- * known limit rather than silently handled).
+ * The common dir's parent is the main checkout only when it holds that `.git`:
+ * with `git init --separate-git-dir` or a bare repo it does not, and git itself
+ * cannot name the main checkout from a linked worktree (`git worktree list`
+ * reports the git dir). Then this answers null — "cannot say" — and the caller
+ * asks for `--from`, exactly as the bootstrap does, rather than guessing.
  *
  * @param {(cmd: string, args: string[]) => string} run
+ * @param {(p: string) => boolean} [exists] injected for tests
  * @returns {string|null} absolute path, or null when git cannot answer
  */
-export function resolveMainWorktree(run) {
+export function resolveMainWorktree(run, exists = fs.existsSync) {
   try {
     const common = run('git', ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim();
     // `path.resolve` canonicalises separators: git answers with forward slashes
     // on Windows while `path.resolve` elsewhere yields backslashes, and an
     // un-normalised return would hand callers two spellings of one directory.
-    return common ? path.resolve(path.dirname(common)) : null;
+    const main = common ? path.resolve(path.dirname(common)) : null;
+    return main && exists(path.join(main, '.git')) ? main : null;
   } catch {
     return null;
   }
@@ -266,6 +270,33 @@ export function resolveBootstrapPath(selfDir = import.meta.dirname) {
 }
 
 /**
+ * Run the bootstrap for a copy plan and return the exit code this CLI takes. On success or a
+ * refusal the bootstrap itself prints the result (one JSON object under `--json`); when it cannot
+ * be started, is missing, or dies on a signal, THIS function prints the one structured failure, so
+ * `--json` never ends with nothing on stdout.
+ *
+ * @param {{bootstrap: string, base: string, cwd: string, asJson: boolean, dryRun?: boolean,
+ *   spawn?: typeof spawnSync, out?: {write: (s: string) => void}, err?: {write: (s: string) => void}}} args
+ * @returns {number}
+ */
+export function runBootstrap({ bootstrap, base, cwd, asJson, dryRun = false, spawn = spawnSync,
+  out = process.stdout, err = process.stderr }) {
+  const fail = (code, message) => {
+    if (asJson) out.write(`${JSON.stringify({ ok: false, code, message, path: bootstrap })}\n`);
+    err.write(`${message}\n`);
+    return 1;
+  };
+  if (!fs.existsSync(bootstrap)) {
+    return fail('no-bootstrap', `[hydrate] the hydrate bootstrap is missing from this installation: ${bootstrap} - re-sync, then commit it`);
+  }
+  const args = [bootstrap, '--from', base, ...(asJson ? ['--json'] : []), ...(dryRun ? ['--dry-run'] : [])];
+  const r = spawn(process.execPath, args, { cwd, stdio: 'inherit' });
+  if (r.error) return fail('bootstrap-failed', `[hydrate] the bootstrap could not start: ${r.error.message}`);
+  if (r.signal) return fail('bootstrap-failed', `[hydrate] the bootstrap was killed by ${r.signal} before it finished`);
+  return r.status ?? 1;
+}
+
+/**
  * The explicitly-named tooling source, if any. Flag beats env; both are
  * resolved to an absolute path so the plan's `from`/`to` are comparable.
  *
@@ -371,22 +402,7 @@ function main() {
   // prune, --dry-run, per-item counts. Its exit code is this run's.
   let childStatus = null;
   if (plan.action === 'copy') {
-    const bootstrap = resolveBootstrapPath();
-    if (!fs.existsSync(bootstrap)) {
-      process.stderr.write(`[hydrate] the hydrate bootstrap is missing from this installation: ${bootstrap} - re-sync, then commit it\n`);
-      process.exitCode = 1;
-      return;
-    }
-    const args = [bootstrap, '--from', base];
-    if (asJson) args.push('--json');
-    if (process.argv.includes('--dry-run')) args.push('--dry-run');
-    const r = spawnSync(process.execPath, args, { cwd, stdio: 'inherit' });
-    if (r.error || r.signal) {
-      process.stderr.write(`[hydrate] the bootstrap did not finish (${r.signal ? `killed by ${r.signal}` : r.error.message})\n`);
-      childStatus = 1;
-    } else {
-      childStatus = r.status ?? 1;
-    }
+    childStatus = runBootstrap({ bootstrap: resolveBootstrapPath(), base, cwd, asJson, dryRun: process.argv.includes('--dry-run') });
   }
   // A fresh worktree is where these two bite, and neither is a copy problem:
   // the CRLF pair rewrites committed LF (byte-identity tests fail), and the keys

@@ -228,7 +228,7 @@ describe('sync summary surfaces a STAMPLESS skills:hydrate (copies the tooling, 
   it('NEGATIVE CONTROL: the canonical entry is neither circular nor stampless', () => {
     const canonical = JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`);
     // The bootstrap it runs is present and committed (injected: '/x' is not a checkout).
-    const io = { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headHasFile: () => true, headScripts: () => canonical };
+    const io = { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'same', headScripts: () => canonical };
     assert.equal(circularHydrateEntry('ok', '/x', io), null);
   });
 });
@@ -253,13 +253,13 @@ describe('sync summary surfaces the tracked-bootstrap verdicts (outdated / boots
     const missing = circularHydrateEntry('a', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => false });
     assert.deepEqual(missing.bootstrapMissing, ['skills:hydrate']);
     assert.match(describeCircularHydrate([missing]).join('\n'), /which is absent[\s\S]*Re-sync to write it, then commit it/);
-    const uncommitted = circularHydrateEntry('b', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headHasFile: () => false });
+    const uncommitted = circularHydrateEntry('b', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'absent', headScripts: () => canonical });
     assert.deepEqual(uncommitted.bootstrapUncommitted, ['skills:hydrate']);
     assert.match(describeCircularHydrate([uncommitted]).join('\n'), /is not committed[\s\S]*Commit the sync's output/);
   });
 
   it('NEGATIVE CONTROL: committed canonical entry prints nothing', () => {
-    const ok = circularHydrateEntry('c', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headHasFile: () => true, headScripts: () => canonical });
+    const ok = circularHydrateEntry('c', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'same', headScripts: () => canonical });
     assert.equal(ok, null);
   });
 });

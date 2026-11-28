@@ -20,7 +20,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { gitFixtureEnv } from './helpers/fixtures.mjs';
 
 import {
-  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath,
+  planHydration, resolveMainWorktree, resolveExplicitSource, resolveBootstrapPath, runBootstrap,
   SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH, SOURCE_ENV_VAR, INSTALL_ARGV, DEFAULT_INSTALL_COMMAND,
 } from '../scripts/skills-hydrate.mjs';
 import { displayDlx } from '../scripts/lib/package-manager.mjs';
@@ -215,7 +215,12 @@ describe('planHydration — every branch, without touching a filesystem', () => 
 describe('resolveMainWorktree', () => {
   it('returns the PARENT of the git common dir', () => {
     const run = () => `${MAIN.replace(/\\/g, '/')}/.git\n`;
-    assert.equal(resolveMainWorktree(run), path.resolve(MAIN));
+    assert.equal(resolveMainWorktree(run, () => true), path.resolve(MAIN));
+  });
+
+  it('returns null when that parent holds no .git (separate-git-dir, bare): cannot say, never a guess', () => {
+    const run = () => '/elsewhere/repo.git\n';
+    assert.equal(resolveMainWorktree(run, () => false), null);
   });
 
   it('returns null when git throws, rather than propagating', () => {
@@ -232,7 +237,7 @@ describe('checkMarkerRemedies — the gate on the gate', () => {
 
   it('passes when package.json defines every named script', () => {
     const r = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': 'node …' } }) });
-    assert.deepEqual(r, { ok: true, missing: [], circular: [], stampless: [], outdated: [], bootstrapMissing: [], bootstrapUncommitted: [],
+    assert.deepEqual(r, { ok: true, missing: [], circular: [], stampless: [], outdated: [], bootstrapMissing: [], bootstrapUncommitted: [], bootstrapCommitUnknown: [],
       stampCapability: { 'skills:hydrate': 'unknown' }, checked: ['skills:hydrate'] });
   });
 
@@ -465,7 +470,7 @@ describe('CONSUMER_HYDRATE_NPM_SCRIPT — one line that runs the tracked bootstr
     assert.equal(r.ok, false);
     assert.deepEqual(r.outdated, ['skills:hydrate']);
     assert.deepEqual(r.stampless, [], 'it stamps; its defect is a different one');
-    const ok = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headHasFile: () => true, headScripts: () => canonical });
+    const ok = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'same', headScripts: () => canonical });
     assert.equal(ok.ok, true, JSON.stringify(ok));
     const viaAlias = checkMarkerRemedies('/x', { readPackageJson: () => ({ scripts: { 'skills:hydrate': 'npm run real', real: RETIRED_ONE_LINER } }) });
     assert.deepEqual(viaAlias.outdated, ['skills:hydrate'], 'an npm-run alias is followed');
@@ -549,5 +554,79 @@ describe('CONSUMER_HYDRATE_NPM_SCRIPT — one line that runs the tracked bootstr
     fs.writeFileSync(path.join(b.main, SYNCED_TOOLING_DIR, 'a.mjs'), 'a');
     const expectedNoStamp = planHydration({ cwd: wtB, mainWorktree: resolveMainWorktree((c, args) => execFileSync(c, args, { cwd: wtB, encoding: 'utf8' })), packageName: 'x', sourceExists: true, manifestExists: false }).message;
     assert.equal(run(wtB).stderr.trim(), expectedNoStamp);
+  });
+});
+
+describe('the doctor reads what a worktree made from HEAD receives (audit R1 H1/H4/H16)', () => {
+  const env = gitFixtureEnv();
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  const commit = (cwd) => git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'c');
+  const canonical = JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`);
+  const roots = [];
+  afterEach(() => { while (roots.length) { try { fs.rmSync(roots.pop(), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best effort */ } } });
+  function committedConsumer(scripts) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-head-'));
+    roots.push(root);
+    git(root, 'init', '-q');
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts }));
+    fs.mkdirSync(path.join(root, '.audit-loop'));
+    fs.copyFileSync(BOOTSTRAP_SRC, path.join(root, HYDRATE_BOOTSTRAP_DEST));
+    git(root, 'add', 'package.json', HYDRATE_BOOTSTRAP_DEST);
+    commit(root);
+    return root;
+  }
+
+  it('an edited-but-uncommitted bootstrap is uncommitted; control: committed reads ok', () => {
+    const root = committedConsumer(canonical);
+    assert.equal(checkMarkerRemedies(root).ok, true);
+    fs.appendFileSync(path.join(root, HYDRATE_BOOTSTRAP_DEST), '// a newer sync\n');
+    assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate'], 'HEAD holds the older blob');
+  });
+
+  it('the alias chain is compared after resolution on both sides', () => {
+    const root = committedConsumer({ 'skills:hydrate': 'npm run h', h: 'echo old' });
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts: { 'skills:hydrate': 'npm run h', h: canonical['skills:hydrate'] } }));
+    assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate'], 'HEAD\'s alias target is not the bootstrap');
+  });
+
+  it('HEAD with no package.json is uncommitted, not unknown; a repo with no HEAD is unknown, never ok-and-silent', () => {
+    const root = committedConsumer({});
+    git(root, 'rm', '-q', '--cached', 'package.json');
+    commit(root);
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts: canonical }));
+    assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate']);
+
+    const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-nohead-'));
+    roots.push(fresh);
+    git(fresh, 'init', '-q');
+    fs.writeFileSync(path.join(fresh, 'package.json'), JSON.stringify({ name: 'c', scripts: canonical }));
+    fs.mkdirSync(path.join(fresh, '.audit-loop'));
+    fs.copyFileSync(BOOTSTRAP_SRC, path.join(fresh, HYDRATE_BOOTSTRAP_DEST));
+    const r = checkMarkerRemedies(fresh);
+    assert.deepEqual(r.bootstrapCommitUnknown, ['skills:hydrate']);
+    assert.deepEqual(r.bootstrapUncommitted, []);
+  });
+});
+
+describe('runBootstrap — under --json the delegation failures still emit one object (audit R1 H6)', () => {
+  const sink = () => { let t = ''; return { write: (s) => { t += s; }, text: () => t }; };
+  it('a missing bootstrap, a spawn error and a signal each print one JSON failure and return 1', () => {
+    for (const [bootstrap, spawn, code] of [
+      [path.join(os.tmpdir(), 'no-such-bootstrap.mjs'), () => ({ status: 0 }), 'no-bootstrap'],
+      [BOOTSTRAP_SRC, () => ({ error: new Error('EACCES') }), 'bootstrap-failed'],
+      [BOOTSTRAP_SRC, () => ({ signal: 'SIGKILL', status: null }), 'bootstrap-failed'],
+    ]) {
+      const out = sink(), err = sink();
+      assert.equal(runBootstrap({ bootstrap, base: '/b', cwd: '/c', asJson: true, spawn, out, err }), 1, code);
+      const lines = out.text().trim().split('\n');
+      assert.equal(lines.length, 1);
+      assert.equal(JSON.parse(lines[0]).code, code);
+      assert.ok(err.text().length > 0, 'diagnostics on stderr too');
+    }
+  });
+  it('control: a child that ran is its own result — nothing is added, its status is returned', () => {
+    const out = sink(), err = sink();
+    assert.equal(runBootstrap({ bootstrap: BOOTSTRAP_SRC, base: '/b', cwd: '/c', asJson: true, spawn: () => ({ status: 1 }), out, err }), 1);
+    assert.equal(out.text(), '');
   });
 });

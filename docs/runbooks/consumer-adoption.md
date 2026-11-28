@@ -1068,7 +1068,9 @@ The sync writes it (source: `scripts/hydrate-bootstrap.mjs`), and it is TRACKED,
 like the migrations beside it — that is how it reaches a worktree that has no
 `scripts/.claude-skills/` yet. Until it is committed, a worktree made from HEAD
 does not have it; `doctor` (`hydration/remedy-missing`) and the sync's end-of-run
-summary both say so.
+summary both say so. A worktree whose branch predates that commit can still be
+hydrated by running the main checkout's copy by path from inside it, with `$MAIN`
+set to the main checkout's path: `node "$MAIN/.audit-loop/hydrate-bootstrap.mjs"`.
 
 Then, in the worktree:
 

@@ -88,7 +88,8 @@ const samePath = (a, b) => (isWin ? a.toLowerCase() === b.toLowerCase() : a === 
 /** Is `child` strictly inside `parent` (both absolute, real)? */
 function isInside(child, parent) {
   const rel = path.relative(parent, child);
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  // By path COMPONENT: `..cache` is a child; only `..` itself (or `../…`) is outside.
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 function lstatOrNull(p) {
   try { return fs.lstatSync(p); } catch (err) { if (err.code === 'ENOENT') return null; throw err; }
@@ -131,11 +132,15 @@ function resolveBase(opts, env, cwd) {
     common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'],
       { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch { /* handled below */ }
-  if (!common) {
+  // The common dir's parent is the main checkout only when it holds that `.git`. With
+  // `git init --separate-git-dir` (or a bare repo) it does not, and git itself cannot name the main
+  // checkout from a linked worktree (`git worktree list` reports the git dir), so refuse, never guess.
+  const main = common ? path.dirname(path.resolve(common)) : null;
+  if (!main || !fs.existsSync(path.join(main, '.git'))) {
     throw new HydrateError('no-git', '[hydrate] could not resolve the main worktree (is this a git repo?) - '
       + `pass --from <path> or set ${SOURCE_ENV_VAR} to name the tooling source explicitly`);
   }
-  return path.dirname(path.resolve(common));
+  return main;
 }
 
 /**
@@ -168,17 +173,56 @@ function validateStamp(bytes, where) {
 function walk(root, skip = () => false) {
   const entries = new Map();
   const links = [];
+  const special = [];
   const visit = (rel) => {
     for (const d of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${d.name}` : d.name;
       if (skip(r)) continue;
       const st = fs.lstatSync(path.join(root, r));
       if (st.isSymbolicLink()) { links.push(r); continue; }
-      if (st.isDirectory()) { entries.set(r, 'dir'); visit(r); } else entries.set(r, 'file');
+      if (st.isDirectory()) { entries.set(r, 'dir'); visit(r); } else if (st.isFile()) entries.set(r, 'file');
+      else special.push(r); // a FIFO, socket or device: reading one can block forever
     }
   };
   visit('');
-  return { entries, links };
+  return { entries, links, special };
+}
+
+function inspected(kind, root, w) {
+  if (w.links.length) throw refuseLinks(kind, root, w.links);
+  if (w.special.length) {
+    throw new HydrateError(`${kind}-special`, `[hydrate] refusing: ${w.special.length} entry(ies) in ${root} that are neither a file nor `
+      + `a directory (${w.special.slice(0, 5).join(', ')}) - the sync never writes one`, { path: path.join(root, w.special[0]) });
+  }
+  return w;
+}
+
+/**
+ * Plan by content. Each source file is added / updated / unchanged; each destination entry the source
+ * lacks, or has as the other type, is pruned (top-most only: a pruned directory takes its contents).
+ * Bytes are compared, never retained: the write re-reads the source.
+ */
+function planTree(src, dest, srcWalk, destWalk) {
+  const prune = [];
+  const pruned = new Set();
+  const underPruned = (rel) => {
+    const parts = rel.split('/');
+    for (let i = 1; i <= parts.length; i++) if (pruned.has(parts.slice(0, i).join('/'))) return true;
+    return false;
+  };
+  for (const [rel, type] of destWalk.entries) { // pre-order: a parent is seen before its children
+    if (underPruned(rel)) continue;
+    if (srcWalk.entries.get(rel) !== type) { prune.push(rel); pruned.add(rel); }
+  }
+  const added = [], updated = [], unchanged = [];
+  for (const [rel, type] of srcWalk.entries) {
+    if (type !== 'file') continue;
+    if (underPruned(rel) || destWalk.entries.get(rel) !== 'file') { added.push(rel); continue; }
+    const a = path.join(src, rel), b = path.join(dest, rel);
+    const same = fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b));
+    (same ? unchanged : updated).push(rel);
+  }
+  return { prune, added, updated, unchanged, files: added.length + updated.length + unchanged.length };
 }
 
 function refuseLinks(kind, root, links) {
@@ -237,8 +281,7 @@ function hydrate(opts, env, cwd) {
   const stampBytes = fs.readFileSync(stampSrc);
   const stamp = validateStamp(stampBytes, stampSrc);
 
-  const srcWalk = walk(src, (r) => r === SYNC_LOCK_NAME);
-  if (srcWalk.links.length) throw refuseLinks('source', src, srcWalk.links);
+  const srcWalk = inspected('source', src, walk(src, (r) => r === SYNC_LOCK_NAME));
 
   // 5. The destination: no link at any component this run will write through.
   const destScripts = path.join(cwd, 'scripts');
@@ -265,40 +308,27 @@ function hydrate(opts, env, cwd) {
   if (stampDestSt && !stampDestSt.isFile()) {
     throw new HydrateError('dest-not-dir', `[hydrate] refusing: ${stampDest} exists and is not a regular file`, { path: stampDest });
   }
-  const destWalk = destSt ? walk(dest) : { entries: new Map(), links: [] };
-  if (destWalk.links.length) throw refuseLinks('dest', dest, destWalk.links);
   const srcReal = fs.realpathSync(src);
   const destRealExpected = path.join(cwdReal, TOOLING_DIR);
   const destReal = destSt ? fs.realpathSync(dest) : destRealExpected;
   if (!samePath(destReal, destRealExpected) || samePath(srcReal, destReal) || isInside(srcReal, destReal) || isInside(destReal, srcReal)) {
     throw new HydrateError('overlap', `[hydrate] refusing: source ${srcReal} and destination ${destReal} overlap`);
   }
+  // A sync writing THIS tree is control state, never a prune candidate (and syncing into a worktree is
+  // itself unsupported: docs/runbooks/consumer-adoption.md "Do NOT sync into a worktree").
+  const destBusy = () => fs.existsSync(path.join(dest, SYNC_LOCK_NAME)) || fs.existsSync(path.join(cwd, SYNC_JOURNAL_PATH));
+  const refuseDestBusy = () => new HydrateError('dest-busy', `[hydrate] a sync is writing ${dest} (its lock or in-progress `
+    + 'journal is present) - let it finish, then re-run', { path: dest });
+  if (destBusy()) throw refuseDestBusy();
+  const walkDest = () => (lstatOrNull(dest) ? inspected('dest', dest, walk(dest)) : { entries: new Map(), links: [], special: [] });
 
-  // 7. Plan by content.
-  const prune = [];
-  for (const [rel, type] of destWalk.entries) {
-    if (prune.some((p) => rel.startsWith(`${p}/`))) continue; // inside an entry already pruned whole
-    if (srcWalk.entries.get(rel) !== type) prune.push(rel);
+  if (opts.dryRun) {
+    const plan = { base, cwd, stamp, ...planTree(src, dest, srcWalk, walkDest()) };
+    return { code: 'dry-run', plan, from: base };
   }
-  const pruned = new Set(prune);
-  const underPruned = (rel) => pruned.has(rel) || prune.some((p) => rel.startsWith(`${p}/`));
-  const added = [], updated = [], unchanged = [];
-  const bytes = new Map();
-  for (const [rel, type] of srcWalk.entries) {
-    if (type !== 'file') continue;
-    const b = fs.readFileSync(path.join(src, rel));
-    bytes.set(rel, b);
-    if (underPruned(rel) || destWalk.entries.get(rel) !== 'file') { added.push(rel); continue; }
-    const d = fs.readFileSync(path.join(dest, rel));
-    (d.equals(b) ? unchanged : updated).push(rel);
-  }
-  const plan = {
-    base, cwd, stamp, prune, added, updated, unchanged,
-    files: added.length + updated.length + unchanged.length,
-  };
-  if (opts.dryRun) return { code: 'dry-run', plan, from: base };
 
-  // 6 + 9. Lock, then execute. Every write and delete re-checks its boundary first.
+  // 6 + 9. Lock FIRST, then inspect and plan the destination, then execute: two hydrations can never plan
+  // against a tree the other is about to change. Every write and delete re-checks its boundary first.
   let phase = 'prepare';
   let current = destScripts;
   const assertScriptsChild = (p) => {
@@ -317,6 +347,11 @@ function hydrate(opts, env, cwd) {
     }
   };
   const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  // A NEW inode, never an in-place truncate: an existing file may be a hard link into another tree.
+  const writeNew = (p, bytes) => {
+    if (lstatOrNull(p)) rm(p);
+    fs.writeFileSync(p, bytes, { flag: 'wx' });
+  };
 
   if (!destScriptsSt) {
     fs.mkdirSync(destScripts);
@@ -331,17 +366,27 @@ function hydrate(opts, env, cwd) {
     throw new HydrateError('busy', `[hydrate] another hydration holds ${lockPath} - wait for it, or delete the file if no `
       + 'hydration is running', { path: lockPath });
   }
+  let plan;
   try {
     fs.writeSync(fd, String(process.pid));
     fs.closeSync(fd);
     fd = null;
     try {
+      phase = 'plan';
+      current = dest;
+      if (destBusy()) throw refuseDestBusy();
+      const destNow = lstatOrNull(dest);
+      if (destNow && (destNow.isSymbolicLink() || !destNow.isDirectory())) {
+        throw new HydrateError('dest-link', `[hydrate] refusing: ${dest} changed before the lock was taken`, { path: dest, phase });
+      }
+      plan = { base, cwd, stamp, ...planTree(src, dest, srcWalk, walkDest()) };
+
       phase = 'remove-old-stamp';
       current = stampDest;
       if (lstatOrNull(stampDest)) { assertScriptsChild(stampDest); rm(stampDest); }
 
       phase = 'prune';
-      for (const rel of [...prune].sort((a, b) => b.split('/').length - a.split('/').length)) {
+      for (const rel of [...plan.prune].sort((a, b) => b.split('/').length - a.split('/').length)) {
         current = path.join(dest, rel);
         assertTreeChild(current);
         rm(current);
@@ -361,10 +406,10 @@ function hydrate(opts, env, cwd) {
       }
 
       phase = 'write';
-      for (const rel of [...added, ...updated]) {
+      for (const rel of [...plan.added, ...plan.updated]) {
         current = path.join(dest, rel);
         assertTreeChild(current);
-        fs.writeFileSync(current, bytes.get(rel));
+        writeNew(current, fs.readFileSync(path.join(src, rel)));
       }
 
       const pause = env[PAUSE_ENV_VAR];
@@ -375,18 +420,21 @@ function hydrate(opts, env, cwd) {
         while (!fs.existsSync(pause) && Date.now() < until) Atomics.wait(cell, 0, 0, 25);
       }
 
+      // The sync holds its lock for its whole write and rewrites the stamp (fresh generatedAt) on every
+      // run, and an interrupted sync keeps its journal; so a sync overlapping this run is either still
+      // busy here or has changed the stamp bytes. Either way no stamp is published.
       phase = 'verify-source';
       current = stampSrc;
       const now = lstatOrNull(stampSrc) ? fs.readFileSync(stampSrc) : null;
       if (!now || !now.equals(stampBytes) || sourceBusy()) {
         throw new HydrateError('source-changed', `[hydrate] the source changed while hydrating (${stampSrc} was rewritten, or a sync `
-          + 'started) - this tree is left WITHOUT a stamp; re-run once the sync finishes', { path: stampSrc, phase });
+          + 'is running) - this tree is left WITHOUT a stamp; re-run once the sync finishes', { path: stampSrc, phase });
       }
 
       phase = 'write-stamp';
       current = stampDest;
       assertScriptsChild(stampDest);
-      fs.writeFileSync(stampDest, stampBytes);
+      writeNew(stampDest, stampBytes);
     } catch (err) {
       if (err instanceof HydrateError) throw err;
       throw new HydrateError('io-error', `[hydrate] ${phase} failed at ${current}: ${err.code || err.message} - this tree is left `

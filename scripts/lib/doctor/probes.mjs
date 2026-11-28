@@ -204,6 +204,13 @@ const HYDRATION_PROBES = [
         return { status: 'not_applicable', detail: 'source repo — tooling is tracked, no remedy needed' };
       }
       const res = checkMarkerRemedies(ctx.subjectRoot);
+      if (res.ok && res.bootstrapCommitUnknown?.length > 0) {
+        return {
+          status: 'unknown',
+          detail: `git could not say whether HEAD carries ${HYDRATE_BOOTSTRAP_DEST} and the "${res.bootstrapCommitUnknown.join('", "')}" entry, `
+            + 'so whether a new worktree gets the remedy is not established.',
+        };
+      }
       if (res.ok) return { status: 'pass', detail: '' };
       const named = (list) => `"${list.join('", "')}"`;
       if (res.missing.length === 0 && res.circular.length === 0 && res.bootstrapMissing?.length > 0) {

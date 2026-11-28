@@ -143,15 +143,18 @@ export function markerNamedNpmScripts(block = MARKER_BLOCK) {
  * canonical inline one-liner (fails open on the stamp, copies and deletes through links).
  * `bootstrapMissing`: the entry runs {@link HYDRATE_BOOTSTRAP_DEST} and the file is not
  * here. `bootstrapUncommitted`: what a worktree made from HEAD receives is not the remedy
- * on disk: HEAD lacks the bootstrap, or HEAD's package.json entry differs. A git error or
- * no HEAD is not claimed either way.
+ * on disk: HEAD lacks the bootstrap or holds a different blob, or HEAD's package.json (absent,
+ * malformed, or resolving the entry through its aliases to a different command) differs.
+ * `bootstrapCommitUnknown`: git could not answer (no HEAD, not a repo). It does not change
+ * `ok` (nothing was shown wrong), but the doctor reads it as UNKNOWN, never as a pass.
  *
  * @param {string} rootDir
  * @param {{readPackageJson?: (dir: string) => object, fileExists?: (p: string) => boolean,
- *   headHasFile?: (dir: string, rel: string) => boolean|null,
+ *   headBlobState?: (dir: string, rel: string) => 'same'|'differs'|'absent'|null,
  *   headScripts?: (dir: string) => Record<string, unknown>|null}} [io] - injected for tests
  * @returns {{ok: boolean, missing: string[], circular: string[], stampless: string[], outdated: string[],
- *   bootstrapMissing: string[], bootstrapUncommitted: string[], stampCapability: object, checked: string[]}}
+ *   bootstrapMissing: string[], bootstrapUncommitted: string[], bootstrapCommitUnknown: string[],
+ *   stampCapability: object, checked: string[]}}
  */
 export function checkMarkerRemedies(rootDir, io = {}) {
   const read = io.readPackageJson
@@ -163,7 +166,8 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   } catch {
     // An unreadable package.json cannot prove the remedy exists, so report
     // every named script missing rather than passing on absence of evidence.
-    return { ok: false, missing: checked, circular: [], stampless: [], outdated: [], bootstrapMissing: [], bootstrapUncommitted: [], stampCapability: {}, checked };
+    return { ok: false, missing: checked, circular: [], stampless: [], outdated: [], bootstrapMissing: [], bootstrapUncommitted: [],
+      bootstrapCommitUnknown: [], stampCapability: {}, checked };
   }
   // A script that is PRESENT but not a runnable command (null, a number, an empty
   // string) is as absent as no entry: `hasOwnProperty` alone passed it.
@@ -186,36 +190,42 @@ export function checkMarkerRemedies(rootDir, io = {}) {
   const runsBootstrap = live.filter((name) => resolveScriptAlias(scripts[name], scripts).includes(HYDRATE_BOOTSTRAP_DEST));
   const bootstrapPresent = (io.fileExists ?? fs.existsSync)(path.join(rootDir, HYDRATE_BOOTSTRAP_DEST));
   const bootstrapMissing = bootstrapPresent ? [] : runsBootstrap;
-  const headHasFile = io.headHasFile ?? gitHeadHasFile;
+  const headBlobState = io.headBlobState ?? gitHeadBlobState;
   const headScripts = io.headScripts ?? gitHeadScripts;
-  const bootstrapUncommitted = !bootstrapPresent ? [] : runsBootstrap.filter((name) => {
-    const has = headHasFile(rootDir, HYDRATE_BOOTSTRAP_DEST);
-    if (has === false) return true;
-    if (has === null) return false;
-    const head = headScripts(rootDir);
-    return head !== null && head !== undefined && head[name] !== scripts[name];
-  });
+  const bootstrapUncommitted = [];
+  const bootstrapCommitUnknown = [];
+  if (bootstrapPresent && runsBootstrap.length) {
+    const blob = headBlobState(rootDir, HYDRATE_BOOTSTRAP_DEST);
+    const head = blob === null ? null : headScripts(rootDir);
+    for (const name of runsBootstrap) {
+      if (blob === null || head === null || head === undefined) bootstrapCommitUnknown.push(name);
+      else if (blob !== 'same' || resolveScriptAlias(head[name], head) !== resolveScriptAlias(scripts[name], scripts)) bootstrapUncommitted.push(name);
+    }
+  }
   const ok = [missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted].every((l) => l.length === 0);
-  return { ok, missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted, stampCapability, checked };
+  return { ok, missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted, bootstrapCommitUnknown, stampCapability, checked };
 }
 
-/** Does HEAD contain `rel`? `null` when git cannot say (not a repo, no HEAD). */
-function gitHeadHasFile(dir, rel) {
-  try {
-    execFileSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', 'HEAD'], { stdio: 'ignore' });
-  } catch { return null; }
-  try {
-    execFileSync('git', ['-C', dir, 'cat-file', '-e', `HEAD:${rel}`], { stdio: 'ignore' });
-    return true;
-  } catch { return false; }
+const gitRead = (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const hasHead = (dir) => { try { gitRead(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']); return true; } catch { return false; } };
+
+/**
+ * Does HEAD hold the same blob for `rel` as the working file (`git hash-object`, which applies the
+ * repo's own filters, as `git add` would)? `null` when git cannot say (not a repo, no HEAD).
+ */
+function gitHeadBlobState(dir, rel) {
+  if (!hasHead(dir)) return null;
+  let committed;
+  try { committed = gitRead(dir, ['rev-parse', '--verify', '--quiet', `HEAD:${rel}`]); } catch { return 'absent'; }
+  try { return gitRead(dir, ['hash-object', '--', rel]) === committed ? 'same' : 'differs'; } catch { return null; }
 }
 
-/** HEAD's package.json `scripts`, or `null` when git cannot say or HEAD has none parseable. */
+/** HEAD's package.json `scripts`: `{}` when HEAD has no (or an unparseable) package.json, `null` when git cannot say. */
 function gitHeadScripts(dir) {
-  try {
-    const raw = execFileSync('git', ['-C', dir, 'show', 'HEAD:package.json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return JSON.parse(raw)?.scripts ?? {};
-  } catch { return null; }
+  if (!hasHead(dir)) return null;
+  let raw;
+  try { raw = gitRead(dir, ['show', 'HEAD:package.json']); } catch { return {}; }
+  try { return JSON.parse(raw)?.scripts ?? {}; } catch { return {}; }
 }
 
 /**

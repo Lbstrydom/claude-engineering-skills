@@ -24,14 +24,26 @@ It has not adopted the remedy yet. Ask the user before changing their
 ```
 
 It runs the dependency-free bootstrap the sync writes to
-`.audit-loop/hydrate-bootstrap.mjs`. That file is **tracked**: commit it, or a
-worktree made from HEAD will not have it. It copies `scripts/.claude-skills/` and
-the bundle stamp in from the main checkout, deletes what the source dropped, and
+`.audit-loop/hydrate-bootstrap.mjs`. It copies `scripts/.claude-skills/` and the
+bundle stamp in from the main checkout, deletes what the source dropped, and
 refuses (exit 1, nothing written) on a missing or malformed stamp or any symlink
 or junction. `node .audit-loop/hydrate-bootstrap.mjs --dry-run` shows what it would change.
 
-A repo whose `skills:hydrate` is a long inline `node -e` one-liner has a retired
-copy: replace it with the entry above.
+**The file must exist first, and it is tracked.** In order:
+
+1. The main checkout has `.audit-loop/hydrate-bootstrap.mjs` — a sync from
+   claude-engineering-skills writes it. Absent there: re-sync before anything else.
+2. Commit it (with the user's go-ahead, like the rest of the sync's output), or a
+   worktree made from HEAD will not have it.
+3. A worktree whose branch predates that commit can still be hydrated by running
+   the main checkout's copy by path from the worktree, with `$MAIN` set to the
+   main checkout's path: `node "$MAIN/.audit-loop/hydrate-bootstrap.mjs"` (it
+   hydrates the directory it is run from).
+
+**Replacing an existing inline `skills:hydrate`:** the doctor (`hydration/remedy-missing`)
+reports a known retired copy as `outdated`, and that one is safe to replace with
+the entry above. Any other inline hydrator is the repo's own: read what else it
+does before replacing it.
 
 ## Why this lives here and not in SKILL.md
 

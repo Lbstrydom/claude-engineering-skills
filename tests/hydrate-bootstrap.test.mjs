@@ -359,25 +359,110 @@ describe('hydrate-bootstrap — the contract, each with its negative control', (
     assert.ok(exists(fx2.wt, 'scripts', '.sync-manifest.json'));
   });
 
-  it('EXECUTION FAILURE: exit 1, io-error with phase and path, exactly one JSON object, no stamp', { skip: process.platform === 'win32' ? false : process.getuid?.() === 0 }, () => {
+  it('A SYNC STARTING MID-RUN (its lock appears, stamp unchanged): the stamp is not published', async () => {
     const fx = fixture();
-    // A read-only destination file whose bytes differ: the update write fails mid-run.
-    const blocker = fx.mirror;
-    fs.mkdirSync(blocker, { recursive: true });
-    fs.writeFileSync(path.join(blocker, 'a.mjs'), 'old');
-    fs.chmodSync(path.join(blocker, 'a.mjs'), 0o444);
-    try {
-      const r = run(fx, ['--json']);
-      assert.equal(r.status, 1, r.stdout);
-      const lines = r.stdout.trim().split('\n');
-      assert.equal(lines.length, 1, 'exactly one JSON object on stdout');
-      const j = JSON.parse(lines[0]);
-      assert.equal(j.ok, false);
-      assert.equal(j.code, 'io-error');
-      assert.ok(j.phase && j.path, JSON.stringify(j));
-      assert.equal(exists(fx.wt, 'scripts', '.sync-manifest.json'), false);
-    } finally {
-      fs.chmodSync(path.join(blocker, 'a.mjs'), 0o644);
-    }
+    const r = await pausedRun(fx, [], () => fs.writeFileSync(path.join(fx.toolingDir, '.sync.lock'), '1'));
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /source changed while hydrating/);
+    assert.equal(exists(fx.wt, 'scripts', '.sync-manifest.json'), false);
+  });
+
+  it('EXECUTION FAILURE: exit 1, io-error with phase and path, exactly one JSON object, no stamp', async () => {
+    const fx = fixture();
+    // The worktree's scripts/ vanishes mid-run, so the stamp write cannot land.
+    const r = await pausedRun(fx, ['--json'], () => fs.rmSync(path.join(fx.wt, 'scripts'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+    assert.equal(r.status, 1, r.stderr);
+    const lines = r.stdout.trim().split('\n');
+    assert.equal(lines.length, 1, 'exactly one JSON object on stdout');
+    const j = JSON.parse(lines[0]);
+    assert.equal(j.ok, false);
+    assert.equal(j.code, 'io-error');
+    assert.equal(j.phase, 'write-stamp');
+    assert.ok(j.path, JSON.stringify(j));
+    assert.equal(exists(fx.wt, 'scripts', '.sync-manifest.json'), false);
+  });
+
+  it('HARD LINK: an updated destination file hard-linked outside is replaced, the outside file untouched', () => {
+    const fx = fixture();
+    assert.equal(run(fx).status, 0);
+    const outside = path.join(fx.root, 'outside-sentinel.mjs');
+    fs.writeFileSync(outside, 'theirs');
+    fs.rmSync(path.join(fx.mirror, 'a.mjs'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    fs.linkSync(outside, path.join(fx.mirror, 'a.mjs'));
+    assert.equal(fs.statSync(outside).nlink, 2, 'fixture invalid: not hard-linked');
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(fs.readFileSync(path.join(fx.mirror, 'a.mjs'), 'utf8'), 'a');
+    assert.equal(fs.readFileSync(outside, 'utf8'), 'theirs', 'writing through the hard link would have overwritten this');
+  });
+
+  it('CONTAINMENT IS BY COMPONENT: a directory named ..cache is inside the tree', () => {
+    const fx = fixture({ tooling: { '..cache/x.mjs': 'x', 'a.mjs': 'a' } });
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(exists(fx.mirror, '..cache', 'x.mjs'));
+  });
+
+  it('SPECIAL FILES (a FIFO) in the source are refused, never read', { skip: process.platform === 'win32' }, () => {
+    const fx = fixture();
+    execFileSync('mkfifo', [path.join(fx.toolingDir, 'pipe')]);
+    const r = run(fx);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /neither a file nor a directory/);
+  });
+
+  it('DESTINATION BUSY: a sync lock or journal in the worktree is refused, never pruned', () => {
+    const fx = fixture();
+    fs.mkdirSync(fx.mirror, { recursive: true });
+    fs.writeFileSync(path.join(fx.mirror, '.sync.lock'), '1');
+    const r = run(fx);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /a sync is writing/);
+    assert.ok(exists(fx.mirror, '.sync.lock'), 'the lock is control state, not a stale file');
+    fs.rmSync(path.join(fx.mirror, '.sync.lock'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    assert.equal(run(fx).status, 0, 'control: without it the tree hydrates');
+  });
+
+  it('SEPARATE GIT DIR: git cannot name the main checkout, so it refuses with the --from hint; control: --from hydrates', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-sepgit-'));
+    tmpRoots.push(root);
+    const env = gitFixtureEnv();
+    const main = path.join(root, 'main');
+    const gitDir = path.join(root, 'elsewhere.git');
+    const wt = path.join(root, 'wt');
+    const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    fs.mkdirSync(main);
+    git(main, 'init', '-q', '--separate-git-dir', gitDir);
+    fs.writeFileSync(path.join(main, 'README.md'), 'x\n');
+    git(main, 'add', '.');
+    git(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init');
+    git(main, 'worktree', 'add', '-q', '--detach', wt);
+    fs.mkdirSync(path.join(main, 'scripts', '.claude-skills'), { recursive: true });
+    fs.writeFileSync(path.join(main, 'scripts', '.claude-skills', 'a.mjs'), 'a');
+    fs.writeFileSync(path.join(main, 'scripts', '.sync-manifest.json'), GOOD_STAMP);
+    const r = spawnSync(process.execPath, [BOOTSTRAP], { cwd: wt, env, encoding: 'utf8' });
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /could not resolve the main worktree .*--from/);
+    assert.equal(fs.existsSync(path.join(wt, 'scripts', '.claude-skills')), false, 'nothing guessed, nothing written');
+    const ok = spawnSync(process.execPath, [BOOTSTRAP, '--from', main], { cwd: wt, env, encoding: 'utf8' });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.ok(fs.existsSync(path.join(wt, 'scripts', '.claude-skills', 'a.mjs')));
   });
 });
+
+/** Run the bootstrap paused after its copy, apply `during`, release it, and collect the result. */
+async function pausedRun(fx, args, during) {
+  const release = path.join(fx.root, `release-${Date.now()}`);
+  const child = spawn(process.execPath, [BOOTSTRAP, ...args], { cwd: fx.wt, env: { ...fx.env, HYDRATE_BOOTSTRAP_TEST_PAUSE: release } });
+  let stdout = '', stderr = '';
+  child.stdout.on('data', (d) => { stdout += d; });
+  child.stderr.on('data', (d) => { stderr += d; });
+  const done = new Promise((resolve) => child.on('close', resolve));
+  const deadline = Date.now() + 10_000;
+  while (!fs.existsSync(`${release}.ready`) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+  assert.ok(fs.existsSync(`${release}.ready`), 'the child reached the pause point');
+  during();
+  fs.writeFileSync(release, '');
+  const status = await done;
+  return { status, stdout, stderr };
+}
