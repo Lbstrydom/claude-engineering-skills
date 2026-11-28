@@ -132,7 +132,7 @@ function parseArgs(argv) {
 function dotGitIsCommonDir(main, common) {
   const dotgit = path.join(main, '.git');
   try {
-    const st = fs.lstatSync(dotgit);
+    const st = fs.statSync(dotgit); // follows a symlinked .git; realpath below compares the target
     let target = dotgit;
     if (st.isFile()) {
       const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotgit, 'utf8'));

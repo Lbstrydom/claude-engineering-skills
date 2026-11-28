@@ -227,6 +227,12 @@ describe('resolveMainWorktree', () => {
       fs.mkdirSync(common);
       assert.equal(dotGitIsCommonDir(root, common), false, 'root/.git is not the separate git dir');
       assert.equal(dotGitIsCommonDir(root, path.join(root, '.git')), true, 'control: its own .git is');
+      // A symlinked .git (Git supports it) is followed, then compared by real path.
+      const linked = path.join(root, 'linked');
+      fs.mkdirSync(path.join(linked, '.git-store'), { recursive: true });
+      fs.symlinkSync(path.join(linked, '.git-store'), path.join(linked, '.git'), process.platform === 'win32' ? 'junction' : 'dir');
+      assert.equal(dotGitIsCommonDir(linked, path.join(linked, '.git')), true, 'symlinked .git');
+      assert.equal(dotGitIsCommonDir(linked, path.join(linked, '.git-store')), true, 'same target by real path');
     } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 

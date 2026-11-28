@@ -121,7 +121,7 @@ export function dotGitIsCommonDir(main, common) {
   const dotgit = path.join(main, '.git');
   const same = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
   try {
-    const st = fs.lstatSync(dotgit);
+    const st = fs.statSync(dotgit); // follows a symlinked .git; realpath below compares the target
     let target = dotgit;
     if (st.isFile()) {
       const m = /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotgit, 'utf8'));
