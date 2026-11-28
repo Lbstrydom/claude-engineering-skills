@@ -115,7 +115,7 @@ describe('stamp capability is RECOGNITION of published recipes, never a guess', 
     const lookalike = PRE_STAMP.replace("console.log('[hydrate] copied '+src)", "console.log('copied')");
     assert.equal(hydrateStampCapability(lookalike), 'unknown', 'a near-copy is not the published recipe');
     assert.equal(hydrateStampCapability(`${PRE_STAMP} && ./hydrate-stamp.sh`), 'unknown');
-    assert.equal(hydrateStampCapability('npm run t && npm run s', { t: PRE_STAMP, s: 'node -e "1"' }), 'unknown');
+    assert.equal(hydrateStampCapability('npm run t && npm run s', { t: PRE_STAMP, s: 'echo stamp' }), 'unknown');
     assert.equal(hydrateStampCapability('node scripts/hydrate-skills.mjs'), 'unknown');
   });
 
