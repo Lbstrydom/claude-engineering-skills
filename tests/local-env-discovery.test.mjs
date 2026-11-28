@@ -485,12 +485,17 @@ describe('a child recomposes its own environment', () => {
   });
 });
 
-describe('the malformed-AUDIT_ROUTE check respects quoted multiline values', () => {
-  it('a line inside a quoted multiline value is not a declaration', () => {
+describe('the malformed-AUDIT_ROUTE check fails CLOSED on ambiguity', () => {
+  it('a multiline value whose content line starts with the token, and no real declaration, is refused (named file)', () => {
     const f = layeredFixture({ wtEnv: 'DESCRIPTION="first line\nAUDIT_ROUTE direct\nlast line"\nWT_ONLY=x\n' });
-    const { values, stderr } = loadKeysFrom(f.wt, ['WT_ONLY'], { home: f.home });
+    const { stderr } = loadKeysFrom(f.wt, ['WT_ONLY'], { home: f.home });
+    assert.match(stderr, /has a malformed AUDIT_ROUTE line/);
+  });
+  it('negative control: the same multiline value beside a real AUDIT_ROUTE=direct is fine', () => {
+    const f = layeredFixture({ wtEnv: 'DESCRIPTION="first line\nAUDIT_ROUTE direct\nlast line"\nAUDIT_ROUTE=direct\n' });
+    const { values, stderr } = loadKeysFrom(f.wt, ['AUDIT_ROUTE'], { home: f.home });
     assert.doesNotMatch(stderr, /malformed AUDIT_ROUTE/);
-    assert.equal(values.WT_ONLY, 'x');
+    assert.equal(values.AUDIT_ROUTE, 'direct');
   });
 });
 
@@ -520,19 +525,23 @@ describe('launch environment and the layered DB bundle', () => {
   });
 });
 
-describe('hasMalformedAuditRoute: a quote-state scan', () => {
-  it('flags a bare declaration, even when a quoted value elsewhere contains the same text', async () => {
+describe('hasMalformedAuditRoute: decided from dotenv\'s own parse', () => {
+  const check = async (raw) => {
     const { hasMalformedAuditRoute } = await import('../scripts/lib/load-shared-env.mjs');
-    assert.equal(hasMalformedAuditRoute('AUDIT_ROUTE direct\n'), true);
-    assert.equal(hasMalformedAuditRoute('NOTE="AUDIT_ROUTE direct"\nAUDIT_ROUTE direct\n'), true);
-    assert.equal(hasMalformedAuditRoute('export AUDIT_ROUTE direct\n'), true);
+    const dotenv = (await import('dotenv')).default;
+    return hasMalformedAuditRoute(raw, dotenv.parse(raw));
+  };
+  it('flags a declaration dotenv did not take — whatever surrounds it', async () => {
+    assert.equal(await check('AUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('NOTE="AUDIT_ROUTE direct"\nAUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('NOTE="unterminated\nAUDIT_ROUTE direct\n'), true);
+    assert.equal(await check('export AUDIT_ROUTE direct\n'), true);
   });
-  it('does not flag content inside a multiline value, a valid assignment, or another key', async () => {
-    const { hasMalformedAuditRoute } = await import('../scripts/lib/load-shared-env.mjs');
-    assert.equal(hasMalformedAuditRoute('D="a\nAUDIT_ROUTE direct\nb"\n'), false);
-    assert.equal(hasMalformedAuditRoute("D='a\nAUDIT_ROUTE direct\nb'\n"), false);
-    assert.equal(hasMalformedAuditRoute('AUDIT_ROUTE=direct\nAUDIT_ROUTE = azure\n'), false);
-    assert.equal(hasMalformedAuditRoute('AUDIT_ROUTE_NOTE=x\n'), false);
+  it('passes every syntax dotenv accepts, and other keys that share the prefix', async () => {
+    assert.equal(await check('AUDIT_ROUTE=direct\n'), false);
+    assert.equal(await check('AUDIT_ROUTE: direct\n'), false);
+    assert.equal(await check('AUDIT_ROUTE_NOTE=x\nAUDIT_ROUTE-NOTE=y\nAUDIT_ROUTE.NOTE=z\n'), false);
+    assert.equal(await check('NOTE=x\n'), false, 'negative control: no AUDIT_ROUTE line at all');
   });
 });
 

@@ -137,26 +137,26 @@ function readLocalLayer(p, { discovered = true } = {}) {
   // means "default". Narrowly: a line naming AUDIT_ROUTE without an `=` is an error.
   let parsed;
   try { parsed = dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
-  return hasMalformedAuditRoute(raw) ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
+  return hasMalformedAuditRoute(raw, parsed) ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
 }
 
 /**
- * Does a `.env` text declare `AUDIT_ROUTE` on a line dotenv will IGNORE (no `=`)?
- * A quote-state scan, so a line INSIDE a quoted multiline value is content, not a
- * declaration — and a quoted value elsewhere that happens to contain the same
- * text cannot mask a real malformed line.
+ * Did a `.env` text TRY to declare `AUDIT_ROUTE` and dotenv not take it?
+ *
+ * Decided from dotenv's OWN parse, never a second parser: some line starts with the
+ * `AUDIT_ROUTE` token (a key-character boundary, so `AUDIT_ROUTE-NOTE` and
+ * `AUDIT_ROUTE_X` are other keys) while the parsed result has no `AUDIT_ROUTE`
+ * key. Any syntax dotenv accepts (`=`, `:`, `export`) yields the key and passes.
+ * Fail-closed by design: the one false positive — a quoted multiline value whose
+ * content line begins with the token, with no real declaration — is refused with
+ * the file named, which is safer for an egress-routing switch than a silent default.
  * @param {string} raw
+ * @param {Record<string,string>} parsed - dotenv.parse(raw)
  * @returns {boolean}
  */
-export function hasMalformedAuditRoute(raw) {
-  let open = null; // the quote char of a multiline value still open
-  for (const line of String(raw).split(/\r?\n/)) {
-    if (open) { if (line.includes(open)) open = null; continue; }
-    const assign = /^[ \t]*(?:export[ \t]+)?[\w.-]+[ \t]*=[ \t]*(["'\x60])(.*)$/.exec(line);
-    if (assign) { if (!assign[2].includes(assign[1])) open = assign[1]; continue; }
-    if (/^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE\b(?![ \t]*=)/.test(line)) return true;
-  }
-  return false;
+export function hasMalformedAuditRoute(raw, parsed) {
+  if (Object.prototype.hasOwnProperty.call(parsed ?? {}, 'AUDIT_ROUTE')) return false;
+  return /^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE(?![\w.-])/m.test(String(raw));
 }
 
 /**
