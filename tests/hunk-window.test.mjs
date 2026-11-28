@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   unionRanges, countLines, countUncovered, changedLineRanges, planHunkWindow, renderRanges,
-  gapMarkerFor, charsInRanges, formatRanges, prefixRange, assembleBlocks, unreadChangedLines,
+  gapMarkerFor, charsInRanges, formatRanges, prefixRange, assembleBlocks, unreadChangedLines, wholeLinePrefix,
 } from '../scripts/lib/hunk-window.mjs';
 
 test('unreadChangedLines: covered → 0, a prefix ending before the hunk → total, unknown → null (never 0)', () => {
@@ -134,16 +134,20 @@ test('plain reader: changed lines past maxPerFile are rendered (windowed), not h
   assert.equal(countUncovered([[300, 303], [400, 401]], cut.ranges), 0);
 });
 
-test('plain reader: with no hunks the render is today\'s head cut, byte for byte', (t) => {
+test('plain reader: with no hunks the render is a whole-line head cut, byte for byte', (t) => {
   inTempRepo(t, { 'big.js': bigFile() });
   const a = readFilesAsContextDetailed(['big.js'], { maxPerFile: 4000, maxTotal: 60000 });
   const b = readFilesAsContextDetailed(['big.js'], { maxPerFile: 4000, maxTotal: 60000, hunksFor: () => null });
   assert.equal(a.context, b.context);
   const raw = bigFile();
   const fence = '`'.repeat(3);
-  const expected = `### big.js\n${fence}${fenceLanguageFor('big.js')}\n${raw.slice(0, 4000)}\n... [TRUNCATED — ${raw.length} chars total]\n${fence}\n`;
-  assert.equal(a.context, expected, 'the pre-window head-cut shape, literally');
-  assert.deepEqual(a.stats.headTruncated[0].ranges, [prefixRange(raw, 4000)]);
+  // The cut ends on a line boundary (docs/plans/audit-render-cut-markers.md D1), never mid-token.
+  const k = wholeLinePrefix(raw.split('\n'), 4000);
+  const head = raw.split('\n').slice(0, k).join('\n');
+  const expected = `### big.js\n${fence}${fenceLanguageFor('big.js')}\n${head}\n... [TRUNCATED at a line boundary — ${raw.length - head.length} of ${raw.length} chars not shown]\n${fence}\n`;
+  assert.equal(a.context, expected, 'the head-cut shape, literally');
+  assert.ok(head.length <= 4000 && raw.startsWith(head + '\n'));
+  assert.deepEqual(a.stats.headTruncated[0].ranges, [prefixRange(raw, head.length)]);
 });
 
 test('plain reader: a change bigger than the window grows into the unused total budget', (t) => {

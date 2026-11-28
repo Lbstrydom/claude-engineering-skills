@@ -15,7 +15,7 @@ import { fenceLanguageFor, commentPrefixFor, SOURCE_CODE_EXTENSIONS } from './fi
 import { safeReadFile, isSensitiveFile } from './audit-scope.mjs';
 import { redactSecrets } from './sensitive-egress-gate.mjs';
 import {
-  assembleBlocks, changedLineRanges, charsInRanges, formatRanges, gapMarkerFor, planHunkWindow, prefixRange, renderRanges,
+  assembleBlocks, changedLineRanges, charsInRanges, formatRanges, gapMarkerFor, headCutBody, planHunkWindow, prefixRange, renderRanges,
 } from './hunk-window.mjs';
 
 // ── Diff Parsing ────────────────────────────────────────────────────────────
@@ -376,13 +376,14 @@ function _buildFileBlock(relPath, diffMap, cwdBoundary, maxPerFile, redact = tru
   const lines = original.split('\n');
   const changed = sortedHunks ? changedLineRanges(sortedHunks, lines.length) : [];
   if (changed.length === 0) {
+    const { body, shown } = headCutBody(raw, maxPerFile);   // whole lines, never a mid-token cut (audit-render-cut-markers D1)
     return {
-      base: wrap(headerAnnotation, raw.slice(0, maxPerFile) + `\n... [TRUNCATED — ${raw.length} chars total]`),
+      base: wrap(headerAnnotation, body),
       baseMeta: {
         cut: true,
         // annotated text -> original-file characters (see readFilesAsAnnotatedContextDetailed)
-        charsRendered: Math.floor(maxPerFile * (charsOnDisk / raw.length)),
-        ranges: sortedHunks ? null : [prefixRange(original, maxPerFile)],
+        charsRendered: Math.floor(shown * (charsOnDisk / raw.length)),
+        ranges: sortedHunks ? null : [prefixRange(original, shown)],
         windowed: false,
       },
       charsOnDisk,

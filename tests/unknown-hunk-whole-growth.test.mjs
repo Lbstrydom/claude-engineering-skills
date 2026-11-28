@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { readFilesAsContextDetailed } from '../scripts/lib/audit-scope.mjs';
+import { headCutBody } from '../scripts/lib/hunk-window.mjs';
 import { readFilesAsAnnotatedContextDetailed } from '../scripts/lib/diff-annotation.mjs';
 import { startCoverage, buildCoverageReport, makeCoverageInput } from '../scripts/lib/audit/file-coverage.mjs';
 import { shortCoverageFiles } from '../scripts/lib/coverage-format.mjs';
@@ -83,7 +84,7 @@ describe('over-budget file, no diff evidence: grow whole into leftover budget', 
     inTempDir(t, { [HOOK]: text });
     const { cov, contexts, file } = auditRound();
     assert.equal(file.read.state, 'head-cut');
-    assert.equal(file.read.bestCharsRendered, 8000);
+    assert.equal(file.read.bestCharsRendered, headCutBody(text, 8000).shown, 'the whole-line cut (audit-render-cut-markers D1)');
     assert.equal(file.changedLinesUnread, null, 'unmeasurable, never a clean 0');
     assert.ok(contexts.backend.includes('[TRUNCATED'));
     assert.deepEqual(shortCoverageFiles(cov).map((f) => f.path), [HOOK]);
@@ -102,7 +103,7 @@ describe('over-budget file, no diff evidence: grow whole into leftover budget', 
   test('negative control: without the option the reader head-cuts exactly as before', (t) => {
     inTempDir(t, { [HOOK]: hookText(11_199) });
     const before = readFilesAsContextDetailed([HOOK], { maxPerFile: 8000, maxTotal: 80000 });
-    assert.equal(before.stats.headTruncated[0].charsRendered, 8000);
+    assert.equal(before.stats.headTruncated[0].charsRendered, headCutBody(hookText(11_199), 8000).shown);
     assert.deepEqual(before.stats.full, []);
   });
 

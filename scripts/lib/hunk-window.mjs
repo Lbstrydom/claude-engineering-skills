@@ -242,6 +242,63 @@ export function renderRanges(lines, ranges, gapLine, renderSegment = (seg) => se
   return parts.join('\n');
 }
 
+/**
+ * The largest K such that `lines.slice(0, K).join('\n')` fits in `maxChars` — a head cut that never splits a line
+ * (docs/plans/audit-render-cut-markers.md D1). A mid-token cut reads to a model as damage in the file (a 2000-char
+ * cut of a CSS head left `.ai-organi`, raised as six false MEDIUMs). 0 when the first line alone is over budget.
+ * @param {string[]} lines the text split on '\n'
+ * @param {number} maxChars
+ * @returns {number}
+ */
+export function wholeLinePrefix(lines, maxChars) {
+  let used = 0;
+  for (let k = 0; k < lines.length; k++) {
+    const add = lines[k].length + (k > 0 ? 1 : 0);
+    if (used + add > maxChars) return k;
+    used += add;
+  }
+  return lines.length;
+}
+
+/**
+ * A head cut of `text` for a reader, ending on a line boundary, with its marker line appended. Bounded: it searches
+ * back from the budget for the last newline, never splitting the whole text. When whole lines would fill less than half
+ * the budget (an oversized first line, or a short line followed by one — code audit R1-M3), the character cut stands so
+ * the budget is still used, and the marker says `mid-line`: the partial line is labelled, never passed off as whole.
+ * @param {string} text
+ * @param {number} maxChars
+ * @returns {{body: string, shown: number}} `shown`: characters of `text` the body carries (the cut length)
+ */
+export function headCutBody(text, maxChars) {
+  text = String(text);
+  const nl = text.lastIndexOf('\n', maxChars);   // the head is text[0, nl): every line in it is whole
+  const midLine = nl < maxChars / 2;
+  const head = midLine ? text.slice(0, maxChars) : text.slice(0, nl);
+  const notShown = text.length - head.length;
+  return {
+    body: `${head}\n... [TRUNCATED ${midLine ? 'mid-line' : 'at a line boundary'} — ${notShown} of ${text.length} chars not shown]`,
+    shown: head.length,
+  };
+}
+
+/**
+ * Shapes of every marker line the audit renderers insert into model-facing code (gap markers, head-cut markers,
+ * window and chunk headers). A quote line matching one of these AND absent from the file is renderer output, not
+ * source (`finding-lines.mjs` `render-marker`). Pinned against the renderers' real output by
+ * tests/audit-render-cut-markers.test.mjs, so detection cannot drift from rendering.
+ */
+export const RENDER_MARKER_RES = Object.freeze([
+  /\.\.\. \[lines (?:\d+|\?)-(?:\d+|\?) not shown\] \.\.\./,
+  /\.\.\. \[TRUNCATED\b[^\]]*\]/,
+  /\[WINDOWED — shows lines [^\]]*\]/,
+  /\(chunk: lines [^)]*\)/,
+]);
+
+/** True when `line` has the shape of a renderer-inserted marker (see RENDER_MARKER_RES). */
+export function isRenderMarkerLine(line) {
+  return RENDER_MARKER_RES.some((re) => re.test(String(line)));
+}
+
 /** Original characters the ranges show (each line plus its newline). */
 export function charsInRanges(lines, ranges) {
   let total = 0;
