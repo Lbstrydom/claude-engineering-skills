@@ -137,26 +137,28 @@ function readLocalLayer(p, { discovered = true } = {}) {
   // means "default". Narrowly: a line naming AUDIT_ROUTE without an `=` is an error.
   let parsed;
   try { parsed = dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
-  return hasMalformedAuditRoute(raw, parsed) ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
+  return hasMalformedAuditRoute(raw) ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
 }
 
 /**
- * Did a `.env` text TRY to declare `AUDIT_ROUTE` and dotenv not take it?
+ * Does any line of a `.env` text start with the `AUDIT_ROUTE` token WITHOUT being
+ * an assignment dotenv accepts (`=` or `:` after the key)?
  *
- * Decided from dotenv's OWN parse, never a second parser: some line starts with the
- * `AUDIT_ROUTE` token (a key-character boundary, so `AUDIT_ROUTE-NOTE` and
- * `AUDIT_ROUTE_X` are other keys) while the parsed result has no `AUDIT_ROUTE`
- * key. Any syntax dotenv accepts (`=`, `:`, `export`) yields the key and passes.
- * Fail-closed by design: the one false positive — a quoted multiline value whose
- * content line begins with the token, with no real declaration — is refused with
- * the file named, which is safer for an egress-routing switch than a silent default.
+ * Per LINE, never "the file has some valid AUDIT_ROUTE": a valid line must not mask a
+ * later ignored one (`AUDIT_ROUTE=azure` then `AUDIT_ROUTE direct` is ambiguous and
+ * refused). Whitespace is JavaScript's `\s` (Unicode, NBSP included). The key
+ * boundary excludes key characters, so `AUDIT_ROUTE_NOTE` / `AUDIT_ROUTE-NOTE` are other
+ * keys. Fail-closed by design: a quoted multiline value whose content line starts
+ * with the token is refused too, with the file named — for an egress-routing switch
+ * a loud refusal beats a silent default.
  * @param {string} raw
- * @param {Record<string,string>} parsed - dotenv.parse(raw)
  * @returns {boolean}
  */
-export function hasMalformedAuditRoute(raw, parsed) {
-  if (Object.prototype.hasOwnProperty.call(parsed ?? {}, 'AUDIT_ROUTE')) return false;
-  return /^[ \t]*(?:export[ \t]+)?AUDIT_ROUTE(?![\w.-])/m.test(String(raw));
+export function hasMalformedAuditRoute(raw) {
+  return String(raw).split(/\r?\n/).some((line) => {
+    const m = /^\s*(?:export\s+)?AUDIT_ROUTE(?![\w.-])\s*(.?)/u.exec(line);
+    return Boolean(m) && m[1] !== '=' && m[1] !== ':';
+  });
 }
 
 /**
