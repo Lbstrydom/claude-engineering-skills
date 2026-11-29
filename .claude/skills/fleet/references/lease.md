@@ -46,8 +46,8 @@ succeed. An expired slot whose job may still run (pid alive, or no pid recorded)
 - pass `--over-held` when the window is ALREADY running (a dispatched CI cannot be un-dispatched). It is recorded with
   `overHeld: {holder, repo, until}` and `lease status`/`lease log` say so. Use it to record reality, never to skip a wait.
 
-**A quiet window a coordinator holds for another repo is a `lease announce --kind ci --until`**, never a chat message:
-the lease ends it on time, and re-announcing extends it. An end time agreed only in chat is lost to the next compaction.
+**A quiet window is a `lease announce --kind ci --until` run by the repo that needs the quiet**, from its own checkout
+(a window refuses every repo but its owner), never a chat message: the lease ends it on time, and re-announcing extends it. An end time agreed only in chat is lost to the next compaction.
 
 ## Granted gaps
 
