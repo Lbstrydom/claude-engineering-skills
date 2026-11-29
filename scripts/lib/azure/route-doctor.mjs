@@ -61,6 +61,9 @@ async function runProbe(probe) {
  * parameter, so its 200 says nothing about the version.
  * @returns {{verdict:'enforced'|'ignored'|'unserved'|'inconclusive', line:string}|null}
  */
+/** A 400 that REJECTS the api-version, not one that merely mentions it beside another error. */
+const VERSION_REJECTION_RE = /api[- ]?version[^.;]*\b(?:not supported|unsupported|is invalid|is not valid|not recognized|not found)|(?:unsupported|invalid|unknown) api[- ]?version/i;
+
 export function readVersionControl(probe, control) {
   if (!control || control.outcome === 'skipped') return null;
   if (control.outcome === 'timeout') {
@@ -72,7 +75,7 @@ export function readVersionControl(probe, control) {
   // unrelated 400 or a network failure says nothing about the version.
   const refused = control.outcome === 'failed' && (
     (control.status === 404 && control.code === 'DEPLOYMENT_ROUTE_NOT_FOUND')
-    || (control.status === 400 && /api[- ]?version/i.test(control.detail || '')));
+    || (control.status === 400 && VERSION_REJECTION_RE.test(control.detail || '')));
   if (probe.outcome === 'verified') {
     if (control.outcome === 'verified') {
       return { verdict: 'ignored', line: 'a made-up api-version ALSO answered: this route ignores api-version, so the 200 proves nothing about the version' };

@@ -25,6 +25,8 @@ describe('a 404 says WHICH not-found it is', () => {
     assert.equal(classifyAzureTransportFailure({ status: 404, message: 'The API deployment for this resource does not exist.' }), AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND);
     assert.equal(classifyAzureTransportFailure({ status: 404, message: '404 Not Found', error: { error: { message: 'The API deployment for this resource does not exist.' } } }),
       AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND, 'a nested message is read too');
+    assert.equal(classifyAzureTransportFailure({ status: 404, message: "Deployment 'my-dep' does not exist" }), AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND, 'a named deployment');
+    assert.equal(classifyAzureTransportFailure({ status: 404, message: 'deployment "my-dep" not found' }), AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND);
   });
 });
 
@@ -46,6 +48,7 @@ describe('a 401 is a credential verdict, never a version one', () => {
   it('a 400 names the api-version only when the provider does', () => {
     assert.match(describeUnverified({ status: 400, detail: 'The api-version is not supported' }), /api-version was refused/);
     assert.match(describeUnverified({ status: 400, detail: 'dimensions not supported' }), /request was rejected \(HTTP 400\): dimensions/);
+    assert.match(describeUnverified({ status: 400, detail: 'Invalid dimensions; api-version: 2025-03-01-preview' }), /request was rejected/);
   });
 
   it('a signal-less 404 points at the route/version control, not the key', () => {
@@ -80,6 +83,8 @@ describe('the made-up api-version control', () => {
       'DeploymentNotFound means the version was ACCEPTED');
     assert.equal(readVersionControl(v, { outcome: 'failed', status: 400, code: 'X', detail: 'dimensions not supported' }).verdict, 'inconclusive',
       'an unrelated 400 is not a version refusal');
+    assert.equal(readVersionControl(v, { outcome: 'failed', status: 400, code: 'X', detail: 'Invalid dimensions; api-version: 1999-01-01' }).verdict, 'inconclusive',
+      'a 400 that only MENTIONS the version is not a refusal of it');
   });
 
   it('a control cut off at its budget is cancelled, not left running', async () => {

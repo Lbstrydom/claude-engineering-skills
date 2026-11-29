@@ -26,7 +26,7 @@ import { azureConfig as defaultAzureConfig } from './config.mjs';
  * exist", which a gateway uses for a route it does not serve; read here, those
  * would call an unserved route a missing deployment.
  */
-const DEPLOYMENT_SPECIFIC_NOT_FOUND_RE = /deploymentnotfound|deployment (?:not found|does not exist)|deployment for this resource does not exist|model_not_found|unknown[_ ]?model|no such (?:model|deployment)/i;
+const DEPLOYMENT_SPECIFIC_NOT_FOUND_RE = /deploymentnotfound|deployment(?: '[^']+'| "[^"]+")? (?:not found|does not exist)|deployment for this resource does not exist|model_not_found|unknown[_ ]?model|no such (?:model|deployment)/i;
 
 /**
  * Machine-readable failure classes for an Azure transport error. These name the

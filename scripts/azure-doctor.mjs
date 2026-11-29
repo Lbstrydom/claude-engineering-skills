@@ -165,7 +165,7 @@ export function describeUnverified(reason) {
   }
   if (status === 400) {
     const detail = String(reason?.detail || '').slice(0, 160);
-    return /api[- ]?version/i.test(detail)
+    return /api[- ]?version[^.;]*\b(?:not supported|unsupported|is invalid|is not valid|not recognized)|(?:unsupported|invalid|unknown) api[- ]?version/i.test(detail)
       ? `the api-version was refused (HTTP 400): ${detail}`
       : `the request was rejected (HTTP 400)${detail ? `: ${detail}` : ''}. Not a missing deployment.`;
   }
@@ -412,7 +412,9 @@ async function runRoutesMode(options, out) {
   };
   // Negative control: the same request at a made-up api-version, on a fresh
   // (uncached) client. Only the deployment-qualified surfaces carry a version.
-  const controlCfg = { ...azureConfig, deploymentApiVersion: CONTROL_API_VERSION };
+  // Never the configured version itself, or the control would compare a version with itself.
+  const controlVersion = azureConfig.deploymentApiVersion === CONTROL_API_VERSION ? '1998-01-01' : CONTROL_API_VERSION;
+  const controlCfg = { ...azureConfig, deploymentApiVersion: controlVersion };
   const controls = {
     gpt: async ({ signal }) => {
       const c = await createOpenAIClient({ purpose: 'gpt', azure: controlCfg, fresh: true });
