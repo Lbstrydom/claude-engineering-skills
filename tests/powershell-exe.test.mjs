@@ -50,6 +50,16 @@ describe('powershellExe', () => {
     assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files (x86)', ProgramW6432: PF }, ...fs({ 7: true }), fresh: true }), exe(7));
   });
 
+  it('finds a 32-bit install under Program Files (x86) from a 64-bit process', () => {
+    const X86 = 'C:\\Program Files (x86)';
+    const x86exe = `${X86}\\PowerShell\\7\\pwsh.exe`;
+    assert.equal(powershellExe({
+      env: { ProgramFiles: PF, ProgramW6432: PF, 'ProgramFiles(x86)': X86 },
+      list: (d) => (d === `${X86}\\PowerShell` ? ['7'] : (() => { throw new Error('ENOENT'); })()),
+      exists: (p) => p === x86exe, fresh: true,
+    }), x86exe);
+  });
+
   it('never resolves a bare pwsh through PATH', () => {
     const seen = [];
     const f = fs({ 7: false });

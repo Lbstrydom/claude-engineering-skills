@@ -34,7 +34,7 @@ export function powershellExe({ env = process.env, exists = fs.existsSync, list 
   let best = null;
   // Only a fully qualified root (C:\... or \\server\...): a relative one would
   // resolve against the working directory, which may be a checked-out workspace.
-  const roots = [env.ProgramFiles, env.ProgramW6432].filter((r) => typeof r === 'string' && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(r));
+  const roots = [env.ProgramFiles, env.ProgramW6432, env['ProgramFiles(x86)']].filter((r) => typeof r === 'string' && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(r));
   for (const root of new Set(roots)) {
     const base = path.win32.join(root, 'PowerShell');
     let names = [];
