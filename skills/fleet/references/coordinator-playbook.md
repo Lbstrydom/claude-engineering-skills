@@ -11,8 +11,8 @@ This file adds what those do not cover.
 
 **Keep a promises file**, append-only, in the shared notes folder: who is owed what, and the event or deadline that
 releases it (an approval itself goes to `decision record`, §7). Compaction and reboots lose it first.
-Resolve a line by appending `resolved: <how>`, never by deleting it; a PR closed unmerged does not resolve what
-someone is still owed.
+Number each line; resolve one by appending `P3 resolved: merged as #555`, never by deleting it (open = no resolved
+line). A PR closed unmerged does not resolve what someone is owed.
 
 ## 1. Merge only the audited head
 
@@ -26,12 +26,10 @@ git rev-parse "$AUDITED^{tree}" "$HEAD^{tree}"                # or: the two tree
 gh pr merge $PR --squash --match-head-commit $HEAD            # refuses if the head moved since
 ```
 
-Compare trees by object id, not by an empty `git diff` (diff settings such as
-ignored submodules can hide a difference). Mismatch → do not merge; ask the session. When handing off your own audited PR, report
+Compare trees by object id, not by an empty `git diff` (diff settings, e.g. ignored submodules, can hide one). Mismatch: do not merge; ask. When handing off your own audited PR, report
 both the audited sha and the PR head sha.
 
-A chip that SHIPPED itself has a head whose tree differs from the audited one by its ship docs, by construction. For those, never
-compare by hand: `land --ship-batch` judges that delta with one grammar (`references/ship-batch.md`).
+A chip that SHIPPED itself differs from its audited tree by its ship docs, by construction; never compare those by hand: `land --ship-batch` judges that delta with one grammar (`references/ship-batch.md`).
 
 **Undo note after each merge or push**, with its undo:
 `Merged PR $PR as $SQUASH; undo: git revert --no-edit $SQUASH` (as a new PR), or
