@@ -354,10 +354,11 @@ at least one failed, with a classified reason (`AUTH_ENDPOINT_MISMATCH`,
 `TRANSPORT_UNAVAILABLE`). Add `--json` for a machine-readable table.
 
 How to read the failures:
-- **401/403 (`AUTH_ENDPOINT_MISMATCH`) is a credential verdict.** The key does
-  not belong to that endpoint (for example, the gateway key sent to the direct
-  Foundry host), or the auth header is wrong. The api-version is never read
-  before this, so it is never the cause.
+- **401/403 (`AUTH_ENDPOINT_MISMATCH`) is never a version problem.**
+  - A 401 is the wrong key for that endpoint (for example, the gateway key sent
+    to the direct Foundry host) or the wrong auth header.
+  - A 403 is access denied, which can also be a missing permission or a network
+    rule (firewall, private endpoint) refusing a valid key.
 - **`DEPLOYMENT_NOT_FOUND`**: the route and api-version were accepted, and the
   deployment name does not exist.
 - **`DEPLOYMENT_ROUTE_NOT_FOUND`** is a 404 with no deployment named in it: the
@@ -366,8 +367,10 @@ How to read the failures:
 On the GPT and embedding routes, which carry an api-version, each probe is
 followed by the same request at the made-up version `1999-01-01`, as a negative
 control:
-- **`enforced`**: the control was refused, so the configured version is
-  genuinely read.
+- **`enforced`**: the control was refused with a 400 or 404, so the configured
+  version is genuinely read. Any other control failure (401, 429, 5xx, network,
+  or the control's own 20s budget) is `inconclusive`. Controls run after every
+  real probe, and never change the exit code.
 - **`ignored`**: the control answered too, so the 200 says nothing about the
   version.
 - **`unserved`**: the control got the same 404 as the real probe, so the route

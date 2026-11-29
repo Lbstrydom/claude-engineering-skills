@@ -63,10 +63,19 @@ async function runProbe(probe) {
  */
 export function readVersionControl(probe, control) {
   if (!control || control.outcome === 'skipped') return null;
+  if (control.outcome === 'timeout') {
+    return { verdict: 'inconclusive', line: 'made-up api-version control: not answered in its time budget' };
+  }
+  // Only a 400/404 is a refusal of the version: a 401, 429, 5xx or a network
+  // failure says nothing about whether the version was read.
+  const refused = control.outcome === 'failed' && (control.status === 400 || control.status === 404);
   if (probe.outcome === 'verified') {
-    return control.outcome === 'verified'
-      ? { verdict: 'ignored', line: 'a made-up api-version ALSO answered: this route ignores api-version, so the 200 proves nothing about the version' }
-      : { verdict: 'enforced', line: `a made-up api-version was refused (${control.status ?? control.code}): the configured version is genuinely read and accepted` };
+    if (control.outcome === 'verified') {
+      return { verdict: 'ignored', line: 'a made-up api-version ALSO answered: this route ignores api-version, so the 200 proves nothing about the version' };
+    }
+    if (refused) {
+      return { verdict: 'enforced', line: `a made-up api-version was refused (HTTP ${control.status}): the configured version is genuinely read and accepted` };
+    }
   }
   if (probe.outcome === 'failed' && control.outcome === 'failed'
       && probe.status === control.status && probe.code === control.code
@@ -93,6 +102,24 @@ function renderRow(r, out) {
   }
 }
 
+/** Per-control ceiling: a control is evidence about a version, never worth the sweep. */
+const CONTROL_TIMEOUT_MS = 20_000;
+
+/**
+ * Run a control inside its time budget. A control that cannot finish is a
+ * `timeout` (read as inconclusive), never a stalled sweep.
+ * @param {() => Promise<any>} control
+ * @param {number} budgetMs
+ */
+async function runControl(control, budgetMs) {
+  if (!(budgetMs > 0)) return { outcome: 'timeout', status: null, code: null, detail: 'no time left' };
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(() => resolve({ outcome: 'timeout', status: null, code: null, detail: `over ${budgetMs}ms` }), budgetMs);
+  });
+  try { return await Promise.race([runProbe(control), timeout]); } finally { clearTimeout(timer); }
+}
+
 /**
  * Build + probe the route table.
  *
@@ -105,7 +132,12 @@ function renderRow(r, out) {
  * @returns {Promise<{exitCode: number, rows: object[]}>}
  */
 export async function runRouteDoctor(options, deps) {
-  const { azure, probes = {}, controls = {}, out, shadows = {}, shadowRemedy = '', shadowedExit = 8 } = deps;
+  const {
+    azure, probes = {}, controls = {}, out, shadows = {}, shadowRemedy = '', shadowedExit = 8,
+    // Absolute time by which every control must be done, so they can never use up
+    // the time the real probes and the report need. Absent = no outer deadline.
+    controlDeadline = Infinity, now = Date.now,
+  } = deps;
   if (!azure?.active) {
     const payload = { active: false, routes: [] };
     out(options.json ? JSON.stringify(payload, null, 2)
@@ -121,11 +153,15 @@ export async function runRouteDoctor(options, deps) {
 
   const rows = [];
   for (const report of reports) {
-    const probe = await runProbe(probes[report.surface]);
-    // The control runs only where the route carries an api-version and the probe ran.
-    const control = report.apiVersion && probe.outcome !== 'skipped' && controls[report.surface]
-      ? await runProbe(controls[report.surface]) : null;
-    rows.push({ ...report, probe, versionControl: readVersionControl(probe, control), shadow: shadows[report.surface] ?? null });
+    rows.push({ ...report, probe: await runProbe(probes[report.surface]), versionControl: null, shadow: shadows[report.surface] ?? null });
+  }
+  // Controls run only after EVERY real probe has its result, and only where the
+  // route carries an api-version and its probe ran.
+  for (const row of rows) {
+    const control = controls[row.surface];
+    if (!control || !row.apiVersion || row.probe.outcome === 'skipped') continue;
+    const budget = Math.min(CONTROL_TIMEOUT_MS, controlDeadline - now());
+    row.versionControl = readVersionControl(row.probe, await runControl(control, budget));
   }
   // Only a probe that RAN can have "answered on a shadowed deployment".
   const ran = (r) => r.probe.outcome !== 'skipped';

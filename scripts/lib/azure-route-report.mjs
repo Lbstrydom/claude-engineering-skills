@@ -19,7 +19,14 @@
  */
 
 import { azureConfig as defaultAzureConfig } from './config.mjs';
-import { DEPLOYMENT_NOT_FOUND_RE } from './azure/deployment-ladder.mjs';
+
+/**
+ * A signal that names a missing DEPLOYMENT or model, and nothing broader. The
+ * ladder's own pattern also matches `ResourceNotFound` and a bare "does not
+ * exist", which a gateway uses for a route it does not serve; read here, those
+ * would call an unserved route a missing deployment.
+ */
+const DEPLOYMENT_SPECIFIC_NOT_FOUND_RE = /deploymentnotfound|deployment (?:not found|does not exist)|deployment for this resource does not exist|model_not_found|unknown[_ ]?model|no such (?:model|deployment)/i;
 
 /**
  * Machine-readable failure classes for an Azure transport error. These name the
@@ -36,9 +43,9 @@ export const AZURE_FAILURE_CODE = Object.freeze({
   /** The route and api-version were accepted; the named deployment does not exist (DeploymentNotFound). */
   DEPLOYMENT_NOT_FOUND: 'DEPLOYMENT_NOT_FOUND',
   /**
-   * 401/403: the credential was rejected — the wrong key for this endpoint, or the
-   * wrong auth header. Never a version problem: a wrong key is refused before the
-   * api-version is read.
+   * 401: the credential was rejected (the wrong key for this endpoint, or the wrong
+   * auth header). 403: access denied, which can also be a missing permission or a
+   * network rule with a valid key. Neither is a version problem.
    */
   AUTH_ENDPOINT_MISMATCH: 'AUTH_ENDPOINT_MISMATCH',
   /** No credential resolved for the selected route. */
@@ -143,7 +150,7 @@ export function classifyAzureTransportFailure(err) {
   const status = err?.status ?? err?.response?.status ?? null;
   if (status === 404) {
     const signal = `${err?.code ?? ''} ${err?.error?.code ?? ''} ${err?.error?.error?.code ?? ''} ${err?.message ?? ''}`;
-    return DEPLOYMENT_NOT_FOUND_RE.test(signal)
+    return DEPLOYMENT_SPECIFIC_NOT_FOUND_RE.test(signal)
       ? AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND
       : AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND;
   }

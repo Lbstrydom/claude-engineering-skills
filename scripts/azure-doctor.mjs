@@ -148,9 +148,13 @@ function renderProbeTable(result, configured) {
  */
 export function describeUnverified(reason) {
   const status = reason?.status ?? null;
-  if (status === 401 || status === 403) {
-    return `the credential was rejected (HTTP ${status}): the key does not belong to this endpoint, ` +
+  if (status === 401) {
+    return 'the credential was rejected (HTTP 401): the key does not belong to this endpoint, ' +
       'or the auth header is wrong. Not a version or deployment problem; check which key this endpoint expects.';
+  }
+  if (status === 403) {
+    return 'access was denied (HTTP 403): the wrong key, a missing permission, or a network rule ' +
+      '(firewall, private endpoint) refused the call. Not a version or deployment problem.';
   }
   if (status === 429) return 'throttled (HTTP 429), not a missing deployment.';
   if (status == null) return 'the endpoint was not reached (network/DNS/TLS/timeout), not a missing deployment.';
@@ -372,6 +376,8 @@ async function runRoutesMode(options, out) {
   // whatever script or CI step invoked it until a human notices. A bounded wrong
   // answer beats an unbounded wait. Disarmed on the normal path below.
   const watchdog = armExitWatchdog(ROUTE_PROBE_DEADLINE_MS, { label: 'azure-routes', code: 124 });
+  // Controls must finish with time to spare for the report itself.
+  const controlDeadline = Date.now() + ROUTE_PROBE_DEADLINE_MS - 15_000;
   const { createOpenAIClient } = await import('./lib/openai-client.mjs');
   const { createAnthropicClient } = await import('./lib/anthropic-client.mjs');
   // Each probe is the smallest request that exercises the REAL route for that
@@ -414,7 +420,7 @@ async function runRoutesMode(options, out) {
     // A route that answers on a SHADOWED deployment is not the configured route;
     // route-doctor attaches each line to the surface it probes (and to --json).
     const shadows = routeShadows(readEnvLayers(process.cwd()).layers);
-    const r = await runRouteDoctor(options, { azure: azureConfig, probes, controls, out, shadows, shadowRemedy: SHADOW_REMEDY, shadowedExit: EXIT.SHADOWED });
+    const r = await runRouteDoctor(options, { azure: azureConfig, probes, controls, controlDeadline, out, shadows, shadowRemedy: SHADOW_REMEDY, shadowedExit: EXIT.SHADOWED });
     return r.exitCode;
   } finally {
     watchdog.disarm();

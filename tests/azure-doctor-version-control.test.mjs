@@ -18,6 +18,12 @@ describe('a 404 says WHICH not-found it is', () => {
     assert.equal(classifyAzureTransportFailure({ status: 404, error: { code: 'DeploymentNotFound' } }), AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND);
     assert.equal(classifyAzureTransportFailure({ status: 404, message: 'Resource not found' }), AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND);
   });
+
+  it('a generic ResourceNotFound or "does not exist" is NOT a missing deployment', () => {
+    assert.equal(classifyAzureTransportFailure({ status: 404, error: { code: 'ResourceNotFound' } }), AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND);
+    assert.equal(classifyAzureTransportFailure({ status: 404, message: 'The requested URL does not exist' }), AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND);
+    assert.equal(classifyAzureTransportFailure({ status: 404, message: 'The API deployment for this resource does not exist.' }), AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND);
+  });
 });
 
 describe('a 401 is a credential verdict, never a version one', () => {
@@ -26,6 +32,13 @@ describe('a 401 is a credential verdict, never a version one', () => {
     assert.match(line, /credential was rejected \(HTTP 401\)/);
     assert.match(line, /Not a version or deployment problem/);
     assert.doesNotMatch(describeUnverified({ status: 429 }), /credential/);
+  });
+
+  it('a 403 names access denial, network rules included, not only the key', () => {
+    const line = describeUnverified({ status: 403 });
+    assert.match(line, /access was denied \(HTTP 403\)/);
+    assert.match(line, /network rule/);
+    assert.match(line, /Not a version or deployment problem/);
   });
 
   it('a signal-less 404 points at the route/version control, not the key', () => {
@@ -46,6 +59,33 @@ describe('the made-up api-version control', () => {
     assert.equal(readVersionControl(r404, r404).verdict, 'unserved');
     assert.equal(readVersionControl(dnf, r404).verdict, 'inconclusive', 'a missing deployment is not an unserved route');
     assert.equal(readVersionControl(v, null), null);
+  });
+
+  it('a control failure that is not a version refusal proves nothing', () => {
+    const v = { outcome: 'verified', status: 200, code: null };
+    for (const status of [401, 403, 429, 500, null]) {
+      const c = { outcome: 'failed', status, code: 'X' };
+      assert.equal(readVersionControl(v, c).verdict, 'inconclusive', `HTTP ${status} is not version evidence`);
+    }
+    assert.equal(readVersionControl(v, { outcome: 'timeout', status: null, code: null }).verdict, 'inconclusive');
+  });
+
+  it('a hung control is cut off, after every real probe has its result', async () => {
+    const order = [];
+    const hang = () => new Promise(() => {});
+    const probe = (s) => async () => { order.push(`probe:${s}`); };
+    const t0 = Date.now();
+    const lines = [];
+    const r = await runRouteDoctor({ json: true }, {
+      azure: AZURE, probes: { gpt: probe('gpt'), embed: probe('embed') },
+      controls: { gpt: async () => { order.push('control:gpt'); return hang(); }, embed: hang },
+      controlDeadline: Date.now() + 50, out: (s) => lines.push(s),
+    });
+    assert.ok(Date.now() - t0 < 5_000, 'the controls did not stall the sweep');
+    assert.deepEqual(order.slice(0, 2), ['probe:gpt', 'probe:embed'], 'controls run after the real probes');
+    const routes = JSON.parse(lines.join('')).routes;
+    assert.equal(routes.find((x) => x.surface === 'gpt').versionControl.verdict, 'inconclusive');
+    assert.equal(r.exitCode, 0, 'a control timeout never changes the exit');
   });
 
   it('runs on the api-versioned routes only, and only after a real probe', async () => {
