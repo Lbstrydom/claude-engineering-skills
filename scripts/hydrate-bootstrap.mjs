@@ -388,10 +388,16 @@ function hydrate(opts, env, cwd) {
   };
   const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   // A NEW inode, never an in-place truncate: an existing file may be a hard link into another tree.
-  const writeNew = (p, bytes) => {
+  // `mode` carries the source file's permission bits: the delete-then-create would otherwise give
+  // every file the default mode and drop an executable bit, breaking a consumer that runs a synced
+  // script directly (a shebang hook) on POSIX. chmod after the write, because `mode` on create is
+  // masked by the umask. On Windows only the read-only bit exists, and node maps it the same way.
+  const writeNew = (p, bytes, mode) => {
     if (lstatOrNull(p)) rm(p);
     fs.writeFileSync(p, bytes, { flag: 'wx' });
+    if (mode !== undefined) fs.chmodSync(p, mode);
   };
+  const permissionBits = (p) => fs.statSync(p).mode & 0o777;
 
   if (!destScriptsSt) {
     fs.mkdirSync(destScripts);
@@ -449,7 +455,8 @@ function hydrate(opts, env, cwd) {
       for (const rel of [...plan.added, ...plan.updated]) {
         current = path.join(dest, rel);
         assertTreeChild(current);
-        writeNew(current, fs.readFileSync(path.join(src, rel)));
+        const from = path.join(src, rel);
+        writeNew(current, fs.readFileSync(from), permissionBits(from));
       }
 
       const pause = env[PAUSE_ENV_VAR];
