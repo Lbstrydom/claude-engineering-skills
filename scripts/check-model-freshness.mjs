@@ -44,6 +44,7 @@ import {
 } from './lib/model-resolver.mjs';
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { isKnownSpecialisedOpenAIVariant } from './lib/model-specialised.mjs';
 
 const FILE = 'scripts/lib/model-resolver.mjs';
 
@@ -223,7 +224,8 @@ export function detectMissingFromStatic(liveCatalog) {
       // may be a new general tier the allowlist does not know yet, which only a
       // human can tell apart from a domain model like gpt-6.2-sol-healthcare.
       if (key === null) {
-        const general = staticBest.get('nonlite');
+        if (isKnownSpecialisedOpenAIVariant(p.variant)) return false; // a known domain/modality model
+        const general = staticBest.get(p.isLite ? 'lite' : 'nonlite');
         return !general || compareVersions(p, general) < 0;
       }
       const best = staticBest.get(key);

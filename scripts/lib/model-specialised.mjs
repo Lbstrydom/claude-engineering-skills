@@ -27,3 +27,16 @@ const GENERAL_OPENAI_SEGMENT_RE = /^(?:mini|nano|luna|pro|sol|terra|astra|turbo|
 export function isSpecialisedOpenAIVariant(variant) {
   return (variant || '').split('-').some((seg) => seg !== '' && !GENERAL_OPENAI_SEGMENT_RE.test(seg));
 }
+
+/**
+ * Segments that name a KNOWN specialised family. Only the freshness report uses
+ * this: a model excluded by the allowlist above is still flagged for a human
+ * when it is newer than the best general one (it may be a new general tier
+ * name), unless one of these words says it is a domain or modality model.
+ */
+const KNOWN_SPECIALISED_SEGMENT_RE = /^(?:healthcare|medical|legal|finance|audio|realtime|search|transcribe|tts|codex|image|vision|embedding|moderation|computer|use)$/;
+
+/** @param {string|null} variant @returns {boolean} */
+export function isKnownSpecialisedOpenAIVariant(variant) {
+  return (variant || '').split('-').some((seg) => KNOWN_SPECIALISED_SEGMENT_RE.test(seg));
+}

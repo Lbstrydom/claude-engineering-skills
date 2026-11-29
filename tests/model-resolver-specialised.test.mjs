@@ -42,5 +42,7 @@ describe('an excluded model still reaches a human when it is newer', () => {
       .find((f) => f.provider === 'openai')?.missingIds ?? [];
     assert.ok(openai(['gpt-9-nova']).includes('gpt-9-nova'), 'a new general tier name is not silently dropped');
     assert.deepEqual(openai(['gpt-4o-audio-preview']), [], 'an old specialised model is not noise');
+    assert.deepEqual(openai(['gpt-9-sol-healthcare']), [], 'a newer KNOWN domain model is not flagged either');
+    assert.ok(openai(['gpt-9-mini-nova']).includes('gpt-9-mini-nova'), 'an unknown lite variant is compared with the lite tier');
   });
 });
