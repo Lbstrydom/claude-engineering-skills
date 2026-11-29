@@ -248,7 +248,11 @@ function planTree(src, dest, srcWalk, destWalk) {
     if (type !== 'file') continue;
     if (underPruned(rel) || destWalk.entries.get(rel) !== 'file') { added.push(rel); continue; }
     const a = path.join(src, rel), b = path.join(dest, rel);
-    const same = fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b));
+    const sa = fs.statSync(a), sb = fs.statSync(b);
+    // Permission bits are part of "the same": a copy that lost an executable bit (before the
+    // bootstrap kept modes) is repaired on the next run, and a source-only mode change lands.
+    const same = (sa.mode & 0o777) === (sb.mode & 0o777)
+      && sa.size === sb.size && fs.readFileSync(a).equals(fs.readFileSync(b));
     (same ? unchanged : updated).push(rel);
   }
   return { prune, added, updated, unchanged, files: added.length + updated.length + unchanged.length };
@@ -390,12 +394,17 @@ function hydrate(opts, env, cwd) {
   // A NEW inode, never an in-place truncate: an existing file may be a hard link into another tree.
   // `mode` carries the source file's permission bits: the delete-then-create would otherwise give
   // every file the default mode and drop an executable bit, breaking a consumer that runs a synced
-  // script directly (a shebang hook) on POSIX. chmod after the write, because `mode` on create is
-  // masked by the umask. On Windows only the read-only bit exists, and node maps it the same way.
+  // script directly (a shebang hook) on POSIX. The file is created WITH the mode (so it is never
+  // wider than the source, the umask only narrowing it), then fchmod'd through the same descriptor
+  // to undo the umask: no second path lookup, so nothing can be swapped in between. On Windows only
+  // the read-only bit exists, and node maps it the same way.
   const writeNew = (p, bytes, mode) => {
     if (lstatOrNull(p)) rm(p);
-    fs.writeFileSync(p, bytes, { flag: 'wx' });
-    if (mode !== undefined) fs.chmodSync(p, mode);
+    const fd = fs.openSync(p, 'wx', mode ?? 0o666);
+    try {
+      fs.writeFileSync(fd, bytes);
+      if (mode !== undefined) fs.fchmodSync(fd, mode);
+    } finally { fs.closeSync(fd); }
   };
   const permissionBits = (p) => fs.statSync(p).mode & 0o777;
 
