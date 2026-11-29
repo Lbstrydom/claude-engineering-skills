@@ -46,6 +46,12 @@ describe('powershellExe', () => {
     assert.equal(powershellExe({ env: { ProgramFiles: '\\\\srv\\share' }, list: () => ['7'], exists: () => true, fresh: true }), '\\\\srv\\share\\PowerShell\\7\\pwsh.exe', 'a UNC root is fully qualified');
   });
 
+  it('the 5.1 fallback is the absolute System32 path when SystemRoot is known', () => {
+    assert.equal(powershellExe({ env: { ProgramFiles: PF, SystemRoot: 'C:\\WINDOWS' }, ...fs({}), fresh: true }),
+      'C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+    assert.equal(powershellExe({ env: { SystemRoot: 'WINDOWS' }, ...fs({}), fresh: true }), 'powershell.exe', 'a relative SystemRoot is not trusted');
+  });
+
   it('finds the 64-bit install from a 32-bit process', () => {
     assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files (x86)', ProgramW6432: PF }, ...fs({ 7: true }), fresh: true }), exe(7));
   });

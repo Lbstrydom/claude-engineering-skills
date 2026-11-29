@@ -48,7 +48,13 @@ export function powershellExe({ env = process.env, exists = fs.existsSync, list 
       } catch { /* unreadable: skip */ }
     }
   }
-  const found = best ? best.candidate : 'powershell.exe';
+  // The fallback is Windows PowerShell 5.1 by its absolute System32 path too; a
+  // bare name only when SystemRoot is missing or not fully qualified.
+  const sysRoot = env.SystemRoot || env.SYSTEMROOT;
+  const legacy = typeof sysRoot === 'string' && /^[A-Za-z]:[\\/]/.test(sysRoot)
+    ? path.win32.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    : 'powershell.exe';
+  const found = best ? best.candidate : legacy;
   if (!fresh) cached = found;
   return found;
 }
