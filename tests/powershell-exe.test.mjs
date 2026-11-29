@@ -31,6 +31,21 @@ describe('powershellExe', () => {
     assert.equal(powershellExe({ env: { ProgramFiles: 'D:\\none' }, ...fs({ 7: true }), fresh: true }), 'powershell.exe', 'no PowerShell folder');
   });
 
+  it('PowerShell 6 is never chosen: 6 alone falls back to 5.1, 6 beside 7 takes 7', () => {
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({ 6: true }), fresh: true }), 'powershell.exe');
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({ 6: true, 7: true }), fresh: true }), exe(7));
+  });
+
+  it('a relative or drive-relative Program Files root is never searched', () => {
+    for (const root of ['tools', 'C:tools', '.\\x']) {
+      const looked = [];
+      const out = powershellExe({ env: { ProgramFiles: root }, list: (d) => { looked.push(d); return ['7']; }, exists: () => true, fresh: true });
+      assert.equal(out, 'powershell.exe', root);
+      assert.deepEqual(looked, [], root);
+    }
+    assert.equal(powershellExe({ env: { ProgramFiles: '\\\\srv\\share' }, list: () => ['7'], exists: () => true, fresh: true }), '\\\\srv\\share\\PowerShell\\7\\pwsh.exe', 'a UNC root is fully qualified');
+  });
+
   it('finds the 64-bit install from a 32-bit process', () => {
     assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files (x86)', ProgramW6432: PF }, ...fs({ 7: true }), fresh: true }), exe(7));
   });
