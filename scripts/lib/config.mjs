@@ -951,14 +951,15 @@ export function buildAzureConfig(env = process.env) {
     openaiEndpoint,
     aiEndpoint,
     apiKey,
-    apiVersion: (env.AZURE_OPENAI_API_VERSION || 'preview').trim(),
-    // The DEPLOYMENT-QUALIFIED surface's api-version — a different default from
-    // `apiVersion` above because they are different Azure surfaces, not two
-    // spellings of one. `/openai/v1/*` (the v1 surface, still used by the
-    // Foundry-Claude route via `foundryApiPath`) takes the undated `preview`
-    // sentinel; `/openai/deployments/{deployment}/*` takes a DATED version and
-    // rejects `preview`. One env var overrides both, so an operator who pins a
-    // version still pins it everywhere.
+    // Two Azure surfaces, two api-versions, two variables. `/openai/v1/*` (the
+    // v1 surface, used here only by the Foundry-Claude OpenAI-shaped route via
+    // `foundryApiPath`) takes the undated `preview` sentinel, overridden only by
+    // AZURE_FOUNDRY_API_VERSION. `/openai/deployments/{deployment}/*` (GPT and
+    // embeddings) takes a DATED version and rejects `preview`; it reads
+    // AZURE_OPENAI_API_VERSION. Until 2026-11-29 that one variable overrode
+    // BOTH, so the dated value every work repo sets also pinned the v1 route
+    // to a dated version — and pinning to `preview` broke the deployment route.
+    apiVersion: (env.AZURE_FOUNDRY_API_VERSION || '').trim() || 'preview',
     deploymentApiVersion: (env.AZURE_OPENAI_API_VERSION || '').trim() || DEPLOYMENT_API_VERSION_DEFAULT,
     gptDeployment,
     claudeDeployment,

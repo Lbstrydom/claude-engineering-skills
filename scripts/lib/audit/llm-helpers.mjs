@@ -271,7 +271,7 @@ export function effectiveRequestFor(opts, openai = null) {
   const clientBase = typeof openai?.baseURL === 'string' ? openai.baseURL : null;
   const azure = auditAzureConfig();
   const route = azure.active
-    ? { transport: 'azure', endpoint: clientBase ?? azure.openaiEndpoint, deployment: azure.gptDeployment, apiVersion: azure.apiVersion }
+    ? { transport: 'azure', endpoint: clientBase ?? azure.openaiEndpoint, deployment: azure.gptDeployment, apiVersion: azure.deploymentApiVersion }
     : { transport: 'openai', endpoint: clientBase ?? (process.env.OPENAI_BASE_URL || 'https://api.openai.com'), deployment: null, apiVersion: null };
   return { requestParams, effort, tokens, timeout, input, wm, route };
 }
