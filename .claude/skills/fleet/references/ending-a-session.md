@@ -27,6 +27,9 @@ user's decision; the coordinator rules that govern when to bring it to them are 
   failed, or skip-worktree/assume-unchanged files hide edits from git). Run it
   before archiving a worktree: archiving can empty gitignored folders such as
   `.claude/tmp`.
+- **Read the host's archive result.** A desktop archive can be refused (the
+  session still has live work); then leave the session open, say why, and do not
+  report it archived.
 - **Did a squash-merged branch fully land? Ask GitHub, not a diff.** Match the evidence to the
   decision: before retiring a branch, `gh pr view <n> --json state,headRefOid` must say `MERGED`
   with a head equal to the local tip (`git rev-parse <branch>`). Then nothing exists only on this
