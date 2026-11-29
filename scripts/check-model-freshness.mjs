@@ -218,7 +218,14 @@ export function detectMissingFromStatic(liveCatalog) {
       // the real fix; this is the backstop for shapes nobody's seen yet.
       if (!p) return true;
       const key = bucketKeyFor(provider, p);
-      if (key === null) return false; // a specialised model is never a sentinel answer, so never "missing"
+      // Excluded from every sentinel (an unrecognised variant reads as
+      // specialised). Fail OPEN when it is newer than the best general model: it
+      // may be a new general tier the allowlist does not know yet, which only a
+      // human can tell apart from a domain model like gpt-6.2-sol-healthcare.
+      if (key === null) {
+        const general = staticBest.get('nonlite');
+        return !general || compareVersions(p, general) < 0;
+      }
       const best = staticBest.get(key);
       // No static entry for this bucket at all → genuinely uncovered tier.
       // Otherwise only "missing" if strictly newer than what's already

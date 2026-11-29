@@ -9,7 +9,8 @@ describe('latest-gpt never lands on a specialised model', () => {
   it('the incident pool resolves to the newest GENERAL model', () => {
     const pool = ['gpt-6.2-sol-healthcare', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna'];
     assert.notEqual(pickNewestOpenAI(pool), 'gpt-6.2-sol-healthcare');
-    assert.match(pickNewestOpenAI(pool), /^gpt-6\.1-/);
+    assert.equal(pickNewestOpenAI(pool), 'gpt-6.1-terra', 'terra: sol is the premium SKU at 6.1');
+    assert.equal(pickNewestOpenAI([...pool].reverse()), 'gpt-6.1-terra', 'independent of catalog order');
     assert.equal(pickNewestOpenAI(pool, 'mini'), 'gpt-6-luna');
   });
 
@@ -30,5 +31,16 @@ describe('latest-gpt never lands on a specialised model', () => {
 
   it('a specialised model is still selectable by naming its exact variant', () => {
     assert.equal(pickNewestOpenAI(['gpt-6.2-sol-healthcare', 'gpt-6.1-sol'], 'sol-healthcare'), 'gpt-6.2-sol-healthcare');
+  });
+});
+
+describe('an excluded model still reaches a human when it is newer', () => {
+  it('a newer unrecognised variant is flagged by the freshness check; an old specialised one is not', async () => {
+    const { detectMissingFromStatic } = await import('../scripts/check-model-freshness.mjs');
+    const { STATIC_POOL } = await import('../scripts/lib/model-resolver.mjs');
+    const openai = (extra) => detectMissingFromStatic({ anthropic: [], google: [], openai: [...STATIC_POOL.openai, ...extra] })
+      .find((f) => f.provider === 'openai')?.missingIds ?? [];
+    assert.ok(openai(['gpt-9-nova']).includes('gpt-9-nova'), 'a new general tier name is not silently dropped');
+    assert.deepEqual(openai(['gpt-4o-audio-preview']), [], 'an old specialised model is not noise');
   });
 });
