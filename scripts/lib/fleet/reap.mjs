@@ -36,6 +36,7 @@
  *
  * @module scripts/lib/fleet/reap
  */
+import { powershellExe } from '../powershell-exe.mjs';
 
 // PowerShell, kept as plain text and embedded via JSON.stringify (no hand-escaped quoting).
 // __ROOT__ / __SINCE__ are substituted with integers at run time. Prints ONE JSON line.
@@ -63,7 +64,7 @@ export const REAP_WIN_ORPHANS_JS = `
 function reapWinOrphans(rootPid, sinceMs, timeoutMs) {
   const ps = ${JSON.stringify(WIN_REAP_PS)}.replace('__ROOT__', String(Number(rootPid))).replace('__SINCE__', String(Math.max(0, Math.floor(Number(sinceMs) - 1000))));
   let r;
-  try { r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, shell: false, timeout: timeoutMs, encoding: 'utf8' }); }
+  try { r = spawnSync(${JSON.stringify(powershellExe())}, ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, shell: false, timeout: timeoutMs, encoding: 'utf8' }); }
   catch (e) { return { ok: false, killed: 0, reason: 'could not start powershell: ' + e.message }; }
   if (r.error) return { ok: false, killed: 0, reason: r.error.code === 'ETIMEDOUT' ? 'the orphan query timed out after ' + timeoutMs + 'ms' : 'could not start powershell: ' + r.error.message };
   let out = null;

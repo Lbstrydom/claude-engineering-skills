@@ -71,6 +71,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { argOption, assertKnownFlags, finishAndExit, hasFlag, toShellExitCode } from './lib/cli-io.mjs';
 import { stopTree } from './lib/fleet/lease-spawn.mjs';
 import { REAP_WIN_ORPHANS_JS } from './lib/fleet/reap.mjs';
+import { powershellExe } from './lib/powershell-exe.mjs';
 import { StringDecoder } from 'node:string_decoder';
 import {
   IDLE_WATCHDOG_ENV, PROGRESS_EXTRA_FILES_ENV, PROGRESS_FILE_ENV, STALL_TIMEOUT_ENV, childrenToSweep, createIdleWatchdog, createProgressTracker,
@@ -675,7 +676,7 @@ function readProcessRow(pid) {
   try {
     if (process.platform === 'win32') {
       const ps = `$p = Get-CimInstance Win32_Process -Filter "ProcessId=${pid}"; if ($p) { [string]$p.ParentProcessId + ' ' + ([DateTimeOffset]$p.CreationDate).ToUnixTimeMilliseconds() }`;
-      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: ROW_QUERY_MS });
+      const r = spawnSync(powershellExe(), ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: ROW_QUERY_MS });
       const m = /^(\d+) (\d+)\s*$/.exec(String(r.stdout ?? '').trim());
       return m ? { ppid: Number(m[1]), createdMs: Number(m[2]) } : null;
     }
