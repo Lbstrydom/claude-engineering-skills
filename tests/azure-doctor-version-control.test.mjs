@@ -130,3 +130,17 @@ describe('the made-up api-version control', () => {
     assert.ok(lines.some((l) => /made-up api-version ALSO answered/.test(l)));
   });
 });
+
+describe('the Claude route explains a 403 as access denial, not only a key', () => {
+  it('403 names permission and network rules; 401 keeps the credential guidance', async () => {
+    const { describeTransportFailure } = await import('../scripts/lib/azure-route-report.mjs');
+    const cfg = buildAzureConfig({
+      AZURE_OPENAI_ENDPOINT: 'https://r.openai.azure.com', AZURE_OPENAI_API_KEY: 'k', AZURE_OPENAI_GPT_DEPLOYMENT: 'g',
+      AZURE_AI_ENDPOINT: 'https://f.services.ai.azure.com', AZURE_AI_API_KEY: 'fk', AZURE_FOUNDRY_CLAUDE_DEPLOYMENT: 'claude-opus-5-5',
+    });
+    const m403 = describeTransportFailure(Object.assign(new Error('403'), { status: 403 }), 'azure-claude', cfg);
+    assert.match(m403, /network rule/);
+    const m401 = describeTransportFailure(Object.assign(new Error('401'), { status: 401 }), 'azure-claude', cfg);
+    assert.doesNotMatch(m401, /network rule/);
+  });
+});

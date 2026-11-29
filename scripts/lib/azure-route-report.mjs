@@ -191,6 +191,9 @@ export function describeTransportFailure(err, provider, cfg = defaultAzureConfig
   ];
   if (!r.apiKey) {
     lines.push(`  → ${AZURE_FAILURE_CODE.CREDENTIAL_MISSING}: set ${r.credentialVar}.`);
+  } else if (code === AZURE_FAILURE_CODE.AUTH_ENDPOINT_MISMATCH && (err?.status ?? err?.response?.status) === 403) {
+    lines.push(`  → access denied by ${r.origin}: the credential in ${r.credentialVar} may be wrong for this service, `
+      + `or it lacks permission, or a network rule (firewall, private endpoint) refused the call. Not an api-version problem.`);
   } else if (code === AZURE_FAILURE_CODE.AUTH_ENDPOINT_MISMATCH) {
     lines.push(r.credentialShared
       ? `  → ${r.credentialVar} is being sent to a DIFFERENT service than the one it belongs to. `
