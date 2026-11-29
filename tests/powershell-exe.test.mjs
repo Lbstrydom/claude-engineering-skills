@@ -3,30 +3,47 @@ import assert from 'node:assert/strict';
 import { powershellExe } from '../scripts/lib/powershell-exe.mjs';
 import { REAP_WIN_ORPHANS_JS } from '../scripts/lib/fleet/reap.mjs';
 
-const PWSH = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
+const PF = 'C:\\Program Files';
+const exe = (major) => `${PF}\\PowerShell\\${major}\\pwsh.exe`;
+/** A fake Program Files: `dirs` maps a PowerShell folder name to whether it holds pwsh.exe. */
+const fs = (dirs) => ({
+  list: (d) => { if (d !== `${PF}\\PowerShell`) throw new Error('ENOENT'); return Object.keys(dirs); },
+  exists: (p) => Object.entries(dirs).some(([n, has]) => has && p === exe(n)),
+});
 
 describe('powershellExe', () => {
   it('prefers PowerShell 7 by its absolute install path', () => {
-    assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files' }, exists: (p) => p === PWSH, fresh: true }), PWSH);
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({ 7: true }), fresh: true }), exe(7));
   });
 
-  it('falls back to Windows PowerShell 5.1 where 7 is not installed', () => {
-    assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files' }, exists: () => false, fresh: true }), 'powershell.exe');
-    assert.equal(powershellExe({ env: {}, exists: () => true, fresh: true }), 'powershell.exe', 'no Program Files root: nothing to look in');
+  it('takes the highest installed major, so a PowerShell 8 wins with no code change', () => {
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({ 7: true, 8: true }), fresh: true }), exe(8));
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({ 10: true, 9: true }), fresh: true }), exe(10), 'numeric, not string, order');
+  });
+
+  it('skips preview folders and folders without pwsh.exe', () => {
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({ 7: true, '8-preview': true, 9: false }), fresh: true }), exe(7));
+  });
+
+  it('falls back to Windows PowerShell 5.1 where no PowerShell 7+ is installed', () => {
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, ...fs({}), fresh: true }), 'powershell.exe');
+    assert.equal(powershellExe({ env: {}, list: () => ['7'], exists: () => true, fresh: true }), 'powershell.exe', 'no Program Files root');
+    assert.equal(powershellExe({ env: { ProgramFiles: 'D:\\none' }, ...fs({ 7: true }), fresh: true }), 'powershell.exe', 'no PowerShell folder');
   });
 
   it('finds the 64-bit install from a 32-bit process', () => {
-    assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files (x86)', ProgramW6432: 'C:\\Program Files' }, exists: (p) => p === PWSH, fresh: true }), PWSH);
+    assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files (x86)', ProgramW6432: PF }, ...fs({ 7: true }), fresh: true }), exe(7));
   });
 
   it('never resolves a bare pwsh through PATH', () => {
     const seen = [];
-    powershellExe({ env: { ProgramFiles: 'C:\\Program Files', PATH: 'C:\\evil' }, exists: (p) => { seen.push(p); return false; }, fresh: true });
-    assert.ok(seen.every((p) => /^C:\\Program Files\\PowerShell\\7\\pwsh\.exe$/.test(p)));
+    const f = fs({ 7: false });
+    powershellExe({ env: { ProgramFiles: PF, PATH: 'C:\\evil' }, list: f.list, exists: (p) => { seen.push(p); return false; }, fresh: true });
+    assert.ok(seen.length > 0 && seen.every((p) => p.startsWith(`${PF}\\PowerShell\\`)));
   });
 
   it('a throwing existence check falls back instead of crashing', () => {
-    assert.equal(powershellExe({ env: { ProgramFiles: 'C:\\Program Files' }, exists: () => { throw new Error('EPERM'); }, fresh: true }), 'powershell.exe');
+    assert.equal(powershellExe({ env: { ProgramFiles: PF }, list: () => ['7'], exists: () => { throw new Error('EPERM'); }, fresh: true }), 'powershell.exe');
   });
 
   it('the embedded orphan reaper launches the resolved PowerShell', () => {
