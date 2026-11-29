@@ -269,9 +269,11 @@ export function effectiveRequestFor(opts, openai = null) {
   // The endpoint is the SUPPLIED CLIENT's own base URL when it exposes one (two clients on different base URLs are two
   // routes), else the configured one.
   const clientBase = typeof openai?.baseURL === 'string' ? openai.baseURL : null;
+  // Same rule for the api-version: the SDK's AzureOpenAI client exposes the one it sends.
+  const clientApiVersion = typeof openai?.apiVersion === 'string' ? openai.apiVersion : null;
   const azure = auditAzureConfig();
   const route = azure.active
-    ? { transport: 'azure', endpoint: clientBase ?? azure.openaiEndpoint, deployment: azure.gptDeployment, apiVersion: azure.apiVersion }
+    ? { transport: 'azure', endpoint: clientBase ?? azure.openaiEndpoint, deployment: azure.gptDeployment, apiVersion: clientApiVersion ?? azure.deploymentApiVersion }
     : { transport: 'openai', endpoint: clientBase ?? (process.env.OPENAI_BASE_URL || 'https://api.openai.com'), deployment: null, apiVersion: null };
   return { requestParams, effort, tokens, timeout, input, wm, route };
 }

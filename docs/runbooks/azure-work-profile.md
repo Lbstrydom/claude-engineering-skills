@@ -391,10 +391,9 @@ embedding routing changed 2026-08-12, see below):
   operation path. **Until 2026-08-12** both purposes used the `/openai/v1/…`
   surface with the deployment carried only in the body; resources and API
   gateways that expose the standard deployment-qualified API have no such route
-  and returned 404. If you are pinned to the older surface, set
-  `AZURE_OPENAI_API_VERSION=preview` — but note the SDK still emits
-  `/openai/deployments/…`, so a resource serving only `/openai/v1` needs the
-  gateway to rewrite, not just a version pin.
+  and returned 404. A version pin cannot move you back to the older surface:
+  the SDK still emits `/openai/deployments/…` (which rejects `preview`), so a
+  resource serving only `/openai/v1` needs the gateway to rewrite.
 - Claude Opus/Sonnet → **native Anthropic** at `…/anthropic/v1/messages` (the
   default `AZURE_CLAUDE_API_SHAPE=anthropic`). The auth header depends on the
   route: `Authorization: Bearer` on `foundry`, `api-key` on `apim`. Both
@@ -574,7 +573,10 @@ for the annotated list. Notes:
 - **`api-version`** defaults to **`2025-03-01-preview`**, the dated version the
   deployment-qualified GPT/embedding surface expects. The undated `preview`
   sentinel belongs to the older `/openai/v1` surface and is still the default on
-  the Foundry-Claude route. `AZURE_OPENAI_API_VERSION` overrides both.
+  the Foundry-Claude route. Each surface has its own override:
+  `AZURE_OPENAI_API_VERSION` for the deployment-qualified one,
+  `AZURE_FOUNDRY_API_VERSION` for the v1 one (one variable pinned both until
+  2026-11-29).
 - **`AZURE_OPENAI_ENDPOINT` is the resource root** — never append `/openai` or
   `/openai/v1`; the SDK derives the operation path. Trailing slashes are stripped,
   and a gateway base path (`https://<gateway>/<route>`) is preserved.

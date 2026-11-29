@@ -30,7 +30,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  * `tests/provider-env-helper.test.mjs` asserts that containment — it caught
  * four selectors missing from this list when the two layers were compared
  * (AZURE_FOUNDRY_SUMMARY_DEPLOYMENT, AZURE_OPENAI_API_VERSION,
- * AZURE_CLAUDE_API_SHAPE, AZURE_FOUNDRY_API_PATH).
+ * AZURE_CLAUDE_API_SHAPE, AZURE_FOUNDRY_API_PATH, AZURE_FOUNDRY_API_VERSION).
  *
  * SNAPSHOT-AND-RESTORE, not delete: a test that throws must not leak state into
  * the next one, so restoration runs in `finally`. "Was unset" is preserved as
@@ -58,7 +58,7 @@ export const PROVIDER_ENV_VARS = Object.freeze([
   // Routing selectors the runner layer already scrubs — kept in sync by the
   // containment assertion in tests/provider-env-helper.test.mjs.
   'AZURE_FOUNDRY_SUMMARY_DEPLOYMENT', 'AZURE_OPENAI_API_VERSION',
-  'AZURE_CLAUDE_API_SHAPE', 'AZURE_FOUNDRY_API_PATH', 'AZURE_CLAUDE_ROUTE', 'AUDIT_ROUTE',
+  'AZURE_CLAUDE_API_SHAPE', 'AZURE_FOUNDRY_API_PATH', 'AZURE_FOUNDRY_API_VERSION', 'AZURE_CLAUDE_ROUTE', 'AUDIT_ROUTE',
   // Gemini
   'GEMINI_API_KEY',
   // Final-review routing

@@ -32,6 +32,34 @@ describe('buildAzureConfig — opt-in gate', () => {
   });
 });
 
+describe('buildAzureConfig — one api-version variable per surface', () => {
+  it('AZURE_OPENAI_API_VERSION pins the deployment surface only, never the v1 route', () => {
+    // The dated value every work repo sets used to pin the v1 route too.
+    // A NON-default value, so an implementation ignoring the override fails.
+    const c = buildAzureConfig({ ...FULL, AZURE_OPENAI_API_VERSION: '2024-10-21' });
+    assert.equal(c.deploymentApiVersion, '2024-10-21');
+    assert.equal(c.apiVersion, 'preview');
+  });
+
+  it('both overrides set together each reach only their own surface', () => {
+    const c = buildAzureConfig({ ...FULL, AZURE_OPENAI_API_VERSION: '2024-10-21', AZURE_FOUNDRY_API_VERSION: 'latest' });
+    assert.equal(c.deploymentApiVersion, '2024-10-21');
+    assert.equal(c.apiVersion, 'latest');
+  });
+
+  it('AZURE_FOUNDRY_API_VERSION pins the v1 route only, never the deployment surface', () => {
+    const c = buildAzureConfig({ ...FULL, AZURE_FOUNDRY_API_VERSION: 'latest' });
+    assert.equal(c.apiVersion, 'latest');
+    assert.equal(c.deploymentApiVersion, '2025-03-01-preview');
+  });
+
+  it('a whitespace-only value falls back to each surface default', () => {
+    const c = buildAzureConfig({ ...FULL, AZURE_OPENAI_API_VERSION: '  ', AZURE_FOUNDRY_API_VERSION: ' ' });
+    assert.equal(c.apiVersion, 'preview');
+    assert.equal(c.deploymentApiVersion, '2025-03-01-preview');
+  });
+});
+
 describe('buildAzureConfig — fail-fast (all-or-nothing), redacted', () => {
   it('throws naming AZURE_OPENAI_API_KEY when endpoint set but key missing', () => {
     assert.throws(
