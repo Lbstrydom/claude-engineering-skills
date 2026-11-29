@@ -52,7 +52,7 @@ export { ProbeOutcome };
 export const STATIC_GPT_CANDIDATES = Object.freeze(
   STATIC_POOL.openai
     .map(parseOpenAIModel)
-    .filter((p) => p && !p.isPremium && !p.isLite)
+    .filter((p) => p && !p.isPremium && !p.isLite && !p.isSpecialised)
     .sort(compareVersions)
     .map((p) => p.original),
 );

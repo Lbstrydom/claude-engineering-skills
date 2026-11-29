@@ -44,6 +44,7 @@ import {
 } from './lib/model-resolver.mjs';
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { isKnownSpecialisedOpenAIVariant } from './lib/model-specialised.mjs';
 
 const FILE = 'scripts/lib/model-resolver.mjs';
 
@@ -84,7 +85,8 @@ const PARSE_FN = {
  */
 function bucketKeyFor(provider, parsed) {
   if (provider === 'anthropic' || provider === 'google') return parsed.tier;
-  if (provider === 'openai') return parsed.isLite ? 'lite' : 'nonlite';
+  // A specialised model competes in no sentinel's bucket (pickNewestOpenAI drops it).
+  if (provider === 'openai') return parsed.isSpecialised ? null : (parsed.isLite ? 'lite' : 'nonlite');
   return null;
 }
 
@@ -200,6 +202,7 @@ export function detectMissingFromStatic(liveCatalog) {
       const p = parseFn(id);
       if (!p) continue;
       const key = bucketKeyFor(provider, p);
+      if (key === null) continue; // in no sentinel's bucket
       const cur = staticBest.get(key);
       if (!cur || compareVersions(p, cur) < 0) staticBest.set(key, p);
     }
@@ -216,6 +219,15 @@ export function detectMissingFromStatic(liveCatalog) {
       // the real fix; this is the backstop for shapes nobody's seen yet.
       if (!p) return true;
       const key = bucketKeyFor(provider, p);
+      // Excluded from every sentinel (an unrecognised variant reads as
+      // specialised). Fail OPEN when it is newer than the best general model: it
+      // may be a new general tier the allowlist does not know yet, which only a
+      // human can tell apart from a domain model like gpt-6.2-sol-healthcare.
+      if (key === null) {
+        if (isKnownSpecialisedOpenAIVariant(p.variant)) return false; // a known domain/modality model
+        const general = staticBest.get(p.isLite ? 'lite' : 'nonlite');
+        return !general || compareVersions(p, general) < 0;
+      }
       const best = staticBest.get(key);
       // No static entry for this bucket at all → genuinely uncovered tier.
       // Otherwise only "missing" if strictly newer than what's already
