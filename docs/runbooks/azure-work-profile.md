@@ -350,8 +350,33 @@ That prints every wire route — endpoint origin, final path, wire deployment,
 api-version, the credential's **source variable name** (never its value) and the
 auth header — then probes each one. Exit `0` = all routes authenticated, `7` =
 at least one failed, with a classified reason (`AUTH_ENDPOINT_MISMATCH`,
-`DEPLOYMENT_ROUTE_NOT_FOUND`, `CREDENTIAL_MISSING`, `TRANSPORT_UNAVAILABLE`).
-Add `--json` for a machine-readable table.
+`DEPLOYMENT_NOT_FOUND`, `DEPLOYMENT_ROUTE_NOT_FOUND`, `CREDENTIAL_MISSING`,
+`TRANSPORT_UNAVAILABLE`). Add `--json` for a machine-readable table.
+
+How to read the failures:
+- **401/403 (`AUTH_ENDPOINT_MISMATCH`) is never a version problem.**
+  - A 401 is the wrong key for that endpoint (for example, the gateway key sent
+    to the direct Foundry host) or the wrong auth header.
+  - A 403 is access denied, which can also be a missing permission or a network
+    rule (firewall, private endpoint) refusing a valid key.
+- **`DEPLOYMENT_NOT_FOUND`**: the route and api-version were accepted, and the
+  deployment name does not exist.
+- **`DEPLOYMENT_ROUTE_NOT_FOUND`** is a 404 with no deployment named in it: the
+  route is not served, or not at that api-version.
+
+On the GPT and embedding routes, which carry an api-version, each probe is
+followed by the same request at the made-up version `1999-01-01`, as a negative
+control:
+- **`enforced`**: the control was refused as a version, with a 404 that names no
+  deployment or a 400 whose message names the api-version, so the configured
+  version is genuinely read. Anything else is `inconclusive`: a DeploymentNotFound
+  404 (the version was accepted), an unrelated 400, a 401, 429, 5xx, network
+  failure, or the control's own 20s budget running out. Controls run after every
+  real probe, and never change the exit code.
+- **`ignored`**: the control answered too, so the 200 says nothing about the
+  version.
+- **`unserved`**: the control got the same 404 as the real probe, so the route
+  is not served at that version or at all.
 
 **It is bounded.** The whole probe sweep carries a hard deadline
 (`AZURE_ROUTES_DEADLINE_MS`, default 180s) and exits `124` if it expires — a

@@ -83,6 +83,9 @@ const DEPLOYMENT_NAME_RE = /^[A-Za-z0-9._-]{1,64}$/;
  * FINITE, because a diagnostic that never returns blocks the script or CI step
  * that invoked it until a human intervenes.
  */
+/** A syntactically valid api-version no Azure surface serves: the negative control. */
+export const CONTROL_API_VERSION = '1999-01-01';
+
 const ROUTE_PROBE_DEADLINE_MS = Number(process.env.AZURE_ROUTES_DEADLINE_MS || 180_000);
 
 /** Exit codes — stable + distinct so a caller can tell the states apart (§2). */
@@ -134,6 +137,39 @@ function renderProbeTable(result, configured) {
     return `    ${mark} ${p.name}${tag} — ${p.outcome}${p.detail ? ` (${p.detail})` : ''}`;
   });
   return `  Probed candidates (catalog source: ${result.catalogSource}):\n${rows.join('\n')}`;
+}
+
+/**
+ * Name the failure that stopped the ladder. A 401/403 is a CREDENTIAL verdict
+ * (the wrong key for this endpoint, or the wrong auth header) and is said so,
+ * never folded into "auth/throttle/transport": it is refused before the
+ * api-version or the deployment is read, so neither is to blame.
+ * @param {{status?: number|null}|undefined} reason - the probe row that stopped the walk
+ */
+export function describeUnverified(reason) {
+  const status = reason?.status ?? null;
+  if (status === 401) {
+    return 'the credential was rejected (HTTP 401): the key does not belong to this endpoint, ' +
+      'or the auth header is wrong. Not a version or deployment problem; check which key this endpoint expects.';
+  }
+  if (status === 403) {
+    return 'access was denied (HTTP 403): the wrong key, a missing permission, or a network rule ' +
+      '(firewall, private endpoint) refused the call. Not a version or deployment problem.';
+  }
+  if (status === 429) return 'throttled (HTTP 429), not a missing deployment.';
+  if (status == null) return 'the endpoint was not reached (network/DNS/TLS/timeout), not a missing deployment.';
+  if (status >= 500) return `the service failed (HTTP ${status}), not a missing deployment.`;
+  if (status === 404) {
+    return 'HTTP 404 with no deployment named in it: the route is not served, or the api-version is ' +
+      'unsupported there. Run `npm run azure:doctor -- --routes`, which sends a made-up api-version as a control.';
+  }
+  if (status === 400) {
+    const detail = String(reason?.detail || '').slice(0, 160);
+    return /api[- ]?version[^.;]*\b(?:not supported|unsupported|is invalid|is not valid|not recognized)|(?:unsupported|invalid|unknown) api[- ]?version/i.test(detail)
+      ? `the api-version was refused (HTTP 400): ${detail}`
+      : `the request was rejected (HTTP 400)${detail ? `: ${detail}` : ''}. Not a missing deployment.`;
+  }
+  return `HTTP ${status}, not a missing deployment.`;
 }
 
 /** Map a select() result to the --json / report-only exit code (no write states). */
@@ -226,8 +262,8 @@ export async function runAzureDoctor(options, deps) {
   }
 
   if (result.status === 'unverified') {
-    out('✗ Could not verify any candidate — the failure was auth/throttle/transport/5xx, not a ' +
-        'missing deployment. Configured value preserved; nothing written. Re-run once resolved.');
+    out(`✗ Could not verify any candidate — ${describeUnverified(result.reason)} ` +
+        'Configured value preserved; nothing written. Re-run once resolved.');
     return { exitCode: EXIT.UNVERIFIED, wrote: false };
   }
   if (result.status === 'none-found') {
@@ -346,6 +382,9 @@ async function runRoutesMode(options, out) {
   // whatever script or CI step invoked it until a human notices. A bounded wrong
   // answer beats an unbounded wait. Disarmed on the normal path below.
   const watchdog = armExitWatchdog(ROUTE_PROBE_DEADLINE_MS, { label: 'azure-routes', code: 124 });
+  // Controls must finish with time to spare for the report itself; the reserve
+  // scales with the configured deadline, so a short one still leaves controls room.
+  const controlDeadline = Date.now() + ROUTE_PROBE_DEADLINE_MS - Math.min(15_000, ROUTE_PROBE_DEADLINE_MS * 0.1);
   const { createOpenAIClient } = await import('./lib/openai-client.mjs');
   const { createAnthropicClient } = await import('./lib/anthropic-client.mjs');
   // Each probe is the smallest request that exercises the REAL route for that
@@ -371,11 +410,26 @@ async function runRoutesMode(options, out) {
       });
     },
   };
+  // Negative control: the same request at a made-up api-version, on a fresh
+  // (uncached) client. Only the deployment-qualified surfaces carry a version.
+  // Never the configured version itself, or the control would compare a version with itself.
+  const controlVersion = azureConfig.deploymentApiVersion === CONTROL_API_VERSION ? '1998-01-01' : CONTROL_API_VERSION;
+  const controlCfg = { ...azureConfig, deploymentApiVersion: controlVersion };
+  const controls = {
+    gpt: async ({ signal }) => {
+      const c = await createOpenAIClient({ purpose: 'gpt', azure: controlCfg, fresh: true });
+      return c.responses.create({ model: azureConfig.gptDeployment, input: 'ping', max_output_tokens: 16 }, { signal, maxRetries: 0 });
+    },
+    embed: async ({ signal }) => {
+      const c = await createOpenAIClient({ purpose: 'embed', azure: controlCfg, fresh: true });
+      return c.embeddings.create({ model: azureConfig.embedDeployment, input: 'ping', dimensions: 768 }, { signal, maxRetries: 0 });
+    },
+  };
   try {
     // A route that answers on a SHADOWED deployment is not the configured route;
     // route-doctor attaches each line to the surface it probes (and to --json).
     const shadows = routeShadows(readEnvLayers(process.cwd()).layers);
-    const r = await runRouteDoctor(options, { azure: azureConfig, probes, out, shadows, shadowRemedy: SHADOW_REMEDY, shadowedExit: EXIT.SHADOWED });
+    const r = await runRouteDoctor(options, { azure: azureConfig, probes, controls, controlDeadline, out, shadows, shadowRemedy: SHADOW_REMEDY, shadowedExit: EXIT.SHADOWED });
     return r.exitCode;
   } finally {
     watchdog.disarm();

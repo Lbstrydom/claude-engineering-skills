@@ -21,14 +21,32 @@
 import { azureConfig as defaultAzureConfig } from './config.mjs';
 
 /**
+ * A signal that names a missing DEPLOYMENT or model, and nothing broader. The
+ * ladder's own pattern also matches `ResourceNotFound` and a bare "does not
+ * exist", which a gateway uses for a route it does not serve; read here, those
+ * would call an unserved route a missing deployment.
+ */
+const DEPLOYMENT_SPECIFIC_NOT_FOUND_RE = /deploymentnotfound|deployment(?: '[^']+'| "[^"]+")? (?:not found|does not exist)|deployment for this resource does not exist|model_not_found|unknown[_ ]?model|no such (?:model|deployment)/i;
+
+/**
  * Machine-readable failure classes for an Azure transport error. These name the
  * DEFECT, not the status code — a 404 from a route that does not exist and a
  * 404 from a deployment that does not exist need different fixes.
  */
 export const AZURE_FAILURE_CODE = Object.freeze({
-  /** The endpoint has no such route/deployment — wrong path or wrong name. */
+  /**
+   * A 404 with no deployment-not-found signal: the route is not served, or the
+   * api-version is not supported there. A gateway answers both with the SAME
+   * 404 it gives a made-up version, so this code cannot say which.
+   */
   DEPLOYMENT_ROUTE_NOT_FOUND: 'DEPLOYMENT_ROUTE_NOT_FOUND',
-  /** Authenticated against the wrong service, or with the wrong auth header. */
+  /** The route and api-version were accepted; the named deployment does not exist (DeploymentNotFound). */
+  DEPLOYMENT_NOT_FOUND: 'DEPLOYMENT_NOT_FOUND',
+  /**
+   * 401: the credential was rejected (the wrong key for this endpoint, or the wrong
+   * auth header). 403: access denied, which can also be a missing permission or a
+   * network rule with a valid key. Neither is a version problem.
+   */
   AUTH_ENDPOINT_MISMATCH: 'AUTH_ENDPOINT_MISMATCH',
   /** No credential resolved for the selected route. */
   CREDENTIAL_MISSING: 'CREDENTIAL_MISSING',
@@ -130,7 +148,15 @@ export function describeAzureRoute(provider, cfg = defaultAzureConfig) {
  */
 export function classifyAzureTransportFailure(err) {
   const status = err?.status ?? err?.response?.status ?? null;
-  if (status === 404) return AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND;
+  if (status === 404) {
+    // Codes AND messages at every nesting the SDKs use: a generic top-level message
+    // can wrap a nested one that names the deployment.
+    const signal = [err?.code, err?.error?.code, err?.error?.error?.code,
+      err?.message, err?.error?.message, err?.error?.error?.message].filter(Boolean).join(' ');
+    return DEPLOYMENT_SPECIFIC_NOT_FOUND_RE.test(signal)
+      ? AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND
+      : AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND;
+  }
   if (status === 401 || status === 403) return AZURE_FAILURE_CODE.AUTH_ENDPOINT_MISMATCH;
   if (status == null) return AZURE_FAILURE_CODE.TRANSPORT_UNAVAILABLE;
   return AZURE_FAILURE_CODE.TRANSPORT_UNAVAILABLE;
@@ -165,6 +191,9 @@ export function describeTransportFailure(err, provider, cfg = defaultAzureConfig
   ];
   if (!r.apiKey) {
     lines.push(`  → ${AZURE_FAILURE_CODE.CREDENTIAL_MISSING}: set ${r.credentialVar}.`);
+  } else if (code === AZURE_FAILURE_CODE.AUTH_ENDPOINT_MISMATCH && (err?.status ?? err?.response?.status) === 403) {
+    lines.push(`  → access denied by ${r.origin}: the credential in ${r.credentialVar} may be wrong for this service, `
+      + `or it lacks permission, or a network rule (firewall, private endpoint) refused the call. Not an api-version problem.`);
   } else if (code === AZURE_FAILURE_CODE.AUTH_ENDPOINT_MISMATCH) {
     lines.push(r.credentialShared
       ? `  → ${r.credentialVar} is being sent to a DIFFERENT service than the one it belongs to. `
@@ -172,9 +201,12 @@ export function describeTransportFailure(err, provider, cfg = defaultAzureConfig
         + `if it is served by AI Foundry directly, set AZURE_AI_API_KEY to the Foundry key.`
       : `  → the credential in ${r.credentialVar} was rejected by ${r.origin}. `
         + `Confirm it belongs to that service, and that AZURE_CLAUDE_ROUTE=${r.mode} is the right route.`);
+  } else if (code === AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND) {
+    lines.push(`  → the route answered but has no deployment named "${cfg.claudeDeployment}". `
+      + `Check AZURE_FOUNDRY_CLAUDE_DEPLOYMENT.`);
   } else if (code === AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND) {
-    lines.push(`  → no such route or deployment. Check AZURE_FOUNDRY_CLAUDE_DEPLOYMENT="${cfg.claudeDeployment}" `
-      + `and whether ${r.origin} serves Claude at /anthropic.`);
+    lines.push(`  → ${r.origin} does not serve this route (a 404 with no deployment named in it). `
+      + `Check that it serves Claude at /anthropic; the deployment name was never looked up.`);
   }
   lines.push('  Run `npm run azure:doctor -- --routes` for the full route table.');
   return lines.join('\n');
