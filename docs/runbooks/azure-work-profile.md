@@ -350,8 +350,28 @@ That prints every wire route — endpoint origin, final path, wire deployment,
 api-version, the credential's **source variable name** (never its value) and the
 auth header — then probes each one. Exit `0` = all routes authenticated, `7` =
 at least one failed, with a classified reason (`AUTH_ENDPOINT_MISMATCH`,
-`DEPLOYMENT_ROUTE_NOT_FOUND`, `CREDENTIAL_MISSING`, `TRANSPORT_UNAVAILABLE`).
-Add `--json` for a machine-readable table.
+`DEPLOYMENT_NOT_FOUND`, `DEPLOYMENT_ROUTE_NOT_FOUND`, `CREDENTIAL_MISSING`,
+`TRANSPORT_UNAVAILABLE`). Add `--json` for a machine-readable table.
+
+How to read the failures:
+- **401/403 (`AUTH_ENDPOINT_MISMATCH`) is a credential verdict.** The key does
+  not belong to that endpoint (for example, the gateway key sent to the direct
+  Foundry host), or the auth header is wrong. The api-version is never read
+  before this, so it is never the cause.
+- **`DEPLOYMENT_NOT_FOUND`**: the route and api-version were accepted, and the
+  deployment name does not exist.
+- **`DEPLOYMENT_ROUTE_NOT_FOUND`** is a 404 with no deployment named in it: the
+  route is not served, or not at that api-version.
+
+On the GPT and embedding routes, which carry an api-version, each probe is
+followed by the same request at the made-up version `1999-01-01`, as a negative
+control:
+- **`enforced`**: the control was refused, so the configured version is
+  genuinely read.
+- **`ignored`**: the control answered too, so the 200 says nothing about the
+  version.
+- **`unserved`**: the control got the same 404 as the real probe, so the route
+  is not served at that version or at all.
 
 **It is bounded.** The whole probe sweep carries a hard deadline
 (`AZURE_ROUTES_DEADLINE_MS`, default 180s) and exits `124` if it expires — a

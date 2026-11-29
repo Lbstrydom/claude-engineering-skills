@@ -16,6 +16,12 @@
  *
  * **Never prints credential values** — only the SOURCE VARIABLE NAME and length.
  *
+ * Where a route carries an api-version, a second probe with a made-up version is
+ * its negative control (`readVersionControl`): without it a 404 cannot tell an
+ * unsupported version from an unserved route, and a 200 cannot tell an accepted
+ * version from an ignored one. A 401 is a credential verdict before the version
+ * is ever read.
+ *
  * @module scripts/lib/azure/route-doctor
  */
 
@@ -47,6 +53,29 @@ async function runProbe(probe) {
   }
 }
 
+/**
+ * Read a route's probe against its made-up-api-version control (the negative
+ * control a version claim needs). A supported version with a missing deployment
+ * answers DEPLOYMENT_NOT_FOUND; an unsupported version answers exactly what the
+ * made-up one does; and a route that also answers the made-up version ignores the
+ * parameter, so its 200 says nothing about the version.
+ * @returns {{verdict:'enforced'|'ignored'|'unserved'|'inconclusive', line:string}|null}
+ */
+export function readVersionControl(probe, control) {
+  if (!control || control.outcome === 'skipped') return null;
+  if (probe.outcome === 'verified') {
+    return control.outcome === 'verified'
+      ? { verdict: 'ignored', line: 'a made-up api-version ALSO answered: this route ignores api-version, so the 200 proves nothing about the version' }
+      : { verdict: 'enforced', line: `a made-up api-version was refused (${control.status ?? control.code}): the configured version is genuinely read and accepted` };
+  }
+  if (probe.outcome === 'failed' && control.outcome === 'failed'
+      && probe.status === control.status && probe.code === control.code
+      && probe.code === 'DEPLOYMENT_ROUTE_NOT_FOUND') {
+    return { verdict: 'unserved', line: 'the same 404 as a made-up api-version: the route is not served here, or not at this api-version; the deployment was never looked up' };
+  }
+  return { verdict: 'inconclusive', line: `made-up api-version control: ${control.outcome}${control.status ? ` ${control.status}` : ''}` };
+}
+
 function renderRow(r, out) {
   const mark = r.probe.outcome === 'verified' ? `${G}✓${X}` : r.probe.outcome === 'skipped' ? `${D}·${X}` : `${R}✗${X}`;
   out(`  ${mark} ${r.surface.padEnd(7)} ${D}${r.route}${X}`);
@@ -57,6 +86,10 @@ function renderRow(r, out) {
   out(`      credential : ${r.credentialSource}${r.credentialPresent ? '' : ` ${R}(UNSET)${X}`} via ${r.authMode} header${shared}`);
   if (r.probe.outcome === 'failed') {
     out(`      ${R}${r.probe.code}${X} ${r.probe.status ?? ''} ${D}${r.probe.detail || ''}${X}`);
+  }
+  if (r.versionControl) {
+    const c = r.versionControl.verdict === 'enforced' ? D : Y;
+    out(`      ${c}version control: ${r.versionControl.line}${X}`);
   }
 }
 
@@ -72,7 +105,7 @@ function renderRow(r, out) {
  * @returns {Promise<{exitCode: number, rows: object[]}>}
  */
 export async function runRouteDoctor(options, deps) {
-  const { azure, probes = {}, out, shadows = {}, shadowRemedy = '', shadowedExit = 8 } = deps;
+  const { azure, probes = {}, controls = {}, out, shadows = {}, shadowRemedy = '', shadowedExit = 8 } = deps;
   if (!azure?.active) {
     const payload = { active: false, routes: [] };
     out(options.json ? JSON.stringify(payload, null, 2)
@@ -88,7 +121,11 @@ export async function runRouteDoctor(options, deps) {
 
   const rows = [];
   for (const report of reports) {
-    rows.push({ ...report, probe: await runProbe(probes[report.surface]), shadow: shadows[report.surface] ?? null });
+    const probe = await runProbe(probes[report.surface]);
+    // The control runs only where the route carries an api-version and the probe ran.
+    const control = report.apiVersion && probe.outcome !== 'skipped' && controls[report.surface]
+      ? await runProbe(controls[report.surface]) : null;
+    rows.push({ ...report, probe, versionControl: readVersionControl(probe, control), shadow: shadows[report.surface] ?? null });
   }
   // Only a probe that RAN can have "answered on a shadowed deployment".
   const ran = (r) => r.probe.outcome !== 'skipped';

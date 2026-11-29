@@ -44,7 +44,7 @@ export function dedupeOrdered(names) {
  * DIFFERENT deployment as verified, masking an endpoint/config defect instead
  * of surfacing it. Same regex embed-discovery.mjs uses (battle-tested there).
  */
-const DEPLOYMENT_NOT_FOUND_RE = /unknown[_ ]?model|deploymentnotfound|deployment (?:not found|does not exist)|does not exist|no such (?:model|deployment)|model_not_found|resourcenotfound/i;
+export const DEPLOYMENT_NOT_FOUND_RE = /unknown[_ ]?model|deploymentnotfound|deployment (?:not found|does not exist)|does not exist|no such (?:model|deployment)|model_not_found|resourcenotfound/i;
 
 /**
  * Classify one probe error against the shared not-found contract. Only a

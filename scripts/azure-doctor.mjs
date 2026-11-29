@@ -83,6 +83,9 @@ const DEPLOYMENT_NAME_RE = /^[A-Za-z0-9._-]{1,64}$/;
  * FINITE, because a diagnostic that never returns blocks the script or CI step
  * that invoked it until a human intervenes.
  */
+/** A syntactically valid api-version no Azure surface serves: the negative control. */
+export const CONTROL_API_VERSION = '1999-01-01';
+
 const ROUTE_PROBE_DEADLINE_MS = Number(process.env.AZURE_ROUTES_DEADLINE_MS || 180_000);
 
 /** Exit codes — stable + distinct so a caller can tell the states apart (§2). */
@@ -134,6 +137,29 @@ function renderProbeTable(result, configured) {
     return `    ${mark} ${p.name}${tag} — ${p.outcome}${p.detail ? ` (${p.detail})` : ''}`;
   });
   return `  Probed candidates (catalog source: ${result.catalogSource}):\n${rows.join('\n')}`;
+}
+
+/**
+ * Name the failure that stopped the ladder. A 401/403 is a CREDENTIAL verdict
+ * (the wrong key for this endpoint, or the wrong auth header) and is said so,
+ * never folded into "auth/throttle/transport": it is refused before the
+ * api-version or the deployment is read, so neither is to blame.
+ * @param {{status?: number|null}|undefined} reason - the probe row that stopped the walk
+ */
+export function describeUnverified(reason) {
+  const status = reason?.status ?? null;
+  if (status === 401 || status === 403) {
+    return `the credential was rejected (HTTP ${status}): the key does not belong to this endpoint, ` +
+      'or the auth header is wrong. Not a version or deployment problem; check which key this endpoint expects.';
+  }
+  if (status === 429) return 'throttled (HTTP 429), not a missing deployment.';
+  if (status == null) return 'the endpoint was not reached (network/DNS/TLS/timeout), not a missing deployment.';
+  if (status >= 500) return `the service failed (HTTP ${status}), not a missing deployment.`;
+  if (status === 404 || status === 400) {
+    return `HTTP ${status} with no deployment named in it: the route is not served, or the api-version is ` +
+      'unsupported there. Run `npm run azure:doctor -- --routes`, which sends a made-up api-version as a control.';
+  }
+  return `HTTP ${status}, not a missing deployment.`;
 }
 
 /** Map a select() result to the --json / report-only exit code (no write states). */
@@ -226,8 +252,8 @@ export async function runAzureDoctor(options, deps) {
   }
 
   if (result.status === 'unverified') {
-    out('✗ Could not verify any candidate — the failure was auth/throttle/transport/5xx, not a ' +
-        'missing deployment. Configured value preserved; nothing written. Re-run once resolved.');
+    out(`✗ Could not verify any candidate — ${describeUnverified(result.reason)} ` +
+        'Configured value preserved; nothing written. Re-run once resolved.');
     return { exitCode: EXIT.UNVERIFIED, wrote: false };
   }
   if (result.status === 'none-found') {
@@ -371,11 +397,24 @@ async function runRoutesMode(options, out) {
       });
     },
   };
+  // Negative control: the same request at a made-up api-version, on a fresh
+  // (uncached) client. Only the deployment-qualified surfaces carry a version.
+  const controlCfg = { ...azureConfig, deploymentApiVersion: CONTROL_API_VERSION };
+  const controls = {
+    gpt: async () => {
+      const c = await createOpenAIClient({ purpose: 'gpt', azure: controlCfg, fresh: true });
+      return c.responses.create({ model: azureConfig.gptDeployment, input: 'ping', max_output_tokens: 16 });
+    },
+    embed: async () => {
+      const c = await createOpenAIClient({ purpose: 'embed', azure: controlCfg, fresh: true });
+      return c.embeddings.create({ model: azureConfig.embedDeployment, input: 'ping', dimensions: 768 });
+    },
+  };
   try {
     // A route that answers on a SHADOWED deployment is not the configured route;
     // route-doctor attaches each line to the surface it probes (and to --json).
     const shadows = routeShadows(readEnvLayers(process.cwd()).layers);
-    const r = await runRouteDoctor(options, { azure: azureConfig, probes, out, shadows, shadowRemedy: SHADOW_REMEDY, shadowedExit: EXIT.SHADOWED });
+    const r = await runRouteDoctor(options, { azure: azureConfig, probes, controls, out, shadows, shadowRemedy: SHADOW_REMEDY, shadowedExit: EXIT.SHADOWED });
     return r.exitCode;
   } finally {
     watchdog.disarm();
