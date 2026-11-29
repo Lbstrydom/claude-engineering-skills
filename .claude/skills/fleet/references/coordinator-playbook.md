@@ -4,27 +4,21 @@ summary: Coordinator playbook — merging, stacks, archiving, fast-forwards and 
 
 # Coordinator playbook
 
-For the session that coordinates the others: it merges, archives, syncs and hands out
-work across sessions, while each implementation session does one task in one repo.
-Implementation sessions do not need this file.
+For the session that merges, archives, syncs and hands out work; implementation sessions do not need it.
+The numbered coordinator rules are in `coordination.md` §Rules for a coordinator, reasons in
+`coordination-rationale.md`; retiring a session is `ending-a-session.md`, landing several branches `landing.md`.
+This file adds what those do not cover.
 
-The numbered coordinator rules (chip authority, archive sweep, confirm-idle, WIP limits,
-one heavy job at a time, message budget, …) are in `coordination.md` §Rules for a
-coordinator, with their reasons in `coordination-rationale.md`. Retiring a session is
-`ending-a-session.md`; landing several branches is `landing.md`. This file adds the
-operations those do not cover.
+**Keep a promises file**, append-only, in the shared notes folder: who is owed what, and the event or deadline that
+releases it (an approval itself goes to `decision record`, §7). Compaction and reboots lose it first.
+Number each line; resolve one by appending `P3 resolved: merged as #555`, never by deleting it (open = no resolved
+line). A PR closed unmerged does not resolve what someone is owed.
 
 ## 1. Merge only the audited head
 
-"Audit converged" and "final review approved" name a TREE. A squash merge takes whatever
-commit is the PR's REMOTE head, and green checks describe that commit — not the one that
-was reviewed. A rebased re-push can fail quietly (a hook refusal, a lease rejection)
-while the session believes its fixes are on the PR.
-
-Before merging another session's PR, ask it for the audited sha, compare, and bind the
-merge to the commit you checked:
-
-With `$PR` the PR number, `$AUDITED` the sha the session reported and `$HEAD` the PR head:
+"Audit converged" and "final review approved" name a TREE; a squash merge takes the PR's REMOTE head, which green
+checks describe, and a re-push can fail quietly (a hook refusal, a lease rejection). Before merging another session's PR, compare its audited sha (`$AUDITED`) with the PR head
+(`$HEAD`) and bind the merge to the commit you checked:
 
 ```bash
 gh pr view $PR --json headRefOid --jq .headRefOid            # equals $AUDITED?
@@ -32,12 +26,10 @@ git rev-parse "$AUDITED^{tree}" "$HEAD^{tree}"                # or: the two tree
 gh pr merge $PR --squash --match-head-commit $HEAD            # refuses if the head moved since
 ```
 
-Compare trees by object id, not by an empty `git diff` (diff settings such as
-ignored submodules can hide a difference). Mismatch → do not merge; ask the session. When handing off your own audited PR, report
+Compare trees by object id, not by an empty `git diff` (diff settings, e.g. ignored submodules, can hide one). Mismatch: do not merge; ask. When handing off your own audited PR, report
 both the audited sha and the PR head sha.
 
-A chip that SHIPPED itself has a head whose tree differs from the audited one by its ship docs, by construction. For those, never
-compare by hand: `land --ship-batch` judges that delta with one grammar (`references/ship-batch.md`).
+A chip that SHIPPED itself differs from its audited tree by its ship docs, by construction; never compare those by hand: `land --ship-batch` judges that delta with one grammar (`references/ship-batch.md`).
 
 **Undo note after each merge or push**, with its undo:
 `Merged PR $PR as $SQUASH; undo: git revert --no-edit $SQUASH` (as a new PR), or
@@ -124,8 +116,9 @@ branch runs its targeted and affected-file tests plus the required gates, and `f
 ## 6a. Wait with ONE background command, never poll turns
 
 Waiting on CI or another session is ONE background command that exits when the condition holds (it wakes the session),
-never repeated poll turns. Each model turn re-reads the whole context: measured about 720 cached-input tokens per
-output token across 110 sessions, so a poll loop spends the context N times to learn one fact.
+never repeated poll turns: each turn re-reads the whole context (measured in §10), so a poll loop pays N times for one
+fact. A timed pulse is that loop (one night's ~60 caught nothing events had not); the exception is a one-off
+reminder for a deadline no event will signal.
 
 ## 7a. Land the chips that shipped themselves, in one action
 
