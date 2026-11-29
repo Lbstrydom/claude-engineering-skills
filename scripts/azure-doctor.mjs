@@ -159,9 +159,15 @@ export function describeUnverified(reason) {
   if (status === 429) return 'throttled (HTTP 429), not a missing deployment.';
   if (status == null) return 'the endpoint was not reached (network/DNS/TLS/timeout), not a missing deployment.';
   if (status >= 500) return `the service failed (HTTP ${status}), not a missing deployment.`;
-  if (status === 404 || status === 400) {
-    return `HTTP ${status} with no deployment named in it: the route is not served, or the api-version is ` +
+  if (status === 404) {
+    return 'HTTP 404 with no deployment named in it: the route is not served, or the api-version is ' +
       'unsupported there. Run `npm run azure:doctor -- --routes`, which sends a made-up api-version as a control.';
+  }
+  if (status === 400) {
+    const detail = String(reason?.detail || '').slice(0, 160);
+    return /api[- ]?version/i.test(detail)
+      ? `the api-version was refused (HTTP 400): ${detail}`
+      : `the request was rejected (HTTP 400)${detail ? `: ${detail}` : ''}. Not a missing deployment.`;
   }
   return `HTTP ${status}, not a missing deployment.`;
 }
@@ -376,8 +382,9 @@ async function runRoutesMode(options, out) {
   // whatever script or CI step invoked it until a human notices. A bounded wrong
   // answer beats an unbounded wait. Disarmed on the normal path below.
   const watchdog = armExitWatchdog(ROUTE_PROBE_DEADLINE_MS, { label: 'azure-routes', code: 124 });
-  // Controls must finish with time to spare for the report itself.
-  const controlDeadline = Date.now() + ROUTE_PROBE_DEADLINE_MS - 15_000;
+  // Controls must finish with time to spare for the report itself; the reserve
+  // scales with the configured deadline, so a short one still leaves controls room.
+  const controlDeadline = Date.now() + ROUTE_PROBE_DEADLINE_MS - Math.min(15_000, ROUTE_PROBE_DEADLINE_MS * 0.1);
   const { createOpenAIClient } = await import('./lib/openai-client.mjs');
   const { createAnthropicClient } = await import('./lib/anthropic-client.mjs');
   // Each probe is the smallest request that exercises the REAL route for that
@@ -407,13 +414,13 @@ async function runRoutesMode(options, out) {
   // (uncached) client. Only the deployment-qualified surfaces carry a version.
   const controlCfg = { ...azureConfig, deploymentApiVersion: CONTROL_API_VERSION };
   const controls = {
-    gpt: async () => {
+    gpt: async ({ signal }) => {
       const c = await createOpenAIClient({ purpose: 'gpt', azure: controlCfg, fresh: true });
-      return c.responses.create({ model: azureConfig.gptDeployment, input: 'ping', max_output_tokens: 16 });
+      return c.responses.create({ model: azureConfig.gptDeployment, input: 'ping', max_output_tokens: 16 }, { signal, maxRetries: 0 });
     },
-    embed: async () => {
+    embed: async ({ signal }) => {
       const c = await createOpenAIClient({ purpose: 'embed', azure: controlCfg, fresh: true });
-      return c.embeddings.create({ model: azureConfig.embedDeployment, input: 'ping', dimensions: 768 });
+      return c.embeddings.create({ model: azureConfig.embedDeployment, input: 'ping', dimensions: 768 }, { signal, maxRetries: 0 });
     },
   };
   try {

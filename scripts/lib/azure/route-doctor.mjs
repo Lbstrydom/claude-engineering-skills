@@ -66,9 +66,13 @@ export function readVersionControl(probe, control) {
   if (control.outcome === 'timeout') {
     return { verdict: 'inconclusive', line: 'made-up api-version control: not answered in its time budget' };
   }
-  // Only a 400/404 is a refusal of the version: a 401, 429, 5xx or a network
-  // failure says nothing about whether the version was read.
-  const refused = control.outcome === 'failed' && (control.status === 400 || control.status === 404);
+  // A refusal of the VERSION, and nothing else: a signal-less 404 (what a gateway
+  // gives an unknown version), or a 400 whose message names the api-version. A
+  // DeploymentNotFound 404 means the version was ACCEPTED; a 401, 429, 5xx, an
+  // unrelated 400 or a network failure says nothing about the version.
+  const refused = control.outcome === 'failed' && (
+    (control.status === 404 && control.code === 'DEPLOYMENT_ROUTE_NOT_FOUND')
+    || (control.status === 400 && /api[- ]?version/i.test(control.detail || '')));
   if (probe.outcome === 'verified') {
     if (control.outcome === 'verified') {
       return { verdict: 'ignored', line: 'a made-up api-version ALSO answered: this route ignores api-version, so the 200 proves nothing about the version' };
@@ -113,11 +117,17 @@ const CONTROL_TIMEOUT_MS = 20_000;
  */
 async function runControl(control, budgetMs) {
   if (!(budgetMs > 0)) return { outcome: 'timeout', status: null, code: null, detail: 'no time left' };
+  // The control receives this signal and hands it to its SDK request, so a
+  // control cut off at its budget is CANCELLED, not left holding a socket.
+  const abort = new AbortController();
   let timer;
   const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => resolve({ outcome: 'timeout', status: null, code: null, detail: `over ${budgetMs}ms` }), budgetMs);
+    timer = setTimeout(() => {
+      abort.abort();
+      resolve({ outcome: 'timeout', status: null, code: null, detail: `over ${budgetMs}ms` });
+    }, budgetMs);
   });
-  try { return await Promise.race([runProbe(control), timeout]); } finally { clearTimeout(timer); }
+  try { return await Promise.race([runProbe(() => control({ signal: abort.signal })), timeout]); } finally { clearTimeout(timer); }
 }
 
 /**

@@ -23,6 +23,8 @@ describe('a 404 says WHICH not-found it is', () => {
     assert.equal(classifyAzureTransportFailure({ status: 404, error: { code: 'ResourceNotFound' } }), AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND);
     assert.equal(classifyAzureTransportFailure({ status: 404, message: 'The requested URL does not exist' }), AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND);
     assert.equal(classifyAzureTransportFailure({ status: 404, message: 'The API deployment for this resource does not exist.' }), AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND);
+    assert.equal(classifyAzureTransportFailure({ status: 404, message: '404 Not Found', error: { error: { message: 'The API deployment for this resource does not exist.' } } }),
+      AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND, 'a nested message is read too');
   });
 });
 
@@ -41,6 +43,11 @@ describe('a 401 is a credential verdict, never a version one', () => {
     assert.match(line, /Not a version or deployment problem/);
   });
 
+  it('a 400 names the api-version only when the provider does', () => {
+    assert.match(describeUnverified({ status: 400, detail: 'The api-version is not supported' }), /api-version was refused/);
+    assert.match(describeUnverified({ status: 400, detail: 'dimensions not supported' }), /request was rejected \(HTTP 400\): dimensions/);
+  });
+
   it('a signal-less 404 points at the route/version control, not the key', () => {
     assert.match(describeUnverified({ status: 404 }), /route is not served, or the api-version is unsupported/);
   });
@@ -53,8 +60,9 @@ describe('the made-up api-version control', () => {
     const v = { outcome: 'verified', status: 200, code: null };
     const r404 = { outcome: 'failed', status: 404, code: 'DEPLOYMENT_ROUTE_NOT_FOUND' };
     const dnf = { outcome: 'failed', status: 404, code: 'DEPLOYMENT_NOT_FOUND' };
-    const r400 = { outcome: 'failed', status: 400, code: 'TRANSPORT_UNAVAILABLE' };
+    const r400 = { outcome: 'failed', status: 400, code: 'TRANSPORT_UNAVAILABLE', detail: 'API version not supported' };
     assert.equal(readVersionControl(v, r400).verdict, 'enforced');
+    assert.equal(readVersionControl(v, r404).verdict, 'enforced', 'a gateway answers an unknown version with a signal-less 404');
     assert.equal(readVersionControl(v, v).verdict, 'ignored', 'a 200 at a made-up version proves nothing');
     assert.equal(readVersionControl(r404, r404).verdict, 'unserved');
     assert.equal(readVersionControl(dnf, r404).verdict, 'inconclusive', 'a missing deployment is not an unserved route');
@@ -68,6 +76,18 @@ describe('the made-up api-version control', () => {
       assert.equal(readVersionControl(v, c).verdict, 'inconclusive', `HTTP ${status} is not version evidence`);
     }
     assert.equal(readVersionControl(v, { outcome: 'timeout', status: null, code: null }).verdict, 'inconclusive');
+    assert.equal(readVersionControl(v, { outcome: 'failed', status: 404, code: 'DEPLOYMENT_NOT_FOUND' }).verdict, 'inconclusive',
+      'DeploymentNotFound means the version was ACCEPTED');
+    assert.equal(readVersionControl(v, { outcome: 'failed', status: 400, code: 'X', detail: 'dimensions not supported' }).verdict, 'inconclusive',
+      'an unrelated 400 is not a version refusal');
+  });
+
+  it('a control cut off at its budget is cancelled, not left running', async () => {
+    let seen;
+    const control = ({ signal }) => { seen = signal; return new Promise(() => {}); };
+    await runRouteDoctor({ json: true }, { azure: AZURE, probes: { gpt: ok }, controls: { gpt: control }, controlDeadline: Date.now() + 30, out: () => {} });
+    assert.ok(seen, 'the control received a signal');
+    assert.equal(seen.aborted, true);
   });
 
   it('a hung control is cut off, after every real probe has its result', async () => {
@@ -90,7 +110,7 @@ describe('the made-up api-version control', () => {
 
   it('runs on the api-versioned routes only, and only after a real probe', async () => {
     const calls = [];
-    const control = (s) => async () => { calls.push(s); throw Object.assign(new Error('bad version'), { status: 400 }); };
+    const control = (s) => async () => { calls.push(s); throw Object.assign(new Error('The api-version 1999-01-01 is not supported'), { status: 400 }); };
     const lines = [];
     const r = await runRouteDoctor({ json: true }, {
       azure: AZURE, probes: { gpt: ok, embed: fail(404, { message: 'Resource not found' }) },

@@ -149,7 +149,10 @@ export function describeAzureRoute(provider, cfg = defaultAzureConfig) {
 export function classifyAzureTransportFailure(err) {
   const status = err?.status ?? err?.response?.status ?? null;
   if (status === 404) {
-    const signal = `${err?.code ?? ''} ${err?.error?.code ?? ''} ${err?.error?.error?.code ?? ''} ${err?.message ?? ''}`;
+    // Codes AND messages at every nesting the SDKs use: a generic top-level message
+    // can wrap a nested one that names the deployment.
+    const signal = [err?.code, err?.error?.code, err?.error?.error?.code,
+      err?.message, err?.error?.message, err?.error?.error?.message].filter(Boolean).join(' ');
     return DEPLOYMENT_SPECIFIC_NOT_FOUND_RE.test(signal)
       ? AZURE_FAILURE_CODE.DEPLOYMENT_NOT_FOUND
       : AZURE_FAILURE_CODE.DEPLOYMENT_ROUTE_NOT_FOUND;
