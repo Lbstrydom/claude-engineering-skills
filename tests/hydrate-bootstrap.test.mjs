@@ -492,3 +492,40 @@ async function pausedRun(fx, args, during) {
   const status = await done;
   return { status, stdout, stderr };
 }
+
+describe('hydrate-bootstrap — permission bits', () => {
+  // Windows has no executable bit, so there is nothing to keep or lose there.
+  const posix = process.platform !== 'win32';
+
+  it('keeps a source file\'s executable bit in the worktree copy', { skip: !posix && 'no executable bit on Windows' }, () => {
+    const fx = fixture({ tooling: { 'hook.sh': '#!/bin/sh\necho ok\n', 'plain.mjs': 'x' } });
+    fs.chmodSync(path.join(fx.toolingDir, 'hook.sh'), 0o755);
+    fs.chmodSync(path.join(fx.toolingDir, 'plain.mjs'), 0o644);
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(fs.statSync(path.join(fx.mirror, 'hook.sh')).mode & 0o777, 0o755, 'executable bit kept');
+    assert.equal(fs.statSync(path.join(fx.mirror, 'plain.mjs')).mode & 0o777, 0o644, 'a non-executable file stays non-executable');
+  });
+
+  it('negative control: the default create mode (what writeNew did before) drops the executable bit', { skip: !posix && 'no executable bit on Windows' }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-mode-'));
+    tmpRoots.push(dir);
+    const p = path.join(dir, 'hook.sh');
+    fs.writeFileSync(p, '#!/bin/sh\n', { flag: 'wx' });
+    assert.equal(fs.statSync(p).mode & 0o111, 0, 'a plain create is not executable, so the test above would fail without the chmod');
+  });
+});
+
+describe('hydrate-bootstrap — permission bits are part of "unchanged"', () => {
+  const posix = process.platform !== 'win32';
+  it('repairs an earlier copy that lost its executable bit (same bytes, different mode)', { skip: !posix && 'no executable bit on Windows' }, () => {
+    const fx = fixture({ tooling: { 'hook.sh': '#!/bin/sh\necho ok\n' } });
+    fs.chmodSync(path.join(fx.toolingDir, 'hook.sh'), 0o755);
+    assert.equal(run(fx).status, 0);
+    fs.chmodSync(path.join(fx.mirror, 'hook.sh'), 0o644); // what the old bootstrap left behind
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(fs.statSync(path.join(fx.mirror, 'hook.sh')).mode & 0o777, 0o755, 'mode repaired');
+    assert.match(r.stdout, /1 updated/, 'counted as an update, not unchanged');
+  });
+});
