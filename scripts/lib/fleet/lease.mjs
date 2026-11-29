@@ -25,8 +25,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
+  KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, ciRunningOf, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
 } from './lease-model.mjs';
+import { ciRunningReason } from './lease-ci-marker.mjs';
 import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
@@ -97,6 +98,12 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   // Stage 2: the turn rule decides a FRESH grant. A renewal or rotation is the same running job, never a new one.
   let basis = 'same-job';
   let turnBasis = null; // what the turn rule said (a renewal's is judged on its projection); only 'in-turn' is capped below
+  // Stage 2a' (plan fleet-lease-ci-running-marker D4): a same-host CI job that declared itself with a marker file (it has no lease
+  // tooling) holds back every fresh non-CI grant from ANY repo. Fresh grants only, so a live holder is never preempted.
+  if (!(cur && mine) && req.ci !== true) {
+    const marked = ciRunningOf(probe, now);
+    if (marked.length) return waitRefusal('ci-running', ciRunningReason(marked));
+  }
   // Stage 2a (plan fleet-lease-ci-cross-repo-holdback D2): a waiting same-host CI job goes before every repo's fresh grant, and a
   // CI request is ordered among CI jobs only. Fresh grants only: a renewal never reads it, so nothing live is preempted.
   const ci = cur && mine ? null : ciPrecedence(base, req, now, probe);

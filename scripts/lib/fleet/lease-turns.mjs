@@ -13,7 +13,7 @@
  * @module scripts/lib/fleet/lease-turns
  */
 import {
-  LIMITS, admissionCheck, appendJournal, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
+  LIMITS, admissionCheck, appendJournal, ciRunningOf, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
 } from './lease-model.mjs';
 
 export const turnMinOf = (lease) => lease.turnMin ?? LIMITS.defaultTurnMin;
@@ -141,7 +141,14 @@ function settleOffers(lease, now, probe, depth = 0) {
   // granted to it) blocked it at any point since - otherwise it could not have gone, and the clock restarts.
   const offered = ms(first.offeredAt);
   const slotUsed = lease.slotFreedAt && ms(lease.slotFreedAt) > offered;
-  const blocked = conflictingWindows(lease, first.repoKey, new Date(offered), now).length > 0;
+  // A same-host CI marker blocks every fresh non-CI grant (plan fleet-lease-ci-running-marker D5), like a window: while one is
+  // honoured the head could not have gone, so the claim clock restarts - unless the head had ALREADY been able to go for the
+  // whole claim period before the marker began, which then lapses as it always would. A marker whose start is unknown (an
+  // unreadable or overflow entry: `startedAt` absent) is taken as blocking all along. Not for an entry with a waiting CI run: a
+  // marker never holds a CI run back (stage 2a'). Every caller that mutates the lease passes a probe carrying markers.
+  const marks = (first.runners ?? []).some((r) => r.ci) ? [] : ciRunningOf(probe, now);
+  const markedOut = marks.some((m) => m.startedAt === undefined || ms(m.startedAt) - offered < LIMITS.claimMs);
+  const blocked = conflictingWindows(lease, first.repoKey, new Date(offered), now).length > 0 || markedOut;
   if (slotUsed || blocked) return set({ ...first, offeredAt: stamp0 });
   if (now.getTime() - offered < LIMITS.claimMs || depth > 0) return next;
   // Lapse: to the back, with a fresh waiting clock and a NEW episode.

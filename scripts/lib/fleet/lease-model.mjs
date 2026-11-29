@@ -51,6 +51,10 @@ export const LIMITS = Object.freeze({
   /** `lease run` processes waiting in one repo's entry: at most this many; one that has not polled for `runnerStaleMs` is gone
    *  (20 polls at the default 30 s - it also covers a pid in another process scope, which nothing here can probe). */
   maxRunners: 10, runnerStaleMs: 10 * MIN,
+  /** A same-host CI job's "CI running" marker (plan fleet-lease-ci-running-marker D2): its keeper touches it every 15 s, so one
+   *  untouched for `ciMarkerStaleMs` has no running job behind it. A beating one ends at its `until`: the job's own
+   *  `FLEET_CI_MAX_MIN`, else `ciMarkerMaxMs` (GitHub's default job timeout), which no marker outlives. */
+  ciMarkerStaleMs: 3 * MIN, ciMarkerMaxMs: 6 * HOUR,
 });
 
 /** A `lease run`'s priority INSIDE its own repo's queue entry (never across repos): `high` is for the train. */
@@ -64,15 +68,19 @@ export class LeaseConfigError extends Error {
 
 // ── Location ────────────────────────────────────────────────────────────────
 
+/** The lease directory's override variable and default folder: the ONE source, also quoted by the CI-marker workflow snippet. */
+export const MACHINE_DIR_ENV = 'FLEET_MACHINE_DIR';
+export const MACHINE_DIR_NAME = '.claude-fleet';
+
 /**
  * The directory every repo's fleet shares: `FLEET_MACHINE_DIR` (must be absolute), else `<home>/.claude-fleet`.
  * Two OS users, or WSL beside Windows, have different homes: they must set the variable to one shared path.
  */
 export function machineDir(env = process.env, homedir = os.homedir()) {
-  const raw = env.FLEET_MACHINE_DIR;
-  if (raw === undefined) return path.join(homedir, '.claude-fleet');
+  const raw = env[MACHINE_DIR_ENV];
+  if (raw === undefined) return path.join(homedir, MACHINE_DIR_NAME);
   if (String(raw).trim() === '' || !path.isAbsolute(raw)) {
-    throw new LeaseConfigError(`FLEET_MACHINE_DIR must be an absolute path (got ${JSON.stringify(raw)})`);
+    throw new LeaseConfigError(`${MACHINE_DIR_ENV} must be an absolute path (got ${JSON.stringify(raw)})`);
   }
   return path.resolve(raw);
 }
@@ -294,7 +302,20 @@ export function classifyHeavy(heavy, now, probe) {
     : { state: 'expired', verdict: 'pid-dead', reason: `the recorded pid ${heavy.pid} is no longer running` };
 }
 
-export const defaultProbe = () => ({ scope: currentScope(), isPidAlive });
+/**
+ * The environment evidence every decision and settle receives: the pid scope, a pid probe, and `ciRunning(now)` - the honoured
+ * same-host CI markers (plan fleet-lease-ci-running-marker D4/D5). None here: `withCiMarkers` (lease-ci-marker.mjs) adds the
+ * reader where a caller knows the lease directory.
+ */
+export const defaultProbe = () => ({ scope: currentScope(), isPidAlive, ciRunning: () => [] });
+/** The honoured CI markers a probe reports; a probe built without `ciRunning` (a test's literal) reports none. */
+export const ciRunningOf = (probe, now) => (typeof probe?.ciRunning === 'function' ? probe.ciRunning(now) : []);
+
+/**
+ * The evidence that a recorded process is gone: its pid, in THIS process scope, is dead. Another scope's pid cannot be probed,
+ * so it is never proved gone here. Shared by waiting runners (`reapRunners`) and CI markers (`lease-ci-marker.mjs`).
+ */
+export const provedGone = (rec, probe) => rec.scope === probe.scope && !probe.isPidAlive(rec.pid);
 
 export const refuse = (code, reason) => ({ ok: false, code, reason });
 /** Every generated event text goes through here: it can never exceed the schema's limit and turn a decision into a write error. */
@@ -422,7 +443,7 @@ export function withRunner(w, req, { forMin, now, scope, joined = false }) {
 export function reapRunners(lease, now, probe) {
   const waiters = lease.waiters ?? [];
   if (!waiters.some((w) => w.runners?.length)) return lease;
-  const gone = (r) => now.getTime() - ms(r.at) > LIMITS.runnerStaleMs || (r.scope === probe.scope && !probe.isPidAlive(r.pid));
+  const gone = (r) => now.getTime() - ms(r.at) > LIMITS.runnerStaleMs || provedGone(r, probe);
   let next = lease;
   for (const w of waiters) {
     if (!w.runners?.length) continue;
