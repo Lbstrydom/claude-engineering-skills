@@ -20,6 +20,7 @@ import { atomicWriteFileSync } from '../file-io.mjs';
 import { LEASE_RUN_TOKEN_ENV, exitCodeForSignal, launcherWatch, runUnderLease } from './lease-run.mjs';
 import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
 import { cpuSaturationLine, machineCpu, sampleTree } from './lease-cpu.mjs';
+import { CI_MARKER_ENV, ciMarkerLines, declaredCiMarker, readCiMarkers, withCiMarkers } from './lease-ci-marker.mjs';
 import { failed, ok, refused, selfId } from './commands.mjs';
 import { gitCommonDir, runGit } from './git-facts.mjs';
 import {
@@ -176,6 +177,10 @@ async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
   const timeoutMin = wholeNumber(flags, '--timeout');
   if (waitMin > 720) throw new ArgvError('fleet lease run: --wait is at most 720 minutes');
   if (timeoutMin !== undefined && (timeoutMin < 1 || timeoutMin > 720)) throw new ArgvError('fleet lease run: --timeout must be from 1 to 720 minutes');
+  // Plan fleet-lease-ci-running-marker D6: inside a job that declared CI running with a marker, a run that is not `--ci` would be
+  // held back by its own job's marker until its wait ran out. Only a variable that names an EXISTING marker counts.
+  const ownMarker = declaredCiMarker(ctx.env);
+  if (ownMarker && flags['--ci'] !== true) throw new ArgvError(`fleet lease run: this job declared CI running on this host (${CI_MARKER_ENV}=${ownMarker}); pass --ci (with --wait) so its own marker does not hold this run back`);
   const inheritedToken = ctx.env[LEASE_RUN_TOKEN_ENV] || undefined;
   // FLEET_NOW pins the clock for tests; polling and the wait deadline still need time to pass, so it advances in real time from there.
   const t0 = ctx.now.getTime(); const r0 = Date.now();
@@ -266,7 +271,12 @@ export function cmdLease(ctx, flags, positionals) {
   try { dir = machineDir(ctx.env); } catch (e) { if (e instanceof LeaseConfigError) return failed(e.message); throw e; }
   const repo = repoIdentity(ctx.cwd);
   if (!repo) return failed('could not identify this repository (git did not answer); the lease needs a repo to attribute to');
-  const probe = defaultProbe();
+  const baseProbe = defaultProbe();
+  // Every sub-command that writes the lease settles with the same-host CI markers on its probe, so a held-back head never lapses
+  // and a fresh grant sees them (plan fleet-lease-ci-running-marker D4/D5). `status` and `log` read with the base probe:
+  // reading never reclaims, and their marker lines come from `readCiMarkers` directly.
+  const probe = ['status', 'log'].includes(sub) ? baseProbe
+    : withCiMarkers(baseProbe, dir, { onUnmeasured: (why) => process.stderr.write(`fleet lease: same-host CI markers not read (${why}); nothing is held back for them\n`) });
 
   if (sub === 'run') return cmdRun(ctx, flags, positionals, { dir, repo });
 
@@ -285,7 +295,8 @@ export function cmdLease(ctx, flags, positionals) {
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
     return Promise.all([holderTree(s, probe, ctx.env), machineCpu({ env: ctx.env })]).then(([tree, cpu]) => {
-      const lines = renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree });
+      const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
+      const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
       const warn = cpuSaturationLine(cpu, { slotFree: s.heavy.state === 'free', holder: s.holder?.holder ?? null });
       lines.push(cpu.measured ? `machine CPU: ${cpu.busyPct}% busy across ${cpu.cores} cores${cpu.sampleMs ? ` (sampled over ${cpu.sampleMs} ms)` : ''}` : `machine CPU: not measured (${cpu.reason})`);

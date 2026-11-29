@@ -13,6 +13,7 @@ import { gitCommonDir } from './git-facts.mjs';
 import { renderCommand } from './shell-quote.mjs';
 import { defaultProbe, machineDir, repoKeyOf, transactLease } from './lease.mjs';
 import { endTurnWorkGone, settleQueue } from './lease-turns.mjs';
+import { withCiMarkers } from './lease-ci-marker.mjs';
 
 /** The lock wait: the registry lock is held across this call, so it is bounded well under the registry's own. */
 const WORKGONE_LOCK_WAIT_MS = 2000;
@@ -28,7 +29,8 @@ export function endRepoWorkGone(ctx, { clearCi = false } = {}) {
     if (!common.ok) return { lease: 'failed', reason: 'this checkout has no git common dir to attribute a lease to' };
     const repoKey = repoKeyOf(common.dir);
     const dir = machineDir(ctx.env);
-    const probe = defaultProbe();
+    // Marker-aware: this settle persists, so a held-back head must not lapse here either (plan fleet-lease-ci-running-marker D5).
+    const probe = withCiMarkers(defaultProbe(), dir, { onUnmeasured: (why) => process.stderr.write(`fleet: same-host CI markers not read (${why}); nothing is held back for them\n`) });
     const tx = transactLease(dir, (read) => {
       if (read.state === 'unreadable' || read.state === 'newer-version') return { value: { unusable: `the lease file is ${read.state}` } };
       const settled = settleQueue(read.lease, ctx.now, probe);

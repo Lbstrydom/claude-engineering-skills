@@ -24,6 +24,7 @@
  *
  * @module scripts/lib/fleet/lease-run
  */
+import { withCiMarkers } from './lease-ci-marker.mjs';
 import {
   LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideReentry, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
   validateAcquireRequest,
@@ -63,7 +64,7 @@ export const processSignals = {
 };
 
 /** Retrying can help for these refusals; `unverifiable` needs a person, so waiting would only hide it. */
-const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting']);
+const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running']);
 
 /**
  * Has the process that launched this runner gone? The chain (parent and up to two further ancestors, `launcherChain`) is read
@@ -247,7 +248,7 @@ async function runUnderLeaseOnce(opts, job) {
   const {
     dir, identity, repo, kind = 'gate', forMin = 30, note, pid = process.pid, waitMin = 0, pollMs = 30_000, jitter = 0.2,
     endTurn = false, releaseToCiWindow = 0, windowRepo, cmdName = 'fleet', now = () => new Date(), random = Math.random,
-    probe = defaultProbe(), signals = processSignals, transact = transactLease, log = () => {},
+    probe = withCiMarkers(defaultProbe(), dir, { onUnmeasured: (why) => opts.log?.(`same-host CI markers not read (${why}); nothing is held back for them`) }), signals = processSignals, transact = transactLease, log = () => {},
     sleep = cancellableSleep, forceExit = (code) => process.exit(code),
     heartbeatMs = LIMITS.heartbeatMs, ceilingMin, cpuOf = (p) => processTreeActivity(p), timers = realTimers, onGranted = null,
     priority, launcher = null, inheritedToken, queueOnRefusal = waitMin > 0, ci,
