@@ -302,7 +302,8 @@ describe('D2a/D7: the generated workflow steps round-trip through the grant path
     const d = tmp();
     const f = path.join(d, 'step'); // `shell: node {0}` runs a temp file; no extension, as the runner names it
     fs.writeFileSync(f, body);
-    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(FLEET_|GITHUB_)/.test(k)));
+    // A real Actions runner sets FLEET_/GITHUB_/RUNNER_ variables: the job env here is only what the test gives.
+    const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(FLEET_|GITHUB_|RUNNER_)/.test(k)));
     return spawnSync(process.execPath, [f], { env: { ...clean, ...env }, encoding: 'utf8', timeout: 30_000 });
   };
   const until = async (fn, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, 50)); } return fn(); };
