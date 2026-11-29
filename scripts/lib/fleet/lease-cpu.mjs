@@ -16,6 +16,7 @@
 import cp from 'node:child_process';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { powershellExe } from '../powershell-exe.mjs';
 
 const TIMEOUT_MS = 15_000;
 const WIN_SCRIPT = "Get-CimInstance Win32_Process | ForEach-Object { $s = if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } else { '-' }; '{0} {1} {2} {3} {4}' -f $_.ProcessId, $_.ParentProcessId, ($_.KernelModeTime + $_.UserModeTime), $s, $_.Name }";
@@ -105,7 +106,7 @@ export const treeCpuMs = (rows, root) => { const t = treeOf(rows, root); return 
  * One read of the machine's process table, or null.
  * @param {{platform?: string, spawnSync?: typeof cp.spawnSync, now?: () => number}} [deps]
  */
-const winCmd = () => ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WIN_SCRIPT]];
+const winCmd = () => [powershellExe(), ['-NoProfile', '-NonInteractive', '-Command', WIN_SCRIPT]];
 const psCmd = () => ['ps', ['-A', '-o', 'pid=,ppid=,time=,etime=,comm=']];
 
 /**

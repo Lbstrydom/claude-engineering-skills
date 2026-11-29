@@ -448,7 +448,7 @@ function makeWindowsStub({ serviceMode = null, processes = [] } = {}) {
       if (serviceMode === 'unknown') return { status: null, stdout: '', stderr: '', spawnError: { code: 'ENOENT', message: 'sc.exe missing' } };
       throw new Error('sc.exe should not have been called for this test');
     }
-    if (file === 'powershell.exe') {
+    if (/(^|\\)(powershell|pwsh)\.exe$/i.test(file)) { // 5.1 or 7, whichever powershellExe() resolved
       return { status: 0, stdout: JSON.stringify(processes), stderr: '' };
     }
     return { status: 1, stdout: '', stderr: 'unhandled stub call' };

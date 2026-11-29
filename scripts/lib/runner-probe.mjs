@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { powershellExe } from './powershell-exe.mjs';
 import {
   parseRunnerConfig,
   parseOwnerFromGitRemote,
@@ -404,7 +405,7 @@ function discoverListenersWindows(run) {
   // Parent name is resolved INLINE (one call) rather than one extra call per
   // pid, since Windows attribution needs both the child's ExecutablePath and
   // its parent's Name to decide supervision.
-  const res = run('powershell.exe', [
+  const res = run(powershellExe(), [
     '-NoProfile', '-NonInteractive', '-Command',
     "Get-CimInstance Win32_Process -Filter \"Name='Runner.Listener.exe'\" | ForEach-Object { $parent = Get-CimInstance Win32_Process -Filter \"ProcessId=$($_.ParentProcessId)\"; [PSCustomObject]@{ProcessId=$_.ProcessId;ParentProcessId=$_.ParentProcessId;ExecutablePath=$_.ExecutablePath;ParentName=$parent.Name} } | ConvertTo-Json -Compress",
   ]);
