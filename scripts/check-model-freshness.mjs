@@ -84,7 +84,8 @@ const PARSE_FN = {
  */
 function bucketKeyFor(provider, parsed) {
   if (provider === 'anthropic' || provider === 'google') return parsed.tier;
-  if (provider === 'openai') return parsed.isLite ? 'lite' : 'nonlite';
+  // A specialised model competes in no sentinel's bucket (pickNewestOpenAI drops it).
+  if (provider === 'openai') return parsed.isSpecialised ? null : (parsed.isLite ? 'lite' : 'nonlite');
   return null;
 }
 
@@ -200,6 +201,7 @@ export function detectMissingFromStatic(liveCatalog) {
       const p = parseFn(id);
       if (!p) continue;
       const key = bucketKeyFor(provider, p);
+      if (key === null) continue; // in no sentinel's bucket
       const cur = staticBest.get(key);
       if (!cur || compareVersions(p, cur) < 0) staticBest.set(key, p);
     }
@@ -216,6 +218,7 @@ export function detectMissingFromStatic(liveCatalog) {
       // the real fix; this is the backstop for shapes nobody's seen yet.
       if (!p) return true;
       const key = bucketKeyFor(provider, p);
+      if (key === null) return false; // a specialised model is never a sentinel answer, so never "missing"
       const best = staticBest.get(key);
       // No static entry for this bucket at all → genuinely uncovered tier.
       // Otherwise only "missing" if strictly newer than what's already

@@ -33,7 +33,7 @@
 // to STATIC_POOL with no error at all — the self-check reports "no live
 // catalog" even when the keys and network are both fine.
 import './load-env.mjs';
-import { isInvokedAsScript } from './cli-entry.mjs';
+import { isInvokedAsScript } from './cli-entry.mjs'; import { isSpecialisedOpenAIVariant } from './model-specialised.mjs';
 
 // ── Static fallback pool ────────────────────────────────────────────────────
 // IMPORTANT: only pin model IDs that exist in the provider's current catalog.
@@ -603,6 +603,7 @@ export function parseOpenAIModel(id) {
     isPremium: firstSeg === 'pro' || firstSeg === 'astra'
       || (firstSeg === 'sol' && (major < 6 || (major === 6 && minor === 1))),
     isPreview: /(^|-)preview(-|$)/.test(variant || ''),
+    isSpecialised: isSpecialisedOpenAIVariant(variant), // never a latest-* answer (model-specialised.mjs)
     original: id,
   };
 }
@@ -783,6 +784,7 @@ export function pickNewestOpenAI(pool, variant = null) {
   if (!pool || pool.length === 0) return null;
   const parsed = pool.map(parseOpenAIModel).filter(p => {
     if (!p) return false;
+    if (p.isSpecialised && p.variant !== variant) return false; // only by its exact variant
     if (variant === null) return !p.isLite;
     if (variant === 'mini') return p.isLite;
     return p.variant === variant;
