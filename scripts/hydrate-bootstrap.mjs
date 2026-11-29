@@ -406,7 +406,6 @@ function hydrate(opts, env, cwd) {
       if (mode !== undefined) fs.fchmodSync(fd, mode);
     } finally { fs.closeSync(fd); }
   };
-  const permissionBits = (p) => fs.statSync(p).mode & 0o777;
 
   if (!destScriptsSt) {
     fs.mkdirSync(destScripts);
@@ -464,8 +463,12 @@ function hydrate(opts, env, cwd) {
       for (const rel of [...plan.added, ...plan.updated]) {
         current = path.join(dest, rel);
         assertTreeChild(current);
-        const from = path.join(src, rel);
-        writeNew(current, fs.readFileSync(from), permissionBits(from));
+        // Bytes and mode from ONE descriptor, so a source replaced mid-run can't pair one file's
+        // bytes with another's permissions.
+        const sfd = fs.openSync(path.join(src, rel), 'r');
+        let bytes, mode;
+        try { mode = fs.fstatSync(sfd).mode & 0o777; bytes = fs.readFileSync(sfd); } finally { fs.closeSync(sfd); }
+        writeNew(current, bytes, mode);
       }
 
       const pause = env[PAUSE_ENV_VAR];
