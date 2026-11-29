@@ -367,9 +367,11 @@ How to read the failures:
 On the GPT and embedding routes, which carry an api-version, each probe is
 followed by the same request at the made-up version `1999-01-01`, as a negative
 control:
-- **`enforced`**: the control was refused with a 400 or 404, so the configured
-  version is genuinely read. Any other control failure (401, 429, 5xx, network,
-  or the control's own 20s budget) is `inconclusive`. Controls run after every
+- **`enforced`**: the control was refused as a version, with a 404 that names no
+  deployment or a 400 whose message names the api-version, so the configured
+  version is genuinely read. Anything else is `inconclusive`: a DeploymentNotFound
+  404 (the version was accepted), an unrelated 400, a 401, 429, 5xx, network
+  failure, or the control's own 20s budget running out. Controls run after every
   real probe, and never change the exit code.
 - **`ignored`**: the control answered too, so the 200 says nothing about the
   version.
