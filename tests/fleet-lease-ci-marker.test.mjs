@@ -28,7 +28,7 @@ after(cleanupFleetRoots);
 const tmpDirs = [];
 // No bare-pid kills in cleanup (a reused pid could be anyone's): removing the temp folders removes every keeper's marker and job
 // sentinel, and each keeper exits on its next beat by its own rule.
-after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lease-ci-marker-')); tmpDirs.push(d); return d; };
 
 const SCOPE = 'win32:box';
@@ -395,7 +395,7 @@ describe('D2a/D7: the generated workflow steps round-trip through the grant path
     assert.equal(await until(() => fs.statSync(file).mtimeMs > past.getTime() + 1000, 5000), true, 'the keeper beats');
     assert.equal(M.readCiMarkers(machine, new Date()).honoured.length, 1, 'positive control: honoured while the job runs');
     // Cancel: the remove step never runs; the runner empties RUNNER_TEMP at job end.
-    for (const f of fs.readdirSync(runnerTemp)) fs.rmSync(path.join(runnerTemp, f), { force: true });
+    for (const f of fs.readdirSync(runnerTemp)) fs.rmSync(path.join(runnerTemp, f), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     assert.equal(await until(() => !fs.existsSync(file), POLL * 10), true, 'the marker is gone within a few beats of the job ending');
     assert.equal(await until(() => !pidAlive(pid), 5000), true, 'the keeper exits');
     assert.equal(M.readCiMarkers(machine, new Date()).honoured.length, 0);

@@ -227,7 +227,7 @@ export function readCiMarkers(dir, now, probe = defaultProbe(), { reclaim = fals
   const gone = (m) => m.state === 'dead' || m.state === 'expired' || (m.state === 'stale' && now.getTime() - Date.parse(m.since) > LIMITS.ciMarkerMaxMs);
   const keep = (m) => {
     if (reclaim && gone(m)) {
-      try { fs.rmSync(m.file, { force: true }); reclaimed += 1; return; } catch { /* left: still ignored */ }
+      try { fs.rmSync(m.file, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); reclaimed += 1; return; } catch { /* left: still ignored */ }
     }
     markers.push(m);
   };
