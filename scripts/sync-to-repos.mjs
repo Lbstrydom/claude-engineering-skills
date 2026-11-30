@@ -72,7 +72,7 @@ import { lintSkillTree } from './lib/skill-frontmatter-layout.mjs';
 import { resolveEnvValue } from './lib/env-setting.mjs';
 // The bundle inventory has ONE owner (lib/sync-inventory.mjs); this CLI declares no inventory list of its own.
 import { bundleForRepo, versionContractBundle, readSource, realMissingDeps, describeUntrackedMigrations } from './lib/sync-inventory.mjs';
-import { planRootMcp } from './lib/sync-mcp-optin.mjs'; import { consumerLeaseHold } from './lib/sync-lease-hold.mjs';
+import { planRootMcp } from './lib/sync-mcp-optin.mjs'; import { consumerLeaseHold } from './lib/fleet/consumer-hold.mjs';
 
 // Ownership comparand only: a source that cannot be read proves nothing, so it maps to null (the destination stays a collision);
 // only ENOENT is silent. Bundle RESOLUTION never does this (lib/sync-inventory.mjs `readSource` throws).
@@ -793,9 +793,6 @@ async function main() {
 
     // One sync at a time writes into a consumer (pre-push syncs from several worktrees race on payload, manifest and
     // receipt). Held until the receipt is committed (released below); a dry run writes nothing and takes no lock.
-    // Nor while a gate or train of THIS consumer holds the machine lease (lib/sync-lease-hold.mjs); a dry run only reports it.
-    { const hold = consumerLeaseHold(repo.path); if (hold.note) console.log(`  ${Y}note${X}  ${hold.note}`);
-      if (hold.refuse) { console.log(`  ${DRY_RUN ? `${Y}WOULD SKIP` : `${R}SKIP`}${X}  ${repo.name}: ${hold.reason}`); if (!DRY_RUN) { totalErrors++; console.log(''); continue; } } }
     let lock = null;
     let manifestWritten = false; // read after the lock is released (the summary), so declared outside the try
     if (!DRY_RUN) {
@@ -804,6 +801,10 @@ async function main() {
         totalErrors++; console.log(''); continue;
       }
     }
+    // Nor while a gate or train of THIS consumer holds the machine lease (lib/fleet/consumer-hold.mjs) - asked AFTER the sync lock, so a
+    // wait for another sync cannot stale it; a dry run skips the same way but counts no error. Cooperative: a gate that starts later is not stopped.
+    { const hold = consumerLeaseHold(repo.path); if (hold.note) console.log(`  ${Y}note${X}  ${hold.note}`);
+      if (hold.refuse) { console.log(`  ${DRY_RUN ? `${Y}WOULD SKIP` : `${R}SKIP`}${X}  ${repo.name}: ${hold.reason}`); await lock?.release(); if (!DRY_RUN) totalErrors++; console.log(''); continue; } }
     // A read that is not `absent`/`present` (or a path containment refused) is never read as "no file".
     const unusable = (r, what) => (['unreadable', 'malformed', 'refused'].includes(r.state)
       ? (console.log(`  ${R}ABORT${X}  ${what}: ${r.state} (${r.reason ?? r.message ?? r.code}) — not treated as absent`), true) : false);

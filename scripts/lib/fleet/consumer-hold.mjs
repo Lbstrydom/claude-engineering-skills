@@ -15,10 +15,10 @@
  * queues behind everything. Cooperative like the lease: an unreadable or
  * unconfigured lease is reported and does not block.
  *
- * @module scripts/lib/sync-lease-hold
+ * @module scripts/lib/fleet/consumer-hold
  */
-import { machineDir, readLease, classifyHeavy, defaultProbe, LeaseConfigError } from './fleet/lease.mjs';
-import { repoIdentity } from './fleet/lease-cmd.mjs';
+import { machineDir, readLease, classifyHeavy, defaultProbe, LeaseConfigError } from './lease.mjs';
+import { repoIdentity } from './lease-cmd.mjs';
 
 /**
  * @param {string} repoPath consumer checkout the sync is about to write into

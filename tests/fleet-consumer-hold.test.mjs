@@ -11,9 +11,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { consumerLeaseHold } from '../scripts/lib/sync-lease-hold.mjs';
+import { consumerLeaseHold } from '../scripts/lib/fleet/consumer-hold.mjs';
 import { LeaseConfigError } from '../scripts/lib/fleet/lease.mjs';
 import { world, T0 } from './helpers/fleet-lease-world.mjs';
+import { makeFleetRepo, runFleet, scrubbedEnv, tmpRoot } from './helpers/fleet-repo.mjs';
+import { seedInstalledDeps, runSyncCli, whySyncFailed } from './helpers/consumer-fixture.mjs';
 
 const NOW = new Date('2026-11-30T20:20:00.000Z');
 const ME = { repoKey: 'aaaaaaaaaaaa', repo: 'owner/consumer' };
@@ -87,12 +89,32 @@ describe('consumerLeaseHold — end to end on a real lease and real repositories
   });
 });
 
-describe('sync-to-repos wiring', () => {
-  it('asks consumerLeaseHold before it takes the consumer sync lock, and a refusal skips that consumer', () => {
-    const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'scripts', 'sync-to-repos.mjs'), 'utf8');
-    const ask = src.indexOf('consumerLeaseHold(repo.path)');
-    const lock = src.indexOf('acquireConsumerLock(repo.path)');
-    assert.ok(ask > 0 && lock > ask, 'the lease must be checked before the sync lock is taken');
-    assert.match(src.slice(ask, lock), /if \(hold\.refuse\)[\s\S]*if \(!DRY_RUN\) \{ totalErrors\+\+; console\.log\(''\); continue; \}/);
+describe('sync-to-repos honours the hold — behavioural, the real CLI into a real repository (Tier 3 sync seam)', () => {
+  it('a held lease for the target SKIPS it with a failing exit and writes nothing; a dry run reports WOULD SKIP; the free target syncs', async () => {
+    const fx = makeFleetRepo();
+    fs.writeFileSync(path.join(fx.repo, 'package.json'), JSON.stringify({ name: 'hold-fixture', type: 'module' }, null, 2));
+    seedInstalledDeps(fx.repo);
+    const machine = tmpRoot('fleet-machine-');
+    const env = scrubbedEnv({ FLEET_TELEMETRY: 'off', FLEET_MACHINE_DIR: machine });
+    assert.equal(runFleet(['claim', '--id', 'main', '--intent', 'gate', '--paths', 'a.txt'], { cwd: fx.repo, env }).status, 0);
+    assert.equal(runFleet(['lease', 'acquire', '--for', '30'], { cwd: fx.repo, env }).status, 0);
+    const bundle = path.join(fx.repo, 'scripts', '.claude-skills');
+    // The sync lock lives in the bundle directory, so a refused run may leave it EMPTY; no file may land in it.
+    const bundleFiles = () => (fs.existsSync(bundle) ? fs.readdirSync(bundle) : []);
+
+    const real = await runSyncCli(['--target-path', fx.repo, '--no-prompt'], { env });
+    assert.notEqual(real.code, 0, 'a refused consumer must fail the run');
+    assert.match(real.out, /SKIP.*holds the machine lease for this repository/);
+    assert.deepEqual(bundleFiles(), [], 'nothing may be written into a held consumer');
+
+    const dry = await runSyncCli(['--dry-run', '--target-path', fx.repo], { env });
+    assert.equal(dry.code, 0, whySyncFailed(dry));
+    assert.match(dry.out, /WOULD SKIP.*holds the machine lease/);
+    assert.doesNotMatch(dry.out, /Would create: [1-9]/, 'the dry run must not preview a sync the real run refuses');
+
+    assert.equal(runFleet(['lease', 'release'], { cwd: fx.repo, env }).status, 0);
+    const free = await runSyncCli(['--target-path', fx.repo, '--no-prompt'], { env });
+    assert.equal(free.code, 0, whySyncFailed(free));
+    assert.ok(bundleFiles().length > 0, 'positive control: once the lease is released the same sync writes');
   });
 });
