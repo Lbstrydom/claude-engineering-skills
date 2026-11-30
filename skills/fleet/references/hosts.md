@@ -2,7 +2,7 @@
 summary: Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe.
 ---
 
-# Fleet on other hosts (VS Code harnesses) - as of 2026-11-24, VS Code 1.147 (smoke run `20261123T115033-48d0cf22`, 2026-11-23/24, PARTIAL: `obs` marks what it exercised; everything else is still docs)
+# Fleet on other hosts (VS Code harnesses) - as of 2026-11-30 (smoke run `20261123T115033-48d0cf22`, 2026-11-23/24, 1.147; follow-up 2026-11-25/30, mostly 1.148.0; both PARTIAL: `obs` marks what they exercised; everything else is still docs)
 
 `node scripts/fleet.mjs` needs only node and git, so it runs on every host. What differs is how SESSIONS get started and
 coordinated. Three things are easy to conflate; keep them apart:
@@ -58,19 +58,19 @@ unavailable (1.142).
 
 Cell prefix: **obs** = observed (a consumer session or this repo's code), **doc** = in the official VS Code docs, **untested** =
 nobody has run it for fleet. "Not stated" means the docs are silent, which is not "no". An `obs` cell is run `20261123T115033-48d0cf22` unless it says
-otherwise; a failed or blocked check is an observation too. Earlier, a consumer ran the CLI in VS Code, harness unrecorded.
+otherwise (`obs 11-2x` = the follow-up); a failed or blocked check is an observation too. Earlier, a consumer ran the CLI in VS Code, harness unrecorded.
 
 | | Local | Copilot | Claude | Codex |
 |---|---|---|---|---|
-| fleet CLI | untested | obs (terminals of the Copilot pass): claims register; a same-intent claim with disjoint paths and an overlap both refused, exit 3; lease contender refused, exit 75. Reload and land approval untested | untested | untested |
-| Independent sessions + New Worktree | doc | obs: an agent-started worktree session replied and took a follow-up | doc (Experimental) | doc (Experimental) |
+| fleet CLI | untested | obs (terminals of the Copilot pass): claims register; a same-intent claim with disjoint paths and an overlap both refused, exit 3; lease contender refused, exit 75. Reload and land approval untested. 11-26: `git status` probes passed 5000 ms (`FLEET_GIT_STATUS_TIMEOUT_MS` raises it) | untested | untested |
+| Independent sessions + New Worktree | doc | obs: an agent-started worktree session replied and took a follow-up. obs 11-30: one asked to use an existing worktree ran on `main` and claimed there; check its cwd | doc (Experimental) | doc (Experimental) |
 | Survives closing the window | doc: no | doc: yes while the Agent Host runs | not stated | not stated |
 | Subagents | doc: stateless, no follow-up | doc | doc: separate context | doc: provider-native |
 | Agent-callable session list/spawn/message | none documented | obs: spawn and message (names unrecorded); list not exercised | obs: list; spawn and message only self-reported | not stated |
-| Hooks | doc: 8 events; Claude-format files need `chat.useClaudeHooks`, matchers ignored | doc: Copilot SDK. obs: `.github/hooks` fired UserPromptSubmit only (24 captures), no Pre/PostToolUse after shell and edit prompts; Tier 2 deferred | doc: Claude SDK, hooks from `.claude/settings*.json`; `.github/hooks` is not a documented source, so the run's captures are not evidence for this column | doc: Codex runtime |
+| Hooks | doc: 8 events; Claude-format files need `chat.useClaudeHooks`, matchers ignored | obs 11-26: `.github/hooks` (`version: 1`) fired prompt, pre and post tool events; an empty tool-event `matcher` skips that entry (why 11-23 captured prompts only). `.claude/settings.json` hooks: doc only. Tier 2 deferred: no committed fixtures | doc: Claude SDK, hooks from `.claude/settings*.json`, not `.github/hooks`. obs 11-26: a diagnostic `PreToolUse` hook found neither `node` nor Git Bash and blocked the call (cause unknown) | doc: Codex runtime |
 | Claude Code desktop tools (`start_session`, `SendMessage`, titles) | n/a | obs: not exposed | n/a | n/a |
-| `rg` on the agent's shell PATH | n/a | obs: yes (15.0.0), not blocked | obs FAIL: not found | untested |
-| MCP servers from `.mcp.json` | untested | obs FAIL: `playwright`, `mermaid` listed once each, both Error, cause unknown | untested | untested |
+| `rg` on the agent's shell PATH | n/a | obs: yes (15.0.0), not blocked | obs FAIL 11-23: not found. obs 11-26: found, in a workspace with no hooks | untested |
+| MCP servers (`.mcp.json`, `.vscode/mcp.json`) | untested | obs 11-26: with a name in both files the `.vscode` entry ran and the root one showed disabled. `playwright`, `mermaid` hit 60 s start-up timeouts (cause unproven) | obs 11-26: offline probes from both files listed; a duplicate name resolved to `.vscode` | untested |
 | Computer Use (screen control of other windows) | n/a | offered: on for all of Copilot, CLI included, until `/computer off`. Not a session API: it fills no session role | not stated | not stated |
 
 Hook payloads, tool names and output decisions differ by harness: copying a Claude hook file does not give the same lifecycle
@@ -108,4 +108,4 @@ never treat a hook as new user authority.
 
 Two sessions on two worktrees: both appear in `fleet status`; overlapping `--paths` is refused; a second heavy job waits on the
 lease; a job outlives the parent turn that started it; state survives a window reload; shipping needs the user's go-ahead.
-Record what held on that host and harness version, and when. Recorded so far: run `20261123T115033-48d0cf22` (Copilot, PARTIAL; the Matrix).
+Record what held on that host and harness version, and when. Recorded so far: run `20261123T115033-48d0cf22` and the 2026-11-25/30 follow-up (both PARTIAL; the Matrix).
