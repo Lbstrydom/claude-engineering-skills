@@ -35,7 +35,7 @@ export function consumerLeaseHold(repoPath, { env = process.env, now = new Date(
   const r = read(dir);
   if (r.state === 'unreadable') return { refuse: false, note: `machine lease unreadable (${r.reason}): cannot tell whether a gate or train is running in this consumer` };
   const heavy = r.lease?.heavy;
-  if (!heavy) return { refuse: false };
+  if (!heavy) return { refuse: false }; // a free slot answers the question for EVERY repository: no need to identify this one
   const id = identify(repoPath);
   if (!id) return { refuse: false, note: 'could not identify this consumer repository, so the machine lease was not checked against it' };
   if (heavy.repoKey !== id.repoKey) return { refuse: false };

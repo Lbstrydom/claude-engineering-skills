@@ -803,7 +803,7 @@ async function main() {
     }
     // Nor while a gate or train of THIS consumer holds the machine lease (lib/fleet/consumer-hold.mjs) - asked AFTER the sync lock, so a
     // wait for another sync cannot stale it; a dry run skips the same way but counts no error. Cooperative: a gate that starts later is not stopped.
-    { const hold = consumerLeaseHold(repo.path); if (hold.note) console.log(`  ${Y}note${X}  ${hold.note}`);
+    { let hold; try { hold = consumerLeaseHold(repo.path); } catch (e) { await lock?.release(); throw e; } if (hold.note) console.log(`  ${Y}note${X}  ${hold.note}`);
       if (hold.refuse) { console.log(`  ${DRY_RUN ? `${Y}WOULD SKIP` : `${R}SKIP`}${X}  ${repo.name}: ${hold.reason}`); await lock?.release(); if (!DRY_RUN) totalErrors++; console.log(''); continue; } }
     // A read that is not `absent`/`present` (or a path containment refused) is never read as "no file".
     const unusable = (r, what) => (['unreadable', 'malformed', 'refused'].includes(r.state)
