@@ -94,6 +94,9 @@ function isInside(child, parent) {
 function lstatOrNull(p) {
   try { return fs.lstatSync(p); } catch (err) { if (err.code === 'ENOENT') return null; throw err; }
 }
+// Path-traversal review (Snyk CWE-23, 2026-11-30): readlink returns the LINK'S OWN TEXT for a refusal
+// message; it opens nothing and follows nothing. Every caller passes a path the code built: a tree-walk
+// entry under a root it computed (refuseLinks), or src / scripts / dest, all derived from git and cwd.
 function linkTarget(p) {
   try { return fs.readlinkSync(p); } catch { return '?'; }
 }
@@ -203,6 +206,11 @@ function walk(root, skip = () => false) {
   const entries = new Map();
   const links = [];
   const special = [];
+  // Path-traversal review (Snyk CWE-23, 2026-11-30): `rel` is only ever '' or names joined from readdir
+  // results (a dirent name cannot hold a separator, and readdir never yields '.' or '..'). Recursion goes
+  // only into entries lstat calls real directories; links are collected, never descended. Nothing from
+  // file contents or argv reaches it. A directory swapped for a link mid-walk can at most LIST names,
+  // and every write and prune of such a name is refused by assertTreeChild (realpath of the parent).
   const visit = (rel) => {
     for (const d of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${d.name}` : d.name;
@@ -441,6 +449,10 @@ function hydrate(opts, env, cwd) {
 
       phase = 'prune';
       for (const rel of [...plan.prune].sort((a, b) => b.split('/').length - a.split('/').length)) {
+        // Path-traversal review (Snyk CWE-23, 2026-11-30): plan.prune holds only names from the walk of
+        // `dest` (planTree), never file contents or argv. assertTreeChild refuses a path that is itself a
+        // link, then realpaths its PARENT and requires it to be dest or strictly inside it, by path
+        // component (isInside: rejects '..', '../x' and absolute). fs.rmSync never follows a link.
         current = path.join(dest, rel);
         assertTreeChild(current);
         rm(current);
