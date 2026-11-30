@@ -23,18 +23,46 @@ export const STDOUT_CAP = 65536;
 /** Seconds a `--help` may take before it counts as having started real work. */
 export const HELP_TIMEOUT_MS = 60000;
 
+/** A fake value for every Azure setting the `azure` profile turns on: plainly not a real resource or secret. */
+const FAKE = 'help-probe';
+
+/**
+ * The provider profiles every CLI is probed under. **Why (2026-11-30).** A probe sees
+ * only the code its environment reaches: `azure-doctor --help` made a live call on an
+ * Azure consumer but read clean here, because this machine has no Azure settings, so
+ * the gate never ran any Azure-only path. `public` scrubs every ambient `AZURE_*`
+ * (an empty value is "unset" to the config AND stops `.env` refilling it), so its
+ * verdict no longer depends on the machine; `azure` sets a fake, unreachable profile.
+ *
+ * @param {NodeJS.ProcessEnv} [ambient]
+ * @returns {Record<string, Record<string, string>>} profile name → env overrides
+ */
+export function probeProfiles(ambient = process.env) {
+  const scrub = Object.fromEntries(Object.keys(ambient).filter((k) => k.startsWith('AZURE_')).map((k) => [k, '']));
+  return {
+    public: scrub,
+    azure: {
+      ...scrub,
+      AZURE_OPENAI_ENDPOINT: `https://${FAKE}.invalid`, AZURE_OPENAI_API_KEY: FAKE,
+      AZURE_OPENAI_EMBED_DEPLOYMENT: FAKE, AZURE_OPENAI_GPT_DEPLOYMENT: FAKE, AZURE_FOUNDRY_CLAUDE_DEPLOYMENT: FAKE,
+    },
+  };
+}
+
 /**
  * @param {string} scriptAbs absolute path of the CLI
- * @param {{cwd: string, timeoutMs?: number, args?: string[], label?: string, captureStdout?: boolean}} opts
+ * @param {{cwd: string, timeoutMs?: number, args?: string[], label?: string, captureStdout?: boolean, envOverrides?: Record<string, string>}} opts
+ *   `envOverrides` (a {@link probeProfiles} entry) is applied BEFORE the poisoning, so no profile can unpoison a store or proxy.
  * @returns {Promise<{file: string, kinds: string[], violations: Array<{kind:string, detail:string}>, exitCode: number|null, timedOut: boolean}>}
  */
-export function probeHelp(scriptAbs, { cwd, timeoutMs = HELP_TIMEOUT_MS, args = ['--help'], label = path.basename(scriptAbs), captureStdout = false }) {
+export function probeHelp(scriptAbs, { cwd, timeoutMs = HELP_TIMEOUT_MS, args = ['--help'], label = path.basename(scriptAbs), captureStdout = false, envOverrides = {} }) {
   const logDir = fs.mkdtempSync(path.join(os.tmpdir(), 'help-probe-'));
   const log = path.join(logDir, 'log.jsonl');
   fs.writeFileSync(log, '');
   // Poisoned env: nothing the CLI reads can point it at a real store or service.
   const env = {
     ...process.env,
+    ...envOverrides,
     HELP_PROBE_LOG: log,
     // APPENDED to any ambient NODE_OPTIONS (--no-warnings, memory limits, loaders), never replacing it.
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${pathToFileURL(PRELOAD).href}`].filter(Boolean).join(' '),

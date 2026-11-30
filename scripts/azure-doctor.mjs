@@ -29,7 +29,7 @@
  * @module scripts/azure-doctor
  */
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import './lib/help-guard-run.mjs'; import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { resolve, dirname, sep } from 'node:path';
 import readline from 'node:readline';
 import { azureConfig } from './lib/config.mjs';

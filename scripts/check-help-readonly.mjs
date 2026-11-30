@@ -10,7 +10,9 @@
  * the file mention `--help`?" cannot answer this, so every `scripts/*.mjs` is
  * RUN with `--help` under an instrumented preload
  * (`lib/help-probe/preload.mjs`) that records and blocks writes, network and
- * non-read-only spawns, so the census itself cannot hurt anything.
+ * non-read-only spawns, so the census itself cannot hurt anything. Each CLI is
+ * probed once per provider profile (`probeProfiles`), so an Azure-only path is
+ * reached on a machine with no Azure settings (azure-doctor, 2026-11-30).
  *
  * **Absolute, not baselined.** A baseline would hold KNOWN side effects on
  * `--help` — a paid provider call, a created worktree — which is the exact bug.
@@ -32,7 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
-import { probeHelp, mapPool } from './lib/help-probe/probe.mjs';
+import { probeHelp, probeProfiles, mapPool } from './lib/help-probe/probe.mjs';
 import { REGISTRY } from './lib/cross-skill/registry.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -162,6 +164,17 @@ export function withStaticFinding(result, root = ROOT) {
   };
 }
 
+/**
+ * Every probe once per provider profile ({@link probeProfiles}). The `public` run keeps the
+ * bare label, so its offender ids are unchanged; any other profile's label carries
+ * ` [<profile>]` — `azure-doctor.mjs [azure]::network` says WHICH environment reached it.
+ */
+export function profileRuns(probes, profiles = probeProfiles()) {
+  return Object.entries(profiles).flatMap(([profile, env]) => probes.map((p) => ({
+    ...p, profile, env, label: profile === 'public' ? p.label : `${p.label} [${profile}]`,
+  })));
+}
+
 /** @param {{file:string, kinds:string[]}[]} results */
 export function offenderIds(results) {
   // `hang` IS gated: a CLI that has not exited has not been shown read-only, and
@@ -195,10 +208,11 @@ async function main() {
     if (probes.length === 0) { process.stderr.write(`check-help-readonly: --only ${only} matches no CLI in the census\n`); return finishAndExit(2); }
   }
   const files = probes;
+  const runs = profileRuns(probes);
 
-  const results = (await mapPool(probes, CONCURRENCY, (p) => probeHelp(p.abs, { cwd: ROOT, label: p.label, args: p.args, captureStdout: !p.top })))
-    // The static no-help-contract half reads a CLI's source: top-level entry points only.
-    .map((r, i) => (probes[i].top ? withStaticFinding(r) : withHandledFinding(r)));
+  const results = (await mapPool(runs, CONCURRENCY, (p) => probeHelp(p.abs, { cwd: ROOT, label: p.label, args: p.args, captureStdout: !p.top, envOverrides: p.env })))
+    // The static no-help-contract half reads a CLI's source (profile-independent): top-level entry points, once.
+    .map((r, i) => (!runs[i].top ? withHandledFinding(r) : runs[i].profile === 'public' ? withStaticFinding(r) : r));
   const ids = offenderIds(results);
 
   if (process.argv.includes('--report')) {
@@ -219,7 +233,7 @@ async function main() {
       + "Fix the CLI, never a baseline: make `import './lib/help-guard-run.mjs'` its FIRST import "
       + '(see lib/help-guard.mjs), or handle --help before any side effect.\n');
   }
-  process.stdout.write(`help-readonly: ${files.length} CLI(s) probed, ${ids.length} offender(s) — ${ok ? 'OK' : 'FAIL'}\n`);
+  process.stdout.write(`help-readonly: ${files.length} CLI(s) probed under ${new Set(runs.map((r) => r.profile)).size} provider profile(s), ${ids.length} offender(s) — ${ok ? 'OK' : 'FAIL'}\n`);
   return finishAndExit(ok ? 0 : 1);
 }
 
