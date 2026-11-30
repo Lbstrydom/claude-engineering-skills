@@ -611,6 +611,7 @@
     ],
     "install": [
       "claudemd-management",
+      "fleet",
       "gate-honesty",
       "shared-lib",
       "stores"
