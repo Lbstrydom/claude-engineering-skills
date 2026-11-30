@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { helpGuardEntry, usageFromSource, wantsHelp } from '../scripts/lib/help-guard.mjs';
 import { probeHelp, probeProfiles } from '../scripts/lib/help-probe/probe.mjs';
 import {
-  hasHelpContract, offenderIds, listEntryPoints, listSubcommandProbes, withHandledFinding, profileRuns,
+  hasHelpContract, offenderIds, listEntryPoints, listSubcommandProbes, withHandledFinding, profileRuns, visibleEnv,
 } from '../scripts/check-help-readonly.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -341,6 +341,13 @@ describe('provider profiles — an Azure-only path is probed on a machine with n
     const az = await probeHelp(f, { cwd: dir, envOverrides: profiles.azure });
     assert.deepEqual(pub.kinds, [], 'public must scrub the ambient endpoint, or its verdict depends on the machine');
     assert.deepEqual(az.kinds, ['network']);
+  });
+
+  it('a key that lives only in an env file is scrubbed too, and the endpoint is scrubbed even when absent (audit R1)', () => {
+    const seen = visibleEnv('/repo', () => ({ env: { AZURE_ONLY_IN_FILE: 'x' } }));
+    assert.equal(seen.AZURE_ONLY_IN_FILE, 'x');
+    assert.deepEqual(probeProfiles(seen).public.AZURE_ONLY_IN_FILE, '');
+    assert.deepEqual(probeProfiles({}).public, { AZURE_OPENAI_ENDPOINT: '' });
   });
 
   it('a profile cannot unpoison the store or the proxy', async () => {

@@ -30,15 +30,19 @@ const FAKE = 'help-probe';
  * The provider profiles every CLI is probed under. **Why (2026-11-30).** A probe sees
  * only the code its environment reaches: `azure-doctor --help` made a live call on an
  * Azure consumer but read clean here, because this machine has no Azure settings, so
- * the gate never ran any Azure-only path. `public` scrubs every ambient `AZURE_*`
- * (an empty value is "unset" to the config AND stops `.env` refilling it), so its
- * verdict no longer depends on the machine; `azure` sets a fake, unreachable profile.
+ * the gate never ran any Azure-only path. `public` scrubs every `AZURE_*` the CLI
+ * could see (an empty value is "unset" to the config AND stops `.env` refilling it),
+ * so its verdict no longer depends on the machine; `azure` sets a fake, unreachable
+ * profile. `ambient` must therefore be what the CLI will SEE: the process env AND the
+ * env files it loads (the gate passes `readEnvLayers(root).env`), never `process.env`
+ * alone, or a key that lives only in `~/.audit-loop.env` escapes the scrub.
+ * `AZURE_OPENAI_ENDPOINT`, the key that switches Azure on, is scrubbed even when absent.
  *
  * @param {NodeJS.ProcessEnv} [ambient]
  * @returns {Record<string, Record<string, string>>} profile name → env overrides
  */
 export function probeProfiles(ambient = process.env) {
-  const scrub = Object.fromEntries(Object.keys(ambient).filter((k) => k.startsWith('AZURE_')).map((k) => [k, '']));
+  const scrub = Object.fromEntries([...new Set(['AZURE_OPENAI_ENDPOINT', ...Object.keys(ambient)])].filter((k) => k.startsWith('AZURE_')).map((k) => [k, '']));
   return {
     public: scrub,
     azure: {

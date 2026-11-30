@@ -36,6 +36,7 @@ import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { probeHelp, probeProfiles, mapPool } from './lib/help-probe/probe.mjs';
 import { REGISTRY } from './lib/cross-skill/registry.mjs';
+import { readEnvLayers } from './lib/load-shared-env.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const KNOWN_FLAGS = ['--json', '--report', '--only'];
@@ -165,11 +166,19 @@ export function withStaticFinding(result, root = ROOT) {
 }
 
 /**
+ * The env a probed CLI will actually see: this process's env plus the env files it loads
+ * (`~/.audit-loop.env`, the repo `.env`). A key only in a file must be scrubbed too.
+ */
+export function visibleEnv(root = ROOT, read = readEnvLayers) {
+  return { ...read(root).env, ...process.env };
+}
+
+/**
  * Every probe once per provider profile ({@link probeProfiles}). The `public` run keeps the
  * bare label, so its offender ids are unchanged; any other profile's label carries
  * ` [<profile>]` — `azure-doctor.mjs [azure]::network` says WHICH environment reached it.
  */
-export function profileRuns(probes, profiles = probeProfiles()) {
+export function profileRuns(probes, profiles = probeProfiles(visibleEnv())) {
   return Object.entries(profiles).flatMap(([profile, env]) => probes.map((p) => ({
     ...p, profile, env, label: profile === 'public' ? p.label : `${p.label} [${profile}]`,
   })));
