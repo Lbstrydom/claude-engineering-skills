@@ -23,6 +23,10 @@
 
 `hosts.md` carries the exercised cells as `obs`. **Tier 2 deferred: no recorded fixtures.** The smoke run recorded no PreToolUse or PostToolUse payload, so Copilot's tool-event field names still rest on docs, not recordings.
 
+**Follow-up (2026-11-25/30, mostly 1.148.0).** The missing tool events were the capture config's empty `matcher`. With
+`version: 1` and no matcher, tool events were captured; the payloads are still raw on the work machine, so Tier 2 stays
+deferred until projected fixtures land with their mapping.
+
 **Approval markers.** ⚑ marks a change Louis must approve before a chip implements it. There are two of them: Cluster C
 (a new file written into consumers) and the smoke runbook's own instruction to run it. No change in this plan loosens a
 gate.

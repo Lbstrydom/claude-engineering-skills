@@ -179,8 +179,8 @@ block extracts them from the file you are reading, so you never copy JavaScript 
   }
   New-Item -ItemType Directory -Force -Path '.github\hooks' | Out-Null
   $command = 'node "' + (Join-Path $run 'capture.mjs') + '"'
-  $entry = @(@{ matcher = ''; hooks = @(@{ type = 'command'; command = $command; timeout = 5 }) })
-  $config = @{ hooks = @{ UserPromptSubmit = $entry; PreToolUse = $entry; PostToolUse = $entry } }
+  $entry = @(@{ type = 'command'; command = $command; timeoutSec = 15 })
+  $config = @{ version = 1; hooks = @{ UserPromptSubmit = $entry; PreToolUse = $entry; PostToolUse = $entry } }
   $config | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $hookConfig
   Set-Content -NoNewline -Path (Join-Path $run 'current-host.txt') -Value 'copilot'
   Get-ChildItem $run | Select-Object Name
@@ -192,10 +192,17 @@ You should see `capture.mjs`, `project.mjs` and `current-host.txt`. The config i
 ignore, so a leftover shows in `git status`. That is deliberate: it cannot hide. The capture script never prints, never
 blocks, and writes only under `$run`. Its capture word is `current-host.txt` (you change it at the start of each harness).
 
+**Keep this config shape: `version = 1`, flat entries, no `matcher`.** Measured 2026-11-23: nested groups with
+`matcher = ''` made Copilot skip `preToolUse` and `postToolUse` (`agenthost.log`: `matcher cannot be empty — hook will
+be skipped`), so only prompts were captured. Measured 2026-11-26 on 1.148.0: this shape captured both tool events. The
+[hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) says an empty `PreToolUse` matcher fires
+for every tool; the runtime disagreed. A 5-second timeout also expired repeatedly, hence 15. A `PreToolUse` command hook
+that **errors** denies the tool call: if this hook starts blocking tools, go to §7.
+
 ### 1.4 Quit VS Code completely, then relaunch with the arch-memory hook disabled
 
-The repo's own `.claude/settings.json` hooks **also fire** under the Copilot harness. Without the variable below, each
-prompt you send would pay for an embedding and a store call (`arch-memory-check.sh`) before the plan's skip exists.
+The repo's own `.claude/settings.json` hooks are documented to **also fire** under the Copilot harness (not yet
+observed). Without the variable below, each prompt you send could pay for an embedding and a store call (`arch-memory-check.sh`) before the plan's skip exists.
 
 1. Close every VS Code window.
 2. Confirm nothing is left running (the Copilot Agent Host can outlive a closed window):
@@ -314,9 +321,8 @@ on. In **H1** that is a finding. In **H2 and H3** it is expected and says nothin
 harness documents `.github/hooks` as a source ([VS Code hooks](https://code.visualstudio.com/docs/agent-customization/hooks)),
 while Claude reads hooks from its settings files ([Claude Code hooks](https://code.claude.com/docs/en/hooks)).
 
-**Known limit of this capture hook** (unfixed): §1.3 writes nested Claude-style groups with no `version`, but the
-[Copilot hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) documents `version: 1` with
-flat entries. Whether that is why the 2026-11-23 run captured no tool event is **unmeasured**.
+In H1, if tools ran but only prompts were captured, search the `agenthost.log` files under
+`$env:APPDATA\Code\logs` for `Invalid hook configuration`.
 
 Then check whether the repo's own
 `.claude/settings.json` hooks left a trace: `Get-Content .audit\quickfix-hits.jsonl -ErrorAction SilentlyContinue`.
@@ -544,10 +550,13 @@ tests/fixtures/hook-payloads/claude-extension/
 ```
 
 Cluster D's Tier 2 (the quick-fix, syntax and grep hooks reading Copilot's tool input) needs, under `copilot/`:
-`pretooluse.bash.json` or `pretooluse.powershell.json` (the shell command), `posttooluse.edit.json` or
-`posttooluse.str_replace_editor.json` (an edit), `posttooluse.create.json` (a write) and `userpromptsubmit.json`. If those
-are missing when Cluster D starts, it ships Tier 1 only and reports "Tier 2 deferred: no recorded fixtures". Commit only
-after §7 passes, and only these paths by name:
+`pretooluse.bash.json` (the shell command), `posttooluse.edit.json` (an edit or a new file) and
+`userpromptsubmit.json`. The names follow the payload's `tool_name`; with PascalCase events, run `20261125` saw `Bash`,
+`Edit` and `Read` only: `powershell` arrived as `Bash`, and `apply_patch` (used to create files too) as `Edit`, with
+`tool_input` a **string**, not an object. If the fixtures are missing when Tier 2 starts, report
+"Tier 2 deferred: no recorded fixtures". `tests/hook-host.test.mjs` fails as soon as a tool fixture lands without its
+mapping, so commit fixtures together with the Tier 2 code. Otherwise commit only after §7 passes, and only these paths
+by name:
 
 ```powershell
 git switch -c vscode-hook-fixtures
