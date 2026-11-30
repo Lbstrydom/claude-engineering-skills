@@ -13,9 +13,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { helpGuardEntry, usageFromSource, wantsHelp } from '../scripts/lib/help-guard.mjs';
-import { probeHelp } from '../scripts/lib/help-probe/probe.mjs';
+import { probeHelp, probeProfiles } from '../scripts/lib/help-probe/probe.mjs';
 import {
-  hasHelpContract, offenderIds, listEntryPoints, listSubcommandProbes, withHandledFinding,
+  hasHelpContract, offenderIds, listEntryPoints, listSubcommandProbes, withHandledFinding, profileRuns, visibleEnv,
 } from '../scripts/check-help-readonly.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -322,5 +322,50 @@ describe('cross-skill subcommand --help (2026-11-23: `ledger mint --help` minted
     assert.equal(out.status, 0);
     assert.match(out.stdout, /^Usage: node scripts\/cross-skill\.mjs ledger/);
     assert.doesNotMatch(out.stdout, /work_item_id/);
+  });
+});
+
+describe('provider profiles — an Azure-only path is probed on a machine with no Azure settings (azure-doctor, 2026-11-30)', () => {
+  it('public scrubs every ambient AZURE_* to empty; azure sets a fake, unreachable profile', () => {
+    const p = probeProfiles({ AZURE_OPENAI_ENDPOINT: 'https://real.example', AZURE_SOMETHING_NEW: 'x', OPENAI_API_KEY: 'k' });
+    assert.deepEqual(p.public, { AZURE_OPENAI_ENDPOINT: '', AZURE_SOMETHING_NEW: '' });
+    assert.equal(p.azure.AZURE_SOMETHING_NEW, '', 'an ambient key the profile does not set is still scrubbed');
+    assert.match(p.azure.AZURE_OPENAI_ENDPOINT, /^https:\/\/[^/]+\.invalid$/);
+    assert.ok(!('OPENAI_API_KEY' in p.azure), 'non-Azure settings are left alone');
+  });
+
+  it('positive control: a CLI that reaches the network only when Azure is configured is flagged under azure, clean under public', async () => {
+    const f = fixture('azure-only.mjs', `if ((process.env.AZURE_OPENAI_ENDPOINT || '').trim()) { try { await fetch('http://example.invalid/'); } catch {} }`);
+    const profiles = probeProfiles({ AZURE_OPENAI_ENDPOINT: 'https://real.example' });
+    const pub = await probeHelp(f, { cwd: dir, envOverrides: profiles.public });
+    const az = await probeHelp(f, { cwd: dir, envOverrides: profiles.azure });
+    assert.deepEqual(pub.kinds, [], 'public must scrub the ambient endpoint, or its verdict depends on the machine');
+    assert.deepEqual(az.kinds, ['network']);
+  });
+
+  it('a key that lives only in an env file is scrubbed too, and the endpoint is scrubbed even when absent (audit R1)', () => {
+    const seen = visibleEnv('/repo', () => ({ env: { AZURE_ONLY_IN_FILE: 'x' } }));
+    assert.equal(seen.AZURE_ONLY_IN_FILE, 'x');
+    assert.deepEqual(probeProfiles(seen).public.AZURE_ONLY_IN_FILE, '');
+    assert.deepEqual(probeProfiles({}).public, { AZURE_OPENAI_ENDPOINT: '' });
+  });
+
+  it('a profile cannot unpoison the store or the proxy', async () => {
+    const f = fixture('env-dump.mjs', `process.stdout.write(JSON.stringify({ db: process.env.AUDIT_DB_URL, proxy: process.env.HTTPS_PROXY }));`);
+    const r = await probeHelp(f, { cwd: dir, captureStdout: true, envOverrides: { AUDIT_DB_URL: 'postgres://real', HTTPS_PROXY: 'http://real:1' } });
+    assert.deepEqual(JSON.parse(r.stdout), { db: '', proxy: 'http://127.0.0.1:9' });
+  });
+
+  it('profileRuns: every probe once per profile; public keeps the bare label, others are suffixed', () => {
+    const runs = profileRuns([{ abs: '/x/a.mjs', args: ['--help'], label: 'a.mjs', top: true }], { public: {}, azure: { K: 'v' } });
+    assert.deepEqual(runs.map((r) => [r.profile, r.label]), [['public', 'a.mjs'], ['azure', 'a.mjs [azure]']]);
+    assert.deepEqual(offenderIds([{ file: runs[1].label, kinds: ['network'] }]), ['a.mjs [azure]::network']);
+  });
+
+  it('azure-doctor --help is read-only under the azure profile (the field case)', async () => {
+    const r = await probeHelp(path.join(ROOT, 'scripts', 'azure-doctor.mjs'), { cwd: ROOT, envOverrides: probeProfiles().azure, captureStdout: true });
+    assert.deepEqual(r.violations, []);
+    assert.equal(r.exitCode, 0);
+    assert.match(r.stdout, /^Usage: node scripts\/azure-doctor\.mjs/m, 'it must ANSWER --help, not exit silently');
   });
 });
