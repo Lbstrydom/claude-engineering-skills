@@ -1,0 +1,52 @@
+/**
+ * @fileoverview Is a gate or train of THIS consumer running right now? Asked by
+ * `sync-to-repos.mjs` before it writes into a consumer.
+ *
+ * **Why (2026-11-30).** A consumer re-sync landed at 20:28Z inside a coordinator
+ * train that had started at ~20:15Z from the same main checkout, so the train's
+ * verdict covered files that changed under it and had to be re-run (the second
+ * time this was reported). The sync's own lock (`acquireConsumerLock`) only stops
+ * two SYNCS racing; nothing asked whether the consumer itself was mid-run.
+ *
+ * The answer comes from the machine lease (`fleet lease`), which every gate, train
+ * and `sync:pr` run holds while it works: a LIVE heavy slot whose repo is this
+ * consumer refuses the sync. A slot held for another repo is not this sync's
+ * business: `sync:pr`, which takes the machine slot itself, is the path that
+ * queues behind everything. Cooperative like the lease: an unreadable or
+ * unconfigured lease is reported and does not block.
+ *
+ * @module scripts/lib/sync-lease-hold
+ */
+import { machineDir, readLease, classifyHeavy, defaultProbe, LeaseConfigError } from './fleet/lease.mjs';
+import { repoIdentity } from './fleet/lease-cmd.mjs';
+
+/**
+ * @param {string} repoPath consumer checkout the sync is about to write into
+ * @param {{env?: NodeJS.ProcessEnv, now?: Date, probe?: object, read?: Function, identify?: Function}} [deps]
+ * @returns {{refuse: true, reason: string} | {refuse: false, note?: string}}
+ *   `note` is set when the question could not be asked: say so, never read it as "nothing running".
+ */
+export function consumerLeaseHold(repoPath, { env = process.env, now = new Date(), probe = defaultProbe(), read = readLease, identify = repoIdentity } = {}) {
+  let dir;
+  try { dir = machineDir(env); } catch (e) {
+    if (e instanceof LeaseConfigError) return { refuse: false, note: `machine lease not checked (${e.message}): cannot tell whether a gate or train is running in this consumer` };
+    throw e;
+  }
+  const r = read(dir);
+  if (r.state === 'unreadable') return { refuse: false, note: `machine lease unreadable (${r.reason}): cannot tell whether a gate or train is running in this consumer` };
+  const heavy = r.lease?.heavy;
+  if (!heavy) return { refuse: false };
+  const id = identify(repoPath);
+  if (!id) return { refuse: false, note: 'could not identify this consumer repository, so the machine lease was not checked against it' };
+  if (heavy.repoKey !== id.repoKey) return { refuse: false };
+  const cls = classifyHeavy(heavy, now, probe);
+  // An expired slot whose pid is still alive is a job that overran its lease, not a free slot.
+  if (cls.state !== 'held' && cls.verdict !== 'pid-alive') return { refuse: false };
+  const until = cls.state === 'held' ? `until ${heavy.expiresAt}` : `expired at ${heavy.expiresAt}, but ${cls.reason}`;
+  return {
+    refuse: true,
+    reason: `${heavy.holder} holds the machine lease for this repository (${heavy.kind}${heavy.note ? `: ${heavy.note}` : ''}, ${until}). `
+      + 'A sync now would change files under a running gate or train. Re-run when it ends (node scripts/fleet.mjs lease status), '
+      + 'or queue with node scripts/sync-pr.mjs --target NAME --lease-wait 30.',
+  };
+}
