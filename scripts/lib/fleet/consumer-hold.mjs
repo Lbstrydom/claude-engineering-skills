@@ -17,8 +17,18 @@
  *
  * @module scripts/lib/fleet/consumer-hold
  */
-import { machineDir, readLease, classifyHeavy, defaultProbe, LeaseConfigError } from './lease.mjs';
-import { repoIdentity } from './lease-cmd.mjs';
+import { machineDir, readLease, classifyHeavy, defaultProbe, repoKeyOf, LeaseConfigError } from './lease.mjs';
+import { gitCommonDir } from './git-facts.mjs';
+
+/**
+ * The lease's identity for a checkout: the key of its git COMMON dir, so every worktree of a repo shares it. Built from
+ * the two primitives, not `lease-cmd.mjs`'s `repoIdentity`, which would pull the whole fleet command layer into the sync.
+ */
+function repoKeyIdentity(repoPath) {
+  const c = gitCommonDir(repoPath);
+  if (!c.ok) return null;
+  try { return { repoKey: repoKeyOf(c.dir) }; } catch { return null; }
+}
 
 /**
  * @param {string} repoPath consumer checkout the sync is about to write into
@@ -26,7 +36,7 @@ import { repoIdentity } from './lease-cmd.mjs';
  * @returns {{refuse: true, reason: string} | {refuse: false, note?: string}}
  *   `note` is set when the question could not be asked: say so, never read it as "nothing running".
  */
-export function consumerLeaseHold(repoPath, { env = process.env, now = new Date(), probe = defaultProbe(), read = readLease, identify = repoIdentity } = {}) {
+export function consumerLeaseHold(repoPath, { env = process.env, now = new Date(), probe = defaultProbe(), read = readLease, identify = repoKeyIdentity } = {}) {
   let dir;
   try { dir = machineDir(env); } catch (e) {
     if (e instanceof LeaseConfigError) return { refuse: false, note: `machine lease not checked (${e.message}): cannot tell whether a gate or train is running in this consumer` };
