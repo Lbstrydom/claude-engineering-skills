@@ -366,6 +366,6 @@ describe('provider profiles — an Azure-only path is probed on a machine with n
     const r = await probeHelp(path.join(ROOT, 'scripts', 'azure-doctor.mjs'), { cwd: ROOT, envOverrides: probeProfiles().azure, captureStdout: true });
     assert.deepEqual(r.violations, []);
     assert.equal(r.exitCode, 0);
-    assert.match(r.stdout, /^Usage: node scripts/azure-doctor.mjs/m, 'it must ANSWER --help, not exit silently');
+    assert.match(r.stdout, /^Usage: node scripts\/azure-doctor\.mjs/m, 'it must ANSWER --help, not exit silently');
   });
 });
