@@ -378,7 +378,7 @@ Validate a diagram with `mcp__mermaid__generate_mermaid_diagram` (`outputType: "
 |---------|---------|-------|
 | `zod` | **4.6.7** | Zod 4 API — NOT Zod 3. `_def.type` is a string (`'object'`, `'array'`, `'enum'`), NOT `_def.typeName` (`'ZodObject'`). `shape` is a direct property on object schemas, NOT `_def.shape()`. `_def.entries` for enums, NOT `_def.values`. |
 | `openai` | **7.8.0** | v7 since 2026-08-09; `responses.parse()` + `zodTextFormat()` unchanged (live-verified 2026-09-03; later zod bumps CI-verified only) |
-| `@google/genai` | ^2.19.0 | `responseMimeType: 'application/json'` + `responseSchema` for structured output |
+| `@google/genai` | ^3.6.1 | 3.x defaults to API `v1`; every client takes `geminiClientOptions()` (pins `v1beta`) |
 | `dotenv` | 17.4.2 | Load via `lib/load-env.mjs`, never `dotenv/config` (cwd-only) |
 
 ## Architecture
