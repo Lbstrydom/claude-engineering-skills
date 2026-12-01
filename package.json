@@ -249,7 +249,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
     "@babel/parser": "^8.0.0",
-    "@babel/traverse": "^8.0.6",
+    "@babel/traverse": "^8.1.4",
     "@google/genai": "^2.31.0",
     "codeowners-utils": "^1.0.2",
     "dotenv": "18.0.10",
