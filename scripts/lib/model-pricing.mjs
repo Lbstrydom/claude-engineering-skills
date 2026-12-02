@@ -69,6 +69,9 @@ export const OSS_PRICING = Object.freeze({
   // the Reka/io.net/Bedrock-global endpoints; InferenceNet's mxfp4 endpoint is
   // $0.90/$2.70 but lacks `structured_outputs`, so require_parameters drops it).
   // Cached read is $0.03 list but varies by endpoint ($0.027-$0.10): unclaimed.
+  // A call served by Bedrock US ($1.10/$3.30) is under-costed ~10% by this row;
+  // the response does not name the endpoint's rate. PRICING_VERSION is NOT bumped
+  // for this row: it feeds the bake-off lockDigest (experiment 9 §1.2).
   'amazon/ergo-1.0':                   { input: 1.00,  output: 3.00 },
   // ── Native direct-provider routes (BARE ids, no vendor slug) ──────────────
   // Added 2026-08-17 after both arms reported `unpriced` for their whole life

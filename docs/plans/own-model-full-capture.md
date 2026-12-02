@@ -455,10 +455,15 @@ here.
 
 **What this means for the plan.**
 
-- An Ergo-routed audit call records its source like any other call (§2.8). It has no G-TERMS entry, so a training
-  export refuses its records by default. Adding one is Louis's decision; this note does not make it.
-- If Ergo is ever used as an auditor, its findings enter the DT dataset only as **inputs to be graded**. The labels
-  still come from blind human grading (§3.2), so that use needs no permission to distil.
+- **§2.8 as written does not exclude Ergo.** An Ergo call through OpenRouter records its source as
+  `openrouter:<backend>` (Reka, io.net, Bedrock and so on), and that row is train-allowed `accepted-unclear` for every
+  backend. The source key is the backend, not the model, so an export today would admit Ergo records. Honouring the
+  reading above needs a model-level exclusion for `amazon/ergo-1.0` in the export, which is a G-TERMS change and Louis's
+  decision; this note does not make it. Until then, Ergo stays off every route that organic captured work uses (it is
+  not the `OSS_POOL.reasoner` head and no pin selects it).
+- If Ergo is ever used as an auditor, its findings enter the DT dataset only as **inputs to be graded**, with labels
+  from blind human grading (§3.2). Human labels do not remove Ergo's text from the training inputs, so those records
+  stay under the same non-eligibility until Louis records a G-TERMS decision.
 - Revisit if OpenRouter's distillable flag for `amazon/ergo-1.0` changes, or if AWS publishes Ergo terms that permit
   training on outputs. Both can be re-checked in one request each.
 
