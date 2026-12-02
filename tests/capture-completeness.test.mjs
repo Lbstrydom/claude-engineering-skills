@@ -164,6 +164,28 @@ describe('audit-code R1 fixes', () => {
   test('a cost sum over a mostly unpriced set is partial, not ok', () => {
     assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 2, priced_rows: 1 }).status, 'partial:unpriced-rows');
   });
+  test('cost fill counts METERABLE attempts: a failed attempt with no usage is reported, not read as unpriced', () => {
+    // 100 attempts, 10 failed with no usage, every meterable one priced.
+    const r = reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, meterable_rows: 90, priced_rows: 90 });
+    assert.equal(r.status, 'ok');
+    assert.equal(r.fill, 1);
+    assert.equal(r.unmeterable, 10);
+    // Negative control: the same figures without the meterable split are 90% and fail the fill, as before.
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, priced_rows: 90 }).status, 'partial:unpriced-rows');
+    // A meterable attempt that is unpriced still counts against the fill.
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, meterable_rows: 90, priced_rows: 80 }).status, 'partial:unpriced-rows');
+    // Nothing meterable is unmeasured, never ok.
+    assert.match(reconcileCost({ call_cost_usd: 0, run_cost_usd: 1, rows: 5, meterable_rows: 0, priced_rows: 0 }).status, /^unmeasured/);
+  });
+  test('a run with NO call rows and no version is its own bucket, never pre-p0 and never pooled with v1', () => {
+    const g = reconcileAuditDispatch([
+      { run_id: 'v1', repo: 'r', capture_schema_version: 1, started_at: OLD, summaries: 1, recorded: 2, rows: 2, logical_calls: 2 },
+      { run_id: 'dead', repo: 'r', capture_schema_version: null, started_at: OLD, summaries: 0, recorded: 0, rows: 0 },
+      { run_id: 'old', repo: 'r', capture_schema_version: null, started_at: OLD, summaries: 1, recorded: 2, rows: 2 },
+    ], NOW);
+    assert.deepEqual(g.map((x) => x.capture_schema_version), ['1', 'no-call-rows', 'pre-p0']);
+    assert.equal(g.find((x) => x.capture_schema_version === 'no-call-rows').status, 'partial:unmeasured-runs');
+  });
   test('mixed-version runs are labelled mixed and never pooled with either version', () => {
     const g = reconcileAuditDispatch([{ run_id: 'a', repo: 'r', capture_schema_version: 'mixed', started_at: OLD, summaries: 1, recorded: 1, rows: 1 },
       { run_id: 'b', repo: 'r', capture_schema_version: 0, started_at: OLD, summaries: 1, recorded: 1, rows: 1 }], NOW);

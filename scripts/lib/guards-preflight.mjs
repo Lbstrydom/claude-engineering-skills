@@ -216,3 +216,30 @@ export function executePreflight(plan, git, { spawn, npm, node, runner, log }) {
   results.push({ name: 'guard tests', status: t.status === 0 && !t.error ? 'pass' : 'fail' });
   return { ...summarise(results, { omittedGates: plan.omittedGates, testFileCount: plan.testFiles.length }), results };
 }
+
+/**
+ * Start the opportunistic weekly maintenance, DETACHED, exactly as the pre-push hook's step 3 does.
+ *
+ * Why here: the hook was maintenance's ONLY trigger, and since 2026-10-15 a CES feature-branch push is
+ * `guards:preflight` then `git push --no-verify`, which skips the hook. The heartbeat's last run is 2026-10-08, so
+ * for eight weeks nothing ran the weekly checks, the capture canary or the decision-ledger flush (measured
+ * 2026-12-02). `maintenance-checks.mjs --opportunistic` decides whether the opt-in is set and a run is due, and
+ * holds a single-instance lock, so a push that also runs the hook cannot start a second run.
+ *
+ * Never blocks and never fails the preflight: a launch error is reported and returned, not thrown.
+ * @param {{root: string, node: string, spawn: Function, openLog: (p: string) => number}} deps
+ * @returns {{started: boolean, logPath: string, error?: string}}
+ */
+export function startOpportunisticMaintenance({ root, node, spawn, openLog }) {
+  const logPath = `${root}/.audit-loop/last-maintenance.log`;
+  try {
+    const fd = openLog(logPath);
+    const child = spawn(node, [`${root}/scripts/maintenance-checks.mjs`, '--opportunistic'], {
+      cwd: root, detached: true, stdio: ['ignore', fd, fd], windowsHide: true,
+    });
+    child.unref?.();
+    return { started: true, logPath };
+  } catch (err) {
+    return { started: false, logPath, error: String(err?.message ?? err) };
+  }
+}

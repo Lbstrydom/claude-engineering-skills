@@ -35,6 +35,6 @@ export function renderReport(r) {
   sect('audit-dispatch', r.auditDispatch, (g) => `${g.repo} v${g.capture_schema_version}: ${g.status} | starts ${g.starts}, attempts ${g.attempts}/${g.expected_attempts} expected, logical ${g.logical_calls}, ${JSON.stringify(g.runs_by_verdict)}`);
   sect('chip-launch', r.chipLaunch, (g) => `${g.repo}: ${g.status} | starts ${g.starts}, completed ${g.completed}, open ${g.open}, gaps ${g.gaps}, uncorrelated ${g.uncorrelated}`);
   sect('fleet-land', r.fleetLand, (g) => `${g.repo}: ${g.status} | starts ${g.starts}`);
-  lines.push(`cost: ${r.cost.status}${r.cost.delta == null ? '' : ` (delta ${(r.cost.delta * 100).toFixed(1)}%, derived)`}`);
+  lines.push(`cost: ${r.cost.status}${r.cost.delta == null ? '' : ` (delta ${(r.cost.delta * 100).toFixed(1)}%, derived)`}${r.cost.fill == null ? '' : `, priced ${(r.cost.fill * 100).toFixed(2)}% of meterable`}${r.cost.unmeterable ? `, ${r.cost.unmeterable} unmeterable attempt(s)` : ''}`);
   return lines.join('\n');
 }

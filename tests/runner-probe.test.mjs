@@ -17,6 +17,7 @@ import {
   testRootsOverrideActive,
   _internals,
 } from '../scripts/lib/runner-probe.mjs';
+import { assessRunnerHealth } from '../scripts/lib/runner-inventory.mjs';
 
 // `resolveRunnerChild` (the generic, arbitrary-name containment resolver) is
 // PRIVATE and stays that way — audit round 2 (M3/M5) found it re-exposed via
@@ -535,10 +536,37 @@ test('fetchRemoteRunner: calls the endpoint implied by ownerKind with exactly th
   assert.ok(calls[1].includes('orgs/example-org/actions/runners/7'));
 });
 
-test('fetchRemoteRunner: a stubbed 404 yields not-registered directly, no comparison logic', () => {
-  const ghFn = () => ({ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)\n' });
+test('fetchRemoteRunner: a runner 404 under a VISIBLE parent yields not-registered, with no comparison logic', () => {
+  const calls = [];
+  const ghFn = (args) => {
+    calls.push(args[1]);
+    return /actions\/runners\//.test(args[1])
+      ? { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)\n' }
+      : { status: 0, stdout: JSON.stringify({ id: 9, full_name: 'example-owner/example-repo' }), stderr: '' };
+  };
   const result = fetchRemoteRunner(REPO_OWNER, 42, { ghFn });
   assert.deepEqual(result.value, { status: 'not-registered' });
+  assert.deepEqual(calls, ['repos/example-owner/example-repo/actions/runners/42', 'repos/example-owner/example-repo']);
+  calls.length = 0;
+  fetchRemoteRunner(ORG_OWNER, 7, { ghFn });
+  assert.deepEqual(calls, ['orgs/example-org/actions/runners/7', 'orgs/example-org']);
+});
+
+test('fetchRemoteRunner: a runner 404 under a parent that ALSO 404s is ambiguous (private + wrong account) -> forbidden, never not-registered', () => {
+  // GitHub hides a private repo behind 404, not 403: measured 2026-12-02, an online runner read `not-registered` because
+  // gh's active account could not see its private repo. The parent probe is what tells the two apart.
+  const ghFn = () => ({ status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)\n' });
+  const result = fetchRemoteRunner(REPO_OWNER, 42, { ghFn });
+  assert.equal(result.value.status, 'forbidden');
+  assert.match(result.value.reason, /not visible to the active gh account/);
+  assert.equal(assessRunnerHealth(result.value), 'unknown', 'an unreadable registration is unknown health, never unhealthy');
+});
+
+test('fetchRemoteRunner: a runner the API answers for makes exactly ONE call (the parent probe runs only after a 404)', () => {
+  let n = 0;
+  const ghFn = () => { n += 1; return { status: 0, stdout: JSON.stringify({ id: 1, status: 'online', busy: false }), stderr: '' }; };
+  fetchRemoteRunner(REPO_OWNER, 1, { ghFn });
+  assert.equal(n, 1);
 });
 
 test('fetchRemoteRunner: two installs sharing an owner tuple each trigger their OWN lookup call — never a shared/cached call', () => {

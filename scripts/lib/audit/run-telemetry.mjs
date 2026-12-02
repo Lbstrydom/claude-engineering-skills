@@ -24,7 +24,7 @@ import { appendOutcome } from '../findings.mjs';
 import { getActiveRevisionId } from '../prompt-registry.mjs';
 import { durableWrite } from '../durable-write.mjs';
 import { costFromUsage } from '../model-pricing.mjs';
-import { writeLearningState, tallyWriteOutcomes, AUDIT_DIR } from '../robustness.mjs';
+import { writeLearningState, tallyWriteOutcomes, AUDIT_DIR, usageCostUsd } from '../robustness.mjs';
 import { recordDecision as _learningRecordDecision } from '../learning/decision-logger.mjs';
 import { deriveSignals as _deriveTierSignals, buildAuthorTierObservation as _buildAuthorTierObservation } from '../learning/author-tier-observation.mjs';
 import { loadDomainRules as _loadDomainRules, computeTargetDomains as _computeTargetDomains } from '../symbol-index/domain-tagger.mjs';
@@ -137,7 +137,9 @@ export async function runTelemetry(data, assembled, mergedResult, telemetryServi
           outputTokens: entry.usage?.output_tokens,
           latencyMs: entry.latencyMs,
           sourceModel: entry._model ?? undefined,
-          costUsd: cost ? cost.totalUsd : undefined,
+          // The pass's summed per-request prices first (`usageCostUsd`): re-pricing its token TOTAL picks the tier the
+          // total falls in, not each request's, and read ~2x on large map-reduce passes. Aggregate pricing is the fallback.
+          costUsd: cost ? (usageCostUsd(entry.usage) ?? cost.totalUsd) : undefined,
           usageUnmeterable: cost ? cost.unmeterable : undefined,
           // The effort the pass ACTUALLY dispatched with, carried back from the
           // call itself (`_reasoning` above). 6ae952bf removed a second copy of

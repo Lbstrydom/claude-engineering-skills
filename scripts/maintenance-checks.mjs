@@ -216,13 +216,20 @@ export const CHECKS = [
     // migrating their stores.
     sourceRepoOnly: true,
     steps: [
-      // The decision ledger's events are spooled locally and delivered ONLY by `ledger flush`, which nothing ran:
-      // 14 events sat spooled since 2026-10-27 with 0 rows in own_model_ledger (diagnosed 2026-11-23). A flush
-      // failure fails the check (WRITE_FAILED, exit 1), so an undeliverable spool is loud, never an empty table.
-      { script: 'capture-completeness.mjs', args: ['flush-ledger'] },
       { script: 'capture-completeness.mjs', args: ['canary'] },
       { script: 'capture-completeness.mjs', args: ['report', '--days', '7'] },
     ],
+  },
+  {
+    // The decision ledger's events are spooled locally (per repo, in the git common dir) and delivered ONLY by a
+    // flush: 14 events sat spooled since 2026-10-27 with 0 rows in own_model_ledger (diagnosed 2026-11-23). The flush
+    // first rode the source-repo-only canary check above, so a CONSUMER's spool had no scheduled flush at all (one
+    // event spooled in a consumer since 2026-11-28, measured 2026-12-02). Its own check, open to every repo. A flush
+    // failure fails the check (exit 1), so an undeliverable spool is loud, never an empty table.
+    key: 'ledger-flush',
+    label: 'Own-model decision-ledger flush (spool -> store)',
+    requiredEnv: ['AUDIT_DB_URL'],
+    steps: [{ script: 'capture-completeness.mjs', args: ['flush-ledger'] }],
   },
   {
     key: 'migration-drift', // formerly migration-drift.yml -- Actions cron deleted 2026-09-13; this is its only runner here

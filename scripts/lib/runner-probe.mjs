@@ -700,7 +700,19 @@ export function fetchRemoteRunner(ownerIdentity, agentId, opts = {}) {
   const args = ['api', endpoint, '--hostname', ownerIdentity.host];
 
   const res = ghFn(args);
-  return classifyGhApiResult(res);
+  const classified = classifyGhApiResult(res);
+  if (classified.ok && classified.value.status === 'not-registered') {
+    // GitHub answers 404, not 403, for a PRIVATE repo or org the caller cannot see, so a bare 404 on the runner
+    // cannot tell "this runner was deregistered" from "the active gh account is the wrong one". Measured 2026-12-02:
+    // a private repo's online runner read `not-registered` because gh's active account had no access to that repo.
+    // Ask the PARENT once: only a parent we can see makes the runner's 404 authoritative.
+    const parent = ownerIdentity.ownerKind === 'org' ? `orgs/${ownerIdentity.display}` : `repos/${ownerIdentity.display}`;
+    const parentRes = ghFn(['api', parent, '--hostname', ownerIdentity.host]);
+    if (parentRes.status !== 0) {
+      return { ok: true, value: { status: 'forbidden', reason: `404 is ambiguous: ${parent} is not visible to the active gh account, so the runner's registration cannot be read` } };
+    }
+  }
+  return classified;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

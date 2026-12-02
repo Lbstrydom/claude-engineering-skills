@@ -86,12 +86,14 @@ export async function readCostFigures({ days, repo = null, fn = many }) {
        WHERE r.mode = 'code' AND r.created_at >= now() - ($1::int * interval '1 day') AND ($2::text IS NULL OR repo.name = $2)
          AND EXISTS (SELECT 1 FROM llm_call_provenance c WHERE c.audit_run_id = r.id AND c.producer = 'audit')
     ), calls AS (
-      SELECT c.cost_usd FROM llm_call_provenance c JOIN runs ON runs.id = c.audit_run_id
+      SELECT c.cost_usd, c.input_tokens, c.output_tokens FROM llm_call_provenance c JOIN runs ON runs.id = c.audit_run_id
        WHERE c.producer = 'audit' AND c.purpose IS DISTINCT FROM $3
     )
     SELECT (SELECT SUM(cost_usd) FROM calls) AS call_cost_usd,
            (SELECT SUM(total_cost_estimate) FROM runs) AS run_cost_usd,
            (SELECT COUNT(*)::int FROM calls) AS rows,
+           -- meterable = the attempt reported usage at all; a failed attempt with none has nothing to price
+           (SELECT COUNT(*)::int FROM calls WHERE input_tokens IS NOT NULL OR output_tokens IS NOT NULL) AS meterable_rows,
            (SELECT COUNT(cost_usd)::int FROM calls) AS priced_rows`, [days, repo, CANARY_PURPOSE]);
   return rows[0] ?? null;
 }

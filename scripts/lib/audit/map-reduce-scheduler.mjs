@@ -26,7 +26,7 @@ import { commentPrefixFor } from '../file-taxonomy.mjs';
 import { callGPT, safeCallGPT } from './llm-helpers.mjs';
 import {
   buildReducePayload, applyReduceDecisions, MAX_REDUCE_JSON_CHARS, MAP_FAILURE_THRESHOLD,
-  computePassLimits, addUsage, LlmError, collapseIdenticalFindings,
+  computePassLimits, addUsage, sumUsageCost, LlmError, collapseIdenticalFindings,
 } from '../robustness.mjs';
 import { semanticId } from '../findings.mjs';
 import { openaiConfig, auditRuntimeConfig } from '../config.mjs';
@@ -362,7 +362,7 @@ export async function runMapReducePass(openai, files, passName, buildPromptForUn
 
   // Collect findings + aggregate usage (including failed units)
   let allFindings = [];
-  const mapUsage = { input_tokens: 0, output_tokens: 0, reasoning_tokens: 0, cached_tokens: 0 };
+  const mapUsage = { input_tokens: 0, output_tokens: 0, reasoning_tokens: 0, cached_tokens: 0, cost_usd: 0 };   // cost: per-request prices, summed
   // The model that actually served this pass, for `audit_pass_stats.source_model`.
   // Taken from the units themselves rather than re-read from `wireModel()` at
   // return time: today those agree (MODEL is set once by `main()` before any
@@ -377,6 +377,7 @@ export async function runMapReducePass(openai, files, passName, buildPromptForUn
       const val = results[i].value;
       dispatchedModel ??= val?.model ?? null;
       if (val?.usage) {
+        mapUsage.cost_usd = sumUsageCost(mapUsage, val.usage);
         mapUsage.input_tokens += val.usage.input_tokens ?? 0;
         mapUsage.output_tokens += val.usage.output_tokens ?? 0;
         mapUsage.reasoning_tokens += val.usage.reasoning_tokens ?? 0;
@@ -397,6 +398,7 @@ export async function runMapReducePass(openai, files, passName, buildPromptForUn
     } else {
       effectiveFailures++;
       if (results[i].reason?._accumulatedUsage) {
+        mapUsage.cost_usd = sumUsageCost(mapUsage, results[i].reason._accumulatedUsage);
         mapUsage.input_tokens += results[i].reason._accumulatedUsage.input_tokens ?? 0;
         mapUsage.output_tokens += results[i].reason._accumulatedUsage.output_tokens ?? 0;
         mapUsage.reasoning_tokens += results[i].reason._accumulatedUsage.reasoning_tokens ?? 0;
@@ -601,6 +603,7 @@ export async function runMapReducePass(openai, files, passName, buildPromptForUn
       // three fields above — previously only REDUCE's figure was reported,
       // silently dropping MAP's cached-token count from the aggregate.
       cached_tokens: mapUsage.cached_tokens + (reduceResult.usage?.cached_tokens ?? 0),
+      cost_usd: sumUsageCost(mapUsage, reduceResult.usage),
       latency_ms: totalLatency,
     },
     latencyMs: totalLatency,

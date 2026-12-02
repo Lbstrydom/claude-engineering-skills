@@ -57,6 +57,7 @@ describe('maintenance-checks — CHECKS manifest', () => {
       'debt-ledger-claims',
       'fleet-telemetry',
       'learning-weekly-review',
+      'ledger-flush',
       'memory-health',
       'migration-drift',
       'model-freshness',
@@ -105,6 +106,14 @@ describe('maintenance-checks — CHECKS manifest', () => {
         assert.ok(fs.existsSync(resolved), `${c.key}: ${step.script} does not exist at ${resolved} — a renamed/moved sibling script would silently break this check`);
       }
     }
+  });
+
+  it('ledger-flush is OPEN to consumers and the canary no longer carries the flush (a consumer spool had no scheduled flush)', () => {
+    const flush = CHECKS.find((c) => c.key === 'ledger-flush');
+    assert.notEqual(flush.sourceRepoOnly, true);
+    assert.deepEqual(flush.steps, [{ script: 'capture-completeness.mjs', args: ['flush-ledger'] }]);
+    const canary = CHECKS.find((c) => c.key === 'capture-canary');
+    assert.ok(!canary.steps.some((s) => s.args.includes('flush-ledger')));
   });
 
   it('accepted-debt is declared sourceRepoOnly — its registry is hardcoded to this repo (round-2 audit Quickfix M7)', () => {
