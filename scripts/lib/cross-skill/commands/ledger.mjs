@@ -198,7 +198,8 @@ async function sweepPrsVerb(ctx, cloudOn) {
         readLinkableRuns: cloudOn ? m.readLinkableRuns : null, linkAuditRuns: cloudOn ? m.linkAuditRuns : null, submit: (e, o) => submitLedgerEvent(e, { cwd: process.cwd(), deps: memo, ...o }) },
     });
     const { prList, plan, ...envelope } = res;
-    return { ok: true, cloud: cloudOn, repo: repoName, ...envelope,
+    // unavailable linkage (a failed read, a store that would not take the writes) is a FAILED sweep, not a quiet success
+    return { ok: envelope.status === 'ok', cloud: cloudOn, repo: repoName, ...envelope,
       ...(dryRun ? { plan: dryRunPlan(prList, plan) } : {}) };
   } catch (err) {
     if (err instanceof GhUnavailableError) // unavailable is never a pass: `ok:false` makes the exit code non-zero, so a maintenance run cannot read a missing `gh` as a clean sweep

@@ -14,7 +14,7 @@
  * @module scripts/lib/ledger/pr-sweep
  */
 import {
-  derivePrWorkItemId, prEventId, workItemFromBranch, workItemFromPrBody, PR_SWEEP_SESSION_ID,
+  derivePrWorkItemId, prEventId, workItemFromBranch, workItemFromPrBody, PR_SWEEP_SESSION_ID, DEFAULT_BRANCH_NAMES,
 } from './work-item.mjs';
 import { execFileSync } from 'node:child_process';
 import { coordinatorFor } from '../fleet/ledger-hook.mjs';
@@ -138,7 +138,7 @@ export function isTransientFailure(text) {
   return TRANSIENT_TEXT.test(s);
 }
 
-const PR_NODE = `number state createdAt updatedAt mergedAt closedAt headRefName body mergeCommit { oid }
+const PR_NODE = `number state createdAt updatedAt mergedAt closedAt headRefName headRepository { nameWithOwner } body mergeCommit { oid }
   timelineItems(first: ${PR_SWEEP_PAGE}, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) {
     totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on ClosedEvent { createdAt } ... on ReopenedEvent { createdAt } }
   }`;
@@ -184,7 +184,7 @@ export function normalizePr(node) {
   const tl = node.timelineItems ?? {};
   return {
     number: node.number, state: node.state, createdAt: node.createdAt, updatedAt: node.updatedAt, mergedAt: node.mergedAt ?? null,
-    closedAt: node.closedAt ?? null, headRefName: node.headRefName ?? null, body: node.body ?? '', mergeCommit: node.mergeCommit?.oid ?? null,
+    closedAt: node.closedAt ?? null, headRefName: node.headRefName ?? null, headRepo: node.headRepository?.nameWithOwner ?? null, body: node.body ?? '', mergeCommit: node.mergeCommit?.oid ?? null,
     // a PR node with no timeline connection at all is an unread timeline, never an empty complete one
     timelineMissing: !node.timelineItems,
     transitions: (tl.nodes ?? []).map((t) => ({ type: t.__typename === 'ReopenedEvent' ? 'REOPENED' : 'CLOSED', at: t.createdAt })),
@@ -254,7 +254,8 @@ export async function fetchPrsByNumber(numbers, { graphql, repoName }) {
 
 /** A branch run is tied to a PR only inside its window: from this long before the PR was opened until it closed. */
 export const BRANCH_LINK_LEAD_DAYS = 14;
-const DEFAULT_BRANCHES = new Set(['main', 'master', 'HEAD', 'develop', 'trunk']);
+/** No branch evidence from a default branch, or from a detached HEAD (those link by sha only). */
+const NO_BRANCH_EVIDENCE = new Set([...DEFAULT_BRANCH_NAMES, 'HEAD']);
 
 /**
  * PURE. Decide, per audit run, the ONE PR it belongs to, or that it cannot be decided.
@@ -272,10 +273,11 @@ const DEFAULT_BRANCHES = new Set(['main', 'master', 'HEAD', 'develop', 'trunk'])
  * @param {{branchEvidence?: boolean, nowMs?: number}} [o]
  * @returns {{links: Array<{runId: string, prNumber: number, basis: 'sha'|'branch'}>, ambiguous: string[], deferred: string[], final: number, counts: {sha: number, branch: number}}}
  */
-export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs = Date.now() } = {}) {
+export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs = Date.now(), repoName = null } = {}) {
   const byNumber = new Map(prs.map((p) => [p.number, p]));
   const byHead = new Map();
-  for (const p of prs) if (p.headRefName) byHead.set(p.headRefName, [...(byHead.get(p.headRefName) ?? []), p]);
+  // A PR whose head lives in ANOTHER repository (a fork) says nothing about this repository's branch of the same name.
+  for (const p of prs) if (p.headRefName && (!p.headRepo || !repoName || p.headRepo.toLowerCase() === repoName.toLowerCase())) byHead.set(p.headRefName, [...(byHead.get(p.headRefName) ?? []), p]);
   const links = [];
   const ambiguous = [];
   const deferred = [];
@@ -292,7 +294,7 @@ export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs
       links.push({ runId: run.id, prNumber: ev.numbers[0], basis: 'sha' }); counts.sha += 1; continue;
     }
     // No sha evidence (a sha GitHub does not know, or a run with none): branch evidence, only over a COMPLETE PR list.
-    if (!branchEvidence || !run.branch || DEFAULT_BRANCHES.has(run.branch)) { deferred.push(run.id); continue; }
+    if (!branchEvidence || !run.branch || NO_BRANCH_EVIDENCE.has(run.branch)) { deferred.push(run.id); continue; }
     const at = new Date(run.created_at).getTime();
     const hits = (byHead.get(run.branch) ?? []).filter((p) => {
       const from = Date.parse(p.createdAt) - BRANCH_LINK_LEAD_DAYS * 86_400_000;
@@ -342,8 +344,10 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
   let runs = [];
   let linkage = null;
   let shaInfo = { shaPrs: new Map(), pages: 0, truncated: false };
+  let runsCapped = false;
   if (deps.readLinkableRuns) {
     try { runs = await deps.readLinkableRuns({ repoName, sinceMs }); } catch { linkage = { status: 'unavailable:runs-unreadable' }; }
+    if (runs.length >= (deps.runsLimit ?? 5000)) runsCapped = true;
     if (runs.length) {
       const shas = [...new Set(runs.map((r) => r.audited_sha ?? r.commit_sha).filter(Boolean))];   // runs are newest first: so are the shas
       shaInfo = await fetchShaPrs(shas, { graphql: deps.graphql, repoName, maxPages: deps.maxShaPages ?? PR_SWEEP_MAX_SHA_PAGES });
@@ -379,19 +383,21 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
   }
 
   // Branch evidence is only trusted over a COMPLETE PR list: an omitted PR could have made a branch tie ambiguous.
-  const decided = planAuditLinks(prs, shaInfo.shaPrs, runs, { branchEvidence: !truncated, nowMs });
+  const decided = planAuditLinks(prs, shaInfo.shaPrs, runs, { branchEvidence: !truncated, nowMs, repoName });
   if (deps.readLinkableRuns && !linkage) {
     linkage = {
       status: 'ok', eligible_runs: runs.length, planned: decided.links.length, by_basis: decided.counts, ambiguous: decided.ambiguous.length,
-      deferred: decided.deferred.length, ...(shaInfo.truncated ? { partial: 'partial:sha-pages-capped' } : {}),
+      deferred: decided.deferred.length, ...(shaInfo.truncated ? { partial: 'partial:sha-pages-capped' } : runsCapped ? { partial: 'partial:runs-capped' } : {}),
     };
     if (!dryRun && deps.linkAuditRuns) {
       const w = await deps.linkAuditRuns(decided.links.map((l) => ({ runId: l.runId, prNumber: l.prNumber })), { repoName });
       linkage = { ...linkage, ...w, status: w.status, deferred: decided.deferred.length + (w.deferred ?? 0) };
     }
   }
+  // The sweep is only as good as its parts: a linkage that could not read or verify its writes makes the whole sweep NOT ok.
+  const bad = linkage && (String(linkage.status).startsWith('unavailable') || String(linkage.status).startsWith('partial:unverified'));
   return {
-    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts,
+    status: bad ? linkage.status : 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts,
     ...(existingReadFailed ? { existing_read: 'failed' } : {}),
     ...(truncated ? { partial: 'partial:pr-list-truncated' } : {}),
     lifecycle_incomplete: plan.lifecycleIncomplete,

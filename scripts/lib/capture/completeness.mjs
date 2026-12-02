@@ -188,12 +188,14 @@ export const AUDIT_LINKAGE_THRESHOLD = 0.95;
  */
 export function reconcileAuditLinkage({ sweeps = [], runs = [] } = {}) {
   const lastSweep = new Map(sweeps.map((s) => [s.repo ?? 'unknown', new Date(s.last_sweep).getTime()]));
-  const repos = new Set([...lastSweep.keys(), ...runs.map((r) => r.repo ?? 'unknown')]);
+  const runsByRepo = new Map();   // one pass: never a filter over every run per repo
+  for (const r of runs) { const k = r.repo ?? 'unknown'; (runsByRepo.get(k) ?? runsByRepo.set(k, []).get(k)).push(r); }
+  const repos = new Set([...lastSweep.keys(), ...runsByRepo.keys()]);
   const out = [];
   for (const repo of repos) {
     const sweepAt = lastSweep.get(repo);
     if (sweepAt == null) { out.push({ repo, status: 'unmeasured:no-sweep', eligible: 0, linked: 0, unlinked: 0, top_unlinked_branches: [] }); continue; }
-    const eligible = runs.filter((r) => (r.repo ?? 'unknown') === repo && new Date(r.created_at).getTime() < sweepAt);
+    const eligible = (runsByRepo.get(repo) ?? []).filter((r) => new Date(r.created_at).getTime() < sweepAt);
     const linked = eligible.filter((r) => r.linked).length;
     const unlinkedByBranch = new Map();
     for (const r of eligible) if (!r.linked) unlinkedByBranch.set(r.branch ?? '(none)', (unlinkedByBranch.get(r.branch ?? '(none)') ?? 0) + 1);

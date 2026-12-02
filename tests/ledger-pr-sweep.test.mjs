@@ -378,6 +378,40 @@ describe('planAuditLinks', () => {
   });
 });
 
+describe('linkage hardening', () => {
+  const P = (number, head, headRepo) => ({ number, headRefName: head, headRepo, createdAt: '2026-11-20T00:00:00Z', mergedAt: null, closedAt: null });
+  const R = { id: 'a', branch: 'feature', audited_sha: null, commit_sha: null, created_at: '2026-11-22T00:00:00Z' };
+  it('a PR whose head is in a FORK says nothing about this repo\'s branch of the same name', () => {
+    const fork = planAuditLinks([P(5, 'feature', 'someone/fork')], new Map(), [R], { repoName: REPO });
+    assert.deepEqual([fork.links, fork.deferred], [[], ['a']]);
+    const same = planAuditLinks([P(5, 'feature', REPO)], new Map(), [R], { repoName: REPO });
+    assert.deepEqual(same.links.map((l) => l.prNumber), [5]);
+    const unknown = planAuditLinks([P(5, 'feature', null)], new Map(), [R], { repoName: REPO });
+    assert.equal(unknown.links.length, 1, 'no head repo reported: not excluded');
+  });
+  it('the default-branch names are ONE list shared by the planner and the measurement', async () => {
+    const { DEFAULT_BRANCH_NAMES } = await import('../scripts/lib/ledger/work-item.mjs');
+    for (const b of DEFAULT_BRANCH_NAMES) assert.equal(planAuditLinks([P(5, b, REPO)], new Map(), [{ ...R, branch: b }], { repoName: REPO }).links.length, 0, `${b}: no branch evidence`);
+    assert.deepEqual([...DEFAULT_BRANCH_NAMES].sort(), ['develop', 'main', 'master', 'trunk']);
+  });
+  const sweepWith = (extra) => sweepPrs({ repoName: REPO, nowMs: NOW, deps: { graphql: (q, v) => (q.includes('object(oid:') ? { repository: {} } : fakeGraphql([node(1)])(q, v)), submit: async () => ({ state: 'persisted' }), ...extra } });
+  it('a linkage that could not read its runs makes the whole sweep NOT ok (never a quiet success)', async () => {
+    const r = await sweepWith({ readLinkableRuns: async () => { throw new Error('db down'); }, linkAuditRuns: () => assert.fail('no write') });
+    assert.match(r.status, /^unavailable/);
+  });
+  it('a store that would not take the linkage writes is not ok either; unverified writes are partial', async () => {
+    const run = [{ id: 'r', branch: 'b1', audited_sha: null, commit_sha: null, created_at: new Date(NOW - DAY).toISOString() }];
+    assert.equal((await sweepWith({ readLinkableRuns: async () => run, linkAuditRuns: async () => ({ status: 'unavailable', reason: 'cloud-off' }) })).status, 'unavailable');
+    assert.equal((await sweepWith({ readLinkableRuns: async () => run, linkAuditRuns: async () => ({ status: 'partial:unverified-writes', unverified: 1 }) })).status, 'partial:unverified-writes');
+    assert.equal((await sweepWith({ readLinkableRuns: async () => run, linkAuditRuns: async () => ({ status: 'ok', linked: 0 }) })).status, 'ok');
+  });
+  it('a full page of runs is reported partial:runs-capped, never read as the whole backlog', async () => {
+    const runs = Array.from({ length: 3 }, (_, i) => ({ id: `r${i}`, branch: `b${i}`, audited_sha: null, commit_sha: null, created_at: new Date(NOW - DAY).toISOString() }));
+    const r = await sweepWith({ readLinkableRuns: async () => runs, runsLimit: 3, linkAuditRuns: async () => ({ status: 'ok' }) });
+    assert.equal(r.linkage.partial, 'partial:runs-capped');
+  });
+});
+
 describe('fetchShaPrs and the linkage sweep', () => {
   const shaN = (i) => i.toString(16).padStart(40, '0');
   const shaGraphql = (known) => (q) => {

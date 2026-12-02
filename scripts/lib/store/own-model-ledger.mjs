@@ -83,6 +83,22 @@ export async function readPrBindingTx(repoName, number) {
   return rows[0]?.work_item_id ?? null;
 }
 
+/**
+ * `readPrBindingTx` for many PRs in ONE query (the same predicate and order, so the retained binding is the same one).
+ * @returns {Promise<Map<number, string>>} PR number -> work item (absent = unbound)
+ */
+export async function readPrBindingsTx(repoName, numbers) {
+  if (!numbers.length) return new Map();
+  const refs = numbers.map((n) => `pr:${n}`);
+  const rows = await many(
+    `SELECT DISTINCT ON (ref) ref, work_item_id FROM (
+       SELECT COALESCE(payload->>'brief_ref', payload->>'ref') AS ref, work_item_id, ingested_at, event_at, event_id FROM own_model_ledger
+        WHERE repo_name = $1 AND session_ref = $2 AND work_item_id IS NOT NULL
+          AND ((kind = 'task' AND payload->>'brief_ref' = ANY($3::text[])) OR (kind = 'outcome' AND payload->>'ref' = ANY($3::text[])))) b
+      ORDER BY ref, ingested_at, event_at, event_id`, [repoName, PR_SWEEP_SESSION_REF, refs]);
+  return new Map(rows.map((r) => [Number(r.ref.slice(3)), r.work_item_id]));
+}
+
 /** Take the per-PR binding locks (ascending, so two batches cannot deadlock). Lock order everywhere: these, THEN the purge lock. */
 export async function lockPrBindingsTx(prs) {
   const keys = [...new Set(prs.map(({ repo, number }) => prBindingLockKey(repo, number)))].sort();

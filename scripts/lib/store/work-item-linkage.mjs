@@ -15,7 +15,7 @@
  */
 import { many, query, withTx } from '../db/query.mjs';
 import { isCloudEnabled } from './repo.mjs';
-import { lockPrBindingsTx, readPrBindingTx } from './own-model-ledger.mjs';
+import { lockPrBindingsTx, readPrBindingsTx } from './own-model-ledger.mjs';
 import { derivedPrWorkItemSuffix } from '../ledger/work-item.mjs';
 
 /**
@@ -23,7 +23,8 @@ import { derivedPrWorkItemSuffix } from '../ledger/work-item.mjs';
  * @param {{repoName: string, sinceMs: number, limit?: number}} a
  * @returns {Promise<Array<{id: string, branch: string|null, audited_sha: string|null, commit_sha: string|null, created_at: string}>>}
  */
-export async function readLinkableRuns({ repoName, sinceMs, limit = 5000 }) {
+export const LINKABLE_RUNS_LIMIT = 5000;
+export async function readLinkableRuns({ repoName, sinceMs, limit = LINKABLE_RUNS_LIMIT }) {
   if (!await isCloudEnabled()) return [];
   return many(
     `SELECT r.id, r.branch, r.audited_sha, r.commit_sha, r.created_at
@@ -35,10 +36,10 @@ export async function readLinkableRuns({ repoName, sinceMs, limit = 5000 }) {
 /**
  * @param {Array<{runId: string, prNumber: number}>} links planned links (a PR NUMBER per run: the id is resolved here, under lock)
  * @param {{repoName: string}} o
- * @returns {Promise<{status: 'ok'|'unavailable', linked: number, deferred: number, purged: number, foreign: number, already: number, provenance_repaired: number, byPr: Record<string, string>}>}
+ * @returns {Promise<{status: 'ok'|'unavailable'|'partial:unverified-writes', linked: number, deferred: number, purged: number, foreign: number, already: number, unverified: number, provenance_repaired: number, byPr: Record<string, string>}>}
  */
 export async function linkAuditRuns(links, { repoName }) {
-  const out = { status: 'ok', linked: 0, deferred: 0, purged: 0, foreign: 0, already: 0, provenance_repaired: 0, byPr: {} };
+  const out = { status: 'ok', linked: 0, deferred: 0, purged: 0, foreign: 0, already: 0, unverified: 0, provenance_repaired: 0, byPr: {} };
   if (!await isCloudEnabled()) return { ...out, status: 'unavailable', reason: 'cloud-off' };
   const repoRows = await many('SELECT id FROM audit_repos WHERE name = $1', [repoName]);
   if (repoRows.length !== 1) return { ...out, status: 'unavailable', reason: 'repo-unresolved' };
@@ -50,8 +51,7 @@ export async function linkAuditRuns(links, { repoName }) {
     await lockPrBindingsTx(prs.map((number) => ({ repo: repoName, number })));
     await query('SELECT pg_advisory_xact_lock_shared(own_model_purge_lock_key())');
 
-    const bindings = new Map();   // pr number -> retained work item (the ledger's own)
-    for (const n of prs) { const b = await readPrBindingTx(repoName, n); if (b) bindings.set(n, b); }
+    const bindings = await readPrBindingsTx(repoName, prs);   // pr number -> retained work item (the ledger's own), one query
 
     const items = [...new Set(bindings.values())];
     const suffixes = prs.map((n) => derivedPrWorkItemSuffix(repoName, n));
@@ -63,15 +63,32 @@ export async function linkAuditRuns(links, { repoName }) {
     const itemBarred = new Set(barriers.filter((b) => b.scope_kind === 'work_item').map((b) => b.scope_value));
     const suffixBarred = new Set(barriers.filter((b) => b.scope_kind === 'work_item').map((b) => b.scope_value.slice(13)));
 
+    const writable = [];
     for (const l of links) {
       const item = bindings.get(l.prNumber);
       if (!item) { out.deferred += 1; continue; }   // the PR's events were refused or are not written yet: link nothing
       if (repoBarred || itemBarred.has(item) || suffixBarred.has(derivedPrWorkItemSuffix(repoName, l.prNumber))) { out.purged += 1; continue; }
-      const res = await query('UPDATE audit_runs SET work_item_id = $1 WHERE id = $2 AND repo_id = $3 AND work_item_id IS NULL', [item, l.runId, repoId]);
-      if (res.rowCount === 1) { out.linked += 1; out.byPr[l.prNumber] = item; continue; }
-      const row = await many('SELECT repo_id, work_item_id FROM audit_runs WHERE id = $1', [l.runId]);
-      if (row.length === 1 && row[0].repo_id !== repoId) out.foreign += 1;
-      else out.already += 1;
+      writable.push({ ...l, item });
+    }
+    // One scoped, NULL-only UPDATE for every link; RETURNING says which rows it actually wrote, so nothing is counted on faith.
+    if (writable.length) {
+      const wrote = await many(
+        `UPDATE audit_runs a SET work_item_id = v.item FROM unnest($1::uuid[], $2::text[]) AS v(id, item)
+          WHERE a.id = v.id AND a.repo_id = $3 AND a.work_item_id IS NULL RETURNING a.id`, [writable.map((l) => l.runId), writable.map((l) => l.item), repoId]);
+      const done = new Set(wrote.map((r) => r.id));
+      for (const l of writable) if (done.has(l.runId)) { out.linked += 1; out.byPr[l.prNumber] = l.item; }
+      const rest = writable.filter((l) => !done.has(l.runId));
+      if (rest.length) {
+        const rows = await many('SELECT id, repo_id, work_item_id FROM audit_runs WHERE id = ANY($1::uuid[])', [rest.map((l) => l.runId)]);
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        for (const l of rest) {
+          const row = byId.get(l.runId);
+          if (row && row.repo_id !== repoId) out.foreign += 1;
+          else if (row && row.work_item_id) out.already += 1;      // genuinely populated (explicit, or linked earlier): final
+          else out.unverified += 1;                                // missing, unreadable, or still NULL after the write: never "already linked"
+        }
+      }
+      if (out.unverified) out.status = 'partial:unverified-writes';
     }
 
     // Provenance rows follow their run's link. This covers runs linked earlier and rows that arrived after the run was linked, and
@@ -82,7 +99,7 @@ export async function linkAuditRuns(links, { repoName }) {
            FROM audit_runs r
           WHERE p.audit_run_id = r.id AND p.work_item_id IS NULL AND r.work_item_id IS NOT NULL AND r.repo_id = $1
             AND NOT EXISTS (SELECT 1 FROM own_model_purge_barrier b
-                             WHERE (b.scope_kind = 'work_item' AND b.scope_value = r.work_item_id)
+                             WHERE (b.scope_kind = 'work_item' AND (b.scope_value = r.work_item_id OR substr(b.scope_value, 14) = substr(r.work_item_id, 14)))
                                 OR (b.scope_kind = 'repo' AND b.scope_value = ANY($2::text[])))`, [repoId, [repoName, repoId]]);
       out.provenance_repaired = rep.rowCount ?? 0;
     }

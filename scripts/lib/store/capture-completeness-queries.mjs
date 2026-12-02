@@ -10,7 +10,7 @@ import { many } from '../db/query.mjs';
 import { isCloudEnabled } from './repo.mjs';
 import { strictColumnExists } from './column-probes.mjs';
 import { CANARY_PURPOSE } from '../capture/schema-version.mjs';
-import { PR_SWEEP_SESSION_REF } from '../ledger/work-item.mjs';
+import { PR_SWEEP_SESSION_REF, DEFAULT_BRANCH_NAMES } from '../ledger/work-item.mjs';
 
 export { CANARY_PURPOSE };
 
@@ -98,8 +98,8 @@ export async function readAuditLinkage({ days, repo = null, fn = many }) {
                            FROM audit_runs r LEFT JOIN audit_repos repo ON repo.id = r.repo_id
                           WHERE r.mode = 'code' AND r.created_at >= now() - ($1::int * interval '1 day')
                             AND r.created_at < now() - ($3::int * interval '1 day')
-                            AND COALESCE(r.branch, '') NOT IN ('main', 'master')
-                            AND ($2::text IS NULL OR repo.name = $2)`, [days, repo, AUDIT_LINKAGE_MIN_AGE_DAYS]);
+                            AND COALESCE(r.branch, '') <> ALL($4::text[])
+                            AND ($2::text IS NULL OR repo.name = $2)`, [days, repo, AUDIT_LINKAGE_MIN_AGE_DAYS, [...DEFAULT_BRANCH_NAMES]]);
   return { sweeps, runs };
 }
 

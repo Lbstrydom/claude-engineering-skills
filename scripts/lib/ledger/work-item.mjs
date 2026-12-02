@@ -89,6 +89,12 @@ export function prEventId(repoName, number, kind, isoTime) {
   return uuidV5(`pr-event:${repoName}#${number}:${kind}:${new Date(isoTime).toISOString()}`);
 }
 
+/**
+ * Branch names no pull request is named for. ONE definition for the linkage planner (no branch evidence) and the completeness
+ * measurement (not eligible), so a run is never judged on a branch the planner cannot link.
+ */
+export const DEFAULT_BRANCH_NAMES = Object.freeze(['main', 'master', 'develop', 'trunk']);
+
 /** True for a well-formed UUIDv7 (the work-item id grammar). */
 export const isWorkItemId = (s) => typeof s === 'string' && UUIDV7.test(s);
 

@@ -294,6 +294,49 @@ describe('PR-derived work items (DB integration)', { skip }, () => {
     assert.equal(await provWi(pv2), b2);
   });
 
+  test('purge committed while a link is IN FLIGHT: the link waits on the purge lock, then finds no binding and links nothing', async () => {
+    const p = pr({ state: 'MERGED', mergedAt: T1, mergeCommit: SHA });
+    const bound = await bindPr(p);
+    const run = await mkRun();
+    let purgeStarted; const started = new Promise((r) => { purgeStarted = r; });
+    const purge = q.withTx(async () => {
+      await q.query('SELECT * FROM own_model_purge($1, $2)', [bound, null]);   // takes the exclusive purge lock, holds it until commit
+      purgeStarted();
+      await new Promise((r) => setTimeout(r, 600));
+    });
+    await started;
+    const inFlight = link.linkAuditRuns([{ runId: run, prNumber: p.number }], { repoName });   // blocks on the shared purge lock
+    await purge;
+    const res = await inFlight;
+    assert.equal(res.linked, 0);
+    assert.equal(await runWi(run), null, 'a purge that commits first wins');
+  });
+
+  test('provenance repair applies the SAME suffix equivalence as linking: a run whose id shares a purged id\'s derived suffix is not repaired', async () => {
+    const p = pr({ state: 'MERGED', mergedAt: T1, mergeCommit: SHA });
+    const derivedA = wi.derivePrWorkItemId(repoName, p.number, Date.parse('2026-11-01T00:00:00Z'));
+    const derivedB = wi.derivePrWorkItemId(repoName, p.number, Date.parse('2026-11-02T00:00:00Z'));   // same PR, other createdAt: same suffix
+    created.items.push(derivedA, derivedB);
+    await store.purgeLedger({ workItem: derivedA });
+    const run = await mkRun(); await q.query('UPDATE audit_runs SET work_item_id = $1 WHERE id = $2', [derivedB, run]);
+    const pv = await mkProv(run);
+    await link.linkAuditRuns([], { repoName });
+    assert.equal(await provWi(pv), null);
+    // negative control: an unrelated item is repaired
+    const other = wi.mintWorkItemId(); created.items.push(other);
+    const run2 = await mkRun(); await q.query('UPDATE audit_runs SET work_item_id = $1 WHERE id = $2', [other, run2]);
+    const pv2 = await mkProv(run2);
+    await link.linkAuditRuns([], { repoName });
+    assert.equal(await provWi(pv2), other);
+  });
+
+  test('an unwritable link is `unverified`, never counted as already linked', async () => {
+    const p = pr({ state: 'MERGED', mergedAt: T1, mergeCommit: SHA });
+    await bindPr(p);
+    const res = await link.linkAuditRuns([{ runId: crypto.randomUUID(), prNumber: p.number }], { repoName });   // a run id that does not exist
+    assert.deepEqual([res.linked, res.already, res.unverified, res.status], [0, 0, 1, 'partial:unverified-writes']);
+  });
+
   test('a repo barrier refuses every link of that repo', async () => {
     const barRepo = `${repoName}-barred`;
     const rid = crypto.randomUUID();
@@ -319,6 +362,26 @@ describe('PR-derived work items (DB integration)', { skip }, () => {
   test('an unresolvable repo is unavailable and writes nothing', async () => {
     const res = await link.linkAuditRuns([{ runId: crypto.randomUUID(), prNumber: 1 }], { repoName: `${repoName}-nope` });
     assert.equal(res.status, 'unavailable');
+  });
+
+  test('an older sha-candidate PR with an explicit footer and no binding is bound to the FOOTER id, and the run links to it', async () => {
+    const footer = wi.mintWorkItemId(); created.items.push(footer);
+    const n = nextPr += 1;
+    const shaF = 'f'.repeat(40);
+    const run = await mkRun({ branch: 'HEAD', sha: shaF });
+    const gql = (qy) => {
+      if (qy.includes('object(oid:')) return { repository: { s0: { associatedPullRequests: { totalCount: 1, nodes: [{ number: n }] } } } };
+      if (qy.includes('pullRequest(number:')) return { repository: { p0: { number: n, state: 'MERGED', createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z', mergedAt: '2026-10-02T00:00:00.000Z', closedAt: '2026-10-02T00:00:00.000Z', headRefName: 'claude/f', body: `Work-Item: ${footer}`, mergeCommit: { oid: SHA }, timelineItems: { totalCount: 0, pageInfo: { hasNextPage: false }, nodes: [] } } } };
+      return { repository: { pullRequests: { pageInfo: { hasNextPage: false }, nodes: [] } } };
+    };
+    const submit = async (e, o) => {
+      const r = prepare.prepareLedgerEvent(e, { repo: { id: null, name: repoName }, flag: true, purgeGeneration: o.purgeGeneration });
+      return (await store.recordLedgerEvents([r.event])).receipts[0];
+    };
+    const out = await sweep.sweepPrs({ repoName, deps: { graphql: gql, submit, existingEvents: store.listPrEvents, readLinkableRuns: link.readLinkableRuns, linkAuditRuns: link.linkAuditRuns } });
+    assert.equal(out.linkage.linked, 1);
+    assert.deepEqual(await items(n), [footer], 'the ledger binding is the footer id');
+    assert.equal(await runWi(run), footer, 'and the audit run carries the same id');
   });
 
   test('end to end: sweepPrs links an older sha-candidate PR to the id its events bound, and a re-sweep changes nothing', async () => {
