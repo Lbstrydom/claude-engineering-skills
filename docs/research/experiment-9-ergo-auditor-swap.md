@@ -16,7 +16,7 @@ identifier that has never existed in the repository. The route is kept, reviewed
 and priced, so a later discriminating run can use it without new code.
 
 Ergo is also **not distillable** under OpenRouter's flag, so its outputs are not
-training data for the own-model work. That is recorded in
+training data for the own-model work; the export does not yet enforce that (§3). That is recorded in
 [own-model-full-capture.md §7.1](../plans/own-model-full-capture.md); D3 is
 unchanged.
 
@@ -152,8 +152,12 @@ Recorded in full in
 the weights licence permits fine-tuning and commercial use; OpenRouter's
 `enforce_distillable_text:true` returns 404 for Ergo while DeepSeek and Qwen
 controls route under the same flag; AWS Service Terms §50.5 restricts using
-output for training an AI model. Ergo outputs get no training-eligibility entry,
-so exports refuse them. D3 is unchanged.
+output for training an AI model. So Ergo outputs are not train-eligible under
+today's terms, but the export does not yet enforce that: §2.8 keys training
+eligibility on the OpenRouter backend, not the model, so an Ergo record routed
+through an accepted backend would be admitted. A model-level exclusion for
+`amazon/ergo-1.0` is a pending G-TERMS decision for the operator; until then no
+organic route selects Ergo. D3 is unchanged.
 
 ## 4. Spend
 
