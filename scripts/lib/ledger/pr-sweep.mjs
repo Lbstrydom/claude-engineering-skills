@@ -53,7 +53,7 @@ export function planPrEvents(pr, { repoName }) {
   const { workItemId, explicit } = resolvePrWorkItem(pr, repoName);
   const ref = `pr:${pr.number}`;
   const base = { work_item_id: workItemId, repo: repoName, coordinator: coordinatorFor(repoName), actor: 'system', session_id: PR_SWEEP_SESSION_ID };
-  const task = (at) => ({ ...base, kind: 'task', event_id: prEventId(repoName, pr.number, 'task', at), event_at: new Date(at).toISOString(), payload: { task_kind: 'chip', brief_ref: ref } });
+  const task = (at, idKind = 'task') => ({ ...base, kind: 'task', event_id: prEventId(repoName, pr.number, idKind, at), event_at: new Date(at).toISOString(), payload: { task_kind: 'chip', brief_ref: ref } });
   const abandoned = (at) => ({ ...base, kind: 'outcome', event_id: prEventId(repoName, pr.number, 'abandoned', at), event_at: new Date(at).toISOString(), payload: { kind: 'abandoned', ref } });
   const merged = pr.mergedAt ? {
     ...base, kind: 'outcome', event_id: prEventId(repoName, pr.number, 'merged', pr.mergedAt), event_at: new Date(pr.mergedAt).toISOString(),
@@ -66,7 +66,8 @@ export function planPrEvents(pr, { repoName }) {
     const transitions = [...(pr.transitions ?? [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     let closedSeen = false;
     for (const t of transitions) {
-      if (t.type === 'REOPENED') events.push(task(t.at));
+      // its own id namespace: a reopen in the same second as the PR was opened is a different transition, not a duplicate
+      if (t.type === 'REOPENED') events.push(task(t.at, 'reopened'));
       else if (t.type === 'CLOSED') {
         closedSeen = true;
         if (mergedMs != null && Math.abs(Date.parse(t.at) - mergedMs) <= MERGE_CLOSE_SKEW_MS) continue;
@@ -125,8 +126,10 @@ export const SHA_ASSOCIATED_PRS_LIMIT = 10;
 
 /** `gh` is absent, unauthenticated, or the API stayed unavailable after the one retry: the check is `unavailable`, never a pass. */
 export class GhUnavailableError extends Error {
-  constructor(message) { super(message); this.name = 'GhUnavailableError'; }
+  /** @param {string} message @param {{transient?: boolean}} [o] only a transient failure (rate limit, 5xx, timeout, network) is retried */
+  constructor(message, { transient = false } = {}) { super(message); this.name = 'GhUnavailableError'; this.transient = transient; }
 }
+const TRANSIENT = /rate.?limit|secondary rate|429|50[0-4]|timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|temporar|abuse/i;
 
 const PR_NODE = `number state createdAt updatedAt mergedAt closedAt headRefName body mergeCommit { oid }
   timelineItems(first: ${PR_SWEEP_PAGE}, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) {
@@ -148,11 +151,15 @@ export function defaultGraphql({ cwd = process.cwd(), exec = execFileSync, timeo
     try { out = exec('gh', args, { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }); }
     catch (err) {
       if (err?.code === 'ENOENT') throw new GhUnavailableError('gh is not installed');
-      throw new GhUnavailableError(`gh api failed: ${String(err?.stderr || err?.message || err).split('\n')[0].slice(0, 160)}`);
+      const msg = String(err?.stderr || err?.message || err);
+      throw new GhUnavailableError(`gh api failed: ${msg.split('\n')[0].slice(0, 160)}`, { transient: err?.killed === true || TRANSIENT.test(msg) });
     }
     let j;
     try { j = JSON.parse(out); } catch { throw new GhUnavailableError('gh api returned non-JSON'); }
-    if (j.errors?.length && !j.data) throw new GhUnavailableError(`graphql: ${String(j.errors[0]?.message ?? 'error').slice(0, 160)}`);
+    // ANY GraphQL error fails the read, except NOT_FOUND (a PR number GitHub does not have, which `fetchPrsByNumber` reports as absent):
+    // a null field beside populated ones must never read as an empty-but-complete answer.
+    const real = (j.errors ?? []).filter((e) => e?.type !== 'NOT_FOUND');
+    if (real.length || !j.data) throw new GhUnavailableError(`graphql: ${String(real[0]?.message ?? 'no data').slice(0, 160)}`, { transient: TRANSIENT.test(String(real[0]?.type ?? '') + String(real[0]?.message ?? '')) });
     return j.data;
   };
 }
@@ -160,7 +167,7 @@ export function defaultGraphql({ cwd = process.cwd(), exec = execFileSync, timeo
 /** One retry for a transient failure, then unavailable. */
 async function withRetry(fn) {
   try { return await fn(); } catch (err) {
-    if (!(err instanceof GhUnavailableError)) throw err;
+    if (!(err instanceof GhUnavailableError) || !err.transient) throw err;
     return fn();
   }
 }
@@ -171,6 +178,8 @@ export function normalizePr(node) {
   return {
     number: node.number, state: node.state, createdAt: node.createdAt, updatedAt: node.updatedAt, mergedAt: node.mergedAt ?? null,
     closedAt: node.closedAt ?? null, headRefName: node.headRefName ?? null, body: node.body ?? '', mergeCommit: node.mergeCommit?.oid ?? null,
+    // a PR node with no timeline connection at all is an unread timeline, never an empty complete one
+    timelineMissing: !node.timelineItems,
     transitions: (tl.nodes ?? []).map((t) => ({ type: t.__typename === 'ReopenedEvent' ? 'REOPENED' : 'CLOSED', at: t.createdAt })),
     _timeline: { total: tl.totalCount ?? 0, hasNext: !!tl.pageInfo?.hasNextPage, cursor: tl.pageInfo?.endCursor ?? null },
   };
@@ -218,7 +227,7 @@ export async function completeTimeline(pr, { graphql, repoName }) {
     cursor = tl.pageInfo?.endCursor ?? null;
     pages += 1;
   }
-  pr.lifecycleIncomplete = hasNext;
+  pr.lifecycleIncomplete = hasNext || pr.timelineMissing === true;
   return pr;
 }
 
@@ -244,12 +253,16 @@ export async function fetchPrsByNumber(numbers, { graphql, repoName }) {
 export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), deps }) {
   const sinceMs = nowMs - PR_SWEEP_WINDOW_DAYS * 86_400_000;
   const { prs, truncated } = await listRecentPrs({ graphql: deps.graphql, repoName, sinceMs, maxPrs: deps.maxPrs ?? PR_SWEEP_MAX_PRS });
-  for (const pr of prs) if (pr._timeline.hasNext) await completeTimeline(pr, { graphql: deps.graphql, repoName });
+  for (const pr of prs) if (pr._timeline.hasNext || pr.timelineMissing) await completeTimeline(pr, { graphql: deps.graphql, repoName });
   const plan = planAllPrEvents(prs, { repoName });
   const results = {};
   const refused = {};
+  let skipped = 0;
   if (!dryRun) {
+    // A repeat sweep is the normal case: events whose id is already stored are skipped (one read), not re-submitted one transaction each.
+    const existing = deps.existingEventIds ? await deps.existingEventIds({ repoName, sinceIso: new Date(sinceMs - 30 * 86_400_000).toISOString() }) : new Set();
     for (const e of plan.events) {
+      if (existing.has(e.event_id)) { skipped += 1; continue; }
       // generation 0: a re-derivable fact with no source event, so ANY purge barrier refuses it at the write.
       const r = await deps.submit(e, { purgeGeneration: 0 });
       results[r.state] = (results[r.state] ?? 0) + 1;
@@ -257,7 +270,7 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
     }
   }
   return {
-    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, results, refused,
+    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused,
     ...(truncated ? { partial: 'partial:pr-list-truncated' } : {}),
     lifecycle_incomplete: plan.lifecycleIncomplete,
     prList: prs, plan,

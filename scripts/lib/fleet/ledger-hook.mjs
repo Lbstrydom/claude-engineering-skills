@@ -84,7 +84,9 @@ export function trainMergeEvents(env, { repoName, nowIso, workItemOf = () => nul
     if (!Number.isInteger(m?.pr)) continue;
     const info = workItemOf(m.pr);
     const pr = info && typeof info === 'object' && Number.isFinite(Date.parse(info.createdAt)) && Number.isFinite(Date.parse(info.mergedAt)) ? info : null;
-    const legacyId = typeof info === 'string' ? info : null;
+    // An explicit id is kept even when gh could not supply timestamps (never discarded, never guessed at): the event then stays
+    // unlabelled, with a minted id, exactly as before this plan.
+    const legacyId = typeof info === 'string' ? info : (info && typeof info === 'object' ? (info.explicit ?? null) : null);
     out.push({
       kind: 'outcome',
       ...(pr ? { event_id: prEventId(repoName, m.pr, 'merged', pr.mergedAt), session_id: PR_SWEEP_SESSION_ID } : {}),
@@ -153,9 +155,9 @@ export async function recordTrainLandings(env, { cwd = process.cwd(), nowIso = n
     dir = ledgerDir(cwd);
     const repoName = resolveRepoIdentity(cwd).name;
     for (const ev of trainMergeEvents(env, { repoName, nowIso, workItemOf: lookup })) {
-      // A PR-derived event is a re-derivable fact with no source event: generation 0, so ANY purge barrier refuses it at the write
-      // (the cached generation `submit` would otherwise stamp could let a purged PR back in).
-      const r = await submitLedgerEvent(ev, { cwd, deps: spoolOnlyDeps, ...(ev.session_id === PR_SWEEP_SESSION_ID ? { purgeGeneration: 0 } : {}) });
+      // A merge landing is a re-derivable fact with no source event, whichever way its work item was resolved: generation 0, so ANY
+      // purge barrier refuses it at the write (the cached generation `submit` would otherwise stamp could let a purged item back in).
+      const r = await submitLedgerEvent(ev, { cwd, deps: spoolOnlyDeps, purgeGeneration: 0 });
       if (r.state === 'refused' || r.state === 'failed-permanent' || r.state === 'failed-retryable') appendHookError(dir, `train land: ${r.state} ${r.reason ?? r.error ?? ''}`);
     }
   } catch (err) {

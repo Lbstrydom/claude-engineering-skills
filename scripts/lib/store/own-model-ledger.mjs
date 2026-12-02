@@ -198,6 +198,15 @@ export async function purgeLedger({ workItem = null, repo = null }) {
   return { deleted: Number(rows[0].d), generation: Number(rows[0].g) };
 }
 
+/**
+ * The `event_id`s of this repo's PR-derived rows since `sinceIso`, so a repeat sweep submits only what is new.
+ * @returns {Promise<Set<string>>}
+ */
+export async function listPrEventIds({ repoName, sinceIso }) {
+  const rows = await many('SELECT event_id FROM own_model_ledger WHERE repo_name = $1 AND session_ref = $2 AND event_at >= $3::timestamptz', [repoName, PR_SWEEP_SESSION_REF, sinceIso]);
+  return new Set(rows.map((r) => r.event_id));
+}
+
 /** Per-work-item cost rollup (view `own_model_task_cost`). */
 export async function readTaskCost({ limit = 50 } = {}) {
   return many('SELECT * FROM own_model_task_cost ORDER BY total_cost_usd DESC NULLS LAST LIMIT $1', [limit]);
