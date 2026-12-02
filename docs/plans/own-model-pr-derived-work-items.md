@@ -478,3 +478,7 @@ None of these blocks the build: each has a default the plan implements, and the 
   finding was accepted and folded in (acceptance 100% each round); no finding was dismissed or deferred. Stopped at the
   default 3-round cap: each round tightened the previous one's design (atomicity, purge identity, pagination) without
   reopening a settled point, so the remaining verification moves to the code audit of each cluster.
+- Gemini final gate round 1 (`gemini-4-argon`): CONCERNS, gate `blocked` (2 blocking, 1 debt). G1 a literal
+  `session_ref` the persisted schema rejects, G2 the train hook is spool-only so the binding had to live in the one insert
+  path `ledger flush` also uses, G3 the parity workflow's `paths:` filters and the store-port wiring. All three verified
+  against the code and fixed; re-run as round 2.
