@@ -157,6 +157,11 @@ export const OSS_POOL = Object.freeze({
     'deepseek/deepseek-r1',
     'moonshotai/kimi-k2-thinking',
     'qwen/qwen3-235b-a22b-thinking',
+    // Amazon Ergo (1.1T MoE, 55B active, open weights). Listed so it is a
+    // REVIEWED route (route-catalog lineage 'known'), not the head: experiment 9
+    // (docs/research/experiment-9-ergo-auditor-swap.md) is its swap-in verdict.
+    // Verified live 2026-12-02: structured output + require_parameters accepted.
+    'amazon/ergo-1.0',
   ]),
 });
 
@@ -304,6 +309,7 @@ export function isDeepseekModel(id) {
  */
 export const MODEL_VENDORS = Object.freeze([
   'anthropic', 'google', 'openai', 'xai', 'qwen', 'deepseek', 'moonshot', 'zhipu',
+  'amazon',
 ]);
 
 /**
@@ -324,6 +330,10 @@ const VENDOR_ALIASES = Object.freeze({
   deepseek: 'deepseek',
   moonshotai: 'moonshot', moonshot: 'moonshot', kimi: 'moonshot',
   'z-ai': 'zhipu', zhipu: 'zhipu', glm: 'zhipu',
+  // Amazon Ergo (open weights, 2026-12-01) is reached as `amazon/ergo-1.0` on
+  // OpenRouter and `amazon.ergo-1.0` on Bedrock; a bare `ergo-1.0` must land
+  // on the same vendor. `nova` is Amazon's earlier proprietary line.
+  amazon: 'amazon', ergo: 'amazon', nova: 'amazon',
 });
 
 /**
