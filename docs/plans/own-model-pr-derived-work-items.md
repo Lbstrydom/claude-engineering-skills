@@ -1,6 +1,7 @@
 # Plan: Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)
 - **Date**: 2026-12-02
 - **Status**: Draft
+- **Audit**: GPT 3 rounds + Gemini APPROVE (§12); §10 decisions are Louis's, each with a default the build follows
 - **Author**: Claude + Louis
 - **Scope**: backend
 - **Depends on**: docs/plans/own-model-full-capture.md — this closes three of its P0 Go criteria; it builds on PR #575 (merged 2026-12-02 as `c8edfd8e`: opportunistic maintenance from `guards:preflight`, the `ledger-flush` check)
@@ -471,12 +472,12 @@ None of these blocks the build: each has a default the plan implements, and the 
 - **D-3 — Sweep cadence.** Default: weekly, with the maintenance run, and the linkage measurement bounded by the last
   sweep. Alternative: also launch the sweep detached from `guards:preflight` on every push (about 20 s, measured budget),
   which keeps the 7-day reading near-complete.
+- **D-4 — Storyline's opt-in** (`AUDIT_LOOP_WEEKLY_MAINTENANCE=1` in its `.env`). Default: unchanged, and storyline is
+  reported as not swept.
 - **D-5 — A PR-level purge tombstone?** Default: no. A purge's barrier covers the PR's explicit and derived ids, so the
   sweep cannot re-derive it; only a later footer naming a brand-new id re-opens capture, treated as an explicit
   re-authorisation. A tombstone keyed by repo and PR number would refuse even that, at the cost of a new barrier scope
   and a migration of `own_model_purge`.
-- **D-4 — Storyline's opt-in** (`AUDIT_LOOP_WEEKLY_MAINTENANCE=1` in its `.env`). Default: unchanged, and storyline is
-  reported as not swept.
 
 ## 11. Execution Clustering
 
@@ -498,3 +499,4 @@ None of these blocks the build: each has a default the plan implements, and the 
   `session_ref` the persisted schema rejects, G2 the train hook is spool-only so the binding had to live in the one insert
   path `ledger flush` also uses, G3 the parity workflow's `paths:` filters and the store-port wiring. All three verified
   against the code and fixed; re-run as round 2.
+- Gemini final gate round 2: APPROVE, gate `approve` (0 blocking, 0 debt). Gate closed.
