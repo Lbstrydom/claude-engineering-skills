@@ -147,7 +147,10 @@ test('the test-evidence CLI and library ship to consumers, are scanned by the gu
 // and are scanned for relocation-breaking patterns, because consumers receive them through the sync.
 test('the PR-sweep library modules ship to consumers, hold no relocation-breaking pattern, and import cleanly', async () => {
   const shipped = new Set([...allSyncedScripts()].map((s) => s.srcRel.replace(/\\/g, '/')));
-  const need = { 'scripts/lib/ledger/pr-sweep.mjs': ['planPrEvents', 'currentOutcome', 'sweepPrs'] };
+  const need = {
+    'scripts/lib/ledger/pr-sweep.mjs': ['planPrEvents', 'planAuditLinks', 'currentOutcome', 'sweepPrs'],
+    'scripts/lib/store/work-item-linkage.mjs': ['readLinkableRuns', 'linkAuditRuns'],
+  };
   for (const [rel, symbols] of Object.entries(need)) {
     assert.ok(shipped.has(rel), `${rel} is not in any consumer inventory`);
     const abs = path.join(REPO_ROOT, rel);

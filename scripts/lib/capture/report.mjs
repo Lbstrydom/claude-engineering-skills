@@ -5,20 +5,22 @@
  *
  * @module scripts/lib/capture/report
  */
-import { reconcileAuditDispatch, reconcileChipLaunch, reconcileFleetLand, reconcileCost, exitCodeFor } from './completeness.mjs';
+import { reconcileAuditDispatch, reconcileChipLaunch, reconcileFleetLand, reconcileAuditLinkage, reconcileCost, exitCodeFor } from './completeness.mjs';
 import { CAPTURE_SCHEMA_VERSION } from './schema-version.mjs';
 
 /** Build the report from the store. `deps` is the test seam. */
 export async function buildReport({ days = 7, repo = null, nowMs = Date.now(), deps = {} } = {}) {
   const q = deps.queries ?? await import('../store/capture-completeness-queries.mjs');
-  const [runs, tasks, merges, cost] = await Promise.all([
+  const [runs, tasks, merges, cost, linkage] = await Promise.all([
     q.readAuditRuns({ days, repo }), q.readChipTasks({ days, repo }), q.readFleetMerges({ days, repo }), q.readCostFigures({ days, repo }),
+    q.readAuditLinkage({ days, repo }),
   ]);
   const report = {
     schema: 'capture-completeness/v1', capture_schema_version: CAPTURE_SCHEMA_VERSION, windowDays: days, repo,
     auditDispatch: reconcileAuditDispatch(runs, nowMs),
     chipLaunch: reconcileChipLaunch(tasks, nowMs),
     fleetLand: reconcileFleetLand(merges),
+    auditLinkage: reconcileAuditLinkage(linkage),
     cost: reconcileCost(cost),
   };
   report.exitCode = exitCodeFor(report);
@@ -33,8 +35,12 @@ export function renderReport(r) {
     for (const g of rows) lines.push(`  ${fmt(g)}`);
   };
   sect('audit-dispatch', r.auditDispatch, (g) => `${g.repo} v${g.capture_schema_version}: ${g.status} | starts ${g.starts}, attempts ${g.attempts}/${g.expected_attempts} expected, logical ${g.logical_calls}, ${JSON.stringify(g.runs_by_verdict)}`);
-  sect('chip-launch', r.chipLaunch, (g) => `${g.repo}: ${g.status} | starts ${g.starts}, completed ${g.completed}, open ${g.open}, gaps ${g.gaps}, uncorrelated ${g.uncorrelated}`);
-  sect('fleet-land', r.fleetLand, (g) => `${g.repo}: ${g.status} | starts ${g.starts}`);
+  sect('chip-launch', r.chipLaunch, (g) => `${g.repo}: ${g.status} | starts ${g.starts}, completed ${g.completed}, open ${g.open}, gaps ${g.gaps}, uncorrelated ${g.uncorrelated}${g.derived_starts ? ` | PR-derived (proxy) starts ${g.derived_starts}: completed ${g.derived_completed}, open ${g.derived_open}` : ''}`);
+  sect('fleet-land', r.fleetLand, (g) => `${g.repo}: ${g.status} | starts ${g.starts} (PR-derived ${g.derived ?? 0}, other ${g.minted ?? g.starts})`);
+  lines.push(`audit-linkage:${(r.auditLinkage ?? []).length ? '' : ' unmeasured:no-runs'}`);
+  for (const g of r.auditLinkage ?? []) {
+    lines.push(`  ${g.repo}: ${g.status} | eligible ${g.eligible}, linked ${g.linked}${g.fraction == null ? '' : ` (${(g.fraction * 100).toFixed(1)}%)`}${g.top_unlinked_branches?.length ? `, top unlinked branches ${g.top_unlinked_branches.map((b) => `${b.branch}=${b.count}`).join(' ')}` : ''}`);
+  }
   lines.push(`cost: ${r.cost.status}${r.cost.delta == null ? '' : ` (delta ${(r.cost.delta * 100).toFixed(1)}%, derived)`}${r.cost.fill == null ? '' : `, priced ${(r.cost.fill * 100).toFixed(2)}% of meterable`}${r.cost.unmeterable ? `, ${r.cost.unmeterable} unmeterable attempt(s)` : ''}`);
   return lines.join('\n');
 }

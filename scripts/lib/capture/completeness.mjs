@@ -7,9 +7,11 @@
  *
  *   audit-dispatch  starts = `audit_runs` rows          completion = the run's call rows, against
  *                                                        the producing process's own counter
- *   chip-launch     starts = ledger `task` rows         completion = a later ledger `outcome` row
- *   fleet-land      starts = ledger merged outcomes     completion = UNMEASURED: no independent
- *                                                        start event exists yet (P0 reports it so)
+ *   chip-launch     starts = ledger `task` rows         completion = a later ledger `outcome` row; a start the PR sweep
+ *                                                        derived from a PR is a `proxy:pr-derived`, never `ok`
+ *   fleet-land      starts = ledger merged outcomes     completion = UNMEASURED: no independent start event exists yet
+ *                                                        (a PR-derived merge is labelled `proxy:pr-derived`)
+ *   audit-linkage   runs   = code runs old enough for a PR  completion = the run carries a work item (>= 95%)
  *
  * What cannot be observed is `unmeasured`, never zero loss. Zero starts is `unmeasured:zero-starts`,
  * never 100%. A reader never pools capture schema versions.
@@ -113,38 +115,94 @@ export function reconcileAuditDispatch(runs, nowMs) {
 
 /**
  * Chip launch: ledger `task` rows against later `outcome` rows for the same work item. PURE.
- * @param {Array<{repo: string, work_item_id: string|null, event_at: string|Date, has_outcome: boolean}>} tasks
+ *
+ * Starts are split by SOURCE. A task the PR sweep derived (`derived`) is a record that a pull request exists, and its outcome comes
+ * from the same PR, so a repo whose starts are ALL derived cannot show a chip-launch gap: it reads `proxy:pr-derived`, never `ok`
+ * (docs/plans/own-model-pr-derived-work-items.md section 2.7). Derived starts are counted apart and are never judged a gap (an old
+ * open PR is not a lost chip). Minted starts keep the verdicts they always had.
+ * @param {Array<{repo: string, work_item_id: string|null, event_at: string|Date, has_outcome: boolean, derived?: boolean}>} tasks
  */
 export function reconcileChipLaunch(tasks, nowMs) {
   const groups = new Map();
   for (const t of tasks ?? []) {
     const repo = t.repo ?? 'unknown';
-    const g = groups.get(repo) ?? { repo, starts: 0, completed: 0, open: 0, uncorrelated: 0, gaps: 0 };
-    g.starts += 1;
-    if (t.work_item_id == null) g.uncorrelated += 1;                       // cannot be joined to a completion: unmeasured
-    else if (t.has_outcome) g.completed += 1;
-    else if (nowMs - new Date(t.event_at).getTime() < CHIP_GRACE_MS) g.open += 1;
-    else g.gaps += 1;                                                      // old, correlated, never landed or abandoned
+    const g = groups.get(repo) ?? { repo, starts: 0, completed: 0, open: 0, uncorrelated: 0, gaps: 0, derived_starts: 0, derived_completed: 0, derived_open: 0 };
+    if (t.derived) {
+      g.derived_starts += 1;
+      if (t.has_outcome) g.derived_completed += 1; else g.derived_open += 1;
+    } else {
+      g.starts += 1;
+      if (t.work_item_id == null) g.uncorrelated += 1;                       // cannot be joined to a completion: unmeasured
+      else if (t.has_outcome) g.completed += 1;
+      else if (nowMs - new Date(t.event_at).getTime() < CHIP_GRACE_MS) g.open += 1;
+      else g.gaps += 1;                                                      // old, correlated, never landed or abandoned
+    }
     groups.set(repo, g);
   }
   const out = [...groups.values()].sort((a, b) => a.repo.localeCompare(b.repo));
   for (const g of out) {
-    g.status = g.gaps > 0 ? 'gap' : g.uncorrelated > 0 ? 'partial:uncorrelated' : g.completed + g.open === 0 ? 'unmeasured:zero-judgeable-starts' : 'ok';
+    g.status = g.starts === 0 && g.derived_starts > 0 ? 'proxy:pr-derived'
+      : g.gaps > 0 ? 'gap' : g.uncorrelated > 0 ? 'partial:uncorrelated' : g.completed + g.open === 0 ? 'unmeasured:zero-judgeable-starts' : 'ok';
+    if (g.status === 'proxy:pr-derived') g.reason = 'every start is derived from a pull request: a record that a PR exists, not an observed chip launch';
   }
   return out;
 }
 
-/** Fleet land: only the starts are observable in P0. PURE. */
+/**
+ * Fleet land: the merged outcomes are the only landing record, split by source. PURE.
+ * @param {Array<{repo: string, merges: number, derived?: number}>} merges
+ */
 export function reconcileFleetLand(merges) {
   const groups = new Map();
   for (const m of merges ?? []) {
     const repo = m.repo ?? 'unknown';
-    groups.set(repo, (groups.get(repo) ?? 0) + n(m.merges));
+    const g = groups.get(repo) ?? { starts: 0, derived: 0 };
+    g.starts += n(m.merges);
+    g.derived += n(m.derived);
+    groups.set(repo, g);
   }
-  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([repo, starts]) => ({
-    repo, starts, status: 'unmeasured:no-independent-start',
-    reason: 'merged outcomes are the only landing record; a land that records nothing leaves no start to reconcile against (needs a start event from `ship-train plan`)',
-  }));
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([repo, g]) => {
+    const allDerived = g.starts > 0 && g.derived === g.starts;
+    return {
+      repo, starts: g.starts, derived: g.derived, minted: g.starts - g.derived,
+      status: allDerived ? 'proxy:pr-derived' : 'unmeasured:no-independent-start',
+      reason: allDerived
+        ? 'every merge is derived from a pull request: a merge count, not a measured landing start'
+        : 'merged outcomes are the only landing record; a land that records nothing leaves no start to reconcile against (needs a start event from `ship-train plan`)',
+    };
+  });
+}
+
+/** Audit linkage passes at this fraction of eligible runs carrying a work item (the P0 Go number). */
+export const AUDIT_LINKAGE_THRESHOLD = 0.95;
+
+/**
+ * Audit linkage: of the code runs old enough for a PR to have opened (and created BEFORE the repo's last PR sweep, so the sweep had
+ * the chance to link them), how many carry a work item. PURE.
+ *
+ *   `unmeasured:no-sweep`  the repo has never been swept: nothing could have linked a run
+ *   `unmeasured:zero-eligible-runs`  swept, but no run is old enough and before the sweep
+ *   `ok`                   at least 95% linked
+ *   `partial:unlinked`     below that, with the count and the branches most often left unlinked
+ * @param {{sweeps: Array<{repo: string, last_sweep: string|Date}>, runs: Array<{repo: string, branch: string|null, linked: boolean, created_at: string|Date}>}} input
+ */
+export function reconcileAuditLinkage({ sweeps = [], runs = [] } = {}) {
+  const lastSweep = new Map(sweeps.map((s) => [s.repo ?? 'unknown', new Date(s.last_sweep).getTime()]));
+  const repos = new Set([...lastSweep.keys(), ...runs.map((r) => r.repo ?? 'unknown')]);
+  const out = [];
+  for (const repo of repos) {
+    const sweepAt = lastSweep.get(repo);
+    if (sweepAt == null) { out.push({ repo, status: 'unmeasured:no-sweep', eligible: 0, linked: 0, unlinked: 0, top_unlinked_branches: [] }); continue; }
+    const eligible = runs.filter((r) => (r.repo ?? 'unknown') === repo && new Date(r.created_at).getTime() < sweepAt);
+    const linked = eligible.filter((r) => r.linked).length;
+    const unlinkedByBranch = new Map();
+    for (const r of eligible) if (!r.linked) unlinkedByBranch.set(r.branch ?? '(none)', (unlinkedByBranch.get(r.branch ?? '(none)') ?? 0) + 1);
+    const top = [...unlinkedByBranch.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([branch, count]) => ({ branch, count }));
+    const g = { repo, eligible: eligible.length, linked, unlinked: eligible.length - linked, fraction: eligible.length ? linked / eligible.length : null, top_unlinked_branches: top };
+    g.status = eligible.length === 0 ? 'unmeasured:zero-eligible-runs' : g.fraction >= AUDIT_LINKAGE_THRESHOLD ? 'ok' : 'partial:unlinked';
+    out.push(g);
+  }
+  return out.sort((a, b) => a.repo.localeCompare(b.repo));
 }
 
 /**
@@ -180,7 +238,8 @@ export function reconcileCost(c, tolerance = 0.05) {
  * @param {{auditDispatch: Array<{status: string}>, chipLaunch: Array<{status: string}>}} report
  */
 export function exitCodeFor(report) {
-  const all = [...(report.auditDispatch ?? []), ...(report.chipLaunch ?? [])];
+  // A measured audit-linkage shortfall is a gap of the same standing as the others; its unmeasured states are shown, not gating.
+  const all = [...(report.auditDispatch ?? []), ...(report.chipLaunch ?? []), ...(report.auditLinkage ?? []).filter((g) => g.status.startsWith('partial'))];
   if (all.some((g) => g.status === 'gap')) return 1;
   if ((report.auditDispatch ?? []).length === 0) return 3;
   // Anything short of fully measured (unmeasured, partial:*) is not green: it exits 3 until it is explained.

@@ -12,7 +12,7 @@ import {
 import { sessionHandle, prepareLedgerEvent } from '../scripts/lib/ledger/prepare.mjs';
 import { parseIngress } from '../scripts/lib/ledger/schemas.mjs';
 import {
-  planPrEvents, planAllPrEvents, currentOutcome, sweepPrs, listRecentPrs, completeTimeline, fetchPrsByNumber, defaultGraphql, GhUnavailableError, isTransientFailure,
+  planPrEvents, planAllPrEvents, currentOutcome, sweepPrs, listRecentPrs, completeTimeline, fetchPrsByNumber, defaultGraphql, GhUnavailableError, isTransientFailure, planAuditLinks, fetchShaPrs,
   PR_SWEEP_WINDOW_DAYS, PR_TIMELINE_MAX_PAGES,
 } from '../scripts/lib/ledger/pr-sweep.mjs';
 import { trainMergeEvents } from '../scripts/lib/fleet/ledger-hook.mjs';
@@ -321,5 +321,125 @@ describe('sweepPrs', () => {
   it('completeTimeline marks a PR complete when the first page was the whole timeline', async () => {
     const p = { number: 1, transitions: [], _timeline: { total: 0, hasNext: false, cursor: null } };
     assert.equal((await completeTimeline(p, { graphql: () => assert.fail('no call'), repoName: REPO })).lifecycleIncomplete, false);
+  });
+});
+
+// ── Phase 3: audit linkage planner ────────────────────────────────────────────────────────────────────────────────
+describe('planAuditLinks', () => {
+  const P = (number, head, createdAt, over = {}) => ({ number, headRefName: head, createdAt, mergedAt: null, closedAt: null, ...over });
+  const run = (id, over = {}) => ({ id, branch: 'claude/x', audited_sha: null, commit_sha: null, created_at: '2026-11-21T00:00:00Z', ...over });
+  const S = (...n) => ({ numbers: n, total: n.length });
+  const plan = (prs, sha, runs, o = {}) => planAuditLinks(prs, new Map(Object.entries(sha)), runs, { nowMs: Date.parse('2026-12-02T00:00:00Z'), ...o });
+
+  it('sha evidence links a detached HEAD run to its one PR, whatever its branch says', () => {
+    const r = plan([P(5, 'claude/x', T0)], { [SHA]: S(5) }, [run('a', { branch: 'HEAD', audited_sha: SHA })]);
+    assert.deepEqual(r.links, [{ runId: 'a', prNumber: 5, basis: 'sha' }]);
+  });
+  it('sha evidence outranks branch evidence', () => {
+    const r = plan([P(5, 'claude/x', T0), P(6, 'claude/y', T0)], { [SHA]: S(6) }, [run('a', { audited_sha: SHA, branch: 'claude/x' })]);
+    assert.deepEqual(r.links.map((l) => l.prNumber), [6]);
+  });
+  it('a sha in two PRs, or with totalCount over the page, is ambiguous and stays unlinked', () => {
+    const prs = [P(5, 'a', T0), P(6, 'b', T0)];
+    assert.deepEqual(plan(prs, { [SHA]: S(5, 6) }, [run('a', { audited_sha: SHA })]).ambiguous, ['a']);
+    assert.deepEqual(plan(prs, { [SHA]: { numbers: [5], total: 11 } }, [run('a', { audited_sha: SHA })]).ambiguous, ['a']);
+  });
+  it('a sha candidate PR that could not be loaded defers the run; a sha not looked up this sweep defers it too', () => {
+    assert.deepEqual(plan([], { [SHA]: S(9) }, [run('a', { audited_sha: SHA })]).deferred, ['a']);
+    assert.deepEqual(plan([P(5, 'claude/x', T0)], {}, [run('a', { audited_sha: SHA })]).deferred, ['a']);
+  });
+  it('a sha GitHub does not know falls to branch evidence, inside the PR window only', () => {
+    const prs = [P(5, 'claude/x', '2026-11-20T00:00:00Z', { mergedAt: '2026-11-25T00:00:00Z' })];
+    const known = { [SHA]: { numbers: [], total: 0 } };
+    assert.deepEqual(plan(prs, known, [run('in', { audited_sha: SHA, created_at: '2026-11-22T00:00:00Z' })]).links.map((l) => [l.prNumber, l.basis]), [[5, 'branch']]);
+    assert.deepEqual(plan(prs, known, [run('lead', { audited_sha: SHA, created_at: '2026-11-05T00:00:00Z' })]).links.length, 0, 'earlier than 14 days before the PR was opened');
+    assert.deepEqual(plan(prs, known, [run('late', { audited_sha: SHA, created_at: '2026-11-30T00:00:00Z' })]).links.length, 0, 'after the PR merged');
+    assert.deepEqual(plan(prs, known, [run('lead2', { audited_sha: SHA, created_at: '2026-11-07T00:00:00Z' })]).links.length, 1, 'inside the 14-day lead');
+  });
+  it('a reused branch with overlapping windows is ambiguous: there is no "latest PR wins"', () => {
+    const prs = [P(5, 'claude/x', '2026-11-20T00:00:00Z'), P(6, 'claude/x', '2026-11-21T00:00:00Z')];
+    assert.deepEqual(plan(prs, {}, [run('a', { branch: 'claude/x', created_at: '2026-11-22T00:00:00Z' })], {}).ambiguous, ['a']);
+  });
+  it('a truncated PR list turns branch evidence off; default-branch and HEAD runs are never branch-linked', () => {
+    const prs = [P(5, 'claude/x', '2026-11-20T00:00:00Z')];
+    assert.equal(plan(prs, {}, [run('a')], { branchEvidence: false }).links.length, 0);
+    assert.equal(plan([P(5, 'main', '2026-11-20T00:00:00Z')], {}, [run('a', { branch: 'main' })]).links.length, 0);
+  });
+  it('a run that already has a work item is final: never read again, never relinked', () => {
+    const r = plan([P(5, 'claude/x', T0)], { [SHA]: S(5) }, [run('a', { audited_sha: SHA, work_item_id: WI })]);
+    assert.deepEqual([r.links, r.final], [[], 1]);
+  });
+  it('the same result whatever order the PRs and runs arrive in', () => {
+    const prs = [P(5, 'claude/x', '2026-11-20T00:00:00Z'), P(6, 'claude/y', '2026-11-20T00:00:00Z')];
+    const runs = [run('a', { branch: 'claude/x' }), run('b', { branch: 'claude/y' })];
+    const fwd = plan(prs, {}, runs);
+    const rev = plan([...prs].reverse(), {}, [...runs].reverse());
+    assert.deepEqual([...fwd.links].sort((x, y) => x.runId.localeCompare(y.runId)), [...rev.links].sort((x, y) => x.runId.localeCompare(y.runId)));
+  });
+});
+
+describe('fetchShaPrs and the linkage sweep', () => {
+  const shaN = (i) => i.toString(16).padStart(40, '0');
+  const shaGraphql = (known) => (q) => {
+    const repo = {};
+    for (const m of q.matchAll(/(s\d+): object\(oid: "([0-9a-f]+)"\)/g)) { const k = known[m[2]]; repo[m[1]] = k ? { associatedPullRequests: { totalCount: k.total ?? k.n.length, nodes: k.n.map((number) => ({ number })) } } : null; }
+    return { repository: repo };
+  };
+  it('asks 50 shas a query, reads totalCount, and a sha GitHub does not know is zero PRs', async () => {
+    const shas = Array.from({ length: 120 }, (_, i) => shaN(i + 1));
+    let queries = 0;
+    const g = (q, v) => { queries += 1; return shaGraphql({ [shaN(1)]: { n: [7] }, [shaN(2)]: { n: [7, 8] }, [shaN(3)]: { n: [1], total: 12 } })(q, v); };
+    const { shaPrs, pages, truncated } = await fetchShaPrs(shas, { graphql: g, repoName: REPO });
+    assert.deepEqual([queries, pages, truncated], [3, 3, false]);
+    assert.deepEqual(shaPrs.get(shaN(1)), { numbers: [7], total: 1 });
+    assert.equal(shaPrs.get(shaN(3)).total, 12);
+    assert.deepEqual(shaPrs.get(shaN(50)), { numbers: [], total: 0 });
+  });
+  it('the page cap leaves the rest unlooked-up (so their runs are deferred) and says so; non-hex strings are never interpolated', async () => {
+    const shas = Array.from({ length: 120 }, (_, i) => shaN(i + 1));
+    const r = await fetchShaPrs(shas, { graphql: shaGraphql({}), repoName: REPO, maxPages: 2 });
+    assert.deepEqual([r.shaPrs.size, r.truncated], [100, true]);
+    const evil = await fetchShaPrs(['"){x}', shaN(1)], { graphql: (q) => { assert.ok(!q.includes('{x}')); return shaGraphql({})(q); }, repoName: REPO });
+    assert.equal(evil.shaPrs.size, 1);
+  });
+  it('sweepPrs loads a sha-candidate PR older than the list, writes its events BEFORE linking, and passes PR numbers to the writer', async () => {
+    const recent = node(10, { headRefName: 'claude/r' });
+    const old = node(3, { headRefName: 'claude/o', updatedAt: new Date(NOW - 90 * DAY).toISOString() });
+    const OLDSHA = shaN(77);
+    const order = [];
+    const gql = (q, v) => {
+      if (q.includes('object(oid:')) return shaGraphql({ [OLDSHA]: { n: [3] } })(q, v);
+      return fakeGraphql([recent, old])(q, v);
+    };
+    // the by-number alias lookup needs `old`, which the paged list cuts off at the window
+    const r = await sweepPrs({ repoName: REPO, nowMs: NOW, deps: {
+      graphql: gql,
+      readLinkableRuns: async () => [{ id: 'r1', branch: 'HEAD', audited_sha: OLDSHA, commit_sha: null, created_at: new Date(NOW - DAY).toISOString() }],
+      submit: async (e) => { order.push(`event:${e.payload.brief_ref ?? e.payload.ref}`); return { state: 'persisted' }; },
+      linkAuditRuns: async (links) => { order.push('link'); assert.deepEqual(links, [{ runId: 'r1', prNumber: 3 }]); return { status: 'ok', linked: 1, deferred: 0, purged: 0, foreign: 0, already: 0 }; },
+    } });
+    assert.ok(order.includes('event:pr:3'), 'the older PR got its events');
+    assert.equal(order.at(-1), 'link', 'linking is last');
+    assert.ok(order.indexOf('event:pr:3') < order.indexOf('link'));
+    assert.equal(r.linkage.linked, 1);
+    assert.deepEqual(r.linkage.by_basis, { sha: 1, branch: 0 });
+  });
+  it('--dry-run reads runs and plans links but writes nothing, links included', async () => {
+    const r = await sweepPrs({ repoName: REPO, nowMs: NOW, dryRun: true, deps: {
+      graphql: (q, v) => (q.includes('object(oid:') ? shaGraphql({})(q, v) : fakeGraphql([node(1, { headRefName: 'claude/b' })])(q, v)),
+      readLinkableRuns: async () => [{ id: 'r1', branch: 'claude/b', audited_sha: null, commit_sha: null, created_at: new Date(NOW - 5 * DAY).toISOString() }],
+      submit: () => assert.fail('wrote an event'), linkAuditRuns: () => assert.fail('wrote a link'),
+    } });
+    assert.deepEqual([r.linkage.planned, r.linkage.by_basis.branch], [1, 1]);
+  });
+  it('a truncated PR list turns branch evidence off for the sweep', async () => {
+    const all = Array.from({ length: 4 }, (_, i) => node(100 - i, { headRefName: `claude/${i}` }));
+    const r = await sweepPrs({ repoName: REPO, nowMs: NOW, dryRun: true, deps: {
+      graphql: fakeGraphql(all, { pageSize: 2 }), maxPrs: 2,
+      readLinkableRuns: async () => [{ id: 'r1', branch: 'claude/0', audited_sha: null, commit_sha: null, created_at: new Date(NOW - 5 * DAY).toISOString() }],
+      submit: () => {},
+    } });
+    assert.equal(r.partial, 'partial:pr-list-truncated');
+    assert.deepEqual([r.linkage.planned, r.linkage.deferred], [0, 1]);
   });
 });

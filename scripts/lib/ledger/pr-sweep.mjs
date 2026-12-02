@@ -252,6 +252,82 @@ export async function fetchPrsByNumber(numbers, { graphql, repoName }) {
   return out;
 }
 
+/** A branch run is tied to a PR only inside its window: from this long before the PR was opened until it closed. */
+export const BRANCH_LINK_LEAD_DAYS = 14;
+const DEFAULT_BRANCHES = new Set(['main', 'master', 'HEAD', 'develop', 'trunk']);
+
+/**
+ * PURE. Decide, per audit run, the ONE PR it belongs to, or that it cannot be decided.
+ *
+ *   1. a run that already has a work item is final (never read again, never rewritten);
+ *   2. sha evidence (GitHub's own commit -> PR index): exactly one PR -> that PR; two or more, or `totalCount` over the page -> ambiguous;
+ *      a candidate PR this sweep could not load -> deferred;
+ *   3. otherwise, branch evidence, ONLY when the PR list was complete: the run's branch names the head ref of PRs whose window
+ *      `[createdAt - 14 d, closedAt|mergedAt|now]` holds the run's `created_at`; one -> that PR, two or more -> ambiguous.
+ *
+ * The output is a PR NUMBER per run: the work-item id is resolved at write time, under the PR's binding lock.
+ * @param {object[]} prs every PR this sweep loaded (list + sha candidates), normalised
+ * @param {Map<string, {numbers: number[], total: number}>} shaPrs sha -> the PRs GitHub says contain it (absent = not looked up)
+ * @param {Array<{id: string, branch?: string|null, audited_sha?: string|null, commit_sha?: string|null, created_at: string|Date, work_item_id?: string|null}>} runs
+ * @param {{branchEvidence?: boolean, nowMs?: number}} [o]
+ * @returns {{links: Array<{runId: string, prNumber: number, basis: 'sha'|'branch'}>, ambiguous: string[], deferred: string[], final: number, counts: {sha: number, branch: number}}}
+ */
+export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs = Date.now() } = {}) {
+  const byNumber = new Map(prs.map((p) => [p.number, p]));
+  const byHead = new Map();
+  for (const p of prs) if (p.headRefName) byHead.set(p.headRefName, [...(byHead.get(p.headRefName) ?? []), p]);
+  const links = [];
+  const ambiguous = [];
+  const deferred = [];
+  let final = 0;
+  const counts = { sha: 0, branch: 0 };
+  for (const run of runs) {
+    if (run.work_item_id) { final += 1; continue; }
+    const sha = run.audited_sha ?? run.commit_sha ?? null;
+    const ev = sha ? shaPrs.get(sha) : null;
+    if (sha && !ev) { deferred.push(run.id); continue; }                       // not looked up this sweep (budget): a later sweep decides
+    if (ev && (ev.total > SHA_ASSOCIATED_PRS_LIMIT || ev.numbers.length >= 2)) { ambiguous.push(run.id); continue; }
+    if (ev && ev.numbers.length === 1) {
+      if (!byNumber.has(ev.numbers[0])) { deferred.push(run.id); continue; }   // the candidate PR could not be loaded: no events, no binding
+      links.push({ runId: run.id, prNumber: ev.numbers[0], basis: 'sha' }); counts.sha += 1; continue;
+    }
+    // No sha evidence (a sha GitHub does not know, or a run with none): branch evidence, only over a COMPLETE PR list.
+    if (!branchEvidence || !run.branch || DEFAULT_BRANCHES.has(run.branch)) { deferred.push(run.id); continue; }
+    const at = new Date(run.created_at).getTime();
+    const hits = (byHead.get(run.branch) ?? []).filter((p) => {
+      const from = Date.parse(p.createdAt) - BRANCH_LINK_LEAD_DAYS * 86_400_000;
+      const to = Date.parse(p.mergedAt ?? p.closedAt ?? '') || nowMs;
+      return at >= from && at <= to;
+    });
+    if (hits.length === 1) { links.push({ runId: run.id, prNumber: hits[0].number, basis: 'branch' }); counts.branch += 1; }
+    else if (hits.length >= 2) ambiguous.push(run.id);
+    else deferred.push(run.id);
+  }
+  return { links, ambiguous, deferred, final, counts };
+}
+
+/**
+ * GitHub's commit -> PRs index for a page of shas (50 a query), newest first, up to `maxPages`. A sha beyond the cap is simply
+ * absent from the result (its runs are `deferred`); a sha GitHub does not know is `{numbers: [], total: 0}`.
+ * @returns {Promise<{shaPrs: Map<string, {numbers: number[], total: number}>, pages: number, truncated: boolean}>}
+ */
+export async function fetchShaPrs(shas, { graphql, repoName, maxPages = PR_SWEEP_MAX_SHA_PAGES }) {
+  const r = splitRepo(repoName);
+  const list = [...new Set(shas)].filter((x) => /^[0-9a-f]{40,64}$/.test(x));   // interpolated into the query: hex only
+  const shaPrs = new Map();
+  let pages = 0;
+  for (let i = 0; i < list.length && pages < maxPages; i += PR_SWEEP_PAGE, pages += 1) {
+    const chunk = list.slice(i, i + PR_SWEEP_PAGE);
+    const body = chunk.map((sha, k) => `s${k}: object(oid: "${sha}") { ... on Commit { associatedPullRequests(first: ${SHA_ASSOCIATED_PRS_LIMIT}) { totalCount nodes { number } } } }`).join('\n');
+    const data = await withRetry(() => graphql(`query($owner:String!,$name:String!){repository(owner:$owner,name:$name){${body}}}`, { owner: r.owner, name: r.name }));
+    chunk.forEach((sha, k) => {
+      const c = data?.repository?.[`s${k}`]?.associatedPullRequests;
+      shaPrs.set(sha, { numbers: (c?.nodes ?? []).map((n) => n.number), total: c?.totalCount ?? 0 });
+    });
+  }
+  return { shaPrs, pages, truncated: list.length > pages * PR_SWEEP_PAGE };
+}
+
 /**
  * Plan and write the PR-derived lifecycle events of this repo's last `PR_SWEEP_WINDOW_DAYS` days.
  * @param {{repoName: string, dryRun?: boolean, nowMs?: number, deps: {graphql: Function, submit: (e: object, o: object) => Promise<{state: string, reason?: string}>}}} a
@@ -260,6 +336,22 @@ export async function fetchPrsByNumber(numbers, { graphql, repoName }) {
 export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), deps }) {
   const sinceMs = nowMs - PR_SWEEP_WINDOW_DAYS * 86_400_000;
   const { prs, truncated } = await listRecentPrs({ graphql: deps.graphql, repoName, sinceMs, maxPrs: deps.maxPrs ?? PR_SWEEP_MAX_PRS });
+
+  // Audit linkage evidence, gathered BEFORE events are written so a sha-candidate PR older than the list still gets its events
+  // and its binding before any run is linked to it.
+  let runs = [];
+  let linkage = null;
+  let shaInfo = { shaPrs: new Map(), pages: 0, truncated: false };
+  if (deps.readLinkableRuns) {
+    try { runs = await deps.readLinkableRuns({ repoName, sinceMs }); } catch { linkage = { status: 'unavailable:runs-unreadable' }; }
+    if (runs.length) {
+      const shas = [...new Set(runs.map((r) => r.audited_sha ?? r.commit_sha).filter(Boolean))];   // runs are newest first: so are the shas
+      shaInfo = await fetchShaPrs(shas, { graphql: deps.graphql, repoName, maxPages: deps.maxShaPages ?? PR_SWEEP_MAX_SHA_PAGES });
+      const have = new Set(prs.map((p) => p.number));
+      const extra = [...new Set([...shaInfo.shaPrs.values()].flatMap((v) => (v.total <= SHA_ASSOCIATED_PRS_LIMIT && v.numbers.length === 1 ? v.numbers : [])))].filter((n) => !have.has(n));
+      if (extra.length) prs.push(...await fetchPrsByNumber(extra, { graphql: deps.graphql, repoName }));
+    }
+  }
   for (const pr of prs) if (pr._timeline.hasNext || pr.timelineMissing) await completeTimeline(pr, { graphql: deps.graphql, repoName });
   const plan = planAllPrEvents(prs, { repoName });
   const results = {};
@@ -268,7 +360,6 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
   const conflicts = [];
   let existingReadFailed = false;
   if (!dryRun) {
-    // A repeat sweep is the normal case: events whose id is already stored are skipped (one read), not re-submitted one transaction each.
     // The skip is an optimisation, never a prerequisite: a failed read falls back to submitting every event (the store dedups on event_id).
     let stored = [];
     try { stored = deps.existingEvents ? await deps.existingEvents({ repoName, prNumbers: prs.map((p) => p.number) }) : []; } catch { existingReadFailed = true; }
@@ -286,10 +377,25 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
       if (r.state === 'refused') refused[r.reason ?? 'unknown'] = (refused[r.reason ?? 'unknown'] ?? 0) + 1;
     }
   }
+
+  // Branch evidence is only trusted over a COMPLETE PR list: an omitted PR could have made a branch tie ambiguous.
+  const decided = planAuditLinks(prs, shaInfo.shaPrs, runs, { branchEvidence: !truncated, nowMs });
+  if (deps.readLinkableRuns && !linkage) {
+    linkage = {
+      status: 'ok', eligible_runs: runs.length, planned: decided.links.length, by_basis: decided.counts, ambiguous: decided.ambiguous.length,
+      deferred: decided.deferred.length, ...(shaInfo.truncated ? { partial: 'partial:sha-pages-capped' } : {}),
+    };
+    if (!dryRun && deps.linkAuditRuns) {
+      const w = await deps.linkAuditRuns(decided.links.map((l) => ({ runId: l.runId, prNumber: l.prNumber })), { repoName });
+      linkage = { ...linkage, ...w, status: w.status, deferred: decided.deferred.length + (w.deferred ?? 0) };
+    }
+  }
   return {
-    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts, ...(existingReadFailed ? { existing_read: 'failed' } : {}),
+    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts,
+    ...(existingReadFailed ? { existing_read: 'failed' } : {}),
     ...(truncated ? { partial: 'partial:pr-list-truncated' } : {}),
     lifecycle_incomplete: plan.lifecycleIncomplete,
+    ...(linkage ? { linkage } : {}),
     prList: prs, plan,
   };
 }

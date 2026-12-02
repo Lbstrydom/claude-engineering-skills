@@ -13,7 +13,7 @@ stays counts-only. Everything goes through `node scripts/cross-skill.mjs ledger 
 
 | Moment | Call |
 |---|---|
-| Chip launch | `ledger mint` → put `wi-<id>` in the branch name, `Work-Item: <id>` in the PR footer and the id in the brief; then `ledger task --coordinator CES` |
+| Chip launch | **Default: nothing to do.** `ledger sweep-prs` (the `ledger-pr-sweep` maintenance check) derives a `task` and the merge/abandon `outcome` rows from the repo's own PRs; the work item IS the PR. **Optional:** `ledger mint` → `wi-<id>` in the branch name and `Work-Item: <id>` in the PR footer, then `ledger task --coordinator CES`; an explicit id always wins and the sweep reuses it |
 | Chip wrap-up | `ledger outcome` (PR, rounds) and `ledger usage` (tokens, cost; `source` is `chip` or `coordinator`, never audit) |
 | Louis corrects a proposal | `ledger correction --decision <id> --proposal-file F --revision-file F --class safety\|scope\|style\|new-info` (no rationale needed) |
 | Account switch | `ledger handover` with the open decisions; `ledger status` shows what is pending |
