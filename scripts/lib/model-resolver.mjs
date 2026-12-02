@@ -156,7 +156,7 @@ export const OSS_POOL = Object.freeze({
     'qwen/qwen3.7-max',
     'deepseek/deepseek-r1',
     'moonshotai/kimi-k2-thinking',
-    'qwen/qwen3-235b-a22b-thinking',
+    'qwen/qwen3-235b-a22b-thinking', 'amazon/ergo-1.0', // Ergo: reviewed, not head (experiment 9)
   ]),
 });
 
@@ -303,7 +303,7 @@ export function isDeepseekModel(id) {
  * rather than on an un-canonicalised passthrough.
  */
 export const MODEL_VENDORS = Object.freeze([
-  'anthropic', 'google', 'openai', 'xai', 'qwen', 'deepseek', 'moonshot', 'zhipu',
+  'anthropic', 'google', 'openai', 'xai', 'qwen', 'deepseek', 'moonshot', 'zhipu', 'amazon',
 ]);
 
 /**
@@ -324,6 +324,7 @@ const VENDOR_ALIASES = Object.freeze({
   deepseek: 'deepseek',
   moonshotai: 'moonshot', moonshot: 'moonshot', kimi: 'moonshot',
   'z-ai': 'zhipu', zhipu: 'zhipu', glm: 'zhipu',
+  amazon: 'amazon', ergo: 'amazon', nova: 'amazon', // amazon/ergo-1.0 (OpenRouter), amazon.ergo-1.0 (Bedrock)
 });
 
 /**

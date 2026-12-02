@@ -48,6 +48,10 @@ describe('modelFamily — route- and version-independent vendor identity', () =>
       ['deepseek-v4-pro', 'deepseek/deepseek-v4-pro'],
       ['kimi-k2-thinking', 'moonshotai/kimi-k2-thinking'],
       ['glm-5.2', 'z-ai/glm-5.2'],
+      // Amazon Ergo (2026-12-01): OpenRouter slug, Bedrock id, Bedrock CRIS
+      // profile id. Bedrock's dotted id must not be read as a version.
+      ['amazon.ergo-1.0', 'amazon/ergo-1.0'],
+      ['ergo-1.0', 'amazon/ergo-1.0'],
     ]) {
       assert.equal(modelFamily(bare), modelFamily(slug), `${bare} vs ${slug}`);
     }
@@ -65,10 +69,11 @@ describe('modelFamily — route- and version-independent vendor identity', () =>
     // The must-NOT-fire direction. A fix that collapses these has destroyed
     // the signal while passing every case above.
     const families = ['claude-opus-5', 'gemini-pro-latest', 'gpt-5.6-terra', 'grok-4.6',
-      'qwen/qwen3.8-max', 'deepseek-v4-pro', 'moonshotai/kimi-k2-thinking', 'z-ai/glm-5.2']
+      'qwen/qwen3.8-max', 'deepseek-v4-pro', 'moonshotai/kimi-k2-thinking', 'z-ai/glm-5.2',
+      'amazon/ergo-1.0']
       .map(modelFamily);
     assert.equal(new Set(families).size, families.length,
-      `all eight vendors must stay distinct, got ${JSON.stringify(families)}`);
+      `all nine vendors must stay distinct, got ${JSON.stringify(families)}`);
   });
 
   it('abstains rather than guessing on an absent id', () => {
