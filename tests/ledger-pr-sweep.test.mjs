@@ -12,7 +12,7 @@ import {
 import { sessionHandle, prepareLedgerEvent } from '../scripts/lib/ledger/prepare.mjs';
 import { parseIngress } from '../scripts/lib/ledger/schemas.mjs';
 import {
-  planPrEvents, planAllPrEvents, currentOutcome, sweepPrs, listRecentPrs, completeTimeline, fetchPrsByNumber, defaultGraphql, GhUnavailableError,
+  planPrEvents, planAllPrEvents, currentOutcome, sweepPrs, listRecentPrs, completeTimeline, fetchPrsByNumber, defaultGraphql, GhUnavailableError, isTransientFailure,
   PR_SWEEP_WINDOW_DAYS, PR_TIMELINE_MAX_PAGES,
 } from '../scripts/lib/ledger/pr-sweep.mjs';
 import { trainMergeEvents } from '../scripts/lib/fleet/ledger-hook.mjs';
@@ -116,6 +116,13 @@ describe('planPrEvents', () => {
         assert.equal(r.event.actor, 'system');
       }
     }
+  });
+});
+
+describe('retry classification', () => {
+  it('by status first: 429 and 5xx and network errors are transient; every other 4xx is not', () => {
+    for (const t of ['HTTP 429: Too Many Requests', 'HTTP 503: Service Unavailable', 'HTTP 502', 'ETIMEDOUT', 'connect ECONNRESET', 'RATE_LIMITED']) assert.equal(isTransientFailure(t), true, t);
+    for (const t of ['HTTP 401: Bad credentials', 'HTTP 403: API rate limit exceeded', 'HTTP 404: Not Found', 'HTTP 422', 'graphql: no data']) assert.equal(isTransientFailure(t), false, t);
   });
 });
 
@@ -266,7 +273,9 @@ describe('sweepPrs', () => {
   it('GraphQL errors beside data fail the read (never a silent partial), except NOT_FOUND for an absent PR number', () => {
     const run = (j) => defaultGraphql({ exec: () => JSON.stringify(j) })('q');
     assert.throws(() => run({ data: { repository: { p0: { number: 1 }, p1: null } }, errors: [{ type: 'INTERNAL', message: 'resolver failed' }] }), GhUnavailableError);
-    assert.deepEqual(run({ data: { repository: { p0: null } }, errors: [{ type: 'NOT_FOUND', message: 'no PR' }] }), { repository: { p0: null } });
+    assert.deepEqual(run({ data: { repository: { p0: null } }, errors: [{ type: 'NOT_FOUND', message: 'no PR', path: ['repository', 'p0'] }] }), { repository: { p0: null } });
+    assert.throws(() => run({ data: { repository: { p0: null } }, errors: [{ type: 'NOT_FOUND', message: 'body', path: ['repository', 'p0', 'body'] }] }), GhUnavailableError, 'a NOT_FOUND on a nested field is a broken read');
+    assert.throws(() => run({ data: { repository: { p0: null } }, errors: [{ type: 'NOT_FOUND', message: 'no path' }] }), GhUnavailableError);
   });
   it('only a transient failure is retried: auth errors fail at once, a rate limit gets its one retry', async () => {
     let calls = 0;
@@ -276,7 +285,10 @@ describe('sweepPrs', () => {
     assert.equal(calls, 1, 'not retried');
     calls = 0;
     await assert.rejects(listRecentPrs({ graphql: failing('HTTP 403: API rate limit exceeded'), repoName: REPO, sinceMs: 0 }), GhUnavailableError);
-    assert.equal(calls, 2, 'retried once');
+    assert.equal(calls, 1, 'a 4xx other than 429 is never retried, 403 included');
+    calls = 0;
+    await assert.rejects(listRecentPrs({ graphql: failing('HTTP 503: Service Unavailable'), repoName: REPO, sinceMs: 0 }), GhUnavailableError);
+    assert.equal(calls, 2, 'a 5xx is retried once');
   });
   it('a PR node with no timeline connection is lifecycle-incomplete, not an empty complete timeline', async () => {
     const n = node(9, { state: 'OPEN', mergedAt: null, mergeCommit: null }); delete n.timelineItems;
@@ -286,11 +298,16 @@ describe('sweepPrs', () => {
   it('events already stored are skipped, so a repeat sweep submits only what is new', async () => {
     const all = [node(3), node(2)];
     const dry = await sweepPrs({ repoName: REPO, nowMs: NOW, dryRun: true, deps: { graphql: fakeGraphql(all), submit: () => {} } });
-    const have = new Set(dry.plan.events.slice(0, 3).map((e) => e.event_id));
+    const stored = dry.plan.events.slice(0, 3).map((e) => ({ event_id: e.event_id, work_item_id: e.work_item_id, pr: Number(e.payload.brief_ref?.slice(3) ?? e.payload.ref.slice(3)) }));
     const log = [];
-    const r = await sweepPrs({ repoName: REPO, nowMs: NOW, deps: { graphql: fakeGraphql(all), submit: submitInto(log), existingEventIds: async () => have } });
+    const r = await sweepPrs({ repoName: REPO, nowMs: NOW, deps: { graphql: fakeGraphql(all), submit: submitInto(log), existingEvents: async () => stored } });
     assert.equal(r.skipped_existing, 3);
     assert.equal(log.length, dry.events - 3);
+    assert.deepEqual(r.conflicts, [], 'same binding: no drift');
+    // the footer changed after everything was recorded: nothing is submitted, yet the drift is reported
+    const drifted = stored.map((x) => ({ ...x, work_item_id: WI }));
+    const d = await sweepPrs({ repoName: REPO, nowMs: NOW, deps: { graphql: fakeGraphql(all), submit: submitInto([]), existingEvents: async () => drifted } });
+    assert.ok(d.conflicts.length >= 1 && d.conflicts.every((c) => c.kept === WI && c.reason === 'conflict:binding-changed'));
   });
   it('completeTimeline marks a PR complete when the first page was the whole timeline', async () => {
     const p = { number: 1, transitions: [], _timeline: { total: 0, hasNext: false, cursor: null } };

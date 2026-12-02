@@ -194,7 +194,7 @@ async function sweepPrsVerb(ctx, cloudOn) {
   };
   try {
     const res = await sweepPrs({
-      repoName, dryRun, deps: { graphql: defaultGraphql({ cwd: process.cwd() }), existingEventIds: cloudOn ? m.listPrEventIds : null, submit: (e, o) => submitLedgerEvent(e, { cwd: process.cwd(), deps: memo, ...o }) },
+      repoName, dryRun, deps: { graphql: defaultGraphql({ cwd: process.cwd() }), existingEvents: cloudOn ? m.listPrEvents : null, submit: (e, o) => submitLedgerEvent(e, { cwd: process.cwd(), deps: memo, ...o }) },
     });
     const { prList, plan, ...envelope } = res;
     return { ok: true, cloud: cloudOn, repo: repoName, ...envelope,

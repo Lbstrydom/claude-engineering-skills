@@ -199,12 +199,15 @@ export async function purgeLedger({ workItem = null, repo = null }) {
 }
 
 /**
- * The `event_id`s of this repo's PR-derived rows since `sinceIso`, so a repeat sweep submits only what is new.
- * @returns {Promise<Set<string>>}
+ * This repo's PR-derived rows since `sinceIso` (event id, work item, PR number): a repeat sweep submits only what is new
+ * and reports a binding that drifted from the stored one.
+ * @returns {Promise<Array<{event_id: string, work_item_id: string|null, pr: number|null}>>}
  */
-export async function listPrEventIds({ repoName, sinceIso }) {
-  const rows = await many('SELECT event_id FROM own_model_ledger WHERE repo_name = $1 AND session_ref = $2 AND event_at >= $3::timestamptz', [repoName, PR_SWEEP_SESSION_REF, sinceIso]);
-  return new Set(rows.map((r) => r.event_id));
+export async function listPrEvents({ repoName, sinceIso }) {
+  const rows = await many(
+    `SELECT event_id, work_item_id, COALESCE(payload->>'brief_ref', payload->>'ref') AS ref FROM own_model_ledger
+      WHERE repo_name = $1 AND session_ref = $2 AND event_at >= $3::timestamptz ORDER BY ingested_at, event_at, event_id`, [repoName, PR_SWEEP_SESSION_REF, sinceIso]);
+  return rows.map((r) => ({ event_id: r.event_id, work_item_id: r.work_item_id, pr: /^pr:(\d+)$/.test(r.ref ?? '') ? Number(r.ref.slice(3)) : null }));
 }
 
 /** Per-work-item cost rollup (view `own_model_task_cost`). */

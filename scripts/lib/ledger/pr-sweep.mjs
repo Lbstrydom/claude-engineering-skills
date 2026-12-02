@@ -129,7 +129,14 @@ export class GhUnavailableError extends Error {
   /** @param {string} message @param {{transient?: boolean}} [o] only a transient failure (rate limit, 5xx, timeout, network) is retried */
   constructor(message, { transient = false } = {}) { super(message); this.name = 'GhUnavailableError'; this.transient = transient; }
 }
-const TRANSIENT = /rate.?limit|secondary rate|429|50[0-4]|timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|temporar|abuse/i;
+/** Retry policy by STATUS first: 429, 5xx, a timeout or a network error are transient; every other 4xx (401, 403, 404, ...) never is. */
+const TRANSIENT_TEXT = /timed? ?out|ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENOTFOUND|socket hang up|temporar|RATE_LIMITED/i;
+export function isTransientFailure(text) {
+  const s = String(text ?? '');
+  const status = s.match(/\bHTTP\s+(\d{3})\b/i)?.[1] ?? s.match(/\b(4\d\d|5\d\d)\b/)?.[1];
+  if (status) { const n = Number(status); return n === 429 || n >= 500; }
+  return TRANSIENT_TEXT.test(s);
+}
 
 const PR_NODE = `number state createdAt updatedAt mergedAt closedAt headRefName body mergeCommit { oid }
   timelineItems(first: ${PR_SWEEP_PAGE}, itemTypes: [CLOSED_EVENT, REOPENED_EVENT]) {
@@ -152,14 +159,14 @@ export function defaultGraphql({ cwd = process.cwd(), exec = execFileSync, timeo
     catch (err) {
       if (err?.code === 'ENOENT') throw new GhUnavailableError('gh is not installed');
       const msg = String(err?.stderr || err?.message || err);
-      throw new GhUnavailableError(`gh api failed: ${msg.split('\n')[0].slice(0, 160)}`, { transient: err?.killed === true || TRANSIENT.test(msg) });
+      throw new GhUnavailableError(`gh api failed: ${msg.split('\n')[0].slice(0, 160)}`, { transient: err?.killed === true || isTransientFailure(msg) });
     }
     let j;
     try { j = JSON.parse(out); } catch { throw new GhUnavailableError('gh api returned non-JSON'); }
-    // ANY GraphQL error fails the read, except NOT_FOUND (a PR number GitHub does not have, which `fetchPrsByNumber` reports as absent):
+    // ANY GraphQL error fails the read, except NOT_FOUND whose path is exactly the aliased PR lookup (`repository.pN`: a number GitHub does not have, which `fetchPrsByNumber` reports as absent):
     // a null field beside populated ones must never read as an empty-but-complete answer.
-    const real = (j.errors ?? []).filter((e) => e?.type !== 'NOT_FOUND');
-    if (real.length || !j.data) throw new GhUnavailableError(`graphql: ${String(real[0]?.message ?? 'no data').slice(0, 160)}`, { transient: TRANSIENT.test(String(real[0]?.type ?? '') + String(real[0]?.message ?? '')) });
+    const real = (j.errors ?? []).filter((e) => !(e?.type === 'NOT_FOUND' && Array.isArray(e.path) && e.path.length === 2 && e.path[0] === 'repository' && /^p\d+$/.test(String(e.path[1]))));
+    if (real.length || !j.data) throw new GhUnavailableError(`graphql: ${String(real[0]?.message ?? 'no data').slice(0, 160)}`, { transient: real[0]?.type === 'RATE_LIMITED' || isTransientFailure(real[0]?.message) });
     return j.data;
   };
 }
@@ -258,9 +265,16 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
   const results = {};
   const refused = {};
   let skipped = 0;
+  const conflicts = [];
   if (!dryRun) {
     // A repeat sweep is the normal case: events whose id is already stored are skipped (one read), not re-submitted one transaction each.
-    const existing = deps.existingEventIds ? await deps.existingEventIds({ repoName, sinceIso: new Date(sinceMs - 30 * 86_400_000).toISOString() }) : new Set();
+    const stored = deps.existingEvents ? await deps.existingEvents({ repoName, sinceIso: new Date(sinceMs - 30 * 86_400_000).toISOString() }) : [];
+    const existing = new Set(stored.map((r) => r.event_id));
+    // A stored row that names a different work item than this sweep resolved is a binding drift the store would report
+    // (`conflict:binding-changed`); skipping the event must not hide it, so it is reported here from the stored rows.
+    const boundOf = new Map();
+    for (const r of stored) if (r.pr != null && r.work_item_id && !boundOf.has(r.pr)) boundOf.set(r.pr, r.work_item_id);
+    for (const [n, b] of plan.bindings) if (boundOf.has(n) && boundOf.get(n) !== b.workItemId) conflicts.push({ pr: n, kept: boundOf.get(n), offered: b.workItemId, reason: 'conflict:binding-changed' });
     for (const e of plan.events) {
       if (existing.has(e.event_id)) { skipped += 1; continue; }
       // generation 0: a re-derivable fact with no source event, so ANY purge barrier refuses it at the write.
@@ -270,7 +284,7 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
     }
   }
   return {
-    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused,
+    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts,
     ...(truncated ? { partial: 'partial:pr-list-truncated' } : {}),
     lifecycle_incomplete: plan.lifecycleIncomplete,
     prList: prs, plan,
