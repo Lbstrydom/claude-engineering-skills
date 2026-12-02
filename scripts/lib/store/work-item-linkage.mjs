@@ -79,7 +79,8 @@ export async function linkAuditRuns(links, { repoName }) {
       for (const l of writable) if (done.has(l.runId)) { out.linked += 1; out.byPr[l.prNumber] = l.item; }
       const rest = writable.filter((l) => !done.has(l.runId));
       if (rest.length) {
-        const rows = await many('SELECT id, repo_id, work_item_id FROM audit_runs WHERE id = ANY($1::uuid[])', [rest.map((l) => l.runId)]);
+        // another repo's row is classified by its repo_id alone: its work item is never read
+        const rows = await many('SELECT id, repo_id, CASE WHEN repo_id = $2 THEN work_item_id END AS work_item_id FROM audit_runs WHERE id = ANY($1::uuid[])', [rest.map((l) => l.runId), repoId]);
         const byId = new Map(rows.map((r) => [r.id, r]));
         for (const l of rest) {
           const row = byId.get(l.runId);

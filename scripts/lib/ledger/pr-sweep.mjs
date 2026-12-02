@@ -276,8 +276,12 @@ const NO_BRANCH_EVIDENCE = new Set([...DEFAULT_BRANCH_NAMES, 'HEAD']);
 export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs = Date.now(), repoName = null } = {}) {
   const byNumber = new Map(prs.map((p) => [p.number, p]));
   const byHead = new Map();
-  // A PR whose head lives in ANOTHER repository (a fork) says nothing about this repository's branch of the same name.
-  for (const p of prs) if (p.headRefName && (!p.headRepo || !repoName || p.headRepo.toLowerCase() === repoName.toLowerCase())) byHead.set(p.headRefName, [...(byHead.get(p.headRefName) ?? []), p]);
+    // Branch evidence needs a POSITIVELY identified head repository: a fork's PR, or a null head (a deleted fork), says nothing about this repo's branch.
+  for (const p of prs) {
+    if (!p.headRefName || !p.headRepo || !repoName || p.headRepo.toLowerCase() !== repoName.toLowerCase()) continue;
+    const list = byHead.get(p.headRefName);
+    if (list) list.push(p); else byHead.set(p.headRefName, [p]);
+  }
   const links = [];
   const ambiguous = [];
   const deferred = [];

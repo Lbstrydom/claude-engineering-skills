@@ -177,7 +177,7 @@ const NOW = Date.parse('2026-12-02T12:00:00Z');
 const DAY = 86_400_000;
 const node = (number, over = {}) => ({
   number, state: 'MERGED', createdAt: new Date(NOW - 5 * DAY).toISOString(), updatedAt: new Date(NOW - 4 * DAY).toISOString(), mergedAt: new Date(NOW - 4 * DAY).toISOString(),
-  closedAt: null, headRefName: `b${number}`, body: '', mergeCommit: { oid: SHA }, timelineItems: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, ...over,
+  closedAt: null, headRefName: `b${number}`, headRepository: { nameWithOwner: REPO }, body: '', mergeCommit: { oid: SHA }, timelineItems: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }, ...over,
 });
 /** A fake `gh api graphql` serving PR pages from `all` (newest first). */
 function fakeGraphql(all, { pageSize = 50, onCall = () => {}, timeline = {} } = {}) {
@@ -326,10 +326,10 @@ describe('sweepPrs', () => {
 
 // ── Phase 3: audit linkage planner ────────────────────────────────────────────────────────────────────────────────
 describe('planAuditLinks', () => {
-  const P = (number, head, createdAt, over = {}) => ({ number, headRefName: head, createdAt, mergedAt: null, closedAt: null, ...over });
+  const P = (number, head, createdAt, over = {}) => ({ number, headRefName: head, headRepo: REPO, createdAt, mergedAt: null, closedAt: null, ...over });
   const run = (id, over = {}) => ({ id, branch: 'claude/x', audited_sha: null, commit_sha: null, created_at: '2026-11-21T00:00:00Z', ...over });
   const S = (...n) => ({ numbers: n, total: n.length });
-  const plan = (prs, sha, runs, o = {}) => planAuditLinks(prs, new Map(Object.entries(sha)), runs, { nowMs: Date.parse('2026-12-02T00:00:00Z'), ...o });
+  const plan = (prs, sha, runs, o = {}) => planAuditLinks(prs, new Map(Object.entries(sha)), runs, { nowMs: Date.parse('2026-12-02T00:00:00Z'), repoName: REPO, ...o });
 
   it('sha evidence links a detached HEAD run to its one PR, whatever its branch says', () => {
     const r = plan([P(5, 'claude/x', T0)], { [SHA]: S(5) }, [run('a', { branch: 'HEAD', audited_sha: SHA })]);
@@ -386,8 +386,8 @@ describe('linkage hardening', () => {
     assert.deepEqual([fork.links, fork.deferred], [[], ['a']]);
     const same = planAuditLinks([P(5, 'feature', REPO)], new Map(), [R], { repoName: REPO });
     assert.deepEqual(same.links.map((l) => l.prNumber), [5]);
-    const unknown = planAuditLinks([P(5, 'feature', null)], new Map(), [R], { repoName: REPO });
-    assert.equal(unknown.links.length, 1, 'no head repo reported: not excluded');
+    const deleted = planAuditLinks([P(5, 'feature', null)], new Map(), [R], { repoName: REPO });
+    assert.deepEqual([deleted.links, deleted.deferred], [[], ['a']], 'a null head (deleted fork) is unresolved, never a match');
   });
   it('the default-branch names are ONE list shared by the planner and the measurement', async () => {
     const { DEFAULT_BRANCH_NAMES } = await import('../scripts/lib/ledger/work-item.mjs');

@@ -102,7 +102,10 @@ export async function readPrBindingsTx(repoName, numbers) {
 /** Take the per-PR binding locks (ascending, so two batches cannot deadlock). Lock order everywhere: these, THEN the purge lock. */
 export async function lockPrBindingsTx(prs) {
   const keys = [...new Set(prs.map(({ repo, number }) => prBindingLockKey(repo, number)))].sort();
-  for (const k of keys) await query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [k]);
+  if (!keys.length) return;
+  // ONE round trip, still in ascending key order: the ordered subquery (OFFSET 0 keeps the planner from flattening it) is what the
+  // lock function is evaluated over, row by row.
+  await query('SELECT count(pg_advisory_xact_lock(hashtextextended(k, 0))) FROM (SELECT k FROM unnest($1::text[]) AS k ORDER BY k OFFSET 0) s', [keys]);
 }
 
 /**
