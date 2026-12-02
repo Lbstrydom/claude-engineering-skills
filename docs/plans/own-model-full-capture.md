@@ -433,6 +433,35 @@ New append-only `finding_evidence_links(id, finding_id, kind CHECK in ('fix-cand
 
 **A model that acts on findings may flag them, never downgrade them** — written into each role's contract test when a role is built.
 
+### 7.1 Amazon Ergo as a teacher or labeller (note, 2026-12-02)
+
+Amazon Ergo (open weights, released 2026-12-01; 1.1T-parameter MoE, 55B active) is the first frontier-class model whose
+weights we may fine-tune. This note records whether it can label or teach for the roles above. It is an input to Louis's
+G-TERMS decision, not a decision, and it changes nothing in D3: any trained model still meets the §3.2.6 safety bar,
+whatever labelled its data. Auditor quality: [experiment 9](../research/experiment-9-ergo-auditor-swap.md).
+
+| Question | Finding | Label |
+|---|---|---|
+| Weights licence | The Amazon Ergo Open-Weights License permits fine-tuning, modification and commercial use. A separate agreement is needed only for a model-as-a-service business above US$20M revenue a year. Section 4 forbids reconstructing Ergo's training data. No clause addresses training other models on Ergo's outputs, and the acceptable-use exhibit does not restrict it. | measured (licence text read 2026-12-02) |
+| OpenRouter, the route CES uses | OpenRouter's terms pass each model's own terms through to us (§5.1) and leave output ownership to them (§6.1). **The model author has not allowed distillation**: a request with `provider: {enforce_distillable_text: true}` is refused with HTTP 404 ("No endpoints found with models that allow text distillation"), on every endpoint and on Bedrock alone. Positive control in the same run: `deepseek/deepseek-v4-flash` and `qwen/qwen3-coder` routed under the same flag. | measured (2026-12-02, about $0.001) |
+| Bedrock | AWS Service Terms §50.2 make the output Your Content. But §50.5 says you may not use an AI service to generate content "for the express purpose of training an AI model", except where the service permits it. We found no Ergo-specific permission. | measured (terms read 2026-12-02); no permission found |
+| Practicality | The smallest download is 626 GB (MXFP4); MXFP8 is 1.17 TB and BF16 2.22 TB. That is far beyond this machine, so Ergo can only be a **teacher** reached by API, never the base we fine-tune. | measured (model card) |
+
+**Reading.** The weights licence alone would allow distillation. But using Ergo's API outputs as training labels goes
+through a service. OpenRouter marks Ergo non-distillable, and Bedrock §50.5 restricts exactly that purpose. So under
+today's terms, **captured Ergo outputs are not train-eligible**, even under the §2.8 private, non-commercial use
+constraint. The only route consistent with the licence is to self-host the weights, which the 626 GB floor rules out
+here.
+
+**What this means for the plan.**
+
+- An Ergo-routed audit call records its source like any other call (§2.8). It has no G-TERMS entry, so a training
+  export refuses its records by default. Adding one is Louis's decision; this note does not make it.
+- If Ergo is ever used as an auditor, its findings enter the DT dataset only as **inputs to be graded**. The labels
+  still come from blind human grading (§3.2), so that use needs no permission to distil.
+- Revisit if OpenRouter's distillable flag for `amazon/ergo-1.0` changes, or if AWS publishes Ergo terms that permit
+  training on outputs. Both can be re-checked in one request each.
+
 ## 8. Evaluation before any training, with a pre-registered no-go
 
 Pre-registered now, before any test data exists. "No training before evaluation" means **no training before the baseline evaluation and the data-sufficiency check**; a fine-tune is then an experiment run on development data only, and the frozen holdout is looked at once, at the end.
