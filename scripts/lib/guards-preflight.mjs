@@ -227,13 +227,15 @@ export function executePreflight(plan, git, { spawn, npm, node, runner, log }) {
  * holds a single-instance lock, so a push that also runs the hook cannot start a second run.
  *
  * Never blocks and never fails the preflight: a launch error is reported and returned, not thrown.
- * @param {{root: string, node: string, spawn: Function, openLog: (p: string) => number}} deps
+ * The child holds its own duplicate of the log descriptor, so the parent closes its copy once spawn returns (or throws).
+ * @param {{root: string, node: string, spawn: Function, openLog: (p: string) => number, closeLog: (fd: number) => void}} deps
  * @returns {{started: boolean, logPath: string, error?: string}}
  */
-export function startOpportunisticMaintenance({ root, node, spawn, openLog }) {
+export function startOpportunisticMaintenance({ root, node, spawn, openLog, closeLog }) {
   const logPath = `${root}/.audit-loop/last-maintenance.log`;
+  let fd = null;
   try {
-    const fd = openLog(logPath);
+    fd = openLog(logPath);
     const child = spawn(node, [`${root}/scripts/maintenance-checks.mjs`, '--opportunistic'], {
       cwd: root, detached: true, stdio: ['ignore', fd, fd], windowsHide: true,
     });
@@ -247,5 +249,7 @@ export function startOpportunisticMaintenance({ root, node, spawn, openLog }) {
     return { started: true, logPath };
   } catch (err) {
     return { started: false, logPath, error: String(err?.message ?? err) };
+  } finally {
+    if (fd != null) { try { closeLog(fd); } catch { /* the launch outcome is already decided; a close failure changes nothing */ } }
   }
 }

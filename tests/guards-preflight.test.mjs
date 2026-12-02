@@ -189,6 +189,7 @@ describe('startOpportunisticMaintenance — the push path that replaced the hook
       root: '/repo', node: '/bin/node',
       openLog: (p) => { calls.push(['open', p]); return 7; },
       spawn: (cmd, args, opts) => { calls.push(['spawn', cmd, args, opts]); return { unref: () => { unrefd = true; } }; },
+      closeLog: (fd) => calls.push(['close', fd]),
     });
     assert.equal(r.started, true);
     assert.deepEqual(calls[0], ['open', '/repo/.audit-loop/last-maintenance.log']);
@@ -198,6 +199,18 @@ describe('startOpportunisticMaintenance — the push path that replaced the hook
     assert.equal(opts.detached, true);
     assert.deepEqual(opts.stdio, ['ignore', 7, 7]);
     assert.equal(unrefd, true);
+    // The parent's copy of the descriptor is closed AFTER spawn has duplicated it for the child.
+    assert.deepEqual(calls[2], ['close', 7]);
+  });
+
+  it('closes the parent log descriptor when spawn throws synchronously, and never closes one it did not open', () => {
+    const closed = [];
+    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => 9, closeLog: (fd) => closed.push(fd), spawn: () => { throw new Error('EAGAIN'); } });
+    assert.equal(r.started, false);
+    assert.deepEqual(closed, [9]);
+    const none = [];
+    startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => { throw new Error('EACCES'); }, closeLog: (fd) => none.push(fd), spawn: () => assert.fail('must not spawn') });
+    assert.deepEqual(none, []);
   });
 
   it('a launch failure is returned, never thrown: maintenance must not fail the preflight', () => {
@@ -210,7 +223,7 @@ describe('startOpportunisticMaintenance — the push path that replaced the hook
     const { EventEmitter } = await import('node:events');
     const child = new EventEmitter();
     child.unref = () => {};
-    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => 7, spawn: () => child });
+    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => 7, closeLog: () => {}, spawn: () => child });
     assert.equal(r.started, true);
     // An EventEmitter 'error' with no listener throws; with the listener it is absorbed.
     assert.doesNotThrow(() => child.emit('error', Object.assign(new Error('spawn n ENOENT'), { code: 'ENOENT' })));
@@ -220,6 +233,7 @@ describe('startOpportunisticMaintenance — the push path that replaced the hook
     const cli = fs.readFileSync(path.join(ROOT, 'scripts/guards-preflight.mjs'), 'utf8');
     assert.match(cli, /startOpportunisticMaintenance\(\{/);
     assert.match(cli, /fs\.openSync\(p, 'a'\)/);
+    assert.match(cli, /closeLog: \(fd\) => fs\.closeSync\(fd\)/);
   });
 
   it('the script it launches exists and accepts --opportunistic', () => {

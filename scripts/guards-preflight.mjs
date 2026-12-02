@@ -67,6 +67,7 @@ async function main() {
   const m = startOpportunisticMaintenance({
     root: ROOT, node: process.execPath, spawn,
     openLog: (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); return fs.openSync(p, 'a'); },
+    closeLog: (fd) => fs.closeSync(fd),
   });
   if (!m.started) process.stderr.write(`guards:preflight: weekly maintenance not started (${m.error}); run npm run maintenance:status
 `);
