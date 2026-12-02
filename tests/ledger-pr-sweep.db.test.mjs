@@ -149,6 +149,16 @@ describe('PR-derived work items (DB integration)', { skip }, () => {
     assert.ok(stamped.receipts.every((r) => r.state === 'persisted'), 'NEGATIVE CONTROL: stamping the current generation re-inserts the purged PR, which is why PR events are stamped 0');
   });
 
+  test('listPrEvents answers by PR number whatever the event time, with the PR and its bound work item', async () => {
+    const old = pr({ createdAt: '2025-01-02T00:00:00.000Z', state: 'MERGED', mergedAt: '2025-01-03T00:00:00.000Z', mergeCommit: SHA });
+    const other = pr({ state: 'MERGED', mergedAt: T1, mergeCommit: SHA });
+    await store.recordLedgerEvents([...persisted(old), ...persisted(other)]);
+    const got = await store.listPrEvents({ repoName, prNumbers: [old.number] });
+    assert.equal(got.length, 2);
+    assert.ok(got.every((r) => r.pr === old.number && r.work_item_id === wi.derivePrWorkItemId(repoName, old.number, Date.parse(old.createdAt))));
+    assert.deepEqual(await store.listPrEvents({ repoName, prNumbers: [] }), []);
+  });
+
   test('a repo barrier refuses PR events of that repo', async () => {
     const other = `o/prsw-repo-${tag}`;
     const p = pr({ state: 'MERGED', mergedAt: T1, mergeCommit: SHA });

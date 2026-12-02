@@ -199,14 +199,18 @@ export async function purgeLedger({ workItem = null, repo = null }) {
 }
 
 /**
- * This repo's PR-derived rows since `sinceIso` (event id, work item, PR number): a repeat sweep submits only what is new
- * and reports a binding that drifted from the stored one.
+ * The PR-derived rows of THESE PRs of this repo (event id, work item, PR number), whenever they were written: a repeat sweep
+ * submits only what is new and reports a binding that drifted from the stored one. Bounded by the plan, not by the window.
+ * @param {{repoName: string, prNumbers: number[]}} a
  * @returns {Promise<Array<{event_id: string, work_item_id: string|null, pr: number|null}>>}
  */
-export async function listPrEvents({ repoName, sinceIso }) {
+export async function listPrEvents({ repoName, prNumbers }) {
+  if (!prNumbers?.length) return [];
+  const refs = prNumbers.map((n) => `pr:${n}`);
   const rows = await many(
     `SELECT event_id, work_item_id, COALESCE(payload->>'brief_ref', payload->>'ref') AS ref FROM own_model_ledger
-      WHERE repo_name = $1 AND session_ref = $2 AND event_at >= $3::timestamptz ORDER BY ingested_at, event_at, event_id`, [repoName, PR_SWEEP_SESSION_REF, sinceIso]);
+      WHERE repo_name = $1 AND session_ref = $2 AND (payload->>'brief_ref' = ANY($3::text[]) OR payload->>'ref' = ANY($3::text[]))
+      ORDER BY ingested_at, event_at, event_id`, [repoName, PR_SWEEP_SESSION_REF, refs]);
   return rows.map((r) => ({ event_id: r.event_id, work_item_id: r.work_item_id, pr: /^pr:(\d+)$/.test(r.ref ?? '') ? Number(r.ref.slice(3)) : null }));
 }
 

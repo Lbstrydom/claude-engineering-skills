@@ -198,9 +198,16 @@ async function sweepPrsVerb(ctx, cloudOn) {
     });
     const { prList, plan, ...envelope } = res;
     return { ok: true, cloud: cloudOn, repo: repoName, ...envelope,
-      ...(dryRun ? { plan: prList.map((p) => ({ pr: p.number, state: p.state, work_item: plan.bindings.get(p.number).explicit ? 'explicit' : 'derived', events: plan.events.filter((e) => e.payload.brief_ref === `pr:${p.number}` || e.payload.ref === `pr:${p.number}`).length })) } : {}) };
+      ...(dryRun ? { plan: dryRunPlan(prList, plan) } : {}) };
   } catch (err) {
     if (err instanceof GhUnavailableError) return { ok: true, cloud: cloudOn, verb: 'sweep-prs', status: `unavailable:${err.message}`, unavailable: true };
     throw err;
   }
+}
+
+/** One pass over the planned events: a per-PR count, never a filter per PR. */
+function dryRunPlan(prList, plan) {
+  const counts = new Map();
+  for (const e of plan.events) { const ref = e.payload.brief_ref ?? e.payload.ref; counts.set(ref, (counts.get(ref) ?? 0) + 1); }
+  return prList.map((p) => ({ pr: p.number, state: p.state, work_item: plan.bindings.get(p.number).explicit ? 'explicit' : 'derived', events: counts.get(`pr:${p.number}`) ?? 0 }));
 }

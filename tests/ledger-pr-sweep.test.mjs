@@ -308,6 +308,15 @@ describe('sweepPrs', () => {
     const drifted = stored.map((x) => ({ ...x, work_item_id: WI }));
     const d = await sweepPrs({ repoName: REPO, nowMs: NOW, deps: { graphql: fakeGraphql(all), submit: submitInto([]), existingEvents: async () => drifted } });
     assert.ok(d.conflicts.length >= 1 && d.conflicts.every((c) => c.kept === WI && c.reason === 'conflict:binding-changed'));
+    // the stored rows are asked for by PR number (not by a time window), so an old PR's binding is found
+    let asked = null;
+    await sweepPrs({ repoName: REPO, nowMs: NOW, dryRun: false, deps: { graphql: fakeGraphql(all), submit: submitInto([]), existingEvents: async (a) => { asked = a; return []; } } });
+    assert.deepEqual(asked, { repoName: REPO, prNumbers: [3, 2] });
+    // an unreadable store read only loses the optimisation: every event is still submitted, and the failure is reported
+    const log2 = [];
+    const f = await sweepPrs({ repoName: REPO, nowMs: NOW, deps: { graphql: fakeGraphql(all), submit: submitInto(log2), existingEvents: async () => { throw new Error('db down'); } } });
+    assert.equal(f.existing_read, 'failed');
+    assert.equal(log2.length, dry.events);
   });
   it('completeTimeline marks a PR complete when the first page was the whole timeline', async () => {
     const p = { number: 1, transitions: [], _timeline: { total: 0, hasNext: false, cursor: null } };

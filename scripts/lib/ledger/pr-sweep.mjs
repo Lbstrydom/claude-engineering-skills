@@ -266,9 +266,12 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
   const refused = {};
   let skipped = 0;
   const conflicts = [];
+  let existingReadFailed = false;
   if (!dryRun) {
     // A repeat sweep is the normal case: events whose id is already stored are skipped (one read), not re-submitted one transaction each.
-    const stored = deps.existingEvents ? await deps.existingEvents({ repoName, sinceIso: new Date(sinceMs - 30 * 86_400_000).toISOString() }) : [];
+    // The skip is an optimisation, never a prerequisite: a failed read falls back to submitting every event (the store dedups on event_id).
+    let stored = [];
+    try { stored = deps.existingEvents ? await deps.existingEvents({ repoName, prNumbers: prs.map((p) => p.number) }) : []; } catch { existingReadFailed = true; }
     const existing = new Set(stored.map((r) => r.event_id));
     // A stored row that names a different work item than this sweep resolved is a binding drift the store would report
     // (`conflict:binding-changed`); skipping the event must not hide it, so it is reported here from the stored rows.
@@ -284,7 +287,7 @@ export async function sweepPrs({ repoName, dryRun = false, nowMs = Date.now(), d
     }
   }
   return {
-    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts,
+    status: 'ok', dryRun, window_days: PR_SWEEP_WINDOW_DAYS, prs: prs.length, events: plan.events.length, skipped_existing: skipped, results, refused, conflicts, ...(existingReadFailed ? { existing_read: 'failed' } : {}),
     ...(truncated ? { partial: 'partial:pr-list-truncated' } : {}),
     lifecycle_incomplete: plan.lifecycleIncomplete,
     prList: prs, plan,
