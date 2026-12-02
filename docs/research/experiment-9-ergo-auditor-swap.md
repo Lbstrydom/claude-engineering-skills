@@ -1,5 +1,7 @@
 # Experiment 9 — Amazon Ergo (`amazon/ergo-1.0`) as the auditor
 
+<!-- population: not-store-derived — every figure is from provider usage returned to a scratch probe or the screen run's own output on a pinned fixture, not a store query -->
+
 **Date**: 2026-12-02 · **Role**: auditor (the 5-pass generator) · **Question**:
 should Amazon Ergo, released 2026-12-01 as open weights and served on
 OpenRouter at $1 / $3 per 1M tokens, replace or sit beside the
