@@ -55,6 +55,40 @@ export function uuidV5(name, namespace = LEDGER_NAMESPACE) {
 /** Deterministic id of the single terminal observation of a merged event. */
 export const observationEventId = (parentEventId) => uuidV5(`observe:${parentEventId}`);
 
+/**
+ * The persisted `session_ref` of every PR-derived event (docs/plans/own-model-pr-derived-work-items.md §2.2). Producers
+ * pass `session_id: PR_SWEEP_SESSION_ID` at ingress; `prepare` hashes it with `sessionHandle` (sha256, first 16 hex), so the
+ * constant is computed here the same way (importing `prepare` would be a cycle) and a unit test pins the two together.
+ * Readers match this constant, never the literal.
+ */
+export const PR_SWEEP_SESSION_ID = 'pr-sweep';
+export const PR_SWEEP_SESSION_REF = crypto.createHash('sha256').update(PR_SWEEP_SESSION_ID).digest('hex').slice(0, 16);
+
+/** The 10 deterministic "random" bytes of a PR's derived work item (a function of repo and PR number only). */
+function prWorkItemBytes(repoName, number) {
+  return crypto.createHash('sha256').update(`pr-work-item:${repoName}#${number}`).digest().subarray(0, 10);
+}
+
+/**
+ * The deterministic UUIDv7 of a PR with no explicit work item: the PR's `createdAt` as the 48-bit timestamp and
+ * `sha256("pr-work-item:<repo>#<n>")` as the rest, through the ONE encoder `mintUuidV7`.
+ * @param {string} repoName
+ * @param {number} number
+ * @param {number} createdAtMs
+ */
+export const derivePrWorkItemId = (repoName, number, createdAtMs) => mintUuidV7(createdAtMs, prWorkItemBytes(repoName, number));
+
+/**
+ * Everything of a derived id after its timestamp (chars 14..36). It is a function of repo and number alone, so a purge
+ * barrier on ANY derived id of a PR can be matched without knowing the PR's `createdAt`.
+ */
+export const derivedPrWorkItemSuffix = (repoName, number) => derivePrWorkItemId(repoName, number, 0).slice(13);
+
+/** One stable id per PR lifecycle TRANSITION: a re-sweep of the same transition collapses on `event_id UNIQUE`. */
+export function prEventId(repoName, number, kind, isoTime) {
+  return uuidV5(`pr-event:${repoName}#${number}:${kind}:${new Date(isoTime).toISOString()}`);
+}
+
 /** True for a well-formed UUIDv7 (the work-item id grammar). */
 export const isWorkItemId = (s) => typeof s === 'string' && UUIDV7.test(s);
 

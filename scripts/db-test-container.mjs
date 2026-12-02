@@ -111,6 +111,9 @@ export const ISOLATED_SUITE_FILES = Object.freeze([
   // Enrolled 2026-10-26 with migration 20261027120000 (own-model decision ledger): the append-only trigger, the purge
   // barrier + advisory-lock interleaving, the cost view and the sweep keying are Postgres-only. Two edits, always.
   'tests/own-model-ledger-db.test.mjs',
+  // Enrolled 2026-12-02 with the PR-derived work items (docs/plans/own-model-pr-derived-work-items.md): the per-PR binding lock,
+  // the barrier on explicit and derived ids and the NULL-only audit linkage are Postgres-only. Two edits, always: this list AND postgres-parity.yml.
+  'tests/ledger-pr-sweep.db.test.mjs',
   // Enrolled 2026-10-28 with migration 20261028120000 (own-model telemetry PR 3): decision provenance columns, per-call
   // provenance idempotency, consent history and the coverage SQL are Postgres-only. Two edits, always.
   'tests/own-model-pr3-db.test.mjs',

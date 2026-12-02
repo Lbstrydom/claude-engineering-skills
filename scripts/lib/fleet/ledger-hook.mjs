@@ -23,7 +23,9 @@ import { execFileSync } from 'node:child_process';
 import { resolveRepoIdentity } from '../repo-identity.mjs';
 import { submitLedgerEvent } from '../ledger/submit.mjs';
 import { ledgerDir, appendHookError, ledgerEnabled } from '../ledger/spool.mjs';
-import { workItemFromBranch, workItemFromPrBody } from '../ledger/work-item.mjs';
+import {
+  workItemFromBranch, workItemFromPrBody, derivePrWorkItemId, prEventId, PR_SWEEP_SESSION_ID,
+} from '../ledger/work-item.mjs';
 
 const DECISION_VERBS = new Set(['claim', 'land', 'ready', 'restack']);
 
@@ -67,20 +69,30 @@ export function fleetDecisionEvent(verb, parsed, result, { repoName = null, nowI
 
 /**
  * PURE. One `merged` outcome per PR in a ship-train `land` envelope.
+ *
+ * `workItemOf(pr)` returns either a work-item id string (legacy: a random event id, no PR-sweep stamp) or a PR info
+ * object `{explicit, createdAt, mergedAt}` from `gh pr view`. With the object the event is the SAME row the PR sweep
+ * writes (docs/plans/own-model-pr-derived-work-items.md section 2.4): deterministic `event_id`, `event_at` = GitHub's
+ * `mergedAt`, the derived work item when no explicit one exists, `session_id: 'pr-sweep'`. No info means an
+ * uncorrelated, unlabelled event: never guessed.
  * @param {{trainId?: string, merges?: Array<{pr: number, mergeCommit?: string}>}} env
- * @param {{repoName: string|null, nowIso: string, workItemOf?: (pr: number) => string|null}} ctx
+ * @param {{repoName: string|null, nowIso: string, workItemOf?: (pr: number) => string|{explicit?: string|null, createdAt?: string, mergedAt?: string}|null}} ctx
  */
 export function trainMergeEvents(env, { repoName, nowIso, workItemOf = () => null }) {
   const out = [];
   for (const m of env?.merges ?? []) {
     if (!Number.isInteger(m?.pr)) continue;
+    const info = workItemOf(m.pr);
+    const pr = info && typeof info === 'object' && Number.isFinite(Date.parse(info.createdAt)) && Number.isFinite(Date.parse(info.mergedAt)) ? info : null;
+    const legacyId = typeof info === 'string' ? info : null;
     out.push({
       kind: 'outcome',
-      work_item_id: workItemOf(m.pr),
+      ...(pr ? { event_id: prEventId(repoName, m.pr, 'merged', pr.mergedAt), session_id: PR_SWEEP_SESSION_ID } : {}),
+      work_item_id: pr ? (pr.explicit ?? derivePrWorkItemId(repoName, m.pr, Date.parse(pr.createdAt))) : legacyId,
       repo: repoName,
       coordinator: coordinatorFor(repoName),
       actor: 'system',
-      event_at: nowIso,
+      event_at: pr ? new Date(pr.mergedAt).toISOString() : nowIso,
       payload: {
         kind: 'merged', ref: `pr:${m.pr}`,
         ...(/^[0-9a-f]{40,64}$/.test(String(m.mergeCommit ?? '')) ? { merge_sha: m.mergeCommit } : {}),
@@ -116,12 +128,15 @@ export async function recordFleetDecision(verb, parsed, result, { cwd = process.
   }
 }
 
-/** The work item of a PR via `gh pr view`; null on any failure (never guessed). */
+/**
+ * What `gh pr view` says about a PR, for its work item: the explicit id (footer, then `wi-` head ref), `createdAt`, `mergedAt`.
+ * Null on any failure (never guessed).
+ */
 export function workItemOfPr(pr, { cwd = process.cwd(), timeoutMs = 8000 } = {}) {
   try {
-    const out = execFileSync('gh', ['pr', 'view', String(pr), '--json', 'body,headRefName'], { cwd, encoding: 'utf8', timeout: Math.max(1, timeoutMs), stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync('gh', ['pr', 'view', String(pr), '--json', 'body,headRefName,createdAt,mergedAt'], { cwd, encoding: 'utf8', timeout: Math.max(1, timeoutMs), stdio: ['ignore', 'pipe', 'ignore'] });
     const j = JSON.parse(out);
-    return workItemFromPrBody(j.body) ?? workItemFromBranch(j.headRefName);
+    return { explicit: workItemFromPrBody(j.body) ?? workItemFromBranch(j.headRefName), createdAt: j.createdAt, mergedAt: j.mergedAt };
   } catch { return null; }
 }
 
@@ -138,7 +153,9 @@ export async function recordTrainLandings(env, { cwd = process.cwd(), nowIso = n
     dir = ledgerDir(cwd);
     const repoName = resolveRepoIdentity(cwd).name;
     for (const ev of trainMergeEvents(env, { repoName, nowIso, workItemOf: lookup })) {
-      const r = await submitLedgerEvent(ev, { cwd, deps: spoolOnlyDeps });
+      // A PR-derived event is a re-derivable fact with no source event: generation 0, so ANY purge barrier refuses it at the write
+      // (the cached generation `submit` would otherwise stamp could let a purged PR back in).
+      const r = await submitLedgerEvent(ev, { cwd, deps: spoolOnlyDeps, ...(ev.session_id === PR_SWEEP_SESSION_ID ? { purgeGeneration: 0 } : {}) });
       if (r.state === 'refused' || r.state === 'failed-permanent' || r.state === 'failed-retryable') appendHookError(dir, `train land: ${r.state} ${r.reason ?? r.error ?? ''}`);
     }
   } catch (err) {
