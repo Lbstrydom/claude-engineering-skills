@@ -87,15 +87,16 @@ sequenceDiagram
     participant S as pr-sweep.mjs (pure planners)
     participant DB as store (own_model_ledger, audit_runs, llm_call_provenance)
     M->>G: PRs updated in the last 30 d (number, head ref, state, created/merged/closed, merge sha, body)
-    M->>G: close/reopen timeline per PR (GraphQL, 50 PRs a page)
-    M->>S: planPrEvents(prs)
-    S-->>M: events per PR (purge_generation 0)
-    M->>DB: recordPrEvents: per-PR lock, re-read binding, shared purge lock, barrier check, insert
+    M->>G: close/reopen timeline per PR (GraphQL, 50 PRs a page, nested pages when needed)
     M->>DB: unlinked code runs of this repo in the window
     M->>G: PRs containing each run's sha (associatedPullRequests, 50 shas a page)
+    M->>G: metadata + timeline for sha-candidate PRs not in the list
+    M->>S: planPrEvents(all PRs)
+    S-->>M: events per PR (purge_generation 0)
+    M->>DB: recordPrEvents: per-PR locks, re-read binding, shared purge lock, barrier check, insert
     M->>S: planAuditLinks(prs, shaPrs, runs)
-    S-->>M: one link per run, or ambiguous / conflict
-    M->>DB: linkAuditRuns: shared purge lock, barrier check, NULL-only UPDATE, provenance inherit
+    S-->>M: one PR per run, or ambiguous
+    M->>DB: linkAuditRuns: per-PR locks, re-read binding, shared purge lock, barrier check, NULL-only UPDATE, provenance repair
     M->>DB: ledger sweep-reverts (observe merged outcomes)
 ```
 
@@ -131,6 +132,16 @@ The second producer of a PR therefore always sees the first one's binding, whate
 two producers of one PR concurrently with different metadata on real Postgres, plus sweep-first, train-first and
 footer-added-later.
 
+**Lock order, everywhere**: per-PR binding locks (ascending PR number), then the shared purge lock. `recordPrEvents` and
+`linkAuditRuns` both follow it, and a purge takes only the purge lock, so no cycle can form.
+
+**After a purge the binding row is gone**, because a purge deletes the PR's ledger rows. So the barrier check for a PR
+covers **both** candidate ids, the explicit one (if a footer or `wi-` ref is present now) and the derived one (always
+computable from repo, number and `createdAt`): a barrier on either refuses the PR's events and links. What remains is a
+purged PR whose footer is then changed to a **new**, never-purged id: that is treated as an explicit re-authorisation by
+whoever edited the PR, and is stated as such. A PR-level tombstone that would refuse even that needs a new barrier scope
+and a migration of `own_model_purge`; it is decision D-5 (§10), not part of this plan.
+
 ### 2.2 Events (structural only, #4 no hardcoding of content)
 
 | Event | When | `event_id` | payload |
@@ -142,8 +153,12 @@ footer-added-later.
 
 `prEventId` is `uuidV5("pr-event:" + repo + "#" + n + ":" + kind + ":" + isoTime)`: one stable id per lifecycle
 **transition**, so a second close after a reopen is a new row, and a re-sweep of the same transition collapses. The
-transitions come from the PR's timeline (`timelineItems(itemTypes: [CLOSED_EVENT, REOPENED_EVENT])`, fetched in the
-same GraphQL pages as the PR list). No PR title or body text is stored: every field is an
+transitions come from the PR's timeline (`timelineItems(first: 50, itemTypes: [CLOSED_EVENT, REOPENED_EVENT])` with
+`totalCount` and `pageInfo`, fetched in the same GraphQL pages as the PR list). A PR whose transitions need more than one
+page gets follow-up pages by cursor, up to `PR_TIMELINE_MAX_PAGES = 4` (200 transitions). Beyond that its history is
+`lifecycle-incomplete`: the sweep writes only the opening task and, if the PR is merged, the merged outcome (both
+known without the timeline), never a guessed close or reopen, and the PR is excluded from chip-launch judgement and
+counted in the envelope. No PR title or body text is stored: every field is an
 id, an enum, a `pr:` ref or a sha, so the events are `structural` and valid for every repo flag. `actor: 'system'`,
 `coordinator: coordinatorFor(repo)`, and `session_ref: 'pr-sweep'` marks them as derived (no schema change: the column
 exists), which §2.7 uses to label the measurement a proxy.
@@ -169,27 +184,32 @@ created in the last 30 days that have no `work_item_id`, and two kinds of eviden
   contain that commit (`object(oid:) { ... on Commit { associatedPullRequests(first: 10) { totalCount nodes { number } } } }`,
   50 shas per GraphQL query). This answers from every PR the commit is in, however old, so no PR list cap or per-PR
   commit limit can hide a candidate. `totalCount` above 10 is treated as ambiguous, and a sha GitHub does not know
-  (never pushed) yields no sha evidence;
+  (never pushed) yields no sha evidence. A sha candidate PR that is not in the 30-day list is then fetched by number
+  (`pullRequest(number:)` aliases, 50 per query, the same fields and timeline as the list), so it gets events and a
+  binding like any other PR before any run is linked to it; one that cannot be fetched leaves its runs `deferred`;
 - **branch → PRs**: the PR list of §2.6, which is only used when it is complete (`partial:pr-list-truncated` turns
   branch evidence off for that sweep, so an omitted PR cannot lose a branch tie it would have made ambiguous).
 
 `planAuditLinks` (pure) decides each run with this precedence:
 
-1. the run already has a `work_item_id` (explicit, or linked earlier): **never rewritten**. If the evidence now points to
-   a different work item, the run is counted `conflict:linked-elsewhere`, not changed;
+1. the run already has a `work_item_id` (explicit, or linked earlier): **final**. It is not read again, so it is never
+   rewritten and a competitor that appears later is not detected (residual, §8). Re-verifying derived links would need
+   a column that tells them apart from explicit ones; nothing in P0 requires it;
 2. **sha evidence**: the sha belongs to exactly one PR → that PR. This is what links the 241 detached-`HEAD` runs,
    whose branch says nothing. Two or more PRs → `ambiguous`, left NULL;
 3. **branch evidence**: `branch` equals the head ref of PRs whose window `[createdAt − 14 d, closedAt or now]` contains
    the run's `created_at`. Exactly one → that PR; two or more → `ambiguous`, left NULL. There is no "latest PR wins".
 
-Sha evidence outranks branch evidence because it names the audited content, and a head ref can be reused. Each sweep
-recomputes the whole window, so a competing PR that appears later is seen next time and the affected runs are counted as
-conflicts rather than silently kept wrong. The envelope reports counts by basis (`sha`, `branch`), `ambiguous`,
-`conflict:linked-elsewhere`, and `skipped.purged`.
+Sha evidence outranks branch evidence because it names the audited content, and a head ref can be reused. Runs left
+NULL (ambiguous, deferred) are reconsidered by every later sweep with the evidence as it then is. The planner outputs a
+**PR number** per run, not a work-item id: the id is resolved at write time (below). The envelope reports counts by
+basis (`sha`, `branch`), `ambiguous`, `deferred`, and `skipped.purged`.
 
-`linkAuditRuns(links, {repoName})` resolves the canonical repo id (`lookupRepoFlag`; an unresolvable repo writes nothing
-and is `unavailable`) and writes in **one transaction**, under the shared purge lock and with the barriers read inside it
-(§2.5):
+`linkAuditRuns(links, {repoName})` takes `{runId, prNumber}` pairs, resolves the canonical repo id (`lookupRepoFlag`; an
+unresolvable repo writes nothing and is `unavailable`) and writes in **one transaction**, in the §2.1 lock order: the
+per-PR binding locks, then the shared purge lock, then the barriers read inside it (§2.5). Under those locks it re-reads
+each PR's binding, the same read `recordPrEvents` uses; a PR with no binding (its events were refused or not yet
+written) links nothing and its runs stay `deferred`. So the id written is always the one the ledger retains.
 
 1. `UPDATE audit_runs SET work_item_id = $id WHERE id = $run AND repo_id = $repo AND work_item_id IS NULL`. A link whose run
    is not in `$repo` updates nothing and is reported `refused:foreign-repo`;
@@ -299,8 +319,8 @@ sweep more often is decision D-3 (§10).
 |---|---|---|---|
 | `scripts/lib/ledger/work-item.mjs` | modify | `derivePrWorkItemId(repo, n, createdAtMs)`, `prEventId(repo, n, kind)` | one encoder, deterministic ids (#5, #13) |
 | `scripts/lib/ledger/pr-sweep.mjs` | create | `planPrEvents(prs, {repoName})`, `planAuditLinks(prs, shaPrs, runs)`, `currentOutcome(rows)` (pure); `sweepPrs({cwd, deps})` with the gh GraphQL adapters | sibling of `sweep.mjs`; injectable gh/store deps (#11) |
-| `scripts/lib/store/own-model-ledger.mjs` | modify | `recordPrEvents(events, {repoName})` (per-PR lock, binding re-read); `insertLedgerEventsTx` factored out of `recordLedgerEvents` | atomic durable binding §2.1 |
-| `scripts/lib/store/work-item-linkage.mjs` | create | `readLinkableRuns({repoName, sinceMs})`, `linkAuditRuns(links, {repoName})`: repo-scoped, purge-locked, NULL-only, barrier-aware provenance repair, counts | §2.3, §2.5 |
+| `scripts/lib/store/own-model-ledger.mjs` | modify | `recordPrEvents(events, {repoName})` (per-PR lock, binding re-read, barrier on explicit and derived ids); `readPrBindingTx` shared with the linkage writer; `insertLedgerEventsTx` factored out of `recordLedgerEvents` | atomic durable binding §2.1 |
+| `scripts/lib/store/work-item-linkage.mjs` | create | `readLinkableRuns({repoName, sinceMs})`, `linkAuditRuns(links, {repoName})` on `{runId, prNumber}` pairs: per-PR locks + binding re-read, repo-scoped, purge-locked, NULL-only, barrier-aware provenance repair, counts | §2.3, §2.5 |
 | `scripts/lib/audit-store-writers.mjs` | modify | register `linkAuditRuns` | AGENTS.md store-write rule |
 | `scripts/lib/cross-skill/commands/ledger.mjs` | modify | verb `sweep-prs` (`--dry-run` prints the plan, writes nothing) | the one writer surface for the ledger |
 | `scripts/lib/cross-skill/registry.mjs` | modify | add `sweep-prs` to the verb list | registry is the CLI contract |
@@ -334,7 +354,7 @@ legacy `outcome` rows (§2.2). Files: `scripts/lib/ledger/work-item.mjs` (modify
 `tests/ledger-pr-sweep.db.test.mjs` (create), `scripts/db-test-container.mjs` (modify),
 `.github/workflows/postgres-parity.yml` (modify).
 
-**Phase 2 — Sweep execution**: `sweepPrs` with gh/store deps, the 30-day window, timeline and sha GraphQL adapters, the budget and cap reporting,
+**Phase 2 — Sweep execution**: `sweepPrs` with gh/store deps, the 30-day window, timeline (with nested pagination), sha and by-number GraphQL adapters, the budget and cap reporting,
 the `sweep-prs` verb with `--dry-run`. Files: `scripts/lib/ledger/pr-sweep.mjs` (modify),
 `scripts/lib/cross-skill/commands/ledger.mjs` (modify), `scripts/lib/cross-skill/registry.mjs` (modify),
 `tests/ledger-pr-sweep.test.mjs` (modify).
@@ -362,8 +382,11 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
 - **Binding drift** (footer added later, renamed ref, two concurrent producers) → the first written binding wins under a
   per-PR advisory lock; a disagreement is `conflict:binding-changed`, reported, never rewritten (§2.1).
 - **Branch reuse / shared commits** → sha evidence from GitHub's own commit→PR index outranks branch evidence; a run
-  with two candidates stays NULL as `ambiguous`; a truncated PR list disables branch evidence; a later competitor shows
-  up as `conflict:linked-elsewhere` (§2.3).
+  with two candidates stays NULL as `ambiguous`; a truncated PR list disables branch evidence. **Residual**: a run linked
+  once is final, so a competing PR that appears later is not detected (§2.3).
+- **Purged PR re-bound by a new footer** → accepted as an explicit re-authorisation; a PR-level tombstone is D-5.
+- **Very long PR timelines** → beyond 4 pages the PR is `lifecycle-incomplete` and excluded from chip-launch judgement
+  (§2.2).
 - **Purge races** → refused atomically at the write, under the existing shared purge lock, for events and links alike
   (§2.5). Existing links survive a purge today (D-2).
 - **gh cost and rate limits** → measured budget, hard caps, caps reported (`partial:pr-list-truncated`, `deferred`), one
@@ -386,15 +409,21 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
   different ids; a re-sweep of any of them inserts nothing; `currentOutcome` agrees in each case.
 - **Linkage**: sha evidence links a detached run, including to a PR older than the 30-day list (the sha lookup is
   authoritative); branch match inside the window links, outside it does not; a sha in two PRs, or a reused branch with
-  overlapping windows, stays NULL as `ambiguous`; `totalCount` > 10 is ambiguous; a run already linked elsewhere is
-  counted `conflict:linked-elsewhere` and unchanged; the same result whatever order the PRs arrive in.
+  overlapping windows, stays NULL as `ambiguous`; `totalCount` > 10 is ambiguous; a run already linked is never read or
+  changed; an older sha-candidate PR with an explicit footer and no binding is fetched, bound to its footer id, and the
+  run linked to that id; the same result whatever order the PRs arrive in.
+- **Timeline**: transitions spanning several timeline pages are all emitted; more than `PR_TIMELINE_MAX_PAGES` →
+  `lifecycle-incomplete`, only the opening task and merge are written, and the PR is excluded from chip-launch.
 - **Budget**: more PRs than `PR_SWEEP_MAX_PRS` → `partial:pr-list-truncated` and no branch-only links that sweep; more
   shas than the page cap → `deferred`, linked on a later sweep; a rate-limited page → one retry, then `unavailable`.
 - **DB-gated** (`tests/ledger-pr-sweep.db.test.mjs`, real Postgres, enrolled in both lists):
   - repo isolation: `linkAuditRuns` called directly with a run id of repo B, under repo A, updates nothing and reports
     `refused:foreign-repo`; the provenance repair never touches repo B;
   - concurrent binding: two `recordPrEvents` calls for one PR with different resolved ids, run concurrently, end with
-    every row of that PR on one work item and one `conflict:binding-changed`;
+    every row of that PR on one work item and one `conflict:binding-changed`; a `linkAuditRuns` racing them links the
+    run to that same retained id;
+  - purge then metadata change: purge a PR's derived item, add a footer naming the old derived id or keep none → the
+    next sweep writes nothing for that PR (barrier on the derived id holds);
   - repeated sweeps insert nothing new and change no row;
   - NULL-only: a run with an explicit id is untouched;
   - provenance repair: a provenance row inserted after its run was linked gets the id on the next sweep;
@@ -411,7 +440,7 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
   | fleet-land becomes measurable | same | merges > 0, split by source | report line |
   | audit linkage | `audit-linkage` group | ≥ 95% of eligible runs, or a named shortfall | report line plus top unlinked branches |
   | purge holds | DB purge-race test, and its negative control | passes; the control fails | test output |
-  | no duplicate outcome rows | `SELECT repo_name, payload->>'ref', payload->>'kind', count(*) FROM own_model_ledger WHERE kind='outcome' GROUP BY 1,2,3 HAVING count(*) > 1` | 0 rows | query output |
+  | one row per lifecycle transition | `SELECT repo_name, kind, payload->>'ref', coalesce(payload->>'kind', 'task'), event_at, count(*) FROM own_model_ledger WHERE session_ref = 'pr-sweep' GROUP BY 1,2,3,4,5 HAVING count(*) > 1` | 0 rows (a repeated close is two rows with different `event_at`, so it does not appear) | query output, plus the close → reopen → close test |
 
 ## 10. Open decisions for Louis
 
@@ -426,6 +455,10 @@ None of these blocks the build: each has a default the plan implements, and the 
 - **D-3 — Sweep cadence.** Default: weekly, with the maintenance run, and the linkage measurement bounded by the last
   sweep. Alternative: also launch the sweep detached from `guards:preflight` on every push (about 20 s, measured budget),
   which keeps the 7-day reading near-complete.
+- **D-5 — A PR-level purge tombstone?** Default: no. A purge's barrier covers the PR's explicit and derived ids, so the
+  sweep cannot re-derive it; only a later footer naming a brand-new id re-opens capture, treated as an explicit
+  re-authorisation. A tombstone keyed by repo and PR number would refuse even that, at the cost of a new barrier scope
+  and a migration of `own_model_purge`.
 - **D-4 — Storyline's opt-in** (`AUDIT_LOOP_WEEKLY_MAINTENANCE=1` in its `.env`). Default: unchanged, and storyline is
   reported as not swept.
 
@@ -438,3 +471,10 @@ None of these blocks the build: each has a default the plan implements, and the 
   - Coupling: the linkage writer produces exactly what the `audit-linkage` reconciliation measures, and the proxy labels
     read the `session_ref` the events carry. Auditing them together lets the wiring pass see each write and its reader.
 - **Final gate**: the consolidated Gemini review over the union diff.
+
+## 12. Audit trail
+
+- `/audit-plan` GPT rounds (2026-12-02): R1 SIGNIFICANT_GAPS H7 M2, R2 NEEDS_REVISION H4 M1, R3 NEEDS_REVISION H5 M1. Every
+  finding was accepted and folded in (acceptance 100% each round); no finding was dismissed or deferred. Stopped at the
+  default 3-round cap: each round tightened the previous one's design (atomicity, purge identity, pagination) without
+  reopening a settled point, so the remaining verification moves to the code audit of each cluster.
