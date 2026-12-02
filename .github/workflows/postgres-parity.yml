@@ -329,6 +329,7 @@ jobs:
             tests/persona-views-repo-id-join-db.test.mjs \
             tests/own-model-telemetry-db.test.mjs \
             tests/own-model-ledger-db.test.mjs \
+            tests/ledger-pr-sweep.db.test.mjs \
             tests/own-model-pr3-db.test.mjs \
             tests/own-model-capture-p0-db.test.mjs \
             tests/restore-unique-keys-db.test.mjs \
