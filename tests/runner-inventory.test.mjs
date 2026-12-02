@@ -271,6 +271,17 @@ test('supervision-mismatch: fires on registered + unsupervised foreground pid (t
   assert.ok(findings.some((f) => f.id === 'supervision-mismatch'));
 });
 
+test('supervision-mismatch: a registered service known to be STOPPED does not fire (task-launched runner, service Disabled)', () => {
+  // Measured 2026-12-02: storyline's runner is launched at logon by a scheduled task (run-normal-priority.cmd) with its
+  // Windows service Disabled; the foreground listener is the only listener, and read as a [high] mismatch.
+  const sup = { declaredServiceName: 'actions.runner.x', serviceState: 'registered', serviceStateReason: null, foregroundPids: [123], unsupervisedForegroundPids: [123] };
+  assert.ok(!assessRunnerIdentity(baseInstall({ supervision: { ...sup, serviceRunning: false } }), NOT_AVAILABLE_CONTEXT).some((f) => f.id === 'supervision-mismatch'));
+  // Running, or running state unknown, still fires: a second listener beside a live service is the real conflict.
+  for (const serviceRunning of [true, null, undefined]) {
+    assert.ok(assessRunnerIdentity(baseInstall({ supervision: { ...sup, serviceRunning } }), NOT_AVAILABLE_CONTEXT).some((f) => f.id === 'supervision-mismatch'), `must fire on serviceRunning:${serviceRunning}`);
+  }
+});
+
 test('supervision-mismatch: never fires on unknown or no-declaration', () => {
   for (const serviceState of ['unknown', 'no-declaration']) {
     const install = baseInstall({ supervision: { declaredServiceName: serviceState === 'unknown' ? 'actions.runner.x' : null, serviceState, serviceStateReason: null, foregroundPids: [], unsupervisedForegroundPids: [] } });

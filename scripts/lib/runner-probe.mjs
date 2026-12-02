@@ -377,7 +377,12 @@ function probeServiceStateWindows(run, serviceName) {
   }
   const text = `${res.stdout || ''}${res.stderr || ''}`;
   if (res.status === 0 && /STATE\s*:/i.test(text)) {
-    return { serviceState: 'registered', serviceStateReason: null };
+    // Whether the service is RUNNING now, from sc's own state code (4 RUNNING, 1 STOPPED; anything else null). A
+    // registered service that is stopped supervises nothing, so a foreground listener beside it is the ONLY listener,
+    // not a second one (measured 2026-12-02: a runner deliberately launched by a logon scheduled task, with its
+    // service Disabled, read as a [high] supervision-mismatch).
+    const code = (text.match(/STATE\s*:\s*(\d+)/i) || [])[1];
+    return { serviceState: 'registered', serviceStateReason: null, serviceRunning: code === '4' ? true : code === '1' ? false : null };
   }
   if (/1060/.test(text) || /does not exist/i.test(text)) {
     return { serviceState: 'not-registered', serviceStateReason: null };
@@ -477,6 +482,7 @@ export function probeSupervision(target, opts = {}) {
         declaredServiceName,
         serviceState: serviceResult.serviceState,
         serviceStateReason: serviceResult.serviceStateReason,
+        serviceRunning: serviceResult.serviceRunning ?? null,
         foregroundPids: [],
         unsupervisedForegroundPids: [],
       },
@@ -495,6 +501,7 @@ export function probeSupervision(target, opts = {}) {
       declaredServiceName,
       serviceState: serviceResult.serviceState,
       serviceStateReason: serviceResult.serviceStateReason,
+      serviceRunning: serviceResult.serviceRunning ?? null,
       foregroundPids,
       unsupervisedForegroundPids,
     },
@@ -700,7 +707,27 @@ export function fetchRemoteRunner(ownerIdentity, agentId, opts = {}) {
   const args = ['api', endpoint, '--hostname', ownerIdentity.host];
 
   const res = ghFn(args);
-  return classifyGhApiResult(res);
+  const classified = classifyGhApiResult(res);
+  if (classified.ok && classified.value.status === 'not-registered') {
+    // GitHub answers 404, not 403, for a PRIVATE repo or org the caller cannot see, so a bare 404 on the runner
+    // cannot tell "this runner was deregistered" from "the active gh account is the wrong one". Measured 2026-12-02:
+    // a private repo's online runner read `not-registered` because gh's active account had no access to that repo.
+    // Ask the PARENT once: only a parent we can see makes the runner's 404 authoritative.
+    const parent = ownerIdentity.ownerKind === 'org' ? `orgs/${ownerIdentity.display}` : `repos/${ownerIdentity.display}`;
+    const parentRes = ghFn(['api', parent, '--hostname', ownerIdentity.host]);
+    if (parentRes.status !== 0 || parentRes.spawnError) {
+      const parentText = `${parentRes.stdout || ''}\n${parentRes.stderr || ''}`;
+      // Only a parent that GitHub itself refuses (404/401/403) means "wrong account". A network error, a 5xx or a rate
+      // limit on the parent lookup is a transient failure and stays one — never an account-visibility verdict. GitHub
+      // sends some rate limits as HTTP 403, so the rate-limit text is tested FIRST.
+      const rateLimited = /rate limit/i.test(parentText);
+      if (!parentRes.spawnError && !rateLimited && /HTTP 40[134]|Not Found|Bad credentials|Resource not accessible|Forbidden/i.test(parentText)) {
+        return { ok: true, value: { status: 'forbidden', reason: `404 is ambiguous: ${parent} is not visible to the active gh account, so the runner's registration cannot be read` } };
+      }
+      return { ok: true, value: { status: 'unavailable', reason: `runner 404, and the ${parent} lookup that would disambiguate it failed: ${parentText.trim().slice(0, 160) || `gh exited ${parentRes.status}`}` } };
+    }
+  }
+  return classified;
 }
 
 // ─────────────────────────────────────────────────────────────────────────

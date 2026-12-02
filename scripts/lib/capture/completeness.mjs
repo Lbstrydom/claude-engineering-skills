@@ -77,7 +77,11 @@ export function judgeRun(r, nowMs) {
 export function reconcileAuditDispatch(runs, nowMs) {
   const groups = new Map();
   for (const r of runs ?? []) {
-    const version = r.capture_schema_version == null || Number(r.capture_schema_version) === 0 ? 'pre-p0' : String(r.capture_schema_version);   // 'mixed' arrives already labelled
+    // A run with NO call rows has no knowable version: it is its own bucket, never `pre-p0`. Filed under pre-p0, the
+    // runs that died before their first call (5 of them on 2026-11-29/30, all on v1 tooling) hid there and left the
+    // v1 row reading `ok | unmeasured 0` (measured 2026-12-02).
+    const version = n(r.rows) === 0 && r.capture_schema_version == null ? 'no-call-rows'
+      : r.capture_schema_version == null || Number(r.capture_schema_version) === 0 ? 'pre-p0' : String(r.capture_schema_version);   // 'mixed' arrives already labelled
     const key = `${r.repo ?? 'unknown'}\u0000${version}`;
     let g = groups.get(key);
     if (!g) {
@@ -154,12 +158,19 @@ export function reconcileCost(c, tolerance = 0.05) {
   const calls = c?.call_cost_usd == null ? null : Number(c.call_cost_usd);
   const runs = c?.run_cost_usd == null ? null : Number(c.run_cost_usd);
   const rows = n(c?.rows);
-  const fill = rows > 0 ? n(c.priced_rows) / rows : null;
-  if (calls == null || runs == null || !(runs > 0) || rows === 0) return { status: 'unmeasured:no-eligible-rows', call_cost_usd: calls, run_cost_usd: runs, fill };
+  // Fill is over METERABLE attempts when the reader supplies them: a failed attempt that returned no usage has nothing
+  // to price, and counting it as "unpriced" mixed a provider outcome into a capture metric (57 such attempts were the
+  // whole of the v1 shortfall, measured 2026-12-02). The unmeterable count is reported, never dropped.
+  const meterable = c?.meterable_rows == null ? rows : n(c.meterable_rows);
+  const unmeterable = rows - meterable;
+  const fill = meterable > 0 ? n(c.priced_rows) / meterable : null;
+  if (calls == null || runs == null || !(runs > 0) || meterable === 0) return { status: 'unmeasured:no-eligible-rows', call_cost_usd: calls, run_cost_usd: runs, fill, unmeterable };
   const delta = Math.abs(calls - runs) / runs;
   // A sum over a subset of the calls agreeing with the total proves nothing about the rest.
-  if (fill < MIN_PRICED_FILL) return { status: 'partial:unpriced-rows', call_cost_usd: calls, run_cost_usd: runs, delta, fill, label: 'derived' };
-  return { status: delta <= tolerance ? 'ok' : 'outside-tolerance', call_cost_usd: calls, run_cost_usd: runs, delta, fill, label: 'derived' };
+  const unestimated = n(c?.unestimated_runs);
+  if (unestimated > 0) return { status: 'partial:unestimated-runs', call_cost_usd: calls, run_cost_usd: runs, delta, fill, unmeterable, unestimated, label: 'derived' };
+  if (fill < MIN_PRICED_FILL) return { status: 'partial:unpriced-rows', call_cost_usd: calls, run_cost_usd: runs, delta, fill, unmeterable, label: 'derived' };
+  return { status: delta <= tolerance ? 'ok' : 'outside-tolerance', call_cost_usd: calls, run_cost_usd: runs, delta, fill, unmeterable, label: 'derived' };
 }
 
 /**

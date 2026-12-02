@@ -192,8 +192,11 @@ export function recordGptCall({ result, opts, logicalCallId = null, attemptNo = 
   } catch { return false; }
 }
 
-/** USD for one attempt, or null when unpriced or unmetered: never a fabricated 0. */
-function costOf(usage, model) {
+/**
+ * USD for one attempt, or null when unpriced or unmetered: never a fabricated 0. Exported as the ONE per-request
+ * price, so the run and pass totals sum what each call row records instead of re-pricing a summed token total.
+ */
+export function costOf(usage, model) {
   try { return model && usage ? (costFromUsage(usage, model).totalUsd ?? null) : null; } catch { return null; }
 }
 

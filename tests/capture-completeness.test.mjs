@@ -6,6 +6,7 @@ import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as log from '../scripts/lib/telemetry/llm-call-log.mjs';
 import { LlmError } from '../scripts/lib/robustness.mjs';
@@ -163,6 +164,56 @@ describe('audit-code R1 fixes', () => {
   });
   test('a cost sum over a mostly unpriced set is partial, not ok', () => {
     assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 2, priced_rows: 1 }).status, 'partial:unpriced-rows');
+  });
+  test('cost fill counts METERABLE attempts: a failed attempt with no usage is reported, not read as unpriced', () => {
+    // 100 attempts, 10 failed with no usage, every meterable one priced.
+    const r = reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, meterable_rows: 90, priced_rows: 90 });
+    assert.equal(r.status, 'ok');
+    assert.equal(r.fill, 1);
+    assert.equal(r.unmeterable, 10);
+    // Negative control: the same figures without the meterable split are 90% and fail the fill, as before.
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, priced_rows: 90 }).status, 'partial:unpriced-rows');
+    // A meterable attempt that is unpriced still counts against the fill.
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, meterable_rows: 90, priced_rows: 80 }).status, 'partial:unpriced-rows');
+    // Nothing meterable is unmeasured, never ok.
+    assert.match(reconcileCost({ call_cost_usd: 0, run_cost_usd: 1, rows: 5, meterable_rows: 0, priced_rows: 0 }).status, /^unmeasured/);
+  });
+  test('a run whose total_cost_estimate is NULL makes the cost sum partial, never ok (SUM skips nulls silently)', () => {
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 4, priced_rows: 4, unestimated_runs: 1 }).status, 'partial:unestimated-runs');
+    // Negative control: the same figures with every run estimated reconcile.
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 4, priced_rows: 4, unestimated_runs: 0 }).status, 'ok');
+  });
+  test('the cost query counts a SUCCESSFUL attempt with no usage as meterable (a capture loss), and excludes canary-only runs', () => {
+    const src = fs.readFileSync(new URL('../scripts/lib/store/capture-completeness-queries.mjs', import.meta.url), 'utf8');
+    assert.match(src, /OR attempt_outcome IS NULL OR attempt_outcome = 'success'\)`/);
+    assert.match(src, /c\.producer = 'audit' AND c\.purpose IS DISTINCT FROM \$3\)\s*\), calls AS/);
+    assert.match(src, /total_cost_estimate IS NULL\) AS unestimated_runs/);
+  });
+  test('readCostFigures degrades on a pre-P0 store (no attempt_outcome column) and prices over the meterable set only', async () => {
+    const { readCostFigures } = await import('../scripts/lib/store/capture-completeness-queries.mjs');
+    // Absent first: a present probe is cached per process, an absent-because-cloud-off one is not.
+    for (const hasCol of [false, true]) {
+      const seen = [];
+      const fn = async (sql) => {
+        seen.push(sql);
+        if (/LIMIT 0/.test(sql)) return [];
+        return [{ rows: 0 }];
+      };
+      await readCostFigures({ days: 7, fn, cloudFn: async () => hasCol });
+      const main = seen.at(-1);
+      if (hasCol) assert.match(main, /c\.attempt_outcome FROM/);
+      else assert.match(main, /NULL::text AS attempt_outcome/);
+      assert.match(main, /COUNT\(cost_usd\)::int FROM calls WHERE \(input_tokens/, 'priced_rows shares the meterable filter');
+    }
+  });
+  test('a run with NO call rows and no version is its own bucket, never pre-p0 and never pooled with v1', () => {
+    const g = reconcileAuditDispatch([
+      { run_id: 'v1', repo: 'r', capture_schema_version: 1, started_at: OLD, summaries: 1, recorded: 2, rows: 2, logical_calls: 2 },
+      { run_id: 'dead', repo: 'r', capture_schema_version: null, started_at: OLD, summaries: 0, recorded: 0, rows: 0 },
+      { run_id: 'old', repo: 'r', capture_schema_version: null, started_at: OLD, summaries: 1, recorded: 2, rows: 2 },
+    ], NOW);
+    assert.deepEqual(g.map((x) => x.capture_schema_version), ['1', 'no-call-rows', 'pre-p0']);
+    assert.equal(g.find((x) => x.capture_schema_version === 'no-call-rows').status, 'partial:unmeasured-runs');
   });
   test('mixed-version runs are labelled mixed and never pooled with either version', () => {
     const g = reconcileAuditDispatch([{ run_id: 'a', repo: 'r', capture_schema_version: 'mixed', started_at: OLD, summaries: 1, recorded: 1, rows: 1 },

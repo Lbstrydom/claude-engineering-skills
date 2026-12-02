@@ -59,6 +59,7 @@ import { applyLineResolution, createSnapshotReader, llmPassPrefixes } from './fi
 // allowed: tests/finalization-module-layering.test.mjs.
 import { getSeedTelemetry } from './map-reduce-scheduler.mjs';
 import { costFromUsage } from '../model-pricing.mjs';
+import { runCostUsd } from '../robustness.mjs';
 import { openaiConfig } from '../config.mjs';
 import { stampableSourceModel } from './audit-identity.mjs';
 
@@ -906,17 +907,14 @@ export async function assembleFindings(data) {
     reasoning_tokens: allResults.reduce((s, r) => s + (r.usage?.reasoning_tokens ?? 0), 0),
     latency_ms: totalLatency
   };
-  // Price the aggregate token total so `_usage.costUsd` is a real dollar
-  // figure (2026-07-22 defect: legacy never priced its tokens, so the tiered-
-  // shadow comparison recorded `legacyCostUsd: null` on every run). All legacy
-  // passes use the one resolved audit model, so a single price over the
-  // aggregate is correct. For an unpriced model (e.g. an Azure deployment id
-  // not in the pricing table) `costFromUsage` returns an OBJECT whose
-  // `totalUsd` is `null` — an honest "unknown", never a fabricated 0. It never
-  // returns a bare `null`, so this dereference is safe.
-  // Cache discounts are ignored (a slight over-estimate, the conservative
-  // direction for a cost comparison).
-  totalUsage.costUsd = costFromUsage(totalUsage, openaiConfig.model).totalUsd;
+  // `_usage.costUsd` (→ audit_runs.total_cost_estimate) is the SUM OF PER-REQUEST PRICES each pass carries
+  // (`usageCostUsd`): a tiered model's tier is each request's own prompt size, so pricing the aggregate token total
+  // (the 2026-07-22 fix) put a 1M-token map-reduce pass of sub-threshold calls in the long-context tier and read ~2x
+  // the per-call cost on 126 of 608 map-reduce runs (measured 2026-12-02). `runCostUsd` returns null when one pass
+  // cannot be priced (never repriced at the audit model's rate), and undefined only when NO pass carries a per-request
+  // price (older tooling): then the aggregate figure below, an honest null for an unpriced model, never a fabricated 0.
+  const perRequest = runCostUsd(allResults);
+  totalUsage.costUsd = perRequest === undefined ? costFromUsage(totalUsage, openaiConfig.model).totalUsd : perRequest;
 
   // ── Cache telemetry (PR-4) ───────────────────────────────────────────
   // Aggregate prompt-prefix-cache hit metrics across all audit-pass calls.

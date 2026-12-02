@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   DECLARED_SLOW_GATES, EXIT_CANNOT_RUN, GUARD_TESTS, STATUS_GATE, executePreflight, gateExtraArgs, planPreflight,
-  staticGatesFromCheck, summarise,
+  staticGatesFromCheck, summarise, startOpportunisticMaintenance,
 } from '../scripts/lib/guards-preflight.mjs';
 import { expandedCheckScript } from '../scripts/lib/check-chain.mjs';
 
@@ -176,5 +176,68 @@ describe('the CLI entry', () => {
   });
   it('the cannot-run status is distinct from fail and incomplete', () => {
     assert.ok(![0, 1, 3].includes(EXIT_CANNOT_RUN));
+  });
+});
+
+// The weekly maintenance's only trigger was the pre-push hook, and CES pushes skip it (`--no-verify` since 2026-10-15):
+// the heartbeat's last run was 2026-10-08 (measured 2026-12-02). The preflight is the push path that replaced the hook.
+describe('startOpportunisticMaintenance — the push path that replaced the hook carries its maintenance trigger', () => {
+  it('launches maintenance-checks --opportunistic DETACHED with output to the log, and unrefs it (never blocks)', () => {
+    const calls = [];
+    let unrefd = false;
+    const r = startOpportunisticMaintenance({
+      root: '/repo', node: '/bin/node',
+      openLog: (p) => { calls.push(['open', p]); return 7; },
+      spawn: (cmd, args, opts) => { calls.push(['spawn', cmd, args, opts]); return { unref: () => { unrefd = true; } }; },
+      closeLog: (fd) => calls.push(['close', fd]),
+    });
+    assert.equal(r.started, true);
+    assert.deepEqual(calls[0], ['open', '/repo/.audit-loop/last-maintenance.log']);
+    const [, cmd, args, opts] = calls[1];
+    assert.equal(cmd, '/bin/node');
+    assert.deepEqual(args, ['/repo/scripts/maintenance-checks.mjs', '--opportunistic']);
+    assert.equal(opts.detached, true);
+    assert.deepEqual(opts.stdio, ['ignore', 7, 7]);
+    assert.equal(unrefd, true);
+    // The parent's copy of the descriptor is closed AFTER spawn has duplicated it for the child.
+    assert.deepEqual(calls[2], ['close', 7]);
+  });
+
+  it('closes the parent log descriptor when spawn throws synchronously, and never closes one it did not open', () => {
+    const closed = [];
+    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => 9, closeLog: (fd) => closed.push(fd), spawn: () => { throw new Error('EAGAIN'); } });
+    assert.equal(r.started, false);
+    assert.deepEqual(closed, [9]);
+    const none = [];
+    startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => { throw new Error('EACCES'); }, closeLog: (fd) => none.push(fd), spawn: () => assert.fail('must not spawn') });
+    assert.deepEqual(none, []);
+  });
+
+  it('a launch failure is returned, never thrown: maintenance must not fail the preflight', () => {
+    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => { throw new Error('EACCES'); }, spawn: () => assert.fail('must not spawn') });
+    assert.equal(r.started, false);
+    assert.match(r.error, /EACCES/);
+  });
+
+  it('an ASYNC launch failure (spawn error event, e.g. ENOENT) has a listener, so it cannot crash preflight', async () => {
+    const { EventEmitter } = await import('node:events');
+    const child = new EventEmitter();
+    child.unref = () => {};
+    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => 7, closeLog: () => {}, spawn: () => child });
+    assert.equal(r.started, true);
+    // An EventEmitter 'error' with no listener throws; with the listener it is absorbed.
+    assert.doesNotThrow(() => child.emit('error', Object.assign(new Error('spawn n ENOENT'), { code: 'ENOENT' })));
+  });
+
+  it('the CLI calls it, and APPENDS to the log (a no-op launch must not truncate the last real report)', () => {
+    const cli = fs.readFileSync(path.join(ROOT, 'scripts/guards-preflight.mjs'), 'utf8');
+    assert.match(cli, /startOpportunisticMaintenance\(\{/);
+    assert.match(cli, /fs\.openSync\(p, 'a'\)/);
+    assert.match(cli, /closeLog: \(fd\) => fs\.closeSync\(fd\)/);
+  });
+
+  it('the script it launches exists and accepts --opportunistic', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'scripts/maintenance-checks.mjs'), 'utf8');
+    assert.match(src, /--opportunistic/);
   });
 });

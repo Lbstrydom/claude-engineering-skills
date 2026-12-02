@@ -14,13 +14,13 @@
  *
  * @module scripts/guards-preflight
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertKnownFlags, finishAndExit, hasFlag } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
-import { EXIT_CANNOT_RUN, executePreflight, planPreflight } from './lib/guards-preflight.mjs';
+import { EXIT_CANNOT_RUN, executePreflight, planPreflight, startOpportunisticMaintenance } from './lib/guards-preflight.mjs';
 
 const IS_WIN = process.platform === 'win32';
 const NPM = IS_WIN ? 'npm.cmd' : 'npm';
@@ -62,6 +62,14 @@ async function main() {
     log: (m) => process.stderr.write(m),
   });
   process.stderr.write(`${s.line}
+`);
+  // The push path that replaced the hook must also carry the hook's maintenance trigger (see the library's note).
+  const m = startOpportunisticMaintenance({
+    root: ROOT, node: process.execPath, spawn,
+    openLog: (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); return fs.openSync(p, 'a'); },
+    closeLog: (fd) => fs.closeSync(fd),
+  });
+  if (!m.started) process.stderr.write(`guards:preflight: weekly maintenance not started (${m.error}); run npm run maintenance:status
 `);
   return s.exitCode;
 }

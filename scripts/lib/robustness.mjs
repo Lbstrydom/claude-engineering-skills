@@ -541,18 +541,63 @@ export function normalizeFindingsForOutput(findings, semanticIdFn) {
  * in the pre-existing shared robustness module rather than being duplicated or
  * given its own new file.
  *
+ * `cost_usd` is summed too: see `usageCostUsd`.
+ *
  * @param {object|null} acc
- * @param {{input_tokens?:number, cached_tokens?:number, output_tokens?:number, reasoning_tokens?:number, latency_ms?:number}} next
+ * @param {{input_tokens?:number, cached_tokens?:number, output_tokens?:number, reasoning_tokens?:number, latency_ms?:number, cost_usd?:number|null}} next
  */
 export function addUsage(acc, next) {
-  const base = acc ?? { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 };
+  const base = acc ?? { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0, cost_usd: 0 };
   return {
     input_tokens: base.input_tokens + (next.input_tokens ?? 0),
     cached_tokens: base.cached_tokens + (next.cached_tokens ?? 0),
     output_tokens: base.output_tokens + (next.output_tokens ?? 0),
     reasoning_tokens: base.reasoning_tokens + (next.reasoning_tokens ?? 0),
     latency_ms: base.latency_ms + (next.latency_ms ?? 0),
+    cost_usd: sumUsageCost(base, next),
   };
+}
+
+/**
+ * The priced cost a usage envelope carries, or null when it carries none it can vouch for.
+ *
+ * A usage envelope's `cost_usd` is the SUM OF PER-REQUEST PRICES of everything folded into it. It exists because a
+ * tiered model's price depends on each request's own prompt size: pricing a summed token total picks the tier the SUM
+ * falls in, so a map-reduce pass of 100 sub-threshold calls (1M tokens in all) was priced at the long-context rate and
+ * `audit_runs.total_cost_estimate` read ~2x the per-call `llm_call_provenance.cost_usd` on 126 of 608 map-reduce runs
+ * (measured 2026-12-02 over 7 days). An envelope with no tokens costs a real 0; one with tokens and no `cost_usd` is
+ * UNKNOWN (null), so a caller falls back rather than reading an unpriced call as free.
+ * @param {object|null|undefined} u
+ * @returns {number|null}
+ */
+export function usageCostUsd(u) {
+  if (!u) return 0;
+  if (Number.isFinite(u.cost_usd)) return u.cost_usd;
+  const tokens = (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + (u.cached_tokens ?? 0) + (u.reasoning_tokens ?? 0);
+  return tokens === 0 ? 0 : null;
+}
+
+/** `a.cost_usd + b.cost_usd` by `usageCostUsd`, null as soon as either side is unknown. */
+export function sumUsageCost(a, b) {
+  const x = usageCostUsd(a);
+  const y = usageCostUsd(b);
+  return x == null || y == null ? null : x + y;
+}
+
+/**
+ * A run's cost as the sum of its passes' per-request prices.
+ * - number: every pass vouched for (or provably had no) cost.
+ * - null: at least one pass carries a per-request price, and another cannot be priced. An honest unknown: repricing
+ *   the gap at one model's rate would fabricate a figure for a call that could not be priced.
+ * - undefined: NO pass carries a per-request price (results from tooling older than the field). The caller may fall
+ *   back to aggregate pricing, the pre-2026-12-02 figure.
+ * @param {Array<{usage?: object}>} results
+ * @returns {number|null|undefined}
+ */
+export function runCostUsd(results) {
+  const list = results ?? [];
+  if (!list.some((r) => r?.usage != null && Object.hasOwn(r.usage, 'cost_usd'))) return undefined;
+  return list.reduce((s, r) => { const c = usageCostUsd(r?.usage); return s == null || c == null ? null : s + c; }, 0);
 }
 
 /**

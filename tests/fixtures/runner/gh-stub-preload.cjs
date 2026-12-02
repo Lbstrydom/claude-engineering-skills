@@ -31,6 +31,8 @@
  *   GH_STUB_RUNNER_STATUS    - online-idle | online-busy | offline-busy | offline |
  *                              not-registered | forbidden | unavailable | malformed
  *                              (drives the by-ID runner lookup used by `local`/`remove`)
+ *   GH_STUB_PARENT           - 'hidden' makes the runner's repo/org 404 too (a private parent the
+ *                              active account cannot see); default visible
  *   GH_STUB_REMOVE_TOKEN_FAIL - '1' to make the remove-token request itself fail
  *   GH_STUB_REMOVE_TOKEN     - override the returned removal token (default a fixed placeholder)
  */
@@ -85,6 +87,13 @@ if (process.env.GH_STUB_ACTIVE === '1' && path.basename(process.argv[1] || '') =
   if (isPost && pathArg.endsWith('/actions/runners/remove-token')) {
     if (process.env.GH_STUB_REMOVE_TOKEN_FAIL === '1') fail('HTTP 500: Internal Server Error\n');
     out({ token: process.env.GH_STUB_REMOVE_TOKEN || 'REMOVE-TOKEN-00112233', expires_at: '2026-08-01T00:00:00.000-00:00' });
+  }
+
+  // ── local / remove: the runner's PARENT (repo or org), asked only after a runner 404 ──
+  if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+)$/.test(pathArg)) {
+    if (process.env.GH_STUB_PARENT === 'hidden') fail('gh: Not Found (HTTP 404)\n');
+    if (process.env.GH_STUB_PARENT === 'down') fail('gh: HTTP 503: Service Unavailable\n');
+    out({ id: 1, full_name: pathArg.replace(/^(repos|orgs)\//, '') });
   }
 
   // ── local / remove: direct by-ID runner lookup ─────────────────────────

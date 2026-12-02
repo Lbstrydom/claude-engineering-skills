@@ -32,11 +32,11 @@ import { zodTextFormat, zodResponseFormat } from 'openai/helpers/zod';
 import {
   LlmError, classifyLlmError, tryRepairJson,
   RETRY_MAX_ATTEMPTS, RETRY_429_MAX_ATTEMPTS,
-  retryAttemptsFor, retryAfterMs, nextRetryDelayMs,
+  retryAttemptsFor, retryAfterMs, nextRetryDelayMs, sumUsageCost, usageCostUsd,
 } from '../robustness.mjs';
 import { buildAuditPassPrompt } from './prompt-builder.mjs';
 import { withBudget, isBudgetActive, BudgetStopError } from '../llm-budget.mjs';
-import { recordGptCall, recordGptAttemptFailure, beginLogicalCall } from '../telemetry/llm-call-log.mjs';
+import { recordGptCall, recordGptAttemptFailure, beginLogicalCall, costOf } from '../telemetry/llm-call-log.mjs';
 import { readProjectContextForPass, extractPlanForPass } from '../context.mjs';
 import { R2_ROUND_MODIFIER, buildRulingsBlock } from '../ledger.mjs';
 import { getActivePrompt, bootstrapFromConstants } from '../prompt-registry.mjs';
@@ -438,7 +438,7 @@ export async function _callGPTOnce(openai, opts) {
 export async function callGPT(openai, opts) {
   let lastErr;
   const startMs = Date.now();
-  const accumulatedUsage = { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0 };
+  const accumulatedUsage = { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, cost_usd: 0 };
   // The loop CEILING, not the policy: how many retries an attempt is actually
   // allowed depends on the category of the error it just hit, which is unknown
   // until it happens. An explicit `opts.maxRetries` overrides both.
@@ -463,7 +463,7 @@ export async function callGPT(openai, opts) {
 `);
         return {
           result: hit.result,
-          usage: { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0, replayed: true },
+          usage: { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0, cost_usd: 0, replayed: true },
           latencyMs: 0, reasoningEffort: hit.reasoningEffort, model: hit.model, replayed: true,
         };
       }
@@ -480,11 +480,14 @@ export async function callGPT(openai, opts) {
       // THIS attempt's own usage and latency, before the retries' totals are folded into the returned result: the failed
       // attempts are rows of their own, so folding them in here would count their tokens and cost twice.
       const ownAttempt = { ...result, usage: { ...result.usage }, latencyMs: result.latencyMs };
+      // Priced PER REQUEST (a tiered model's tier is the request's own prompt size); totals downstream sum this.
+      result.usage.cost_usd = costOf(ownAttempt.usage, result.model);
       if (attempt > 0) {
         result.usage.input_tokens += accumulatedUsage.input_tokens;
         result.usage.cached_tokens += accumulatedUsage.cached_tokens;
         result.usage.output_tokens += accumulatedUsage.output_tokens;
         result.usage.reasoning_tokens += accumulatedUsage.reasoning_tokens;
+        result.usage.cost_usd = sumUsageCost(result.usage, accumulatedUsage);
         result.latencyMs = Date.now() - startMs;
         result._retried = true;
         result._attempts = attempt + 1;
@@ -497,6 +500,7 @@ export async function callGPT(openai, opts) {
       // A failed attempt is a row with a typed outcome, not a gap (config errors never reached a provider).
       if (err?.llmCategory !== 'config' && !attemptRecorded) { try { recordGptAttemptFailure({ err, opts, model: wireModel(), logicalCallId, attemptNo: attempt + 1, latencyMs: Date.now() - attemptStartMs }); } catch { /* telemetry never crashes a run */ } }
       if (err.llmUsage) {
+        accumulatedUsage.cost_usd = sumUsageCost(accumulatedUsage, { ...err.llmUsage, cost_usd: costOf(err.llmUsage, wireModel()) });
         accumulatedUsage.input_tokens += err.llmUsage.input_tokens ?? 0;
         accumulatedUsage.cached_tokens += err.llmUsage.cached_tokens ?? 0;
         accumulatedUsage.output_tokens += err.llmUsage.output_tokens ?? 0;
@@ -565,6 +569,7 @@ export async function safeCallGPT(openai, opts, emptyResult) {
         output_tokens: failedUsage.output_tokens ?? 0,
         reasoning_tokens: failedUsage.reasoning_tokens ?? 0,
         latency_ms: 0,
+        cost_usd: usageCostUsd(failedUsage),
       },
       latencyMs: 0,
       failed: true,

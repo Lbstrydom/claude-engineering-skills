@@ -375,6 +375,9 @@ function supervisionMismatchFires(supervision) {
   if (!supervision) return false;
   if (supervision.serviceState === 'not-registered') return true;
   if (supervision.serviceState === 'registered'
+    // A service known to be STOPPED supervises nothing, so the foreground listener is the only one (a runner launched
+    // by a scheduled task on purpose). An unknown running state still fires: never assume the benign case.
+    && supervision.serviceRunning !== false
     && Array.isArray(supervision.unsupervisedForegroundPids)
     && supervision.unsupervisedForegroundPids.length > 0) {
     return true;

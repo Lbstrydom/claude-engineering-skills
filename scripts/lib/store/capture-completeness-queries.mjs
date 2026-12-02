@@ -79,19 +79,29 @@ export async function readFleetMerges({ days, repo = null, fn = many }) {
 }
 
 /** Sum of per-call cost against the run-level estimate, over runs that HAVE call rows. */
-export async function readCostFigures({ days, repo = null, fn = many }) {
+export async function readCostFigures({ days, repo = null, fn = many, cloudFn = isCloudEnabled }) {
+  // attempt_outcome is a P0 column: on a pre-P0 store every attempt is meterable (the old behaviour), never a SQL error.
+  const hasOutcome = await strictColumnExists('llm_call_provenance', 'attempt_outcome', fn, cloudFn);
+  const outcome = hasOutcome ? 'c.attempt_outcome' : 'NULL::text AS attempt_outcome';
+  // meterable = the attempt reported usage, OR it did not fail (a success/legacy row with no usage is a capture LOSS
+  // and stays in the denominator); only a FAILED attempt with no usage has nothing to price.
+  const meterable = `(input_tokens IS NOT NULL OR output_tokens IS NOT NULL OR attempt_outcome IS NULL OR attempt_outcome = 'success')`;
   const rows = await fn(`
     WITH runs AS (
       SELECT r.id, r.total_cost_estimate FROM audit_runs r LEFT JOIN audit_repos repo ON repo.id = r.repo_id
        WHERE r.mode = 'code' AND r.created_at >= now() - ($1::int * interval '1 day') AND ($2::text IS NULL OR repo.name = $2)
-         AND EXISTS (SELECT 1 FROM llm_call_provenance c WHERE c.audit_run_id = r.id AND c.producer = 'audit')
+         AND EXISTS (SELECT 1 FROM llm_call_provenance c WHERE c.audit_run_id = r.id AND c.producer = 'audit' AND c.purpose IS DISTINCT FROM $3)
     ), calls AS (
-      SELECT c.cost_usd FROM llm_call_provenance c JOIN runs ON runs.id = c.audit_run_id
+      SELECT c.cost_usd, c.input_tokens, c.output_tokens, ${outcome} FROM llm_call_provenance c JOIN runs ON runs.id = c.audit_run_id
        WHERE c.producer = 'audit' AND c.purpose IS DISTINCT FROM $3
     )
     SELECT (SELECT SUM(cost_usd) FROM calls) AS call_cost_usd,
            (SELECT SUM(total_cost_estimate) FROM runs) AS run_cost_usd,
+           -- SUM skips a NULL estimate silently; count them so a partial run-side total is never read as complete
+           (SELECT COUNT(*)::int FROM runs WHERE total_cost_estimate IS NULL) AS unestimated_runs,
            (SELECT COUNT(*)::int FROM calls) AS rows,
-           (SELECT COUNT(cost_usd)::int FROM calls) AS priced_rows`, [days, repo, CANARY_PURPOSE]);
+           (SELECT COUNT(*)::int FROM calls WHERE ${meterable}) AS meterable_rows,
+           -- numerator and denominator over the SAME population, or a priced unmeterable row inflates the fill
+           (SELECT COUNT(cost_usd)::int FROM calls WHERE ${meterable}) AS priced_rows`, [days, repo, CANARY_PURPOSE]);
   return rows[0] ?? null;
 }
