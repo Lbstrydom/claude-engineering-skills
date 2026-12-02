@@ -276,9 +276,11 @@ const NO_BRANCH_EVIDENCE = new Set([...DEFAULT_BRANCH_NAMES, 'HEAD']);
 export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs = Date.now(), repoName = null } = {}) {
   const byNumber = new Map(prs.map((p) => [p.number, p]));
   const byHead = new Map();
-    // Branch evidence needs a POSITIVELY identified head repository: a fork's PR, or a null head (a deleted fork), says nothing about this repo's branch.
+    // Branch evidence needs a POSITIVELY identified head repository. A PR from a fork, or with a null head (a deleted fork), cannot
+  // link a run by itself, but a same-named one in the window is evidence the branch is NOT unambiguous.
+  const isHere = (p) => !!p.headRepo && !!repoName && p.headRepo.toLowerCase() === repoName.toLowerCase();
   for (const p of prs) {
-    if (!p.headRefName || !p.headRepo || !repoName || p.headRepo.toLowerCase() !== repoName.toLowerCase()) continue;
+    if (!p.headRefName) continue;
     const list = byHead.get(p.headRefName);
     if (list) list.push(p); else byHead.set(p.headRefName, [p]);
   }
@@ -305,9 +307,10 @@ export function planAuditLinks(prs, shaPrs, runs, { branchEvidence = true, nowMs
       const to = Date.parse(p.mergedAt ?? p.closedAt ?? '') || nowMs;
       return at >= from && at <= to;
     });
-    if (hits.length === 1) { links.push({ runId: run.id, prNumber: hits[0].number, basis: 'branch' }); counts.branch += 1; }
-    else if (hits.length >= 2) ambiguous.push(run.id);
-    else deferred.push(run.id);
+    const here = hits.filter(isHere);
+    if (hits.length === 1 && here.length === 1) { links.push({ runId: run.id, prNumber: hits[0].number, basis: 'branch' }); counts.branch += 1; }
+    else if (hits.length >= 2 && here.length >= 1) ambiguous.push(run.id);   // a fork PR beside ours makes the name ambiguous
+    else deferred.push(run.id);                                              // none, or only PRs whose head is not positively this repo
   }
   return { links, ambiguous, deferred, final, counts };
 }

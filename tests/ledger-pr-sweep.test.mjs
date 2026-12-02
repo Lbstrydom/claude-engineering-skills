@@ -386,6 +386,8 @@ describe('linkage hardening', () => {
     assert.deepEqual([fork.links, fork.deferred], [[], ['a']]);
     const same = planAuditLinks([P(5, 'feature', REPO)], new Map(), [R], { repoName: REPO });
     assert.deepEqual(same.links.map((l) => l.prNumber), [5]);
+    const both = planAuditLinks([P(5, 'feature', REPO), P(6, 'feature', 'someone/fork')], new Map(), [R], { repoName: REPO });
+    assert.deepEqual([both.links, both.ambiguous], [[], ['a']], 'a same-named fork PR in the window makes the branch ambiguous');
     const deleted = planAuditLinks([P(5, 'feature', null)], new Map(), [R], { repoName: REPO });
     assert.deepEqual([deleted.links, deleted.deferred], [[], ['a']], 'a null head (deleted fork) is unresolved, never a match');
   });
