@@ -77,3 +77,13 @@ test('a map-reduce pass carries the SUM of its calls\' own prices, not a re-pric
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });
+
+test('runCostUsd: a run total is per-request; one unpriceable pass is an honest null, never repriced at the audit model', async () => {
+  const { runCostUsd } = await import('../scripts/lib/robustness.mjs');
+  assert.equal(runCostUsd([{ usage: { cost_usd: 1.5, input_tokens: 10 } }, { usage: { cost_usd: 2, input_tokens: 10 } }]), 3.5);
+  // One pass priced, another with tokens but no price (an unpriced model) -> null, not a fallback figure.
+  assert.equal(runCostUsd([{ usage: { cost_usd: 1.5, input_tokens: 10 } }, { usage: { cost_usd: null, input_tokens: 10 } }]), null);
+  // No pass carries the field at all (older tooling) -> undefined, so the caller may use the legacy aggregate price.
+  assert.equal(runCostUsd([{ usage: { input_tokens: 10 } }]), undefined);
+  assert.equal(runCostUsd([]), undefined);
+});

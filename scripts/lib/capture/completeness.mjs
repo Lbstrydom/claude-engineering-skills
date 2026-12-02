@@ -167,6 +167,8 @@ export function reconcileCost(c, tolerance = 0.05) {
   if (calls == null || runs == null || !(runs > 0) || meterable === 0) return { status: 'unmeasured:no-eligible-rows', call_cost_usd: calls, run_cost_usd: runs, fill, unmeterable };
   const delta = Math.abs(calls - runs) / runs;
   // A sum over a subset of the calls agreeing with the total proves nothing about the rest.
+  const unestimated = n(c?.unestimated_runs);
+  if (unestimated > 0) return { status: 'partial:unestimated-runs', call_cost_usd: calls, run_cost_usd: runs, delta, fill, unmeterable, unestimated, label: 'derived' };
   if (fill < MIN_PRICED_FILL) return { status: 'partial:unpriced-rows', call_cost_usd: calls, run_cost_usd: runs, delta, fill, unmeterable, label: 'derived' };
   return { status: delta <= tolerance ? 'ok' : 'outside-tolerance', call_cost_usd: calls, run_cost_usd: runs, delta, fill, unmeterable, label: 'derived' };
 }

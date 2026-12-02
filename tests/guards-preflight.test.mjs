@@ -206,9 +206,20 @@ describe('startOpportunisticMaintenance — the push path that replaced the hook
     assert.match(r.error, /EACCES/);
   });
 
-  it('the CLI calls it (a library nobody calls would restore the eight-week gap silently)', () => {
+  it('an ASYNC launch failure (spawn error event, e.g. ENOENT) has a listener, so it cannot crash preflight', async () => {
+    const { EventEmitter } = await import('node:events');
+    const child = new EventEmitter();
+    child.unref = () => {};
+    const r = startOpportunisticMaintenance({ root: '/repo', node: 'n', openLog: () => 7, spawn: () => child });
+    assert.equal(r.started, true);
+    // An EventEmitter 'error' with no listener throws; with the listener it is absorbed.
+    assert.doesNotThrow(() => child.emit('error', Object.assign(new Error('spawn n ENOENT'), { code: 'ENOENT' })));
+  });
+
+  it('the CLI calls it, and APPENDS to the log (a no-op launch must not truncate the last real report)', () => {
     const cli = fs.readFileSync(path.join(ROOT, 'scripts/guards-preflight.mjs'), 'utf8');
     assert.match(cli, /startOpportunisticMaintenance\(\{/);
+    assert.match(cli, /fs\.openSync\(p, 'a'\)/);
   });
 
   it('the script it launches exists and accepts --opportunistic', () => {

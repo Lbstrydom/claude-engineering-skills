@@ -575,6 +575,25 @@ test('fetchRemoteRunner: a runner 404 under a parent that ALSO 404s is ambiguous
   assert.equal(assessRunnerHealth(result.value), 'unknown', 'an unreadable registration is unknown health, never unhealthy');
 });
 
+test('fetchRemoteRunner: a runner 404 whose PARENT lookup fails transiently (5xx/network) is unavailable, never an account verdict', () => {
+  const ghFn = (args) => (/actions\/runners/.test(args[1])
+    ? { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)\n' }
+    : { status: 1, stdout: '', stderr: 'gh: HTTP 503: Service Unavailable\n' });
+  const result = fetchRemoteRunner(REPO_OWNER, 42, { ghFn });
+  assert.equal(result.value.status, 'unavailable');
+  assert.match(result.value.reason, /HTTP 503/);
+  // A spawn failure of gh on the parent call is also transient, not "wrong account".
+  const spawnFail = (args) => (/actions\/runners/.test(args[1])
+    ? { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)\n' }
+    : { status: null, spawnError: new Error('EAGAIN'), stdout: '', stderr: '' });
+  assert.equal(fetchRemoteRunner(REPO_OWNER, 42, { ghFn: spawnFail }).value.status, 'unavailable');
+  // GitHub sends some rate limits as HTTP 403: still transient, never "wrong account".
+  const rateLimited = (args) => (/actions\/runners/.test(args[1])
+    ? { status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)\n' }
+    : { status: 1, stdout: '', stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)\n' });
+  assert.equal(fetchRemoteRunner(REPO_OWNER, 42, { ghFn: rateLimited }).value.status, 'unavailable');
+});
+
 test('fetchRemoteRunner: a runner the API answers for makes exactly ONE call (the parent probe runs only after a 404)', () => {
   let n = 0;
   const ghFn = () => { n += 1; return { status: 0, stdout: JSON.stringify({ id: 1, status: 'online', busy: false }), stderr: '' }; };

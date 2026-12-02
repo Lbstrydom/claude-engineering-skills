@@ -66,7 +66,7 @@ async function main() {
   // The push path that replaced the hook must also carry the hook's maintenance trigger (see the library's note).
   const m = startOpportunisticMaintenance({
     root: ROOT, node: process.execPath, spawn,
-    openLog: (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); return fs.openSync(p, 'w'); },
+    openLog: (p) => { fs.mkdirSync(path.dirname(p), { recursive: true }); return fs.openSync(p, 'a'); },
   });
   if (!m.started) process.stderr.write(`guards:preflight: weekly maintenance not started (${m.error}); run npm run maintenance:status
 `);

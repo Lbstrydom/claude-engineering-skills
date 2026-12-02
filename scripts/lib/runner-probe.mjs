@@ -715,8 +715,16 @@ export function fetchRemoteRunner(ownerIdentity, agentId, opts = {}) {
     // Ask the PARENT once: only a parent we can see makes the runner's 404 authoritative.
     const parent = ownerIdentity.ownerKind === 'org' ? `orgs/${ownerIdentity.display}` : `repos/${ownerIdentity.display}`;
     const parentRes = ghFn(['api', parent, '--hostname', ownerIdentity.host]);
-    if (parentRes.status !== 0) {
-      return { ok: true, value: { status: 'forbidden', reason: `404 is ambiguous: ${parent} is not visible to the active gh account, so the runner's registration cannot be read` } };
+    if (parentRes.status !== 0 || parentRes.spawnError) {
+      const parentText = `${parentRes.stdout || ''}\n${parentRes.stderr || ''}`;
+      // Only a parent that GitHub itself refuses (404/401/403) means "wrong account". A network error, a 5xx or a rate
+      // limit on the parent lookup is a transient failure and stays one — never an account-visibility verdict. GitHub
+      // sends some rate limits as HTTP 403, so the rate-limit text is tested FIRST.
+      const rateLimited = /rate limit/i.test(parentText);
+      if (!parentRes.spawnError && !rateLimited && /HTTP 40[134]|Not Found|Bad credentials|Resource not accessible|Forbidden/i.test(parentText)) {
+        return { ok: true, value: { status: 'forbidden', reason: `404 is ambiguous: ${parent} is not visible to the active gh account, so the runner's registration cannot be read` } };
+      }
+      return { ok: true, value: { status: 'unavailable', reason: `runner 404, and the ${parent} lookup that would disambiguate it failed: ${parentText.trim().slice(0, 160) || `gh exited ${parentRes.status}`}` } };
     }
   }
   return classified;

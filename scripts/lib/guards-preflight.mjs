@@ -237,6 +237,12 @@ export function startOpportunisticMaintenance({ root, node, spawn, openLog }) {
     const child = spawn(node, [`${root}/scripts/maintenance-checks.mjs`, '--opportunistic'], {
       cwd: root, detached: true, stdio: ['ignore', fd, fd], windowsHide: true,
     });
+    // spawn reports launch failures (ENOENT, EAGAIN) asynchronously; without a
+    // listener that 'error' event is an uncaught exception that kills preflight. It arrives after `started: true` is
+    // returned, so the listener reports it itself rather than discarding it.
+    child.on?.('error', (err) => {
+      process.stderr.write(`guards:preflight: weekly maintenance failed to launch (${err?.code ?? err?.message ?? err}); run npm run maintenance:status\n`);
+    });
     child.unref?.();
     return { started: true, logPath };
   } catch (err) {

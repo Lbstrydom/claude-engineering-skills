@@ -585,6 +585,22 @@ export function sumUsageCost(a, b) {
 }
 
 /**
+ * A run's cost as the sum of its passes' per-request prices.
+ * - number: every pass vouched for (or provably had no) cost.
+ * - null: at least one pass carries a per-request price, and another cannot be priced. An honest unknown: repricing
+ *   the gap at one model's rate would fabricate a figure for a call that could not be priced.
+ * - undefined: NO pass carries a per-request price (results from tooling older than the field). The caller may fall
+ *   back to aggregate pricing, the pre-2026-12-02 figure.
+ * @param {Array<{usage?: object}>} results
+ * @returns {number|null|undefined}
+ */
+export function runCostUsd(results) {
+  const list = results ?? [];
+  if (!list.some((r) => r?.usage != null && Object.hasOwn(r.usage, 'cost_usd'))) return undefined;
+  return list.reduce((s, r) => { const c = usageCostUsd(r?.usage); return s == null || c == null ? null : s + c; }, 0);
+}
+
+/**
  * The choke point for the audit pipeline's `if (learningWritesAllowed)` /
  * `if (X && learningWritesAllowed)` convention used to gate ad hoc (bandit
  * flush + sync, FP-pattern sync, the outcomes.jsonl append loop, and the

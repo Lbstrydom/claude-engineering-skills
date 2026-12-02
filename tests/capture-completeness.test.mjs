@@ -6,6 +6,7 @@ import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as log from '../scripts/lib/telemetry/llm-call-log.mjs';
 import { LlmError } from '../scripts/lib/robustness.mjs';
@@ -176,6 +177,34 @@ describe('audit-code R1 fixes', () => {
     assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 100, meterable_rows: 90, priced_rows: 80 }).status, 'partial:unpriced-rows');
     // Nothing meterable is unmeasured, never ok.
     assert.match(reconcileCost({ call_cost_usd: 0, run_cost_usd: 1, rows: 5, meterable_rows: 0, priced_rows: 0 }).status, /^unmeasured/);
+  });
+  test('a run whose total_cost_estimate is NULL makes the cost sum partial, never ok (SUM skips nulls silently)', () => {
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 4, priced_rows: 4, unestimated_runs: 1 }).status, 'partial:unestimated-runs');
+    // Negative control: the same figures with every run estimated reconcile.
+    assert.equal(reconcileCost({ call_cost_usd: 1, run_cost_usd: 1, rows: 4, priced_rows: 4, unestimated_runs: 0 }).status, 'ok');
+  });
+  test('the cost query counts a SUCCESSFUL attempt with no usage as meterable (a capture loss), and excludes canary-only runs', () => {
+    const src = fs.readFileSync(new URL('../scripts/lib/store/capture-completeness-queries.mjs', import.meta.url), 'utf8');
+    assert.match(src, /OR attempt_outcome IS NULL OR attempt_outcome = 'success'\)`/);
+    assert.match(src, /c\.producer = 'audit' AND c\.purpose IS DISTINCT FROM \$3\)\s*\), calls AS/);
+    assert.match(src, /total_cost_estimate IS NULL\) AS unestimated_runs/);
+  });
+  test('readCostFigures degrades on a pre-P0 store (no attempt_outcome column) and prices over the meterable set only', async () => {
+    const { readCostFigures } = await import('../scripts/lib/store/capture-completeness-queries.mjs');
+    // Absent first: a present probe is cached per process, an absent-because-cloud-off one is not.
+    for (const hasCol of [false, true]) {
+      const seen = [];
+      const fn = async (sql) => {
+        seen.push(sql);
+        if (/LIMIT 0/.test(sql)) return [];
+        return [{ rows: 0 }];
+      };
+      await readCostFigures({ days: 7, fn, cloudFn: async () => hasCol });
+      const main = seen.at(-1);
+      if (hasCol) assert.match(main, /c\.attempt_outcome FROM/);
+      else assert.match(main, /NULL::text AS attempt_outcome/);
+      assert.match(main, /COUNT\(cost_usd\)::int FROM calls WHERE \(input_tokens/, 'priced_rows shares the meterable filter');
+    }
   });
   test('a run with NO call rows and no version is its own bucket, never pre-p0 and never pooled with v1', () => {
     const g = reconcileAuditDispatch([

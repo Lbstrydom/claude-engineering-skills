@@ -92,6 +92,7 @@ if (process.env.GH_STUB_ACTIVE === '1' && path.basename(process.argv[1] || '') =
   // ── local / remove: the runner's PARENT (repo or org), asked only after a runner 404 ──
   if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+)$/.test(pathArg)) {
     if (process.env.GH_STUB_PARENT === 'hidden') fail('gh: Not Found (HTTP 404)\n');
+    if (process.env.GH_STUB_PARENT === 'down') fail('gh: HTTP 503: Service Unavailable\n');
     out({ id: 1, full_name: pathArg.replace(/^(repos|orgs)\//, '') });
   }
 
