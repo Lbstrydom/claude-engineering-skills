@@ -466,6 +466,19 @@ test('probeSupervision (windows): registered / not-registered / unknown are dist
   }
 });
 
+test('probeSupervision (windows): serviceRunning is read from sc.exe\'s own STATE code (4 RUNNING true, 1 STOPPED false, other null)', () => {
+  const at = (stateLine) => {
+    const execFn = (file) => (file === 'sc.exe'
+      ? { status: 0, stdout: `SERVICE_NAME: x\n        STATE              : ${stateLine}\n`, stderr: '' }
+      : { status: 0, stdout: '[]', stderr: '' });
+    return probeSupervision({ root: 'C:/actions-runner', declaredServiceName: 'actions.runner.x' }, { platform: 'win32', execFn }).value;
+  };
+  assert.equal(at('4  RUNNING').serviceRunning, true);
+  assert.equal(at('1  STOPPED').serviceRunning, false);
+  assert.equal(at('2  START_PENDING').serviceRunning, null);
+  assert.equal(at('1  STOPPED').serviceState, 'registered');
+});
+
 test('probeSupervision (windows): ExecutablePath attribution + Gemini G1 parent-name exclusion', () => {
   const execFn = makeWindowsStub({
     serviceMode: 'registered',

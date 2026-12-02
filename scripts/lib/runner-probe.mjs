@@ -377,7 +377,12 @@ function probeServiceStateWindows(run, serviceName) {
   }
   const text = `${res.stdout || ''}${res.stderr || ''}`;
   if (res.status === 0 && /STATE\s*:/i.test(text)) {
-    return { serviceState: 'registered', serviceStateReason: null };
+    // Whether the service is RUNNING now, from sc's own state code (4 RUNNING, 1 STOPPED; anything else null). A
+    // registered service that is stopped supervises nothing, so a foreground listener beside it is the ONLY listener,
+    // not a second one (measured 2026-12-02: a runner deliberately launched by a logon scheduled task, with its
+    // service Disabled, read as a [high] supervision-mismatch).
+    const code = (text.match(/STATE\s*:\s*(\d+)/i) || [])[1];
+    return { serviceState: 'registered', serviceStateReason: null, serviceRunning: code === '4' ? true : code === '1' ? false : null };
   }
   if (/1060/.test(text) || /does not exist/i.test(text)) {
     return { serviceState: 'not-registered', serviceStateReason: null };
@@ -477,6 +482,7 @@ export function probeSupervision(target, opts = {}) {
         declaredServiceName,
         serviceState: serviceResult.serviceState,
         serviceStateReason: serviceResult.serviceStateReason,
+        serviceRunning: serviceResult.serviceRunning ?? null,
         foregroundPids: [],
         unsupervisedForegroundPids: [],
       },
@@ -495,6 +501,7 @@ export function probeSupervision(target, opts = {}) {
       declaredServiceName,
       serviceState: serviceResult.serviceState,
       serviceStateReason: serviceResult.serviceStateReason,
+      serviceRunning: serviceResult.serviceRunning ?? null,
       foregroundPids,
       unsupervisedForegroundPids,
     },
