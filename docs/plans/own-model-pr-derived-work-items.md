@@ -93,7 +93,7 @@ sequenceDiagram
     M->>G: metadata + timeline for sha-candidate PRs not in the list
     M->>S: planPrEvents(all PRs)
     S-->>M: events per PR (purge_generation 0)
-    M->>DB: recordPrEvents: per-PR locks, re-read binding, shared purge lock, barrier check, insert
+    M->>DB: recordLedgerEvents (insertLedgerEventsTx): per-PR locks, re-read binding, shared purge lock, barrier check, insert
     M->>S: planAuditLinks(prs, shaPrs, runs)
     S-->>M: one PR per run, or ambiguous
     M->>DB: linkAuditRuns: per-PR locks, re-read binding, shared purge lock, barrier check, NULL-only UPDATE, provenance repair
@@ -115,24 +115,30 @@ One work item per PR. On first observation its id is, in order:
 
 **The binding is durable once written.** A PR's metadata can change after it is first seen (a `Work-Item:` footer added
 later, a renamed head ref), and the fleet path and the sweep can observe it at different times. So the binding is read
-back, not recomputed, and **establishing it is atomic**. Both producers (the sweep and `trainMergeEvents`) write PR
-events only through one store function, `recordPrEvents(events, {repoName})`, which in a single transaction:
+back, not recomputed, and **establishing it is atomic**, and it lives in the **one insert path** every PR event reaches, whichever producer made
+it. That matters because the producers reach the store differently: the sweep writes directly, but `ship-train land`'s
+`recordTrainLandings` is a hot-path, spool-only hook (`spoolOnlyDeps`, `scripts/lib/fleet/ledger-hook.mjs:94-98`
+(origin/main 2026-12-02)) whose events reach the store later through `ledger flush` → `recordLedgerEvents`. So the
+protocol goes into `insertLedgerEventsTx`, the transaction body factored out of `recordLedgerEvents`, and applies to
+every event whose `session_ref` is `PR_SWEEP_SESSION_REF` and whose ref is `pr:<n>`. In that transaction:
 
 1. takes `pg_advisory_xact_lock(hashtextextended('pr-binding:' || repo || '#' || n, 0))` for each PR in the batch, in
    ascending PR order (no lock-order deadlock), so two producers of the same PR serialise;
 2. re-reads the binding under that lock: the `work_item_id` of any existing ledger row of this repo whose
-   `session_ref = 'pr-sweep'` and whose ref is `pr:<n>` (task `brief_ref` or outcome `ref`);
+   `session_ref = PR_SWEEP_SESSION_REF` and whose ref is `pr:<n>` (task `brief_ref` or outcome `ref`);
 3. if one exists, rewrites the batch's events for that PR onto it; if the id the caller resolved differs, the PR is
    reported `conflict:binding-changed` with both ids, and nothing else changes (re-binding a PR means purging the old
    item, out of this plan's scope);
-4. then runs `recordLedgerEvents`' existing body (shared purge lock, barrier check, `ON CONFLICT DO NOTHING`), refactored
-   into a shared `insertLedgerEventsTx` so both entry points keep one insert path.
+4. then the existing body: shared purge lock, barrier check, `ON CONFLICT DO NOTHING`.
+
+The sweep calls `recordLedgerEvents` (through `submitLedgerEvent`) like any producer; `ledger flush` drains the train's
+spooled events through the same function. There is no second entry point.
 
 The second producer of a PR therefore always sees the first one's binding, whatever the metadata each observed. Tests run
 two producers of one PR concurrently with different metadata on real Postgres, plus sweep-first, train-first and
 footer-added-later.
 
-**Lock order, everywhere**: per-PR binding locks (ascending PR number), then the shared purge lock. `recordPrEvents` and
+**Lock order, everywhere**: per-PR binding locks (ascending PR number), then the shared purge lock. `insertLedgerEventsTx` and
 `linkAuditRuns` both follow it, and a purge takes only the purge lock, so no cycle can form.
 
 **After a purge the binding row is gone**, because a purge deletes the PR's ledger rows. So the barrier check for a PR
@@ -160,8 +166,14 @@ page gets follow-up pages by cursor, up to `PR_TIMELINE_MAX_PAGES = 4` (200 tran
 known without the timeline), never a guessed close or reopen, and the PR is excluded from chip-launch judgement and
 counted in the envelope. No PR title or body text is stored: every field is an
 id, an enum, a `pr:` ref or a sha, so the events are `structural` and valid for every repo flag. `actor: 'system'`,
-`coordinator: coordinatorFor(repo)`, and `session_ref: 'pr-sweep'` marks them as derived (no schema change: the column
-exists), which §2.7 uses to label the measurement a proxy.
+`coordinator: coordinatorFor(repo)`, and they are marked as derived through the existing session field, with no schema
+change: the producer passes `session_id: 'pr-sweep'` at ingress, `prepare` hashes it into the persisted `session_ref`
+(`sessionHandle`, `scripts/lib/ledger/prepare.mjs:56` (origin/main 2026-12-02); `PersistedEnvelope` only accepts
+16-hex there, `schemas.mjs:141`), and every reader matches the exported constant `PR_SWEEP_SESSION_REF =
+sessionHandle('pr-sweep')` from `work-item.mjs`, never the literal. §2.7 uses it to label the measurement a proxy, and a
+unit test pins the constant to `prepare`'s output. Producers go through `submitLedgerEvent` / `prepare` (never a
+hand-built persisted event), with `readPurgeGeneration` injected as `() => 0` for these events, which is exactly what the
+fleet hook's `spoolOnlyDeps` already does.
 
 **Lifecycle, with no new event kind.** A reopen is a new `task` row, and `readChipTasks` already pairs each task with an
 outcome **at or after** it (`o.event_at >= t.event_at`, `capture-completeness-queries.mjs:60-69` (origin/main
@@ -208,7 +220,7 @@ basis (`sha`, `branch`), `ambiguous`, `deferred`, and `skipped.purged`.
 `linkAuditRuns(links, {repoName})` takes `{runId, prNumber}` pairs, resolves the canonical repo id (`lookupRepoFlag`; an
 unresolvable repo writes nothing and is `unavailable`) and writes in **one transaction**, in the §2.1 lock order: the
 per-PR binding locks, then the shared purge lock, then the barriers read inside it (§2.5). Under those locks it re-reads
-each PR's binding, the same read `recordPrEvents` uses; a PR with no binding (its events were refused or not yet
+each PR's binding, the same read `recordLedgerEvents` uses; a PR with no binding (its events were refused or not yet
 written) links nothing and its runs stay `deferred`. So the id written is always the one the ledger retains.
 
 1. `UPDATE audit_runs SET work_item_id = $id WHERE id = $run AND repo_id = $repo AND work_item_id IS NULL`. A link whose run
@@ -223,9 +235,10 @@ creates a new link to a purged item, even though that item's existing run links 
 
 ### 2.4 Fleet land converges on the same event
 
-`trainMergeEvents` uses `prEventId(repo, n, 'merged', mergedAt)` and submits through `recordPrEvents`, so the binding
-under the per-PR lock wins over its own §2.1 resolution (it needs `createdAt`; `workItemOfPr` already calls `gh pr view` and adds `createdAt` to its `--json`
-list). A PR landed by `ship-train` and later seen by the sweep is therefore **one** row on **one** work item, whichever
+`trainMergeEvents` uses `prEventId(repo, n, 'merged', mergedAt)`, `event_at` = GitHub's `mergedAt`, `session_id:
+'pr-sweep'` and generation 0, and still only spools (the hook stays store-free). When `ledger flush` drains it,
+`recordLedgerEvents` applies the per-PR binding under its lock, so the retained binding wins over the hook's own §2.1
+resolution (it needs `createdAt` and `mergedAt`; `workItemOfPr` already calls `gh pr view` and adds both to its `--json` list). A PR landed by `ship-train` and later seen by the sweep is therefore **one** row on **one** work item, whichever
 observes it first, and `readFleetMerges` counts every merge whichever path landed it.
 
 ### 2.5 Purge safety (security-relevant)
@@ -281,14 +294,14 @@ sweep more often is decision D-3 (§10).
 
 - **Chip launch is a proxy here, and is labelled one.** A PR-derived task is a record that a PR exists, not an observed
   chip start, and its outcome comes from the same PR, so a repo whose tasks are all derived cannot show a chip-launch
-  gap. `reconcileChipLaunch` splits starts by source (`session_ref = 'pr-sweep'` vs minted) and a group whose starts
+  gap. `reconcileChipLaunch` splits starts by source (`session_ref = PR_SWEEP_SESSION_REF` vs minted) and a group whose starts
   are all derived is `proxy:pr-derived`, never `ok`. Minted starts keep today's verdicts. Whether the P0 Go row accepts
   the proxy is decision D-1 (§10); until then the report states it.
 - **Fleet land** likewise reports merges by source (`session_ref`), so a PR merge count is never read as a measured
   landing start.
 - **New `audit-linkage` group** in `capture:completeness`: eligible runs are this window's code runs that are older than
   2 days (time for a PR to open) **and** created before that repo's last sweep (the latest `ingested_at` of its
-  `session_ref = 'pr-sweep'` rows, a lower bound, since a sweep that inserts nothing new does not move it). Of those,
+  `session_ref = PR_SWEEP_SESSION_REF` rows, a lower bound, since a sweep that inserts nothing new does not move it). Of those,
   how many carry `work_item_id`. The verdict is `ok` at ≥ 95% (the P0 number); `unmeasured:no-sweep` when the repo has
   never been swept; `unmeasured` with 0 eligible runs; otherwise `partial:unlinked`, with the count and the top
   unlinked branches. Runs on the default branch are excluded (no PR names them).
@@ -298,7 +311,7 @@ sweep more often is decision D-3 (§10).
 - **Assumption: every chip ends in a PR.** Chips that never open one stay invisible: no start, nothing to reconcile.
   This is stated in the report (§2.7, proxy label), never read as zero loss. If the app ever exposes a session-start hook
   with the branch, a minted `task` from it would make chip launch measured rather than a proxy; the seam is
-  `recordPrEvents` (a minted id bound before the PR opens is found and reused).
+  `recordLedgerEvents` (a minted id bound before the PR opens is found and reused).
 - **Assumption: GitHub is the forge.** `pr-sweep.mjs` takes its PR list through one injected dependency, so another
   forge means a second adapter, not a rewrite (#20).
 - `wi-` minting stays valid and wins when present, so the playbook step is no longer load-bearing but is not broken.
@@ -317,14 +330,15 @@ sweep more often is decision D-3 (§10).
 
 | File | Intent | Key exports / change | Why |
 |---|---|---|---|
-| `scripts/lib/ledger/work-item.mjs` | modify | `derivePrWorkItemId(repo, n, createdAtMs)`, `prEventId(repo, n, kind)` | one encoder, deterministic ids (#5, #13) |
+| `scripts/lib/ledger/work-item.mjs` | modify | `derivePrWorkItemId(repo, n, createdAtMs)`, `prEventId(repo, n, kind, isoTime)`, `PR_SWEEP_SESSION_REF` | one encoder, deterministic ids (#5, #13) |
 | `scripts/lib/ledger/pr-sweep.mjs` | create | `planPrEvents(prs, {repoName})`, `planAuditLinks(prs, shaPrs, runs)`, `currentOutcome(rows)` (pure); `sweepPrs({cwd, deps})` with the gh GraphQL adapters | sibling of `sweep.mjs`; injectable gh/store deps (#11) |
-| `scripts/lib/store/own-model-ledger.mjs` | modify | `recordPrEvents(events, {repoName})` (per-PR lock, binding re-read, barrier on explicit and derived ids); `readPrBindingTx` shared with the linkage writer; `insertLedgerEventsTx` factored out of `recordLedgerEvents` | atomic durable binding §2.1 |
+| `scripts/lib/store/own-model-ledger.mjs` | modify | `insertLedgerEventsTx` factored out of `recordLedgerEvents`, applying the per-PR lock, binding re-read and barrier on explicit and derived ids to PR events; `readPrBindingTx` shared with the linkage writer | atomic durable binding §2.1, one insert path |
 | `scripts/lib/store/work-item-linkage.mjs` | create | `readLinkableRuns({repoName, sinceMs})`, `linkAuditRuns(links, {repoName})` on `{runId, prNumber}` pairs: per-PR locks + binding re-read, repo-scoped, purge-locked, NULL-only, barrier-aware provenance repair, counts | §2.3, §2.5 |
 | `scripts/lib/audit-store-writers.mjs` | modify | register `linkAuditRuns` | AGENTS.md store-write rule |
-| `scripts/lib/cross-skill/commands/ledger.mjs` | modify | verb `sweep-prs` (`--dry-run` prints the plan, writes nothing) | the one writer surface for the ledger |
+| `scripts/lib/cross-skill/commands/ledger.mjs` | modify | verb `sweep-prs` (`--dry-run` prints the plan, writes nothing), reaching the store only through `ctx.deps` | the one writer surface for the ledger |
+| `scripts/lib/cross-skill/store-port.mjs` | modify | compose `../store/work-item-linkage.mjs` into `STORE_PORT` (own-model-ledger's new exports arrive through its existing `* as` import) | `ledger.mjs` sees the store only through the port |
 | `scripts/lib/cross-skill/registry.mjs` | modify | add `sweep-prs` to the verb list | registry is the CLI contract |
-| `scripts/lib/fleet/ledger-hook.mjs` | modify | `trainMergeEvents` builds its merged event with `prEventId`, `derivePrWorkItemId`, `session_ref: 'pr-sweep'`, `purge_generation: 0`, and submits through `recordPrEvents`; `workItemOfPr` asks for `createdAt` | §2.4 one row per merge |
+| `scripts/lib/fleet/ledger-hook.mjs` | modify | `trainMergeEvents` builds its merged event with `prEventId`, `derivePrWorkItemId`, `session_id: 'pr-sweep'` and `mergedAt`, still spool-only (generation 0 via `spoolOnlyDeps`); `workItemOfPr` asks for `createdAt` and `mergedAt` | §2.4 one row per merge |
 | `scripts/maintenance-checks.mjs` | modify | `ledger-pr-sweep` check | §2.6 |
 | `scripts/lib/store/capture-completeness-queries.mjs` | modify | `readAuditLinkage({days, repo})`; `session_ref` in `readChipTasks` / `readFleetMerges` | §2.7 |
 | `scripts/lib/capture/completeness.mjs` | modify | `reconcileAuditLinkage(rows)`; proxy split in `reconcileChipLaunch` / `reconcileFleetLand` | §2.7 |
@@ -334,7 +348,7 @@ sweep more often is decision D-3 (§10).
 | `tests/ledger-pr-sweep.test.mjs` | create | ids, binding, lifecycle, planner, linkage precedence, budget/truncation, CLI envelope | Tier 3 seam tests |
 | `tests/ledger-pr-sweep.db.test.mjs` | create | real-Postgres cases (§9) | DB behaviour the pure tests cannot see |
 | `scripts/db-test-container.mjs` | modify | enrol `tests/ledger-pr-sweep.db.test.mjs` in its `*_SUITE_FILES` | two-edit rule |
-| `.github/workflows/postgres-parity.yml` | modify | enrol the same suite | two-edit rule |
+| `.github/workflows/postgres-parity.yml` | modify | enrol the same suite in the runner step, and add `tests/ledger-pr-sweep.db.test.mjs` and `scripts/lib/ledger/**` to both `paths:` filters (`scripts/lib/store/**` is already there) | two-edit rule; a change confined to the suite or the ledger must trigger the job |
 | `tests/relocation-guard.test.mjs` | modify | import tests for `pr-sweep.mjs` and `work-item-linkage.mjs` | relocation contract (library modules) |
 | `tests/capture-completeness.test.mjs` | modify | audit-linkage verdicts, proxy labels | |
 | `tests/own-model-ledger.test.mjs` | modify | train merge and sweep collapse to one `event_id` on one work item, both orders | |
@@ -344,8 +358,8 @@ No new CLI entry point: `sweep-prs` is a verb of `cross-skill.mjs`, which is alr
 
 ### 7b. Implementation Phases
 
-**Phase 1 — Deterministic ids, atomic binding, events**: `derivePrWorkItemId`, `prEventId`, `recordPrEvents` (with
-`insertLedgerEventsTx` factored out), the pure `planPrEvents` and `currentOutcome`, and `trainMergeEvents` moved onto
+**Phase 1 — Deterministic ids, atomic binding, events**: `derivePrWorkItemId`, `prEventId`, the PR binding inside
+`insertLedgerEventsTx` (factored out of `recordLedgerEvents`), the pure `planPrEvents` and `currentOutcome`, and `trainMergeEvents` moved onto
 the same ids and binding. Starts by re-counting
 legacy `outcome` rows (§2.2). Files: `scripts/lib/ledger/work-item.mjs` (modify),
 `scripts/lib/ledger/pr-sweep.mjs` (create), `scripts/lib/store/own-model-ledger.mjs` (modify),
@@ -357,7 +371,7 @@ legacy `outcome` rows (§2.2). Files: `scripts/lib/ledger/work-item.mjs` (modify
 **Phase 2 — Sweep execution**: `sweepPrs` with gh/store deps, the 30-day window, timeline (with nested pagination), sha and by-number GraphQL adapters, the budget and cap reporting,
 the `sweep-prs` verb with `--dry-run`. Files: `scripts/lib/ledger/pr-sweep.mjs` (modify),
 `scripts/lib/cross-skill/commands/ledger.mjs` (modify), `scripts/lib/cross-skill/registry.mjs` (modify),
-`tests/ledger-pr-sweep.test.mjs` (modify).
+`scripts/lib/cross-skill/store-port.mjs` (modify), `tests/ledger-pr-sweep.test.mjs` (modify).
 
 **Phase 3 — Audit linkage writer**: `planAuditLinks`, `readLinkableRuns`, `linkAuditRuns` (purge-locked, NULL-only,
 provenance repair), writer registration, the DB suite. Files: `scripts/lib/store/work-item-linkage.mjs` (create),
@@ -402,6 +416,8 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
 - **Unit (pure)**: `derivePrWorkItemId` is a valid UUIDv7, deterministic, and differs per repo and per PR; an explicit
   footer or `wi-` id wins on first observation; `planPrEvents` maps open → task, merged → task + merged, closed →
   task + abandoned; every payload validates against `PersistedPayload.structural`; ids are stable across two calls.
+- **Train path**: a train merge spooled with one resolved id and drained by `ledger flush` after the sweep bound the PR to
+  another lands on the sweep's id (DB); the spooled event's `session_ref` equals `PR_SWEEP_SESSION_REF`.
 - **Binding**: an existing binding wins over a footer added later (`conflict:binding-changed`, nothing emitted for the
   new id); sweep-first and train-first both end on one work item and one merged `event_id`.
 - **Lifecycle**: close → reopen → merge yields task, abandoned, task, merged (four distinct ids) and reads as two
@@ -419,7 +435,7 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
 - **DB-gated** (`tests/ledger-pr-sweep.db.test.mjs`, real Postgres, enrolled in both lists):
   - repo isolation: `linkAuditRuns` called directly with a run id of repo B, under repo A, updates nothing and reports
     `refused:foreign-repo`; the provenance repair never touches repo B;
-  - concurrent binding: two `recordPrEvents` calls for one PR with different resolved ids, run concurrently, end with
+  - concurrent binding: two `recordLedgerEvents` calls for one PR with different resolved ids, run concurrently, end with
     every row of that PR on one work item and one `conflict:binding-changed`; a `linkAuditRuns` racing them links the
     run to that same retained id;
   - purge then metadata change: purge a PR's derived item, add a footer naming the old derived id or keep none → the
@@ -440,7 +456,7 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
   | fleet-land becomes measurable | same | merges > 0, split by source | report line |
   | audit linkage | `audit-linkage` group | ≥ 95% of eligible runs, or a named shortfall | report line plus top unlinked branches |
   | purge holds | DB purge-race test, and its negative control | passes; the control fails | test output |
-  | one row per lifecycle transition | `SELECT repo_name, kind, payload->>'ref', coalesce(payload->>'kind', 'task'), event_at, count(*) FROM own_model_ledger WHERE session_ref = 'pr-sweep' GROUP BY 1,2,3,4,5 HAVING count(*) > 1` | 0 rows (a repeated close is two rows with different `event_at`, so it does not appear) | query output, plus the close → reopen → close test |
+  | one row per lifecycle transition | `SELECT repo_name, kind, payload->>'ref', coalesce(payload->>'kind', 'task'), event_at, count(*) FROM own_model_ledger WHERE session_ref = PR_SWEEP_SESSION_REF GROUP BY 1,2,3,4,5 HAVING count(*) > 1` | 0 rows (a repeated close is two rows with different `event_at`, so it does not appear) | query output, plus the close → reopen → close test |
 
 ## 10. Open decisions for Louis
 
@@ -465,7 +481,7 @@ None of these blocks the build: each has a default the plan implements, and the 
 ## 11. Execution Clustering
 
 - **Cluster A** — Phases 1–2 — fix-gate: yes
-  - Coupling: the deterministic ids, the atomic binding in `recordPrEvents` and the `purge_generation: 0` stamp are one
+  - Coupling: the deterministic ids, the atomic binding in `recordLedgerEvents` and the `purge_generation: 0` stamp are one
     contract that both producers submit through. The sweep cannot be audited apart from the ids and binding it writes.
 - **Cluster B** — Phases 3–4 — fix-gate: final
   - Coupling: the linkage writer produces exactly what the `audit-linkage` reconciliation measures, and the proxy labels
