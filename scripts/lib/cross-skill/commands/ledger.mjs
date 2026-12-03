@@ -192,14 +192,18 @@ async function sweepPrsVerb(ctx, cloudOn) {
     recordLedgerEvents: m.recordLedgerEvents,
     ledgerDir,
   };
+  // The account is resolved for THIS repo and passed to every gh call; the active account is never relied on.
+  const { resolveGhAccount } = await import('../../ledger/gh-account.mjs');
+  const acct = (m.resolveGhAccount ?? resolveGhAccount)({ repoName });
+  if (acct.unavailable) return { ok: false, cloud: cloudOn, verb: 'sweep-prs', repo: repoName, status: acct.unavailable, unavailable: true, accounts_tried: acct.tried ?? [] };
   try {
     const res = await sweepPrs({
-      repoName, dryRun, deps: { graphql: defaultGraphql({ cwd: process.cwd() }), existingEvents: cloudOn ? m.listPrEvents : null,
+      repoName, dryRun, deps: { graphql: defaultGraphql({ cwd: process.cwd(), token: acct.token }), existingEvents: cloudOn ? m.listPrEvents : null,
         readLinkableRuns: cloudOn ? m.readLinkableRuns : null, linkAuditRuns: cloudOn ? m.linkAuditRuns : null, submit: (e, o) => submitLedgerEvent(e, { cwd: process.cwd(), deps: memo, ...o }) },
     });
     const { prList, plan, ...envelope } = res;
     // unavailable linkage (a failed read, a store that would not take the writes) is a FAILED sweep, not a quiet success
-    return { ok: envelope.status === 'ok', cloud: cloudOn, repo: repoName, ...envelope,
+    return { ok: envelope.status === 'ok', cloud: cloudOn, repo: repoName, gh_account: acct.account, ...envelope,
       ...(dryRun ? { plan: dryRunPlan(prList, plan) } : {}) };
   } catch (err) {
     if (err instanceof GhUnavailableError) // unavailable is never a pass: `ok:false` makes the exit code non-zero, so a maintenance run cannot read a missing `gh` as a clean sweep

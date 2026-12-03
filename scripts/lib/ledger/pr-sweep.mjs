@@ -150,12 +150,14 @@ export function splitRepo(repoName) {
 }
 
 /** Real `gh api graphql` runner: `(query, vars) => parsed data`. Variables are passed as typed fields, never interpolated. */
-export function defaultGraphql({ cwd = process.cwd(), exec = execFileSync, timeoutMs = 60_000 } = {}) {
+export function defaultGraphql({ cwd = process.cwd(), exec = execFileSync, timeoutMs = 60_000, token = null, env = process.env } = {}) {
+  // An explicit token (the account resolved for THIS repo) outranks gh's active account on every call.
+  const callEnv = token ? { ...env, GH_TOKEN: token, GH_HOST: 'github.com' } : env;
   return (query, vars = {}) => {
     const args = ['api', 'graphql', '-f', `query=${query}`];
     for (const [k, v] of Object.entries(vars)) args.push(typeof v === 'number' ? '-F' : '-f', `${k}=${v}`);
     let out;
-    try { out = exec('gh', args, { cwd, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    try { out = exec('gh', args, { cwd, env: callEnv, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }); }
     catch (err) {
       if (err?.code === 'ENOENT') throw new GhUnavailableError('gh is not installed');
       const msg = String(err?.stderr || err?.message || err);

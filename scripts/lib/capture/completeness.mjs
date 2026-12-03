@@ -244,6 +244,8 @@ export function exitCodeFor(report) {
   const all = [...(report.auditDispatch ?? []), ...(report.chipLaunch ?? []), ...(report.auditLinkage ?? []).filter((g) => g.status.startsWith('partial'))];
   if (all.some((g) => g.status === 'gap')) return 1;
   if ((report.auditDispatch ?? []).length === 0) return 3;
+  // A sweep that did not complete leaves the links stale: a clean-looking reading must not pass as fresh. A skipped one was a choice.
+  if (report.sweep && !(report.sweep.status === 'ok' || String(report.sweep.status).startsWith('skipped:'))) return 3;
   // Anything short of fully measured (unmeasured, partial:*) is not green: it exits 3 until it is explained.
   if (all.some((g) => g.status !== 'ok')) return 3;
   return 0;
