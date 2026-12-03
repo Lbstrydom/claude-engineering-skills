@@ -142,3 +142,20 @@ test('the test-evidence CLI and library ship to consumers, are scanned by the gu
   }
   assert.ok(verifyInternals.CLI_SMOKE_SET.includes('test-evidence.mjs'), 'test-evidence.mjs must be in CLI_SMOKE_SET');
 });
+
+// Tier 3(b) for the PR-derived work items (docs/plans/own-model-pr-derived-work-items.md): library modules get an import test here,
+// and are scanned for relocation-breaking patterns, because consumers receive them through the sync.
+test('the PR-sweep library modules ship to consumers, hold no relocation-breaking pattern, and import cleanly', async () => {
+  const shipped = new Set([...allSyncedScripts()].map((s) => s.srcRel.replace(/\\/g, '/')));
+  const need = {
+    'scripts/lib/ledger/pr-sweep.mjs': ['planPrEvents', 'planAuditLinks', 'currentOutcome', 'sweepPrs'],
+    'scripts/lib/store/work-item-linkage.mjs': ['readLinkableRuns', 'linkAuditRuns'],
+  };
+  for (const [rel, symbols] of Object.entries(need)) {
+    assert.ok(shipped.has(rel), `${rel} is not in any consumer inventory`);
+    const abs = path.join(REPO_ROOT, rel);
+    assert.deepEqual(scanFile(abs), { parentResolve: false, spawnHardcoded: false, execHardcoded: false }, `${rel} holds a relocation-breaking pattern`);
+    const mod = await import(pathToFileURL(abs).href);
+    for (const sym of symbols) assert.equal(typeof mod[sym], 'function', `${rel} must export ${sym}`);
+  }
+});

@@ -10,6 +10,7 @@ import { many } from '../db/query.mjs';
 import { isCloudEnabled } from './repo.mjs';
 import { strictColumnExists } from './column-probes.mjs';
 import { CANARY_PURPOSE } from '../capture/schema-version.mjs';
+import { PR_SWEEP_SESSION_REF, DEFAULT_BRANCH_NAMES } from '../ledger/work-item.mjs';
 
 export { CANARY_PURPOSE };
 
@@ -56,26 +57,50 @@ export async function readAuditRuns({ days, repo = null, fn = many }) {
     capture_schema_version: lo == null ? null : (Number(lo) === Number(hi) ? Number(lo) : 'mixed'), outcomes: byRun.get(r.run_id) ?? {} }));
 }
 
-/** Ledger `task` rows (chip launches), each flagged by whether the work item has an `outcome` row. */
+/**
+ * Ledger `task` rows (chip launches), each flagged by whether the work item has an `outcome` row, and by SOURCE: a task the PR sweep
+ * derived from a pull request (`derived`) is a record that a PR exists, not an observed chip start.
+ */
 export async function readChipTasks({ days, repo = null, fn = many }) {
   return fn(`
-    SELECT t.repo_name AS repo, t.work_item_id, t.event_at,
+    SELECT t.repo_name AS repo, t.work_item_id, t.event_at, (t.session_ref IS NOT DISTINCT FROM $3) AS derived,
            (t.work_item_id IS NOT NULL AND EXISTS (SELECT 1 FROM own_model_ledger o
               WHERE o.kind = 'outcome' AND o.work_item_id = t.work_item_id
                 AND o.repo_name IS NOT DISTINCT FROM t.repo_name AND o.event_at >= t.event_at)) AS has_outcome
       FROM own_model_ledger t
      WHERE t.kind = 'task' AND t.event_at >= now() - ($1::int * interval '1 day')
-       AND ($2::text IS NULL OR t.repo_name = $2)`, [days, repo]);
+       AND ($2::text IS NULL OR t.repo_name = $2)`, [days, repo, PR_SWEEP_SESSION_REF]);
 }
 
-/** Ledger merged outcomes (fleet land): the only landing record there is. */
+/** Ledger merged outcomes (fleet land): the only landing record there is, split by source (PR-derived vs any other). */
 export async function readFleetMerges({ days, repo = null, fn = many }) {
   return fn(`
-    SELECT repo_name AS repo, COUNT(*)::int AS merges
+    SELECT repo_name AS repo, COUNT(*)::int AS merges, (COUNT(*) FILTER (WHERE session_ref = $3))::int AS derived
       FROM own_model_ledger
      WHERE kind = 'outcome' AND payload->>'kind' = 'merged' AND event_at >= now() - ($1::int * interval '1 day')
        AND ($2::text IS NULL OR repo_name = $2)
-     GROUP BY repo_name`, [days, repo]);
+     GROUP BY repo_name`, [days, repo, PR_SWEEP_SESSION_REF]);
+}
+
+/** Audit runs younger than this have had no time for a PR to open, so they are not judged. */
+export const AUDIT_LINKAGE_MIN_AGE_DAYS = 2;
+
+/**
+ * The audit-linkage inputs: per repo the time of its last PR sweep (the latest `ingested_at` of its PR-derived rows: a lower bound,
+ * since a sweep that inserts nothing new does not move it) and its code runs of the window older than the grace period, off the
+ * default branch, with whether each carries a work item. Judged in `reconcileAuditLinkage` (pure).
+ * @returns {Promise<{sweeps: Array<{repo: string, last_sweep: string|Date}>, runs: Array<{repo: string, branch: string|null, linked: boolean, created_at: string|Date}>}>}
+ */
+export async function readAuditLinkage({ days, repo = null, fn = many }) {
+  const sweeps = await fn(`SELECT repo_name AS repo, MAX(ingested_at) AS last_sweep FROM own_model_ledger
+                            WHERE session_ref = $1 AND ($2::text IS NULL OR repo_name = $2) GROUP BY repo_name`, [PR_SWEEP_SESSION_REF, repo]);
+  const runs = await fn(`SELECT repo.name AS repo, r.branch, (r.work_item_id IS NOT NULL) AS linked, r.created_at
+                           FROM audit_runs r LEFT JOIN audit_repos repo ON repo.id = r.repo_id
+                          WHERE r.mode = 'code' AND r.created_at >= now() - ($1::int * interval '1 day')
+                            AND r.created_at < now() - ($3::int * interval '1 day')
+                            AND COALESCE(r.branch, '') <> ALL($4::text[])
+                            AND ($2::text IS NULL OR repo.name = $2)`, [days, repo, AUDIT_LINKAGE_MIN_AGE_DAYS, [...DEFAULT_BRANCH_NAMES]]);
+  return { sweeps, runs };
 }
 
 /** Sum of per-call cost against the run-level estimate, over runs that HAVE call rows. */

@@ -58,6 +58,7 @@ describe('maintenance-checks — CHECKS manifest', () => {
       'fleet-telemetry',
       'learning-weekly-review',
       'ledger-flush',
+      'ledger-pr-sweep',
       'memory-health',
       'migration-drift',
       'model-freshness',
@@ -114,6 +115,13 @@ describe('maintenance-checks — CHECKS manifest', () => {
     assert.deepEqual(flush.steps, [{ script: 'capture-completeness.mjs', args: ['flush-ledger'] }]);
     const canary = CHECKS.find((c) => c.key === 'capture-canary');
     assert.ok(!canary.steps.some((s) => s.args.includes('flush-ledger')));
+  });
+
+  it('ledger-pr-sweep is OPEN to consumers (each repo sweeps its own PRs), needs the store, and sweeps PRs then observes reverts', () => {
+    const c = CHECKS.find((x) => x.key === 'ledger-pr-sweep');
+    assert.notEqual(c.sourceRepoOnly, true);
+    assert.deepEqual(c.requiredEnv, ['AUDIT_DB_URL']);
+    assert.deepEqual(c.steps.map((s) => [s.script, ...s.args]), [['cross-skill.mjs', 'ledger', 'sweep-prs'], ['cross-skill.mjs', 'ledger', 'sweep-reverts']]);
   });
 
   it('accepted-debt is declared sourceRepoOnly — its registry is hardcoded to this repo (round-2 audit Quickfix M7)', () => {

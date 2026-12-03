@@ -12,6 +12,7 @@
  *   flush                             drain the local spool into the store (idempotent)
  *   purge --work-item ID | --repo NAME   delete rows, barrier, and local copies
  *   sweep-reverts [--limit N]         close observation windows of merged outcomes
+ *   sweep-prs [--dry-run]             derive task/outcome rows from this repo's PRs (last 30 d) and link audit runs to them
  *   rollup [--limit N]                per-work-item cost (own_model_task_cost)
  *   status                            spool backlog, quarantine, hook errors, ledger counts
  *
@@ -27,9 +28,9 @@ import {
   ledgerDir, ledgerEnabled, flushSpool, purgeLocal, spoolStatus, writeState, readState,
 } from '../../ledger/spool.mjs';
 
-const VERBS = new Set(['mint', 'record', 'task', 'outcome', 'usage', 'handover', 'correction', 'flush', 'purge', 'sweep-reverts', 'rollup', 'status']);
+const VERBS = new Set(['mint', 'record', 'task', 'outcome', 'usage', 'handover', 'correction', 'flush', 'purge', 'sweep-reverts', 'sweep-prs', 'rollup', 'status']);
 const ALIAS_KIND = { task: 'task', outcome: 'outcome', usage: 'usage', handover: 'decision' };
-const USAGE = 'usage: ledger mint | record --kind K (event JSON on stdin) | task|outcome|usage|handover | correction --decision ID --proposal-file F --revision-file F --class C | flush | purge --work-item ID|--repo NAME | sweep-reverts | rollup | status';
+const USAGE = 'usage: ledger mint | record --kind K (event JSON on stdin) | task|outcome|usage|handover | correction --decision ID --proposal-file F --revision-file F --class C | flush | purge --work-item ID|--repo NAME | sweep-reverts | sweep-prs [--dry-run] | rollup | status';
 
 function parseLimit(raw, dflt) {
   if (raw == null) return dflt;
@@ -118,6 +119,8 @@ export async function ledgerCmd(ctx) {
       ...(empty ? { note: 'UNMEASURED: nothing captured yet, which is not the same as zero events' } : {}) };
   }
 
+  if (verb === 'sweep-prs') return sweepPrsVerb(ctx, cloudOn);
+
   if (!cloudOn) return { ...ctx.degrade(), verb };
   const m = ctx.deps;
 
@@ -164,4 +167,54 @@ export async function ledgerCmd(ctx) {
   });
   if (res.status === 'ok') writeState(dir, { sweepCursor: res.next });
   return { ok: true, cloud: true, ...res };
+}
+
+/**
+ * `ledger sweep-prs`: this repo's PRs of the last 30 days become task/outcome rows, and unlinked audit runs get their PR's work item
+ * (docs/plans/own-model-pr-derived-work-items.md). `--dry-run` reads GitHub and prints the plan; it writes nothing and needs no store.
+ */
+async function sweepPrsVerb(ctx, cloudOn) {
+  const dryRun = ctx.hasFlag('dry-run');
+  if (!dryRun && !cloudOn) return { ...ctx.degrade(), verb: 'sweep-prs' };
+  if (!ledgerEnabled()) return { ok: true, cloud: cloudOn, disabled: true };
+  const { sweepPrs, defaultGraphql, GhUnavailableError } = await import('../../ledger/pr-sweep.mjs');
+  const { resolveRepoIdentity } = await import('../../repo-identity.mjs');
+  const m = ctx.deps;
+  const repoName = resolveRepoIdentity(process.cwd()).name;
+  if (!repoName) throw new CommandError('BAD_INPUT', 'cannot resolve the canonical name of this repository');
+  // One eligibility and generation lookup for the whole sweep (not one per event): the events pass `purgeGeneration: 0` anyway.
+  let flag = null;
+  const memo = {
+    resolveRepoName: () => repoName,
+    isCloudEnabled: async () => cloudOn,
+    lookupRepoFlag: async (name) => (flag ??= await m.lookupRepoFlag(name)),
+    readPurgeGeneration: async () => 0,
+    recordLedgerEvents: m.recordLedgerEvents,
+    ledgerDir,
+  };
+  // The account is resolved for THIS repo and passed to every gh call; the active account is never relied on.
+  const { resolveGhAccount } = await import('../../ledger/gh-account.mjs');
+  const acct = (m.resolveGhAccount ?? resolveGhAccount)({ repoName });
+  if (acct.unavailable) return { ok: false, cloud: cloudOn, verb: 'sweep-prs', repo: repoName, status: acct.unavailable, unavailable: true, accounts_tried: acct.tried ?? [] };
+  try {
+    const res = await sweepPrs({
+      repoName, dryRun, deps: { graphql: defaultGraphql({ cwd: process.cwd(), token: acct.token }), existingEvents: cloudOn ? m.listPrEvents : null,
+        readLinkableRuns: cloudOn ? m.readLinkableRuns : null, linkAuditRuns: cloudOn ? m.linkAuditRuns : null, submit: (e, o) => submitLedgerEvent(e, { cwd: process.cwd(), deps: memo, ...o }) },
+    });
+    const { prList, plan, ...envelope } = res;
+    // unavailable linkage (a failed read, a store that would not take the writes) is a FAILED sweep, not a quiet success
+    return { ok: envelope.status === 'ok', cloud: cloudOn, repo: repoName, gh_account: acct.account, ...envelope,
+      ...(dryRun ? { plan: dryRunPlan(prList, plan) } : {}) };
+  } catch (err) {
+    if (err instanceof GhUnavailableError) // unavailable is never a pass: `ok:false` makes the exit code non-zero, so a maintenance run cannot read a missing `gh` as a clean sweep
+    return { ok: false, cloud: cloudOn, verb: 'sweep-prs', status: `unavailable:${err.message}`, unavailable: true };
+    throw err;
+  }
+}
+
+/** One pass over the planned events: a per-PR count, never a filter per PR. */
+function dryRunPlan(prList, plan) {
+  const counts = new Map();
+  for (const e of plan.events) { const ref = e.payload.brief_ref ?? e.payload.ref; counts.set(ref, (counts.get(ref) ?? 0) + 1); }
+  return prList.map((p) => ({ pr: p.number, state: p.state, work_item: plan.bindings.get(p.number).explicit ? 'explicit' : 'derived', events: counts.get(`pr:${p.number}`) ?? 0 }));
 }

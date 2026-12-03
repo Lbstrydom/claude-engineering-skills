@@ -232,6 +232,20 @@ export const CHECKS = [
     steps: [{ script: 'capture-completeness.mjs', args: ['flush-ledger'] }],
   },
   {
+    // PR-derived work items (docs/plans/own-model-pr-derived-work-items.md): chips start from the desktop app (no `ledger mint`) and PRs
+    // merge with `gh pr merge` (no `ship-train land`), so the ledger saw 0 task and 0 outcome rows. This derives them from the repo's OWN
+    // pull requests of the last 30 days (idempotent: deterministic ids, NULL-only audit linkage) and then closes the observation
+    // windows of merged outcomes. Each repo runs it for its own PRs (`gh` in the cwd): a sweep of every repo from one machine would be
+    // blind to a private repo that machine's gh account cannot see. `gh` absent or unauthenticated fails the step: unavailable is never a pass.
+    key: 'ledger-pr-sweep',
+    label: 'Own-model PR-derived work items (task/outcome rows + audit linkage) + revert observation',
+    requiredEnv: ['AUDIT_DB_URL'],
+    steps: [
+      { script: 'cross-skill.mjs', args: ['ledger', 'sweep-prs'], timeoutMs: 10 * 60 * 1000 },
+      { script: 'cross-skill.mjs', args: ['ledger', 'sweep-reverts'] },
+    ],
+  },
+  {
     key: 'migration-drift', // formerly migration-drift.yml -- Actions cron deleted 2026-09-13; this is its only runner here
     label: 'Postgres migration drift',
     requiredEnv: ['AUDIT_DB_URL'],

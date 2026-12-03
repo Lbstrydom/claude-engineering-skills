@@ -574,8 +574,8 @@ export const REGISTRY = Object.freeze([
     // flag, redact, deliver or spool). cloud:'none' because delivery degrades to a
     // local spool on its own, and mint/status must work without a store.
     name: 'ledger',
-    flags: ['kind', 'work-item', 'coordinator', 'actor', 'decision', 'proposal-file', 'revision-file', 'class', 'source', 'repo', 'limit'],
-    positionals: { verbs: ['mint', 'record', 'task', 'outcome', 'usage', 'handover', 'correction', 'flush', 'purge', 'sweep-reverts', 'rollup', 'status'] },
+    flags: ['kind', 'work-item', 'coordinator', 'actor', 'decision', 'proposal-file', 'revision-file', 'class', 'source', 'repo', 'limit', { name: 'dry-run', kind: 'boolean' }],
+    positionals: { verbs: ['mint', 'record', 'task', 'outcome', 'usage', 'handover', 'correction', 'flush', 'purge', 'sweep-reverts', 'sweep-prs', 'rollup', 'status'] },
     payload: 'json',
     scope: 'none', kind: 'write', cloud: 'none',
     reportsFailure: { all: true, reason: 'a refused or unwritable ledger event is a failure whose receipt IS the point; the handler throws a CommandError carrying it.' },
