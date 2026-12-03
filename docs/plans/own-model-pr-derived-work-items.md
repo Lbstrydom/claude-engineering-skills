@@ -1,7 +1,7 @@
 # Plan: Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)
 - **Date**: 2026-12-02
 - **Status**: Draft
-- **Audit**: GPT 3 rounds + Gemini APPROVE (§12); §10 decisions are Louis's, each with a default the build follows
+- **Audit**: GPT 3 rounds + Gemini APPROVE (§12); §10 decisions taken by Louis 2026-12-03 (after the gate)
 - **Author**: Claude + Louis
 - **Scope**: backend
 - **Depends on**: docs/plans/own-model-full-capture.md — this closes three of its P0 Go criteria; it builds on PR #575 (merged 2026-12-02 as `c8edfd8e`: opportunistic maintenance from `guards:preflight`, the `ledger-flush` check)
@@ -147,7 +147,7 @@ covers **both** candidate ids, the explicit one (if a footer or `wi-` ref is pre
 computable from repo, number and `createdAt`): a barrier on either refuses the PR's events and links. What remains is a
 purged PR whose footer is then changed to a **new**, never-purged id: that is treated as an explicit re-authorisation by
 whoever edited the PR, and is stated as such. A PR-level tombstone that would refuse even that needs a new barrier scope
-and a migration of `own_model_purge`; it is decision D-5 (§10), not part of this plan.
+and a migration of `own_model_purge`; D-5 (§10) decided against it.
 
 ### 2.2 Events (structural only, #4 no hardcoding of content)
 
@@ -260,7 +260,7 @@ own WHERE clause, so neither path can create a link to a purged item after the p
 
 Existing links are not removed by a purge today: `own_model_purge` deletes ledger rows only and leaves
 `audit_runs.work_item_id` / `llm_call_provenance.work_item_id` (ids, no content) in place. Whether a purge should also
-clear them is a policy change to the purge function, so it is decision D-2 (§10), not part of this plan.
+clear them is a policy change to the purge function; D-2 (§10) decided against it.
 
 ### 2.6 Where and how often it runs
 
@@ -287,17 +287,25 @@ the cap → the rest are `deferred` and stay NULL for the next sweep (newest run
 retried once, then the check is `unavailable` for that run (the failed page writes nothing; earlier pages' writes stand,
 being idempotent).
 
-**Cadence.** Maintenance runs weekly as a whole (`maintenance-checks.mjs` has no per-check cadence). §2.7 bounds the
-measurement by the last sweep, so a weekly sweep is honest but leaves up to a week of runs unmeasured. Whether to run the
-sweep more often is decision D-3 (§10).
+**Cadence (D-3, decided).** Two triggers, never every push. (1) The weekly maintenance run (`maintenance-checks.mjs` has
+no per-check cadence). (2) `capture-completeness report` runs the sweep for the current repo **before** it reads, so the
+report a human looks at is fresh; `--no-sweep` skips it (offline use, or a read that must not write). A sweep failure
+inside `report` does not abort the report: the sweep's status (`unavailable`, `partial:*`) is printed beside the
+groups, and §2.7 still bounds the linkage measurement by the last successful sweep.
+
+**Account per repo (D-4).** Storyline is opted in (`AUDIT_LOOP_WEEKLY_MAINTENANCE=1` in its `.env`, a Louis action, §10).
+Its sweep only works because the sweep chooses the GitHub account per repo (the account that can see that repo's
+remote), which #578 adds; with no account able to see the repo the check is `unavailable`, never a pass.
 
 ### 2.7 Reconciliation reads what now exists
 
 - **Chip launch is a proxy here, and is labelled one.** A PR-derived task is a record that a PR exists, not an observed
   chip start, and its outcome comes from the same PR, so a repo whose tasks are all derived cannot show a chip-launch
   gap. `reconcileChipLaunch` splits starts by source (`session_ref = PR_SWEEP_SESSION_REF` vs minted) and a group whose starts
-  are all derived is `proxy:pr-derived`, never `ok`. Minted starts keep today's verdicts. Whether the P0 Go row accepts
-  the proxy is decision D-1 (§10); until then the report states it.
+  are all derived is `proxy:pr-derived`, never `ok`. Minted starts keep today's verdicts. **D-1 (decided)**: P0's Go
+  criteria do not include chip launch or fleet land at all, since a proxy built from the same PR cannot show a gap; P1
+  requires measured starts (`own-model-full-capture.md` §9, amended in this PR). The `proxy:pr-derived` label stays
+  as the reported status.
 - **Fleet land** likewise reports merges by source (`session_ref`), so a PR merge count is never read as a measured
   landing start.
 - **New `audit-linkage` group** in `capture:completeness`: eligible runs are this window's code runs that are older than
@@ -341,6 +349,8 @@ sweep more often is decision D-3 (§10).
 | `scripts/lib/cross-skill/registry.mjs` | modify | add `sweep-prs` to the verb list | registry is the CLI contract |
 | `scripts/lib/fleet/ledger-hook.mjs` | modify | `trainMergeEvents` builds its merged event with `prEventId`, `derivePrWorkItemId`, `session_id: 'pr-sweep'` and `mergedAt`, still spool-only (generation 0 via `spoolOnlyDeps`); `workItemOfPr` asks for `createdAt` and `mergedAt` | §2.4 one row per merge |
 | `scripts/maintenance-checks.mjs` | modify | `ledger-pr-sweep` check | §2.6 |
+| `scripts/capture-completeness.mjs` | modify | `report` runs the sweep for the current repo first; `--no-sweep` skips it; sweep status printed beside the groups | §2.6, D-3 |
+| `tests/capture-completeness.test.mjs` | modify | `report` sweeps first, `--no-sweep` does not, a failed sweep still reports | D-3 |
 | `scripts/lib/store/capture-completeness-queries.mjs` | modify | `readAuditLinkage({days, repo})`; `session_ref` in `readChipTasks` / `readFleetMerges` | §2.7 |
 | `scripts/lib/capture/completeness.mjs` | modify | `reconcileAuditLinkage(rows)`; proxy split in `reconcileChipLaunch` / `reconcileFleetLand` | §2.7 |
 | `scripts/lib/capture/report.mjs` | modify | render `audit-linkage` and the proxy labels | §2.7 |
@@ -383,7 +393,7 @@ provenance repair), writer registration, the DB suite. Files: `scripts/lib/store
 **Phase 4 — Measurement and scheduling**: `audit-linkage` reconciliation, proxy labels, report, the `ledger-pr-sweep`
 maintenance check, playbook and runbook prose. Files: `scripts/lib/store/capture-completeness-queries.mjs` (modify),
 `scripts/lib/capture/completeness.mjs` (modify), `scripts/lib/capture/report.mjs` (modify),
-`scripts/maintenance-checks.mjs` (modify), `skills/fleet/references/decision-ledger.md` (modify),
+`scripts/maintenance-checks.mjs` (modify), `scripts/capture-completeness.mjs` (modify), `skills/fleet/references/decision-ledger.md` (modify),
 `docs/runbooks/local-maintenance-checks.md` (modify), `tests/capture-completeness.test.mjs` (modify),
 `tests/maintenance-checks.test.mjs` (modify).
 
@@ -393,23 +403,24 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
 ## 8. Risk & Trade-off Register
 
 - **Coverage is PR-bounded, and chip launch is a proxy.** A chip without a PR is invisible, and a derived start cannot
-  show a gap. Both are labelled in the report (§2.7), never read as a pass; D-1 decides whether P0 accepts that.
+  show a gap. Both are labelled in the report (§2.7), never read as a pass, and neither is a P0 Go criterion (D-1);
+  measured starts are a P1 Go condition.
 - **Binding drift** (footer added later, renamed ref, two concurrent producers) → the first written binding wins under a
   per-PR advisory lock; a disagreement is `conflict:binding-changed`, reported, never rewritten (§2.1).
 - **Branch reuse / shared commits** → sha evidence from GitHub's own commit→PR index outranks branch evidence; a run
   with two candidates stays NULL as `ambiguous`; a truncated PR list disables branch evidence. **Residual**: a run linked
   once is final, so a competing PR that appears later is not detected (§2.3).
-- **Purged PR re-bound by a new footer** → accepted as an explicit re-authorisation; a PR-level tombstone is D-5.
+- **Purged PR re-bound by a new footer** → accepted as an explicit re-authorisation; no PR-level tombstone (D-5).
 - **Very long PR timelines** → beyond 4 pages the PR is `lifecycle-incomplete` and excluded from chip-launch judgement
   (§2.2).
 - **Purge races** → refused atomically at the write, under the existing shared purge lock, for events and links alike
-  (§2.5). Existing links survive a purge today (D-2).
+  (§2.5). Existing links survive a purge (D-2).
 - **gh cost and rate limits** → measured budget, hard caps, caps reported (`partial:pr-list-truncated`, `deferred`), one
   retry then `unavailable` (§2.6).
 - **Backfill writes to `audit_runs`**: NULL-only, repo-scoped, one transaction, and reversible (the derived id is
   recomputable). It never touches a row that already has an id.
-- **Consumers without opt-in** (storyline today) are not swept until `AUDIT_LOOP_WEEKLY_MAINTENANCE=1` is set there
-  (D-4).
+- **Storyline's opt-in is a Louis action** (D-4): until `AUDIT_LOOP_WEEKLY_MAINTENANCE=1` is in its `.env` it is swept
+  only when `capture-completeness report` runs there; a repo no configured GitHub account can see is `unavailable`.
 - Deferred: real-time capture (a webhook); session-start tasks without a PR; history older than 30 days.
 
 ## 9. Testing Strategy
@@ -453,31 +464,28 @@ once in CES and read the plan, then live, and read `capture:completeness --days 
 
   | Behaviour | Oracle | Pass condition | Evidence |
   |---|---|---|---|
-  | chip-launch becomes measurable | `capture:completeness --days 7` after one sweep | chip-launch status `proxy:pr-derived` (or a measured verdict for minted starts), not `unmeasured:zero-starts` | report line, `measured` |
+  | chip-launch becomes reportable (not a P0 Go row, D-1) | `capture:completeness --days 7` after one sweep | chip-launch status `proxy:pr-derived` (or a measured verdict for minted starts), not `unmeasured:zero-starts` | report line, `measured` |
   | fleet-land becomes measurable | same | merges > 0, split by source | report line |
   | audit linkage | `audit-linkage` group | ≥ 95% of eligible runs, or a named shortfall | report line plus top unlinked branches |
   | purge holds | DB purge-race test, and its negative control | passes; the control fails | test output |
   | one row per lifecycle transition | `SELECT repo_name, kind, payload->>'ref', coalesce(payload->>'kind', 'task'), event_at, count(*) FROM own_model_ledger WHERE session_ref = PR_SWEEP_SESSION_REF GROUP BY 1,2,3,4,5 HAVING count(*) > 1` | 0 rows (a repeated close is two rows with different `event_at`, so it does not appear) | query output, plus the close → reopen → close test |
 
-## 10. Open decisions for Louis
+## 10. Decisions (Louis, 2026-12-03)
 
-None of these blocks the build: each has a default the plan implements, and the report states which applies.
+Decided by Louis on 2026-12-03 ("Yes, apply them", relayed by the CES coordinator). Three change the default the build
+was given; the build follows the decisions below.
 
-- **D-1 — Does P0's Go row accept PR-derived chip-launch and fleet-land as proxies?** Default: no. The groups report
-  `proxy:pr-derived`, which the Go evaluation reads as not yet met; real starts would need a session-start hook from the
-  app (§6). Alternative: amend `own-model-full-capture.md` §9 to accept the proxy for P0 and require measured starts at P1.
-- **D-2 — Should a purge also clear `audit_runs.work_item_id` and `llm_call_provenance.work_item_id`?** Default: no
-  (today's behaviour: ids stay, ledger rows go; new links to a purged item are refused, §2.5). Changing it is a migration
-  of `own_model_purge` and its own plan.
-- **D-3 — Sweep cadence.** Default: weekly, with the maintenance run, and the linkage measurement bounded by the last
-  sweep. Alternative: also launch the sweep detached from `guards:preflight` on every push (about 20 s, measured budget),
-  which keeps the 7-day reading near-complete.
-- **D-4 — Storyline's opt-in** (`AUDIT_LOOP_WEEKLY_MAINTENANCE=1` in its `.env`). Default: unchanged, and storyline is
-  reported as not swept.
-- **D-5 — A PR-level purge tombstone?** Default: no. A purge's barrier covers the PR's explicit and derived ids, so the
-  sweep cannot re-derive it; only a later footer naming a brand-new id re-opens capture, treated as an explicit
-  re-authorisation. A tombstone keyed by repo and PR number would refuse even that, at the cost of a new barrier scope
-  and a migration of `own_model_purge`.
+- **D-1 — PR-derived chip launch and fleet land as P0 proxies? CHANGED: no, and they leave P0.** A proxy built from the
+  same PR cannot show a gap, so chip launch and fleet land are removed from P0's Go criteria, and P1 requires measured
+  starts. `own-model-full-capture.md` §9 is amended in this PR to match. `proxy:pr-derived` stays the reported label.
+- **D-2 — Does a purge clear `audit_runs.work_item_id` / `llm_call_provenance.work_item_id`? KEPT: no.** Ids stay,
+  ledger rows go; new links to a purged item are refused (§2.5).
+- **D-3 — Sweep cadence. CHANGED: weekly, plus a sweep first in `capture-completeness report`**, skippable with
+  `--no-sweep` (§2.6). Not on every push.
+- **D-4 — Storyline. CHANGED: opted in.** Depends on the sweep choosing the GitHub account per repo, added by #578.
+  **Louis action**: set `AUDIT_LOOP_WEEKLY_MAINTENANCE=1` in storyline's `.env` (not done by any session).
+- **D-5 — PR-level purge tombstone? KEPT: no.** A purge's barrier covers the PR's explicit and derived ids; a later footer
+  naming a brand-new id is treated as an explicit re-authorisation.
 
 ## 11. Execution Clustering
 
