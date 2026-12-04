@@ -430,11 +430,10 @@ function resolveLocalArtifactRoot(repoRoot) {
  *
  * The exit code of `git worktree remove` is not evidence of removal. Measured
  * 2026-08-01: with a `node_modules` inside — which provisionNodeModules() puts
- * there on EVERY run, as a junction on the linked path or a real tree on the
- * installed one, and both reproduce — git deregisters the worktree, deletes
- * the tracked files, EXITS 0, and leaves the directory standing. So the
- * pre-2026-08-01
- * fallback `rmSync` never ran: it sat in the `catch` of a call that always
+ * there on every run — git deregistered the worktree, deleted the tracked files,
+ * exited 0, and left the directory standing. Git behavior varies, so linked
+ * dependencies are detached before Git is invoked. The pre-2026-08-01
+ * fallback `rmSync` never ran: it sat in the `catch` of a call that
  * succeeded, and 21 husks accumulated in %TEMP% in three days with zero signal.
  * Only the `stat` inside removeSandboxDir() can close that gap.
  *
@@ -453,7 +452,7 @@ function removeWorktree(sandbox, repoRoot) {
     // next occurrence self-diagnosing.
     log(`  ⚠ pre-push sandbox could not be removed: ${sandbox}`);
     log(`    ${error?.code ? `${error.code}: ` : ''}${error?.message ?? 'unknown error'}`);
-    log('    Delete it by hand to reclaim the space; a later push sweeps husks over '
+    log('    Delete it by hand only after confirming it is no longer in use; a later push sweeps eligible husks over '
       + `${STALE_SANDBOX_AGE_MS / 3_600_000}h old.`);
   }
 }
