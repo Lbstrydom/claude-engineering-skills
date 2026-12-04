@@ -17,6 +17,7 @@
 import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { scanInstructionFiles } from './lib/claudemd/file-scanner.mjs';
 import { runRules, DEFAULT_RULES } from './lib/claudemd/rules.mjs';
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
@@ -32,6 +33,16 @@ function parseArgs(argv) {
     fix: false,
     yes: false,
   };
+
+  // A flag this parser does not know must not be ignored: `--fix --yes --dry-run`
+  // would otherwise perform real writes while the caller asked for a preview.
+  try {
+    assertKnownFlags(argv, ['--format', '--out', '--config', '--fix', '--yes', '--help'], { cli: 'claudemd-lint' });
+  } catch (err) {
+    if (!(err instanceof ArgvError)) throw err;
+    process.stderr.write(`${R}Error${X}: ${err.message}\n`);
+    process.exit(3);
+  }
 
   for (let i = 2; i < argv.length; i++) {
     switch (argv[i]) {
