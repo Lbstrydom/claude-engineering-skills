@@ -161,6 +161,9 @@ describe('runTelemetry — pass cost keeps an unpriced unit unpriced', () => {
   it('a priced envelope keeps its per-request sum; a pre-field envelope falls back to aggregate pricing', async () => {
     assert.equal((await backendPassStats({ input_tokens: 1000, output_tokens: 500, cost_usd: 0.0123 })).costUsd, 0.0123);
     const legacy = await backendPassStats({ input_tokens: 1000, output_tokens: 500 });
-    assert.ok(typeof legacy.costUsd === 'number' && legacy.costUsd > 0);
+    const { costFromUsage } = await import('../scripts/lib/model-pricing.mjs');
+    const aggregate = costFromUsage({ input_tokens: 1000, output_tokens: 500 }, 'gpt-5.4').totalUsd;
+    assert.ok(typeof aggregate === 'number' && aggregate > 0, 'control: the model is priced');
+    assert.equal(legacy.costUsd, aggregate);
   });
 });
