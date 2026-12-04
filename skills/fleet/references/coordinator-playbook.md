@@ -124,7 +124,7 @@ verify waits for the user's `/ship-checked`; the rest still land. Runbook: `refe
 
 With the user's own grant (`~/.claude/CLAUDE.md`) you decide when a train is due: run `ship-train plan`, start only on
 `due.due` and `trainReady`, never override a refusal or add `--waive`/`--allow-unaudited`/`--end-of-day`, and hold T8 if any
-store lacks the migrations (§4). Chips never start one. Limits: ship skill `references/train-mode.md`.
+store lacks the migrations (§4). Chips never start one. Full limits: the ship skill's train-mode runbook.
 
 ## 7. Record the PRs you merge (the session log)
 
