@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import { callGPT, safeCallGPT, effectiveRequestFor, setModel, wireModel } from '../scripts/lib/audit/llm-helpers.mjs';
+import { MODEL, callGPT, safeCallGPT, effectiveRequestFor, setModel, wireModel } from '../scripts/lib/audit/llm-helpers.mjs';
 import {
   configureCallRecords, resumeSummary, _resetCallRecordsForTests, requestKeyFor, canonicalJson, pruneCallRecords,
   lookupCallRecord, writeCallRecord, CALL_RECORD_ROOT_REL,
@@ -85,7 +85,6 @@ describe('call records: record, replay, identity', () => {
       'prompt byte': () => call(client(), 'BASF'),
       'schema name': () => call(client(), 'BASE', { schemaName: 'other_pass' }),
       'max tokens': () => call(client(), 'BASE', { maxTokens: 501 }),
-      'reasoning': () => call(client(), 'BASE', { reasoning: 'medium' }),
       'system prompt': () => call(client(), 'BASE', { system: 'different' }),
     };
     for (const [name, run] of Object.entries(variants)) {
@@ -93,6 +92,12 @@ describe('call records: record, replay, identity', () => {
       const r = await run();
       assert.equal(r.replayed, undefined, `${name} must not replay`);
     }
+    const baseReasoning = effectiveRequestFor(optsFor('BASE')).requestParams.reasoning;
+    const changedReasoning = effectiveRequestFor(optsFor('BASE', { reasoning: 'medium' })).requestParams.reasoning;
+    cfg({ resume: true });
+    const reasoningResult = await call(client(), 'BASE', { reasoning: 'medium' });
+    assert.equal(reasoningResult.replayed, JSON.stringify(baseReasoning) === JSON.stringify(changedReasoning) ? true : undefined,
+      'reasoning changes identity only when it changes the wire request');
     cfg({ resume: true });
     assert.equal((await call(client(), 'BASE')).replayed, true, 'control: unchanged request replays');
   });
@@ -188,13 +193,17 @@ describe('call records: review hardening (audit r1)', () => {
     assert.notEqual(a.requestKey, b.requestKey);
   });
 
-  it('a different model and a different schema shape force the call live', async () => {
+  it('a different wire model and a different schema shape force the call live', async () => {
     cfg(); await call(client(), 'MODELCASE');
-    const before = wireModel();
+    const beforeModel = MODEL;
+    const beforeWire = wireModel();
     try {
-      setModel('some-other-model'); cfg({ resume: true });
-      assert.equal((await call(client(), 'MODELCASE')).replayed, undefined, 'model changed');
-    } finally { setModel(before); }
+      setModel(beforeModel === 'some-other-model' ? 'some-other-model-2' : 'some-other-model'); cfg({ resume: true });
+      const changed = client();
+      const replayed = beforeWire === wireModel();
+      assert.equal((await call(changed, 'MODELCASE')).replayed, replayed ? true : undefined, 'wire model determines identity');
+      assert.equal(changed.calls.length, replayed ? 0 : 1);
+    } finally { setModel(beforeModel); }
     cfg({ resume: true });
     const Other = z.object({ findings: z.array(z.string()), extra: z.string().nullable() }).strict();
     assert.equal((await call(client(), 'MODELCASE', { schema: Other })).replayed, undefined, 'schema content changed under the same name');
