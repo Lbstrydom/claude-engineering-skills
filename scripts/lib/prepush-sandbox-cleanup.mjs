@@ -91,7 +91,8 @@ export function sandboxOwnerPid(name) {
  * and on Windows alike (libuv opens the process and reads its exit code).
  *
  * PID REUSE can only turn a dead owner into an 'alive' reading, never the
- * reverse, so it fails SAFE: that husk simply falls back to the age rule. It is
+ * reverse, so it fails SAFE: that husk is retained, whatever its age, until the
+ * pid exits (a live or unknown owner is never swept on age alone). It is
  * deliberately not chased with a process-start-time probe (a platform-specific
  * spawn per husk) — that would buy a faster sweep of a rare case, not safety.
  *
