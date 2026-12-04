@@ -119,8 +119,13 @@ function transportForProvider(provider) {
 function parsePinnedModel(id) {
   const claude = parseClaudeModel(id);
   if (claude) return { provider: 'anthropic', tier: claude.tier };
-  const gemini = parseGeminiModel(id) || parseGeminiNamedModel(id);
+  const gemini = parseGeminiModel(id);
   if (gemini) return { provider: 'google', tier: gemini.tier };
+  // Gemini 4 element names (neon, argon, ...) share ONE lineage per generation, never one per element: Google
+  // redirects names between models (Argon is served by Carbon from 2026-12-15), so per-element lineages would let two
+  // names for one model read as independent. Under-claiming independence is the safe direction.
+  const named = parseGeminiNamedModel(id);
+  if (named) return { provider: 'google', tier: `gemini-${named.major}` };
   const openai = parseOpenAIModel(id);
   if (openai) return { provider: 'openai', tier: openai.isLite ? 'mini' : null };
   return null;

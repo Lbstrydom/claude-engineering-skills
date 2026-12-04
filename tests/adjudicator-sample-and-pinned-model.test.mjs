@@ -21,7 +21,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { selectBalancedSample, degenerateBaselines, DEGENERATE_MARGIN } from '../scripts/lib/model-eval/adjudicator-executor.mjs';
-import { resolveCandidateRoute } from '../scripts/lib/model-eval/route-catalog.mjs';
+import { resolveCandidateRoute, resolveEvaluationTier } from '../scripts/lib/model-eval/route-catalog.mjs';
+import { setCatalog, _resetCatalogCache } from '../scripts/lib/model-resolver.mjs';
 
 const tp = (i) => ({ triageLabel: 'true_positive', id: `tp${i}` });
 const fp = (i) => ({ triageLabel: 'false_positive', id: `fp${i}` });
@@ -127,9 +128,30 @@ describe('pinned-model candidate routes', () => {
       assert.equal(route.pricingModel, id);
       assert.equal(route.provider, 'google');
       assert.equal(route.transport, 'native-gemini');
-      assert.equal(route.modelLineage, `google:${id.slice('gemini-4-'.length)}`);
+      // One lineage per Gemini GENERATION, not per element: Argon is served by
+      // Carbon from 2026-12-15, so per-element lineages would let two names for
+      // one model look independent (audit R1 H1/M1/H2 on PR #580).
+      assert.equal(route.modelLineage, 'google:gemini-4');
     });
   }
+
+  it('two catalog-verified Gemini 4 variants are NOT independent: an Argon-vs-Carbon comparison stays Tier C', () => {
+    setCatalog('google', ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-neon']);
+    try {
+      const argon = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: 'gemini-4-argon' } });
+      const carbon = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: 'gemini-4-carbon' } });
+      const neon = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: 'gemini-4-neon' } });
+      // Positive control: the catalog DID verify them, so this is not a vacuous fail-closed pass.
+      assert.equal(argon.lineageStatus, 'known');
+      assert.equal(carbon.lineageStatus, 'known');
+      assert.equal(argon.independenceGroup, carbon.independenceGroup);
+      const tier = resolveEvaluationTier({ mode: 'comparative', candidateRoute: argon, baselineRoute: carbon, judgeRoute: neon });
+      assert.equal(tier.computedJudgeTier, 'C');
+      assert.equal(tier.independenceChecks.candidateVsBaseline, false);
+    } finally {
+      _resetCatalogCache();
+    }
+  });
 
   it('a Gemini 4 named id not verified by a catalog fails closed: Tier C, never independence-eligible', () => {
     // Recognising the id must not mint a trusted family: with no live catalog in

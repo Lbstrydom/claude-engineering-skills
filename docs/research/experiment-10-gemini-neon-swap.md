@@ -181,7 +181,9 @@ after elements, not `pro`/`flash`. A new `parseGeminiNamedModel` in `scripts/lib
 module because `model-resolver.mjs` is at its size-ratchet ceiling), with an explicit element list (`argon`,
 `carbon`, `hydrogen`, `neon`), feeds `parsePinnedModel` only. `parseGeminiModel` is unchanged on
 purpose: its tier keys pricing (`pricingKey` → `gemini-<tier>`, which would move Neon onto a `gemini-neon` row) and
-sentinel buckets. An uncatalogued named id still fails closed to Tier C. Tests in
+sentinel buckets. All Gemini 4 element names share one lineage, `google:gemini-4`, not one per element: Google
+redirects names between models (Argon to Carbon), and per-element lineages would let two names for one model count as
+independent (the PR's audit round 1). An uncatalogued named id still fails closed to Tier C. Tests in
 `tests/adjudicator-sample-and-pinned-model.test.mjs` went red, then green.
 
 ## 4. Found in passing, not fixed here
@@ -193,8 +195,9 @@ sentinel buckets. An uncatalogued named id still fails closed to Tier C. Tests i
   experiment priced from raw tokens instead.
 - **Argon at `medium` does not think** (§1.3). This matters only if Argon or the `medium` mapping stays.
 - **The three defects in §1.2** are real code bugs in CES, independent of any model choice.
-- **Independence is keyed per tier.** The harness's `modelLineage` is `google:neon`, `google:pro` and so on, so it
-  would treat a Gemini auditor and a Gemini final gate as different families once both are catalog-verified. See §5.
+- **Independence is keyed per tier, not per vendor.** The harness's `modelLineage` is `google:pro`, `google:flash`,
+  and now `google:gemini-4`. It would therefore treat a Gemini 4 auditor and a Gemini Pro final gate as different
+  families once both are catalog-verified. This predates this PR. See §5.
 
 ## 5. Independence
 
