@@ -291,26 +291,36 @@ test('pill budgets apply to both runs and timed-out poison cannot pass', () => {
   assert.match(cleanupAfterSuccess.problems.join(' '), /cleanup.*EBUSY/i);
 });
 
-test('a gate that ignores SIGTERM is still bounded by its pill budget', { timeout: 60_000 }, () => {
-  const repo = tmpDir();
-  const env = sanitizeGitEnv(repo);
-  execFileSync('git', ['init', '-q'], { cwd: repo, env });
-  fs.writeFileSync(path.join(repo, 'gate.mjs'), "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\n");
-  fs.writeFileSync(path.join(repo, 'fixture.txt'), 'poison');
-  execFileSync('git', ['add', '--', 'gate.mjs', 'fixture.txt'], { cwd: repo, env });
-  const modules = _internals.findNodeModules(REPO_ROOT);
-  assert.ok(modules, 'the test needs the repository dependencies');
-  fs.symlinkSync(modules, path.join(repo, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
-  const pill = {
-    script: 'demo',
-    poisonPill: { isolation: 'tmpdir', argv: ['gate.mjs'], overlay: { 'gate.mjs': 'fixture.txt' }, expectStderr: 'detected', timeoutMs: 1_500 },
-  };
-  const started = Date.now();
-  const result = runPill(pill, { repoRoot: repo });
-  assert.ok(Date.now() - started < 30_000, 'the run must end near its 1.5 s budget, not hang');
-  assert.equal(result.ok, false);
-  assert.match(result.problems.join(' '), /CONTROL run failed/);
-});
+// Fixtures here SELF-EXPIRE after 20 s: if the budget regresses, the run lasts ~20 s and the elapsed-time
+// assertion fails; a synchronous spawn cannot be interrupted by a test timer, so they must never wait forever.
+for (const [label, gateSource] of [
+  ['ignores SIGTERM', "process.on('SIGTERM', () => {}); setTimeout(() => process.exit(0), 20_000); setInterval(() => {}, 1000);\n"],
+  ['leaves a descendant holding its output open',
+    "import { spawn } from 'node:child_process';\n"
+    + "spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(0), 20000)'], { stdio: 'inherit', detached: true }).unref();\n"
+    + 'setTimeout(() => process.exit(0), 20_000); setInterval(() => {}, 1000);\n'],
+]) {
+  test(`a gate that ${label} is still bounded by its pill budget`, { timeout: 90_000 }, () => {
+    const repo = tmpDir();
+    const env = sanitizeGitEnv(repo);
+    execFileSync('git', ['init', '-q'], { cwd: repo, env });
+    fs.writeFileSync(path.join(repo, 'gate.mjs'), gateSource);
+    fs.writeFileSync(path.join(repo, 'fixture.txt'), 'poison');
+    execFileSync('git', ['add', '--', 'gate.mjs', 'fixture.txt'], { cwd: repo, env });
+    const modules = _internals.findNodeModules(REPO_ROOT);
+    assert.ok(modules, 'the test needs the repository dependencies');
+    fs.symlinkSync(modules, path.join(repo, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    const pill = {
+      script: 'demo',
+      poisonPill: { isolation: 'tmpdir', argv: ['gate.mjs'], overlay: { 'gate.mjs': 'fixture.txt' }, expectStderr: 'detected', timeoutMs: 1_500 },
+    };
+    const started = Date.now();
+    const result = runPill(pill, { repoRoot: repo });
+    assert.ok(Date.now() - started < 12_000, `the run must end near its 1.5 s budget, took ${Date.now() - started} ms`);
+    assert.equal(result.ok, false);
+    assert.match(result.problems.join(' '), /CONTROL run failed/);
+  });
+}
 
 test('an overlay pointing at a non-existent destination is REFUSED', () => {
   // Otherwise the fixture is an orphan the gate never reads, and the pill "passes" on a

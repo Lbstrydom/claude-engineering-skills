@@ -423,7 +423,29 @@ export const _internals = { applyMutation, listTracked, copyTracked, findNodeMod
  * Run one contract's control + poison pair inside an isolated copy.
  * @returns {{ok: boolean, problems: string[]}}
  */
-export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot, run = spawnSync, remove = fs.rmSync } = {}) {
+/**
+ * spawnSync with stdout/stderr captured through FILES, not pipes. With pipes, spawnSync keeps waiting for EOF
+ * after the killed gate dies, so a descendant that inherited the pipes (and outlives it) stretches the wait far
+ * past `timeout`. A file descriptor has no EOF to wait for. The result carries `stdout`/`stderr` strings as usual.
+ */
+export function spawnCaptured(exec, args, opts = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-pill-io-'));
+  const outFile = path.join(dir, 'out');
+  const errFile = path.join(dir, 'err');
+  const out = fs.openSync(outFile, 'w');
+  const err = fs.openSync(errFile, 'w');
+  try {
+    const result = spawnSync(exec, args, { ...opts, stdio: ['ignore', out, err] });
+    fs.closeSync(out); fs.closeSync(err);
+    const read = (file) => { try { return fs.readFileSync(file, opts.encoding || 'utf-8'); } catch { return ''; } };
+    return { ...result, stdout: read(outFile), stderr: read(errFile) };
+  } finally {
+    // Best effort: a surviving descendant may still hold the files open (Windows); it is a temp dir.
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp only */ }
+  }
+}
+
+export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot, run = spawnCaptured, remove = fs.rmSync } = {}) {
   const problems = [];
   const pill = contract.poisonPill;
   if (!pill) return { ok: true, problems: [] };       // contracted but no pill declared
@@ -530,7 +552,8 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot, run = spawnSy
 
     // ── control: un-overlaid copy MUST pass ──
     // SIGKILL, not the default SIGTERM: spawnSync keeps waiting after SIGTERM, so a gate that handles it would
-    // outlive its budget. (Grandchildren a gate spawns are not killed with it; the pills' gates spawn none.)
+    // outlive its budget. Output goes through files (spawnCaptured), so a descendant holding the output open
+    // cannot extend the wait either; the descendant itself is not killed, only no longer waited on.
     const control = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL' });
     if (control.status !== 0) {
       problems.push(
