@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditSubjectFileGuard } from '../scripts/lib/audit-scope.mjs';
+import { auditSubjectFileGuard, readFilesAsContextDetailed, renderedNoFileBodies } from '../scripts/lib/audit-scope.mjs';
 
 test('refuses when a scoped audit reads 0 subject files (the field-test #A1 case)', () => {
   const msg = auditSubjectFileGuard({ scopeMode: 'diff', subjectFileCount: 0, hasFileFilter: true, foundCount: 5, referencedCount: 7 });
@@ -35,6 +35,14 @@ test('full scope with an explicit --files allowlist that resolves nothing is ref
   const msg = auditSubjectFileGuard({ scopeMode: 'full', subjectFileCount: 0, hasFileFilter: true, foundCount: 0, referencedCount: 0 });
   assert.match(msg, /0 implementation files reached the prompt/);
   assert.equal(auditSubjectFileGuard({ scopeMode: 'full', subjectFileCount: 2, hasFileFilter: true }), null, 'control: a resolving allowlist passes');
+});
+
+test('an all-sensitive subject renders a NON-empty string yet no file body (the probe must read the stats)', () => {
+  const { context, stats } = readFilesAsContextDetailed(['.env', 'config/.env.production']);
+  assert.ok(context.trim().length > 0, 'precondition: the footer makes the string non-empty, which is why a string probe is blind');
+  assert.equal(renderedNoFileBodies(stats), true);
+  const real = readFilesAsContextDetailed(['package.json'], { maxPerFile: 200, maxTotal: 4000 });
+  assert.equal(renderedNoFileBodies(real.stats), false, 'control: a readable file is a body');
 });
 
 test('full-repo scope is exempt (reads broadly even with 0 plan-resolved subject files)', () => {

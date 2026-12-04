@@ -352,6 +352,15 @@ export function readFilesAsContextDetailed(filePaths, { maxPerFile = 10000, maxT
 }
 
 /**
+ * True when a render put NO file body in the prompt. The context STRING cannot say so: omitted and
+ * sensitive files append non-empty footers, so an all-sensitive subject renders a non-empty string.
+ * @param {{full?: unknown[], headTruncated?: unknown[]}} stats from {@link readFilesAsContextDetailed}
+ */
+export function renderedNoFileBodies(stats) {
+  return (stats?.full?.length ?? 0) + (stats?.headTruncated?.length ?? 0) === 0;
+}
+
+/**
  * String-only wrapper. Byte-identical to the detailed variant by construction
  * (one implementation, one render) — every historical caller keeps its bytes.
  */

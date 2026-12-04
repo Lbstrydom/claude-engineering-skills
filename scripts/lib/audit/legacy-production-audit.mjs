@@ -44,7 +44,7 @@ import { z } from 'zod';
 import { ProducerFindingSchema, WiringIssueSchema, LedgerEntrySchema, BatchLedgerEntrySchema, buildExecutionMeta } from '../schemas.mjs';
 import { classifyProviderReadiness } from './provider-readiness.mjs';
 import {
-  safeInt, readFileOrDie, readFilesAsContext, readFilesAsContextDetailed,
+  safeInt, readFileOrDie, renderedNoFileBodies, readFilesAsContextDetailed,
   writeOutput, normalizePath, parseDiffFile, extractPlanPaths, mergeScopeFiles, classifyFiles,
   isAuditInfraFile, auditSubjectFileGuard, formatScopeAccountingLine, formatFileScopeLine, atomicWriteFileSync
 } from '../file-io.mjs';
@@ -840,8 +840,9 @@ async function runLegacyProductionAuditImpl(ctx) {
     });
     if (guardMsg) throw new Error(guardMsg);
     if ((scopeMode !== 'full' || fileFilter) && subjectFiles.size > 0) {
-      const probe = readFilesAsContext([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
-      if (!probe || !probe.trim()) {
+      // The string cannot show an empty render (footers for omitted/sensitive files are non-empty); the stats can.
+      const { context: probe, stats: probeStats } = readFilesAsContextDetailed([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
+      if (!probe || !probe.trim() || renderedNoFileBodies(probeStats)) {
         throw new Error(`audit aborted — ${subjectFiles.size} file(s) resolved but assembled to EMPTY implementation context (unreadable / sensitive-filtered / oversized); refusing to emit a verdict over an empty prompt.`);
       }
     }
