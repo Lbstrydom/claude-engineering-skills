@@ -38,6 +38,12 @@ export function sweepBeforeReport({ cwd = process.cwd(), repo = null, spawn = sp
   // A report requested for another repo than the one swept is NOT fresh for that repo: it gates, and --no-sweep is the explicit way out.
   if (status === 'ok' && repo && !j.repo) status = 'unavailable:sweep-unidentified';   // a scoped report needs the swept repo NAMED, never assumed
   else if (status === 'ok' && repo && String(j.repo).toLowerCase() !== String(repo).toLowerCase()) status = 'unavailable:other-repo';
+  // A capped sweep (PR list truncated, sha pages or runs capped) kept `status:'ok'` and recorded the cap only in `partial` /
+  // `linkage.partial`; reading `status` alone printed `pr-sweep: ok`. Not in SWEEP_NON_GATING, so the report says so and gates.
+  if (status === 'ok') {
+    const cap = [j.partial, j.linkage?.partial].find((x) => typeof x === 'string' && x);
+    if (cap) status = cap.startsWith('partial:') ? cap : `partial:${cap}`;
+  }
   // an unscoped report reads every repo but this sweep covered one: the structure says so, not only the rendered line
   return { status, repo: j.repo ?? null, ...(!repo ? { scope: 'current-repo-only' } : {}), ...(j.gh_account ? { gh_account: j.gh_account } : {}) };
 }

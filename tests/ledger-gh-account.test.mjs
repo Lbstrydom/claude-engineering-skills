@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveGhAccount, parseAccountMap, GH_ACCOUNT_UNAVAILABLE } from '../scripts/lib/ledger/gh-account.mjs';
 import { defaultGraphql, listRecentPrs, GhUnavailableError } from '../scripts/lib/ledger/pr-sweep.mjs';
-import { sweepBeforeReport } from '../scripts/lib/capture/sweep-first.mjs';
+import { sweepBeforeReport, SWEEP_NON_GATING } from '../scripts/lib/capture/sweep-first.mjs';
 import { buildReport, renderReport } from '../scripts/lib/capture/report.mjs';
 import { exitCodeFor } from '../scripts/lib/capture/completeness.mjs';
 
@@ -172,6 +172,18 @@ describe('sweep-first report', () => {
     it('reads the verb envelope', () => {
       const s = sweepBeforeReport({ repo: 'a/b', spawn: spawn(`${JSON.stringify({ ok: true, repo: 'a/b', status: 'ok', gh_account: 'me' })}\n`) });
       assert.deepEqual(s, { status: 'ok', repo: 'a/b', gh_account: 'me' });
+    });
+    it('a capped sweep is reported as partial, never a clean ok', () => {
+      for (const body of [
+        { ok: true, repo: 'a/b', status: 'ok', partial: 'partial:pr-list-truncated' },
+        { ok: true, repo: 'a/b', status: 'ok', linkage: { status: 'ok', partial: 'partial:runs-capped' } },
+        { ok: true, repo: 'a/b', status: 'ok', linkage: { status: 'ok', partial: 'partial:sha-pages-capped' } },
+      ]) {
+        const s = sweepBeforeReport({ repo: 'a/b', spawn: spawn(JSON.stringify(body)) });
+        assert.match(s.status, /^partial:/);
+        assert.ok(!SWEEP_NON_GATING.includes(s.status), 'a partial sweep must gate the report');
+      }
+      assert.equal(sweepBeforeReport({ repo: 'a/b', spawn: spawn(JSON.stringify({ ok: true, repo: 'a/b', status: 'ok' })) }).status, 'ok');
     });
     it('a verb failure keeps its status', () => {
       assert.equal(sweepBeforeReport({ spawn: spawn(JSON.stringify({ ok: false, status: 'unavailable:gh-account', unavailable: true })) }).status, 'unavailable:gh-account');

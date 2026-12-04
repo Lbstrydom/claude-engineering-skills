@@ -5,12 +5,15 @@ import { costFromUsage } from '../scripts/lib/model-pricing.mjs';
 
 const MODEL = 'gpt-5.4';
 
-test('prices a review call and folds thinking tokens into output', () => {
-  const usage = { input_tokens: 10000, output_tokens: 2000, thinking_tokens: 3000 };
+test('thinking tokens are already inside output_tokens: priced once, never added again', () => {
+  // transport.mjs contract: output_tokens is BILLED output (thoughts included);
+  // thinking_tokens is the informational share WITHIN it, never an addend.
+  const usage = { input_tokens: 10000, output_tokens: 5000, thinking_tokens: 3000 };
   const expected = costFromUsage({ input_tokens: 10000, output_tokens: 5000 }, MODEL).totalUsd;
   assert.ok(typeof expected === 'number' && expected > 0, 'control: model must be priced');
   assert.equal(finalReviewCostUsd(usage, MODEL), expected);
-  assert.ok(finalReviewCostUsd(usage, MODEL) > finalReviewCostUsd({ ...usage, thinking_tokens: 0 }, MODEL));
+  // the thinking share must not move the price
+  assert.equal(finalReviewCostUsd(usage, MODEL), finalReviewCostUsd({ ...usage, thinking_tokens: 0 }, MODEL));
 });
 
 test('unmetered usage is null, never a fabricated 0', () => {
