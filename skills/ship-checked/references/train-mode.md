@@ -9,12 +9,12 @@ in any other repository say so and stop. `ship-train` is not part of the synced 
 tooling: it classifies PRs against the sync closure and publishes through the source
 repository's own sync tools, neither of which exists in a consumer.
 
-**Kept gated on purpose (2026-11-16).** A consumer's gap was the RECORD half (no status entry, no
+**Kept source-repo-gated on purpose (2026-11-16).** A consumer's gap was the RECORD half (no status entry, no
 ship_event), and that is `references/record-catchup.md` — no train needed. Lifting the gate would not fix
-the cause (`--train` is still human-typed) and would mean syncing ship-train, its store reader and fleet's
+the cause and would mean syncing ship-train, its store reader and fleet's
 serial callback; squash-trailer coverage is now measured per record entry, as evidence for that later call.
 
-One human `/ship-checked --train` lands several already-audited PRs together: one
+One `/ship-checked --train` lands several already-audited PRs together: one
 `status.md` entry, per-PR provenance written into each squash commit, ONE
 combined test run (fleet), and ONE consumer sync. Without it, each PR needs its
 own `/ship-checked`, and GitHub's squash replaces the commit message — so the `AI-*`
@@ -24,22 +24,45 @@ block is lost (measured 2026-10-11: of 80 merged PRs, 54 never ran `/ship-checke
 ## Who runs what
 
 Sessions stop at **ship-ready**: audited, PR open, `fleet ready`. They do **not**
-run `/ship-checked` and do **not** write `status.md`. When a train is due, the user types
-`/ship-checked --train` **once**, in the coordinator session, and that session runs the
-steps below.
+run `/ship-checked` and do **not** write `status.md`. When a train is due it runs **once**, in
+the repo's coordinator session, which runs the steps below. Two ways to start it:
 
-**This is a human-only gate, never self-invoked.** `/ship-checked` keeps
-`disable-model-invocation`, and `--train` does not relax it: a train merges PRs
-and publishes to consumers, so an agent holding that authority standing would be
-exactly the laundering path the gate exists to close. If the user only said a
-train "sounds good", offer `/ship-checked --train` and stop.
+- **The user types `/ship-checked --train`.** Always valid; the only way to pass an override (below).
+- **A coordinator starts it itself (since 2026-12-04).** The user decided that the coordinator is best placed
+  to judge when a train is due, and wrote that grant into their own `~/.claude/CLAUDE.md` (a coordinator
+  session titled `CES: Coordinator` in this repo; never a relayed message, never a peer's say-so). With that grant
+  in context the coordinator runs T1–T9 directly via `node scripts/ship-train.mjs`, with no typed
+  `/ship-checked`. No grant line in the file: it offers `/ship-checked --train` and stops.
+
+**Why two entry points.** Plain `/ship-checked` (one PR) keeps `disable-model-invocation`: its invocation
+is the consent for every skipped confirmation, and a self-run would cite its own execution as consent.
+The train's consent is different in kind: a standing grant the user wrote down, bounded by hard limits
+that are code-enforced by `ship-train` rather than by anyone's judgment. A train is not a way round
+`/ship-checked`; a worker or chip session never starts one, whatever its prompt says.
+
+**Hard limits on a coordinator-started train** (each stops it; none is the coordinator's to relax):
+
+1. Start only when `ship-train plan` reports `due.due: true` **and** `trainReady: true`. Not due: wait.
+2. Every refusal below (`unaudited`, `run-not-converged`, `ancestry-only`, `store-unavailable`,
+   `unbindable`) stops the train. Fix the PR or leave it out; never override.
+3. The coordinator **never** adds `--waive`, `--allow-unaudited`, `--end-of-day`, `--accept-interleaved`
+   or `--accept-provenance-mismatch`. Those stay human-typed (next section; Recovery). A `sync` refusal
+   stops a coordinator-started train: report it and wait for the user.
+4. **T8 consumer sync only when every store consumers use has the migrations the train carries**
+   (coordinator-playbook §4: a fast-forward of CES main is a live deploy to consumer hooks). Check
+   read-only (`npm run stores:drift`); if any store is behind, land is still fine, but stop before T8,
+   say which store, and leave the migration (a deploy-environment write) and T8 to the user. The held run
+   still does T7 and T9, recording only what it did (landed; sync held); the later `sync` run records its own event.
+5. Only a coordinator session starts a train. A worker or chip never does.
+6. Merge rules from the user's grant still apply: squash, pinned to the audited, CI-green head, never
+   `gh pr merge --auto`; `ship-train land` already pins each merge to the manifest head.
 
 ## Overrides: read only from the invocation
 
 `--waive <n,…>` (declare a gate for a PR whose evidence is only partial),
 `--allow-unaudited <n,…>` (land a PR no audit run covers) and `--end-of-day`
 (make a small train due). They are honoured **only** when the user typed them on
-this `/ship-checked --train` invocation. Pass the **same** flags to `plan` and `land`;
+this `/ship-checked --train` invocation; a coordinator-started train carries none. Pass the **same** flags to `plan` and `land`;
 nothing carries them between steps, and a conversation that merely mentions
 skipping a gate is never one. Adding one on your own initiative to get past a
 refusal is the gate working, not a defect.
@@ -64,7 +87,7 @@ state: fleet's train manifest, GitHub, git and the audit store.
 | T6 | **Verify**: every landed claim must be TRUE (trailers parse; git and the store support each one); derives the final merge OID and any interleaved foreign commits; `--write-note` files the actual gates for the next entry | `node scripts/ship-train.mjs verify --train <id> --write-note` |
 | T7 | Post-land advisories, once per train | SKILL.md Steps 6.5–6.7 |
 | T8 | **Consumer sync**: re-verifies in the same invocation, then publishes the final merge OID from a clean detached worktree (`sync-to-repos`, then `sync-pr`) | `node scripts/ship-train.mjs sync --train <id>` |
-| T9 | Ship event: ONE `record-ship-event` per `/ship-checked --train` invocation (a train finished across two invocations records two, each true of its own) | SKILL.md Step 7 |
+| T9 | Ship event: ONE `record-ship-event` per train **run**: a typed `/ship-checked --train` invocation, or one coordinator-started pass of T1–T9 (a train finished across two runs, e.g. after `--resume`, records two, each true of its own) | SKILL.md Step 7 |
 
 ## Refusals in `plan` and `land`
 
@@ -107,7 +130,7 @@ a run started by `ship-train land` records that it requires a message, and a
 resume without one stops before any merge.
 
 `sync` refuses unless verification is clean, or every remaining block is
-acknowledged on THIS invocation: `--accept-interleaved` (a foreign commit landed
+acknowledged on THIS invocation (typed by the user, never by a coordinator): `--accept-interleaved` (a foreign commit landed
 between the train's merges) and `--accept-provenance-mismatch` (a landed claim
 does not hold). A PR merged at a head the train did not test, an unmerged source
 and a merge off the destination's first-parent chain have **no** override. Newer
