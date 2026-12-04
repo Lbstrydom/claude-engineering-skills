@@ -178,9 +178,13 @@ async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
   if (waitMin > 720) throw new ArgvError('fleet lease run: --wait is at most 720 minutes');
   if (timeoutMin !== undefined && (timeoutMin < 1 || timeoutMin > 720)) throw new ArgvError('fleet lease run: --timeout must be from 1 to 720 minutes');
   // Plan fleet-lease-ci-running-marker D6: inside a job that declared CI running with a marker, a run that is not `--ci` would be
-  // held back by its own job's marker until its wait ran out. Only a variable that names an EXISTING marker counts.
+  // held back by its own job's marker until its wait ran out. Only a variable that names an EXISTING marker counts. It applies to a
+  // run that ACQUIRES, so `runUnderLease` calls it after re-entry was decided (`beforeAcquire`): a nested run inside a live lease
+  // inherits the marker variable too, acquires nothing, and `--ci` does not apply to it (LEASE_ONLY_FLAGS).
   const ownMarker = declaredCiMarker(ctx.env);
-  if (ownMarker && flags['--ci'] !== true) throw new ArgvError(`fleet lease run: this job declared CI running on this host (${CI_MARKER_ENV}=${ownMarker}); pass --ci (with --wait) so its own marker does not hold this run back`);
+  const refuseOwnMarker = () => {
+    if (ownMarker && flags['--ci'] !== true) throw new ArgvError(`fleet lease run: this job declared CI running on this host (${CI_MARKER_ENV}=${ownMarker}); pass --ci (with --wait) so its own marker does not hold this run back`);
+  };
   const inheritedToken = ctx.env[LEASE_RUN_TOKEN_ENV] || undefined;
   // FLEET_NOW pins the clock for tests; polling and the wait deadline still need time to pass, so it advances in real time from there.
   const t0 = ctx.now.getTime(); const r0 = Date.now();
@@ -195,7 +199,7 @@ async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
     now: () => new Date(t0 + (Date.now() - r0)),
     // Sampled after the grant and before the job starts, so the reading is the load that was ALREADY running.
     onGranted: async () => { const warn = cpuSaturationLine(await machineCpu({ env: ctx.env }), { starting: true }); if (warn) say(warn); },
-    inheritedToken,
+    inheritedToken, beforeAcquire: refuseOwnMarker,
   }, ({ token, attach, signal, nested }) => {
     if (nested) {
       const ignored = LEASE_ONLY_FLAGS.filter((f) => flags[f] !== undefined);

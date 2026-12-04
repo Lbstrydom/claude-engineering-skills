@@ -130,3 +130,37 @@ describe('runTelemetry — convergence parity with the verdict (723b5dc5)', () =
     assert.equal(tier.outcome.converged, false, 'a count-only evaluator would say true here; the gate says detector-not-run');
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════
+// Per-pass cost: an unpriced unit must stay unpriced (exp10 T4, run-telemetry.mjs:142).
+// `usageCostUsd(...) ?? cost.totalUsd` repriced a pass whose usage carried `cost_usd: null`
+// at the aggregate tier, so the pass row disagreed with `runCostUsd` in finding-assembly.
+// ═══════════════════════════════════════════════════════════════════════
+describe('runTelemetry — pass cost keeps an unpriced unit unpriced', () => {
+  async function backendPassStats(usage) {
+    const { registerWriter } = await import('../scripts/lib/durable-write.mjs');
+    const writes = [];
+    registerWriter('audit.passStats', { schemaVersion: 1, replay: async (p) => { writes.push(p); return { applied: true, rows: 1 }; } });
+    const data = telemetryData({
+      backendPassNames: ['backend'],
+      backendResults: [{ result: { pass_name: 'backend', findings: [], quick_fix_warnings: [] }, model: 'gpt-5.4', usage, latencyMs: 1 }],
+    });
+    logger._resetForTest();
+    const assembled = await assembleFindings(data);
+    await runTelemetry(data, assembled, { findings: assembled.allFindings }, { writeOutcomes: emptyWriteOutcomes() });
+    return writes.find((w) => w.passName === 'backend')?.stats;
+  }
+
+  it('cost_usd: null (one unpriced unit) is recorded as null, not repriced at the aggregate rate', async () => {
+    const stats = await backendPassStats({ input_tokens: 1000, output_tokens: 500, cost_usd: null });
+    assert.ok(stats, 'precondition: the backend pass row was written');
+    assert.equal(stats.sourceModel, 'gpt-5.4', 'precondition: a model was dispatched, so the pass is priced at all');
+    assert.equal(stats.costUsd, null);
+  });
+
+  it('a priced envelope keeps its per-request sum; a pre-field envelope falls back to aggregate pricing', async () => {
+    assert.equal((await backendPassStats({ input_tokens: 1000, output_tokens: 500, cost_usd: 0.0123 })).costUsd, 0.0123);
+    const legacy = await backendPassStats({ input_tokens: 1000, output_tokens: 500 });
+    assert.ok(typeof legacy.costUsd === 'number' && legacy.costUsd > 0);
+  });
+});

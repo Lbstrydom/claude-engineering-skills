@@ -19,7 +19,7 @@ import * as L from '../scripts/lib/fleet/lease.mjs';
 import * as M from '../scripts/lib/fleet/lease-ci-marker.mjs';
 import { LIMITS, MACHINE_DIR_ENV, MACHINE_DIR_NAME, currentScope, defaultProbe, machineDir } from '../scripts/lib/fleet/lease-model.mjs';
 import { settleQueue } from '../scripts/lib/fleet/lease-turns.mjs';
-import { cleanupFleetRoots } from './helpers/fleet-repo.mjs';
+import { cleanupFleetRoots, FLEET_CLI } from './helpers/fleet-repo.mjs';
 import { world } from './helpers/fleet-lease-world.mjs';
 
 const { decideAcquire, decideRelease, decideWait, emptyLease } = L;
@@ -452,5 +452,24 @@ describe('D6: a `lease run` inside a marked job must say --ci', () => {
     assert.equal(w.runA(['lease', 'run', '--', process.execPath, '-e', '0'], { ...now, FLEET_CI_MARKER: stale }).status, 0);
     const ci = w.runA(['lease', 'run', '--ci', '--wait', '1', '--', process.execPath, '-e', '0'], { ...now, FLEET_CI_MARKER: file });
     assert.equal(ci.status, 0, ci.stdout + ci.stderr);
+  });
+  it('re-entry is decided BEFORE the guard: a nested run inside a marked job re-enters the live lease with no --ci', () => {
+    const w = world();
+    const file = writeMarker(w.machine, { pid: 2 ** 30 });
+    const out = path.join(os.tmpdir(), `lease-d6-nested-${process.pid}-${Date.now()}.txt`);
+    const inner = `require('fs').writeFileSync(${JSON.stringify(out)}, 'ran')`;
+    // The outer (--ci) command runs a NESTED `lease run` WITHOUT --ci, inheriting FLEET_CI_MARKER and the lease token.
+    const nested = [
+      "const {spawnSync}=require('child_process');",
+      `const r=spawnSync(process.execPath,[${JSON.stringify(FLEET_CLI)},'lease','run','--',process.execPath,'-e',${JSON.stringify(inner)}],{env:process.env,stdio:'inherit'});`,
+      'process.exit(r.status);',
+    ].join('');
+    try {
+      const r = w.runA(['lease', 'run', '--ci', '--wait', '1', '--', process.execPath, '-e', nested], { FLEET_NOW: new Date().toISOString(), FLEET_CI_MARKER: file });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.equal(fs.readFileSync(out, 'utf8'), 'ran', 'the nested command ran');
+      assert.match(r.stderr, /running inside the lease this process tree already holds/);
+      assert.doesNotMatch(r.stderr, /pass --ci/);
+    } finally { fs.rmSync(out, { force: true }); }
   });
 });

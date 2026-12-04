@@ -204,6 +204,7 @@ export function canonicalDir(dir) {
  * @param {(code: number) => void} [opts.forceExit] - a SECOND signal while stopping
  * @param {'normal'|'high'} [opts.priority] - order among this repo's OWN waiting runs (a train is `high`); default normal
  * @param {{gone: () => Promise<string|null>}|null} [opts.launcher] - asked each poll; gone ends the wait (`code: 'orphaned'`)
+ * @param {() => void} [opts.beforeAcquire] - called once this run is going to ACQUIRE (after an inherited token was checked and not honoured); may throw to refuse it
  * @param {string} [opts.inheritedToken] - a token handed down by an enclosing `lease run` (`LEASE_RUN_TOKEN_ENV`): when it is the
  *   LIVE holder's for this identity, the job runs inside that lease - no acquire, queue, heartbeat, release or turn change
  * @param {boolean} [opts.queueOnRefusal] - queue this repo as a waiter when refused; default `waitMin > 0`, so a zero-wait attempt
@@ -307,6 +308,11 @@ async function runUnderLeaseOnce(opts, job) {
       return { ran: true, outcome: 'ran', nested: true, result, token: inheritedToken, released: null, ...(signalled ? { signalled } : {}), waitedMs: now().getTime() - startedAt };
     }
     log(`the inherited lease token was not honoured (${re.status === 'decided' ? re.decision.reason : re.reason}); taking the slot as an independent run`);
+  }
+  // A guard that applies only to a run that will ACQUIRE (the CLI's D6 `--ci` refusal), so it runs after re-entry was decided:
+  // a nested run inside a live lease holds nothing back and acquires nothing. A throw leaves with the signals removed.
+  if (typeof opts.beforeAcquire === 'function') {
+    try { opts.beforeAcquire(); } catch (e) { removeSignals(); throw e; }
   }
   // From here this run ACQUIRES: reserve its runner identity in this process first (audit R2 H1, R4).
   if (opts.reserveIdentity && !opts.reserveIdentity()) {
