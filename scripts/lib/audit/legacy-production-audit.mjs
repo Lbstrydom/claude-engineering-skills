@@ -44,7 +44,7 @@ import { z } from 'zod';
 import { ProducerFindingSchema, WiringIssueSchema, LedgerEntrySchema, BatchLedgerEntrySchema, buildExecutionMeta } from '../schemas.mjs';
 import { classifyProviderReadiness } from './provider-readiness.mjs';
 import {
-  safeInt, readFileOrDie, readFilesAsContext, readFilesAsContextDetailed,
+  safeInt, readFileOrDie, renderedNoFileBodies, readFilesAsContextDetailed,
   writeOutput, normalizePath, parseDiffFile, extractPlanPaths, mergeScopeFiles, classifyFiles,
   isAuditInfraFile, auditSubjectFileGuard, formatScopeAccountingLine, formatFileScopeLine, atomicWriteFileSync
 } from '../file-io.mjs';
@@ -823,6 +823,31 @@ async function runLegacyProductionAuditImpl(ctx) {
   const scopedBackendRoutes = inScope(backendRoutes);
   const scopedBackendServices = inScope(backendServices);
 
+  const effectiveRoutes = fileFilter ? scopedBackendRoutes : backendRoutes;
+  const effectiveServices = fileFilter ? scopedBackendServices : backendServices;
+  const effectiveBackend = fileFilter ? scopedBackend : backend;
+  const effectiveFrontend = fileFilter ? scopedFrontend : frontend;
+  const subjectFiles = new Set([
+    ...effectiveBackend, ...effectiveFrontend,
+    ...(splitBackend ? [...effectiveRoutes, ...effectiveServices] : []),
+  ]);
+
+  // Refuse an empty subject before any audit pass can send a prompt.
+  {
+    const guardMsg = auditSubjectFileGuard({
+      scopeMode, subjectFileCount: subjectFiles.size, hasFileFilter: Boolean(fileFilter),
+      foundCount: found.length, referencedCount: allPaths.size,
+    });
+    if (guardMsg) throw new Error(guardMsg);
+    if ((scopeMode !== 'full' || fileFilter) && subjectFiles.size > 0) {
+      // The string cannot show an empty render (footers for omitted/sensitive files are non-empty); the stats can.
+      const { context: probe, stats: probeStats } = readFilesAsContextDetailed([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
+      if (!probe || !probe.trim() || renderedNoFileBodies(probeStats)) {
+        throw new Error(`audit aborted — ${subjectFiles.size} file(s) resolved but assembled to EMPTY implementation context (unreadable / sensitive-filtered / oversized); refusing to emit a verdict over an empty prompt.`);
+      }
+    }
+  }
+
   if (fileFilter) {
     process.stderr.write(`  File scope: ${fileFilter.length} files → ${scopedBackend.length} BE + ${scopedFrontend.length} FE in scope\n`);
   }
@@ -1068,44 +1093,6 @@ async function runLegacyProductionAuditImpl(ctx) {
   // Use scoped file lists when --files is specified (delta-only auditing)
   const beCtx = readProjectContextForPass('backend');
   const bePlan = extractPlanForPass(planContent, 'backend');
-  const effectiveRoutes = fileFilter ? scopedBackendRoutes : backendRoutes;
-  const effectiveServices = fileFilter ? scopedBackendServices : backendServices;
-  const effectiveBackend = fileFilter ? scopedBackend : backend;
-  const effectiveFrontend = fileFilter ? scopedFrontend : frontend;
-
-  // The audited subject-file set — hoisted to function scope so BOTH the A1
-  // guard below AND the model-A/B generation shadow (far below) can read it. It
-  // was previously block-scoped inside the guard, so the shadow's
-  // `buildRedactedAuditContext([...subjectFiles])` referenced an undefined
-  // binding (a ReferenceError that only surfaced once the shadow was enabled —
-  // caught by the first live calibration run, model-ab-harness-v2).
-  const subjectFiles = new Set([
-    ...effectiveBackend, ...effectiveFrontend,
-    ...(splitBackend ? [...effectiveRoutes, ...effectiveServices] : []),
-  ]);
-
-  // ── A1 guard: "audit your success paths" applied to the auditor ITSELF ──
-  // Refuse to emit a verdict when 0 implementation files would reach the prompt
-  // (hollow-but-confident result). Pure predicate lives in audit-scope.mjs.
-  {
-    // (1) File-set check — scope resolved to no subject files.
-    const guardMsg = auditSubjectFileGuard({
-      scopeMode, subjectFileCount: subjectFiles.size, hasFileFilter: Boolean(fileFilter),
-      foundCount: found.length, referencedCount: allPaths.size,
-    });
-    if (guardMsg) throw new Error(guardMsg);
-    // (2) Content check (audit R1 HIGH) — files can RESOLVE yet assemble to EMPTY
-    // context (all unreadable / sensitive-filtered / oversized), which the count
-    // check can't see. Probe the actual assembled code block (cheap head-only read);
-    // an empty block = the same hollow-verdict hazard, so refuse it too.
-    if (scopeMode !== 'full' && subjectFiles.size > 0) {
-      const probe = readFilesAsContext([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
-      if (!probe || !probe.trim()) {
-        throw new Error(`audit aborted — ${subjectFiles.size} file(s) resolved but assembled to EMPTY implementation context (unreadable / sensitive-filtered / oversized); refusing to emit a verdict over an empty prompt.`);
-      }
-    }
-  }
-
   if (shouldRunPass('backend')) {
     if (splitBackend) {
       if (effectiveRoutes.length > 0) {

@@ -9,13 +9,10 @@
  * No API call is made: the guard throws BEFORE any GPT pass, so a dummy OpenAI key
  * suffices — BUT `main()` unconditionally runs `initAuditBrief()` first (Gemini Flash
  * → Claude Haiku → regex fallback chain), and Claude Haiku's `sdk`/`cli` backend
- * selection reads `CLAUDE_BACKEND` from the environment. Without pinning it here, a
- * developer machine with `CLAUDE_BACKEND=cli` set locally (routes through a real `claude
- * -p` subprocess) causes this test to make a real, slow LLM call before the guard ever
- * fires — 76-84s observed, dangerously close to the 90s timeout and the actual root
- * cause of this test's documented intermittent CI flakiness. `CLAUDE_BACKEND: 'sdk'`
- * below (paired with the already-empty `ANTHROPIC_API_KEY`) forces the fast, real
- * "no API call is made" regex-only brief fallback the docstring always claimed.
+ * selection reads `CLAUDE_BACKEND` from the environment. A local `cli` backend or
+ * Azure profile can cause real LLM calls before the guard fires. The child pins the
+ * SDK backend, disables Azure, and uses the network-blocking preload; its log is
+ * checked so a blocked request cannot masquerade as an offline success.
  */
 import test from 'node:test';
 
@@ -49,30 +46,39 @@ import test from 'node:test';
 const CLI_KILL_BUDGET_MS = 300_000;
 
 /**
- * Env for the audit CLI spawns. `CLAUDE_BACKEND: 'sdk'` (with an empty
- * ANTHROPIC_API_KEY) forces the fast regex-only brief; without it a developer
- * machine with `CLAUDE_BACKEND=cli` routes through a real `claude -p`
- * subprocess and makes a slow LLM call before the guard ever fires.
+ * Env for the audit CLI spawns. Pin the SDK and direct route, with no Claude or
+ * Gemini credentials, so the brief uses the offline fallback.
  */
 const CLI_ENV = Object.freeze({
   OPENAI_API_KEY: 'sk-test-dummy-key', GEMINI_API_KEY: '', ANTHROPIC_API_KEY: '',
-  CLAUDE_BACKEND: 'sdk',
-  MODEL_CATALOG_REFRESH: 'skip', LEARNING_DISABLE: '1', AUDIT_DB_URL: '',
+  CLAUDE_BACKEND: 'sdk', AZURE_OPENAI_ENDPOINT: '', AZURE_AI_ENDPOINT: '', AUDIT_ROUTE: 'direct',
+  MODEL_CATALOG_REFRESH: 'skip', AUDIT_TOOL_VERSION_CHECK: 'skip', LEARNING_DISABLE: '1', AUDIT_DB_URL: '', AUDIT_LOOP_DISABLE_SHARED: '1',
+  AUDIT_TIERED_PIPELINE_ENABLED: 'false', AUDIT_TIERED_SHADOW_ENABLED: 'false',
+  AUDIT_ALLOW_FOREIGN_CWD: '1',
 });
 
 /** Spawn the audit CLI; return `{exitCode, output}` with stdout+stderr merged. */
-function runAuditCli(args) {
+function runAuditCli(args, networkLog) {
+  fs.writeFileSync(networkLog, '');
+  let exitCode = 0;
+  let output = '';
   try {
-    execFileSync(process.execPath, args, {
+    execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/openai-audit.mjs', import.meta.url)), ...args], {
       encoding: 'utf8',
-      env: { ...process.env, ...CLI_ENV },
+      cwd: path.dirname(networkLog),
+      env: {
+        ...process.env, ...CLI_ENV, NO_NET_LOG: networkLog,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import=${new URL('./fixtures/no-network-preload.mjs', import.meta.url).href}`,
+      },
       timeout: CLI_KILL_BUDGET_MS,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    return { exitCode: 0, output: '' };
   } catch (e) {
-    return { exitCode: e.status ?? 1, output: `${e.stdout || ''}${e.stderr || ''}` };
+    exitCode = e.status ?? 1;
+    output = `${e.stdout || ''}${e.stderr || ''}`;
   }
+  const networkAttempts = fs.readFileSync(networkLog, 'utf8').trim().split('\n').filter(Boolean).length;
+  return { exitCode, output, networkAttempts };
 }
 
 import assert from 'node:assert/strict';
@@ -80,6 +86,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 test('CLI: a code audit over a plan whose files do not exist refuses (exit≠0, no result file)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-a1-'));
@@ -87,8 +94,10 @@ test('CLI: a code audit over a plan whose files do not exist refuses (exit≠0, 
   const out = path.join(dir, 'result.json');
   fs.writeFileSync(plan, '# Plan\n\nImplement `src/totally-nonexistent-impl-xyz.mjs` and `src/another-ghost-file.mjs`.\n');
 
-  const { exitCode, output } = runAuditCli(['scripts/openai-audit.mjs', 'code', plan, '--scope', 'plan', '--out', out]);
+  const { exitCode, output, networkAttempts } = runAuditCli(
+    ['code', plan, '--scope', 'plan', '--out', out], path.join(dir, 'network.log'));
 
+  assert.equal(networkAttempts, 0, 'the refusal must not attempt a provider request');
   assert.notEqual(exitCode, 0, `expected non-zero exit; got ${exitCode}. output:\n${output.slice(-800)}`);
   assert.match(output, /0 implementation files|refusing to emit a verdict|reached the prompt/i, 'must print the A1 refusal');
   assert.ok(!fs.existsSync(out), 'must NOT write a hollow result file when refusing');
@@ -103,8 +112,10 @@ test('CLI: an explicit but unreadable --diff (the base..HEAD range-misuse) fails
 
   // `HEAD~1..HEAD` is a git RANGE, not a file → the read throws → must fail fast,
   // not warn-and-proceed (quasi-silent degradation). Fires before any GPT pass.
-  const { exitCode, output } = runAuditCli(['scripts/openai-audit.mjs', 'code', plan, '--scope', 'plan', '--diff', 'HEAD~1..HEAD', '--out', out]);
+  const { exitCode, output, networkAttempts } = runAuditCli(
+    ['code', plan, '--scope', 'plan', '--diff', 'HEAD~1..HEAD', '--out', out], path.join(dir, 'network.log'));
 
+  assert.equal(networkAttempts, 0, 'the refusal must not attempt a provider request');
   assert.notEqual(exitCode, 0, `expected non-zero exit; got ${exitCode}. output:\n${output.slice(-800)}`);
   assert.match(output, /not a readable file|git RANGE|unified-diff FILE/i, 'must explain the --diff misuse');
   assert.ok(!fs.existsSync(out), 'must NOT write a result file');

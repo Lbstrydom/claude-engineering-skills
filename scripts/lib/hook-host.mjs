@@ -16,10 +16,9 @@
  *      fails toward current behaviour, never toward silence.
  *   2. A field this module does not know yields `null` (the hook exits 0 with no
  *      output, as before). Field names for Copilot `tool_input` are NOT published;
- *      they are mapped only from recorded fixtures (cluster A), never guessed.
- *      Until those fixtures exist, Copilot tool events normalise to `null`
- *      ("Tier 2 deferred: no recorded fixtures"), and only the documented
- *      envelope (host detection, `prompt`, output shapes) is used.
+ *      Bash is mapped from recorded evidence; Write is mapped from a synthetic
+ *      fixture and has not been confirmed by a live Write event. Other shapes
+ *      still normalise to `null`.
  *
  * Multi-file tools (Copilot `apply_patch`) are deferred: `null`, so no hook sees a
  * partial patch and no path skips the sensitive-path check (INC-001). This module
@@ -66,23 +65,35 @@ export function detectHookHost(payload) {
 /**
  * Normalise a tool event to the one shape the hooks consume.
  *
- * Claude shape only (see the module header for why Copilot is `null`):
+ * Claude shape:
  *   Bash  -> `{kind:'shell', shell:'bash', command}`
  *   PowerShell -> `{kind:'shell', shell:'powershell', command}`
  *   Edit -> `{kind:'file', op:'edit', filePath, text?}`   (`text` = `new_string`)
  *   Write -> `{kind:'file', op:'write', filePath, text?}`  (`text` = `content`)
  * `filePath` is `file_path` or `filePath`. A variant missing a REQUIRED field
  * (`command`, `filePath`) is `null`; a missing optional `text` is not.
+ * Copilot: recorded Bash uses `command`; the unconfirmed Write shape uses `path`
+ * and `file_text`.
  *
  * @param {unknown} payload parsed stdin JSON
  * @returns {ToolEvent|null}
  */
 export function normaliseToolEvent(payload) {
   if (!isObject(payload)) return null;
-  // Tier 2 (Copilot tool_input keys) is shipped only with recorded fixtures.
-  if (detectHookHost(payload) === 'copilot') return null;
-
   const input = isObject(payload.tool_input) ? payload.tool_input : {};
+  if (detectHookHost(payload) === 'copilot') {
+    if (payload.tool_name === 'Bash') {
+      return nonEmptyString(input.command) && input.command.trim()
+        ? { kind: 'shell', shell: 'bash', command: input.command }
+        : null;
+    }
+    if (payload.tool_name === 'Write' && nonEmptyString(input.path)) {
+      return typeof input.file_text === 'string'
+        ? { kind: 'file', op: 'write', filePath: input.path, text: input.file_text }
+        : { kind: 'file', op: 'write', filePath: input.path };
+    }
+    return null;
+  }
   switch (payload.tool_name) {
     case 'Bash':
     case 'PowerShell':

@@ -7,8 +7,7 @@
  *   2. SPAWNED — a real hook process fed the payload on stdin, asserting what the PROCESS did with it (stdout, stderr, exit,
  *      stub calls). A pure normaliser can be right while a hook still reads the wrong field, so the pure layer is never
  *      the only evidence.
- *   3. TIER 2 — Copilot `tool_input` keys are unpublished and mapped only from recorded fixtures (cluster A smoke run). Those
- *      tests are SKIPPED with that reason while the fixtures are absent, never passing vacuously.
+ *   3. TIER 2 — recorded Bash and synthetic, unconfirmed Write shapes are covered; other variants remain deferred.
  */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,14 +24,8 @@ const REPO_ROOT = path.resolve(TEST_DIR, '..');
 const HOOKS = path.join(REPO_ROOT, '.claude', 'hooks');
 const HOST_MODULE = path.join(REPO_ROOT, 'scripts', 'lib', 'hook-host.mjs');
 const COPILOT_FIXTURE_DIR = path.join(TEST_DIR, 'fixtures', 'hook-payloads', 'copilot');
-// Tier 2 is TOOL-EVENT recordings (`pretooluse.*` / `posttooluse.*`, runbook §6.5). The recorded prompt fixture
-// (`userpromptsubmit.json`, smoke run 2026-11-23/24) is Tier 1 evidence and must not switch these tests on.
-const isToolEventFixture = (name) => /^(pre|post)tooluse\..+\.json$/i.test(name);
-const copilotFixtures = fs.existsSync(COPILOT_FIXTURE_DIR) ? fs.readdirSync(COPILOT_FIXTURE_DIR) : [];
-const TIER2_SKIP = copilotFixtures.some(isToolEventFixture)
-  ? false
-  : 'Tier 2 deferred: no recorded Copilot tool-event fixtures (cluster A smoke run, docs/runbooks/vscode-host-smoke.md)';
 const RECORDED_PROMPT_FIXTURE = path.join(COPILOT_FIXTURE_DIR, 'userpromptsubmit.json');
+const fixture = (name) => JSON.parse(fs.readFileSync(path.join(COPILOT_FIXTURE_DIR, name), 'utf8'));
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 // Claude Code's envelope carries `transcript_path`; Copilot's documented envelope carries a string `timestamp` and none.
@@ -52,11 +45,6 @@ describe('detectHookHost', () => {
     const recorded = JSON.parse(fs.readFileSync(RECORDED_PROMPT_FIXTURE, 'utf8'));
     assert.equal(recorded.hook_event_name, 'UserPromptSubmit');
     assert.equal(detectHookHost(recorded), 'copilot');
-  });
-  it('the Tier 2 trigger counts tool-event fixtures only, never the prompt fixture', () => {
-    assert.equal(isToolEventFixture('userpromptsubmit.json'), false);
-    assert.equal(isToolEventFixture('pretooluse.bash.json'), true);
-    assert.equal(isToolEventFixture('posttooluse.str_replace_editor-v2.json'), true);
   });
   it('control: the Claude envelope is claude-code, not copilot', () => {
     assert.equal(detectHookHost(claude('PreToolUse', { tool_name: 'Bash' })), 'claude-code');
@@ -120,9 +108,20 @@ describe('normaliseToolEvent', () => {
       normaliseToolEvent(claude('PostToolUse', { tool_name: 'Edit', tool_input: ti })),
       normaliseToolEvent({ tool_name: 'Edit', tool_input: ti }));
   });
-  it('Tier 1: a Copilot-envelope tool event is null even with Claude-named keys (keys are unpublished; never guessed)', () => {
+  it('unrecorded Copilot shapes stay unmapped, including Claude-style Edit and PowerShell', () => {
     assert.equal(normaliseToolEvent(copilot('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.mjs', new_string: 'n' } })), null);
-    assert.equal(normaliseToolEvent(copilot('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'rg x' } })), null);
+    assert.equal(normaliseToolEvent(copilot('PreToolUse', { tool_name: 'PowerShell', tool_input: { command: 'rg x' } })), null);
+    assert.equal(normaliseToolEvent(fixture('posttooluse.edit.json')), null);
+    assert.equal(normaliseToolEvent(fixture('posttooluse.read.json')), null);
+  });
+  it('maps recorded Bash and synthetic Write inputs, with required-field guards', () => {
+    const bash = fixture('pretooluse.bash.json');
+    const write = fixture('posttooluse.write.json');
+    assert.deepEqual(normaliseToolEvent(bash), { kind: 'shell', shell: 'bash', command: bash.tool_input.command });
+    assert.deepEqual(normaliseToolEvent(write), { kind: 'file', op: 'write', filePath: write.tool_input.path, text: write.tool_input.file_text });
+    assert.equal(normaliseToolEvent({ ...bash, tool_input: { command: '  ' } }), null);
+    assert.equal(normaliseToolEvent({ ...write, tool_input: { file_text: 'text' } }), null);
+    assert.deepEqual(normaliseToolEvent({ ...write, tool_input: { path: 'a.mjs' } }), { kind: 'file', op: 'write', filePath: 'a.mjs' });
   });
 });
 
@@ -242,10 +241,11 @@ describe('spawned hook: what the process receives and does', () => {
     const env = () => ({ QUICKFIX_TELEMETRY_PATH: path.join(tmp, 'hits.jsonl'), LEARNING_DISABLE: '1' });
     const TRIGGER = 'try { x() } catch {}';
     it('Claude Edit with a trigger emits the byte-identical systemMessage', () => {
-      const r = spawnHook('quickfix-scan.mjs', { tool_name: 'Edit', tool_input: { file_path: 'src/a.mjs', new_string: TRIGGER } }, { env: env() });
+      const file = write('snapshot.mjs', 'export const a = 1;\n');
+      const r = spawnHook('quickfix-scan.mjs', { tool_name: 'Edit', tool_input: { file_path: file, new_string: TRIGGER } }, { env: env() });
       assert.equal(r.status, 0);
       // Whole-stdout snapshot (pre-change bytes, path separator normalised): exact whitespace and trailing newline.
-      const rel = path.join('src', 'a.mjs');
+      const rel = path.relative(REPO_ROOT, file);
       const expected = JSON.stringify({ systemMessage: [
         `⚠ Quick-fix patterns matched in ${rel}:`,
         '  • [medium] empty-catch',
@@ -357,9 +357,59 @@ describe('spawned hook: what the process receives and does', () => {
       const r = runShell('PowerShell', 'rg foo', { env: { BASH_GREP_NUDGE_DISABLE: '1' } });
       assert.deepEqual([r.status, r.stdout], [0, '']);
     });
-    it('Tier 1: a Copilot-envelope Bash event is silent', () => {
-      const r = spawnHook('bash-grep-nudge.mjs', copilot('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'rg foo' } }));
-      assert.deepEqual([r.status, r.stdout], [0, '']);
+  });
+
+  describe('Copilot fixtures in real hooks', () => {
+    const bash = fixture('pretooluse.bash.json');
+    const writePayload = fixture('posttooluse.write.json');
+    const withWrite = (file, text) => ({ ...writePayload, tool_input: { path: file, ...(text === undefined ? {} : { file_text: text }) } });
+    const env = () => ({ QUICKFIX_TELEMETRY_PATH: path.join(tmp, 'copilot-hits.jsonl'), LEARNING_DISABLE: '1' });
+
+    it('Bash produces a Copilot deny; a non-search command is silent', () => {
+      const r = spawnHook('bash-grep-nudge.mjs', bash);
+      assert.equal(r.status, 0);
+      assert.equal(JSON.parse(r.stdout).permissionDecision, 'deny');
+      const clean = spawnHook('bash-grep-nudge.mjs', { ...bash, tool_input: { ...bash.tool_input, command: 'git status' } });
+      assert.deepEqual([clean.status, clean.stdout], [0, '']);
+    });
+    it('Write triggers quickfix and syntax advice, while clean and path-only inputs behave correctly', () => {
+      const file = write('copilot-broken.mjs', 'export const a = ;\n');
+      const q = spawnHook('quickfix-scan.mjs', withWrite(file, writePayload.tool_input.file_text), { env: env() });
+      assert.equal(q.status, 0);
+      assert.match(JSON.parse(q.stdout).additionalContext, /empty-catch/);
+      const s = spawnHook('syntax-check.mjs', withWrite(file));
+      assert.equal(s.status, 0);
+      assert.match(JSON.parse(s.stdout).additionalContext, /Syntax error/);
+      const pathOnly = spawnHook('quickfix-scan.mjs', withWrite(file), { env: env() });
+      assert.deepEqual([pathOnly.status, pathOnly.stdout], [0, '']);
+      const cleanFile = write('copilot-clean.mjs', 'export const a = 1;\n');
+      for (const hook of ['quickfix-scan.mjs', 'syntax-check.mjs']) {
+        const r = spawnHook(hook, withWrite(cleanFile, 'export const a = 1;'), { env: env() });
+        assert.deepEqual([r.status, r.stdout], [0, '']);
+      }
+    });
+    it('both hosts refuse sensitive, symlinked-sensitive, and dangling paths before scanning', (t) => {
+      const secretDir = path.join(work, 'secrets');
+      fs.mkdirSync(secretDir, { recursive: true });
+      fs.writeFileSync(path.join(secretDir, 'private.mjs'), 'export const SECRET = ;\n');
+      const link = path.join(work, 'linked');
+      const dangling = path.join(work, 'dangling');
+      try {
+        fs.symlinkSync(secretDir, link, 'junction');
+        fs.symlinkSync(path.join(work, 'missing-target'), dangling, 'junction');
+      } catch (error) {
+        if (['EPERM', 'EACCES', 'ENOTSUP'].includes(error.code)) return t.skip(`junction creation unavailable: ${error.code}`);
+        throw error;
+      }
+      for (const file of [path.join(secretDir, 'private.mjs'), path.join(link, 'private.mjs'), path.join(dangling, 'missing.mjs')]) {
+        for (const payload of [withWrite(file, 'try { x() } catch {}'), claude('PostToolUse', { tool_name: 'Write', tool_input: { file_path: file, content: 'try { x() } catch {}' } })]) {
+          for (const hook of ['quickfix-scan.mjs', 'syntax-check.mjs']) {
+            const r = spawnHook(hook, payload, { env: env() });
+            assert.deepEqual([r.status, r.stdout], [0, ''], `${hook} must not scan a sensitive or unresolved path`);
+            assert.doesNotMatch(r.stderr, /SECRET|empty-catch/);
+          }
+        }
+      }
     });
   });
 
@@ -466,21 +516,4 @@ describe('spawned hook: what the process receives and does', () => {
       assert.doesNotMatch(a.stderr, /hook-host unavailable/);
     });
   });
-});
-
-// ── 3. Tier 2 — recorded Copilot fixtures (SKIPPED until cluster A's capture lands) ──
-
-describe('Tier 2: recorded Copilot tool_input mapping', () => {
-  const rows = [
-    'normaliseToolEvent maps the recorded Copilot shell event to {kind:"shell"}',
-    'normaliseToolEvent maps the recorded Copilot edit/str_replace_editor/create event to {kind:"file"}',
-    'bash-grep-nudge: a leading rg on Copilot gives a top-level permissionDecision:"deny"; a non-grep command is silent',
-    'quickfix-scan: a trigger edit on Copilot gives a top-level additionalContext; a clean edit is silent',
-    'syntax-check: a broken .mjs on Copilot gives a top-level additionalContext; a valid one is silent',
-    'syntax-check / quickfix-scan: a sensitive path in a Copilot payload still short-circuits (INC-001)',
-  ];
-  for (const row of rows) {
-    // If fixtures ARRIVE, this fails loudly: a skipped placeholder must not turn into a silent pass.
-    it(row, { skip: TIER2_SKIP }, () => assert.fail('Tier 2 fixtures are present but this test is not implemented yet — implement it from the recorded payloads'));
-  }
 });
