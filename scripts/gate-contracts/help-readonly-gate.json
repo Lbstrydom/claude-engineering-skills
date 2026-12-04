@@ -26,7 +26,8 @@
         },
         "expectExit": 1,
         "expectStderr": "help-readonly/offender",
-        "why": "`arch-intent-bootstrap.mjs --help` RAN the bootstrap (2026-11-21) because the CLI ignored the flag. The census this gate encodes then found 54 CLIs where `--help` did real work, including a created git worktree and provider API calls. The pill overlays a CLI with no help contract that writes a file regardless of argv; the control run (the real, guarded CLI) must exit 0, so a crash in the harness cannot read as a detection."
+        "timeoutMs": 600000,
+        "why": "`arch-intent-bootstrap.mjs --help` RAN the bootstrap (2026-11-21) because the CLI ignored the flag. The census this gate encodes then found 54 CLIs where `--help` did real work, including a created git worktree and provider API calls. The pill overlays a CLI with no help contract that writes a file regardless of argv; the control run (the real, guarded CLI) must exit 0, so a crash in the harness cannot read as a detection. The full 329-CLI control took 235 seconds in a Windows pre-push run on 2026-12-01; 600 seconds bounds each run while allowing for that measured cost and contention."
       }
     }
   ]
