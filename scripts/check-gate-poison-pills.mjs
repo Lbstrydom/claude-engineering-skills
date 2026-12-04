@@ -441,7 +441,7 @@ export function spawnCaptured(exec, args, opts = {}) {
     return { ...result, stdout: read(outFile), stderr: read(errFile) };
   } finally {
     // Best effort: a surviving descendant may still hold the files open (Windows); it is a temp dir.
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* temp only */ }
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* temp only */ }
   }
 }
 
