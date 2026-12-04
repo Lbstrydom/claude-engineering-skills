@@ -42,6 +42,7 @@ jobs:
     # One slice of the default test set (scripts/lib/test-shards.mjs). The check name `full-suite` is the AGGREGATE job below.
     name: full-suite-shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
+    # Per shard (about a quarter of the work). The single job ran 19-30 min against 30, raised to 45 in #585, before sharding.
     timeout-minutes: 30
     strategy:
       fail-fast: false   # every shard reports, so one red shard does not hide a second
