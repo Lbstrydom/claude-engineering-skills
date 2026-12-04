@@ -72,7 +72,8 @@ const approved = () => ({
 });
 /** The same payload with unapproved fields carrying secrets. */
 const withUnknown = () => ({ ...approved(), unexpected_top: 'UNEXPECTED_VALUE_sk-LIVE-1234',
-  tool_input: { file_path: HOME + '\\src\\app.mjs', content: 'const k = "sk-LIVE-KEY-1234"', description: 'Contoso private' } });
+  tool_input: { file_path: HOME + '\\src\\app.mjs', content: 'const k = "sk-LIVE-KEY-1234"',
+    description: 'Contoso private', unapproved_description: 'UNAPPROVED_SECRET' } });
 
 describe('runbook scripts exist and parse', () => {
   it('both fences are extractable and are valid ESM', () => {
@@ -95,9 +96,15 @@ describe('the committed allowlist seed', () => {
   it('holds only synthetic values: no drive letter or home path', () => {
     assert.doesNotMatch(fs.readFileSync(SEED_ALLOWLIST, 'utf8'), /[A-Za-z]:[\\/]|Users[\\/]|AppData|\/home\//);
   });
-  it('does NOT pre-approve any tool_input path (those are the evidence Tier 2 needs)', () => {
-    for (const spec of Object.values(seed().events)) {
-      assert.deepEqual(Object.keys(spec).filter((k) => k.startsWith('tool_input') || k === 'tool_response'), []);
+  it('approves only the selected tool-input and result paths', () => {
+    for (const [event, spec] of Object.entries(seed().events)) {
+      const expected = ['PreToolUse', 'PostToolUse'].includes(event)
+        ? ['tool_input', 'tool_input.command', 'tool_input.description', 'tool_input.file_text', 'tool_input.path']
+        : [];
+      if (event === 'PostToolUse') expected.push('tool_result.result_type', 'tool_result.text_result_for_llm');
+      assert.deepEqual(Object.keys(spec).filter((k) =>
+        k === 'tool_input' || k.startsWith('tool_input.') || k === 'tool_result' || k.startsWith('tool_result.') ||
+        k === 'tool_response' || k.startsWith('tool_response.')).sort(), expected.sort(), event);
     }
   });
 });
@@ -122,7 +129,30 @@ describe('project.mjs — allowlist-driven, unknown paths REFUSE', () => {
       tool_name: 'Write',
       tool_use_id: 'fixture-tool-use',
     });
-    assert.match(r.stdout, /^wrote .*posttooluse\.write\.json \(allowlist version 1\)\n$/);
+    assert.match(r.stdout, new RegExp('^wrote .*posttooluse\\.write\\.json \\(allowlist version ' + seed().version + '\\)\\n$'));
+  });
+
+  it('projects tool inputs and results to synthetic values, never their original values', () => {
+    for (const event of ['PreToolUse', 'PostToolUse']) {
+      const payload = { ...approved(), hook_event_name: event,
+        tool_input: { path: HOME, file_text: 'SECRET_FILE_TEXT', description: 'SECRET_DESCRIPTION' } };
+      if (event === 'PostToolUse') payload.tool_result = { result_type: 'PRIVATE_RESULT', text_result_for_llm: 'SECRET_RESULT' };
+      const r = runProject(payload);
+      assert.equal(r.status, 0, r.stderr);
+      const out = JSON.parse(r.text);
+      assert.deepEqual(out.tool_input, { path: 'src/fixture.mjs', file_text: 'try { x() } catch {}', description: 'fixture description' });
+      if (event === 'PostToolUse') assert.deepEqual(out.tool_result, { result_type: 'success', text_result_for_llm: 'fixture result text' });
+      assert.doesNotMatch(r.text, /SECRET|PRIVATE_RESULT|secret-project/);
+    }
+    for (const [tool, input, expected] of [
+      ['Bash', { command: 'SECRET_COMMAND' }, { command: 'rg fixturePattern src' }],
+      ['Edit', 'SECRET_PATCH', 'fixture patch text'],
+    ]) {
+      const r = runProject({ ...approved(), hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input });
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(JSON.parse(r.text).tool_input, expected);
+      assert.doesNotMatch(r.text, /SECRET/);
+    }
   });
 
   it('an unknown field REFUSES: exit 2, no file, no stdout, stderr names the PATHS and never a value', () => {
@@ -130,7 +160,7 @@ describe('project.mjs — allowlist-driven, unknown paths REFUSE', () => {
     assert.equal(r.status, 2);
     assert.equal(r.stdout, '');
     assert.deepEqual(r.files, []);
-    for (const p of ['unexpected_top', 'tool_input.file_path', 'tool_input.content', 'tool_input.description']) {
+    for (const p of ['unexpected_top', 'tool_input.file_path', 'tool_input.content', 'tool_input.unapproved_description']) {
       assert.match(r.stderr, new RegExp('unknown key path: ' + p.replace('.', '\\.')), p);
     }
     for (const value of ['UNEXPECTED_VALUE', 'sk-LIVE', 'Contoso', 'secret-project', 'louis', 'real-session', 'hunter2']) {
@@ -141,17 +171,18 @@ describe('project.mjs — allowlist-driven, unknown paths REFUSE', () => {
 
   it('the same payload after the paths are approved (version bumped) yields the synthetic values', () => {
     const a = seed();
-    a.version = 2;
-    for (const p of ['unexpected_top', 'tool_input.file_path', 'tool_input.content', 'tool_input.description']) {
+    a.version += 1;
+    for (const p of ['unexpected_top', 'tool_input.file_path', 'tool_input.content', 'tool_input.unapproved_description']) {
       a.events.PostToolUse[p] = p.endsWith('file_path') ? 'src/fixture.mjs' : p.endsWith('content') ? 'try { x() } catch {}' : 'fixture-value';
     }
     const r = runProject(withUnknown(), { allowlist: a });
     assert.equal(r.status, 0, r.stderr);
     const out = JSON.parse(r.text);
-    assert.deepEqual(out.tool_input, { file_path: 'src/fixture.mjs', content: 'try { x() } catch {}', description: 'fixture-value' });
+    assert.deepEqual(out.tool_input, { file_path: 'src/fixture.mjs', content: 'try { x() } catch {}',
+      description: 'fixture description', unapproved_description: 'fixture-value' });
     assert.equal(out.unexpected_top, 'fixture-value');
     for (const needle of ['sk-LIVE', 'Contoso', 'UNEXPECTED_VALUE', 'secret-project']) assert.ok(!r.text.includes(needle), needle);
-    assert.match(r.stdout, /allowlist version 2/);
+    assert.match(r.stdout, new RegExp('allowlist version ' + a.version));
   });
 
   it('a nested object under an unapproved key refuses by every leaf path, never dropping it', () => {
@@ -166,7 +197,7 @@ describe('project.mjs — allowlist-driven, unknown paths REFUSE', () => {
 
   it('approved array paths project element by element and keep the array length', () => {
     const a = seed();
-    a.version = 2;
+    a.version += 1;
     a.events.PostToolUse['tool_input.edits[].old'] = 'fixture old text';
     const r = runProject({ ...approved(), tool_input: { edits: [{ old: 'A_SECRET' }, { old: 'B_SECRET' }] } }, { allowlist: a });
     assert.equal(r.status, 0, r.stderr);
@@ -234,7 +265,7 @@ describe('project.mjs — allowlist-driven, unknown paths REFUSE', () => {
     assert.match(again.stdout, /^identical to posttooluse.write.json, skipped/);
     // a second payload, same event + tool, with an extra approved path: a different shape
     const a = seed();
-    a.version = 2;
+    a.version += 1;
     a.events.PostToolUse.extra_flag = true;
     fs.writeFileSync(first.allowFile, JSON.stringify(a));
     const second = path.join(path.dirname(first.input), 'raw2.json');
@@ -271,7 +302,7 @@ describe('project.mjs — allowlist-driven, unknown paths REFUSE', () => {
     assert.ok(!e.stderr.includes('Contoso'));
     // approving the tool name in the allowlist (version bumped) makes the same payload pass the tool gate
     const a = seed();
-    a.version = 2;
+    a.version += 1;
     a.tools.push('NewVendorTool');
     const ok = runProject({ hook_event_name: 'PreToolUse', tool_name: 'NewVendorTool' }, { allowlist: a });
     assert.equal(ok.status, 0, ok.stderr);
