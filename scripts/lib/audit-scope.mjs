@@ -487,7 +487,9 @@ export function formatFileScopeLine({ filterCount, backend, frontend }) {
  * @returns {string|null} refusal message, or null when the audit may proceed
  */
 export function auditSubjectFileGuard({ scopeMode, subjectFileCount, hasFileFilter, foundCount = 0, referencedCount = 0 }) {
-  if (scopeMode === 'full' || subjectFileCount > 0) return null;
+  // Full scope reads broadly, but an explicit `--files` allowlist narrows it to exactly those files:
+  // `--scope full --files <none that resolve>` is as hollow as any other empty subject.
+  if ((scopeMode === 'full' && !hasFileFilter) || subjectFileCount > 0) return null;
   // The remediation hint names `--files`, NOT `--changed`. Until 2026-08-13 it
   // said "Pass `--changed <files>` explicitly", which is the flag that CANNOT
   // fix a scope problem: `--changed` is the R2+ impact set (reopen detection),

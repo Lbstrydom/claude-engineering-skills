@@ -839,7 +839,7 @@ async function runLegacyProductionAuditImpl(ctx) {
       foundCount: found.length, referencedCount: allPaths.size,
     });
     if (guardMsg) throw new Error(guardMsg);
-    if (scopeMode !== 'full' && subjectFiles.size > 0) {
+    if ((scopeMode !== 'full' || fileFilter) && subjectFiles.size > 0) {
       const probe = readFilesAsContext([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
       if (!probe || !probe.trim()) {
         throw new Error(`audit aborted — ${subjectFiles.size} file(s) resolved but assembled to EMPTY implementation context (unreadable / sensitive-filtered / oversized); refusing to emit a verdict over an empty prompt.`);

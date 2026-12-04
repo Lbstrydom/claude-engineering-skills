@@ -193,16 +193,18 @@ describe('call records: review hardening (audit r1)', () => {
     assert.notEqual(a.requestKey, b.requestKey);
   });
 
-  it('a different wire model and a different schema shape force the call live', async () => {
-    cfg(); await call(client(), 'MODELCASE');
+  it('a different wire model and a different schema shape force the call live', async (t) => {
+    // Under an Azure profile the wire id is the fixed deployment, so a model change cannot alter it and the
+    // case is SKIPPED (reported as skipped) rather than passing without testing anything.
     const beforeModel = MODEL;
-    const beforeWire = wireModel();
     try {
+      cfg(); await call(client(), 'MODELCASE');
+      const beforeWire = wireModel();
       setModel(beforeModel === 'some-other-model' ? 'some-other-model-2' : 'some-other-model'); cfg({ resume: true });
+      if (wireModel() === beforeWire) { t.skip('the active route pins the wire model (Azure deployment); a model change cannot alter it'); return; }
       const changed = client();
-      const replayed = beforeWire === wireModel();
-      assert.equal((await call(changed, 'MODELCASE')).replayed, replayed ? true : undefined, 'wire model determines identity');
-      assert.equal(changed.calls.length, replayed ? 0 : 1);
+      assert.equal((await call(changed, 'MODELCASE')).replayed, undefined, 'a changed wire model must not replay');
+      assert.equal(changed.calls.length, 1);
     } finally { setModel(beforeModel); }
     cfg({ resume: true });
     const Other = z.object({ findings: z.array(z.string()), extra: z.string().nullable() }).strict();

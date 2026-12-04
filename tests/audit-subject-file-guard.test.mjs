@@ -31,6 +31,12 @@ test('allows the audit when subject files are present', () => {
   assert.equal(auditSubjectFileGuard({ scopeMode: 'diff', subjectFileCount: 3, hasFileFilter: true, foundCount: 5, referencedCount: 5 }), null);
 });
 
+test('full scope with an explicit --files allowlist that resolves nothing is refused', () => {
+  const msg = auditSubjectFileGuard({ scopeMode: 'full', subjectFileCount: 0, hasFileFilter: true, foundCount: 0, referencedCount: 0 });
+  assert.match(msg, /0 implementation files reached the prompt/);
+  assert.equal(auditSubjectFileGuard({ scopeMode: 'full', subjectFileCount: 2, hasFileFilter: true }), null, 'control: a resolving allowlist passes');
+});
+
 test('full-repo scope is exempt (reads broadly even with 0 plan-resolved subject files)', () => {
   assert.equal(auditSubjectFileGuard({ scopeMode: 'full', subjectFileCount: 0, hasFileFilter: false, foundCount: 0, referencedCount: 0 }), null);
 });
