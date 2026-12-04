@@ -25,6 +25,7 @@ This is the list to read when asking "what is in flight?".
 | [Out-of-diff audit noise — a pre-existing tag (8a) and changed-chunk scoping (1c)](./audit-out-of-diff-noise.md) | `In Progress` | 8a and the 1c mechanism are built (1c is OFF by default); the recall campaign below has not run, so 1c stays… |
 | [Audit routing on the Azure work profile — env layering, AUDIT_ROUTE, route line, bundle stamp](./audit-routing-azure-profile.md) | `In Progress` |  |
 | [One CI-evidence oracle for fleet landing (approve, serial, ship-batch, rollup)](./ci-evidence-oracle.md) | `Draft` |  |
+| [shard the CES full suite across parallel Actions jobs](./ci-full-suite-sharding.md) | `In Progress` |  |
 | [Coordinator-owned aggregate ship (one ship action per batch)](./coordinator-aggregate-ship.md) | `In Progress` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Fable 5.2 vs Opus 5.5 on coordinator-grade decisions](./fable-vs-opus-decision-eval.md) | `Approved` |  |
@@ -67,7 +68,7 @@ This is the list to read when asking "what is in flight?".
 | [Telemetry linkage as a structural contract](./telemetry-linkage-structural.md) | `In Progress` |  |
 | [make `npm test` hang-proof (a per-test stall limit and an idle watchdog)](./test-runner-hang-guard.md) | `In Progress` | implemented and audited on branch claude/wonderful-vaughan-7cdb0c; PR open, merge pending |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
-| [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Cluster A smoke run done 2026-11-23/24, PARTIAL; Cluster D is Tier 1 only,… |
+| [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and synthetic Write shapes |
 
 ## Parked
 

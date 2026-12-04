@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { redactSecrets } from './secret-patterns.mjs';
 import { classifyPath, normalisePath as canonicalNormalisePath } from './sensitive-paths.mjs';
+export { resolveAndClassify } from './sensitive-paths.mjs';
 import {
   parseValidatedThreshold, parseValidatedMinHits,
   QUICKFIX_SKIP_THRESHOLD_DEFAULT, QUICKFIX_MIN_HITS_DEFAULT,

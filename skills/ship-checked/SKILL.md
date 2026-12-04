@@ -1083,9 +1083,8 @@ prints `{"ok":true,"cloud":false}` and returns 0.
 
 ## Train mode (`/ship-checked --train`)
 
-**Source-repo-gated** (`package.json.name === "claude-engineering-skills"`); consumers skip it. One human invocation lands several already-audited, `fleet ready` PRs: one status entry,
-per-PR provenance in each squash commit, one combined test run, one consumer sync. **Human-only, like the rest of this skill** — `--train` does not relax the
-explicit-invocation rule above. Its three flags come only from this invocation. Runbook:
+**Source-repo-gated** (`package.json.name === "claude-engineering-skills"`); consumers skip it. One run lands several audited, `fleet ready` PRs: one status entry,
+per-PR provenance, one combined test run, one consumer sync. **Plain `/ship-checked` stays human-invoked**; a repo coordinator holding the user's own standing grant may run the train itself, within hard limits (train-mode.md §Who runs what). The three flags are user-typed only. Runbook:
 `references/train-mode.md` (read it before running any verb of
 `node scripts/ship-train.mjs plan | message | land | verify | sync`).
 

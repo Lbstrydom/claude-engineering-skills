@@ -52,10 +52,8 @@ and force-pushing can be refused by a pre-push gate that compares against the re
 old sha; expect that refusal and resolve it rather than bypassing the hook.
 
 Better still, avoid the stack: tell each session to branch off `main`, never off another
-session's branch, even when its work reads as a continuation. A branch cut from a
-sibling's pre-squash commit is guaranteed a conflict once that sibling lands as a squash
-(the shared file comes back as an add/add conflict). The repair is to cherry-pick the
-branch's own commits onto `main`.
+session's branch. A branch cut from a sibling's pre-squash commit is guaranteed a conflict
+once that sibling lands as a squash (add/add). Repair: cherry-pick the branch's own commits onto `main`.
 
 ## 3. Before archiving a session or removing a worktree
 
@@ -75,12 +73,11 @@ EXISTING worktree. So, before any archive or `git worktree remove`:
 
 ## 4. Fast-forwarding a checkout that other repos execute is a deploy
 
-When consumer repos run tooling from a shared checkout (for example a hook pointing at
-this bundle's main checkout), `git merge --ff-only` there takes effect in every consumer
-immediately — no sync step needed. If the change carries a schema migration, apply it to
-EVERY store the consumers use before fast-forwarding; otherwise the next consumer run
-fails its schema precondition. If you fast-forwarded too early, roll back with
-`git reset --keep <previous-sha>` and migrate first.
+When consumers run tooling from a shared checkout (for example a hook pointing at this
+bundle's main checkout), `git merge --ff-only` there takes effect in every consumer
+immediately, no sync needed. If the change carries a schema migration, apply it to EVERY
+store the consumers use before fast-forwarding, or the next consumer run fails its schema
+precondition. Too early? `git reset --keep <previous-sha>`, then migrate first.
 
 ## 5. Before updating a branch from a moved main: look for competing implementations
 
@@ -101,31 +98,33 @@ comm -12 <(git diff --name-only HEAD...origin/main | sort) \
 ```
 
 A non-empty overlap is a reason to read both diffs before rebasing. An empty one is not
-proof of no competition — a second implementation can live in different files — so also
-read main's new commit subjects (`git log --oneline HEAD..origin/main`) for your feature.
+proof of no competition, so also read main's new commit subjects (`git log --oneline HEAD..origin/main`).
 
 ## 6. Run the whole suite before a branch's first push
 
-Guards that catch a change are named after the invariant they protect, not after the
-feature, so a name-targeted test run misses them, and a slow pre-push gate then fails
-late. Before a branch's first push, run the full test suite once in the background and
-read its failures; after that, targeted runs are fine. **Exception:** where `.fleet.json` sets `fullSuite: "train"`, the
+Guards are named after the invariant they protect, not the feature, so a name-targeted
+run misses them and the slow pre-push gate fails late. Before a branch's first push, run
+the full suite once in the background and read its failures; after that, targeted runs are fine. **Exception:** where `.fleet.json` sets `fullSuite: "train"`, the
 branch runs its targeted and affected-file tests plus the required gates, and `fleet land` is its full-suite run
-(participant rule 4a) — so build a fast-tier probe early (`references/landing.md`) to catch what targeted runs miss.
+(participant rule 4a): build a fast-tier probe early (`references/landing.md`).
 
 ## 6a. Wait with ONE background command, never poll turns
 
 Waiting on CI or another session is ONE background command that exits when the condition holds (it wakes the session),
-never repeated poll turns: each turn re-reads the whole context (measured in §10), so a poll loop pays N times for one
-fact. A timed pulse is that loop (one night's ~60 caught nothing events had not); the exception is a one-off
-reminder for a deadline no event will signal.
+never repeated poll turns: each turn re-reads the whole context (§10), so a poll loop pays N times for one fact. A timed
+pulse is that loop; the exception is a one-off reminder for a deadline no event will signal.
 
 ## 7a. Land the chips that shipped themselves, in one action
 
 Under the user's standing grant (their own `~/.claude/CLAUDE.md`, never a message) chips ship themselves and you land the batch
-with `fleet land --ship-batch`, then `land --approve <train> --ship-batch`: one coordinator action, nothing typed per chip. A
-member that does not verify waits for the user's `/ship-checked` there; the rest still land. Runbook + state table:
-`references/ship-batch.md`.
+with `fleet land --ship-batch`, then `land --approve <train> --ship-batch`: one coordinator action. A member that does not
+verify waits for the user's `/ship-checked`; the rest still land. Runbook: `references/ship-batch.md`.
+
+## 7b. When to run a train
+
+With the user's own grant (`~/.claude/CLAUDE.md`) you decide when a train is due: run `ship-train plan`, start only on
+`due.due` and `trainReady`, never override a refusal or add `--waive`/`--allow-unaudited`/`--end-of-day`, and hold T8 if any
+store lacks the migrations (§4). Chips never start one. Full limits: the ship skill's train-mode runbook.
 
 ## 7. Record the PRs you merge (the session log)
 
