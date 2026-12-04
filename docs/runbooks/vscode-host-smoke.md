@@ -509,10 +509,11 @@ The script prints the fixture path it wrote, one line per payload. A fixture is 
 example `pretooluse.bash.json`. A second payload for the same event and tool with a **different** shape is kept as
 `pretooluse.bash-v2.json` (and so on); an **identical** one is skipped with a message. Nothing is overwritten or lost.
 
-### 6.3 A refusal is the expected first result: approve the paths, then re-project
+### 6.3 If projection refuses: approve the paths, then re-project
 
-The first projection of a tool event **will refuse**: the allowlist ships with the documented envelope fields only, and
-nobody has published Copilot's `tool_input` keys. stderr then lists lines like `unknown key path: tool_input.command`.
+Projection **refuses** any key path not yet approved for that event. The allowlist contains approved Copilot shapes,
+including an unconfirmed synthetic Write shape; a different recording can still introduce unknown paths. stderr lists those paths, for example
+`unknown key path: tool_input.some_new_field`.
 
 1. Read the printed **paths** privately. They hold no values, but a path is built from the payload's own key names, which
    come from the vendor's tool schema. **If any key name looks like your data (a customer name, an id), do not approve it
