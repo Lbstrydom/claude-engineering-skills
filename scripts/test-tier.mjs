@@ -17,6 +17,9 @@
  *   timing-summary --timing <file>
  *       The CI rendering of a kept report: a short table plus one `test-timing-json:` line. `full-suite.yml` appends it to the
  *       job summary, so a baseline refresh needs no local full run and no artifact. Exit 3 (nothing printed) when unusable.
+ *   verify-shards --count <n> [--workflow <file>]
+ *       The coverage guard of the sharded full suite: re-derives the shard plan (lib/test-shards.mjs) for this checkout and
+ *       exits 1 unless every default test file is in exactly one of the n shards. The aggregate `full-suite` job runs it.
  *   ci-verdict (--pr <n> | --head <rev>) [--json] [--rerun-unrelated-flake]  (the flag needs --pr; see lib/ci-flake-rerun.mjs)
  *       The MERGE verdict for a repo that runs its full suite in CI (docs/plans/ci-full-suite-actions.md): prints the
  *       one-line `test-tier/v1 full <sha> ...` only when the trusted full-suite workflow succeeded on exactly this head,
@@ -41,6 +44,8 @@ import { spawnSync } from 'node:child_process';
 import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
 import { gitCommonDir } from './lib/suite-run-record.mjs';
 import { CI_VERDICT_EXIT, CI_VERDICT_VERSION, ciVerdict, classifyCiVerdict, gatherCiEvidence, parseVerdictTarget, runText } from './lib/ci-verdict.mjs';
+import { matrixShards, planForCheckout, verifyPartition } from './lib/test-shards.mjs';
+import { parse as parseYaml } from 'yaml';
 import { classifyFlakeRerun, flakeExit, gatherFlakeEvidence, rerunUnrelatedFlake, reservationFile } from './lib/ci-flake-rerun.mjs';
 
 const EXIT = { ok: 0, error: 1, argv: 2, unmeasured: 3 };
@@ -139,6 +144,31 @@ function cmdTimingSummary() {
   if (!r.ok) { process.stderr.write(`test-tier: timing report unusable (${r.reason})
 `); return EXIT.unmeasured; }
   process.stdout.write(r.text);
+  return EXIT.ok;
+}
+
+function cmdVerifyShards() {
+  const count = Number(argOption('count'));
+  if (!Number.isInteger(count) || count < 1) throw new ArgvError('test-tier verify-shards: --count <n> (a positive integer) is required');
+  // The matrix the workflow actually runs must be exactly 1..count: a shorter or repeated matrix would leave a slice unrun while
+  // every shard that DID run validates itself. This job runs after the matrix, so it cannot be left out of it.
+  const wfFile = argOption('workflow');
+  if (wfFile) {
+    const matrix = matrixShards(parseYaml(fs.readFileSync(wfFile, 'utf8')));
+    const want = Array.from({ length: count }, (_, i) => i + 1);
+    if (JSON.stringify(matrix) !== JSON.stringify(want)) {
+      process.stderr.write(`test-tier verify-shards: ${wfFile} runs shards ${JSON.stringify(matrix)}, not ${JSON.stringify(want)}
+`);
+      return EXIT.error;
+    }
+  }
+  const { files, shards, fingerprint } = planForCheckout({ count });
+  const v = verifyPartition({ files, shards });
+  if (!v.ok) {
+    process.stderr.write(`test-tier verify-shards: the ${count} shards do not cover the test files exactly once. missing: ${v.missing.join(', ') || 'none'}; in two shards: ${v.duplicated.join(', ') || 'none'}; not a test file: ${v.unknown.join(', ') || 'none'}\n`);
+    return EXIT.error;
+  }
+  process.stdout.write(`verify-shards: ${files.length} test files, each in exactly one of ${count} shards (${shards.map((s) => s.length).join('/')}; plan ${fingerprint})\n`);
   return EXIT.ok;
 }
 
@@ -276,15 +306,16 @@ async function flakeVerdict({ run, pr }) {
 }
 
 async function main() {
-  assertKnownFlags(process.argv, ['--head', '--base', '--as-of', '--json', '--tier', '--pushes-default', '--out', '--timing', '--pr', '--rerun-unrelated-flake', '--selfcheck-relocation'], { cli: 'test-tier' });
+  assertKnownFlags(process.argv, ['--head', '--base', '--as-of', '--json', '--tier', '--pushes-default', '--out', '--timing', '--pr', '--rerun-unrelated-flake', '--count', '--workflow', '--selfcheck-relocation'], { cli: 'test-tier' });
   if (hasFlag('selfcheck-relocation')) { console.log('OK'); return EXIT.ok; }
   const sub = process.argv[2];
   if (sub === 'select') return cmdSelect();
   if (sub === 'plan') return cmdPlan();
   if (sub === 'refresh-heavy') return cmdRefresh();
   if (sub === 'timing-summary') return cmdTimingSummary();
+  if (sub === 'verify-shards') return cmdVerifyShards();
   if (sub === 'ci-verdict') return await cmdCiVerdict();
-  throw new ArgvError('usage: test-tier select --head <rev> [--base <rev>] [--json] | plan --head <rev> --out <file> [--tier full|branch] [--pushes-default] | refresh-heavy --timing <file> | timing-summary --timing <file> | ci-verdict (--pr <n> | --head <rev>) [--json] [--rerun-unrelated-flake]');
+  throw new ArgvError('usage: test-tier verify-shards --count <n> [--workflow <file>] | select --head <rev> [--base <rev>] [--json] | plan --head <rev> --out <file> [--tier full|branch] [--pushes-default] | refresh-heavy --timing <file> | timing-summary --timing <file> | ci-verdict (--pr <n> | --head <rev>) [--json] [--rerun-unrelated-flake]');
 }
 
 if (isInvokedAsScript(import.meta.url)) {

@@ -25,6 +25,10 @@ on:
   push:
     branches: [main]
 
+env:
+  # The number of shards. Keep equal to the length of the matrix below.
+  SHARD_COUNT: 4
+
 concurrency:
   group: full-suite-${{ github.ref }}
   cancel-in-progress: true
@@ -34,11 +38,15 @@ permissions:
   pull-requests: read   # gate-provenance reads labels and reviews of the PR
 
 jobs:
-  full-suite:
-    name: full-suite
+  shard:
+    # One slice of the default test set (scripts/lib/test-shards.mjs). The check name `full-suite` is the AGGREGATE job below.
+    name: full-suite-shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
-    # 3x the measured job (9.6 min on 2026-10-14).
     timeout-minutes: 30
+    strategy:
+      fail-fast: false   # every shard reports, so one red shard does not hide a second
+      matrix:
+        shard: [1, 2, 3, 4]   # its length MUST equal SHARD_COUNT (tests/full-suite-shards.test.mjs)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,7 +72,7 @@ jobs:
       # a failed base install, an unfetchable base and the bootstrap PR (no runner at the base) each print an
       # `unmeasured` notice and let the job continue.
       - name: Gate provenance (observe)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.shard == 1   # one observation per run, not one per shard
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -110,10 +118,10 @@ jobs:
       # TEST_TIMING_KEEP makes the runner copy its per-file timing report to a file on THIS runner (never uploaded). The next
       # step prints it into the job summary and the log, so a baseline refresh of .test-tiers.json can read per-file
       # timings from CI (`node scripts/test-tier.mjs refresh-heavy --timing <saved log>`) instead of a 16-minute local run.
-      - name: npm test
+      - name: npm test (shard)
         env:
           TEST_TIMING_KEEP: ${{ runner.temp }}/test-timing.json
-        run: npm test
+        run: node scripts/run-tests.mjs --shard ${{ matrix.shard }}/${{ env.SHARD_COUNT }}
 
       # Observation only, and it must never change the verdict: `if: always()` so a failing suite still reports, and the
       # command's own non-zero exit (a missing or partial report) is turned into a notice, and `continue-on-error` plus `|| true`
@@ -131,3 +139,37 @@ jobs:
           else
             echo "::notice title=audit-loop-no-measurement::test timing report unavailable or partial; no per-file timings from this run"
           fi
+
+  # The ONE required check (ruleset `main: full-suite required`) and the job `ci-verdict` grades through its workflow run. It is
+  # green only when EVERY shard succeeded, and it re-derives the shard plan to prove every test file is in exactly one shard.
+  # `if: always()` so a failed, cancelled or skipped shard turns it red instead of leaving it skipped (a skipped required check
+  # reads as passing on some rulesets).
+  full-suite:
+    name: full-suite
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Every shard must have succeeded
+        env:
+          SHARDS_RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "shard job result: $SHARDS_RESULT"
+          [ "$SHARDS_RESULT" = "success" ] || { echo "::error title=full-suite::a shard did not succeed ($SHARDS_RESULT)"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      # test-tier.mjs imports zod, so the lockfile dependencies are installed (no lifecycle scripts: nothing here builds anything).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # Coverage: no test file in no shard, none in two. The plan is derived from the checkout, so a new file is placed
+      # automatically; this proves it.
+      - name: Every test file is in exactly one shard
+        run: node scripts/test-tier.mjs verify-shards --count "$SHARD_COUNT" --workflow .github/workflows/full-suite.yml
