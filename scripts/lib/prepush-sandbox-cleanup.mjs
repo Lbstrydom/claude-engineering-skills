@@ -387,7 +387,7 @@ export function describeSweep(result, tmpDir) {
     lines.push(`  ${young.length} sandbox husk(s) present, none swept — oldest is ${oldestH}h old`
       + (allYoung ? (thresholds.length === 1 ? `, under the ${thresholds[0] / 3_600_000}h threshold` : ', each under its own age threshold') : '')
       + (live ? `; ${live} owned by a running push` : '')
-      + (kept ? `; ${kept} kept because their owner could not be shown dead (evidence-preserved, no pid, or liveness unknown)` : ''));
+      + (kept ? `; ${kept} kept because they are not provably abandoned (evidence preserved, no owner pid, or owner liveness unknown)` : ''));
   }
   return lines;
 }

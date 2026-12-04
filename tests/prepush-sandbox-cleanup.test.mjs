@@ -499,7 +499,7 @@ describe('describeSweep — the emitted wording and counts, not the runner sourc
     assert.deepEqual(describeSweep({ ...empty, young }, T), [
       '  3 sandbox husk(s) present, none swept — oldest is 3.0h old, under the 6h threshold'
       + '; 1 owned by a running push'
-      + '; 2 kept because their owner could not be shown dead (evidence-preserved, no pid, or liveness unknown)',
+      + '; 2 kept because they are not provably abandoned (evidence preserved, no owner pid, or owner liveness unknown)',
     ]);
     const onlyLive = [{ dir: 'a', ageMs: 0.5 * H, retained: 'owner-alive' }];
     assert.deepEqual(describeSweep({ ...empty, young: onlyLive }, T), [
@@ -571,7 +571,15 @@ describe('git worktree cleanup with a linked node_modules', () => {
     assert.equal(fs.existsSync(path.join(repo, 'node_modules', 'pkg', 'index.js')), true);
   });
 
-  it('verify-by-stat finishes cleanup without touching the target', () => {
+  it('verify-by-stat finishes cleanup of a SURVIVING directory without touching the target', () => {
+    // The previous case lets git remove the worktree, so `sandbox` may already be gone. Build the husk git
+    // would leave behind (a directory still holding a node_modules junction) so removal actually has work to do.
+    const survivor = fs.mkdtempSync(path.join(os.tmpdir(), `${SANDBOX_PREFIX}survivor-`));
+    fs.writeFileSync(path.join(survivor, 'leftover.txt'), 'x');
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(survivor, 'node_modules'), 'junction');
+    assert.equal(fs.existsSync(path.join(survivor, 'node_modules', 'pkg', 'index.js')), true, 'precondition: the junction resolves');
+    assert.equal(removeSandboxDir(survivor).removed, true);
+    assert.equal(fs.existsSync(survivor), false);
     assert.equal(removeSandboxDir(sandbox).removed, true);
     assert.equal(fs.existsSync(sandbox), false);
     assert.equal(
