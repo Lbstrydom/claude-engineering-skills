@@ -37,8 +37,8 @@ jobs:
   full-suite:
     name: full-suite
     runs-on: ubuntu-latest
-    # 3x the measured job (9.6 min on 2026-10-14).
-    timeout-minutes: 30
+    # Raised 30 -> 45 on 2026-12-04: the suite ran 19-30 min (main 19 min, run 47387343232). Was 3x the 9.6 min measured 2026-10-14.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

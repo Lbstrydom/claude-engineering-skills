@@ -141,15 +141,41 @@ describe('model pricing: gemini-4-argon (final-review trial, 2026-10-14)', () =>
     assert.equal(landingKey('gemini-4-argon'), 'gemini-4-argon');
     assert.equal(isPriced('gemini-4-argon'), true);
     const px = priceFor('gemini-4-argon');
-    assert.equal(px.input, 2.00);
-    assert.equal(px.output, 10.00);
+    // The introductory $2/$10 ended 2026-11-30; Google's pricing page lists
+    // $4/$20 (cache $0.20) on 2026-12-04 (experiment 10).
+    assert.equal(px.input, 4.00);
+    assert.equal(px.output, 20.00);
   });
 
   it('a budget read of an Argon review is priced from the row, never the fallback estimate', () => {
     const c = costForBudget({ input_tokens: 1_000_000, output_tokens: 100_000 }, 'gemini-4-argon');
     assert.equal(c.estimated, false, 'priced from its own row, not the conservative fallback');
-    assert.ok(Math.abs(c.totalUsd - 3.00) < 1e-9, 'expected 1M in at $2 + 100K out at $10 = $3.00, got ' + c.totalUsd);
+    assert.ok(Math.abs(c.totalUsd - 6.00) < 1e-9, 'expected 1M in at $4 + 100K out at $20 = $6.00, got ' + c.totalUsd);
   });
+});
+
+describe('model pricing: gemini-4-neon and gemini-4-carbon (experiment 10, 2026-12-04)', () => {
+  // Rates read verbatim from Google's pricing page on 2026-12-04, Standard tier:
+  // Neon $3 in / $0.15 cached / $15 out; Carbon (Argon's announced successor,
+  // which Argon calls route to from 2026-12-15) $4 / $0.20 / $20. Neither has a
+  // prompt-length tier, so neither may fall through to the tiered `gemini-pro` row.
+  for (const [id, input, cachedInput, output] of [
+    ['gemini-4-neon', 3.00, 0.15, 15.00],
+    ['gemini-4-carbon', 4.00, 0.20, 20.00],
+  ]) {
+    it(`${id} lands on its own flat row`, () => {
+      assert.equal(landingKey(id), id);
+      assert.equal(isPriced(id), true);
+      assert.deepEqual(priceFor(id), { input, output, cachedInput });
+    });
+
+    it(`${id}: a 1M-in / 100K-out review is priced from the row`, () => {
+      const c = costForBudget({ input_tokens: 1_000_000, output_tokens: 100_000 }, id);
+      assert.equal(c.estimated, false);
+      const want = input + output / 10;
+      assert.ok(Math.abs(c.totalUsd - want) < 1e-9, `expected $${want}, got ${c.totalUsd}`);
+    });
+  }
 });
 
 describe('model pricing — Fable (fleet p-ddc3, read 2026-10-25)', () => {

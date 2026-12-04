@@ -174,11 +174,17 @@ export const modelPricing = Object.freeze({
     ],
   },
   // Gemini 4 Argon: a separate line, not reached by `latest-pro`. It is selected by
-  // FINAL_REVIEW_MODEL=gemini-4-argon (machine-local trial from 2026-10-14). The rate
-  // is the INTRODUCTORY one, valid through 2026-11-30; from 2026-12-01 it is $4/$20.
-  // Re-check and update this row then, or every Argon cost reads at half its real
-  // rate. It has one flat rate at every prompt length (no >200K tier, unlike Pro).
-  'gemini-4-argon':    { input: 2.00, output: 10.00 },
+  // FINAL_REVIEW_MODEL=gemini-4-argon (machine-local trial from 2026-10-14). Its
+  // introductory $2/$10 ended 2026-11-30; this is the Standard rate read from
+  // Google's pricing page on 2026-12-04. Argon is DEPRECATED: from 2026-12-15 an
+  // Argon request routes to gemini-4-carbon at Carbon's rate (the same today).
+  // Gemini 4 rows are flat at every prompt length (no >200K tier, unlike Pro).
+  'gemini-4-argon':    { input: 4.00, output: 20.00, cachedInput: 0.20 },
+  'gemini-4-carbon':   { input: 4.00, output: 20.00, cachedInput: 0.20 },
+  // Gemini 4 Neon (released 2026-11-18), Standard tier, read 2026-12-04. Cached
+  // input is implicit caching only. Evaluated as a final reviewer in
+  // docs/research/experiment-10-gemini-neon-swap.md.
+  'gemini-4-neon':     { input: 3.00, output: 15.00, cachedInput: 0.15 },
   'gemini-flash':      { input: 0.75, output: 3.75 },
   'gemini-flash-lite': { input: 0.30, output: 2.50 },
   // Legacy key for callers still reading `gemini-3.1` — 3.1 Pro, same schedule.
