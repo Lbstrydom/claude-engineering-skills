@@ -67,6 +67,12 @@ describe('CLI integration', () => {
     assert.equal(r.exitCode, 3, 'missing --out should exit 3');
   });
 
+  it('honours the --flag=value form instead of silently ignoring it', () => {
+    const r = runLint(path.join(FIXTURES, 'clean'), '--format=json');
+    assert.equal(r.exitCode, 3, '--format=json without --out must be seen and refused (exit 3)');
+    assert.match(r.stderr || '', /--out is required with --format json/);
+  });
+
   it('refuses an unknown flag before any --fix write (no silent --dry-run)', () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'claudemd-flag-'));
     try {

@@ -45,10 +45,14 @@ function parseArgs(argv) {
   }
 
   for (let i = 2; i < argv.length; i++) {
-    switch (argv[i]) {
-      case '--format': args.format = argv[++i]; break;
-      case '--out': args.out = argv[++i]; break;
-      case '--config': args.config = argv[++i]; break;
+    // assertKnownFlags accepts `--flag=value`, so the parser must as well.
+    const eq = argv[i].startsWith('--') ? argv[i].indexOf('=') : -1;
+    const flag = eq === -1 ? argv[i] : argv[i].slice(0, eq);
+    const value = () => (eq === -1 ? argv[++i] : argv[i].slice(eq + 1));
+    switch (flag) {
+      case '--format': args.format = value(); break;
+      case '--out': args.out = value(); break;
+      case '--config': args.config = value(); break;
       case '--fix': args.fix = true; break;
       case '--yes': args.yes = true; break;
     }
