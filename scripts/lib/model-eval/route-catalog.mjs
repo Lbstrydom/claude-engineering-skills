@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSentinel, resolveModel, pickOssModel, SENTINEL_TO_TIER, OSS_POOL,
-  parseClaudeModel, parseGeminiModel, parseOpenAIModel, getLiveCatalog } from '../model-resolver.mjs';
+  parseClaudeModel, parseGeminiModel, parseGeminiNamedModel, parseOpenAIModel, getLiveCatalog } from '../model-resolver.mjs';
 import { azureConfig } from '../config.mjs';
 import { RoleSchema, CandidateSpecSchema } from './contracts.mjs';
 
@@ -118,7 +118,7 @@ function transportForProvider(provider) {
 function parsePinnedModel(id) {
   const claude = parseClaudeModel(id);
   if (claude) return { provider: 'anthropic', tier: claude.tier };
-  const gemini = parseGeminiModel(id);
+  const gemini = parseGeminiModel(id) || parseGeminiNamedModel(id);
   if (gemini) return { provider: 'google', tier: gemini.tier };
   const openai = parseOpenAIModel(id);
   if (openai) return { provider: 'openai', tier: openai.isLite ? 'mini' : null };

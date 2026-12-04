@@ -115,6 +115,37 @@ describe('pinned-model candidate routes', () => {
       /is not a registered sentinel/,
     );
   });
+
+  // Experiment 10 (2026-12-04): Gemini 4 names its models after elements
+  // (`gemini-4-neon`, `gemini-4-argon`, ...), not pro/flash tiers, so the
+  // auditor harness refused `gemini-4-neon` as "not a recognizable first-party
+  // model id" and the Tier C probe could not run.
+  for (const id of ['gemini-4-neon', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen']) {
+    it(`resolves the Gemini 4 named id ${id} to itself on the native Gemini transport`, () => {
+      const route = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: id } });
+      assert.equal(route.resolvedModel, id);
+      assert.equal(route.pricingModel, id);
+      assert.equal(route.provider, 'google');
+      assert.equal(route.transport, 'native-gemini');
+      assert.equal(route.modelLineage, `google:${id.slice('gemini-4-'.length)}`);
+    });
+  }
+
+  it('a Gemini 4 named id not verified by a catalog fails closed: Tier C, never independence-eligible', () => {
+    // Recognising the id must not mint a trusted family: with no live catalog in
+    // this process its lineage is unknown, so it cannot reach a Tier A/B judge.
+    const neon = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: 'gemini-4-neon' } });
+    assert.equal(neon.lineageStatus, 'unknown');
+    assert.equal(neon.independenceEligible, false);
+    assert.equal(neon.judgeTier, 'C');
+  });
+
+  it('does not widen to an arbitrary word after the version', () => {
+    assert.throws(
+      () => resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: 'gemini-4-banana' } }),
+      /not a recognizable first-party model id/,
+    );
+  });
 });
 
 describe('degenerateBaselines — a score must beat a classifier that reads nothing', () => {
