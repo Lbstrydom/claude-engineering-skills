@@ -248,14 +248,13 @@ export function wrapWithUsageMetering(fn, recordUsage) {
       // is Gemini by default but falls back to Opus / Azure-Claude when
       // GEMINI_API_KEY is absent. It's advisory only — cost comes from
       // `resolvedModel` pricing, so the label never changes costUsd — but
-      // keep it honest. Gemini bills thinking (thought) tokens at the OUTPUT
-      // rate and reports them SEPARATELY from output_tokens, so fold them in
-      // or the estimate silently under-counts a reasoning adjudicator
-      // (Claude paths set thinking_tokens:0, so this is a no-op there).
+      // keep it honest. `output_tokens` is already BILLED output on every transport behind the CLI (Gemini via
+      // `normalizeGeminiUsage`: candidates + thoughts; Anthropic and OpenAI fold reasoning into their output counts), and
+      // `thinking_tokens` is the share WITHIN it, never an addend: adding it billed a thinking reviewer's thoughts twice.
       recordUsage({
         provider: /gemini/i.test(model) ? 'gemini' : 'anthropic',
         modelSentinel: model, resolvedModel: model,
-        usage: { input_tokens: u.input_tokens, output_tokens: (u.output_tokens ?? 0) + (u.thinking_tokens ?? 0) },
+        usage: { input_tokens: u.input_tokens, output_tokens: u.output_tokens ?? 0 },
       });
     }
     return r;
