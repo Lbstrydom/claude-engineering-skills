@@ -423,7 +423,29 @@ export const _internals = { applyMutation, listTracked, copyTracked, findNodeMod
  * Run one contract's control + poison pair inside an isolated copy.
  * @returns {{ok: boolean, problems: string[]}}
  */
-export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot } = {}) {
+/**
+ * spawnSync with stdout/stderr captured through FILES, not pipes. With pipes, spawnSync keeps waiting for EOF
+ * after the killed gate dies, so a descendant that inherited the pipes (and outlives it) stretches the wait far
+ * past `timeout`. A file descriptor has no EOF to wait for. The result carries `stdout`/`stderr` strings as usual.
+ */
+export function spawnCaptured(exec, args, opts = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-pill-io-'));
+  const outFile = path.join(dir, 'out');
+  const errFile = path.join(dir, 'err');
+  const out = fs.openSync(outFile, 'w');
+  const err = fs.openSync(errFile, 'w');
+  try {
+    const result = spawnSync(exec, args, { ...opts, stdio: ['ignore', out, err] });
+    fs.closeSync(out); fs.closeSync(err);
+    const read = (file) => { try { return fs.readFileSync(file, opts.encoding || 'utf-8'); } catch { return ''; } };
+    return { ...result, stdout: read(outFile), stderr: read(errFile) };
+  } finally {
+    // Best effort: a surviving descendant may still hold the files open (Windows); it is a temp dir.
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* temp only */ }
+  }
+}
+
+export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot, run = spawnCaptured, remove = fs.rmSync } = {}) {
   const problems = [];
   const pill = contract.poisonPill;
   if (!pill) return { ok: true, problems: [] };       // contracted but no pill declared
@@ -431,6 +453,11 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot } = {}) {
   if (pill.isolation !== 'tmpdir') {
     problems.push(`${contract.script}: isolation must be "tmpdir" (got ${JSON.stringify(pill.isolation)}) — `
       + 'a gate that can write must not run against the real working tree');
+    return { ok: false, problems };
+  }
+  const timeoutMs = pill.timeoutMs ?? 120_000;
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 600_000) {
+    problems.push(`${contract.script}: timeoutMs must be an integer from 1 to 600000`);
     return { ok: false, problems };
   }
 
@@ -524,11 +551,15 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot } = {}) {
     }
 
     // ── control: un-overlaid copy MUST pass ──
-    const control = spawnSync(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: 120_000 });
+    // SIGKILL, not the default SIGTERM: spawnSync keeps waiting after SIGTERM, so a gate that handles it would
+    // outlive its budget. Output goes through files (spawnCaptured), so a descendant holding the output open
+    // cannot extend the wait either; the descendant itself is not killed, only no longer waited on.
+    const control = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL' });
     if (control.status !== 0) {
       problems.push(
         `${contract.script}: CONTROL run failed (exit ${control.status}) on an unmodified copy — `
         + 'the harness is not feeding the gate correctly, so a "passing" poison run would prove nothing. '
+        + `error: ${control.error?.code ?? 'none'}, signal: ${control.signal ?? 'none'}, `
         + `stderr: ${(control.stderr || '').trim().slice(0, 200)}`,
       );
       return { ok: false, problems };
@@ -552,8 +583,10 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot } = {}) {
       }
     }
 
-    const poison = spawnSync(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: 120_000 });
-    if (poison.status === 0) {
+    const poison = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL' });
+    if (poison.error || poison.status === null) {
+      problems.push(`${contract.script}: POISON run did not complete (error: ${poison.error?.code ?? 'none'}, signal: ${poison.signal ?? 'none'})`);
+    } else if (poison.status === 0) {
       problems.push(`${contract.script}: POISON run PASSED — the gate did not detect its own broken artifact`);
     }
     const stderr = `${poison.stderr || ''}${poison.stdout || ''}`;
@@ -565,7 +598,13 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot } = {}) {
       );
     }
   } finally {
-    if (!tmpRoot) fs.rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    if (!tmpRoot) {
+      try {
+        remove(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      } catch (error) {
+        problems.push(`${contract.script}: cleanup failed for ${work}: ${error.code ?? 'unknown'}: ${error.message}`);
+      }
+    }
   }
   return { ok: problems.length === 0, problems };
 }

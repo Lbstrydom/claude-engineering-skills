@@ -25,6 +25,7 @@ import {
 } from '../scripts/check-gate-poison-pills.mjs';
 import { validateCliGateContract } from '../scripts/lib/gate-honesty/schema.mjs';
 import { expandedCheckScript } from '../scripts/lib/check-chain.mjs';
+import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf-8'));
@@ -209,6 +210,118 @@ test('a pill that is not tmpdir-isolated is REFUSED, not run', () => {
   assert.match(r.problems[0], /isolation must be "tmpdir"/);
 });
 
+test('pill budgets apply to both runs and timed-out poison cannot pass', () => {
+  const repo = tmpDir();
+  const env = sanitizeGitEnv(repo);
+  execFileSync('git', ['init', '-q'], { cwd: repo, env });
+  fs.writeFileSync(path.join(repo, 'gate.mjs'), '');
+  fs.writeFileSync(path.join(repo, 'fixture.txt'), 'poison');
+  execFileSync('git', ['add', '--', 'gate.mjs', 'fixture.txt'], { cwd: repo, env });
+  const modules = _internals.findNodeModules(REPO_ROOT);
+  assert.ok(modules, 'the test needs the repository dependencies');
+  fs.symlinkSync(modules, path.join(repo, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+
+  const pill = {
+    script: 'demo',
+    poisonPill: {
+      isolation: 'tmpdir', argv: ['gate.mjs'], overlay: { 'gate.mjs': 'fixture.txt' },
+      expectStderr: 'detected', timeoutMs: 42_000,
+    },
+  };
+  const timeouts = [];
+  const killSignals = [];
+  const run = (_exec, _args, opts) => {
+    timeouts.push(opts.timeout);
+    killSignals.push(opts.killSignal);
+    return timeouts.length === 1
+      ? { status: 0, stdout: '', stderr: '' }
+      : { status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stdout: '', stderr: 'detected' };
+  };
+  const result = runPill(pill, { repoRoot: repo, run });
+  assert.deepEqual(timeouts, [42_000, 42_000]);
+  assert.deepEqual(killSignals, ['SIGKILL', 'SIGKILL'], 'a handled SIGTERM must not let a run outlive its budget');
+  assert.equal(result.ok, false);
+  assert.match(result.problems.join(' '), /ETIMEDOUT/);
+
+  const normalRuns = [];
+  delete pill.poisonPill.timeoutMs;
+  const normal = runPill(pill, {
+    repoRoot: repo,
+    run: (_exec, _args, opts) => {
+      normalRuns.push(opts.timeout);
+      return normalRuns.length === 1
+        ? { status: 0, stdout: '', stderr: '' }
+        : { status: 1, stdout: '', stderr: 'detected' };
+    },
+  });
+  assert.deepEqual(normalRuns, [120_000, 120_000]);
+  assert.equal(normal.ok, true);
+
+  const failedControl = runPill(pill, {
+    repoRoot: repo,
+    run: () => ({ status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stderr: '' }),
+  });
+  assert.equal(failedControl.ok, false);
+  assert.match(failedControl.problems.join(' '), /CONTROL.*ETIMEDOUT.*SIGTERM/);
+
+  const cleanupFailure = runPill(pill, {
+    repoRoot: repo,
+    run: () => ({ status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stderr: '' }),
+    remove: (work) => {
+      fs.rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      throw Object.assign(new Error('directory busy'), { code: 'EBUSY' });
+    },
+  });
+  assert.equal(cleanupFailure.ok, false);
+  assert.match(cleanupFailure.problems.join(' '), /CONTROL.*ETIMEDOUT/);
+  assert.match(cleanupFailure.problems.join(' '), /cleanup.*EBUSY/i);
+
+  let runs = 0;
+  const cleanupAfterSuccess = runPill(pill, {
+    repoRoot: repo,
+    run: () => ++runs === 1
+      ? { status: 0, stdout: '', stderr: '' }
+      : { status: 1, stdout: '', stderr: 'detected' },
+    remove: (work) => {
+      fs.rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      throw Object.assign(new Error('directory busy'), { code: 'EBUSY' });
+    },
+  });
+  assert.equal(cleanupAfterSuccess.ok, false);
+  assert.match(cleanupAfterSuccess.problems.join(' '), /cleanup.*EBUSY/i);
+});
+
+// Fixtures here SELF-EXPIRE after 20 s: if the budget regresses, the run lasts ~20 s and the elapsed-time
+// assertion fails; a synchronous spawn cannot be interrupted by a test timer, so they must never wait forever.
+for (const [label, gateSource] of [
+  ['ignores SIGTERM', "process.on('SIGTERM', () => {}); setTimeout(() => process.exit(0), 20_000); setInterval(() => {}, 1000);\n"],
+  ['leaves a descendant holding its output open',
+    "import { spawn } from 'node:child_process';\n"
+    + "spawn(process.execPath, ['-e', 'setTimeout(() => process.exit(0), 20000)'], { stdio: 'inherit', detached: true }).unref();\n"
+    + 'setTimeout(() => process.exit(0), 20_000); setInterval(() => {}, 1000);\n'],
+]) {
+  test(`a gate that ${label} is still bounded by its pill budget`, { timeout: 90_000 }, () => {
+    const repo = tmpDir();
+    const env = sanitizeGitEnv(repo);
+    execFileSync('git', ['init', '-q'], { cwd: repo, env });
+    fs.writeFileSync(path.join(repo, 'gate.mjs'), gateSource);
+    fs.writeFileSync(path.join(repo, 'fixture.txt'), 'poison');
+    execFileSync('git', ['add', '--', 'gate.mjs', 'fixture.txt'], { cwd: repo, env });
+    const modules = _internals.findNodeModules(REPO_ROOT);
+    assert.ok(modules, 'the test needs the repository dependencies');
+    fs.symlinkSync(modules, path.join(repo, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+    const pill = {
+      script: 'demo',
+      poisonPill: { isolation: 'tmpdir', argv: ['gate.mjs'], overlay: { 'gate.mjs': 'fixture.txt' }, expectStderr: 'detected', timeoutMs: 1_500 },
+    };
+    const started = Date.now();
+    const result = runPill(pill, { repoRoot: repo });
+    assert.ok(Date.now() - started < 12_000, `the run must end near its 1.5 s budget, took ${Date.now() - started} ms`);
+    assert.equal(result.ok, false);
+    assert.match(result.problems.join(' '), /CONTROL run failed/);
+  });
+}
+
 test('an overlay pointing at a non-existent destination is REFUSED', () => {
   // Otherwise the fixture is an orphan the gate never reads, and the pill "passes" on a
   // crash — the poison pill contracting the disease it tests for.
@@ -325,6 +438,15 @@ test('a poison-pill gate with no tamper at all is schema-invalid', () => {
   const r = validateCliGateContract(c, REPO_ROOT);
   assert.equal(r.ok, false);
   assert.match(r.errors.join(' '), /overlay or a mutate/);
+});
+
+test('poison-pill timeout budgets must be positive bounded integers', () => {
+  const c = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'gate-contracts', 'help-readonly-gate.json'), 'utf8'));
+  assert.equal(validateCliGateContract(c, REPO_ROOT).ok, true);
+  for (const timeoutMs of [0, -1, 1.5, 600_001]) {
+    c.gates[0].poisonPill.timeoutMs = timeoutMs;
+    assert.equal(validateCliGateContract(c, REPO_ROOT).ok, false, `accepted ${timeoutMs}`);
+  }
 });
 
 test('every contract file is named after the gate it declares', () => {

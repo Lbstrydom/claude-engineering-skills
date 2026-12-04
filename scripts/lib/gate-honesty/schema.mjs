@@ -130,6 +130,8 @@ const TieredShadowRow = z.object({
  * `expectStderr` is required for the same reason `expectExit` alone is not enough — a
  * non-zero exit cannot distinguish "detected the tampering" from "crashed before reading
  * anything".
+ * `timeoutMs` optionally sets a per-run bound for expensive gates; the runner defaults
+ * to 120 seconds and never permits a budget above 600 seconds.
  */
 const PoisonPillSchema = z.object({
   isolation: z.literal('tmpdir'),
@@ -141,6 +143,7 @@ const PoisonPillSchema = z.object({
   }).strict()).optional(),
   expectExit: z.number().int().optional(),
   expectStderr: z.string().min(1),
+  timeoutMs: z.number().int().min(1).max(600_000).optional(),
   why: z.string().min(1),
   needsGit: z.boolean().optional(),
 }).strict().refine(
