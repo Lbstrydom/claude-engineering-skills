@@ -470,6 +470,6 @@ describe('D6: a `lease run` inside a marked job must say --ci', () => {
       assert.equal(fs.readFileSync(out, 'utf8'), 'ran', 'the nested command ran');
       assert.match(r.stderr, /running inside the lease this process tree already holds/);
       assert.doesNotMatch(r.stderr, /pass --ci/);
-    } finally { fs.rmSync(out, { force: true, maxRetries: 3, retryDelay: 50 }); }
+    } finally { fs.rmSync(out, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
