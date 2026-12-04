@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
 import {
   DB_TEST_IMAGE,
@@ -114,6 +115,38 @@ describe('buildStepEnv', () => {
       assert.equal('AUDIT_DB_URL' in env, false, `${step} must not inherit AUDIT_DB_URL`);
       assert.equal(env.AUDIT_DB_SSL_MODE, 'disable');
       assert.equal(env.PATH, '/usr/bin', 'unrelated parent env vars must survive');
+    }
+  });
+
+  it('prevents an inherited libpq SSL mode from reaching raw pg clients', () => {
+    for (const step of ['migrate', 'schema-diff', 'contract', 'drift-justification', 'destructive-suites']) {
+      const env = buildStepEnv(step, dsn, { ...process.env, PGSSLMODE: 'require' });
+      const probe = spawnSync(process.execPath, [
+        '--input-type=module', '-e',
+        `import pg from 'pg'; if (new pg.Client({ connectionString: ${JSON.stringify(dsn)} }).connectionParameters.ssl) process.exitCode = 1;`,
+      ], { cwd: REPO_ROOT, env, encoding: 'utf8' });
+      assert.equal(probe.status, 0, `${step}: ${probe.stderr}`);
+    }
+  });
+});
+
+describe('container readiness', () => {
+  it('connects without SSL despite an inherited libpq SSL mode', async () => {
+    const OriginalClient = pg.Client;
+    const previousMode = process.env.PGSSLMODE;
+    let ssl;
+    process.env.PGSSLMODE = 'require';
+    pg.Client = class extends OriginalClient {
+      async connect() { ssl = this.connectionParameters.ssl; }
+      async end() {}
+    };
+    try {
+      assert.deepEqual(await _internals.defaultWaitForReady(5433), { ok: true });
+      assert.equal(ssl, false);
+    } finally {
+      pg.Client = OriginalClient;
+      if (previousMode === undefined) delete process.env.PGSSLMODE;
+      else process.env.PGSSLMODE = previousMode;
     }
   });
 });

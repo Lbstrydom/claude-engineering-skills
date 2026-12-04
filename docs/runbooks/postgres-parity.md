@@ -248,6 +248,9 @@ node scripts/db-test-container.mjs down  # idempotent teardown
 
 Flags: `--keep` (skip teardown after `suites`/`regen-schema`), `--port <n>`
 (default `5433` — escape hatch for a local port conflict).
+The disposable container has no TLS: the runner disables SSL for its readiness
+connection and sets `PGSSLMODE=disable` for its test subprocesses, regardless
+of an inherited libpq SSL mode. It does not change the parent environment.
 
 **The test image is pinned by digest — upgrade it deliberately.** On
 2026-10-01 the floating `pgvector/pgvector:pg16` tag moved from pgvector 0.8.6

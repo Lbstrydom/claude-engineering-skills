@@ -399,6 +399,7 @@ export function buildStepEnv(stepName, dsn, parentEnv = process.env) {
     env.AUDIT_DB_URL = dsn;
   }
   env.AUDIT_DB_SSL_MODE = 'disable';
+  env.PGSSLMODE = 'disable';
   return env;
 }
 
@@ -620,6 +621,7 @@ async function defaultWaitForReady(port, { intervalMs = 500, timeoutMs = 60000 }
   while (Date.now() < deadline) {
     const client = new pg.Client({
       host: '127.0.0.1', port, user: 'postgres', password: 'postgres', database: 'postgres',
+      ssl: false,
       connectionTimeoutMillis: Math.min(intervalMs * 2, 2000),
     });
     try {
