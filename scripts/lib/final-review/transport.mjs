@@ -111,6 +111,11 @@ function parseReviewJson(text) {
  * Approximate by construction: a token budget and an effort level are not the
  * same quantity, and no mapping makes them one. It buys comparable DEPTH across
  * arms, not identical compute — read a bake-off accordingly.
+ *
+ * A budget reaching the API is not a model thinking (experiment 10 section 1.3, 2026-12-04): the request carries it (pinned by
+ * tests/final-review-gemini-thinking-request.test.mjs), yet `gemini-4-argon` reported 0 thoughts at 4096 and 8192 on a raw
+ * `generateContent` call and 326-833 at >= 12000; Carbon and Neon think at 8192. So `medium` runs Argon WITHOUT reasoning: the
+ * model's behaviour, not a request defect. Read `thinking_tokens` for the model in use before trusting an effort level.
  */
 export const GEMINI_THINKING_BUDGET_BY_EFFORT = Object.freeze({ low: 4096, medium: 8192, high: 16384 });
 
