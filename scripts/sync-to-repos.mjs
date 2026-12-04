@@ -14,6 +14,7 @@
  *   node scripts/sync-to-repos.mjs --target ai    # sync ai-organiser only
  */
 
+import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

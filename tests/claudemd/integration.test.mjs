@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 
@@ -64,5 +65,29 @@ describe('CLI integration', () => {
   it('fails with exit 3 when --format json without --out', () => {
     const r = runLint(path.join(FIXTURES, 'clean'), '--format json');
     assert.equal(r.exitCode, 3, 'missing --out should exit 3');
+  });
+
+  it('honours the --flag=value form instead of silently ignoring it', () => {
+    const r = runLint(path.join(FIXTURES, 'clean'), '--format=json');
+    assert.equal(r.exitCode, 3, '--format=json without --out must be seen and refused (exit 3)');
+    assert.match(r.stderr || '', /--out is required with --format json/);
+  });
+
+  it('refuses an unknown flag before any --fix write (no silent --dry-run)', () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'claudemd-flag-'));
+    try {
+      fs.cpSync(path.join(FIXTURES, 'stale'), work, { recursive: true });
+      const snapshot = () => fs.readdirSync(work, { recursive: true }).sort().map((f) => {
+        const p = path.join(work, f);
+        return `${f}:${fs.statSync(p).isFile() ? fs.readFileSync(p, 'utf-8') : 'dir'}`;
+      }).join('\n');
+      const before = snapshot();
+      const r = runLint(work, '--fix --yes --dry-run');
+      assert.equal(r.exitCode, 3, `an unknown flag must exit 3; got ${r.exitCode}`);
+      assert.match(r.stderr || '', /unknown flag "--dry-run"/);
+      assert.equal(snapshot(), before, 'nothing may be written when a flag is refused');
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
   });
 });
