@@ -1,6 +1,6 @@
 # Plan: VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code
 - **Date**: 2026-11-22
-- **Status**: In Progress — Clusters A-E landed (#478-#486); Cluster A smoke run done 2026-11-23/24, PARTIAL; Cluster D is Tier 1 only, Tier 2 deferred
+- **Status**: In Progress — Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and synthetic Write shapes
 - **Author**: Claude + Louis
 - **Scope**: backend (skills prose, hooks, sync and fleet CLI strings; no UI)
 - **Target domain(s)**: `claude-hooks`, `fleet`, `shared-lib`, `skills-content`
@@ -21,7 +21,17 @@
 - **MCP:** `playwright` and `mermaid` both showed Error, cause unknown.
 - **Hooks:** all 24 captures were `UserPromptSubmit`. They projected to one fixture, `copilot/userpromptsubmit.json`, which is still on the work machine and not committed.
 
-`hosts.md` carries the exercised cells as `obs`. **Tier 2 deferred: no recorded fixtures.** The smoke run recorded no PreToolUse or PostToolUse payload, so Copilot's tool-event field names still rest on docs, not recordings.
+`hosts.md` carries the exercised cells as `obs`. At that time Tier 2 was deferred because the smoke run recorded no
+PreToolUse or PostToolUse payload.
+
+**Follow-up (2026-11-30).** Synthetic projections of later Copilot captures support Bash `command`. A synthetic
+Write fixture exercises `path`/`file_text`, but no live Write event was confirmed. Recorded Edit is a patch string
+and remains deferred, as do unrecorded variants. Two earlier
+verified patch samples each concern one file. A later scratch session recorded a two-file add patch in its pre-tool
+session log and an Edit/string event in the hook capture; that capture did not retain the string for comparison.
+Multi-file support remains explicitly deferred below.
+Quick-fix scanning now resolves and classifies paths for both hosts before scanning: unresolved paths, symlink
+targets in sensitive locations, and paths outside the repository are skipped, including for Claude.
 
 **Follow-up (2026-11-25/30, mostly 1.148.0).** The missing tool events were the capture config's empty `matcher`. With
 `version: 1` and no matcher, tool events were captured; the payloads are still raw on the work machine, so Tier 2 stays
@@ -153,8 +163,9 @@ graph LR
    - Every hook asks this one function; none re-derives the host.
    - `normaliseToolEvent(payload)` returns `{tool, filePath, text}` or `null`. `formatHookOutput(host, kind, message)`
      returns the stdout JSON for that host.
-   - Field names for Copilot tool inputs are taken **only from recorded payloads (Cluster A) or the published reference**,
-     never guessed. A field the normaliser does not know yields `null`, which means exit 0, the same as today.
+   - Copilot input fields normally require recorded payloads (Cluster A) or a published reference. The synthetic Write
+     mapping above is an explicit, unconfirmed exception; no live Write event was confirmed. A field the normaliser does
+     not know yields `null`, which means exit 0, the same as today.
 2. **Arch-memory skips its paid query only on a positive `copilot` detection** (#15). The host documents that it drops
    the output, so paying for it is pure waste. `unknown` still runs.
 3. **Ship `.mcp.json` beside `.vscode/mcp.json`** ⚑ (#5, #18 Backward Compat). It reuses the existing co-owned JSON merge
@@ -453,9 +464,9 @@ Files: `scripts/lib/sync-inventory.mjs` (modify), `scripts/lib/sync-path-map.mjs
 | `bash-grep-nudge.mjs` | PreToolUse | claude-code / unknown | `tool_name=='Bash'`, `tool_input.command` | unchanged: `{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason}}` |
 | `bash-grep-nudge.mjs` | PreToolUse | copilot | `tool_name=='Bash'`, `tool_input.<recorded key>` ✱ | `{permissionDecision:'deny',permissionDecisionReason}` |
 | `quickfix-scan.mjs` | PostToolUse | claude-code / unknown | `Edit`→`new_string`, `Write`→`content`, path `file_path\|filePath` | unchanged `{systemMessage}` |
-| `quickfix-scan.mjs` | PostToolUse | copilot | `Edit`/`Write` → recorded text and path keys ✱ | `{additionalContext}` |
+| `quickfix-scan.mjs` | PostToolUse | copilot | `Write` → synthetic, unconfirmed text and path keys; `Edit` unmapped ✱ | `{additionalContext}` |
 | `syntax-check.mjs` | PostToolUse | claude-code / unknown | path as above | unchanged `{systemMessage}` |
-| `syntax-check.mjs` | PostToolUse | copilot | recorded path key ✱ | `{additionalContext}` |
+| `syntax-check.mjs` | PostToolUse | copilot | synthetic, unconfirmed Write path key ✱ | `{additionalContext}` |
 | `arch-memory-check.sh` | UserPromptSubmit | claude-code / unknown | `prompt` (`:66`) | unchanged plain-text callout |
 | `arch-memory-check.sh` | UserPromptSubmit | copilot | `prompt` | none. Exit 0 before the embed and the RPC, plus one stderr line |
 

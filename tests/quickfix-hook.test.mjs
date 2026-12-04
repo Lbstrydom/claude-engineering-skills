@@ -41,7 +41,7 @@ describe('quickfix-hook integration', () => {
     const r = runHook({
       tool_name: 'Edit',
       tool_input: {
-        file_path: 'src/test-fixture-quickfix-edit.js',
+        file_path: 'scripts/lib/hook-host.mjs',
         new_string: 'try { x } catch {}\n',
       },
     });
@@ -51,14 +51,14 @@ describe('quickfix-hook integration', () => {
     assert.ok(out.systemMessage, 'systemMessage required');
     assert.match(out.systemMessage, /empty-catch/);
     assert.match(out.systemMessage, /Snippet:/);
-    assert.match(out.systemMessage, /test-fixture-quickfix-edit\.js/);
+    assert.match(out.systemMessage, /hook-host\.mjs/);
   });
 
   it('fires on Write with TODO comment', () => {
     const r = runHook({
       tool_name: 'Write',
       tool_input: {
-        file_path: 'src/test-fixture-quickfix-write.js',
+        file_path: 'scripts/lib/hook-host.mjs',
         content: '// TODO: implement this\nfunction foo() {}\n',
       },
     });
@@ -70,12 +70,11 @@ describe('quickfix-hook integration', () => {
   it('AC18 — never sets continue:false', () => {
     const r = runHook({
       tool_name: 'Edit',
-      tool_input: { file_path: 'a.js', new_string: 'try { x } catch {}' },
+      tool_input: { file_path: 'scripts/lib/hook-host.mjs', new_string: 'try { x } catch {}' },
     });
-    if (r.stdout.length > 0) {
-      const out = JSON.parse(r.stdout);
-      assert.notEqual(out.continue, false, 'hook must never block tool execution');
-    }
+    assert.ok(r.stdout.length > 0, 'expected a hit to verify the advisory');
+    const out = JSON.parse(r.stdout);
+    assert.notEqual(out.continue, false, 'hook must never block tool execution');
   });
 
   it('AC19 — QUICKFIX_HOOK_DISABLE=1 short-circuits silently', () => {
@@ -218,6 +217,8 @@ const LAYOUT_PROBE_CONTENT = ['try { go(); } catch (e) {}', ''].join('\n');
 
 function runInLayout(libRelDir) {
   const { root, hook } = scaffoldLayout(libRelDir);
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src', 'probe.ts'), LAYOUT_PROBE_CONTENT);
   const r = spawnSync('node', [hook], {
     input: JSON.stringify({
       tool_name: 'Write',

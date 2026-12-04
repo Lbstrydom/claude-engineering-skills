@@ -26,6 +26,7 @@ import { computeRatchetDivergences } from '../scripts/lib/gate-honesty/ratchet.m
 import { checkRatchet, BASELINE_FILENAME } from '../scripts/check-gate-contracts.mjs';
 import { GateContractBaselineSchema } from '../scripts/lib/gate-honesty/schema.mjs';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
+import { detachNodeModulesLink } from '../scripts/lib/prepush-sandbox-cleanup.mjs';
 import { rmrf } from './helpers/fixtures.mjs';
 import { expandedCheckScript } from '../scripts/lib/check-chain.mjs';
 
@@ -55,6 +56,19 @@ function findNodeModulesUpwards(startDir) {
     if (parent === dir) return null;
     dir = parent;
   }
+}
+
+function removeRatchetWorktree(sandbox, added, gitEnv, root = repoRoot) {
+  const detached = detachNodeModulesLink(sandbox);
+  if (detached.state === 'failed') {
+    throw new Error('Cannot safely detach worktree node_modules', { cause: detached.error });
+  }
+  if (added) {
+    try { execFileSync('git', ['worktree', 'remove', '--force', sandbox], { cwd: root, stdio: 'ignore', env: gitEnv }); }
+    catch { /* fall through to manual rm + prune */ }
+    try { execFileSync('git', ['worktree', 'prune'], { cwd: root, stdio: 'ignore', env: gitEnv }); } catch { /* noop */ }
+  }
+  if (fs.existsSync(sandbox)) { try { rmrf(sandbox); } catch { /* locked on win — prune handled it */ } }
 }
 
 // ── 1. Pure set rules ──────────────────────────────────────────────────────
@@ -335,6 +349,37 @@ describe('ratchet wiring (non-opt-in)', () => {
 
 // ── 5. Worktree INTEGRATION: the real binary fails on an uncontracted skill ─
 describe('ratchet integration (real checker binary, isolated worktree)', () => {
+  it('worktree cleanup preserves the node_modules junction target', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-cleanup-'));
+    const repo = path.join(root, 'repo');
+    const sandbox = path.join(root, 'worktree');
+    const target = path.join(root, 'modules');
+    const gitEnv = {
+      ...sanitizeGitEnv(repoRoot),
+      GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
+      GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+    };
+    let added = false;
+    try {
+      fs.mkdirSync(repo);
+      fs.mkdirSync(target);
+      fs.writeFileSync(path.join(target, 'sentinel'), 'preserve');
+      execFileSync('git', ['init', '--quiet'], { cwd: repo, env: gitEnv });
+      execFileSync('git', ['commit', '--quiet', '--allow-empty', '-m', 'fixture'], { cwd: repo, env: gitEnv });
+      execFileSync('git', ['worktree', 'add', '--no-checkout', '--detach', '--quiet', sandbox, 'HEAD'], { cwd: repo, env: gitEnv });
+      added = true;
+      fs.symlinkSync(target, path.join(sandbox, 'node_modules'), 'junction');
+      assert.equal(fs.readFileSync(path.join(sandbox, 'node_modules', 'sentinel'), 'utf8'), 'preserve');
+      removeRatchetWorktree(sandbox, added, gitEnv, repo);
+      added = false;
+      assert.equal(fs.existsSync(sandbox), false);
+      assert.equal(fs.readFileSync(path.join(target, 'sentinel'), 'utf8'), 'preserve');
+    } finally {
+      if (added) removeRatchetWorktree(sandbox, added, gitEnv, repo);
+      rmrf(root);
+    }
+  });
+
   it('an otherwise-valid synthetic skill with no contract and no exemption FAILS the checker', () => {
     // Defense-in-depth env strip (2026-07-23 audit): this test intentionally
     // targets the REAL repo (repoRoot), not a fixture, so it uses the
@@ -413,12 +458,7 @@ describe('ratchet integration (real checker binary, isolated worktree)', () => {
         { cwd: sandbox, encoding: 'utf-8', shell: false });
       assert.equal(run2.status, 0, `baseline exemption must clear it.\n${run2.stdout || ''}${run2.stderr || ''}`);
     } finally {
-      if (added) {
-        try { execFileSync('git', ['worktree', 'remove', '--force', sandbox], { cwd: repoRoot, stdio: 'ignore', env: gitEnv }); }
-        catch { /* fall through to manual rm + prune */ }
-        try { execFileSync('git', ['worktree', 'prune'], { cwd: repoRoot, stdio: 'ignore', env: gitEnv }); } catch { /* noop */ }
-      }
-      if (fs.existsSync(sandbox)) { try { rmrf(sandbox); } catch { /* locked on win — prune handled it */ } }
+      removeRatchetWorktree(sandbox, added, gitEnv);
     }
   });
 });

@@ -30,6 +30,7 @@
  *   node scripts/check-emit-exit-agreement.mjs --json    # machine-readable
  *   node scripts/check-emit-exit-agreement.mjs --update  # re-baseline (deliberate)
  */
+import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';

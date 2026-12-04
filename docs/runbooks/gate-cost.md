@@ -275,6 +275,8 @@ node scripts/test-tier.mjs ci-verdict --pr 123      # the merge verdict; exit 0 
 node scripts/test-tier.mjs ci-verdict --head <sha>  # a landed or pinned sha
 ```
 
+**Sharded (2026-12-04, [plan](../plans/ci-full-suite-sharding.md)).** The one job became four parallel `shard` jobs plus an aggregate job named `full-suite` (the ruleset's required check), so the suite no longer rides the job timeout. A shard is `node scripts/run-tests.mjs --shard i/n`; the plan is `scripts/lib/test-shards.mjs`, and `node scripts/test-tier.mjs verify-shards --count 4` proves every test file is in exactly one shard. A red shard turns `full-suite` red; to add capacity change `SHARD_COUNT` and the matrix together (a test pins the matrix to exactly `1..SHARD_COUNT`).
+
 Absence is never green: no run, a run for another PR/base/workflow, a PR that edits `full-suite.yml`, `gh` or the network
 down: all `unverified`, no `test-tier/v1` line. Budget (standard runners, no artifacts, no cache, cancelling concurrency)
 is gated by `tests/workflow-runner-labels.test.mjs`. Proposed branch protection, the two operating modes and the rollback:

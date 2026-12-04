@@ -8,12 +8,10 @@
  *
  *     git worktree remove --force <sandbox>
  *
- * EXITS 0 while leaving the directory standing, whenever the worktree contains
- * an entry git declines to delete. `provisionNodeModules()` puts exactly such
- * an entry there on every single run (a `node_modules` junction, or a real
- * installed tree). Reproduced directly: git deregisters the worktree, deletes
- * the tracked files, returns exit status 0, and the directory remains with
- * `node_modules` inside.
+ * exited 0 while leaving the directory standing when the worktree contained
+ * an entry Git declined to delete. This was reproduced with `node_modules`
+ * inside. Other Git versions can instead traverse a junction, so detach that
+ * link before handing the worktree to Git.
  *
  * So the runner's fallback `rmSync` was never reached — it lived in the `catch`
  * of a call that always succeeded. The leak was invisible because the ONLY
@@ -49,22 +47,9 @@ export const SANDBOX_PREFIX = 'ces-prepush-';
 export const PRESERVED_EVIDENCE_FILE = '.prepush-npm-ci.log';
 
 /**
- * How old a husk must be before a later run will sweep it REGARDLESS of who
- * owns it.
- *
- * The only thing this threshold has to clear is a CONCURRENT push's live
- * sandbox — two sessions share this repo's working tree, so a second push can
- * legitimately have a fresh sandbox on disk while this one starts. `npm run
- * check` is a minutes-long job, so six hours is orders of magnitude of
- * headroom, while still self-healing within a day rather than at the point the
- * temp volume fills. Age is a sufficient discriminator here precisely because
- * a live sandbox is always young.
- *
- * Age is the FLOOR, not the only rule: a husk whose owner process is provably
- * dead is swept at once (see {@link surveySandboxes}). Age remains the sole
- * rule whenever ownership cannot be established — a live, unknown or
- * evidence-preserving owner — because there a wrong "abandoned" is the
- * expensive error and a late sweep is only disk space.
+ * Age threshold for a sandbox with no owner pid or deliberately preserved
+ * evidence. A live or uncheckable owner is never swept on age alone.
+ * A provably dead owner without preserved evidence is swept immediately.
  */
 export const STALE_SANDBOX_AGE_MS = 6 * 60 * 60 * 1000;
 
@@ -106,7 +91,8 @@ export function sandboxOwnerPid(name) {
  * and on Windows alike (libuv opens the process and reads its exit code).
  *
  * PID REUSE can only turn a dead owner into an 'alive' reading, never the
- * reverse, so it fails SAFE: that husk simply falls back to the age rule. It is
+ * reverse, so it fails SAFE: that husk is retained, whatever its age, until the
+ * pid exits (a live or unknown owner is never swept on age alone). It is
  * deliberately not chased with a process-start-time probe (a platform-specific
  * spawn per husk) — that would buy a faster sweep of a rare case, not safety.
  *
@@ -199,8 +185,7 @@ export function removeSandboxDir(dir) {
 }
 
 /**
- * List sandbox husks in `tmpDir` certainly abandoned: older than the age
- * threshold, or owned by a process that is provably dead.
+ * List sandbox husks selected by age or a provably dead owner.
  *
  * @param {string} tmpDir
  * @param {object} [opts] - forwarded to {@link surveySandboxes}
@@ -224,8 +209,9 @@ export const RETAINED_REASONS = Object.freeze([
  * left alone.
  *
  * A husk is swept when EITHER
- *   - it is at least `maxAgeMs` old (the original rule, unchanged), OR
- *   - its owner process is provably dead (`ownerDead`): a push killed with
+ *   - its owner process is provably dead and no evidence is preserved, or
+ *   - it has no owner pid or preserved evidence, and is at least `maxAgeMs` old.
+ * A push killed with
  *     SIGKILL / `taskkill /F` / TaskStop / a closed terminal runs no handler, so
  *     its sandbox outlives it with the worktree still REGISTERED. Measured
  *     2026-10-11: two pushes stopped mid-gate left `ces-prepush-a4d6ea00-77848`
@@ -233,10 +219,9 @@ export const RETAINED_REASONS = Object.freeze([
  *     fleet scan counted — until a human removed them, because both were far
  *     younger than the six-hour age rule.
  *
- * A husk is NEVER swept early when the owner is alive (a concurrent push), when
- * liveness cannot be established, when the name carries no pid, or when it holds
- * {@link PRESERVED_EVIDENCE_FILE} (kept on purpose by a process that exited
- * normally, so its dead pid is not abandonment). Those fall back to age alone.
+ * A husk is NEVER swept when its owner is alive or liveness is unknown,
+ * regardless of age. A name with no pid or deliberately preserved evidence
+ * falls back to age only when no live or uncheckable owner is recorded.
  *
  * `young` exists because SILENCE IS AMBIGUOUS (2026-08-30). The runner logged a
  * line only when it swept something, so "swept nothing because %TEMP% is clean"
@@ -296,10 +281,16 @@ export function surveySandboxes(tmpDir, opts = {}) {
     const abs = path.join(tmpDir, entry.name);
     try {
       const ageMs = now - fs.statSync(abs).mtimeMs;
-      if (ageMs >= rule.maxAgeMs) { stale.push(abs); continue; }
-
       const retained = retentionReason(abs, entry.name, probeOwner);
-      if (retained === null) { stale.push(abs); ownerDead.push(abs); } else young.push({ dir: abs, ageMs, retained, maxAgeMs: rule.maxAgeMs });
+      if (retained === 'owner-alive' || retained === 'owner-unknown') {
+        young.push({ dir: abs, ageMs, retained, maxAgeMs: rule.maxAgeMs });
+      } else if (ageMs >= rule.maxAgeMs) {
+        stale.push(abs);
+      } else if (retained === null) {
+        stale.push(abs); ownerDead.push(abs);
+      } else {
+        young.push({ dir: abs, ageMs, retained, maxAgeMs: rule.maxAgeMs });
+      }
     } catch (error) {
       // A husk that vanished between readdir and stat is a benign race (another
       // push's sweep got there first). Anything else — permissions, I/O — means
@@ -311,17 +302,17 @@ export function surveySandboxes(tmpDir, opts = {}) {
 }
 
 /**
- * Why a not-yet-aged husk must be kept, or `null` when its owner is provably
- * dead and nothing marks it as deliberately preserved.
+ * Why a husk must be kept, or `null` when its owner is provably dead and
+ * nothing marks it as deliberately preserved.
  * @returns {string|null} one of {@link RETAINED_REASONS}, or null (sweep it)
  */
 function retentionReason(abs, name, probeOwner) {
-  if (fs.existsSync(path.join(abs, PRESERVED_EVIDENCE_FILE))) return 'evidence-preserved';
+  const preserved = fs.existsSync(path.join(abs, PRESERVED_EVIDENCE_FILE));
   const pid = sandboxOwnerPid(name);
-  if (pid === null) return 'no-owner-pid';
+  if (pid === null) return preserved ? 'evidence-preserved' : 'no-owner-pid';
   let state;
   try { state = probeOwner(pid); } catch { state = 'unknown'; } // a probe that throws proved nothing
-  if (state === 'dead') return null;
+  if (state === 'dead') return preserved ? 'evidence-preserved' : null;
   return state === 'alive' ? 'owner-alive' : 'owner-unknown';
 }
 
@@ -393,10 +384,11 @@ export function describeSweep(result, tmpDir) {
     const kept = young.length - live;
     // Each husk is held to its own prefix's age rule; one shared threshold is named only when it is the one that applies to all.
     const thresholds = [...new Set(young.map((h) => h.maxAgeMs ?? STALE_SANDBOX_AGE_MS))];
-    lines.push(`  ${young.length} sandbox husk(s) present, none swept — oldest is ${oldestH}h old, `
-      + (thresholds.length === 1 ? `under the ${thresholds[0] / 3_600_000}h threshold` : 'each under its own age threshold')
+    const allYoung = young.every((h) => h.ageMs < (h.maxAgeMs ?? STALE_SANDBOX_AGE_MS));
+    lines.push(`  ${young.length} sandbox husk(s) present, none swept — oldest is ${oldestH}h old`
+      + (allYoung ? (thresholds.length === 1 ? `, under the ${thresholds[0] / 3_600_000}h threshold` : ', each under its own age threshold') : '')
       + (live ? `; ${live} owned by a running push` : '')
-      + (kept ? `; ${kept} kept because their owner could not be shown dead (evidence-preserved, no pid, or liveness unknown)` : ''));
+      + (kept ? `; ${kept} kept because they are not provably abandoned (evidence preserved, no owner pid, or owner liveness unknown)` : ''));
   }
   return lines;
 }

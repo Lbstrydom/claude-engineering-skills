@@ -158,7 +158,7 @@ describe('createSonnetDiscoveryCall', () => {
 });
 
 describe('wrapWithUsageMetering', () => {
-  it('meters when _usage is present, folding thinking_tokens into output_tokens', async () => {
+  it('meters when _usage is present; thinking_tokens is a share WITHIN output_tokens, never added again', async () => {
     const recorded = [];
     const wrapped = wrapWithUsageMetering(
       async () => ({ verdict: 'confirmed', _usage: { input_tokens: 100, output_tokens: 50, thinking_tokens: 20 }, _model: 'gemini-pro' }),
@@ -168,7 +168,8 @@ describe('wrapWithUsageMetering', () => {
     assert.equal(result.verdict, 'confirmed', 'the rest of the result must pass through unchanged');
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0].provider, 'gemini');
-    assert.equal(recorded[0].usage.output_tokens, 70, 'thinking_tokens must be folded into output_tokens');
+    assert.equal(recorded[0].usage.output_tokens, 50, 'output_tokens is already billed output (thoughts included) on every transport: no second add');
+    assert.equal(recorded[0].usage.input_tokens, 100);
   });
 
   it('derives provider from the model id, not a hardcoded "gemini" (Opus/Azure-Claude fallback case)', async () => {

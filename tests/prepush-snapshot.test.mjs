@@ -96,20 +96,22 @@ describe('the sweep knows both prefixes, each with its own age rule', () => {
     fs.utimesSync(d, t, t);
     return d;
   }
-  it('a 25h consumer snapshot is swept, a fresh one is kept; a 7h consumer snapshot is kept while a 7h CES sandbox is swept', () => {
+  it('applies each age rule to ownerless snapshots but retains an old live owner', () => {
     const tmp = tmpDir('sweep-');
     try {
       const now = Date.now();
       const alive = () => 'alive';
-      const oldSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}aaaaaaaaaaaa-111`, 25 * hour, now);
-      const freshSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}bbbbbbbbbbbb-222`, 1 * hour, now);
-      const midSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}cccccccccccc-333`, 7 * hour, now);
-      const midCes = husk(tmp, `${SANDBOX_PREFIX}dddddddd-444`, 7 * hour, now);
+      const oldSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}aaaaaaaaaaaa-legacy`, 25 * hour, now);
+      const freshSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}bbbbbbbbbbbb-legacy`, 1 * hour, now);
+      const midSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}cccccccccccc-legacy`, 7 * hour, now);
+      const midCes = husk(tmp, `${SANDBOX_PREFIX}dddddddd-legacy`, 7 * hour, now);
+      const liveSnap = husk(tmp, `${CONSUMER_SNAPSHOT_PREFIX}eeeeeeeeeeee-111`, 25 * hour, now);
       const other = husk(tmp, 'someone-elses-dir-555', 100 * hour, now);
       const s = surveySandboxes(tmp, { now, probeOwner: alive });
       assert.deepEqual(new Set(s.stale), new Set([oldSnap, midCes]));
       assert.ok(s.young.some((h) => h.dir === freshSnap));
       assert.ok(s.young.some((h) => h.dir === midSnap && h.maxAgeMs === CONSUMER_SNAPSHOT_AGE_MS));
+      assert.ok(s.young.some((h) => h.dir === liveSnap && h.retained === 'owner-alive'));
       assert.ok(![...s.stale, ...s.young.map((h) => h.dir)].includes(other), 'never another tool\'s directory');
       assert.ok(CONSUMER_SNAPSHOT_AGE_MS > STALE_SANDBOX_AGE_MS);
     } finally { rmrf(tmp); }

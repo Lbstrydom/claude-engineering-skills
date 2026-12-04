@@ -14,8 +14,10 @@
  *   2: at least one WARN finding (no ERRORs)
  *   3: linter itself failed (bad config, scan error, or a --fix write failed)
  */
+import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { scanInstructionFiles } from './lib/claudemd/file-scanner.mjs';
 import { runRules, DEFAULT_RULES } from './lib/claudemd/rules.mjs';
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
@@ -32,11 +34,25 @@ function parseArgs(argv) {
     yes: false,
   };
 
+  // A flag this parser does not know must not be ignored: `--fix --yes --dry-run`
+  // would otherwise perform real writes while the caller asked for a preview.
+  try {
+    assertKnownFlags(argv, ['--format', '--out', '--config', '--fix', '--yes', '--help'], { cli: 'claudemd-lint' });
+  } catch (err) {
+    if (!(err instanceof ArgvError)) throw err;
+    process.stderr.write(`${R}Error${X}: ${err.message}\n`);
+    process.exit(3);
+  }
+
   for (let i = 2; i < argv.length; i++) {
-    switch (argv[i]) {
-      case '--format': args.format = argv[++i]; break;
-      case '--out': args.out = argv[++i]; break;
-      case '--config': args.config = argv[++i]; break;
+    // assertKnownFlags accepts `--flag=value`, so the parser must as well.
+    const eq = argv[i].startsWith('--') ? argv[i].indexOf('=') : -1;
+    const flag = eq === -1 ? argv[i] : argv[i].slice(0, eq);
+    const value = () => (eq === -1 ? argv[++i] : argv[i].slice(eq + 1));
+    switch (flag) {
+      case '--format': args.format = value(); break;
+      case '--out': args.out = value(); break;
+      case '--config': args.config = value(); break;
       case '--fix': args.fix = true; break;
       case '--yes': args.yes = true; break;
     }

@@ -1,11 +1,9 @@
 /**
  * @fileoverview Behavioural guards for the pre-push sandbox's cleanup path.
  *
- * The bug these pin (measured 2026-08-01): `git worktree remove --force` EXITS
- * 0 while leaving the sandbox directory on disk, because the sandbox always
- * contains a `node_modules` entry git declines to delete. The runner trusted
- * that exit code, so its fallback `rmSync` — which sat in the `catch` — never
- * ran, and one husk leaked per push with no signal at all.
+ * Git worktree removal was measured leaving a sandbox behind in 2026; other
+ * Git versions may instead follow a junction. Detach it before calling Git,
+ * then verify removal and the target's survival independently.
  *
  * These are behavioural, not source-regex, tests: the failure was a wrong
  * belief about what a subprocess's exit code proves, and only touching the
@@ -21,6 +19,7 @@ import {
   PRESERVED_EVIDENCE_FILE,
   SANDBOX_PREFIX,
   STALE_SANDBOX_AGE_MS,
+  detachNodeModulesLink,
   describeSweep,
   findStaleSandboxes,
   probePidAlive,
@@ -29,8 +28,6 @@ import {
   surveySandboxes,
   sweepStaleSandboxes,
 } from '../scripts/lib/prepush-sandbox-cleanup.mjs';
-
-const IS_WIN = process.platform === 'win32';
 
 /** A git env with the hook-leaked locals stripped, so fixture repos created
  *  here are genuinely isolated. Without this, a run INSIDE the pre-push
@@ -119,7 +116,7 @@ describe('findStaleSandboxes — age rule and prefix scoping', () => {
   before(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-sweep-test-')); });
   after(() => { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 
-  it('never sweeps a young husk — a CONCURRENT push\'s live sandbox is always young', () => {
+  it('never sweeps a young sandbox with a live owner', () => {
     // This is the safety property of the whole sweep: two sessions share this
     // repo's tree, so a second push can have a live sandbox on disk right now.
     const live = makeDir(`${SANDBOX_PREFIX}abc12345-${process.pid}`, 60_000);
@@ -129,7 +126,7 @@ describe('findStaleSandboxes — age rule and prefix scoping', () => {
 
   it('sweeps a husk older than the threshold', () => {
     const old = makeDir(`${SANDBOX_PREFIX}def67890-2222`, STALE_SANDBOX_AGE_MS + 60_000);
-    assert.ok(findStaleSandboxes(tmp, { now: NOW }).includes(old));
+    assert.ok(findStaleSandboxes(tmp, { now: NOW, probeOwner: () => 'dead' }).includes(old));
   });
 
   it('ignores other tools\' and other suites\' temp dirs', () => {
@@ -186,7 +183,7 @@ describe('findStaleSandboxes — age rule and prefix scoping', () => {
 
   it('sweepStaleSandboxes actually removes what it reports (not a vacuous green)', () => {
     const doomed = makeDir(`${SANDBOX_PREFIX}cafe0001-3333`, STALE_SANDBOX_AGE_MS * 2);
-    const { swept, failed } = sweepStaleSandboxes(tmp, { now: NOW });
+    const { swept, failed } = sweepStaleSandboxes(tmp, { now: NOW, probeOwner: (pid) => pid === 3333 ? 'dead' : 'alive' });
     assert.equal(failed.length, 0);
     assert.ok(swept.includes(doomed), 'the doomed husk must be reported swept');
     assert.equal(fs.existsSync(doomed), false, 'reported-swept must mean gone from disk');
@@ -304,6 +301,24 @@ describe('owner liveness — a killed push\'s husk goes at once; a live push\'s 
     assert.equal(fs.existsSync(dir), true);
   });
 
+  it('keeps an old sandbox when its owner is still alive or cannot be checked', () => {
+    for (const state of ['alive', 'unknown']) {
+      const dir = makeDir(`${SANDBOX_PREFIX}old-${state}-${process.pid}`, STALE_SANDBOX_AGE_MS + 60_000);
+      const { stale, young } = surveySandboxes(tmp, { now: NOW, probeOwner: () => state });
+      assert.equal(stale.includes(dir), false, `${state} owner must not be swept for age`);
+      assert.equal(young.find((row) => row.dir === dir)?.retained, `owner-${state}`);
+      assert.equal(sweepStaleSandboxes(tmp, { now: NOW, probeOwner: () => state }).swept.includes(dir), false);
+      assert.equal(fs.existsSync(dir), true);
+    }
+  });
+
+  it('keeps old preserved evidence if its recorded owner is alive', () => {
+    const dir = makeDir(`${SANDBOX_PREFIX}old-evidence-${process.pid}`, STALE_SANDBOX_AGE_MS + 60_000, [PRESERVED_EVIDENCE_FILE]);
+    const { stale, young } = surveySandboxes(tmp, { now: NOW, probeOwner: () => 'alive' });
+    assert.equal(stale.includes(dir), false);
+    assert.equal(young.find((row) => row.dir === dir)?.retained, 'owner-alive');
+  });
+
   it('keeps an evidence-preserving husk on the age rule even though its owner exited', () => {
     // A failed npm ci preserves the sandbox on purpose: the owner exits
     // NORMALLY, so its dead pid means "finished", not "killed".
@@ -328,7 +343,7 @@ describe('owner liveness — a killed push\'s husk goes at once; a live push\'s 
     ['reports unknown', () => 'unknown'],
     ['throws', () => { throw new Error('probe broke'); }],
   ]) {
-    it(`falls back to the age rule when the liveness probe ${label}`, () => {
+    it(`keeps a young husk when the liveness probe ${label}`, () => {
       const dir = makeDir(`${SANDBOX_PREFIX}unk-${label.replace(/W/g, '')}-${exitedChildPid()}`, YOUNG);
 
       const { swept, young } = sweepStaleSandboxes(tmp, { now: NOW, probeOwner });
@@ -484,7 +499,7 @@ describe('describeSweep — the emitted wording and counts, not the runner sourc
     assert.deepEqual(describeSweep({ ...empty, young }, T), [
       '  3 sandbox husk(s) present, none swept — oldest is 3.0h old, under the 6h threshold'
       + '; 1 owned by a running push'
-      + '; 2 kept because their owner could not be shown dead (evidence-preserved, no pid, or liveness unknown)',
+      + '; 2 kept because they are not provably abandoned (evidence preserved, no owner pid, or owner liveness unknown)',
     ]);
     const onlyLive = [{ dir: 'a', ageMs: 0.5 * H, retained: 'owner-alive' }];
     assert.deepEqual(describeSweep({ ...empty, young: onlyLive }, T), [
@@ -496,6 +511,13 @@ describe('describeSweep — the emitted wording and counts, not the runner sourc
     const lines = describeSweep({ ...empty, swept: ['a'], young: [{ dir: 'b', ageMs: H, retained: 'owner-alive' }] }, T);
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^ {2}swept 1 /);
+  });
+
+  it('does not describe an old live sandbox as under the age threshold', () => {
+    const young = [{ dir: 'a', ageMs: 7 * H, retained: 'owner-alive' }];
+    assert.deepEqual(describeSweep({ ...empty, young }, T), [
+      '  1 sandbox husk(s) present, none swept — oldest is 7.0h old; 1 owned by a running push',
+    ]);
   });
 
   it('warns for an un-removable husk and for paths it could not inspect', () => {
@@ -512,7 +534,7 @@ describe('describeSweep — the emitted wording and counts, not the runner sourc
   });
 });
 
-describe('the motivating defect: git worktree remove exits 0 but leaves the directory', () => {
+describe('git worktree cleanup with a linked node_modules', () => {
   let repo;
   let sandbox;
 
@@ -541,30 +563,23 @@ describe('the motivating defect: git worktree remove exits 0 but leaves the dire
     fs.rmSync(repo, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 
-  it(`git reports success yet leaves the husk behind${IS_WIN ? '' : ' (win32 only — skipped)'}`, (t) => {
-    if (!IS_WIN) return t.skip('the exit-0-with-leftovers behaviour was measured on Windows');
-
-    const status = execFileSync('git', ['worktree', 'remove', '--force', sandbox], {
+  it('detaches the junction before git removes the worktree', () => {
+    assert.equal(detachNodeModulesLink(sandbox).state, 'unlinked');
+    execFileSync('git', ['worktree', 'remove', '--force', sandbox], {
       cwd: repo, encoding: 'utf-8', env: isolatedGitEnv(),
     });
-    assert.equal(typeof status, 'string', 'git exited 0 — execFileSync throws on non-zero');
-    assert.equal(
-      fs.existsSync(sandbox), true,
-      'THE BUG: git exits 0 while the directory survives. If this ever fails, git or the '
-      + 'platform changed and the verify-by-stat below is now belt-and-braces rather than load-bearing.',
-    );
-    assert.deepEqual(fs.readdirSync(sandbox), ['node_modules'], 'the surviving entry is node_modules');
+    assert.equal(fs.existsSync(path.join(repo, 'node_modules', 'pkg', 'index.js')), true);
   });
 
-  it('verify-by-stat finishes the job git left undone', () => {
-    // Platform-independent: whatever git did or did not leave, the runner's
-    // cleanup contract is that the directory is gone afterwards.
-    try {
-      execFileSync('git', ['worktree', 'remove', '--force', sandbox], {
-        cwd: repo, stdio: 'ignore', env: isolatedGitEnv(),
-      });
-    } catch { /* the point is that its outcome is not the evidence */ }
-
+  it('verify-by-stat finishes cleanup of a SURVIVING directory without touching the target', () => {
+    // The previous case lets git remove the worktree, so `sandbox` may already be gone. Build the husk git
+    // would leave behind (a directory still holding a node_modules junction) so removal actually has work to do.
+    const survivor = fs.mkdtempSync(path.join(os.tmpdir(), `${SANDBOX_PREFIX}survivor-`));
+    fs.writeFileSync(path.join(survivor, 'leftover.txt'), 'x');
+    fs.symlinkSync(path.join(repo, 'node_modules'), path.join(survivor, 'node_modules'), 'junction');
+    assert.equal(fs.existsSync(path.join(survivor, 'node_modules', 'pkg', 'index.js')), true, 'precondition: the junction resolves');
+    assert.equal(removeSandboxDir(survivor).removed, true);
+    assert.equal(fs.existsSync(survivor), false);
     assert.equal(removeSandboxDir(sandbox).removed, true);
     assert.equal(fs.existsSync(sandbox), false);
     assert.equal(

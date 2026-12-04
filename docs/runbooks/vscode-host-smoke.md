@@ -509,10 +509,11 @@ The script prints the fixture path it wrote, one line per payload. A fixture is 
 example `pretooluse.bash.json`. A second payload for the same event and tool with a **different** shape is kept as
 `pretooluse.bash-v2.json` (and so on); an **identical** one is skipped with a message. Nothing is overwritten or lost.
 
-### 6.3 A refusal is the expected first result: approve the paths, then re-project
+### 6.3 If projection refuses: approve the paths, then re-project
 
-The first projection of a tool event **will refuse**: the allowlist ships with the documented envelope fields only, and
-nobody has published Copilot's `tool_input` keys. stderr then lists lines like `unknown key path: tool_input.command`.
+Projection **refuses** any key path not yet approved for that event. The allowlist contains approved Copilot shapes,
+including an unconfirmed synthetic Write shape; a different recording can still introduce unknown paths. stderr lists those paths, for example
+`unknown key path: tool_input.some_new_field`.
 
 1. Read the printed **paths** privately. They hold no values, but a path is built from the payload's own key names, which
    come from the vendor's tool schema. **If any key name looks like your data (a customer name, an id), do not approve it
@@ -553,7 +554,9 @@ Cluster D's Tier 2 (the quick-fix, syntax and grep hooks reading Copilot's tool 
 `pretooluse.bash.json` (the shell command), `posttooluse.edit.json` (an edit or a new file) and
 `userpromptsubmit.json`. The names follow the payload's `tool_name`; with PascalCase events, run `20261125` saw `Bash`,
 `Edit` and `Read` only: `powershell` arrived as `Bash`, and `apply_patch` (used to create files too) as `Edit`, with
-`tool_input` a **string**, not an object. If the fixtures are missing when Tier 2 starts, report
+`tool_input` a **string**, not an object. The one exception to "map only what was recorded" is the committed `Write`
+mapping (`path`, `file_text`): it rests on a synthetic fixture, no live `Write` event was confirmed, and it must be
+re-checked against a recording before anyone relies on it. If the fixtures are missing when Tier 2 starts, report
 "Tier 2 deferred: no recorded fixtures". `tests/hook-host.test.mjs` fails as soon as a tool fixture lands without its
 mapping, so commit fixtures together with the Tier 2 code. Otherwise commit only after §7 passes, and only these paths
 by name:

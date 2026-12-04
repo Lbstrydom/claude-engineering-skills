@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 3,
   "tools": [
     "Bash",
     "Edit",
@@ -44,7 +44,12 @@
       "cwd": "/fixture/repo",
       "transcript_path": "fixture-transcript.jsonl",
       "permission_mode": "default",
-      "tool_use_id": "fixture-tool-use"
+      "tool_use_id": "fixture-tool-use",
+      "tool_input.command": "rg fixturePattern src",
+      "tool_input.description": "fixture description",
+      "tool_input.path": "src/fixture.mjs",
+      "tool_input.file_text": "try { x() } catch {}",
+      "tool_input": "fixture patch text"
     },
     "preToolUse": {
       "session_id": "fixture-session",
@@ -60,7 +65,14 @@
       "cwd": "/fixture/repo",
       "transcript_path": "fixture-transcript.jsonl",
       "permission_mode": "default",
-      "tool_use_id": "fixture-tool-use"
+      "tool_use_id": "fixture-tool-use",
+      "tool_input.command": "rg fixturePattern src",
+      "tool_input.description": "fixture description",
+      "tool_input.path": "src/fixture.mjs",
+      "tool_input.file_text": "try { x() } catch {}",
+      "tool_input": "fixture patch text",
+      "tool_result.result_type": "success",
+      "tool_result.text_result_for_llm": "fixture result text"
     },
     "postToolUse": {
       "session_id": "fixture-session",

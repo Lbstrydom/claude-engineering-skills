@@ -189,12 +189,15 @@ async function main() {
     );
     process.exit(0);
   }
-  const { matchPatterns, isSensitivePath, loadSkippedPatternSet } = patternsMod;
+  const { matchPatterns, resolveAndClassify, loadSkippedPatternSet } = patternsMod;
 
-  // Sensitive-path short-circuit — never scan, never log.
-  // Check BOTH the canonicalized absolute path AND the repo-relative
-  // path so secrets/ matches whether user is in repo root or in a subdir.
-  if (isSensitivePath(absoluteFilePath) || isSensitivePath(repoRelative)) {
+  if (typeof resolveAndClassify !== 'function') {
+    process.stderr.write('  [quickfix-hook] WARN: sensitive path resolver unavailable — skipping scan\n');
+    process.exit(0);
+  }
+  // Resolve symlinks before scanning the payload or reading the file; unresolved paths fail closed.
+  const verdict = resolveAndClassify(absoluteFilePath, { repoRoot: REPO_ROOT });
+  if (verdict.category === 'sensitive') {
     process.exit(0);
   }
 
@@ -211,7 +214,7 @@ async function main() {
   // the edit itself didn't touch). Never fail the hook on a read error —
   // matchPatterns falls back to the diffText-only window when absent.
   let fullFileText;
-  try { fullFileText = fs.readFileSync(absoluteFilePath, 'utf-8'); } catch { /* fall back silently */ }
+  try { fullFileText = fs.readFileSync(verdict.canonical || absoluteFilePath, 'utf-8'); } catch { /* fall back silently */ }
 
   // Pass canonicalized repo-relative path into matchPatterns too — the
   // langGuard checks file extensions which work with either form, but
