@@ -134,9 +134,10 @@ describe('test-tier CLI', () => {
   it('cleanup', () => { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 });
 
-describe('full-suite.yml carries the report (no artifact, cache or second job: tests/workflow-runner-labels.test.mjs owns that and stays green)', () => {
+describe('full-suite.yml carries the report (no artifact or cache: tests/workflow-runner-labels.test.mjs owns that and stays green)', () => {
   it('the npm test step keeps the timing file on the runner, and the summary step runs always and cannot fail the job', () => {
-    assert.match(WORKFLOW, /name: npm test\s+env:\s+TEST_TIMING_KEEP: \$\{\{ runner\.temp \}\}\/test-timing\.json\s+run: npm test/);
+    // The suite is sharded (docs/plans/ci-full-suite-sharding.md): each SHARD job keeps its own timing file and prints its own summary.
+    assert.match(WORKFLOW, /name: npm test \(shard\)\s+env:\s+TEST_TIMING_KEEP: \$\{\{ runner\.temp \}\}\/test-timing\.json\s+run: node scripts\/run-tests\.mjs --shard /);
     const step = WORKFLOW.slice(WORKFLOW.indexOf('- name: Test timing report (job summary)'));
     assert.match(step, /if: always\(\)/);
     assert.match(step, /continue-on-error: true/, 'the step cannot turn the job red');

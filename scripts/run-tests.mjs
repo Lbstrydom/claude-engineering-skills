@@ -81,6 +81,8 @@ import { TEST_TIER_VERSION, parseHeavyList, parseTierEnvelope, validateEnvelopeA
 import { TIMING_REPORT_ENV, ranFiles, ranFilesUnavailableReason, summariseTiming } from './lib/test-timing-report.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { recordSuiteRun } from './lib/suite-run-record.mjs';
+import { TEST_DIRS, resolveShard } from './lib/test-shards.mjs';
+import { checkSelection } from './lib/test-selection-check.mjs';
 import { FAILED_FILES_MARKER } from './lib/failed-files-marker.mjs'; import { TEST_OUTCOME_FILE_ENV, outcomeFromRun, outcomeLine, writeOutcomeFile } from './lib/test-outcome-marker.mjs';
 import { performance } from 'node:perf_hooks';
 
@@ -156,7 +158,7 @@ export function scrubChildEnv(env) {
 }
 
 /** The default file set — kept byte-identical to the pre-runner npm script. */
-const DEFAULT_DIRS = Object.freeze(['tests', 'tests/claudemd', 'tests/install']);
+const DEFAULT_DIRS = TEST_DIRS;
 const DEFAULT_ARGS = DEFAULT_DIRS.map((d) => `${d}/*.test.mjs`);
 
 /**
@@ -469,8 +471,8 @@ export function adjudicateRun({ status, reportText, watchdog = null, hang = null
  *          tier?: {skipped: Array<{file: string, why: string}>, expected: Set<string>}|null}} input
  * @returns {{exitCode: number, lines: string[]}}
  */
-export function finishRun({ status, reportText, timingText = null, preflight = null, tier = null, root = process.cwd(), watchdog = null, hang = null, hangLines = [] }) {
-  const out = finishRunVerdict({ status, reportText, timingText, preflight, tier, watchdog, hang });
+export function finishRun({ status, reportText, timingText = null, preflight = null, tier = null, shard = null, root = process.cwd(), watchdog = null, hang = null, hangLines = [] }) {
+  const out = finishRunVerdict({ status, reportText, timingText, preflight, tier, shard, watchdog, hang });
   // What the progress file shows was still running when the run ended (e.g. a caller's --test-timeout let node kill a file).
   // Naming only: never moves the exit code.
   if (out.exitCode !== 0 && !watchdog && hangLines.length) out.lines.push('run-tests: what was still running when the run ended:', ...hangLines);
@@ -507,40 +509,26 @@ export function failedFilesLine(reportText, root) {
   return `${FAILED_FILES_MARKER} ${JSON.stringify([...files].sort())}`;
 }
 
-function finishRunVerdict({ status, reportText, timingText, preflight, tier, watchdog, hang }) {
+function finishRunVerdict({ status, reportText, timingText, preflight, tier, shard = null, watchdog, hang }) {
   const verdict = adjudicateRun({ status, reportText, watchdog, hang });
   const lines = [];
   if (verdict.message) lines.push(verdict.message);
   lines.push(...summariseTiming(timingText).lines);
 
   let exitCode = verdict.exitCode;
-  const selection = preflight ?? tier;
+  const selection = preflight ?? tier ?? (shard ? { skipped: [], expected: shard.expected } : null);
   if (selection) {
-    const label = preflight ? 'Preflight' : 'Branch tier';
-    const ran = ranFiles(timingText);
-    if (ran === null) {
-      if (exitCode === 0) exitCode = 1;
-      lines.push(`${label}: selection UNVERIFIED (${ranFilesUnavailableReason(timingText)}), so it cannot be confirmed that the right files ran. Failing rather than reporting a pass; re-run, or use npm test.`);
-    } else {
-      const skippedSet = new Set(selection.skipped.map((x) => x.file));
-      const ranSkipped = [...ran].filter((x) => skippedSet.has(x)).sort();
-      const missing = [...selection.expected].filter((x) => !ran.has(x)).sort();
-      // Equality, both directions: a file that ran and was neither expected nor declared skipped is a selection that
-      // does not mean what it says (audit M9).
-      const unexpected = [...ran].filter((x) => !selection.expected.has(x) && !skippedSet.has(x)).sort();
-      if (ranSkipped.length || missing.length || unexpected.length) {
-        if (exitCode === 0) exitCode = 1;
-        lines.push(`${label}: the files that ran are not the files that were selected.`);
-        if (ranSkipped.length) lines.push(`  ran although declared skipped: ${ranSkipped.join(', ')}`);
-        if (unexpected.length) lines.push(`  ran but were not selected: ${unexpected.slice(0, 10).join(', ')}${unexpected.length > 10 ? ` (+${unexpected.length - 10} more)` : ''}`);
-        if (missing.length) lines.push(`  expected but did not run: ${missing.slice(0, 10).join(', ')}${missing.length > 10 ? ` (+${missing.length - 10} more)` : ''}`);
-      }
-    }
+    const label = preflight ? 'Preflight' : shard ? `Shard ${shard.index}/${shard.count}` : 'Branch tier';
+    const check = checkSelection({ timingText, label, selection });
+    if (check.failed && exitCode === 0) exitCode = 1;
+    lines.push(...check.lines);
     if (preflight) {
       lines.push(
         'PREFLIGHT — this was NOT the gate. Skipped: ' + preflight.skipped.map((x) => `${x.file} (${x.why})`).join('; ') + '.',
         'A pass here means the files it ran passed. The pre-push gate runs everything.',
       );
+    } else if (shard) {
+      lines.push(`SHARD ${shard.index}/${shard.count} — this was one slice (${shard.expected.size} files) of the default set, NOT the full suite. The full verdict needs every shard green.`);
     } else {
       lines.push(
         `BRANCH TIER — this was NOT the full suite. Skipped ${tier.skipped.length} heavy file(s): ${tier.skipped.map((x) => x.file).join(', ') || 'none'}.`,
@@ -740,9 +728,9 @@ async function main() {
   // `--preflight=false` must mean OFF, not "accepted and inert", which `hasFlag` honours).
   // Only the part before a `--` terminator is ours to read; after it, everything is node's.
   const { head, tail } = partitionArgs(forwarded);
-  const ours = head.filter((a) => a.startsWith('--preflight') || a.startsWith('--tier-skip'));
+  const ours = head.filter((a) => a.startsWith('--preflight') || a.startsWith('--tier-skip') || a.startsWith('--shard'));
   try {
-    assertKnownFlags(ours, ['--preflight', '--tier-skip'], { cli: 'run-tests', from: 0 });
+    assertKnownFlags(ours, ['--preflight', '--tier-skip', '--shard'], { cli: 'run-tests', from: 0 });
   } catch (err) {
     process.stderr.write(`${err.message}\n`);
     process.exit(2);
@@ -754,21 +742,27 @@ async function main() {
     process.stderr.write('run-tests: --tier-skip needs the path of a test-tier/v1 envelope file.\n');
     process.exit(2);
   }
+  // `--shard <i>/<n>`: ONE slice of the full default set (scripts/lib/test-shards.mjs), for the parallel full-suite job.
+  const shardGiven = ours.some((a) => a.startsWith('--shard'));
+  let shard = null;
+  if (shardGiven) {
+    try { shard = resolveShard(argOption('shard') ?? ''); } catch (err) { process.stderr.write(`run-tests: --shard: ${err.message}\n`); process.exit(2); }
+  }
   const rest = [];
   for (let i = 0; i < head.length; i += 1) {
     const a = head[i];
     if (a.startsWith('--preflight')) continue;
-    if (a === '--tier-skip') { i += 1; continue; }
-    if (a.startsWith('--tier-skip=')) continue;
+    if (a === '--tier-skip' || a === '--shard') { i += 1; continue; }
+    if (a.startsWith('--tier-skip=') || a.startsWith('--shard=')) continue;
     rest.push(a);
   }
   rest.push(...tail);
-  if ((preflight || tierSkipFile) && rest.length > 0) {
-    process.stderr.write(`${preflight ? 'test:preflight' : '--tier-skip'} takes no other arguments (got: ${rest.join(' ')}). It runs the default set minus the files it skips.\n`);
+  if ((preflight || tierSkipFile || shardGiven) && rest.length > 0) {
+    process.stderr.write(`${preflight ? 'test:preflight' : shardGiven ? '--shard' : '--tier-skip'} takes no other arguments (got: ${rest.join(' ')}). It runs the default set minus the files it skips.\n`);
     process.exit(2);
   }
-  if (preflight && tierSkipFile) {
-    process.stderr.write('run-tests: --preflight and --tier-skip are two different selections; pass one.\n');
+  if ([preflight, Boolean(tierSkipFile), shardGiven].filter(Boolean).length > 1) {
+    process.stderr.write('run-tests: --preflight, --tier-skip and --shard are two different selections; pass only one.\n');
     process.exit(2);
   }
 
@@ -793,9 +787,12 @@ async function main() {
   const split = partitionArgs(rest);
   const caller = extractReporterFlags(split.head);
   const userArgs = [...caller.others, ...split.tail];
-  const args = (preflight || tierSkip) ? selection.args : (userArgs.length > 0 ? userArgs : selection.args);
+  const args = shard ? shard.files : (preflight || tierSkip) ? selection.args : (userArgs.length > 0 ? userArgs : selection.args);
   if (preflight) {
     process.stderr.write(`PREFLIGHT — this is NOT the gate. Skipping: ${selection.skipped.map((x) => x.file).join(', ')}. The pre-push gate runs them.\n`);
+  }
+  if (shard) {
+    process.stderr.write(`SHARD ${shard.index}/${shard.count} — ${shard.files.length} of the default set's test files (plan ${shard.fingerprint}); the full verdict needs every shard.\n`);
   }
   if (tierSkip) {
     process.stderr.write(`BRANCH TIER — not the full suite. Skipped ${selection.skipped.length} heavy file(s): ${selection.skipped.map((x) => x.file.replace(/^tests\//, '')).join(', ') || 'none'}.\n`);
@@ -971,6 +968,7 @@ async function main() {
     reportText,
     timingText,
     preflight: preflight ? { skipped: selection.skipped, expected: expectedPreflightFiles() } : null,
+    shard: shard ? { index: shard.index, count: shard.count, expected: new Set(shard.files) } : null,
     tier: tierSkip ? { skipped: selection.skipped, expected: expectedPreflightFiles({ skipped: selection.skipped }) } : null,
     tierSkip,
     userArgs,

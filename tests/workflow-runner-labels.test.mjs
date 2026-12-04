@@ -171,7 +171,9 @@ describe('the real workflows are within budget', () => {
   it('full-suite.yml: no artifacts, no cache, and a cancelling concurrency group', () => {
     const wf = parse(fs.readFileSync(path.join(WORKFLOWS, 'full-suite.yml'), 'utf8'));
     assert.deepEqual(fullSuiteViolations(wf, 'full-suite.yml'), []);
-    assert.equal(Object.keys(wf.jobs).length, 1, 'one job: the check name `full-suite` is what the ruleset and the verdict reader pin');
+    // The suite is sharded (docs/plans/ci-full-suite-sharding.md): the shard matrix plus ONE aggregate job whose name, `full-suite`,
+    // is the check the ruleset pins. tests/full-suite-shards.test.mjs owns the rest of that contract.
+    assert.deepEqual(Object.keys(wf.jobs).sort(), ['full-suite', 'shard'], 'a shard job and the aggregate job named full-suite');
     assert.equal(wf.jobs['full-suite']?.name, 'full-suite');
   });
 });
