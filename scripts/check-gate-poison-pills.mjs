@@ -529,7 +529,9 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot, run = spawnSy
     }
 
     // ── control: un-overlaid copy MUST pass ──
-    const control = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs });
+    // SIGKILL, not the default SIGTERM: spawnSync keeps waiting after SIGTERM, so a gate that handles it would
+    // outlive its budget. (Grandchildren a gate spawns are not killed with it; the pills' gates spawn none.)
+    const control = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL' });
     if (control.status !== 0) {
       problems.push(
         `${contract.script}: CONTROL run failed (exit ${control.status}) on an unmodified copy — `
@@ -558,7 +560,7 @@ export function runPill(contract, { repoRoot = REPO_ROOT, tmpRoot, run = spawnSy
       }
     }
 
-    const poison = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs });
+    const poison = run(process.execPath, pill.argv, { cwd: work, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL' });
     if (poison.error || poison.status === null) {
       problems.push(`${contract.script}: POISON run did not complete (error: ${poison.error?.code ?? 'none'}, signal: ${poison.signal ?? 'none'})`);
     } else if (poison.status === 0) {

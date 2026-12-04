@@ -229,14 +229,17 @@ test('pill budgets apply to both runs and timed-out poison cannot pass', () => {
     },
   };
   const timeouts = [];
+  const killSignals = [];
   const run = (_exec, _args, opts) => {
     timeouts.push(opts.timeout);
+    killSignals.push(opts.killSignal);
     return timeouts.length === 1
       ? { status: 0, stdout: '', stderr: '' }
       : { status: null, signal: 'SIGTERM', error: { code: 'ETIMEDOUT' }, stdout: '', stderr: 'detected' };
   };
   const result = runPill(pill, { repoRoot: repo, run });
   assert.deepEqual(timeouts, [42_000, 42_000]);
+  assert.deepEqual(killSignals, ['SIGKILL', 'SIGKILL'], 'a handled SIGTERM must not let a run outlive its budget');
   assert.equal(result.ok, false);
   assert.match(result.problems.join(' '), /ETIMEDOUT/);
 
@@ -286,6 +289,27 @@ test('pill budgets apply to both runs and timed-out poison cannot pass', () => {
   });
   assert.equal(cleanupAfterSuccess.ok, false);
   assert.match(cleanupAfterSuccess.problems.join(' '), /cleanup.*EBUSY/i);
+});
+
+test('a gate that ignores SIGTERM is still bounded by its pill budget', { timeout: 60_000 }, () => {
+  const repo = tmpDir();
+  const env = sanitizeGitEnv(repo);
+  execFileSync('git', ['init', '-q'], { cwd: repo, env });
+  fs.writeFileSync(path.join(repo, 'gate.mjs'), "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\n");
+  fs.writeFileSync(path.join(repo, 'fixture.txt'), 'poison');
+  execFileSync('git', ['add', '--', 'gate.mjs', 'fixture.txt'], { cwd: repo, env });
+  const modules = _internals.findNodeModules(REPO_ROOT);
+  assert.ok(modules, 'the test needs the repository dependencies');
+  fs.symlinkSync(modules, path.join(repo, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  const pill = {
+    script: 'demo',
+    poisonPill: { isolation: 'tmpdir', argv: ['gate.mjs'], overlay: { 'gate.mjs': 'fixture.txt' }, expectStderr: 'detected', timeoutMs: 1_500 },
+  };
+  const started = Date.now();
+  const result = runPill(pill, { repoRoot: repo });
+  assert.ok(Date.now() - started < 30_000, 'the run must end near its 1.5 s budget, not hang');
+  assert.equal(result.ok, false);
+  assert.match(result.problems.join(' '), /CONTROL run failed/);
 });
 
 test('an overlay pointing at a non-existent destination is REFUSED', () => {
