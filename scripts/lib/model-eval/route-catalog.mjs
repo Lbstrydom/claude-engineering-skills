@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSentinel, resolveModel, pickOssModel, SENTINEL_TO_TIER, OSS_POOL,
-  parseClaudeModel, parseGeminiModel, parseGeminiNamedModel, parseOpenAIModel, getLiveCatalog } from '../model-resolver.mjs';
+  parseClaudeModel, parseGeminiModel, parseOpenAIModel, getLiveCatalog } from '../model-resolver.mjs';
+import { parseGeminiNamedModel } from '../gemini-named-models.mjs';
 import { azureConfig } from '../config.mjs';
 import { RoleSchema, CandidateSpecSchema } from './contracts.mjs';
 

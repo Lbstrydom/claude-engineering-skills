@@ -551,33 +551,6 @@ export function parseGeminiModel(id) {
   };
 }
 
-/**
- * Gemini 4's element-named models (`gemini-4-neon`, `gemini-4-argon`, ...),
- * listed on the Gemini API on 2026-12-04. An explicit list, not `[a-z]+`, so a
- * typo is still unrecognised rather than minting a family.
- */
-const GEMINI_NAMED_VARIANTS = Object.freeze(['argon', 'carbon', 'hydrogen', 'neon']);
-
-/**
- * Parse a Gemini element-named id into `{provider, family, tier, major, original}`,
- * with the element as the tier. Deliberately SEPARATE from parseGeminiModel:
- * that parser's tier keys pricing (`pricingKey` → `gemini-<tier>`) and sentinel
- * selection (`latest-pro` picks tier `pro`), so folding these ids into it would
- * move their price lookup onto a `gemini-neon` family row and could enrol them
- * in a sentinel bucket. Today's only caller is the model-eval pinned-model
- * route (experiment 10).
- * @param {string} id
- */
-export function parseGeminiNamedModel(id) {
-  const m = /^gemini-(\d+)(?:\.(\d+))?-([a-z]+)$/.exec(String(id));
-  if (!m || !GEMINI_NAMED_VARIANTS.includes(m[3])) return null;
-  return {
-    provider: 'google', family: 'gemini', tier: m[3],
-    major: Number.parseInt(m[1], 10), minor: m[2] ? Number.parseInt(m[2], 10) : 0,
-    isPreview: false, original: id,
-  };
-}
-
 /** Parse an OpenAI model ID. */
 export function parseOpenAIModel(id) {
   // `o?` after the major handles the omni family shape (`gpt-4o`, `gpt-4o-mini`);

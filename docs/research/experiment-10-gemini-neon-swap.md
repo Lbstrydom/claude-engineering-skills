@@ -177,8 +177,9 @@ of the bake-off `lockDigest`, and no campaign uses these rows.
 ### 3.2 Route
 
 The model-eval harness refused `gemini-4-neon` as "not a recognizable first-party model id": Gemini 4 names models
-after elements, not `pro`/`flash`. A new `parseGeminiNamedModel` in `model-resolver.mjs`, with an explicit element
-list (`argon`, `carbon`, `hydrogen`, `neon`), feeds `parsePinnedModel` only. `parseGeminiModel` is unchanged on
+after elements, not `pro`/`flash`. A new `parseGeminiNamedModel` in `scripts/lib/gemini-named-models.mjs` (a separate
+module because `model-resolver.mjs` is at its size-ratchet ceiling), with an explicit element list (`argon`,
+`carbon`, `hydrogen`, `neon`), feeds `parsePinnedModel` only. `parseGeminiModel` is unchanged on
 purpose: its tier keys pricing (`pricingKey` → `gemini-<tier>`, which would move Neon onto a `gemini-neon` row) and
 sentinel buckets. An uncatalogued named id still fails closed to Tier C. Tests in
 `tests/adjudicator-sample-and-pinned-model.test.mjs` went red, then green.
