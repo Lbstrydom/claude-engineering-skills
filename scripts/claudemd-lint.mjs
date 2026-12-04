@@ -14,6 +14,7 @@
  *   2: at least one WARN finding (no ERRORs)
  *   3: linter itself failed (bad config, scan error, or a --fix write failed)
  */
+import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { scanInstructionFiles } from './lib/claudemd/file-scanner.mjs';

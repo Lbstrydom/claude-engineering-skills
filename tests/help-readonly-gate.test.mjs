@@ -93,6 +93,38 @@ describe('arch-intent-bootstrap --help (field report 2026-11-21: --help ran the 
   });
 });
 
+describe('sync-to-repos --help', () => {
+  it('prints usage and exits before attempting sync side effects', async () => {
+    const script = path.join(ROOT, 'scripts', 'sync-to-repos.mjs');
+    const r = await probeHelp(script, { cwd: ROOT, captureStdout: true });
+    assert.equal(r.exitCode, 0);
+    assert.match(r.stdout, /node scripts\/sync-to-repos\.mjs/);
+    assert.deepEqual(r.kinds, []);
+  });
+});
+
+describe('claudemd-lint --help', () => {
+  it('prints usage instead of scanning instruction files', async () => {
+    const script = path.join(ROOT, 'scripts', 'claudemd-lint.mjs');
+    const r = await probeHelp(script, { cwd: dir, captureStdout: true });
+    assert.equal(r.exitCode, 0);
+    assert.match(r.stdout, /Usage:\s*\n\s*node scripts\/claudemd-lint\.mjs/);
+    assert.deepEqual(r.kinds, []);
+  });
+});
+
+describe('gate CLIs --help', () => {
+  for (const cli of ['check-emit-exit-agreement', 'check-synced-doc-links']) {
+    it(`${cli} prints usage instead of scanning`, async () => {
+      const script = path.join(ROOT, 'scripts', `${cli}.mjs`);
+      const r = await probeHelp(script, { cwd: dir, captureStdout: true });
+      assert.equal(r.exitCode, 0);
+      assert.match(r.stdout, new RegExp(`Usage:\\s*\\n\\s*node scripts/${cli}\\.mjs`));
+      assert.deepEqual(r.kinds, []);
+    });
+  }
+});
+
 // Contract id for scripts/gate-contracts/help-readonly-gate.json (a contract may only claim a
 // test file that names its gate id): help-readonly-gate-rejects-a-cli-that-runs-on-help.
 describe('census', () => {

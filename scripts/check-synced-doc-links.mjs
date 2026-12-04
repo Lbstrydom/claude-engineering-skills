@@ -44,6 +44,7 @@
  *
  * @module scripts/check-synced-doc-links
  */
+import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
