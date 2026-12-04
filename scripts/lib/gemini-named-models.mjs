@@ -9,19 +9,21 @@
  * @module scripts/lib/gemini-named-models
  */
 
-/** Listed on the Gemini API on 2026-12-04. An explicit list, not `[a-z]+`, so a typo stays unrecognised. */
+/**
+ * Listed on the Gemini API on 2026-12-04, for generation 4 only. An explicit list and an exact generation, not
+ * `[a-z]+` or `\d+`, so a typo in either stays unrecognised. Add a generation or element only once the API lists it.
+ */
 export const GEMINI_NAMED_VARIANTS = Object.freeze(['argon', 'carbon', 'hydrogen', 'neon']);
+export const GEMINI_NAMED_GENERATIONS = Object.freeze([4]);
 
 /**
  * @param {string} id
  * @returns {{provider: 'google', family: 'gemini', tier: string, major: number, minor: number, isPreview: false, original: string}|null}
  */
 export function parseGeminiNamedModel(id) {
-  const m = /^gemini-(\d+)(?:\.(\d+))?-([a-z]+)$/.exec(String(id));
-  if (!m || !GEMINI_NAMED_VARIANTS.includes(m[3])) return null;
-  return {
-    provider: 'google', family: 'gemini', tier: m[3],
-    major: Number.parseInt(m[1], 10), minor: m[2] ? Number.parseInt(m[2], 10) : 0,
-    isPreview: false, original: id,
-  };
+  const m = /^gemini-(\d+)-([a-z]+)$/.exec(String(id));
+  if (!m) return null;
+  const major = Number.parseInt(m[1], 10);
+  if (!GEMINI_NAMED_GENERATIONS.includes(major) || !GEMINI_NAMED_VARIANTS.includes(m[2])) return null;
+  return { provider: 'google', family: 'gemini', tier: m[2], major, minor: 0, isPreview: false, original: id };
 }

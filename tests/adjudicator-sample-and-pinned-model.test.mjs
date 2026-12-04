@@ -162,12 +162,16 @@ describe('pinned-model candidate routes', () => {
     assert.equal(neon.judgeTier, 'C');
   });
 
-  it('does not widen to an arbitrary word after the version', () => {
-    assert.throws(
-      () => resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: 'gemini-4-banana' } }),
-      /not a recognizable first-party model id/,
-    );
-  });
+  for (const id of ['gemini-4-banana', 'gemini-99-neon', 'gemini-5-argon', 'gemini-4.1-neon', 'gemini-4-neon-preview']) {
+    it(`does not widen to an unverified named id: ${id}`, () => {
+      // Only the element names verified on the API for Gemini 4 (2026-12-04): a
+      // version or suffix typo stays unrecognised (audit R3 H1 on PR #580).
+      assert.throws(
+        () => resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: id } }),
+        /not a recognizable first-party model id/,
+      );
+    });
+  }
 });
 
 describe('degenerateBaselines — a score must beat a classifier that reads nothing', () => {
