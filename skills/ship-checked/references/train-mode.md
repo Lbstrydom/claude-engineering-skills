@@ -50,7 +50,7 @@ that are code-enforced by `ship-train` rather than by anyone's judgment. A train
    stops a coordinator-started train: report it and wait for the user.
 4. **T8 consumer sync only when every store consumers use has the migrations the train carries**
    (coordinator-playbook §4: a fast-forward of CES main is a live deploy to consumer hooks). Check
-   read-only (`npm run stores:drift`); if any store is behind, land is still fine, but stop before T8,
+   read-only (`node scripts/store-drift.mjs`); if any store is behind, land is still fine, but stop before T8,
    say which store, and leave the migration (a deploy-environment write) and T8 to the user. The held run
    still does T7 and T9, recording only what it did (landed; sync held); the later `sync` run records its own event.
 5. Only a coordinator session starts a train. A worker or chip never does.
