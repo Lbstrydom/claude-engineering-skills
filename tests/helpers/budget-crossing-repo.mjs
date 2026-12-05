@@ -31,7 +31,7 @@ export function makeRepo(prefix = 'bc-', dir = initTempRepo(prefix)) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       fs.writeFileSync(abs, typeof content === 'string' ? content : `${JSON.stringify(content, null, 2)}\n`);
     },
-    remove(rel) { fs.rmSync(path.join(dir, rel)); },
+    remove(rel) { fs.rmSync(path.join(dir, rel), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); },
     move(from, to) {
       fs.mkdirSync(path.dirname(path.join(dir, to)), { recursive: true });
       git(['mv', from, to]);

@@ -305,7 +305,7 @@ test('a shallow clone is unmeasured, never a first crossing', () => {
   assert.equal(rep.global?.verdict, 'unmeasured');
   assert.match(rep.global.reason, /shallow/);
   assert.equal(exitCodeFor(rep), 2);
-  fs.rmSync(shallow, { recursive: true, force: true });
+  fs.rmSync(shallow, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
 test('an unresolvable revision is unmeasured (exit 2)', () => {

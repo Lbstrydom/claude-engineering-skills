@@ -214,6 +214,7 @@
         "scripts/.claude-skills/lib/friction/retro/artifacts.mjs",
         "scripts/.claude-skills/lib/friction/retro/proposal-schema.mjs",
         "scripts/.claude-skills/lib/friction/retro/registry.mjs",
+        "scripts/.claude-skills/lib/gate-provenance/registry.mjs",
         "scripts/.claude-skills/lib/learning/author-tier-observation.mjs",
         "scripts/.claude-skills/lib/ledger/schemas.mjs",
         "scripts/.claude-skills/lib/llm-wrappers.mjs",

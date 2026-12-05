@@ -39,7 +39,7 @@ test('--text-file evidence (a drafted PR body) turns the refusal into a declared
   const body = path.join(r.dir, '..', `${path.basename(r.dir)}-body.md`);
   fs.writeFileSync(body, 'Budgets-override: big.mjs second crossing: Louis approved\n');
   const res = cli(r.dir, ['--base', 'main', '--text-file', body]);
-  fs.rmSync(body);
+  fs.rmSync(body, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   assert.equal(res.status, 0, res.stdout + res.stderr);
   assert.match(res.stdout, /DECLARED OVERRIDE \(works on trust/);
 });
