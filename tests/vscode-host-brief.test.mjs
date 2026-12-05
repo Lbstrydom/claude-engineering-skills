@@ -34,9 +34,12 @@ test('the brief stays small enough to be read', () => {
 
 test('the brief keeps its evidence legend and dated labels', () => {
   const s = briefSection();
-  assert.match(s, /`doc` = VS Code docs, `obs` = this repo's own runs \(VS Code \d+\.\d+\.\d+, \d{4}-\d{2}/, 'legend with a VS Code version and a date');
-  const labels = s.match(/\((?:doc|obs)[,)]/g) ?? [];
-  assert.ok(labels.length >= 6, `expected the factual lines to carry doc/obs labels, found ${labels.length}`);
+  assert.match(s, /`doc` = VS Code docs, `obs MM-DD` = this repo's own run on that 2026 date \(VS Code \d+\.\d+/, 'legend with the label form and a VS Code version');
+  const docs = s.match(/\(doc[,)]/g) ?? [];
+  const dated = s.match(/\(obs \d{2}-\d{2}[,)]/g) ?? [];
+  assert.ok(docs.length >= 3, `expected doc labels on documented lines, found ${docs.length}`);
+  assert.ok(dated.length >= 4, `every observation carries its OWN date so a partial smoke run can refresh only what it exercised; found ${dated.length}`);
+  assert.doesNotMatch(s, /\(obs[,)]/, 'a bare (obs) has no date: write (obs MM-DD)');
 });
 
 test('the brief keeps the five load-bearing rules', () => {
@@ -58,12 +61,19 @@ test('the brief survives the sync: no path or alias the consumer rewrite would m
   assert.doesNotMatch(s, /\]\(\.{0,2}\//, 'no relative links in synced markdown');
 });
 
-test('the pointer twin names a section that exists and carries the same rules in short form', () => {
-  const p = norm(fs.readFileSync(POINTER, 'utf8'));
-  assert.match(p, /skills\/fleet\/references\/hosts\.md/);
-  assert.match(p, /section "Host brief"/);
-  assert.ok(fs.existsSync(HOSTS));
-  briefSection(); // throws when the heading it points at is gone
-  for (const re of [/desktop-app session tools/, /committed base/, /mandatory consultations/, /approval/]) assert.match(p, re);
-  assert.ok(p.length < 2500, 'the pointer is a pointer, not a second copy of the brief');
-});
+// The Copilot harness reads the .github copy and never .claude/rules, so BOTH are checked on their own; the twin census
+// (tests/path-scoped-instructions-twins.test.mjs) additionally pins them byte-identical.
+for (const pointer of [POINTER, path.join(REPO, '.github/instructions/vscode-host.instructions.md')]) {
+  test(`pointer ${path.relative(REPO, pointer).split(path.sep).join('/')} exists, is path-scoped, names a section that exists and carries the rules in short form`, () => {
+    assert.ok(fs.existsSync(pointer), 'the pointer file must exist');
+    const p = norm(fs.readFileSync(pointer, 'utf8'));
+    assert.match(p, /^applyTo: '[^']*skills\/fleet\/\*\*/m, 'applyTo scopes it to fleet files');
+    assert.match(p, /^paths:\n(?:  - "[^"]+"\n)+/m, 'paths scopes it too');
+    assert.match(p, /skills\/fleet\/references\/hosts\.md/);
+    assert.match(p, /section "Host brief"/);
+    assert.ok(fs.existsSync(HOSTS));
+    briefSection(); // throws when the heading it points at is gone
+    for (const re of [/desktop-app session tools/, /committed base/, /mandatory consultations/, /approval/]) assert.match(p, re);
+    assert.ok(p.length < 2500, 'the pointer is a pointer, not a second copy of the brief');
+  });
+}
