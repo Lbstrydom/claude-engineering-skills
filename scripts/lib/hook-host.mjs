@@ -16,9 +16,9 @@
  *      fails toward current behaviour, never toward silence.
  *   2. A field this module does not know yields `null` (the hook exits 0 with no
  *      output, as before). Field names for Copilot `tool_input` are NOT published;
- *      Bash is mapped from recorded evidence; Write is mapped from a synthetic
- *      fixture and has not been confirmed by a live Write event. Other shapes
- *      still normalise to `null`.
+ *      Bash and Write are mapped from recorded evidence (Write: live pre- and
+ *      post-tool events, 2026-12-05, one session on VS Code 1.148.0). Other
+ *      shapes, including the Edit patch string, still normalise to `null`.
  *
  * Multi-file tools (Copilot `apply_patch`) are deferred: `null`, so no hook sees a
  * partial patch and no path skips the sensitive-path check (INC-001). This module
@@ -72,8 +72,7 @@ export function detectHookHost(payload) {
  *   Write -> `{kind:'file', op:'write', filePath, text?}`  (`text` = `content`)
  * `filePath` is `file_path` or `filePath`. A variant missing a REQUIRED field
  * (`command`, `filePath`) is `null`; a missing optional `text` is not.
- * Copilot: recorded Bash uses `command`; the unconfirmed Write shape uses `path`
- * and `file_text`.
+ * Copilot: recorded Bash uses `command`; recorded Write uses `path` and `file_text`.
  *
  * @param {unknown} payload parsed stdin JSON
  * @returns {ToolEvent|null}

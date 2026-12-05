@@ -7,7 +7,7 @@
  *   2. SPAWNED — a real hook process fed the payload on stdin, asserting what the PROCESS did with it (stdout, stderr, exit,
  *      stub calls). A pure normaliser can be right while a hook still reads the wrong field, so the pure layer is never
  *      the only evidence.
- *   3. TIER 2 — recorded Bash and synthetic, unconfirmed Write shapes are covered; other variants remain deferred.
+ *   3. TIER 2 — recorded Bash and Write shapes are covered; other variants remain deferred.
  */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -114,7 +114,7 @@ describe('normaliseToolEvent', () => {
     assert.equal(normaliseToolEvent(fixture('posttooluse.edit.json')), null);
     assert.equal(normaliseToolEvent(fixture('posttooluse.read.json')), null);
   });
-  it('maps recorded Bash and synthetic Write inputs, with required-field guards', () => {
+  it('maps recorded Bash and Write inputs, with required-field guards', () => {
     const bash = fixture('pretooluse.bash.json');
     const write = fixture('posttooluse.write.json');
     assert.deepEqual(normaliseToolEvent(bash), { kind: 'shell', shell: 'bash', command: bash.tool_input.command });
