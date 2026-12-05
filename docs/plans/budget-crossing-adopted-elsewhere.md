@@ -1,6 +1,6 @@
 # Plan: Second-crossing gate — "adopted elsewhere" declaration
 - **Date**: 2026-12-05
-- **Status**: Draft
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (CLI + library + skill prose) · stack `js-ts`
 - **Target domain(s)**: `scripts`, `shared-lib`, `skills-content`
