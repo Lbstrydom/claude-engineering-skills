@@ -31,6 +31,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { _internals } from '../scripts/sync-to-repos.mjs';
+import { syncExitCode } from '../scripts/lib/sync-run-summary.mjs';
 
 const { extractLiveSkillNames, inspectTargetSkillSurfaces, decideShadowFailure } = _internals;
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -381,13 +382,21 @@ describe('main() wiring — a decideShadowFailure result actually drives repoErr
     const block = /const shadowFailure = decideShadowFailure\(inspection, repo\.name\);\s*\n\s*if \(shadowFailure\) \{([\s\S]*?)\n\s*\}/.exec(src);
     assert.ok(block, 'expected main() to call decideShadowFailure(inspection, repo.name) and branch on its result');
     assert.match(block[1], /repoErrors\+\+/, 'a genuine shadow must increment repoErrors');
-    assert.match(block[1], /totalErrors\+\+/, 'a genuine shadow must increment totalErrors — the signal the final finishAndExit(totalErrors > 0 ? 1 : 0) reads');
+    assert.match(block[1], /totalErrors\+\+/, 'a genuine shadow must increment totalErrors — a signal the final finishAndExit(syncExitCode(totalErrors, ...)) reads');
   });
 
-  it('the final exit code is driven by totalErrors (so a shadow failure is never silently swallowed at the end)', () => {
+  it('the final exit code is driven by totalErrors AND the refusal tally (so neither a shadow failure nor a refusal is silently swallowed at the end)', () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'sync-to-repos.mjs'), 'utf8');
     // Drained since the undeclared-deps summary began printing just before it: a
     // bare process.exit can truncate a piped stdout (AGENTS.md, finishAndExit).
-    assert.match(src, /await finishAndExit\(totalErrors > 0 \? 1 : 0\)/);
+    // Refusals left `totalErrors` (upstream report 137f312d: nine refusals read as `Errors: 1`), so the exit code names BOTH inputs.
+    assert.match(src, /await finishAndExit\(syncExitCode\(totalErrors, refused\.snapshot\(\)\.total\)\)/);
+  });
+
+  it('syncExitCode: an error OR a refusal fails the run; only neither passes (both directions, positive control included)', () => {
+    assert.equal(syncExitCode(0, 0), 0, 'positive control: a clean run exits 0');
+    assert.equal(syncExitCode(1, 0), 1, 'a shadow failure / failed write (totalErrors) exits 1');
+    assert.equal(syncExitCode(0, 9), 1, 'nine refusals and no errors still exit 1');
+    assert.equal(syncExitCode(2, 9), 1);
   });
 });

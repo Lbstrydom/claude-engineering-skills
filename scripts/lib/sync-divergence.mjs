@@ -55,6 +55,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
+import { shellQuoteSingle } from './shell-quote.mjs';
 import { canonicalizeEol } from './file-io.mjs';
 
 /**
@@ -299,6 +300,7 @@ export function classifyHeldStaleness({
  *   1. an override claims the path         → HOLD   (consumer said so, in-repo)
  *   2. base state is not DIVERGED          → WRITE
  *   2b. diverged, but disk equals an earlier upstream version of the file (not a stale-checkout case) → WRITE_LOUD
+ *   2c. 2b's stale-checkout case whose sync PR is proven CLOSED unmerged (no pull can deliver the base) → WRITE_LOUD
  *   3. diverged + operator passed the flag → WRITE_LOUD
  *   4. diverged + untracked in the consumer→ WRITE_LOUD
  *   5. diverged (tracked, or git unknown)  → REFUSE
@@ -314,9 +316,15 @@ export function classifyHeldStaleness({
  * edits that block the very pull that fixes it — but says "pull", never
  * "--overwrite-diverged".
  *
+ * Rule 2c narrows that sub-case (upstream report 137f312d, storyline 2026-12-05): when `vcs.staleSyncPr` (see
+ * lib/sync-pr-state.mjs `createSyncPrOracle`) proves the sync PR carrying the base was CLOSED unmerged, no pull will ever deliver it, so the
+ * refusal's only premise is false. Then the ordinary evidence decides: an earlier upstream version is replaced (LOUD), and
+ * anything else is consumer work (`diverged-committed`, the three-way remedy) — never the pull remedy that cannot work.
+ *
  * @param {object} input
  * @param {'no-base'|'pristine'|'diverged'} input.baseState
- * @param {{tracked: boolean|null, matchesHead: boolean|null, staleSyncRef?: string|null, priorUpstream?: boolean|null}|null} input.vcs
+ * @param {{tracked: boolean|null, matchesHead: boolean|null, staleSyncRef?: string|null, priorUpstream?: boolean|null,
+ *   staleSyncPr?: {state: string, number: number|null}|null}|null} input.vcs
  * @param {boolean} input.overrideActive
  * @param {boolean} input.allowOverwriteDiverged
  * @returns {{action: 'write'|'write-loud'|'hold'|'refuse', reason: string}}
@@ -340,6 +348,11 @@ export function decideAction({ baseState, vcs, overrideActive, allowOverwriteDiv
     // replacement is printed and recorded and the prose names the declaration that keeps it.
     return { action: ACTION.WRITE_LOUD, reason: 'diverged-prior-upstream' };
   }
+  // 2c: the stale-checkout exclusion above exists ONLY for its pull remedy. A sync PR proven closed-unmerged will never be pulled.
+  const staleButClosed = Boolean(vcs && vcs.matchesHead === true && vcs.staleSyncRef && vcs.staleSyncPr?.state === SYNC_PR_STATE.CLOSED);
+  if (staleButClosed && vcs.priorUpstream === true) {
+    return { action: ACTION.WRITE_LOUD, reason: 'diverged-closed-sync-pr' };
+  }
   if (allowOverwriteDiverged) {
     return { action: ACTION.WRITE_LOUD, reason: 'diverged-overwrite-flag' };
   }
@@ -350,7 +363,7 @@ export function decideAction({ baseState, vcs, overrideActive, allowOverwriteDiv
   // question about whether we are about to destroy committed work is not
   // evidence that we are not. A consumer with no git at all is the one case
   // this inconveniences, and `--overwrite-diverged` covers it.
-  if (vcs && vcs.matchesHead === true && vcs.staleSyncRef) {
+  if (vcs && vcs.matchesHead === true && vcs.staleSyncRef && !staleButClosed) {
     return { action: ACTION.REFUSE, reason: 'diverged-stale-checkout' };
   }
   return {
@@ -383,13 +396,15 @@ export function describeReason(reason) {
     case 'diverged-committed':
       return 'content is COMMITTED in this repo — overwriting reverts merged work';
     case 'diverged-stale-checkout':
-      return 'this checkout predates the last sync\'s own commit — NOT a consumer edit; merge that sync PR and pull, then re-sync';
+      return 'this checkout lags a sync commit HEAD never absorbed — NOT a consumer edit; the remedy for its sync PR is below';
     case 'diverged-uncommitted':
       return 'tracked, with uncommitted local changes — overwriting loses them irrecoverably';
     case 'diverged-vcs-unknown':
       return 'changed since our last sync and git could not say whether it is tracked';
     case 'diverged-untracked':
       return 'changed since our last sync; untracked here (upstream-owned — fix upstream, not this copy)';
+    case 'diverged-closed-sync-pr':
+      return 'equals an earlier upstream version, and the sync PR that carried our last write was CLOSED unmerged (no pull can deliver it) - replaced; declare it in .sync-overrides.json to keep it';
     case 'diverged-prior-upstream':
       return 'equals an earlier upstream version (a stale snapshot, or a deliberate rollback) - replaced; declare it in .sync-overrides.json to keep it';
     case 'diverged-overwrite-flag':
@@ -520,6 +535,10 @@ export function findUnabsorbedSyncBase(repoRoot, relPath, baseHash) {
   return null;
 }
 
+/** What the sync-PR oracle can say about the PR carrying a stale base. `null` on a vcs means no oracle was asked. */
+export const SYNC_PR_STATE = Object.freeze({
+  CLOSED: 'closed', OPEN: 'open', OPEN_UNRELATED: 'open-unrelated', MERGED: 'merged', UNKNOWN: 'unknown',
+});
 /**
  * `readVcsState` plus the stale-checkout question, asked only when the answer
  * could change the remedy (committed content). IMPURE; never throws.
@@ -527,13 +546,18 @@ export function findUnabsorbedSyncBase(repoRoot, relPath, baseHash) {
  * @param {string} repoRoot
  * @param {string} relPath
  * @param {string|null|undefined} baseHash
- * @returns {{tracked: boolean|null, matchesHead: boolean|null, staleSyncRef: string|null}}
+ * @param {{syncPrOracle?: {stateOf: (ref: string) => {state: string, number: number|null}}|null}} [opts] — asked ONLY when a
+ *   stale ref was found, so steady state costs no gh call; absent, `staleSyncPr` is null and nothing else changes
+ * @returns {{tracked: boolean|null, matchesHead: boolean|null, staleSyncRef: string|null,
+ *   staleSyncPr: {state: string, number: number|null}|null}}
  */
-export function readDivergenceVcs(repoRoot, relPath, baseHash) {
+export function readDivergenceVcs(repoRoot, relPath, baseHash, { syncPrOracle = null } = {}) {
   const vcs = readVcsState(repoRoot, relPath);
+  const staleSyncRef = vcs.matchesHead === true ? findUnabsorbedSyncBase(repoRoot, relPath, baseHash) : null;
   return {
     ...vcs,
-    staleSyncRef: vcs.matchesHead === true ? findUnabsorbedSyncBase(repoRoot, relPath, baseHash) : null,
+    staleSyncRef,
+    staleSyncPr: staleSyncRef && syncPrOracle ? syncPrOracle.stateOf(staleSyncRef) : null,
   };
 }
 
@@ -559,11 +583,13 @@ export function formatRefusalReport(refusals, { repoPath, receiptPath, overrides
   }
   if (refusals.length > 20) lines.push(`    ${D}... ${refusals.length - 20} more (all listed in ${receiptPath})${X}`);
 
-  const stale = refusals.filter((r) => r.staleSyncRef);
+  // Grouped by REASON, not by a ref being present: a closed sync PR whose bytes are not upstream's still carries its ref, and it
+  // is consumer work (three-way remedy), never a pull.
+  const stale = refusals.filter((r) => r.reason === 'diverged-stale-checkout');
   if (stale.length) {
-    const refs = [...new Set(stale.map((r) => r.staleSyncRef))].join(', ');
-    lines.push(`    ${Y}${stale.length} of these are this checkout lagging its own sync commit (${refs}), not consumer edits:${X}`);
-    lines.push(`    ${D}  • merge that sync PR if still open, run \`git pull --ff-only\` in ${repoPath}, then re-run the sync — NOT --overwrite-diverged${X}`);
+    const refs = [...new Set(stale.map((r) => r.staleSyncRef).filter(Boolean))].join(', ');
+    lines.push(`    ${Y}${stale.length} of these are this checkout lagging a sync commit (${refs}), not consumer edits — NOT --overwrite-diverged:${X}`);
+    for (const line of staleRemedies(stale, repoPath)) lines.push(`    ${D}  • ${line}${X}`);
   }
   if (stale.length < refusals.length) {
     lines.push(`    ${D}Resolve ${stale.length ? 'the rest' : 'it'} one of three ways:${X}`);
@@ -573,6 +599,41 @@ export function formatRefusalReport(refusals, { repoPath, receiptPath, overrides
     lines.push(`    ${D}  If upstream's version is WRONG for consumers, say so: cross-skill.mjs upstream report${X}`);
   }
   return lines;
+}
+
+/**
+ * One remedy line per distinct (state, PR) among stale-checkout refusals — the "Remedy printed" column of the plan's table.
+ * `null` (no oracle was asked) keeps the pre-oracle wording. PURE.
+ *
+ * @param {Array<{staleSyncRef?: string|null, staleSyncPr?: {state: string, number: number|null, repo?: string|null}|null}>} stale
+ * @param {string} repoPath
+ * @returns {string[]}
+ */
+function staleRemedies(stale, repoPath) {
+  const pull = `\`git pull --ff-only\` in ${repoPath}`;
+  const seen = new Map();
+  for (const r of stale) {
+    const pr = r.staleSyncPr ?? null;
+    const branch = typeof r.staleSyncRef === 'string' && r.staleSyncRef.includes(SYNC_BRANCH_PREFIX)
+      ? r.staleSyncRef.slice(r.staleSyncRef.indexOf(SYNC_BRANCH_PREFIX)) : r.staleSyncRef;
+    const n = pr?.number != null ? `#${pr.number}` : 'that sync PR';
+    let line;
+    switch (pr?.state ?? null) {
+      case null: line = `merge that sync PR if still open, run ${pull}, then re-run the sync`; break;
+      case SYNC_PR_STATE.OPEN: line = `sync PR ${n} (${branch}) carries this base and is open: merge it and run ${pull}, or close it; then re-run the sync`; break;
+      case SYNC_PR_STATE.OPEN_UNRELATED: line = `sync PR ${n} is open, so the sync cannot prove no pull will deliver ${branch}'s base: inspect ${n} and close it if superseded (sync:pr does this), then re-run`; break;
+      case SYNC_PR_STATE.MERGED: line = `sync PR ${n} (${branch}) was merged: run ${pull}, then re-run the sync`; break;
+      default: {
+        // The branch is attacker-shaped text (any git ref): quote it. Name the repository too, since the sync may be launched from
+        // another checkout than the consumer's, where a bare `gh pr list` would query the wrong repo.
+        const repo = pr?.repo ? ` --repo ${shellQuoteSingle(pr.repo)}` : '';
+        const where = pr?.repo ? '' : ` (run it inside ${repoPath})`;
+        line = `could not confirm the state of ${branch}'s sync PR (\`gh pr list${repo} --head ${shellQuoteSingle(branch)} --state all\`${where}): if it was CLOSED unmerged, re-run once gh can answer — closure is one of the checks before the sync can adopt the file (the others: no open sync PR, a current base, and bytes that equal an earlier upstream version), and a refusal will say which failed; if OPEN, merge or close it; if MERGED, pull`;
+      }
+    }
+    seen.set(line, true);
+  }
+  return [...seen.keys()];
 }
 
 /**

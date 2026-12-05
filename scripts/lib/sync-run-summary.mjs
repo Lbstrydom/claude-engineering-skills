@@ -81,9 +81,37 @@ function describeCircularOnly(entries, { Y = '', D = '', X = '' } = {}) {
 }
 
 /**
+ * Divergence refusals across a run, by reason. The sync used to count a target's whole refusal block as ONE error, so nine refusals
+ * printed `Errors: 1` (upstream report 137f312d); this keeps the real count and kind for `describeRunSummary`'s `refused`.
+ * @returns {{add: (refusals: Array<{reason: string}>) => void, snapshot: () => {total: number, byReason: Record<string, number>}}}
+ */
+export function createRefusalTally() {
+  const byReason = new Map();
+  return {
+    add(refusals) { for (const r of refusals) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + 1); },
+    snapshot() {
+      return { total: [...byReason.values()].reduce((a, b) => a + b, 0), byReason: Object.fromEntries([...byReason].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) };
+    },
+  };
+}
+
+/**
+ * The process exit code of a sync: 1 when ANY error was counted (a shadow failure, a failed write, an aborted target, ...) OR any
+ * divergence refusal was counted, else 0. One function so both signals are explicit at the single call site: refusals are no
+ * longer folded into `totalErrors` (upstream report 137f312d), and an exit that read only `totalErrors` would silently turn a
+ * partly-refused sync green.
+ * @param {number} totalErrors @param {number} refusedTotal
+ * @returns {0|1}
+ */
+export function syncExitCode(totalErrors, refusedTotal) {
+  return totalErrors > 0 || refusedTotal > 0 ? 1 : 0;
+}
+
+/**
  * @param {{
  *   dryRun: boolean, targetCount: number, totalSkipped: number, totalErrors: number,
  *   totalNew: number, totalUpdated: number, totalUnchanged: number,
+ *   refused?: {total: number, byReason: Record<string, number>},
  *   unmeasured: {verdict: string|null, lines: string[]},
  *   hookLines?: string[],
  *   circularHydrate?: Array<{name: string, circular: string[]}>,
@@ -94,12 +122,17 @@ function describeCircularOnly(entries, { Y = '', D = '', X = '' } = {}) {
 export function describeRunSummary(tally, { R = '', G = '', Y = '', D = '', X = '' } = {}) {
   const {
     dryRun, targetCount, totalSkipped, totalErrors, totalNew, totalUpdated, totalUnchanged,
-    unmeasured, hookLines = [], circularHydrate = [],
+    unmeasured, hookLines = [], circularHydrate = [], refused = { total: 0, byReason: {} },
   } = tally;
+  // Divergence refusals by their REAL count and kind (upstream report 137f312d: nine refusals once printed as `Errors: 1`,
+  // because the refusal block counted one error per target). They are not errors - the rest of the target synced - but the run
+  // still fails on them, so they are never folded into a green line.
+  const refusedText = `Refused: ${refused.total}`
+    + (refused.total ? ` (${Object.entries(refused.byReason).map(([reason, n]) => `${reason} ${n}`).join(', ')})` : '');
   const out = [];
   if (dryRun) {
     out.push(unmeasured.verdict ?? `${Y}DRY RUN complete${X} — no files written`);
-    out.push(`  Would create: ${totalNew}  update: ${totalUpdated}  unchanged: ${totalUnchanged}`);
+    out.push(`  Would create: ${totalNew}  update: ${totalUpdated}  unchanged: ${totalUnchanged}  ${refusedText.replace('Refused', 'would refuse')}`);
     out.push(...unmeasured.lines, ...describeCircularHydrate(circularHydrate, { Y, D, X }));
     if (totalNew + totalUpdated > 0) out.push(`\nRun without --dry-run to apply.`);
     return out;
@@ -107,6 +140,8 @@ export function describeRunSummary(tally, { R = '', G = '', Y = '', D = '', X = 
   const reached = targetCount - totalSkipped;
   if (totalErrors > 0) {
     out.push(`${R}Sync completed with errors${X}`);
+  } else if (refused.total > 0) {
+    out.push(`${R}Sync completed with ${refused.total} refused file(s)${X} — not overwritten; each target's REFUSED block names the remedy`);
   } else if (reached === 0) {
     // NOT the green line. A run that resolved no target at all propagated nothing, and saying "Sync complete" for it is the false
     // green that hid the worktree-anchoring bug: a push printed success having written to zero consumers (2026-07-30). Still exit
@@ -120,7 +155,7 @@ export function describeRunSummary(tally, { R = '', G = '', Y = '', D = '', X = 
   out.push(
     `  Targets: ${reached}/${targetCount} reached`
     + (totalSkipped ? ` (${totalSkipped} skipped)` : '')
-    + `  Created: ${totalNew}  Updated: ${totalUpdated}  Unchanged: ${totalUnchanged}  Errors: ${totalErrors}`,
+    + `  Created: ${totalNew}  Updated: ${totalUpdated}  Unchanged: ${totalUnchanged}  ${refusedText}  Errors: ${totalErrors}`,
   );
   // Hook-refresh reminder (reference-integrity-gate Cluster C, R2-H3/R16): the pre-push audit hook is versioned and refreshes on
   // `hooks:install`, but sync does not re-install git hooks (opt-in, per-consumer). A consumer running an older hook body picks up
