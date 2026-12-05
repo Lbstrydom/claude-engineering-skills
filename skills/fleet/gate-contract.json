@@ -103,6 +103,18 @@
     {
       "line": "Never synced; read from the checkout you run in, so commit it. Every key is optional: `references/config.md`.",
       "reason": "Config paragraph, condensed (skill size ratchet offset). States where .fleet.json is read from — a fact about the loader, not a gate; detail in references/config.md."
+    },
+    {
+      "line": "An `FYI` line in `next` or the footer, and the lease line, are information, not a `DO`: relay; never claim, archive or prune on one.",
+      "reason": "Describes behaviour of the fleet CLI (pinned by tests/fleet-cli.test.mjs) or is an instruction to the AGENT; the closed oracle registry has no recipe that builds a multi-session git repo, so no gate can be bound — see the contract-level reason. Not an enforcement claim about this skill file itself."
+    },
+    {
+      "line": "**Background runs** go under `node scripts/run-heartbeat.mjs run …` with `watch` armed on Monitor; STALE or UNKNOWN is never healthy: `references/background-runs.md`.",
+      "reason": "Describes behaviour of the fleet CLI (pinned by tests/fleet-cli.test.mjs) or is an instruction to the AGENT; the closed oracle registry has no recipe that builds a multi-session git repo, so no gate can be bound — see the contract-level reason. Not an enforcement claim about this skill file itself."
+    },
+    {
+      "line": "pr-mode `land --approve` prints a plan ONLY when every PR's required checks passed (skipped, pending, missing and unknown refuse): relay the refusal, approve again when green; prefer `--serial`. `ready (stale)`: re-run `ready`. Interrupted `land`/`--serial`/`restack`: `references/landing.md`.",
+      "reason": "Describes behaviour of the fleet CLI (pinned by tests/fleet-cli.test.mjs) or is an instruction to the AGENT; the closed oracle registry has no recipe that builds a multi-session git repo, so no gate can be bound — see the contract-level reason. Not an enforcement claim about this skill file itself."
     }
   ]
 }
