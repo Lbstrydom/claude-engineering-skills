@@ -177,6 +177,32 @@ describe('plan', () => {
     assert.deepEqual(env.prs[0].decision.models, ['claude', 'gemini', 'gpt']);
   });
 
+  test('a second crossing refuses the PR at the pinned destination; unmeasured refuses too; an override passes and is carried', async () => {
+    const seen = [];
+    const verdicts = {
+      refused: { global: null, results: [{ name: 'file-size/a.mjs', verdict: 'refused', reason: 'raised again within 30 days' }] },
+      unmeasured: { global: { verdict: 'unmeasured', reason: 'shallow clone' }, results: [] },
+      override: { global: null, results: [{ name: 'file-size/a.mjs', verdict: 'override', reason: 'declared', overrideLine: 'Budgets-override: a.mjs second crossing: Louis' }] },
+    };
+    for (const [kind, report] of Object.entries(verdicts)) {
+      const ctx = fakeCtx({ prs: { 202: PR202 }, runs: [converged(oid('a'), oid('1'))], fleet: readyFleet });
+      ctx.budgetCrossing = (args) => { seen.push(args); return report; };
+      const env = await runPlan(ctx, opts({ prs: [202] }));
+      const row = env.prs[0];
+      if (kind === 'override') {
+        assert.equal(row.refusal, null);
+        assert.equal(row.decision.gate, 'converged');
+        assert.deepEqual(row.budgetOverrides, ['Budgets-override: a.mjs second crossing: Louis']);
+      } else {
+        assert.equal(row.decision, null);
+        assert.equal(row.refusal.code, kind === 'refused' ? 'budget-second-crossing' : 'budget-crossing-unmeasured');
+        assert.equal(env.trainReady, false);
+      }
+    }
+    assert.equal(seen[0].head, oid('1'));
+    assert.equal(typeof seen[0].base, 'string');
+  });
+
   test('a strict destination turns an at-head converged audit into passed', async () => {
     const ctx = fakeCtx({ prs: { 202: PR202 }, runs: [converged(oid('a'), oid('1'))], fleet: readyFleet,
       pinning: { rules: [{ type: 'required_status_checks', ruleset_id: 7, parameters: { strict_required_status_checks_policy: true } }], rulesets: { 7: { enforcement: 'active', bypass_actors: [] } }, protection: '404' } });

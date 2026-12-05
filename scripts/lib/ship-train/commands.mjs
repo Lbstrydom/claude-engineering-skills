@@ -159,7 +159,7 @@ export function fetchDestination(ctx, branch) {
 /** Everything the decision needs about one PR, read from gh + git. */
 export function gatherPrFacts(ctx, repo, pr, baseOid) {
   const view = JSON.parse(ctx.gh(['pr', 'view', String(pr), '-R', repo, '--json',
-    'number,title,state,isDraft,headRefOid,headRefName,baseRefName']));
+    'number,title,state,isDraft,headRefOid,headRefName,baseRefName,body']));
   const ref = `refs/ship-train/pr/${pr}`;
   ctx.git(['fetch', '--no-tags', '--quiet', 'origin', `+refs/pull/${pr}/head:${ref}`]);
   const headOid = ctx.git(['rev-parse', ref]).trim();
@@ -202,7 +202,7 @@ function failFatal(r) {
 // ── decision ────────────────────────────────────────────────────────────────
 
 /** Tier, binding and gate for one PR (pure over gathered facts). */
-export function decidePr({ facts, closure, basePinning, candidates, overrides, composer }) {
+export function decidePr({ facts, closure, basePinning, candidates, overrides, composer, budget = null }) {
   const impact = classifyPrImpact({ changes: facts.changes, closure });
   // Three distinct outcomes, never collapsed (code R1 M3): the store answered,
   // the store could not be asked, or this PR's input could not be bound at all.
@@ -217,6 +217,7 @@ export function decidePr({ facts, closure, basePinning, candidates, overrides, c
     waive: overrides.waive.includes(facts.pr),
     allowUnaudited: overrides.allowUnaudited.includes(facts.pr),
   });
+  const refusal = d.refusal ?? budgetRefusal(budget);
   const run = binding.kind === 'tree' || binding.kind === 'ancestry' ? binding.run : null;
   const { models, attributionMissing } = modelsFromRun(run, composer);
   return {
@@ -233,11 +234,27 @@ export function decidePr({ facts, closure, basePinning, candidates, overrides, c
       postAuditCommits: binding.kind === 'tree' ? binding.postAuditCommits : [],
       reason: binding.reason ?? null,
     },
-    decision: d.refusal ? null : {
+    decision: refusal ? null : {
       gate: d.gate, runId: d.runId, auditedTree: d.auditedTree, models, attributionMissing, identityProvable: d.identityProvable,
     },
-    refusal: d.refusal,
+    refusal,
+    budgetOverrides: (budget?.results ?? []).filter((r) => r.verdict === 'override').map((r) => r.overrideLine),
   };
+}
+
+/**
+ * The second-crossing rule's verdict as a train refusal (docs/reference/budget-second-crossing.md). Evaluated against the
+ * pinned destination tip, so a raise that landed after the PR was cut is seen; `unmeasured` refuses, never passes.
+ * Declared overrides are not refusals: they travel on the row (`budgetOverrides`) so the approval card prints them.
+ * @param {{global: object|null, results: object[]}|null} budget
+ */
+export function budgetRefusal(budget) {
+  if (!budget) return null;
+  if (budget.global) return { code: 'budget-crossing-unmeasured', message: `the second-crossing rule could not be checked: ${budget.global.reason}`, override: null };
+  const bad = budget.results.filter((r) => r.verdict === 'refused' || r.verdict === 'unmeasured');
+  if (!bad.length) return null;
+  const code = bad.some((r) => r.verdict === 'unmeasured') ? 'budget-crossing-unmeasured' : 'budget-second-crossing';
+  return { code, message: bad.map((r) => `${r.name}: ${r.reason}`).join(' | '), override: null };
 }
 
 /** The plan for a set of PRs: gathered, decided, and checked for executability. */
@@ -261,7 +278,8 @@ export async function computePlan(ctx, { prs, overrides, composer }) {
       ? await ctx.store.findCodeRunCandidates({ repoRowId: repoRow.repoRowId, trees: facts.commits.map((c) => c.tree), oids: facts.commits.map((c) => c.oid) })
       : { ok: false, reason: repoRow.reason };
     failFatal(candidates);
-    const row = decidePr({ facts, closure, basePinning, candidates, overrides, composer });
+    const budget = ctx.budgetCrossing ? ctx.budgetCrossing({ base: expectedOid, head: facts.headOid, prBody: facts.view.body ?? '' }) : null;
+    const row = decidePr({ facts, closure, basePinning, candidates, overrides, composer, budget });
     const session = fleet.get(facts.view.headRefName);
     const blockers = [];
     if (facts.view.state !== 'OPEN') blockers.push(`PR is ${facts.view.state}`);

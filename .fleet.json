@@ -36,5 +36,21 @@
       "run",
       "guards:preflight"
     ]
-  }
+  },
+  "checks": [
+    {
+      "name": "budget-second-crossing",
+      "script": "scripts/budget-crossing-gate.mjs",
+      "args": [
+        "--format",
+        "fleet-check",
+        "--require-config"
+      ],
+      "runIn": [
+        "ready",
+        "land"
+      ],
+      "severity": "block"
+    }
+  ]
 }
