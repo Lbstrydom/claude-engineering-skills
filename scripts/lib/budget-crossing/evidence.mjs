@@ -16,6 +16,9 @@ import { parseImports, resolveSpecifier, isBareSpecifier } from '../module-graph
 import { extensionOf } from './config.mjs';
 
 const JS_EXTENSIONS = new Set(['.mjs', '.js', '.cjs']);
+/** Files whose imports are read to count importers: JS members are imported from TypeScript too. */
+const IMPORTER_EXTENSIONS = new Set([...JS_EXTENSIONS, '.ts', '.mts', '.cts', '.tsx', '.jsx']);
+const REQUIRE_RE = /\brequire\(\s*['"]([^'"\n]+)['"]\s*\)/g;
 
 /** The override line's fixed text; `<name>` is a key as `resolveEvidenceKey` reads it. */
 export function overrideLine(name, reason = '<reason>') {
@@ -44,11 +47,11 @@ export function findCensusBlocks(text) {
   const blocks = new Map();
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
-    const head = lines[i].match(/^[ \t]*Budget-census:[ \t]+(\S+)[ \t]*$/);
+    const head = lines[i].match(/^[ \t]*Budget-census:[ \t]+(\S(?:.*\S)?)[ \t]*$/);
     if (!head) continue;
     const rows = [];
     for (i += 1; i < lines.length && /^[ \t]*- /.test(lines[i]); i++) {
-      rows.push({ raw: lines[i].trim(), fields: lines[i].trim().slice(2).split('|').map((f) => f.trim()) });
+      rows.push({ raw: lines[i].trim(), fields: lines[i].trim().slice(2).split(' | ').map((f) => f.trim()) });
     }
     i -= 1;
     blocks.set(head[1], rows);
@@ -69,7 +72,10 @@ export function buildImportIndex(jsFiles, allFiles) {
   for (const [file, buf] of jsFiles) {
     let miss = 0;
     const targets = new Set();
-    for (const spec of parseImports(buf.toString('utf8'), { dynamic: true })) {
+    const src = buf.toString('utf8');
+    const specs = new Set(parseImports(src, { dynamic: true }));
+    for (const m of src.matchAll(REQUIRE_RE)) specs.add(m[1]);
+    for (const spec of specs) {
       if (isBareSpecifier(spec)) continue;
       const r = resolveSpecifier({ fromFile: file, specifier: spec, repoFiles });
       if (r.resolved) targets.add(r.resolved); else miss += 1;
@@ -80,7 +86,12 @@ export function buildImportIndex(jsFiles, allFiles) {
   return { importers, unresolved };
 }
 
-/** True for a file whose importers the index can count. */
+/** True for a file the index reads for its imports (JS and TypeScript). */
+export function isImporterScanned(file) {
+  return IMPORTER_EXTENSIONS.has(extensionOf(file));
+}
+
+/** True for a file whose importers the index can count (a resolvable JS module). */
 export function isImportMeasured(file) {
   return JS_EXTENSIONS.has(extensionOf(file));
 }

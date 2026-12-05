@@ -45,7 +45,9 @@ function raiseAgain(r, date, message = 'second raise') {
   return r.commit(message, date);
 }
 
-const judge = (r, extra = {}) => evaluate({ run: r.run, base: 'main', head: 'HEAD', ...extra });
+// The present is injected: the evaluation date is capped at it, and fixtures are dated around late 2026.
+const NOW = () => Date.parse('2027-01-01T00:00:00Z');
+const judge = (r, extra = {}) => evaluate({ run: r.run, base: 'main', head: 'HEAD', now: NOW, ...extra });
 const only = (rep) => { assert.equal(rep.global, null, JSON.stringify(rep.global)); assert.equal(rep.results.length, 1); return rep.results[0]; };
 
 test('a first raise (no earlier raise of the key) passes', () => {
@@ -350,4 +352,85 @@ test('candidates lists raises and near-ceiling keys without judging evidence', (
   assert.deepEqual(c.raised.map((x) => [x.name, x.secondCrossing]), [['domains/shared', true]]);
   assert.equal(c.nearCeiling[0].name, 'domains/shared');
   assert.ok(c.nearCeiling[0].pct >= 90);
+});
+
+test('a head commit dated in the future is capped at the present: it cannot stretch the gap', () => {
+  const r = fileRepo();
+  raiseAgain(r, '2027-06-01T12:00:00Z');
+  const rep = judge(r, { now: () => Date.parse('2026-11-20T12:00:00Z') });
+  assert.equal(Date.parse(rep.asOf), Date.parse('2026-11-20T12:00:00Z'));
+  assert.equal(only(rep).verdict, 'refused');
+});
+
+test('a key named like an Object.prototype member is history like any other key', () => {
+  const r = makeRepo(); repos.push(r);
+  r.write(CONFIG, FILE_POLICY);
+  r.write('baseline.json', { files: { constructor: 10 } });
+  r.commit('seed', '2026-11-10T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.write('baseline.json', { files: { constructor: 20 } });
+  r.commit('raise', '2026-11-20T12:00:00Z');
+  assert.equal(only(judge(r)).verdict, 'refused');
+});
+
+test('one deletion cannot pay for a lines raise and a chars raise both', () => {
+  const r = makeRepo(); repos.push(r);
+  r.write(CONFIG, { budgets: [
+    { id: 'l', file: 'l.json', ceilings: '/m', unit: 'lines', members: { kind: 'globs', globs: { a: ['src/a/**'] } } },
+    { id: 'c', file: 'c.json', ceilings: '/m', unit: 'chars', members: { kind: 'globs', globs: { b: ['src/b/**'] } } },
+  ] });
+  r.write('l.json', { m: { a: 100 } });
+  r.write('c.json', { m: { b: 100 } });
+  r.write('src/other/x.mjs', lines(100, 'x'));
+  r.commit('seed', '2026-10-01T12:00:00Z');
+  r.write('l.json', { m: { a: 200 } });
+  r.write('c.json', { m: { b: 200 } });
+  r.commit('first raises', '2026-11-10T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.remove('src/other/x.mjs');
+  r.write('src/a/n.mjs', lines(100, 'x'));
+  r.write('src/b/m.mjs', lines(10, 'y'));
+  r.write('l.json', { m: { a: 300 } });
+  r.write('c.json', { m: { b: 3000 } });
+  r.commit('two raises, one deletion', '2026-11-20T12:00:00Z');
+  const v = Object.fromEntries(judge(r).results.map((x) => [x.name, x.verdict]));
+  assert.deepEqual(v, { 'l/a': 'move', 'c/b': 'refused' });
+});
+
+test('deleting a configured baseline is unmeasured, not a pass', () => {
+  const r = fileRepo();
+  r.remove('baseline.json');
+  r.commit('drop the ratchet', '2026-11-20T12:00:00Z');
+  const v = only(judge(r));
+  assert.equal(v.verdict, 'unmeasured');
+  assert.match(v.reason, /deleted/);
+});
+
+test('a census of a key that holds no files is unmeasured, not a census', () => {
+  const r = domainRepo();
+  r.remove('src/shared/a.mjs');
+  r.write('budgets.json', { budgets: { shared: 700, other: 500 } });
+  r.commit('raise an emptied domain', '2026-11-20T12:00:00Z');
+  const v = only(judge(r, { prBody: 'Budget-census: shared\n' }));
+  assert.equal(v.verdict, 'unmeasured');
+});
+
+test('a stale census does not hide a valid split', () => {
+  const r = domainRepo();
+  r.write(CONFIG, DOMAIN_POLICY({ 'shared-ui': ['src/shared-ui/**'] }));
+  r.move('src/shared/a.mjs', 'src/shared-ui/a.mjs');
+  r.write('src/shared/c.mjs', lines(400, 'c'));
+  r.write('budgets.json', { budgets: { shared: 700, other: 500, 'shared-ui': 400 } });
+  r.commit('split shared', '2026-11-20T12:00:00Z');
+  const rep = judge(r, { prBody: 'Budget-census: shared\n- src/shared/c.mjs | 1 | importers: 0 | unresolved: 0 | purpose: stale' });
+  assert.equal(rep.results.find((x) => x.key === 'shared').verdict, 'split');
+});
+
+test('TypeScript and require() importers count in a census', () => {
+  const r = domainRepo();
+  r.write('src/feature/use.ts', "import { a } from '../shared/a.mjs';\n");
+  r.write('src/feature/old.cjs', "const a = require('../shared/a.mjs');\n");
+  r.commit('importers', '2026-11-20T12:00:00Z');
+  const block = censusFor({ run: r.run, head: 'HEAD', name: 'shared' });
+  assert.match(block.text, /- src\/shared\/a\.mjs \| 301 \| importers: 2 \|/);
 });

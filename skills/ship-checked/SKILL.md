@@ -424,8 +424,8 @@ blocks); it and a `--migrate` refused with `42501` → `references/migration-cre
 
 ### 0.5j — Budget second crossing (BLOCKS)
 
-Raise a cap only for a credible engineering reason. Run `node scripts/budget-crossing-gate.mjs --base origin/main
---text-file .claude/tmp/pr-body.md --require-config`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.
+Raise a cap only for a credible engineering reason. After the last commit, run `node scripts/budget-crossing-gate.mjs
+--base "origin/$DEST" --text-file .claude/tmp/pr-body.md`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.
 
 ### 0.5h — Upstream issue queue (advisory, source-repo only)
 

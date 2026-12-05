@@ -38,7 +38,7 @@ export function raiseEvents(run, rev, budget) {
     const before = mapOf(c.oldBlob, c.sha);
     const after = mapOf(c.newBlob, c.sha);
     for (const [key, value] of Object.entries(after)) {
-      if (!(key in before) || value > before[key]) {
+      if (!Object.hasOwn(before, key) || value > before[key]) {
         if (!events.has(key)) events.set(key, []);
         events.get(key).push({ sha: c.sha, date: c.date });
       }

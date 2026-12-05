@@ -9,8 +9,9 @@
  *
  * Range: `base` is the destination tip and need not be an ancestor of `head`. What the change raises is the baseline
  * diff merge-base → head; history and policy come from `base`, so a raise that landed after the branch was cut is
- * seen. The evaluation date is the later of the two commits' committer dates (never the clock), so a re-run gives the
- * same answer. Plan: docs/plans/budget-second-crossing.md.
+ * seen. The evaluation date is the later of the two commits' committer dates, capped at the present: a re-run gives the
+ * same answer, and a commit dated in the future cannot stretch the gap. Every git subprocess runs under the remaining
+ * time budget (`timeLimitMs`); running out is `unmeasured`, never a pass. Plan: docs/plans/budget-second-crossing.md.
  * @module scripts/lib/budget-crossing/evaluate
  */
 import { CONFIG_PATH, parseConfig, readCeilings, measureSize, membersOf, extensionOf, resolveEvidenceKey } from './config.mjs';
@@ -18,18 +19,29 @@ import {
   GitReadError, isShallow, resolveCommit, mergeBase, commitDate, lsTree, readBlobs, diffRaw, renames, commitMessages,
 } from './git.mjs';
 import { raiseEvents, eventsInWindow } from './history.mjs';
-import { findOverrides, findCensusBlocks, buildImportIndex, isImportMeasured, censusRow, censusProblems, overrideLine } from './evidence.mjs';
+import { findOverrides, findCensusBlocks, buildImportIndex, isImporterScanned, censusRow, censusProblems, overrideLine } from './evidence.mjs';
 
 /** Verdicts, worst last. `move`/`census`/`split`/`override` pass; `refused` and `unmeasured` block. */
 export const VERDICTS = Object.freeze(['first', 'move', 'census', 'split', 'override', 'refused', 'unmeasured']);
 
 const SHALLOW = 'shallow clone: the history is incomplete; run `git fetch --unshallow` (CI: `fetch-depth: 0`)';
+const DEFAULT_TIME_LIMIT_MS = 30000;
+const own = (map, key) => Object.hasOwn(map, key);
+
+/** A runner that hands every subprocess the time left, and refuses to start one once it is gone. */
+function boundedRun(run, clock, deadline) {
+  return (args, o = {}) => {
+    const left = deadline.at - clock();
+    if (left <= 0) throw new GitReadError(`time limit exceeded before git ${args[0]}`);
+    return run(args, { ...o, timeoutMs: left });
+  };
+}
 
 /**
  * Opens the revisions, the policy and lazy caches for one evaluation.
  * @returns {{ok: true, ctx: object} | {ok: false, reason: string}}
  */
-function openContext({ run, base, head, prBody = '', asOf = null }) {
+function openContext({ run, base, head, prBody = '', asOf = null, now = Date.now, deadline = null, started = 0 }) {
   try {
     if (isShallow(run)) return { ok: false, reason: SHALLOW };
     const baseSha = resolveCommit(run, base);
@@ -44,12 +56,14 @@ function openContext({ run, base, head, prBody = '', asOf = null }) {
     let config = baseCfg;
     if (!baseCfg) { policy = headCfg ? 'adopting' : 'none'; config = headCfg; }
     if (config && !config.ok) return { ok: false, reason: `${CONFIG_PATH} at ${policy === 'base' ? 'base' : 'head'} is invalid: ${config.reason}` };
-    const dates = [commitDate(run, headSha), commitDate(run, baseSha)];
-    const asOfIso = asOf ?? (Date.parse(dates[0]) >= Date.parse(dates[1]) ? dates[0] : dates[1]);
+    if (deadline && config?.ok) deadline.at = started + config.config.timeLimitMs;
+    const latest = Math.max(Date.parse(commitDate(run, headSha)), Date.parse(commitDate(run, baseSha)));
+    const asOfIso = asOf ?? new Date(Math.min(latest, now())).toISOString();
     const text = `${commitMessages(run, mb, headSha)}\n${prBody}`;
     const ctx = {
       run, baseSha, headSha, mb, trees, policy, config: config?.config ?? null,
       headConfig: headCfg?.ok ? headCfg.config : null, asOf: asOfIso, text, cache: {},
+      headBudgets: new Map((headCfg?.ok ? headCfg.config.budgets : []).map((b) => [b.id, b])),
     };
     return { ok: true, ctx };
   } catch (e) {
@@ -63,6 +77,14 @@ function memberRule(ctx, budget, key) {
   if (budget.members.kind === 'path' || budget.members.globs[key]) return budget;
   const headBudget = ctx.headConfig?.budgets.find((b) => b.id === budget.id);
   return headBudget?.members.kind === 'globs' && headBudget.members.globs[key] ? headBudget : budget;
+}
+
+/** A key's members in one tree, computed once per (rule, key, tree). */
+function membersIn(ctx, rule, key, tree) {
+  ctx.cache.members ??= new Map();
+  const k = `${rule === ctx.headBudgets?.get(rule.id) ? 'head' : 'policy'}|${rule.id}|${key}|${tree}`;
+  if (!ctx.cache.members.has(k)) ctx.cache.members.set(k, membersOf(rule, key, ctx.trees[tree].keys()));
+  return ctx.cache.members.get(k);
 }
 
 function blob(ctx, id) {
@@ -82,11 +104,9 @@ function ceilingsAt(ctx, tree, budget) {
   return id ? readCeilings(JSON.parse(blob(ctx, id).toString('utf8')), budget.ceilings) : {};
 }
 
+/** Changed files merge-base → head; blobs are read only for the rows a caller selects (never every changed blob). */
 function changedRows(ctx) {
-  if (!ctx.cache.diff) {
-    ctx.cache.diff = diffRaw(ctx.run, ctx.mb, ctx.headSha);
-    preloadBlobs(ctx, ctx.cache.diff.flatMap((r) => [r.oldBlob, r.newBlob]));
-  }
+  ctx.cache.diff ??= diffRaw(ctx.run, ctx.mb, ctx.headSha);
   return ctx.cache.diff;
 }
 
@@ -97,47 +117,52 @@ function renameList(ctx) {
 
 /**
  * A net-neutral move: the key grew in this diff, and files outside it of the same kind shrank by at least as much.
- * Sizes only; a commit message is never read. Credit is spent once across raised keys (`ctx.cache.spent`). A renamed
- * key is compared with its predecessor's members (`mbKey`), so a rename alone is not growth.
+ * Sizes only; a commit message is never read. Credit is spent once across raised keys, as a FRACTION of each source
+ * file's shrink, so a lines budget and a chars budget cannot both spend the same deletion. A renamed key is compared
+ * with its predecessor's members (`mbKey`), so a rename alone is not growth. Only the member files and same-extension
+ * candidates are read.
  * @returns {string|null} the reason when it is a move
  */
 function netNeutralMove(ctx, rule, key, unit, mbKey = key) {
-  const mbMembers = membersOf(mbKey === key ? rule : memberRule(ctx, rule, mbKey), mbKey, ctx.trees.mb.keys());
-  const headMembers = membersOf(rule, key, ctx.trees.head.keys());
+  const mbMembers = membersIn(ctx, mbKey === key ? rule : memberRule(ctx, rule, mbKey), mbKey, 'mb');
+  const headMembers = membersIn(ctx, rule, key, 'head');
   if (!mbMembers || !headMembers) return null;
   const inMb = new Set(mbMembers);
   const inHead = new Set(headMembers);
   const exts = new Set([...mbMembers, ...headMembers].map(extensionOf));
+  const mine = (p) => inHead.has(p) || inMb.has(p);
+  const rows = changedRows(ctx).filter((r) => mine(r.path) || exts.has(extensionOf(r.path)));
+  preloadBlobs(ctx, rows.flatMap((r) => [r.oldBlob, r.newBlob]));
   const size = (id) => measureSize(blob(ctx, id), unit);
   let growth = 0;
   const sources = [];
-  for (const r of changedRows(ctx)) {
-    if (inHead.has(r.path) || inMb.has(r.path)) {
+  for (const r of rows) {
+    if (mine(r.path)) {
       growth += (inHead.has(r.path) ? size(r.newBlob) : 0) - (inMb.has(r.path) ? size(r.oldBlob) : 0);
-    } else if (exts.has(extensionOf(r.path))) {
+    } else {
       const shrink = size(r.oldBlob) - size(r.newBlob);
       if (shrink > 0) sources.push({ file: r.path, shrink });
     }
   }
   if (growth <= 0) return null;
   ctx.cache.spent ??= new Map();
-  const avail = sources.map((s) => ({ ...s, left: s.shrink - (ctx.cache.spent.get(`${unit}:${s.file}`) ?? 0) })).filter((s) => s.left > 0);
+  const avail = sources.map((s) => ({ ...s, left: s.shrink * (1 - (ctx.cache.spent.get(s.file) ?? 0)) })).filter((s) => s.left > 0);
   if (avail.reduce((n, s) => n + s.left, 0) < growth) return null;
   let need = growth;
   const used = [];
   for (const s of avail.sort((a, b) => b.left - a.left || a.file.localeCompare(b.file))) {
     if (need <= 0) break;
     const take = Math.min(need, s.left);
-    ctx.cache.spent.set(`${unit}:${s.file}`, (ctx.cache.spent.get(`${unit}:${s.file}`) ?? 0) + take);
+    ctx.cache.spent.set(s.file, (ctx.cache.spent.get(s.file) ?? 0) + take / s.shrink);
     need -= take;
-    used.push(`${s.file} -${take}`);
+    used.push(`${s.file} -${Math.round(take)}`);
   }
   return `net-neutral move: +${growth} ${unit} here, covered by ${used.join(', ')}`;
 }
 
 function importIndex(ctx) {
   if (!ctx.cache.index) {
-    const js = [...ctx.trees.head].filter(([p]) => isImportMeasured(p));
+    const js = [...ctx.trees.head].filter(([p]) => isImporterScanned(p));
     preloadBlobs(ctx, js.map(([, id]) => id));
     ctx.cache.index = buildImportIndex(new Map(js.map(([p, id]) => [p, blob(ctx, id)])), ctx.trees.head.keys());
   }
@@ -146,7 +171,7 @@ function importIndex(ctx) {
 
 /** @returns {Array<{file: string, size: number}>|null} the key's members at the head, measured */
 function measuredMembers(ctx, rule, key, unit) {
-  const files = membersOf(rule, key, ctx.trees.head.keys());
+  const files = membersIn(ctx, rule, key, 'head');
   if (!files) return null;
   preloadBlobs(ctx, files.map((f) => ctx.trees.head.get(f)));
   return files.map((f) => ({ file: f, size: measureSize(blob(ctx, ctx.trees.head.get(f)), unit) }));
@@ -156,7 +181,7 @@ function measuredMembers(ctx, rule, key, unit) {
 function splitInto(ctx, budget, key, mbMap, headMap) {
   if (budget.members.kind !== 'globs' || !budget.members.globs[key]) return null;
   const inK = (p) => membersOf(budget, key, [p]).length === 1;
-  for (const n of Object.keys(headMap).filter((k) => !(k in mbMap) && k !== key)) {
+  for (const n of Object.keys(headMap).filter((k) => !own(mbMap, k) && k !== key)) {
     const rule = memberRule(ctx, budget, n);
     if (rule.members.kind !== 'globs' || !rule.members.globs[n]) continue;
     const inN = (p) => membersOf(rule, n, [p]).length === 1;
@@ -170,11 +195,11 @@ function splitInto(ctx, budget, key, mbMap, headMap) {
 /** A key new at the head that holds exactly the (renamed) members of a key that disappeared inherits its history. */
 function renamedFrom(ctx, budget, key, mbMap, headMap) {
   const rule = memberRule(ctx, budget, key);
-  const now = membersOf(rule, key, ctx.trees.head.keys());
+  const now = membersIn(ctx, rule, key, 'head');
   if (!now?.length) return null;
   const moved = new Map(renameList(ctx).map((r) => [r.from, r.to]));
-  for (const d of Object.keys(mbMap).filter((k) => !(k in headMap))) {
-    const was = membersOf(memberRule(ctx, budget, d), d, ctx.trees.mb.keys());
+  for (const d of Object.keys(mbMap).filter((k) => !own(headMap, k))) {
+    const was = membersIn(ctx, memberRule(ctx, budget, d), d, 'mb');
     if (!was?.length) continue;
     const mapped = new Set(was.map((f) => moved.get(f) ?? f));
     if (mapped.size === now.length && now.every((f) => mapped.has(f))) return d;
@@ -184,8 +209,8 @@ function renamedFrom(ctx, budget, key, mbMap, headMap) {
 
 function judgeRaise(ctx, budget, key, mbMap, headMap, events, evidence) {
   const name = `${budget.id}/${key}`;
-  const base = { budgetId: budget.id, key, name, from: mbMap[key] ?? null, to: headMap[key] };
-  const histKey = key in mbMap ? key : (renamedFrom(ctx, budget, key, mbMap, headMap) ?? key);
+  const base = { budgetId: budget.id, key, name, from: own(mbMap, key) ? mbMap[key] : null, to: headMap[key] };
+  const histKey = own(mbMap, key) ? key : (renamedFrom(ctx, budget, key, mbMap, headMap) ?? key);
   const all = events.get(histKey) ?? [];
   const lastRaise = all.reduce((m, e) => (!m || Date.parse(e.date) > Date.parse(m) ? e.date : m), null);
   const inWindow = eventsInWindow(all, ctx.asOf, ctx.config.windowDays);
@@ -201,15 +226,18 @@ function judgeRaise(ctx, budget, key, mbMap, headMap, events, evidence) {
   const override = evidence.overrides.find((o) => mine(o.name) && o.reason.trim());
   if (override) return { ...out, verdict: 'override', reason: 'declared override (works on trust)', overrideLine: override.line };
   const census = [...evidence.census].find(([n]) => mine(n));
+  let censusFailure = null;
   if (census) {
     const members = measuredMembers(ctx, rule, key, budget.unit);
     if (!members) return { ...out, verdict: 'unmeasured', reason: `a census is claimed but ${name} has no member rule` };
+    if (!members.length) return { ...out, verdict: 'unmeasured', reason: `a census is claimed but ${name} holds no files at the head` };
     const problems = censusProblems(census[1], members, importIndex(ctx));
     if (!problems.length) return { ...out, verdict: 'census', reason: `census of ${members.length} file(s)` };
-    return { ...out, verdict: 'refused', reason: `census does not match the head: ${problems.slice(0, 5).join('; ')}` };
+    censusFailure = `census does not match the head: ${problems.slice(0, 5).join('; ')}`;
   }
   const split = splitInto(ctx, budget, key, mbMap, headMap);
   if (split) return { ...out, verdict: 'split', reason: split };
+  if (censusFailure) return { ...out, verdict: 'refused', reason: censusFailure };
   return {
     ...out, verdict: 'refused',
     reason: `raised again within ${ctx.config.windowDays} days (last ${inWindow.map((e) => e.date).sort().at(-1)}). `
@@ -227,7 +255,8 @@ function judgeRaise(ctx, budget, key, mbMap, headMap, events, evidence) {
 export function evaluate(opts) {
   const clock = opts.clock ?? Date.now;
   const started = clock();
-  const open = openContext(opts);
+  const deadline = { at: started + DEFAULT_TIME_LIMIT_MS };
+  const open = openContext({ ...opts, run: boundedRun(opts.run, clock, deadline), deadline, started });
   if (!open.ok) return { policy: null, asOf: null, results: [], global: { verdict: 'unmeasured', reason: open.reason } };
   const { ctx } = open;
   if (!ctx.config) return { policy: 'none', asOf: ctx.asOf, results: [], global: null };
@@ -245,12 +274,17 @@ export function evaluate(opts) {
     for (const b of ctx.config.budgets) {
       if (!maps.has(b.id)) continue;
       const { mb, head } = maps.get(b.id);
-      const raised = Object.keys(head).filter((k) => !(k in mb) || head[k] > mb[k]).sort();
+      if (ctx.trees.mb.has(b.file) && !ctx.trees.head.has(b.file)) {
+        results.push({ budgetId: b.id, key: null, name: b.id, verdict: 'unmeasured', reason: `${b.file} is deleted in this change: removing a budget is the owner's decision, not a pass` });
+        continue;
+      }
+      const raised = Object.keys(head).filter((k) => !own(mb, k) || head[k] > mb[k]).sort();
       if (!raised.length) continue;
-      if (clock() - started > ctx.config.timeLimitMs) throw new GitReadError(`time limit ${ctx.config.timeLimitMs} ms exceeded`);
+      if (clock() > deadline.at) throw new GitReadError(`time limit ${ctx.config.timeLimitMs} ms exceeded`);
       const events = raiseEvents(ctx.run, ctx.baseSha, b);
       for (const key of raised) results.push(judgeRaise(ctx, b, key, mb, head, events, evidence));
     }
+    if (clock() > deadline.at) throw new GitReadError(`time limit ${ctx.config.timeLimitMs} ms exceeded`);
   } catch (e) {
     if (!(e instanceof GitReadError)) throw e;
     return { policy: ctx.policy, asOf: ctx.asOf, results, global: { verdict: 'unmeasured', reason: e.message } };
@@ -290,7 +324,10 @@ export function fleetFindings(report, { requireConfig = false } = {}) {
  * @param {{run: import('./git.mjs').RunGit, base: string, head: string, paths?: string[]}} opts
  */
 export function candidates(opts) {
-  const open = openContext(opts);
+  const clock = opts.clock ?? Date.now;
+  const started = clock();
+  const deadline = { at: started + DEFAULT_TIME_LIMIT_MS };
+  const open = openContext({ ...opts, run: boundedRun(opts.run, clock, deadline), deadline, started });
   if (!open.ok) return { ok: false, reason: open.reason };
   const { ctx } = open;
   if (!ctx.config) return { ok: true, policy: 'none', raised: [], nearCeiling: [] };
@@ -302,9 +339,9 @@ export function candidates(opts) {
       const head = ceilingsAt(ctx, 'head', b);
       const events = raiseEvents(ctx.run, ctx.baseSha, b);
       const last = (k) => (events.get(k) ?? []).reduce((m, e) => (!m || Date.parse(e.date) > Date.parse(m) ? e.date : m), null);
-      for (const k of Object.keys(head).filter((x) => !(x in mb) || head[x] > mb[x]).sort()) {
+      for (const k of Object.keys(head).filter((x) => !own(mb, x) || head[x] > mb[x]).sort()) {
         const inWindow = eventsInWindow(events.get(k) ?? [], ctx.asOf, ctx.config.windowDays).length > 0;
-        raised.push({ name: `${b.id}/${k}`, from: mb[k] ?? null, to: head[k], lastRaise: last(k), secondCrossing: inWindow });
+        raised.push({ name: `${b.id}/${k}`, from: own(mb, k) ? mb[k] : null, to: head[k], lastRaise: last(k), secondCrossing: inWindow });
       }
       if (!opts.paths?.length) continue;
       for (const [k, ceiling] of Object.entries(head)) {
@@ -329,7 +366,10 @@ export function candidates(opts) {
  * @returns {{ok: true, text: string} | {ok: false, reason: string}}
  */
 export function censusFor(opts) {
-  const open = openContext({ ...opts, base: opts.head });
+  const clock = opts.clock ?? Date.now;
+  const started = clock();
+  const deadline = { at: started + DEFAULT_TIME_LIMIT_MS };
+  const open = openContext({ ...opts, base: opts.head, run: boundedRun(opts.run, clock, deadline), deadline, started });
   if (!open.ok) return { ok: false, reason: open.reason };
   const { ctx } = open;
   if (!ctx.config) return { ok: false, reason: `no ${CONFIG_PATH}` };

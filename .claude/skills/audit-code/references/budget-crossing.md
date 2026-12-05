@@ -10,9 +10,11 @@ first".
 
 ## Run it
 
+`DEST` is the branch the change targets (usually `main`):
+
 ```bash
-git fetch origin main
-node scripts/budget-crossing-gate.mjs --base origin/main --head HEAD --json
+git fetch origin "$DEST"
+node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --json
 ```
 
 If the branch already has a PR, add `--pr` and its number, so the PR body counts as evidence.
@@ -22,7 +24,7 @@ If the branch already has a PR, add `--pr` and its number, so the PR body counts
 | `results[].verdict` / `global` | Finding |
 |---|---|
 | `refused` | **HIGH** `[BudgetCrossing] <name> raised again within 30 days`. The recommendation is the structural fix: split the domain by purpose, or put the new single-purpose module in a feature folder. A census or Louis's override is the alternative. Blocks convergence. |
-| `unmeasured`, or a non-null `global` | **HIGH** `[BudgetCrossing] second-crossing rule could not be checked: <reason>` (for example a shallow clone). Blocks convergence: an unmeasured gate is not a pass. |
+| `unmeasured`, a non-null `global`, or any exit 2 (no JSON, a missing merge-base, an unreadable revision) | **HIGH** `[BudgetCrossing] second-crossing rule could not be checked: <reason>` (for example a shallow clone). Blocks convergence: an unmeasured gate is not a pass. |
 | `override` | no finding. List the `overrideLine` in the round card as a **declared** override. |
 | `first` / `move` / `census` / `split` | no finding |
 | `policy: "none"` | no finding. The repo has not adopted the rule. |

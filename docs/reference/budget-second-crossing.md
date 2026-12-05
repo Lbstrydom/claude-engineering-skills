@@ -94,7 +94,7 @@ Dates come from **git history, never the clock**.
 
 | Surface | `--base` → `--head` | Evidence | Effect |
 |---|---|---|---|
-| `/ship-checked` | fetched destination tip → `HEAD` | commits + drafted PR body (`--text-file`) | exit 1 or 2 stops the ship |
+| `/ship-checked` | fetched destination tip → `HEAD`, after the last commit | commits + drafted PR body (`--text-file`) | exit 1 or 2 stops the ship; no policy is exit 0 |
 | `/audit-code` | fetched destination tip → `HEAD` | commits + PR body if one exists | `refused`/`unmeasured` is a HIGH `[BudgetCrossing]` finding |
 | `/plan` | `--report --near-ceiling --paths <targets>` | none | ⚠ lines steering new single-purpose modules into a feature folder |
 | `fleet ready` / `land` | fleet's `baseOid` → each session or train source | commits + PR body | a `.fleet.json` check (below) |

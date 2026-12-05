@@ -278,7 +278,10 @@ export async function computePlan(ctx, { prs, overrides, composer }) {
       ? await ctx.store.findCodeRunCandidates({ repoRowId: repoRow.repoRowId, trees: facts.commits.map((c) => c.tree), oids: facts.commits.map((c) => c.oid) })
       : { ok: false, reason: repoRow.reason };
     failFatal(candidates);
-    const budget = ctx.budgetCrossing ? ctx.budgetCrossing({ base: expectedOid, head: facts.headOid, prBody: facts.view.body ?? '' }) : null;
+    // Fail closed: a context without the check is unmeasured, never "no refusal".
+    const budget = typeof ctx.budgetCrossing === 'function'
+      ? ctx.budgetCrossing({ base: expectedOid, head: facts.headOid, prBody: facts.view.body ?? '' })
+      : { global: { verdict: 'unmeasured', reason: 'the train context has no budgetCrossing check wired' }, results: [] };
     const row = decidePr({ facts, closure, basePinning, candidates, overrides, composer, budget });
     const session = fleet.get(facts.view.headRefName);
     const blockers = [];

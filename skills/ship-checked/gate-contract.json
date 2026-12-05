@@ -798,7 +798,7 @@
       "reason": "The host built-in tripwire (added 2026-11-24 for Claude Ship). An instruction to the agent for the case where Claude Code's own built-in /ship ran instead of this skill; no /ship-checked code runs in that case, so there is no exit code to assert. The mechanical guard for the collision is skills:check's reserved-name rule (scripts/lib/skill-reserved-names.mjs, tests/skill-reserved-names.test.mjs)."
     },
     {
-      "line": "--text-file .claude/tmp/pr-body.md --require-config`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.",
+      "line": "--base \"origin/$DEST\" --text-file .claude/tmp/pr-body.md`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.",
       "reason": "Step 0.5j, the second-crossing rule (docs/reference/budget-second-crossing.md). The exit codes the step acts on are the CLI's own contract, enforced in scripts/budget-crossing-gate.mjs and pinned by tests/budget-crossing-gate-cli.test.mjs (1 refused, 2 could not check, a crash is 2) and tests/budget-crossing-evaluate.test.mjs; stopping the ship on them is the agent's act, with no further exit code to assert. The same gate is enforced mechanically at landing (ship-train decidePr, tests/ship-train-cli.test.mjs; the .fleet.json check)."
     },
     {
@@ -810,7 +810,7 @@
       "reason": "Step 0.5j heading and lead-in for the second-crossing rule; the enforcing exit codes are dispositioned on the step's command line (scripts/budget-crossing-gate.mjs, tests/budget-crossing-gate-cli.test.mjs). The sentence states Louis's standard (2026-12-05); it has no exit code of its own."
     },
     {
-      "line": "Raise a cap only for a credible engineering reason. Run `node scripts/budget-crossing-gate.mjs --base origin/main",
+      "line": "Raise a cap only for a credible engineering reason. After the last commit, run `node scripts/budget-crossing-gate.mjs",
       "reason": "Step 0.5j heading and lead-in for the second-crossing rule; the enforcing exit codes are dispositioned on the step's command line (scripts/budget-crossing-gate.mjs, tests/budget-crossing-gate-cli.test.mjs). The sentence states Louis's standard (2026-12-05); it has no exit code of its own."
     },
     {

@@ -13,14 +13,19 @@ const MAX_BUFFER = 512 * 1024 * 1024;
 const ZERO = /^0+$/;
 
 /**
- * @typedef {(args: string[], opts?: {input?: Buffer|string}) => {ok: boolean, stdout: Buffer, stderr: string}} RunGit
+ * @typedef {(args: string[], opts?: {input?: Buffer|string, timeoutMs?: number}) => {ok: boolean, stdout: Buffer, stderr: string}} RunGit
  */
 
 /** @param {string} cwd @returns {RunGit} */
 export function defaultRunGit(cwd) {
-  return (args, { input } = {}) => {
-    const r = spawnSync('git', args, { cwd, input, maxBuffer: MAX_BUFFER, windowsHide: true });
-    return { ok: r.status === 0 && !r.error, stdout: r.stdout ?? Buffer.alloc(0), stderr: String(r.stderr ?? r.error?.message ?? '') };
+  return (args, { input, timeoutMs } = {}) => {
+    const r = spawnSync('git', args, { cwd, input, maxBuffer: MAX_BUFFER, windowsHide: true, ...(timeoutMs ? { timeout: Math.max(1, Math.ceil(timeoutMs)) } : {}) });
+    const timedOut = r.error?.code === 'ETIMEDOUT' || r.signal === 'SIGTERM';
+    return {
+      ok: r.status === 0 && !r.error,
+      stdout: r.stdout ?? Buffer.alloc(0),
+      stderr: timedOut ? 'timed out (time limit)' : String(r.stderr ?? r.error?.message ?? ''),
+    };
   };
 }
 

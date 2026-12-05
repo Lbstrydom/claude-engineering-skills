@@ -172,7 +172,7 @@ plan output addressing each relevant invariant.
 
 ### Phase 0.5d — Budget steering
 
-`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base origin/main --paths <touched,paths>`: new
+`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "$PATHS"`: new
 single-purpose modules go in a feature folder, not a near-ceiling catch-all. → `references/budget-steering.md`.
 
 ### Phase 0.6 — Read the rendered architecture map for the target domain(s)

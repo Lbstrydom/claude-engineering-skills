@@ -14,15 +14,18 @@ last raise. The ceilings are the baselines named in `.audit-loop/budget-crossing
 
 ## Run it
 
-Put the PR body you are about to open in a file first, so the gate reads it as evidence:
+Run it **after the last commit** of the change (and again if anything is committed later): it judges committed
+revisions, not the working tree. Put the PR body you are about to open in a file first, so the gate reads it as
+evidence. `DEST` is the branch the PR targets (usually `main`):
 
 ```bash
-git fetch origin main
-node scripts/budget-crossing-gate.mjs --base origin/main --head HEAD --text-file .claude/tmp/pr-body.md --require-config
+git fetch origin "$DEST"
+node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --text-file .claude/tmp/pr-body.md
 ```
 
 The base is the destination tip, not the merge-base. The gate computes the merge-base itself, so a raise that landed
-after your branch was cut still counts.
+after your branch was cut still counts. A repo without `.audit-loop/budget-crossings.json` has not adopted the rule:
+the gate says so and exits 0.
 
 | Exit | Meaning | Do |
 |---|---|---|

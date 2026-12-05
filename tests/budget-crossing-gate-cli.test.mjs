@@ -102,3 +102,17 @@ test('--selfcheck-relocation answers OK', () => {
   assert.equal(res.status, 0);
   assert.match(res.stdout, /OK/);
 });
+
+test('fleet-check mode blocks an unknown phase or an empty target list', () => {
+  const r = repo();
+  const baseOid = r.git(['rev-parse', 'main']);
+  for (const doc of [{ schemaVersion: 1, phase: 'status', baseOid, sessions: [{ id: 's', oid: baseOid }] }, { schemaVersion: 1, phase: 'land', baseOid }]) {
+    const out = JSON.parse(cli(r.dir, ['--format', 'fleet-check'], JSON.stringify(doc)).stdout);
+    assert.equal(out.findings[0].level, 'block', JSON.stringify(out));
+  }
+});
+
+test('--report on an unreadable base is exit 2, not an advisory 0', () => {
+  const r = repo();
+  assert.equal(cli(r.dir, ['--report', '--base', 'no-such-ref']).status, 2);
+});

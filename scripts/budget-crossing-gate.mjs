@@ -27,6 +27,8 @@ import { defaultRunGit } from './lib/budget-crossing/git.mjs';
 import { evaluate, exitCodeFor, fleetFindings, candidates, censusFor } from './lib/budget-crossing/evaluate.mjs';
 
 const CLI = 'budget-crossing-gate';
+const GH_TIMEOUT_MS = 30000;
+const FLEET_PHASES = new Set(['ready', 'land']);
 const FLAGS = ['--base', '--head', '--pr', '--text-file', '--as-of', '--require-config', '--json', '--report',
   '--near-ceiling', '--paths', '--census', '--format', '--help', '-h', '--selfcheck-relocation'];
 
@@ -56,7 +58,7 @@ Exit codes: 0 pass, 1 refused, 2 could not check
 
 /** The PR body via gh, or null with the reason on stderr (a missing body only removes evidence). */
 export function readPrBody(ref, cwd) {
-  const r = spawnSync('gh', ['pr', 'view', String(ref), '--json', 'body', '-q', '.body'], { cwd, encoding: 'utf8', windowsHide: true });
+  const r = spawnSync('gh', ['pr', 'view', String(ref), '--json', 'body', '-q', '.body'], { cwd, encoding: 'utf8', windowsHide: true, timeout: GH_TIMEOUT_MS });
   if (r.status === 0) return r.stdout;
   process.stderr.write(`${CLI}: could not read PR ${ref} body (${(r.stderr || r.error?.message || '').trim().split('\n')[0]}); judging on commit messages only\n`);
   return null;
@@ -84,12 +86,17 @@ async function fleetCheck(repo, requireConfig) {
     return 0;
   }
   const run = defaultRunGit(repo);
-  const targets = doc.phase === 'land'
-    ? (doc.trainSources ?? []).map((s) => ({ head: s.oid, pr: s.prNumber ?? null, label: s.id ?? s.oid }))
-    : (doc.sessions ?? []).map((s) => ({ head: s.oid, pr: s.branch ?? null, label: s.id ?? s.branch }));
+  // A document this check cannot read as a ready or land request is unmeasured and blocks: an unknown phase, or a
+  // missing or empty target list, would otherwise print zero findings, which fleet reads as a pass.
+  const list = doc.phase === 'land' ? doc.trainSources : doc.sessions;
   const findings = [];
+  if (!FLEET_PHASES.has(doc.phase)) findings.push({ level: 'block', message: `budget second crossing: unmeasured — fleet phase ${JSON.stringify(doc.phase)} is not ready or land` });
+  else if (!Array.isArray(list) || list.length === 0) findings.push({ level: 'block', message: `budget second crossing: unmeasured — the fleet document has no ${doc.phase === 'land' ? 'trainSources' : 'sessions'}` });
   if (!doc.baseOid) findings.push({ level: 'block', message: 'budget second crossing: unmeasured — the fleet document has no baseOid' });
-  for (const t of doc.baseOid ? targets : []) {
+  const targets = findings.length ? [] : list.map((s) => (doc.phase === 'land'
+    ? { head: s.oid, pr: s.prNumber ?? null, label: s.id ?? s.oid }
+    : { head: s.oid, pr: s.branch ?? null, label: s.id ?? s.branch }));
+  for (const t of targets) {
     const prBody = t.pr ? readPrBody(t.pr, repo) ?? '' : '';
     const rep = evaluate({ run, base: doc.baseOid, head: t.head, prBody });
     for (const f of fleetFindings(rep, { requireConfig }).findings) findings.push({ ...f, message: `${t.label}: ${f.message}` });
@@ -144,7 +151,8 @@ async function main() {
       for (const n of c.nearCeiling) process.stdout.write(`  NEAR CEILING ${n.name}: ${n.size}/${n.ceiling} (${n.pct}%), last raise ${n.lastRaise ?? 'never'} — put new single-purpose code in a feature folder, not here\n`);
       if (!c.raised.length && !c.nearCeiling.length) process.stdout.write(`${CLI}: no raise and nothing near its ceiling\n`);
     }
-    await finishAndExit(0); return;
+    // Advisory, but never silent about measuring nothing: an unmeasured report is exit 2.
+    await finishAndExit(c.ok ? 0 : 2); return;
   }
 
   let prBody = '';

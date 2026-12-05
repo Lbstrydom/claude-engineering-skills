@@ -133,7 +133,7 @@
       "reason": "Rename 2026-11-24 (/ship -> /ship-checked): the enforcement-verb match is the \"check\" inside the skill NAME ship-checked, not a gate this skill enforces. The sentence was dispositionless before the rename because it named /ship; its meaning is unchanged."
     },
     {
-      "line": "`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base origin/main --paths <touched,paths>`: new",
+      "line": "`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base \"origin/$DEST\" --paths \"$PATHS\"`: new",
       "reason": "Phase 0.5d budget steering: --report never blocks (exit 0 by design, tests/budget-crossing-gate-cli.test.mjs); the steer is a planning instruction rendered as header lines, with no exit code to assert."
     },
     {

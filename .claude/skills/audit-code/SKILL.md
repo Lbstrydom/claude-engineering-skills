@@ -457,8 +457,8 @@ census, never folded into "reached zero". → `references/detector-census.md` §
 
 ### Step 5.0c — Budget second crossing (blocks convergence)
 
-`node scripts/budget-crossing-gate.mjs --base origin/main --json` (add `--pr` when a PR exists): a `refused` or
-`unmeasured` key is a HIGH `[BudgetCrossing]` finding. → `references/budget-crossing.md`.
+`node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --json` (`--pr` too when a PR exists): a `refused` or
+`unmeasured` result is a HIGH `[BudgetCrossing]` finding. → `references/budget-crossing.md`.
 
 ### Step 5.1 — Debt Resolution Prompt
 

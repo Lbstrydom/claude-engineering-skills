@@ -28,7 +28,7 @@ afterEach(() => { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, 
  * A fake world: PRs keyed by number with commits [{oid, tree, subject}] and a
  * change list; a store returning `runs`; fleet sessions by branch.
  */
-function fakeCtx({ prs, runs = [], fleet = {}, pinning = { rules: [], protection: '404' }, store = 'ok', landed = null, notes = [] }) {
+function fakeCtx({ prs, runs = [], fleet = {}, pinning = { rules: [], protection: '404' }, store = 'ok', landed = null, notes = [], budget = { policy: 'base', global: null, results: [] } }) {
   const gh = (args) => {
     const [a0, a1, a2] = args;
     if (a0 === 'api' && /\/rules\/branches\//.test(a1)) return JSON.stringify(pinning.rules);
@@ -89,6 +89,7 @@ function fakeCtx({ prs, runs = [], fleet = {}, pinning = { rules: [], protection
     repo: () => REPO,
     fleetStatus: () => JSON.stringify({ status: { base: { name: 'main' }, items: Object.entries(fleet).map(([branch, s]) => ({ branch, state: s.state, ready: { oid: s.oid }, pr: { number: s.pr } })) } }),
     closure: () => new Set(['scripts/ship-commit.mjs']),
+    budgetCrossing: () => budget,
     gitCommonDir: () => dir,
     store: {
       resolveRepoRowIdForRead: async () => (store === 'ok' ? { ok: true, repoRowId: 'repo-1' } : { ok: false, reason: store }),
@@ -200,7 +201,14 @@ describe('plan', () => {
       }
     }
     assert.equal(seen[0].head, oid('1'));
-    assert.equal(typeof seen[0].base, 'string');
+    assert.equal(seen[0].base, BASE);
+  });
+
+  test('a train context with no budgetCrossing check refuses as unmeasured (fail closed)', async () => {
+    const ctx = fakeCtx({ prs: { 202: PR202 }, runs: [converged(oid('a'), oid('1'))], fleet: readyFleet });
+    delete ctx.budgetCrossing;
+    const env = await runPlan(ctx, opts({ prs: [202] }));
+    assert.equal(env.prs[0].refusal.code, 'budget-crossing-unmeasured');
   });
 
   test('a strict destination turns an at-head converged audit into passed', async () => {
