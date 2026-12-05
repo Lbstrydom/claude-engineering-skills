@@ -1,0 +1,9 @@
+{
+  "_description": "Second-crossing rule (docs/reference/budget-second-crossing.md): a ceiling in these baselines raised again within windowDays of its last raise needs a net-neutral move, a census, a split, or Louis's override line. A cap is raised only for a credible engineering reason, never just to get code in; if that happens, fix it structurally first.",
+  "windowDays": 30,
+  "nearCeilingPct": 90,
+  "budgets": [
+    { "id": "file-size", "file": ".file-size-baseline.json", "ceilings": "/files", "unit": "lines", "members": { "kind": "path" } },
+    { "id": "skill-size", "file": ".skill-size-baseline.json", "ceilings": "/files", "unit": "chars", "members": { "kind": "path" } }
+  ]
+}
