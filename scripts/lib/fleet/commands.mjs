@@ -549,16 +549,16 @@ warning: startOid not recorded — ${start.reason}` : '')
  * remotes) is refused, naming both — a guess would adopt the wrong tip.
  * @returns {{ok: true, created: string}|{ok: false, reason: string}|null} null when there is nothing to create (no remote ref)
  */
-export function materializeRemoteBranch(cwd, name) {
-  if (!runGit(['check-ref-format', '--branch', name], cwd).ok) return null;
+export function materializeRemoteBranch(cwd, name, { git = runGit } = {}) {
+  if (!git(['check-ref-format', '--branch', name], cwd).ok) return null;
   // Candidates come from the CONFIGURED remote names - a remote name may itself contain slashes (`team/origin`), so the ref is never
   // split on its first segment. (A branch literally named `HEAD` cannot exist - check-ref-format refuses it - so a nested
   // `feature/HEAD` is an ordinary branch.)
-  const remotes = runGit(['remote'], cwd);
+  const remotes = git(['remote'], cwd);
   if (!remotes.ok) return { ok: false, reason: `could not list remotes (${remotes.stderr?.trim() || remotes.reason || 'git failed'})` };
   const exact = remotes.stdout.split('\n').map((r) => r.trim()).filter(Boolean)
     .map((r) => `refs/remotes/${r}/${name}`)
-    .filter((ref) => runGit(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd).ok);
+    .filter((ref) => git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd).ok);
   if (!exact.length) return null;
   // Overlapping remote names (`team` and `team/origin`) share a ref namespace: `refs/remotes/team/origin/x` could be remote `team`'s branch
   // `origin/x` or remote `team/origin`'s branch `x`. Ownership cannot be established from the ref alone, so refuse rather than guess.
@@ -570,11 +570,18 @@ export function materializeRemoteBranch(cwd, name) {
   // the local ref at exactly that oid, only if it does not exist (an all-zero old value): ONE atomic step that both creates it
   // and fixes the oid rollback will compare against, with no window for another process to move it in between.
   const full = exact[0];
-  const tip = runGit(['rev-parse', '--verify', `${full}^{commit}`], cwd);
+  const tip = git(['rev-parse', '--verify', `${full}^{commit}`], cwd);
   if (!tip.ok) return { ok: false, reason: `could not read ${full} (${tip.reason})` };
   const oid = tip.stdout.trim();
-  // --no-deref: create THE ref, never whatever a dangling symbolic ref at that name points to (an existing symref is refused).
-  const made = runGit(['update-ref', '--no-deref', '-m', `fleet add: created from ${full.slice('refs/remotes/'.length)}`, `refs/heads/${name}`, oid, '0'.repeat(oid.length)], cwd);
+  // A symbolic ref at the name (dangling or not) is refused HERE, not left to `update-ref`: a Git older than the one that
+  // refuses it (measured: 2.48.1 replaces it, 2.56.0 refuses) reads a dangling symref as "does not exist" for the all-zero
+  // old value and overwrites it. `symbolic-ref -q` exits 0 for any symbolic ref. A symref created between this check and the
+  // update below is the one residual window; it loses nothing (the replaced symref pointed at no commit).
+  if (git(['symbolic-ref', '-q', `refs/heads/${name}`], cwd).ok) {
+    return { ok: false, reason: `refs/heads/${name} is a symbolic ref (dangling or not) — remove or repoint it, or create the branch yourself` };
+  }
+  // --no-deref: create THE ref, never whatever a symbolic ref created since the check points to.
+  const made = git(['update-ref', '--no-deref', '-m', `fleet add: created from ${full.slice('refs/remotes/'.length)}`, `refs/heads/${name}`, oid, '0'.repeat(oid.length)], cwd);
   return made.ok ? { ok: true, created: full.slice('refs/remotes/'.length), oid } : { ok: false, reason: `could not create ${name} from ${full} (${made.reason ?? made.stderr?.trim() ?? 'unknown'})` };
 }
 

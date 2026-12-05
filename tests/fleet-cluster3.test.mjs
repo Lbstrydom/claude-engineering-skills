@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { git } from './helpers/git.mjs';
 import { cleanupFleetRoots, makeFleetRepo, runFleet, scrubbedEnv, writeFile } from './helpers/fleet-repo.mjs';
 import { REMOTE_READ_ATTEMPTS, isPermanentFailure, isTimeoutFailure, lsRemote, retryRemoteRead } from '../scripts/lib/fleet/remote-read.mjs';
-import { remoteRefOid } from '../scripts/lib/fleet/git-facts.mjs';
+import { remoteRefOid, runGit } from '../scripts/lib/fleet/git-facts.mjs';
 import { removeTrainWorktree } from '../scripts/lib/fleet/train.mjs';
 import { renderAbandon } from '../scripts/lib/fleet/render-train.mjs';
 import { eolFlipLines, eolFlips, eolJson, printable } from '../scripts/lib/fleet/eol-flips.mjs';
@@ -90,6 +90,26 @@ describe('#4 fleet add adopts a remote-only branch', () => {
     const res = materializeRemoteBranch(fx.repo, 'feat-x');
     assert.equal(res.ok, false, JSON.stringify(res));
     assert.notEqual(spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/elsewhere'], { cwd: fx.repo }).status, 0, 'the symref target was not created');
+  });
+  it('a symbolic ref at the name is refused BEFORE update-ref runs, so a Git that would replace it never gets the chance', () => {
+    // Measured 2026-12-05: Git 2.48.1's `update-ref --no-deref <ref> <oid> 0000...` REPLACED a dangling symref; 2.56.0 refuses it.
+    // The stand-in below behaves like the older Git: its update-ref succeeds without looking at the symref.
+    const runWith = (fx) => {
+      const calls = [];
+      const olderGit = (args, cwd) => { calls.push(args[0]); return args[0] === 'update-ref' ? { ok: true, stdout: '', stderr: '' } : runGit(args, cwd); };
+      return { calls, res: materializeRemoteBranch(fx.repo, 'feat-x', { git: olderGit }) };
+    };
+    const control = runWith(remoteOnly());
+    assert.equal(control.res.ok, true, 'control: with no symref the stand-in reaches update-ref');
+    assert.ok(control.calls.includes('update-ref'), 'control: update-ref was called');
+
+    const fx = remoteOnly();
+    git(['symbolic-ref', 'refs/heads/feat-x', 'refs/heads/elsewhere'], fx.repo);
+    const { calls, res } = runWith(fx);
+    assert.equal(res.ok, false, JSON.stringify(res));
+    assert.match(res.reason, /symbolic ref/);
+    assert.ok(!calls.includes('update-ref'), 'update-ref must not run when a symbolic ref is at the name');
+    assert.equal(git(['symbolic-ref', '-q', 'refs/heads/feat-x'], fx.repo), 'refs/heads/elsewhere', 'the symref is untouched');
   });
   it('overlapping remote names (team and team/origin) are refused rather than guessed', () => {
     const fx = remoteOnly();
