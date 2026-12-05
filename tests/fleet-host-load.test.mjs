@@ -288,7 +288,7 @@ describe('fleet-host-gate gate: the CI pre-job gate (plan §2.4)', () => {
       publish(load(...parts));
       assert.equal((await gate(['gate', '--wait', '0', '--snapshot', snap(), '--require-host'])).code, 75, JSON.stringify(parts));
     }
-    fs.rmSync(snap());
+    fs.rmSync(snap(), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     const missing = await gate(['gate', '--wait', '0', '--snapshot', snap(), '--require-host']);
     assert.equal(missing.code, 75);
     assert.match(missing.text, /host load unknown \(no host snapshot/);
@@ -431,7 +431,7 @@ describe('code audit R1 fixes', () => {
     assert.equal(H.readSnapshot(snap()).measured, true, 'control: one second of skew is tolerated');
   });
   it('H3: a self-check flag inside a real gate call is an argument error, never a skip', () => {
-    assert.throws(() => parseArgs(['gate', '--wait', '30', '--selfcheck-relocation']), /unknown or misplaced/);
+    assert.throws(() => parseArgs(['gate', '--wait', '30', '--selfcheck-relocation']), /unknown argument/);
     const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'fleet-host-gate.mjs'), 'check', '--selfcheck-relocation'], { encoding: 'utf8' });
     assert.equal(r.status, 2);
   });

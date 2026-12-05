@@ -100,7 +100,7 @@ A fresh grant (`lease run`, `lease acquire` without `--token`, `sync:pr`) first 
 on Windows, free COMMIT (error 1455 is commit running out). CPU ≥ `FLEET_HOST_CPU_MAX_PCT` (90) or free commit/memory below
 `FLEET_HOST_MEM_MIN_FREE_MB` (4096) refuses it `host-busy` (exit 75, queued, retried while `--wait` lasts); renewals are never
 refused. Unmeasured is said and not held back; `FLEET_HOST_LOAD=off` disables it, said. `lease status` prints `host load:`.
-Why the kernel counter and not per-process sums, with the measurements: plan `docs/plans/fleet-lease-host-load-aware.md` §1.
+Why the kernel counter, not per-process sums: a per-process sample misses workers that exit inside it (measured 2026-12-05).
 
 - **Audits** take no slot but wait for capacity (`AUDIT_HOST_WAIT_MIN`, 15) and exit **75 NOT RUN** before any provider call.
   Inside a pre-push step (`PREPUSH_STEP_DEADLINE_MS` set) one reading decides: the step's budget is the audit's own.
@@ -108,7 +108,7 @@ Why the kernel counter and not per-process sums, with the measurements: plan `do
 - **A consumer's own heavy pre-push** (`.githooks/pre-push.local`): wrap it in `fleet lease run --wait <min> --`.
 
 **Same-host CI in an isolated WSL distro** (interop and automount off) cannot read the lease or see Windows load; its own
-load IS visible to Windows. Wire it with `scripts/fleet-host-gate.mjs`, which needs only node and copies as three files
+load IS visible to Windows. Wire it with `node scripts/fleet-host-gate.mjs`, which needs only node and copies as three files
 (`fleet-host-gate.mjs`, `lib/cli-entry.mjs`, `lib/host-load.mjs`, same relative layout; pin their sha256):
 
 1. Windows scheduled task, every minute, one per distro (PowerShell; `$ces` is the CES checkout, `$distro` e.g. `wine-ci`):

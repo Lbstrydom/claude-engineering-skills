@@ -299,7 +299,7 @@ export function writeSnapshot(dir, load) {
   const file = path.join(dir, SNAPSHOT_FILE);
   const tmp = path.join(dir, `.${SNAPSHOT_FILE}.${process.pid}.${Date.now()}.tmp`);
   fs.writeFileSync(tmp, body);
-  try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+  try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); throw e; }
   return file;
 }
 

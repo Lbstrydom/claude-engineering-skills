@@ -49,7 +49,7 @@ export function parseArgs(argv) {
     else if (a === '--wait' && sub === 'gate') {
       const v = value(); o.waitMin = Number(v);
       if (!/^\d+$/.test(v) || o.waitMin > 720) throw new UsageError(`--wait must be a whole number of minutes from 0 to 720 (got ${JSON.stringify(v)})`);
-    } else throw new UsageError(`${sub}: unknown or misplaced argument ${JSON.stringify(a)}`);
+    } else throw new UsageError(`${sub}: unknown argument ${JSON.stringify(a)} (or one not valid for ${sub})`);
   }
   if (sub === 'publish' && !o.to) throw new UsageError('publish needs --to <dir>');
   if (sub === 'gate' && o.waitMin === undefined) throw new UsageError('gate needs --wait <min> (0 = decide on one reading)');
