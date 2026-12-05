@@ -98,7 +98,7 @@ test('parseDeclaredBy: a closed grammar, npm run <script> exactly or a plain rep
   assert.deepEqual(parseDeclaredBy('npmx/g.mjs'), { kind: 'path', path: 'npmx/g.mjs' });
   // A malformed command never falls through to the path branch, and no path escapes the repo.
   for (const bad of ['npm', 'npm run', 'npm run a b', 'npm test', 'scripts/a b.mjs', ' scripts/a.mjs', '/etc/x',
-    'C:/x', 'scripts\\x.mjs', '../x', 'a//b', './a', 'a/']) {
+    'C:/x', 'scripts\\x.mjs', '../x', 'a//b', './a', 'a/', 'scripts/\u001b[2Kx.mjs', 'scripts/a\u0000.mjs']) {
     assert.ok(parseDeclaredBy(bad).error, JSON.stringify(bad));
     assert.equal(parseConfig(JSON.stringify({ adoptedElsewhere: { ...DECL, by: bad } })).ok, false, JSON.stringify(bad));
   }

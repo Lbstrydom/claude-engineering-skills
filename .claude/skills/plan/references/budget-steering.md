@@ -17,8 +17,11 @@ lines in a month, one routine-looking raise at a time. The planning step is wher
 comma-separated (written out literally, so the command parses in bash and PowerShell alike):
 
 ```bash
-node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs"
+s=0; node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs" || s=$?
+echo "budget-crossing exit $s"
 ```
+
+The `|| s=$?` keeps a `set -e` shell running on the non-zero codes below.
 
 It never blocks the plan. Exit 3 (`NOT ADOPTED`, no `.audit-loop/budget-crossings.json`): this phase adds one header
 line, `- ⚠ **Size budgets**: not adopted (no .audit-loop/budget-crossings.json)`, and nothing else. Exit 4

@@ -14,8 +14,11 @@ first".
 
 ```bash
 git fetch origin "$DEST"
-node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --json
+s=0; node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --json || s=$?
 ```
+
+Only exit 0 is a measured pass; 3 and 4 measured nothing. The `|| s=$?` keeps a `set -e` shell running so the JSON is
+mapped by the table below; `s` is the JSON's `exitCode` (no JSON is exit 2).
 
 If the branch already has a PR, add `--pr` and its number, so the PR body counts as evidence.
 

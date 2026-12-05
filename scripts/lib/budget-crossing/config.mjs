@@ -39,6 +39,8 @@ const NPM_RUN = /^npm run ([A-Za-z0-9][A-Za-z0-9:._-]*)$/;
  * @returns {{kind: 'npm', script: string} | {kind: 'path', path: string} | {error: string}}
  */
 export function parseDeclaredBy(by) {
+  // Printed in the gate's output and passed to git: no control character (an ANSI escape, a NUL) gets either far.
+  if (/[\u0000-\u0008\u000b\u000e-\u001f\u007f-\u009f]/.test(by)) return { error: `${JSON.stringify(by)} holds a control character` };
   if (/^npm(\s|$)/.test(by) || /\s/.test(by)) {
     const m = NPM_RUN.exec(by);
     return m ? { kind: 'npm', script: m[1] } : { error: `"${by}" is neither "npm run <script>" nor a path without spaces` };
