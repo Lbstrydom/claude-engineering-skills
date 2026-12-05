@@ -1965,7 +1965,7 @@ A repo with size baselines (per-file or per-domain line or character ceilings) a
 4. If the repo lands through `/fleet`, add the `.fleet.json` check (`--format fleet-check --require-config`,
    `runIn: [ready, land]`, `severity: block`).
 5. **Already enforced by your own gate?** Declare it instead of budgets:
-   `{"adoptedElsewhere": {"name": …, "by": "scripts/your-gate.mjs" or "npm run your:script", "reason": …}}`. The gate
+   `{"adoptedElsewhere": {"name": …, "by": "<repo-relative path of your gate>" or "npm run your:script", "reason": …}}`. The gate
    then prints `ADOPTED ELSEWHERE` (exit 4, also under `--require-config`) rather than `NOT ADOPTED` (exit 3, or 2
    under `--require-config` as in the fleet check above), after checking that the named file or script exists. It does
    not run or verify your gate: wiring it into CI or a hook stays yours. A declaration naming something missing is exit 2.

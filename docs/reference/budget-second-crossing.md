@@ -52,7 +52,7 @@ Library: `scripts/lib/budget-crossing/`. Plan and audit trail: [`budget-second-c
 A repo that already enforces the second-crossing rule with its own gate declares it instead of declaring budgets:
 
 ```json
-{ "adoptedElsewhere": { "name": "check-budget-raise-reasons", "by": "scripts/check-budget-raise-reasons.mjs",
+{ "adoptedElsewhere": { "name": "check-budget-raise-reasons", "by": "npm run budgets:check",
   "reason": "first-match domain budgets; relocations verified token by token" } }
 ```
 
@@ -107,9 +107,9 @@ measured pass. A wrapper under `set -e` captures the code before acting on it:
   raise. Stated limit: the check measures size, not content, so an unrelated deletion of the same kind of code in the
   same diff also covers a raise. The standard is "net-neutral or better", and that is what the check measures.
   **Measured instance (wine-cellar-app, 2026-12-05, upstream issue 7525049e):** a trial at the head of its PR #1633
-  read `MOVE domains/app-shell (2000 -> 3000): +998 lines here, covered by public/js/shared/cellarStorage.js -325,
-  tests/unit/shared/engagementGating.test.js -240, …`, while that repo's token-by-token relocation check found 54 new
-  lines of behaviour inside the move. Content-attributed moves are an open follow-up for Louis to rule on:
+  read `MOVE domains/app-shell (2000 -> 3000)`, netting +998 lines against unrelated shrinkage (a shared module −325, a
+  test file in another domain −240, …), while that repo's token-by-token relocation check found 54 new lines of
+  behaviour inside the move. Content-attributed moves are an open follow-up for Louis to rule on:
   [plan](../plans/budget-crossing-adopted-elsewhere.md) §8.
 - **Census.** Generate it with `--census <budget-id>/<key>`, then fill in each `purpose: ?`:
   `- <path> | <size> | importers: <n> | unresolved: <m> | purpose: <text>`. Every member, its size, its importer count
