@@ -31,8 +31,8 @@ a tag) · `pushes-default-branch` · `ref-count-not-one` · `head-not-checked-ou
 `force-full-path` · `deleted-code` (a deleted or renamed-away code path: vitest `--changed` cannot see deletions) ·
 `no-code-changed` (only Markdown or non-code files: runs the `alwaysRun` and mentioned tests if any, else mode `none`, no tests, `verdict=unmeasured`). After lint:
 `lint-dirtied-tree`. After the selector: `selector-failed` (vitest, the mention scan, or an `alwaysRun` glob matching nothing), `nothing-selected` → full. A selection longer than one Windows command line runs in batches. After the
-run: `no-tests-executed` (exit 0 without a json report proving tests passed, or an executed set different from the
-selection) → exit 1.
+run: `no-tests-executed` (exit 0 without a json report proving tests passed, or a selected file that did not
+execute; extra executed files are fine, since vitest reads a positional as a substring filter) → exit 1.
 
 **Summary line** (stderr, last): `prepush-tests/v1 mode=<affected|full|none> reason=<id|-> selected=<n|-> verdict=<pass|fail|unmeasured|partial> target=<head|checkout> head=<sha8|->`.
 Checked after each step that can write: lint (`lint-dirtied-tree`), the selector (`selector-dirtied-tree`, vitest loads config and plugins), and the run itself (`run-modified-checkout`: a tracked file rewritten or HEAD moved fails the run; untracked leftovers only set `target=checkout`). `--update`/`-u` are refused in `vitestArgs`.

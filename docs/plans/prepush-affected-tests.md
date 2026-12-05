@@ -1,6 +1,6 @@
 # Plan: Affected-only pre-push tests for consumers whose required CI runs on the same host
 - **Date**: 2026-12-05
-- **Status**: In Progress
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (CLI + managed hook + sync closure). Stack: js-ts.
 - **Target domain(s)**: `scripts`
