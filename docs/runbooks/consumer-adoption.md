@@ -1964,5 +1964,9 @@ A repo with size baselines (per-file or per-domain line or character ceilings) a
    the ceilings alone, and a census, a split or a net-neutral move is credited only for the keys you give globs.
 4. If the repo lands through `/fleet`, add the `.fleet.json` check (`--format fleet-check --require-config`,
    `runIn: [ready, land]`, `severity: block`).
+5. **Already enforced by your own gate?** Declare it instead of budgets:
+   `{"adoptedElsewhere": {"name": …, "by": "scripts/your-gate.mjs" or "npm run your:script", "reason": …}}`. The gate
+   then prints `ADOPTED ELSEWHERE` (exit 4) rather than `NOT ADOPTED` (exit 3), after checking that the named file or
+   script exists; a declaration naming something missing is exit 2.
 
 The config shape, the verdicts and the evidence forms: [budget-second-crossing.md](../reference/budget-second-crossing.md).

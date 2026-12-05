@@ -20,9 +20,11 @@ comma-separated (written out literally, so the command parses in bash and PowerS
 node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs"
 ```
 
-It prints `NOT ADOPTED` when the repo has no `.audit-loop/budget-crossings.json`. Then this phase adds one header line,
-`- ⚠ **Size budgets**: not adopted (no .audit-loop/budget-crossings.json)`, and nothing else. Exit 2 means nothing was measured (for example a
-shallow clone): say so in the plan, never read it as "nothing near its ceiling".
+It never blocks the plan. Exit 3 (`NOT ADOPTED`, no `.audit-loop/budget-crossings.json`): this phase adds one header
+line, `- ⚠ **Size budgets**: not adopted (no .audit-loop/budget-crossings.json)`, and nothing else. Exit 4
+(`ADOPTED ELSEWHERE`): one header line, `- **Size budgets**: enforced by <name> (<path or npm script>), not measured here`,
+and steer by that gate's own rules. Exit 2 means nothing was measured (for example a shallow clone, or a declared gate
+that does not exist): say so in the plan, never read it as "nothing near its ceiling".
 
 ## Render
 

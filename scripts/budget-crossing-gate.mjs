@@ -13,8 +13,9 @@
  *   node scripts/budget-crossing-gate.mjs --census <budget-id>/<key> [--head HEAD]
  *   node scripts/budget-crossing-gate.mjs --format fleet-check [--require-config]   (a .fleet.json check; JSON on stdin)
  *
- * Exit: 0 pass, 1 refused, 2 could not check (shallow clone, unreadable revision, invalid policy, or no policy with
- * --require-config). Policy: `.audit-loop/budget-crossings.json`, read at the destination (`--base`).
+ * Exit: 0 measured pass, 1 refused, 2 could not check (shallow clone, unreadable revision, invalid policy, a broken
+ * adoptedElsewhere declaration, or no policy with --require-config), 3 NOT ADOPTED (no policy), 4 ADOPTED ELSEWHERE
+ * (the policy names another gate that enforces the rule; nothing measured here). Only 0 is a measured pass. Policy: `.audit-loop/budget-crossings.json`, read at the destination (`--base`).
  * Reference: docs/reference/budget-second-crossing.md. Plan: docs/plans/budget-second-crossing.md.
  * @module scripts/budget-crossing-gate
  */
@@ -24,7 +25,7 @@ import { spawnSync } from 'node:child_process';
 import { assertKnownFlags, ArgvError, finishAndExit, requiredFlagValue } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { defaultRunGit } from './lib/budget-crossing/git.mjs';
-import { evaluate, exitCodeFor, fleetFindings, candidates, censusFor } from './lib/budget-crossing/evaluate.mjs';
+import { evaluate, exitCodeFor, fleetFindings, candidates, censusFor, describeAdoptedElsewhere, EXIT } from './lib/budget-crossing/evaluate.mjs';
 
 const CLI = 'budget-crossing-gate';
 const GH_TIMEOUT_MS = 30000;
@@ -32,7 +33,9 @@ const FLEET_BODY_BUDGET_MS = 20000;
 const FLEET_PHASES = new Set(['ready', 'land']);
 /** Printed whenever no policy exists on either side: loud, never a pass worded as a measurement. */
 const NOT_ADOPTED = `${CLI}: NOT ADOPTED — no .audit-loop/budget-crossings.json at the base or head, so nothing was measured. `
-  + 'Adopt it: consumer-adoption runbook, "Adopting the second-crossing rule for size ceilings".';
+  + 'Adopt it, or declare the gate that enforces it (adoptedElsewhere): consumer-adoption runbook, '
+  + '"Adopting the second-crossing rule for size ceilings".';
+const elsewhereLine = (a) => `${CLI}: ${describeAdoptedElsewhere(a)} (verified: ${a.check})`;
 const FLAGS = ['--base', '--head', '--pr', '--text-file', '--as-of', '--require-config', '--json', '--report',
   '--near-ceiling', '--paths', '--census', '--format', '--help', '-h', '--selfcheck-relocation'];
 
@@ -48,7 +51,7 @@ Options:
   --pr N             also read PR #N's body as evidence (gh)
   --text-file F      also read F as evidence (e.g. a drafted PR body)
   --as-of ISO        evaluation date (default: later of the head and base commit dates)
-  --require-config   no policy file on either side is exit 2, not a pass
+  --require-config   no policy file on either side is exit 2 (an adoptedElsewhere declaration is still 4)
   --json             print the report as JSON
   --report           candidates only (no evidence judged): raised keys and their last raise
   --near-ceiling     with --report and --paths: keys at or above the near-ceiling threshold holding those paths
@@ -57,7 +60,10 @@ Options:
   --format fleet-check  read a /fleet check document on stdin, print {schemaVersion: 1, findings}
   --help             show this message
 
-Exit codes: 0 pass, 1 refused, 2 could not check
+Exit codes (only 0 is a measured pass; 3 and 4 measured nothing and do not block):
+  0 pass   1 refused   2 could not check (incl. a broken adoptedElsewhere declaration)
+  3 NOT ADOPTED (no policy)   4 ADOPTED ELSEWHERE (the policy names another gate)
+Under set -e, capture the code first:  s=0; node ... || s=$?; case $s in 0|3|4) ;; *) exit $s ;; esac
 `;
 
 /** The PR body via gh, or null with the reason on stderr (a missing body only removes evidence). */
@@ -72,13 +78,14 @@ function printReport(report) {
   const lines = [];
   if (report.global) lines.push(`${CLI}: UNMEASURED — ${report.global.reason}`);
   if (report.policy === 'none') lines.push(NOT_ADOPTED);
+  if (report.policy === 'elsewhere' && !report.global) lines.push(elsewhereLine(report.adoptedElsewhere));
   if (report.policy === 'adopting') lines.push(`${CLI}: adopting — the policy is new in this change and judged from the head`);
   for (const r of report.results) {
     const ceiling = r.from === null || r.from === undefined ? `new at ${r.to}` : `${r.from} -> ${r.to}`;
     lines.push(`  ${r.verdict.toUpperCase().padEnd(10)} ${r.name} (${ceiling}): ${r.reason}`);
     if (r.overrideLine) lines.push(`             DECLARED OVERRIDE (works on trust; Louis's line): ${r.overrideLine}`);
   }
-  if (!report.global && report.policy !== 'none' && !report.results.length) lines.push(`${CLI}: clean — no ceiling raised`);
+  if (!report.global && report.policy !== 'none' && report.policy !== 'elsewhere' && !report.results.length) lines.push(`${CLI}: clean — no ceiling raised`);
   else if (report.asOf && report.results.length) lines.push(`  (evaluated as of ${report.asOf})`);
   process.stdout.write(`${lines.join('\n')}\n`);
 }
@@ -158,13 +165,18 @@ async function main() {
     if (json) process.stdout.write(`${JSON.stringify(c, null, 2)}\n`);
     else if (!c.ok) process.stdout.write(`${CLI}: unmeasured — ${c.reason}\n`);
     else if (c.policy === 'none') process.stdout.write(`${NOT_ADOPTED}\n`);
+    else if (c.policy === 'elsewhere') process.stdout.write(`${elsewhereLine(c.adoptedElsewhere)}\n`);
     else {
       for (const r of c.raised) process.stdout.write(`  RAISED ${r.name} ${r.from ?? 'new'} -> ${r.to}; last raise ${r.lastRaise ?? 'never'}${r.secondCrossing ? ' — SECOND CROSSING: needs a census, a split, or Louis\'s override' : ''}\n`);
       for (const n of c.nearCeiling) process.stdout.write(`  NEAR CEILING ${n.name}: ${n.size}/${n.ceiling} (${n.pct}%), last raise ${n.lastRaise ?? 'never'} — put new single-purpose code in a feature folder, not here\n`);
       if (!c.raised.length && !c.nearCeiling.length) process.stdout.write(`${CLI}: no raise and nothing near its ceiling\n`);
     }
-    // Advisory, but never silent about measuring nothing: an unmeasured report is exit 2.
-    await finishAndExit(c.ok ? 0 : 2); return;
+    // Advisory, but never silent about measuring nothing: the same codes as a judged run (2 / 3 / 4), never 0.
+    let code = EXIT.PASS;
+    if (!c.ok) code = EXIT.UNMEASURED;
+    else if (c.policy === 'none') code = EXIT.NOT_ADOPTED;
+    else if (c.policy === 'elsewhere') code = EXIT.ADOPTED_ELSEWHERE;
+    await finishAndExit(code); return;
   }
 
   let prBody = '';

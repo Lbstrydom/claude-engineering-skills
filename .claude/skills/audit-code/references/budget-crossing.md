@@ -27,7 +27,9 @@ If the branch already has a PR, add `--pr` and its number, so the PR body counts
 | `unmeasured`, a non-null `global`, or any exit 2 (no JSON, a missing merge-base, an unreadable revision) | **HIGH** `[BudgetCrossing] second-crossing rule could not be checked: <reason>` (for example a shallow clone). Blocks convergence: an unmeasured gate is not a pass. |
 | `override` | no finding. List the `overrideLine` in the round card as a **declared** override. |
 | `first` / `move` / `census` / `split` | no finding |
-| `policy: "none"` | no finding; print the `NOT ADOPTED` line in the round card. The repo has not adopted the rule. |
+| `policy: "none"` (exit 3) | no finding; print the `NOT ADOPTED` line in the round card. The repo has not adopted the rule, and nothing was measured. |
+| `policy: "elsewhere"` (exit 4) | no finding; print `ADOPTED ELSEWHERE: <adoptedElsewhere.name> (<adoptedElsewhere.by>)` in the round card. Another gate enforces the rule; this one measured nothing, so never report it as "no raise found". |
+| `global.brokenDeclaration: true` (exit 2) | **HIGH** `[BudgetCrossing] broken adoptedElsewhere declaration: <global.reason>`. The policy names a gate that does not exist at the head. Blocks convergence. |
 
 A first raise is not refused by the gate, but the standard still applies. If the diff raises any ceiling, the change
 must say why in engineering terms. A raise made only to fit new code into a near-full catch-all folder is a MEDIUM

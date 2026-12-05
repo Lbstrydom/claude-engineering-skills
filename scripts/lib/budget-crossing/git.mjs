@@ -73,6 +73,22 @@ export function lsTree(run, rev) {
 }
 
 /**
+ * The tree entry at exactly one literal path, with its mode, so a caller can tell a regular file from a symlink
+ * (both are blobs). `--full-tree` makes the path repo-root relative; the returned path must equal the requested one.
+ * @returns {{mode: string, type: string, id: string}|null} null when the revision holds nothing at that path
+ */
+export function entryAt(run, rev, path) {
+  const out = gitText(run, ['ls-tree', '-z', '--full-tree', rev, '--', `:(literal)${path}`]);
+  for (const rec of out.split('\0')) {
+    const tab = rec.indexOf('\t');
+    if (tab < 0 || rec.slice(tab + 1) !== path) continue;
+    const [mode, type, id] = rec.slice(0, tab).split(' ');
+    return { mode, type, id };
+  }
+  return null;
+}
+
+/**
  * Read many blobs in ONE subprocess (`git cat-file --batch`). A missing object is an error, not an empty file.
  * @param {RunGit} run
  * @param {Iterable<string>} ids

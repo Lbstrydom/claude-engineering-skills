@@ -113,7 +113,7 @@ test('fleet-check mode blocks an unknown phase or an empty target list', () => {
   }
 });
 
-test('a repo with no policy says NOT ADOPTED in both modes and exits 0 (never a measured-sounding pass)', () => {
+test('a repo with no policy says NOT ADOPTED in both modes and exits 3 (never the measured-pass 0)', () => {
   const r = repo();
   r.git(['checkout', '-q', 'main']);
   r.remove(CONFIG);
@@ -121,7 +121,7 @@ test('a repo with no policy says NOT ADOPTED in both modes and exits 0 (never a 
   r.git(['checkout', '-q', '-b', 'np']);
   for (const args of [['--base', 'main'], ['--report', '--base', 'main', '--near-ceiling', '--paths', 'big.mjs']]) {
     const res = cli(r.dir, args);
-    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.status, 3, res.stderr);
     assert.match(res.stdout, /NOT ADOPTED/);
     assert.doesNotMatch(res.stdout, /nothing near its ceiling|clean/);
   }

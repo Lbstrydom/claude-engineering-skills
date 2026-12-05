@@ -20,18 +20,21 @@ evidence. `DEST` is the branch the PR targets (usually `main`):
 
 ```bash
 git fetch origin "$DEST"
-node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --text-file .claude/tmp/pr-body.md
+s=0; node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --text-file .claude/tmp/pr-body.md || s=$?
+case $s in 0|3|4) ;; *) exit $s ;; esac
 ```
 
-The base is the destination tip, not the merge-base. The gate computes the merge-base itself, so a raise that landed
-after your branch was cut still counts. A repo without `.audit-loop/budget-crossings.json` has not adopted the rule:
-the gate prints `NOT ADOPTED` and exits 0. Put that line in the ship card; it is not a pass.
+The `|| s=$?` keeps a `set -e` shell from stopping on 3 or 4 before the `case` reads them. The base is the destination
+tip, not the merge-base. The gate computes the merge-base itself, so a raise that landed after your branch was cut
+still counts. **Only exit 0 is a measured pass**; 3 and 4 measured nothing. Put their line in the ship card verbatim.
 
 | Exit | Meaning | Do |
 |---|---|---|
 | 0 | no second crossing, or one carried by a net-neutral move, a census, a split or a declared override | continue; copy any `DECLARED OVERRIDE` line into the ship card |
 | 1 | `REFUSED`: raised again within 30 days with no evidence | **stop the ship.** Fix it structurally: split the domain by purpose, or move the new module into a feature folder. If the raise is genuinely right, write a census (below) or ask Louis |
-| 2 | could not check: shallow clone, unreadable revision or baseline, invalid policy | **stop.** `git fetch --unshallow` or fix the policy; never ship it as checked |
+| 2 | could not check: shallow clone, unreadable revision or baseline, invalid policy, or `BROKEN DECLARATION` (the gate the policy names does not exist at the head) | **stop.** `git fetch --unshallow`, fix the policy, or restore or re-point the declared gate; never ship it as checked |
+| 3 | `NOT ADOPTED`: no `.audit-loop/budget-crossings.json` | continue; the card says `Budget second crossing: NOT ADOPTED (nothing measured)`, never "passed" |
+| 4 | `ADOPTED ELSEWHERE`: the policy names another gate that enforces the rule, and it exists at the head | continue; the card carries the `ADOPTED ELSEWHERE: <name> (<path or npm script>)` line, and that gate's own result is the measurement |
 
 ## The evidence forms
 

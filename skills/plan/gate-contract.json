@@ -134,7 +134,7 @@
     },
     {
       "line": "`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base \"origin/$DEST\" --paths \"$PATHS\"`: new",
-      "reason": "Phase 0.5d budget steering: --report never blocks (exit 0 by design, tests/budget-crossing-gate-cli.test.mjs); the steer is a planning instruction rendered as header lines, with no exit code to assert."
+      "reason": "Phase 0.5d budget steering: --report never blocks the plan. Its exit codes (0 measured, 2 could not check, 3 NOT ADOPTED, 4 ADOPTED ELSEWHERE) only choose the header line, pinned by tests/budget-crossing-gate-cli.test.mjs and tests/budget-crossing-adopted-elsewhere.test.mjs; the steer is a planning instruction rendered as header lines, with no exit code to assert."
     },
     {
       "line": "`cloud:false` or `measured:false` → proceed without this signal; an empty `rows` is never \"no findings\".",

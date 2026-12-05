@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseConfig, readCeilings, measureSize, membersOf, resolveEvidenceKey, extensionOf,
+  parseConfig, readCeilings, measureSize, membersOf, resolveEvidenceKey, extensionOf, parseDeclaredBy,
 } from '../scripts/lib/budget-crossing/config.mjs';
 
 const VALID = {
@@ -71,4 +71,35 @@ test('resolveEvidenceKey: qualified always, bare only when unique, ambiguity ref
 test('extensionOf', () => {
   assert.equal(extensionOf('a/b.test.mjs'), '.mjs');
   assert.equal(extensionOf('Makefile'), '');
+});
+
+test('measureSize: newlines counts \\n bytes exactly as wc -l (lines is one more for a file ending in a newline)', () => {
+  for (const [text, wc, split] of [['a\nb\n', 2, 3], ['', 0, 1], ['a', 0, 1], ['a\r\nb\r\n', 2, 3]]) {
+    assert.equal(measureSize(Buffer.from(text), 'newlines'), wc, JSON.stringify(text));
+    assert.equal(measureSize(Buffer.from(text), 'lines'), split, JSON.stringify(text));
+  }
+  assert.equal(parseConfig(JSON.stringify({ budgets: [{ ...VALID.budgets[0], unit: 'newlines' }] })).ok, true);
+});
+
+const DECL = { name: 'own-gate', by: 'scripts/own-gate.mjs', reason: 'first-match domains, verified token by token' };
+
+test('adoptedElsewhere: exactly one of budgets or a declaration; name, by and reason all required', () => {
+  assert.equal(parseConfig(JSON.stringify({ adoptedElsewhere: DECL })).ok, true);
+  assert.equal(parseConfig(JSON.stringify({ adoptedElsewhere: { ...DECL, by: 'npm run budgets:check' } })).ok, true);
+  for (const bad of [{}, { ...VALID, adoptedElsewhere: DECL }, { adoptedElsewhere: { ...DECL, reason: ' ' } },
+    { adoptedElsewhere: { name: 'x', by: 'a.mjs' } }, { adoptedElsewhere: { ...DECL, extra: 1 } }]) {
+    assert.equal(parseConfig(JSON.stringify(bad)).ok, false, JSON.stringify(bad));
+  }
+});
+
+test('parseDeclaredBy: a closed grammar, npm run <script> exactly or a plain repo-relative path', () => {
+  assert.deepEqual(parseDeclaredBy('npm run budgets:check'), { kind: 'npm', script: 'budgets:check' });
+  assert.deepEqual(parseDeclaredBy('scripts/check-budget-raise-reasons.mjs'), { kind: 'path', path: 'scripts/check-budget-raise-reasons.mjs' });
+  assert.deepEqual(parseDeclaredBy('npmx/g.mjs'), { kind: 'path', path: 'npmx/g.mjs' });
+  // A malformed command never falls through to the path branch, and no path escapes the repo.
+  for (const bad of ['npm', 'npm run', 'npm run a b', 'npm test', 'scripts/a b.mjs', ' scripts/a.mjs', '/etc/x',
+    'C:/x', 'scripts\\x.mjs', '../x', 'a//b', './a', 'a/']) {
+    assert.ok(parseDeclaredBy(bad).error, JSON.stringify(bad));
+    assert.equal(parseConfig(JSON.stringify({ adoptedElsewhere: { ...DECL, by: bad } })).ok, false, JSON.stringify(bad));
+  }
 });

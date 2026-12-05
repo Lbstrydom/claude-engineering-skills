@@ -282,14 +282,16 @@ test('the adopting PR (config only at head) is judged by the head config and can
   assert.equal(exitCodeFor(rep, { requireConfig: true }), 0);
 });
 
-test('no config anywhere: exit 0, or 2 with --require-config (never a silent pass when required)', () => {
+test('no config anywhere: exit 3 (NOT ADOPTED, never the measured-pass 0), or 2 with --require-config', () => {
   const r = makeRepo(); repos.push(r);
   r.write('a.txt', 'a');
   r.commit('seed', '2026-10-01T12:00:00Z');
   const rep = judge(r);
   assert.equal(rep.policy, 'none');
-  assert.equal(exitCodeFor(rep), 0);
+  assert.equal(exitCodeFor(rep), 3);
   assert.equal(exitCodeFor(rep, { requireConfig: true }), 2);
+  assert.equal(fleetFindings(rep).findings[0].level, 'info');
+  assert.match(fleetFindings(rep).findings[0].message, /NOT ADOPTED/);
   assert.equal(fleetFindings(rep, { requireConfig: true }).findings[0].level, 'block');
 });
 
