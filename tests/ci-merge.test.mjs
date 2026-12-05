@@ -741,7 +741,8 @@ describe('merge train: the REAL machine lease', () => {
     const fs = await import('node:fs'); const os = await import('node:os');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-merge-train-lease-'));
     const identity = { repoKey: 'abcdef012345', repo: 'o/r' }; // the lease schema's repoKey: 12 lowercase hex
-    const lease = { dir, identity };
+    // hostGate null: this test is about the slot, and a real host reading on a busy machine would make it flaky.
+    const lease = { dir, identity, hostGate: null };
     const prev = process.exitCode;
     // Held outside the try, so `finally` can always release the competing job and wait for it, whatever failed first.
     let release = () => {}; const held = new Promise((r) => { release = r; });
@@ -783,5 +784,64 @@ describe('merge train: audit round 3 fix', () => {
     assert.deepEqual(res.map((r) => r.verdict), ['merge-unconfirmed', 'not-attempted']);
     assert.ok(!w.calls.some((c) => c.startsWith('pr merge 8')), 'PR 8 must not merge after an unconfirmed merge');
     assert.equal(exitCodeFor(res), 1);
+  });
+});
+
+describe('merge train: the host-load gate (fleet-lease-host-load-aware)', () => {
+  const lease0 = { dir: 'C:/lease', identity: { repoKey: 'abcdef012345', repo: 'o/r' } };
+  test('host-busy reaches the envelope as lease.code and the report says the machine is busy: exit 3, nothing read', async () => {
+    const w = trainWorld({ 7: { head: H('1') } }); let env; const prev = process.exitCode;
+    const runUnderLease = async () => ({ ran: false, outcome: 'not-granted', code: 'host-busy', reason: 'the host is saturated: cpu 97%' });
+    const code = await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: w.gh, ...clock(), log: () => {}, env: {}, emit: (e) => { env = e; }, lease: { ...lease0, runUnderLease } });
+    process.exitCode = prev;
+    assert.equal(code, 3);
+    assert.deepEqual({ outcome: env.lease.outcome, code: env.lease.code }, { outcome: 'not-granted', code: 'host-busy' });
+    assert.match(env.report, /machine is busy \(host-busy\)/);
+    assert.equal(w.calls.length, 0);
+  });
+  test('a ran lease carries no code; another refusal keeps its own code', async () => {
+    const w = trainWorld({ 7: { head: H('1') } }); let env; const prev = process.exitCode;
+    await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: w.gh, ...clock(), log: () => {}, env: {}, emit: (e) => { env = e; }, lease: { ...lease0, runUnderLease: async (o, job) => ({ ran: true, result: await job(), code: 'ignored' }) } });
+    assert.equal(env.lease.code, undefined);
+    await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: w.gh, ...clock(), log: () => {}, env: {}, emit: (e) => { env = e; }, lease: { ...lease0, runUnderLease: async () => ({ ran: false, outcome: 'not-granted', code: 'held', reason: 'the slot is held' }) } });
+    process.exitCode = prev;
+    assert.equal(env.lease.code, 'held');
+    assert.doesNotMatch(env.report, /machine is busy/);
+  });
+  test('the host gate comes from THIS run\'s environment: off -> null passed, on -> a gate function passed', async () => {
+    const seen = [];
+    const runUnderLease = async (o) => { seen.push(o.hostGate); return { ran: false, outcome: 'not-granted', code: 'held' }; };
+    for (const env of [{ FLEET_HOST_LOAD: 'off' }, {}]) {
+      const prev = process.exitCode;
+      await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: () => ({ status: 1 }), ...clock(), log: () => {}, env, emit: () => {}, lease: { ...lease0, runUnderLease } });
+      process.exitCode = prev;
+    }
+    assert.equal(seen[0], null);
+    assert.equal(typeof seen[1], 'function');
+  });
+  test('the REAL lease refuses a fresh grant on a busy host: host-busy, exit 3, zero gh calls', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-merge-train-host-'));
+    const prev = process.exitCode;
+    try {
+      const hostGate = async () => ({ verdict: 'busy', reasons: ['cpu 99% >= 90%'], text: 'cpu 99%' });
+      const w = trainWorld({ 7: { head: H('1') } }); let env;
+      const code = await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: w.gh, ...clock(), log: () => {}, env: {}, emit: (e) => { env = e; }, lease: { dir, identity: lease0.identity, hostGate } });
+      assert.equal(code, 3, JSON.stringify(env?.lease));
+      assert.equal(env.lease.code, 'host-busy');
+      assert.equal(w.calls.length, 0);
+    } finally {
+      process.exitCode = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  test('a bad FLEET_HOST_* variable is an argument error: exit 2 from the CLI, before anything is read', async () => {
+    await assert.rejects(
+      () => main(['--train', '--pr', `7@${H('1')}`], { gh: () => { throw new Error('gh must not be called'); }, ...clock(), log: () => {}, env: { FLEET_HOST_CPU_MAX_PCT: 'lots' }, emit: () => {}, lease: lease0 }),
+      (e) => e.code === 'ARGV_ERROR' && /FLEET_HOST_CPU_MAX_PCT/.test(e.message),
+    );
+    const r = spawnSync(process.execPath, [CLI, '--train', '--pr', `7@${H('1')}`, '--gh-bin', 'gh-that-does-not-exist'], { encoding: 'utf8', env: { ...process.env, FLEET_HOST_LOAD: 'sometimes' } });
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, /FLEET_HOST_LOAD/);
   });
 });
