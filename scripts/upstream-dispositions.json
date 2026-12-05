@@ -443,6 +443,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "7525049e-e8fc-4a7e-a3ee-ad983d3c6272",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/budget-crossing-adopted-elsewhere.test.mjs"
+      },
+      "recordedAt": "2026-12-05T16:07:07.856Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "7af14dd6-820d-4176-9144-5e38a9484c34",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
