@@ -41,7 +41,7 @@ merge), the worker reads its own model
 - Sonnet (`claude-sonnet-5-5`) at `medium`: proceed. Right model, wrong effort: report it the same way.
 - Opus, any other model, the wrong effort, or the read fails: **fail closed.** Stop, message the parent coordinator ("on Opus,
   past planning; switch me to claude-sonnet-5-5 at medium"), end the turn, and write no implementation. A message asking for the switch is NOT
-  confirmation of it. Resume only when a fresh `get_session` self-read shows Sonnet.
+  confirmation of it. Resume only when a fresh `get_session` self-read shows Sonnet at `medium` (or, with no `get_session`, the coordinator's written confirmation).
 - A plan chip is the one legitimate Opus reader: it may be on Opus until it ends its turn after the draft.
 - A host with no `get_session` (VS Code, `hosts.md`): the read cannot succeed, so ask the coordinator to confirm the launch
   settings in writing and state them as unverified; never claim Sonnet. The coordinator's written confirmation is the resume condition.
