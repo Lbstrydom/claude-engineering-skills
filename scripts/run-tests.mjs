@@ -85,6 +85,7 @@ import { TEST_DIRS, resolveShard } from './lib/test-shards.mjs';
 import { checkSelection } from './lib/test-selection-check.mjs';
 import { FAILED_FILES_MARKER } from './lib/failed-files-marker.mjs'; import { TEST_OUTCOME_FILE_ENV, outcomeFromRun, outcomeLine, writeOutcomeFile } from './lib/test-outcome-marker.mjs';
 import { performance } from 'node:perf_hooks';
+import { HOST_LOAD_PIN_ENV, IDLE_HOST_PIN } from './lib/host-load.mjs';
 
 /**
  * Ambient provider-ROUTING vars scrubbed from the child env. Enumerated from
@@ -902,7 +903,8 @@ async function main() {
     cmd: process.execPath,
     args: ['--test', '--import', PROGRESS_PRELOAD, ...reporterArgs, ...caller.pairs, ...args],
     env: {
-      ...scrubChildEnv(process.env), [TIMING_REPORT_ENV]: timingPath, [PROGRESS_FILE_ENV]: progressPath,
+      // A test must not pass or fail on how busy THIS machine is: the lease's host gate reads an idle pin unless the caller set one.
+      [HOST_LOAD_PIN_ENV]: IDLE_HOST_PIN, ...scrubChildEnv(process.env), [TIMING_REPORT_ENV]: timingPath, [PROGRESS_FILE_ENV]: progressPath,
       ...(namedFiles.length ? { [PROGRESS_EXTRA_FILES_ENV]: namedPath } : {}),
     },
     idleMs: limits.watchdogMs,

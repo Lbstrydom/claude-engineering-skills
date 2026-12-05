@@ -30,6 +30,7 @@ import {
   validateAcquireRequest,
 } from './lease.mjs';
 import { launcherChain, processTreeActivity, readProcessTableAsync } from './lease-cpu.mjs';
+import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
 import { isPidAlive } from '../file-lock.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,7 +65,7 @@ export const processSignals = {
 };
 
 /** Retrying can help for these refusals; `unverifiable` needs a person, so waiting would only hide it. */
-const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running']);
+const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running', 'host-busy']);
 
 /**
  * Has the process that launched this runner gone? The chain (parent and up to two further ancestors, `launcherChain`) is read
@@ -209,6 +210,8 @@ export function canonicalDir(dir) {
  *   LIVE holder's for this identity, the job runs inside that lease - no acquire, queue, heartbeat, release or turn change
  * @param {boolean} [opts.queueOnRefusal] - queue this repo as a waiter when refused; default `waitMin > 0`, so a zero-wait attempt
  *   neither creates nor refreshes a waiter (sync:pr opts in: its deferred consumer keeps a place)
+ * @param {null|((o: {budgetMs?: number, signal?: AbortSignal}) => Promise<object>)} [opts.hostGate] - measures the host before each
+ *   acquire attempt (plan fleet-lease-host-load-aware §2.2); default from the environment (`hostGateFromEnv`), null = off
  * @param {typeof transactLease} [opts.transact]
  * @param {(line: string) => void} [opts.log]
  * @param {(ctx: {token: string, attach: (pid: number) => Promise<boolean>, signal: AbortSignal}) => Promise<any>} job
@@ -254,6 +257,8 @@ async function runUnderLeaseOnce(opts, job) {
     heartbeatMs = LIMITS.heartbeatMs, ceilingMin, cpuOf = (p) => processTreeActivity(p), timers = realTimers, onGranted = null,
     priority, launcher = null, inheritedToken, queueOnRefusal = waitMin > 0, ci,
   } = opts;
+  const hostGate = Object.hasOwn(opts, 'hostGate') ? opts.hostGate : hostGateFromEnv(process.env);
+  const hostSaid = {};
   const startedAt = now().getTime();
   const deadline = startedAt + Math.max(0, waitMin) * 60_000;
   const req = {
@@ -322,6 +327,7 @@ async function runUnderLeaseOnce(opts, job) {
 
   // 1-2. Acquire, waiting in the queue when allowed. The job does not run unless this loop ends in a grant.
   let grant;
+  let last = null; // the latest refusal, named when a measurement ends past the deadline
   for (let attempt = 0; ; attempt += 1) {
     // Checked before EVERY re-acquire, not only after a refusal: a launcher that died during the sleep must not be granted the
     // slot that freed meanwhile (audit R1 H4/H7/H8).
@@ -329,7 +335,20 @@ async function runUnderLeaseOnce(opts, job) {
     const gone = attempt > 0 && launcher ? await Promise.race([launcher.gone(), stopped.then(() => null)]) : null;
     if (gone) return giveUp({ ran: false, outcome: 'not-granted', code: 'orphaned', reason: `stopped waiting: ${gone}, so nothing is waiting for this job`, orphaned: gone, queued: false }, false);
     if (signalled) return giveUp({ ran: false, outcome: 'not-granted', code: 'stopped', reason: `stopped by ${signalled} while waiting for the slot`, signalled, queued: false }, false);
-    const out = runDecision(transact, dir, (lease) => decideAcquire(lease, req, now(), probe));
+    // The host is measured OUTSIDE the lease transaction (a 3 s sample must never hold lease.lock), capped by what is left of the
+    // wait and raced against a stop. A result that lands at or after the deadline of a wait that already began ends it (plan §2.1).
+    // A retry of a wait that began is never made at or past its deadline (code audit R2 H1): it ends with the last refusal.
+    if (waitMin > 0 && hostGate && attempt > 0 && now().getTime() >= deadline) return giveUp({ ran: false, outcome: 'not-granted', code: last.code, reason: last.reason, queued: last.queued === true }, true);
+    const measuredFrom = now().getTime();
+    const host = await Promise.race([hostAssessmentFor(hostGate, { budgetMs: waitMin > 0 ? Math.max(0, deadline - now().getTime()) : undefined, signal: abort.signal, log, state: hostSaid }), stopped.then(() => null)]);
+    if (signalled) return giveUp({ ran: false, outcome: 'not-granted', code: 'stopped', reason: `stopped by ${signalled} while waiting for the slot`, signalled, queued: false }, false);
+    // A wait that began, whose host reading CROSSED its deadline, ends here whatever the last refusal was (code audit R1 H5): it is
+    // never admitted late. A poll that lands exactly on the deadline still makes its one final attempt, as before.
+    if (waitMin > 0 && hostGate && measuredFrom < deadline && now().getTime() >= deadline) {
+      const why = last ?? { code: 'host-busy', reason: 'the host reading finished after the wait ran out', queued: false };
+      return giveUp({ ran: false, outcome: 'not-granted', code: why.code, reason: why.reason, queued: why.queued === true }, attempt > 0);
+    }
+    const out = runDecision(transact, dir, (lease) => decideAcquire(lease, req, now(), withHostBusy(probe, host)));
     // After a refusal registered this runner, an error still withdraws it (keeping the repo's place): a library caller such as
     // sync:pr lives on, so its pid would read alive and hold a stale runner for runnerStaleMs (audit R3 M2).
     if (out.status === 'error') {
@@ -346,12 +365,13 @@ async function runUnderLeaseOnce(opts, job) {
       log('not recorded as a waiting CI job (its repo\'s queue entry is full), so it holds nothing back; it still waits and retries');
     }
     if (d.code === 'bad-request') return giveUp({ ran: false, outcome: 'bad-request', code: 'bad-request', reason: d.reason }, true);
+    last = d;
     const left = deadline - now().getTime();
     if (!RETRYABLE.has(d.code) || left <= 0) {
       return giveUp({ ran: false, outcome: 'not-granted', code: d.code, reason: d.reason, queued: d.queued === true }, true);
     }
     const wait = Math.min(left, Math.max(1, Math.round(pollMs * (1 + (random() * 2 - 1) * jitter))));
-    log(`waiting in the queue (${d.code}); next try in ${Math.round(wait / 1000)}s`);
+    log(`waiting in the queue (${d.code}${d.code === 'host-busy' ? `: ${host.text}` : ''}); next try in ${Math.round(wait / 1000)}s`);
     await Promise.race([sleep(wait, abort.signal), stopped]);
   }
   const token = grant.heavy.token;

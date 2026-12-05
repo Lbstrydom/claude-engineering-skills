@@ -310,6 +310,11 @@ export function classifyHeavy(heavy, now, probe) {
 export const defaultProbe = () => ({ scope: currentScope(), isPidAlive, ciRunning: () => [] });
 /** The honoured CI markers a probe reports; a probe built without `ciRunning` (a test's literal) reports none. */
 export const ciRunningOf = (probe, now) => (typeof probe?.ciRunning === 'function' ? probe.ciRunning(now) : []);
+/**
+ * The host-load assessment a probe carries when the host was measured BUSY before this decision (plan
+ * fleet-lease-host-load-aware §2.2), else null. Measured outside the lease transaction and attached by the caller.
+ */
+export const hostBusyOf = (probe) => (probe?.hostBusy?.verdict === 'busy' ? probe.hostBusy : null);
 
 /**
  * The evidence that a recorded process is gone: its pid, in THIS process scope, is dead. Another scope's pid cannot be probed,

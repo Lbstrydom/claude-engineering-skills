@@ -108,7 +108,7 @@ import { runTieredAuditPipeline } from './lib/audit/tiered-pipeline.mjs';
 import { runTieredShadowComparison } from './lib/audit/tiered-shadow-compare.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { configureForRun, withResumeSummary, parseResumeFlag } from './lib/audit/call-record.mjs';
-import { gateRoundCap, applyRoundCap } from './lib/audit/round-cap-gate.mjs';
+import { gateRoundCap, applyRoundCap } from './lib/audit/round-cap-gate.mjs'; import { auditHostGate } from './lib/audit-host-gate.mjs';
 import { readFlagValue } from './lib/audit/round-cap.mjs';
 import { resolveAuditIdentity } from './lib/audit/audit-identity.mjs';
 import { stampPlanSourceModel } from './lib/audit/plan-audit-cloud.mjs';
@@ -565,6 +565,7 @@ export async function runMultiPassCodeAudit(openai, planContent, projectContext,
 async function main() {
   assertRepoRoot(import.meta.url);
   if (!declareAuditProcessOrExit()) return;   // AUDIT_ROUTE: this process is an audit; a bad value stops before any spend
+  const hostGate = await auditHostGate(); if (!hostGate.run) { process.exitCode = hostGate.exitCode; return; }   // busy host: wait, else NOT RUN 75 before ANY spend (the round cap's meta-review included)
   // Round cap: BEFORE the catalog refresh, sync check, brief or any provider — a refused round makes no inference request
   // and writes no --out file or gate evidence (docs/plans/audit-round-cap-structural-or-stop.md §2.1).
   const roundGate = await gateRoundCap(process.argv.slice(2), { metaReview: true, auditorModel: MODEL });   // meta-review: main() is the one eligible caller
@@ -576,8 +577,7 @@ async function main() {
   // against the freshly-populated live cache and reassign MODEL. This is
   // the "always use latest" path — operators no longer have to update
   // STATIC_POOL manually when a provider ships a new model.
-  // Set MODEL_CATALOG_REFRESH=skip in air-gapped CI / when API quota is
-  // scarce; resolution then stays at the module-load (static-pool) value.
+  // Set MODEL_CATALOG_REFRESH=skip in air-gapped CI / when API quota is scarce; resolution then stays at the module-load value.
   if (process.env.MODEL_CATALOG_REFRESH !== 'skip') {
     try { await refreshModelCatalog(); } catch { /* silent — falls back to static */ }
     try {

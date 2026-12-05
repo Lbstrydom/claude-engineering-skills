@@ -20,6 +20,8 @@ import { atomicWriteFileSync } from '../file-io.mjs';
 import { LEASE_RUN_TOKEN_ENV, exitCodeForSignal, launcherWatch, runUnderLease } from './lease-run.mjs';
 import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
 import { cpuSaturationLine, machineCpu, sampleTree } from './lease-cpu.mjs';
+import { HostLoadConfigError } from '../host-load.mjs';
+import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
 import { CI_MARKER_ENV, ciMarkerLines, declaredCiMarker, readCiMarkers, withCiMarkers } from './lease-ci-marker.mjs';
 import { failed, ok, refused, selfId } from './commands.mjs';
 import { gitCommonDir, runGit } from './git-facts.mjs';
@@ -186,6 +188,7 @@ async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
     if (ownMarker && flags['--ci'] !== true) throw new ArgvError(`fleet lease run: this job declared CI running on this host (${CI_MARKER_ENV}=${ownMarker}); pass --ci (with --wait) so its own marker does not hold this run back`);
   };
   const inheritedToken = ctx.env[LEASE_RUN_TOKEN_ENV] || undefined;
+  const hostGate = hostGateOrArgv(ctx.env, 'fleet lease run');
   // FLEET_NOW pins the clock for tests; polling and the wait deadline still need time to pass, so it advances in real time from there.
   const t0 = ctx.now.getTime(); const r0 = Date.now();
   const res = await runUnderLease({
@@ -199,7 +202,7 @@ async function leaseRun(ctx, flags, positionals, { dir, repo }, say) {
     now: () => new Date(t0 + (Date.now() - r0)),
     // Sampled after the grant and before the job starts, so the reading is the load that was ALREADY running.
     onGranted: async () => { const warn = cpuSaturationLine(await machineCpu({ env: ctx.env }), { starting: true }); if (warn) say(warn); },
-    inheritedToken, beforeAcquire: refuseOwnMarker,
+    inheritedToken, beforeAcquire: refuseOwnMarker, hostGate,
   }, ({ token, attach, signal, nested }) => {
     if (nested) {
       const ignored = LEASE_ONLY_FLAGS.filter((f) => flags[f] !== undefined);
@@ -265,6 +268,31 @@ export function leaseRunResult(res, { say = () => {}, cmd, timeoutMin, cmdName =
   return done(exitCode, { ...(exitCode !== 0 && child ? { childExit: true } : {}), ...extra });
 }
 
+/** `lease status`'s line for the host gate: what a fresh grant would see now (plan fleet-lease-host-load-aware §2.2). Never throws. */
+async function hostStatusLine(env) {
+  try {
+    const gate = hostGateFromEnv(env);
+    if (!gate) return 'host load: gate OFF (FLEET_HOST_LOAD=off) - fresh heavy grants are not held back for host load';
+    const a = await gate();
+    const what = { busy: 'BUSY - fresh heavy grants wait', ok: 'ok', unmeasured: 'UNMEASURED - not held back' }[a.verdict];
+    return `host load: ${what} (${a.text})`;
+  } catch (e) { return `host load: not measured (${e.message})`; }
+}
+
+/** Is this acquire the live holder renewing with its own token? (A peek: the transaction still decides.) */
+function liveRenewal(dir, repo, flags, ctx) {
+  const token = text(flags['--token']);
+  if (token === undefined) return false;
+  const read = readLease(dir);
+  const h = read.lease?.heavy;
+  return Boolean(h && h.token === token && h.repoKey === repo.repoKey && h.holder === String(selfId(ctx, flags)) && ctx.now.getTime() < Date.parse(h.expiresAt));
+}
+
+/** The host gate from `env`, with an unusable host-load variable reported as the argument error it is. */
+function hostGateOrArgv(env, what) {
+  try { return hostGateFromEnv(env); } catch (e) { if (e instanceof HostLoadConfigError) throw new ArgvError(`${what}: ${e.message}`); throw e; }
+}
+
 /** `fleet lease <sub> [flags]`. */
 export function cmdLease(ctx, flags, positionals) {
   const sub = positionals[0];
@@ -284,6 +312,27 @@ export function cmdLease(ctx, flags, positionals) {
 
   if (sub === 'run') return cmdRun(ctx, flags, positionals, { dir, repo });
 
+  // A one-shot acquire measures the host first, outside the transaction, and decides with the assessment on its probe (plan
+  // fleet-lease-host-load-aware §2.2). Every acquire, --token or not: only the decision knows whether it is a renewal (which
+  // ignores host load) or a fresh grant (code audit R1 H1). The decision's clock moves on by the whole seconds the measurement took (M3; whole seconds keep a pinned test clock exact).
+  // A LIVE holder renewing with its token is decided at once, never after a sample (code audit R6 H1): a renewal ignores host load,
+  // and sampling first could push a renewal that is about to expire past its expiry. Peeked outside the lock, so the transaction
+  // still decides; the race is benign (a renewal is never refused for host load, whoever holds the slot by then).
+  if (sub === 'acquire' && !ctx.hostMeasured && liveRenewal(dir, repo, flags, ctx)) return cmdLease({ ...ctx, hostMeasured: true, host: null }, flags, positionals);
+  if (sub === 'acquire' && !ctx.hostMeasured) {
+    const say = (l) => process.stderr.write(`fleet lease acquire: ${l}
+`);
+    const t0 = Date.now();
+    // An unusable host-load variable must not stop a live holder's RENEWAL (which ignores host load), so it is not an argument
+    // error here: it reads as BUSY, which refuses only a fresh grant, naming the variable (code audit R5 H1).
+    let gate;
+    try { gate = hostGateFromEnv(ctx.env); } catch (e) {
+      if (!(e instanceof HostLoadConfigError)) throw e;
+      return cmdLease({ ...ctx, hostMeasured: true, host: { verdict: 'busy', reasons: [`the host-load configuration is unusable (${e.message})`], text: e.message } }, flags, positionals);
+    }
+    return hostAssessmentFor(gate, { log: say }).then((host) => cmdLease({ ...ctx, now: new Date(ctx.now.getTime() + Math.floor((Date.now() - t0) / 1000) * 1000), hostMeasured: true, host }, flags, positionals));
+  }
+
   if (sub === 'log') {
     const read = readLease(dir);
     const s = summarise(read, ctx.now, probe);
@@ -298,13 +347,14 @@ export function cmdLease(ctx, flags, positionals) {
     const s = summarise(read, ctx.now, probe);
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
-    return Promise.all([holderTree(s, probe, ctx.env), machineCpu({ env: ctx.env })]).then(([tree, cpu]) => {
+    return Promise.all([holderTree(s, probe, ctx.env), machineCpu({ env: ctx.env }), hostStatusLine(ctx.env)]).then(([tree, cpu, hostLine]) => {
       const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
       const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
       const warn = cpuSaturationLine(cpu, { slotFree: s.heavy.state === 'free', holder: s.holder?.holder ?? null });
       lines.push(cpu.measured ? `machine CPU: ${cpu.busyPct}% busy across ${cpu.cores} cores${cpu.sampleMs ? ` (sampled over ${cpu.sampleMs} ms)` : ''}` : `machine CPU: not measured (${cpu.reason})`);
       if (warn) lines.push(warn);
+      lines.push(hostLine);
       return ok({ sub, dir, lease: s, cpu, ...(tree ? { tree } : {}), text: lines.join('\n') });
     });
   }
@@ -322,7 +372,7 @@ export function cmdLease(ctx, flags, positionals) {
         ...base, kind: text(flags['--kind']), forMin: wholeNumber(flags, '--for'), pid: wholeNumber(flags, '--pid'),
         token: text(flags['--token']), note: text(flags['--note']),
       };
-      decide = (lease) => decideAcquire(lease, req, ctx.now, probe);
+      decide = (lease) => decideAcquire(lease, req, ctx.now, withHostBusy(probe, ctx.host));
       describe = (d) => {
         const h = d.heavy;
         const warn = [];

@@ -66,6 +66,7 @@ const countBySeverity = (findings) => {
 
 /** The cause named for a non-zero audit exit. Closed over the audit CLI's documented exits; anything else is reported as itself. */
 function causeForExit(exitCode) {
+  if (exitCode === 75) return 'the audit did NOT RUN: the machine was busy (exit 75) - it waited for host capacity, called no provider and wrote no result; push again when the host is free';
   if (exitCode === 3) return 'the audit came back INCOMPLETE (exit 3): it measured less than the change, so it is not evidence about it';
   if (exitCode === 2) return 'the audit refused its arguments (exit 2) before reading anything';
   if (exitCode === 1) return 'the audit CLI errored before producing a verdict (exit 1): a crash, missing provider credentials, or a refused scope - see the output above';
