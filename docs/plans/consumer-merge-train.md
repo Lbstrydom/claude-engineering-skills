@@ -283,3 +283,20 @@ the targeted `node --test` counts and the CI run on the PR head.
   the R3 fixes were applied without a fourth GPT round and go to the final gate.
 - **Gemini final gate (plan)**: APPROVE, 0 blocking, 2 debt (G1 remediation for a post-merge red must not let a green squash run clear it; G2 stale exit prose in decision 3). Both fixed in the plan and code before implementation closed, so no debt carried.
 - **/audit-code R1 (2026-12-05)**: H4 M6 L1; 10 accepted, 1 dismissed (M6, an adjacency-wave bound, not code). Design changes it drove: the base branch is locked at the first read (`base-changed`; post-merge `landedOnOtherBranch`); the audited head's history is checked BEFORE any update-branch; history records are type- and value-validated (`HISTORY_SHAPES`) and a non-array status page is a jq error; a merged-unverified PR STOPS the train (rest `not-attempted`) instead of continuing; per-cause remediation (`remediationLines`); canonical PR numbers; a real-lease integration test.
+
+## Follow-up: the host-load gate (after #600, 2026-12-05)
+
+The load-aware lease (`docs/plans/fleet-lease-host-load-aware.md`, #600) adds a host gate to `runUnderLease`. Two
+refinements to the train, asked for by the coordinator:
+
+- **`host-busy` is reported, not lost.** A refused grant's `code` is carried into the envelope (`lease.code`), and
+  `host-busy` renders as "the machine is busy; retry when it has capacity". Exit code unchanged: 3, nothing read or
+  merged. A run that was granted carries no code.
+- **A bad `FLEET_HOST_*` variable is the caller's argument error (exit 2).** The train builds the gate itself with
+  `hostGateFromEnv(env)` from THIS run's environment (the deps seam, not `process.env` inside the lease), maps
+  `HostLoadConfigError` to `ArgvError`, and does so before the lease directory, the repo identity or GitHub is touched.
+  `FLEET_HOST_LOAD=off` passes `hostGate: null`, the lease's own off switch.
+
+Tests: host-busy via a stubbed lease and via the REAL lease with a busy gate (zero gh calls, exit 3); the gate taken
+from the run's environment (off → null, on → a function); a bad variable rejects in `main` and exits 2 from the CLI.
+The earlier real-lease slot test passes `hostGate: null`, so a busy machine cannot make it flaky.

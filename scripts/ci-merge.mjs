@@ -46,6 +46,8 @@ import { DEFAULTS, exitCodeFor, parseNameList, renderReport, runQueue } from './
 import { repoIdentity } from './lib/fleet/lease-cmd.mjs';
 import { LeaseConfigError, machineDir } from './lib/fleet/lease.mjs';
 import { LEASE_RUN_TOKEN_ENV, launcherWatch, runUnderLease } from './lib/fleet/lease-run.mjs';
+import { hostGateFromEnv } from './lib/fleet/lease-host.mjs';
+import { HostLoadConfigError } from './lib/host-load.mjs';
 
 const VALUE_FLAGS = ['--pr', '--repo', '--gh-account', '--allow-fail', '--expect', '--deploy-wait', '--timeout-min', '--poll-sec',
   '--deploy-timeout-min', '--blocked-grace-sec', '--no-checks-grace-sec', '--gh-bin', '--head', '--settle-sec', '--lease-wait'];
@@ -180,7 +182,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     if (!held.ran) {
       // Nothing was read or merged. Not granted is "not yet" (3); a lease that could not be used is an error (1).
       const code = lease.outcome === 'not-granted' ? 3 : 1;
-      const report = `ci-merge train: did not start: the machine lease was ${lease.outcome === 'not-granted' ? 'not granted' : 'unusable'} (${lease.reason ?? lease.outcome}); nothing was read or merged`;
+      const why = lease.code === 'host-busy' ? 'not granted: the machine is busy (host-busy); retry when it has capacity'
+        : lease.outcome === 'not-granted' ? 'not granted' : 'unusable';
+      const report = `ci-merge train: did not start: the machine lease was ${why} (${lease.reason ?? lease.code ?? lease.outcome}); nothing was read or merged`;
       d.log(report);
       process.exitCode = code;
       (deps.emit ?? emit)({ ok: false, mode, exitCode: code, lease, results: [], report });
@@ -202,11 +206,21 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
 /**
  * Run the train under the machine lease (plan decision 7), the way `sync-pr.mjs` runs a consumer: kind gate, priority high, one
  * holder per repo, the turn yielded on release. A train started under `fleet lease run` runs inside that lease (inherited token).
- * `lease === null` is the test seam that disables it; `lease.runUnderLease` / `lease.dir` / `lease.identity` replace the real ones.
- * @returns {Promise<{ran: boolean, result?: any, lease: {outcome: string, reason?: string, waitedMs?: number, nested?: boolean}}>}
+ * `lease === null` is the test seam that disables it; `lease.runUnderLease` / `lease.dir` / `lease.identity` / `lease.hostGate` replace
+ * the real ones. The host gate (fleet-lease-host-load-aware) is read from THIS run's environment: a bad `FLEET_HOST_*` variable is the
+ * caller's argument error (exit 2), raised before anything is read, acquired or merged.
+ * @returns {Promise<{ran: boolean, result?: any, lease: {outcome: string, code?: string, reason?: string, waitedMs?: number, nested?: boolean}}>}
  */
 export async function runTrainLeased({ lease, env, waitMin, log }, job) {
   if (lease === null) return { ran: true, result: await job(), lease: { outcome: 'disabled' } };
+  let hostGate;
+  if (Object.hasOwn(lease, 'hostGate')) hostGate = lease.hostGate;
+  else {
+    try { hostGate = hostGateFromEnv(env); } catch (e) {
+      if (e instanceof HostLoadConfigError) throw new ArgvError(`ci-merge: ${e.message}`);
+      throw e;
+    }
+  }
   let dir;
   try { dir = lease.dir ?? machineDir(env); } catch (e) {
     if (e instanceof LeaseConfigError) return { ran: false, lease: { outcome: 'lease-error', reason: e.message } };
@@ -216,10 +230,11 @@ export async function runTrainLeased({ lease, env, waitMin, log }, job) {
   if (!id) return { ran: false, lease: { outcome: 'lease-error', reason: 'could not identify this repository for the machine lease (run from inside its checkout)' } };
   const res = await (lease.runUnderLease ?? runUnderLease)({
     dir, identity: { repoKey: id.repoKey, holder: TRAIN_LEASE.holder }, repo: id.repo, kind: TRAIN_LEASE.kind, priority: TRAIN_LEASE.priority,
-    forMin: TRAIN_LEASE.forMin, waitMin, endTurn: true, inheritedToken: env[LEASE_RUN_TOKEN_ENV] || undefined,
+    forMin: TRAIN_LEASE.forMin, waitMin, endTurn: true, inheritedToken: env[LEASE_RUN_TOKEN_ENV] || undefined, hostGate,
     launcher: waitMin > 0 ? launcherWatch({ log }) : null, cmdName: 'node scripts/fleet.mjs', log: (m) => log(`lease: ${m}`),
   }, () => job());
-  const summary = { outcome: res.ran ? 'ran' : (res.outcome ?? 'not-granted'), ...(res.reason ? { reason: res.reason } : {}), ...(res.waitedMs !== undefined ? { waitedMs: res.waitedMs } : {}), ...(res.nested ? { nested: true } : {}) };
+  // `code` says WHY a grant was refused; `host-busy` is the machine being saturated, retryable, never a failure of the train.
+  const summary = { outcome: res.ran ? 'ran' : (res.outcome ?? 'not-granted'), ...(!res.ran && res.code ? { code: res.code } : {}), ...(res.reason ? { reason: res.reason } : {}), ...(res.waitedMs !== undefined ? { waitedMs: res.waitedMs } : {}), ...(res.nested ? { nested: true } : {}) };
   return res.ran ? { ran: true, result: res.result, lease: summary } : { ran: false, lease: summary };
 }
 
