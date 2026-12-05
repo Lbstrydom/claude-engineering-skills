@@ -40,6 +40,7 @@ import {
   eolInsensitiveEqual, formatRefusalReport,
   isSyncBookkeeping, classifyHeldStaleness,
 } from './lib/sync-divergence.mjs';
+import { syncPrOracleForTarget, recheckClosedPrAdoption, overwriteReceiptEntry } from './lib/sync-pr-state.mjs';
 import {
   OVERRIDES_PATH, loadOverrides, matchOverride, renderGitignoreExtras,
 } from './lib/sync-overrides.mjs';
@@ -52,7 +53,7 @@ import { createBlockRun } from './lib/sync-block-run.mjs';
 import { createConfirmPrompt } from './lib/sync-prompt.mjs';
 import { describeSafeToCommit } from './lib/sync-status.mjs';
 import { describeUnmeasuredTargets, enforceBaseLagForTarget } from './lib/sync-base-lag.mjs';
-import { describeRunSummary, circularHydrateEntry } from './lib/sync-run-summary.mjs';
+import { describeRunSummary, circularHydrateEntry, createRefusalTally } from './lib/sync-run-summary.mjs';
 import { createGitAncestry, planRollbackResponse, rollbackAgainstStamps, manifestStamp } from './lib/sync-rollback-guard.mjs';
 import { untrackNewlyIgnored } from './lib/sync-untrack.mjs';
 import { hookEpilogueLines } from './lib/prepush-hook-version.mjs';
@@ -653,6 +654,7 @@ async function main() {
   let totalUpdated = 0;
   let totalUnchanged = 0;
   let totalErrors = 0;
+  const refused = createRefusalTally(); // divergence refusals by real count and kind (upstream report 137f312d), never as errors
   // Targets skipped because their directory is absent. Counted so the summary
   // can distinguish "synced, nothing to change" from "reached nothing at all" —
   // see the coverage line at the end of main().
@@ -791,6 +793,7 @@ async function main() {
     const baseLag = await enforceBaseLagForTarget(repo, { dryRun: DRY_RUN, allowStale: ARGV.flags.allowStaleBase });
     if (!baseLag.proceed) { totalErrors++; console.log(''); continue; }
     if (!baseLag.measured) unmeasuredTargets.push({ name: repo.name, outcome: baseLag.outcome, applyVerdict: baseLag.applyVerdict });
+    const syncPrOracle = syncPrOracleForTarget(repo.path, baseLag); // asks gh only for a stale-checkout ref (lib/sync-pr-state.mjs)
 
     // One sync at a time writes into a consumer (pre-push syncs from several worktrees race on payload, manifest and
     // receipt). Held until the receipt is committed (released below); a dry run writes nothing and takes no lock.
@@ -1304,7 +1307,7 @@ async function main() {
       // git is consulted ONLY for a diverged path — a handful per run in steady
       // state, so the 751-file bundle never pays for it.
       const vcs = (!override && baseState === BASE_STATE.DIVERGED)
-        ? readDivergenceVcs(repo.path, dstRel, baseHash)
+        ? readDivergenceVcs(repo.path, dstRel, baseHash, { syncPrOracle })
         : null;
       // 2221: a diverged file that equals an EARLIER upstream version is stale, not edited. A rewritten destination never holds raw source
       // bytes, so each earlier blob is RENDERED through the same outbound pipeline (priorRenderer) and compared as rendered-to-rendered;
@@ -1338,11 +1341,13 @@ async function main() {
       }
 
       if (decision.action === ACTION.REFUSE) {
-        divergenceRefusals.push({ path: dstRel, reason: decision.reason, staleSyncRef: vcs?.staleSyncRef ?? null });
+        divergenceRefusals.push({ path: dstRel, reason: decision.reason, staleSyncRef: vcs?.staleSyncRef ?? null, staleSyncPr: vcs?.staleSyncPr ?? null });
         const hint = blockRun.refusalHint(dstRel, decision.reason, blockAdoption);
         if (hint) console.log(`  ${Y}refused${X} ${dstRel} ${D}— ${hint}${X}`);
         continue;
       }
+      const moved = recheckClosedPrAdoption(decision, { dstRel, dstPath, dstHash, vcs }); // rule 2c re-reads before writing
+      if (moved) { divergenceRefusals.push(moved); console.log(`  ${Y}refused${X} ${dstRel} ${D}— changed on disk while the sync checked its sync PR; re-run${X}`); continue; }
 
       const isNew = dstHash === null;
       const remappedLabel = dstRel !== srcRel ? ` ${D}(was ${srcRel})${X}` : '';
@@ -1390,7 +1395,7 @@ async function main() {
       if (isNew) { repoNew++; totalNew++; if (!bookkeeping) receiptCreated.push(dstRel); }
       else { repoUpdated++; totalUpdated++; if (!bookkeeping) receiptUpdated.push(dstRel); }
       if (decision.action === ACTION.WRITE_LOUD) {
-        receiptDivergedOverwritten.push({ path: dstRel, reason: decision.reason });
+        receiptDivergedOverwritten.push(overwriteReceiptEntry(dstRel, decision, vcs));
       }
     }
 
@@ -1655,7 +1660,7 @@ async function main() {
       for (const line of formatRefusalReport(divergenceRefusals, {
         repoPath: repo.path, receiptPath: RECEIPT_PATH, overridesPath: OVERRIDES_PATH, colors: { R, Y, D, X },
       })) console.log(line);
-      repoErrors++; totalErrors++;
+      refused.add(divergenceRefusals); // not an error (the rest of the target synced), but it still fails the run: see the exit code
     }
 
     // ── In-repo trace ─────────────────────────────────────────────────────
@@ -1820,6 +1825,7 @@ async function main() {
 
   for (const line of describeRunSummary({
     dryRun: DRY_RUN, targetCount: targetRepos.length, totalSkipped, totalErrors, totalNew, totalUpdated, totalUnchanged,
+    refused: refused.snapshot(),
     unmeasured: describeUnmeasuredTargets(unmeasuredTargets, { dryRun: DRY_RUN, targetCount: targetRepos.length }, { Y, D, X }),
     hookLines: DRY_RUN ? [] : hookEpilogueLines(targetRepos), circularHydrate,
   }, { R, G, Y, D, X })) console.log(line);
@@ -1835,7 +1841,7 @@ async function main() {
   // CI pipelines where stdout is a pseudo-TTY (e.g. wrapped by a job
   // runner) but stdin is closed/piped — the readline prompt would hang
   // forever. Both streams must be interactive for the prompt to be safe.
-  if (!DRY_RUN && totalErrors === 0 && process.stdout.isTTY && process.stdin.isTTY && !NO_PROMPT) {
+  if (!DRY_RUN && totalErrors === 0 && refused.snapshot().total === 0 && process.stdout.isTTY && process.stdin.isTTY && !NO_PROMPT) {
     try {
       await maybePromptSharedCloudUpdate({ sourceRepoDir: SOURCE_ROOT, stdio: process.stderr });
     } catch (err) {
@@ -1852,7 +1858,7 @@ async function main() {
   // both pages). No pre-push rebuild needed. See docs/plans/local-dashboard.md
   // §2.1 addendum + .gitignore.
 
-  await finishAndExit(totalErrors > 0 ? 1 : 0);   // drain first: the summary above is the last thing a piped run sees
+  await finishAndExit(totalErrors > 0 || refused.snapshot().total > 0 ? 1 : 0);   // drain first: the summary above is the last thing a piped run sees
 }
 
 async function maybePromptSharedCloudUpdate({ sourceRepoDir, stdio }) {

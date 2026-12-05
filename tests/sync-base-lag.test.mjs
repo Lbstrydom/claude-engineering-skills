@@ -220,6 +220,17 @@ describe('describeRunSummary / describeUnmeasuredTargets', () => {
     assert.match(describeRunSummary({ ...base, dryRun: false, totalErrors: 1, unmeasured: un([], false) })[0], /Sync completed with errors/);
     assert.match(describeRunSummary({ ...base, dryRun: false, totalSkipped: 1, unmeasured: un([], false) })[0], /Sync reached no consumer/);
   });
+  it('refusals are reported by REAL count and kind, never as one error (upstream report 137f312d)', () => {
+    const refused = { total: 9, byReason: { 'diverged-stale-checkout': 7, 'diverged-committed': 2 } };
+    const wet = describeRunSummary({ ...base, dryRun: false, unmeasured: un([], false), refused });
+    assert.match(wet[0], /Sync completed with 9 refused file\(s\)/);
+    assert.doesNotMatch(wet[0], /Sync complete\b(?! with)/);
+    assert.match(wet.join('\n'), /Refused: 9 \(diverged-stale-checkout 7, diverged-committed 2\)  Errors: 0/);
+    assert.match(describeRunSummary({ ...base, dryRun: false, unmeasured: un([], false) }).join('\n'), /Refused: 0  Errors: 0/);
+    // errors still outrank refusals in the headline
+    assert.match(describeRunSummary({ ...base, dryRun: false, totalErrors: 1, refused, unmeasured: un([], false) })[0], /Sync completed with errors/);
+    assert.match(describeRunSummary({ ...base, dryRun: true, refused, unmeasured: un([], true) }).join('\n'), /would refuse: 9/);
+  });
   it('the hook reminder rides only a real sync, and each hook line is prefixed', () => {
     const wet = describeRunSummary({ ...base, dryRun: false, unmeasured: un([], false), hookLines: ['c: stale'] });
     assert.match(wet.join('\n'), /hook {2}c: stale/);
