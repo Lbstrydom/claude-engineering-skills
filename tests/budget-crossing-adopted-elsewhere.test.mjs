@@ -112,18 +112,18 @@ test('ADOPTED ELSEWHERE by a committed file: exit 4 in every mode, names the gat
   assert.match(census.stderr, /adopted elsewhere/);
 });
 
-test('ADOPTED ELSEWHERE by an npm script defined at the head: exit 4', () => {
+test('ADOPTED ELSEWHERE by an npm script defined in what the merge lands: exit 4', () => {
   const r = repo({ [CONFIG]: { adoptedElsewhere: { ...DECL, by: 'npm run budgets:check' } }, 'package.json': { scripts: { 'budgets:check': 'node x.mjs' } } }, { 'a.txt': 'b' });
   const res = cli(r.dir, ['--base', 'main']);
   assert.equal(res.status, 4, res.stdout + res.stderr);
-  assert.match(res.stdout, /npm script "budgets:check" is defined at the head/);
+  assert.match(res.stdout, /npm script "budgets:check" is defined at the base \(this change leaves it as at the merge-base\)/);
 });
 
 test('a broken declaration is exit 2 and says BROKEN DECLARATION, naming what is missing', () => {
   const npm = (pkg) => ({ [CONFIG]: { adoptedElsewhere: { ...DECL, by: 'npm run budgets:check' } }, ...(pkg === undefined ? {} : { 'package.json': pkg }) });
   const cases = [
     [repo(declared(), { [GATE]: null }), /scripts\/own-gate\.mjs does not exist at the head/],
-    [repo(npm(undefined), { 'a.txt': 'b' }), /package\.json does not exist at the head/],
+    [repo(npm(undefined), { 'a.txt': 'b' }), /package\.json does not exist at the base/],
     [repo(npm([]), { 'a.txt': 'b' }), /not a JSON object/],
     [repo(npm({ scripts: { 'budgets:check': '' } }), { 'a.txt': 'b' }), /defines no such script/],
     [repo(npm({ scripts: {} }), { 'a.txt': 'b' }), /defines no such script/],
@@ -192,9 +192,28 @@ test('a base declaration whose gate main added after this branch was cut is veri
   r.git(['checkout', '-q', 'pr']);
   const res = cli(r.dir, ['--base', 'main']);
   assert.equal(res.status, 4, res.stdout + res.stderr);
-  assert.match(res.stdout, /added after this branch was cut/);
+  assert.match(res.stdout, /at the base \(this change leaves it as at the merge-base\)/);
   // A gate present at the merge-base and removed by this change is still broken.
   assert.equal(cli(repo(declared(), { [GATE]: null }).dir, ['--base', 'main']).status, 2);
+});
+
+test('a gate this change leaves untouched but main deleted is broken: the merge would not have it', () => {
+  const r = makeRepo('bc-ae-');
+  repos.push(r);
+  r.write(GATE, '// gate\n');
+  r.write('a.txt', 'a');
+  r.commit('seed', '2026-10-01T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.write('README.md', 'docs only\n');
+  r.commit('docs only', '2026-11-05T12:00:00Z');
+  r.git(['checkout', '-q', 'main']);
+  r.remove(GATE);
+  r.write(CONFIG, { adoptedElsewhere: DECL });
+  r.commit('declare, but delete the gate', '2026-11-10T12:00:00Z');
+  r.git(['checkout', '-q', 'pr']);
+  const res = cli(r.dir, ['--base', 'main']);
+  assert.equal(res.status, 2, res.stdout + res.stderr);
+  assert.match(res.stdout, /BROKEN DECLARATION.*does not exist at the base/);
 });
 
 test('fleet check: elsewhere and none are info, a broken declaration blocks, every document schema-valid', () => {

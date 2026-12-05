@@ -94,18 +94,19 @@ function verifyAt(ctx, sha, where) {
 }
 
 /**
- * Checks the declared gate exists in what this change lands: at the head, or (for a base declaration) at the base when
- * main added it after this branch was cut, which the merge keeps. Present at the merge-base but gone at the head means
- * this change removed it: broken.
+ * Checks the declared gate exists in what the merge would land, by the three-way rule for its one file (the gate, or
+ * package.json for an npm script): if this change left that file exactly as at the merge-base, the merge takes the
+ * destination's version, so it is checked at the base; otherwise this change's version wins, checked at the head.
+ * Limit: when both sides edit package.json, the head's copy is read, not a line-level merge.
  */
 function verifyDeclaration(ctx) {
-  const atHead = verifyAt(ctx, ctx.headSha, 'the head');
-  if (atHead.ok || ctx.declaration.declaredAt !== 'base') return atHead;
-  const atBase = verifyAt(ctx, ctx.baseSha, 'the base');
-  if (atBase.ok && !verifyAt(ctx, ctx.mb, 'the merge-base').ok) {
-    return { ok: true, check: `${atBase.check}, added after this branch was cut (the merge keeps it)` };
-  }
-  return atHead;
+  const by = parseDeclaredBy(ctx.declaration.by);
+  const file = by.kind === 'path' ? by.path : 'package.json';
+  const key = (e) => (e ? `${e.mode} ${e.id}` : null);
+  const untouched = key(entryAt(ctx.run, ctx.headSha, file)) === key(entryAt(ctx.run, ctx.mb, file));
+  return untouched
+    ? verifyAt(ctx, ctx.baseSha, 'the base (this change leaves it as at the merge-base)')
+    : verifyAt(ctx, ctx.headSha, 'the head');
 }
 
 /**

@@ -32,7 +32,7 @@ If the branch already has a PR, add `--pr` and its number, so the PR body counts
 | `first` / `move` / `census` / `split` | no finding |
 | `policy: "none"` (exit 3) | no finding; print the `NOT ADOPTED` line in the round card. The repo has not adopted the rule, and nothing was measured. |
 | `policy: "elsewhere"` (exit 4) | no finding; print `ADOPTED ELSEWHERE: <adoptedElsewhere.name> (<adoptedElsewhere.by>)` in the round card. The repo declares another gate enforces the rule; this one neither measured nor ran it, so never report it as "no raise found" or as checked. |
-| `global.brokenDeclaration: true` (exit 2) | **HIGH** `[BudgetCrossing] broken adoptedElsewhere declaration: <global.reason>`. The policy names a gate that does not exist at the head. Blocks convergence. |
+| `global.brokenDeclaration: true` (exit 2) | **HIGH** `[BudgetCrossing] broken adoptedElsewhere declaration: <global.reason>`. The policy names a gate the merge would not contain. Blocks convergence. |
 
 A first raise is not refused by the gate, but the standard still applies. If the diff raises any ceiling, the change
 must say why in engineering terms. A raise made only to fit new code into a near-full catch-all folder is a MEDIUM

@@ -59,12 +59,12 @@ A repo that already enforces the second-crossing rule with its own gate declares
 - **`by`** is a repo-relative path (a committed regular file; a symlink is refused) or exactly `npm run <script>` (the
   head's `package.json` defines it, non-empty). Anything else is an invalid policy. A file holds either `budgets` or
   `adoptedElsewhere`, never both.
-- The gate checks that the named thing **exists at the head**, prints `ADOPTED ELSEWHERE: <name> (<by>) … this gate
+- The gate checks that the named thing **exists in what the merge lands**, prints `ADOPTED ELSEWHERE: <name> (<by>) … this gate
   measured nothing` and exits **4**. It does not run that gate; existence is all it proves. If the named thing is
   missing, it prints `UNMEASURED — BROKEN DECLARATION: …` and exits **2**, which stops a ship like any unmeasured run.
 - Transitions: base budgets always win (a PR cannot swap its own measurement for a declaration). A base declaration
   gives way to a head declaration (a renamed gate updates `by` in the same PR) or to head budgets (adopting this gate
-  tightens). A head that deletes the declaration still gets the base's, verified at the head, with a note. An invalid
+  tightens). A head that deletes the declaration still gets the base's, verified the same way, with a note. An invalid
   head policy is exit 2.
 
 ## How "within 30 days" is derived
