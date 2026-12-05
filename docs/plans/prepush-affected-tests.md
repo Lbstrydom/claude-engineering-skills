@@ -195,7 +195,7 @@ of it. A consumer whose suite needs a wrapper (env setup, a lease) does not fit 
 - Exit: 0 pass or unmeasured, 1 lint/tests failed, 2 not configured / invalid config / could not run anything.
 - **Executed-test proof.** A test run passes only if vitest exits 0 AND its machine report proves tests ran. Every run
   adds `--reporter=default --reporter=json --outputFile.json=<tmp>`; the CLI then requires the report to parse,
-  `numTotalTests >= 1`, `numPassedTests >= 1`, and (affected mode) the set of executed test files to equal the selected set.
+  `numTotalTests >= 1`, `numPassedTests >= 1`, and (affected mode) every selected file among the executed ones (extras allowed: vitest reads a positional as a substring filter).
   Exit 0 with a missing/unparseable report, zero executed tests, or all skipped → exit 1, `verdict=fail`,
   reason `no-tests-executed` (a run that checked nothing never reads green). `--passWithNoTests`, `--reporter` and
   `--outputFile` are added to the refused-in-`vitestArgs` list.

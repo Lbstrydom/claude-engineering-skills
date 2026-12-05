@@ -20,6 +20,7 @@ const abs = (p) => path.resolve(process.cwd(), p);
 if (argv[0] === 'list') {
   const l = script.list ?? {};
   if (l.touch) fs.writeFileSync(l.touch, 'written by the selector');
+  if (l.hangMs) await new Promise((res) => setTimeout(res, l.hangMs));
   if (l.raw !== undefined) fs.writeFileSync(opt('--json'), l.raw);
   else if (!l.noFile) fs.writeFileSync(opt('--json'), JSON.stringify((l.files ?? []).map((f) => ({ file: abs(f) }))));
   process.exit(l.exit ?? 0);

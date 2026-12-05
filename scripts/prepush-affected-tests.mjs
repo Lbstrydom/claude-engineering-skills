@@ -23,6 +23,7 @@
 import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
@@ -66,30 +67,26 @@ function git(repoRoot, args) {
 function checkoutFacts(repoRoot) {
   const head = git(repoRoot, ['rev-parse', 'HEAD']);
   const status = git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=normal']);
+  // Tracked CONTENT, not just status: a file already modified and modified again keeps the same porcelain line.
   const tracked = git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=no']);
-  return { checkoutHead: head ? head.trim() : null, clean: status === null ? null : status === '', trackedClean: tracked === null ? null : tracked === '' };
+  const diff = git(repoRoot, ['diff', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD', '--']);
+  const trackedPrint = tracked === null || diff === null ? null : createHash('sha256').update(tracked).update('\0').update(diff).digest('hex');
+  return { checkoutHead: head ? head.trim() : null, clean: status === null ? null : status === '', trackedPrint };
 }
 
 /**
- * Run one child with its stdout AND stderr on our stderr: the hook's terminal still streams it, and our stdout stays
- * free for the dry-run envelope. Git's repo-pointing env is scrubbed, as the managed hook does before pre-push.local.
- */
-function runChild(bin, args, { repoRoot, shell = false }) {
-  const r = spawnSync(bin, args, { cwd: repoRoot, stdio: ['ignore', 2, 2], env: sanitizeGitEnv(repoRoot), shell, windowsHide: true });
-  return { status: r.status, error: r.error ?? null };
-}
-
-/**
- * A test run under an optional wall-clock budget. On expiry the WHOLE process tree is killed (vitest forks workers; a
+ * Run one child (lint, the selector, a test batch) under an optional wall-clock budget, its stdout AND stderr on our
+ * stderr so the hook terminal streams it and our stdout stays free for the dry-run envelope; git's repo-pointing env is
+ * scrubbed, as the managed hook does before pre-push.local. On expiry the WHOLE process tree is killed (vitest forks workers; a
  * killed parent alone would leave them loading the shared host, the failure this budget exists to prevent).
  * @returns {Promise<{status: number|null, error: Error|null, timedOut: boolean}>}
  */
-function runChildBudgeted(bin, args, { repoRoot, timeoutMs = null }) {
+function runChildBudgeted(bin, args, { repoRoot, timeoutMs = null, shell = false }) {
   return new Promise((resolve) => {
     let timedOut = false;
     let child;
     try {
-      child = spawn(bin, args, { cwd: repoRoot, stdio: ['ignore', 2, 2], env: sanitizeGitEnv(repoRoot), windowsHide: true, detached: process.platform !== 'win32' });
+      child = spawn(bin, args, { cwd: repoRoot, stdio: ['ignore', 2, 2], env: sanitizeGitEnv(repoRoot), shell, windowsHide: true, detached: process.platform !== 'win32' });
     } catch (e) { resolve({ status: null, error: e, timedOut: false }); return; }
     const timer = timeoutMs === null ? null : setTimeout(() => {
       timedOut = true;
@@ -152,10 +149,21 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
   const head = headField(facts);
   if (!range.ok) log(`push range: ${range.message ?? range.reason}`);
 
+  // The budget applies only where a same-host CI check is DECLARED to run everything: without that backstop a cut run
+  // would be a push nothing verified. Counted from start; lint and selection spend it too.
+  const budgetMs = config.budgetSeconds && config.ciSameHost === true ? config.budgetSeconds * 1000 : null;
+  const remaining = () => (budgetMs === null ? null : budgetMs - (Date.now() - startedAt));
+  const budgetCut = (what, mode) => {
+    log(`budget of ${config.budgetSeconds}s reached during ${what}: tests NOT RUN LOCALLY (budget) - the required CI check runs them`);
+    process.stderr.write(`${summaryLine({ mode, reason: REASONS.BUDGET_EXCEEDED, selected: null, verdict: 'unmeasured', target: 'checkout', head })}\n`);
+    return 0;
+  };
+
   // Selection is computed BEFORE lint on a dry run (nothing runs), AFTER the post-lint re-check on a real one.
-  const select = () => {
+  const select = async () => {
     const listPath = path.join(tmp, 'list.json');
-    const r = runChild(process.execPath, [entry, ...listArgs({ base: range.base, vitestArgs: config.vitestArgs, filters: config.filters, jsonPath: listPath })], { repoRoot });
+    const r = await runChildBudgeted(process.execPath, [entry, ...listArgs({ base: range.base, vitestArgs: config.vitestArgs, filters: config.filters, jsonPath: listPath })], { repoRoot, timeoutMs: remaining() });
+    if (r.timedOut) return { ok: false, budget: true, reason: 'the budget expired during selection' };
     if (r.error || r.status !== 0) return { ok: false, reason: `vitest list exited ${r.status ?? 'abnormally'}${r.error ? ` (${r.error.message})` : ''}` };
     let listText = null;
     try { listText = fs.readFileSync(listPath, 'utf8'); } catch { /* parseListJson reports it */ }
@@ -175,7 +183,7 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     return { ok: true, always, mentions };
   };
   /** The run for a decision: `full`, `none`, or `affected` with its files. Any seed or selector failure is full. */
-  const plan = (d) => {
+  const plan = async (d) => {
     if (d.mode === 'full') return d;
     const s = seeds();
     if (!s.ok) return { mode: 'full', reason: REASONS.SELECTOR_FAILED, detail: s.reason };
@@ -184,12 +192,19 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
       const files = [...new Set([...s.always, ...(s.mentions?.files ?? [])])].sort();
       return files.length ? { mode: 'affected', reason: REASONS.NO_CODE_CHANGED, files } : d;
     }
-    return resolveSelection(select(), { mentions: s.mentions, always: s.always });
+    const sel = await select();
+    if (sel.budget) return { mode: 'budget' };
+    return resolveSelection(sel, { mentions: s.mentions, always: s.always });
   };
+  const pushHead = range.ok ? range.head : null;
 
   if (dryRun) {
-    const p = plan(decision);
-    const target = targetOf(facts, before.clean, before.checkoutHead);   // no lint ran, so the tree is as it was
+    let p = await plan(decision);
+    if (p.mode === 'budget') return budgetCut('selection', decision.mode);
+    // The selector loads vitest config and plugins: report the tree as it is AFTER selection, never as it was before.
+    const afterDry = decision.mode === 'affected' ? checkoutFacts(repoRoot) : before;
+    p = recheckCheckout(p, { pushHead, checkoutHeadAfter: afterDry.checkoutHead, cleanAfter: afterDry.clean, reason: REASONS.SELECTOR_DIRTIED });
+    const target = targetOf(facts, afterDry.clean, afterDry.checkoutHead);
     const envelope = { cli: CLI, dryRun: true, lint: 'not-run (dry-run)', mode: p.mode, reason: p.reason,
       selected: p.files ?? null, detail: p.detail ?? null, target, head };
     if (json) out(`${JSON.stringify(envelope)}\n`);
@@ -204,18 +219,19 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     if (pm.ambiguous || pm.invalidDeclaration) { log(`cannot tell this repo's package manager (${pm.candidates.join(', ') || 'invalid packageManager field'})`); return 2; }
     const inv = packageManagerInvocation(pm.name);
     log(`lint: ${pm.name} run ${config.lintScript}`);
-    const l = runChild(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, shell: inv.shell });
+    const l = await runChildBudgeted(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, shell: inv.shell, timeoutMs: remaining() });
+    if (l.timedOut) return budgetCut('lint', decision.mode);
     if (l.error || l.status !== 0) {
       log(`lint failed (exit ${l.status ?? 'abnormal'}${l.error ? `: ${l.error.message}` : ''})`);
       process.stderr.write(`${summaryLine({ mode: decision.mode, reason: decision.reason, selected: null, verdict: 'fail', target: 'checkout', head })}\n`);
       return 1;
     }
   }
-  const pushHead = range.ok ? range.head : null;
   const after = config.lintScript ? checkoutFacts(repoRoot) : before;
   decision = recheckCheckout(decision, { pushHead, checkoutHeadAfter: after.checkoutHead, cleanAfter: after.clean, reason: REASONS.LINT_DIRTIED });
 
-  let p = plan(decision);
+  let p = await plan(decision);
+  if (p.mode === 'budget') return budgetCut('selection', decision.mode);
   // `vitest list` loads the consumer's config and plugins, which can write: a selection stands only if the checkout survived it.
   const afterSelect = decision.mode === 'affected' ? checkoutFacts(repoRoot) : after;
   p = recheckCheckout(p, { pushHead, checkoutHeadAfter: afterSelect.checkoutHead, cleanAfter: afterSelect.clean, reason: REASONS.SELECTOR_DIRTIED });
@@ -231,7 +247,6 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
 
   // One vitest run per argv-sized batch (Windows caps a command line at 32,767 characters); the first failing batch stops.
   // Under a declared budget, batches are also capped in size so an expiry loses little, and the run stops at the budget.
-  const budgetMs = config.budgetSeconds ? config.budgetSeconds * 1000 : null;
   const batches = files ? chunkFiles(files, undefined, budgetMs ? BUDGET_BATCH_FILES : Infinity) : [config.filters];
   const reports = [];
   const completedFiles = [];
@@ -239,11 +254,11 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
   let notRun = 0;
   let budgetHit = false;
   for (const [i, targets] of batches.entries()) {
-    const remaining = budgetMs === null ? null : budgetMs - (Date.now() - startedAt);
-    if (remaining !== null && remaining <= 0) { budgetHit = true; notRun += batches.slice(i).reduce((n, b) => n + b.length, 0); break; }
+    const left = remaining();
+    if (left !== null && left <= 0) { budgetHit = true; notRun += batches.slice(i).reduce((n, b) => n + b.length, 0); break; }
     const reportPath = path.join(tmp, `report-${i}.json`);
     if (batches.length > 1) log(`batch ${i + 1}/${batches.length}: ${targets.length} file(s)`);
-    const t = await runChildBudgeted(process.execPath, [entry, ...runArgs({ vitestArgs: config.vitestArgs, targets, reportPath })], { repoRoot, timeoutMs: remaining });
+    const t = await runChildBudgeted(process.execPath, [entry, ...runArgs({ vitestArgs: config.vitestArgs, targets, reportPath })], { repoRoot, timeoutMs: left });
     if (t.error) { log(`could not start vitest: ${t.error.message}`); return 2; }
     if (t.timedOut) { budgetHit = true; notRun += batches.slice(i).reduce((n, b) => n + b.length, 0); break; }
     let reportText = null;
@@ -262,10 +277,11 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     if (seen?.verdict === 'fail') judged = seen;
     else judged = { verdict: seen ? 'partial' : 'unmeasured', reason: REASONS.BUDGET_EXCEEDED };
   }
-  // A run that rewrote a TRACKED file (a snapshot update, a fixture regenerated) or moved HEAD did not verify the tree it
-  // names; a run that only left untracked files verified it but no longer leaves it as found.
+  // A run that changed TRACKED content (a snapshot update, a fixture regenerated) or moved HEAD did not verify the tree it
+  // names. Compared against the state it STARTED from, so a deliberately dirty checkout (sent to full) is not blamed for
+  // edits it already had; a run that only left untracked files verified the tree but no longer leaves it as found.
   const afterRun = checkoutFacts(repoRoot);
-  if (afterRun.trackedClean !== true || afterRun.checkoutHead !== afterSelect.checkoutHead) {
+  if (afterRun.trackedPrint === null || afterRun.trackedPrint !== afterSelect.trackedPrint || afterRun.checkoutHead !== afterSelect.checkoutHead) {
     log('the test run modified tracked files or moved HEAD - the result is not evidence about the checkout it started from');
     judged = { verdict: 'fail', reason: REASONS.RUN_MODIFIED_CHECKOUT, detail: 'tracked files modified or HEAD moved by the run' };
     target = 'checkout';

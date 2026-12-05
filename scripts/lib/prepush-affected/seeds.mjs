@@ -16,8 +16,8 @@ import { globMatch } from '../glob-match.mjs';
 /** A tracked file vitest would treat as a test, by name. The executed-set check catches any the config excludes. */
 export const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 
-/** Does `p` sit under one of vitest's filters? A filter is a path prefix here (vitest's own match is a substring). */
-export const underFilters = (p, filters) => filters.length === 0 || filters.some((f) => p === f || p.startsWith(f.endsWith('/') ? f : `${f}/`));
+/** Would vitest's filters admit `p`? vitest matches a filter as a SUBSTRING of the path, so this does too. */
+export const underFilters = (p, filters) => filters.length === 0 || filters.some((f) => p.includes(f));
 
 /** The tracked test files under the filters. */
 export const candidateTests = (tracked, filters) => tracked.filter((p) => TEST_FILE.test(p) && underFilters(p, filters));
@@ -53,11 +53,14 @@ export function mentionNeedles(changedPaths, tracked) {
  */
 export function mentionedTests(tests, needles, readText) {
   if (needles.length === 0) return { ok: true, files: [] };
+  // ONE pass over each file for all needles (an alternation of escaped literals), not one pass per needle: a large push
+  // times a large suite would otherwise scan the text needles x tests times.
+  const any = new RegExp(needles.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'));
   const out = [];
   for (const t of tests) {
     const text = readText(t);
     if (text === null) return { ok: false, reason: `could not read ${t} for the mention scan` };
-    if (needles.some((n) => text.includes(n))) out.push(t);
+    if (any.test(text)) out.push(t);
   }
   return { ok: true, files: out.sort() };
 }

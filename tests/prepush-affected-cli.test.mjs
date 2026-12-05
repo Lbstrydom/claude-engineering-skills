@@ -171,6 +171,34 @@ describe('budget (wine: the shared host must not run an unbounded suite)', () =>
   }));
 });
 
+describe('audit round 2', () => {
+  it('a deliberately dirty checkout runs full and passes: the run is not blamed for edits it already had', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs'] } });
+    fx.write('src/b.mjs', 'export const b = 99;\n');
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([r.s.mode, r.s.reason, r.s.verdict, r.s.target], ['full', 'dirty-worktree', 'pass', 'checkout']);
+  }));
+  it('a run that edits an ALREADY modified tracked file still fails', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs'], touch: 'src/b.mjs' } });
+    fx.write('src/b.mjs', 'export const b = 99;\n');
+    const r = run(fx);
+    assert.deepEqual([r.s.verdict, r.s.reason], ['fail', 'run-modified-checkout']);
+  }));
+  it('the budget does not cut a run with no declared same-host CI (ciSameHost false)', () => withFx({ config: { version: 1, ciSameHost: false, filters: ['tests'], budgetSeconds: 1 } }, (fx) => {
+    fx.setScript({ run: { sleepMs: 4000, files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.deepEqual([r.s.mode, r.s.verdict], ['full', 'pass']);
+  }));
+  it('a hung selector is cut by the budget: unmeasured, exit 0, never pass', () => withFx({ config: { version: 1, ciSameHost: true, filters: ['tests'], budgetSeconds: 3 } }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'], hangMs: 60000 } });
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([r.s.verdict, r.s.reason], ['unmeasured', 'budget-exceeded']);
+    assert.equal(runs(fx).length, 0);
+  }));
+});
+
 describe('docs-only push - no tests, unmeasured, never pass', () => {
   it('only a markdown file changed: no run, verdict unmeasured, exit 0', () => withFx({ files: { 'docs/guide.md': '# changed\n' } }, (fx) => {
     const r = run(fx);

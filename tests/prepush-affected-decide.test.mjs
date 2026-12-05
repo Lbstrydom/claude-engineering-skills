@@ -175,7 +175,8 @@ describe('declared seeds (wine design: alwaysRun + mentionScan)', () => {
     'src/a.js', 'src/x/index.js', 'src/y/index.js', 'src/z/index.js', 'src/w/index.js'];
   it('candidateTests keeps test-named files under the filters', () => {
     assert.deepEqual(candidateTests(tracked, ['tests/unit']), ['tests/unit/contracts/hook.test.js', 'tests/unit/a.test.js', 'tests/unit/b.spec.mjs']);
-    assert.equal(underFilters('tests/unitx/a.test.js', ['tests/unit']), false);
+    assert.equal(underFilters('tests/unit/contracts/p.test.js', ['contracts']), true, 'vitest filters are substrings');
+    assert.equal(underFilters('tests/e2e/x.test.js', ['tests/unit']), false);
   });
   it('alwaysRunFiles matches globs over tracked files', () => {
     assert.deepEqual(alwaysRunFiles(tracked, ['tests/unit/contracts/**']), ['tests/unit/contracts/hook.test.js']);
@@ -192,6 +193,8 @@ describe('declared seeds (wine design: alwaysRun + mentionScan)', () => {
     assert.deepEqual(mentionedTests(Object.keys(texts), ['schema.sql'], (p) => texts[p]), { ok: true, files: ['t/1.test.js'] });
     assert.equal(mentionedTests(['t/3.test.js'], ['x'], () => null).ok, false);
     assert.deepEqual(mentionedTests(['t/1.test.js'], [], () => null), { ok: true, files: [] });
+    assert.deepEqual(mentionedTests(['t/1.test.js'], ['a.b(c)'], () => 'x a.b(c) y'), { ok: true, files: ['t/1.test.js'] }, 'needles are literals, not regex');
+    assert.deepEqual(mentionedTests(['t/1.test.js'], ['a.b'], () => 'axb'), { ok: true, files: [] });
   });
 });
 
