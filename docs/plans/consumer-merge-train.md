@@ -133,6 +133,16 @@ sequenceDiagram
    `behind_by` and the base commit it compared (`base_commit.sha`, the TESTED BASE). `> 0` → the SAME update path as
    `BEHIND` (update-branch, own-update verification, re-wait, `maxUpdates` cap). `mergeStateStatus === 'BEHIND'` keeps
    working as today. Unreadable → `refused` `behind-unmeasured` (skip). Outside `--train` nothing changes.
+5b. **Decided: a BEHIND PR is updated before it merges, never merged as-is** (coordinator question, 2026-12-05). With
+   "require branches up to date" off, GitHub lets a behind-but-green PR merge, and its `pull_request` checks ran on the
+   merge ref (`refs/pull/N/merge`), which is computed against the base AS IT WAS when CI ran. That base has since
+   moved, so a green merge-ref run is evidence about an older base and is not accepted. The train asks `compare`
+   for `behind_by` and, when it is above 0, runs update-branch, re-waits CI on the new head and merges that. It costs
+   one CI run per behind PR (serial, N not N²). A consumer that accepts merge-ref evidence uses plain `--merge`.
+   **The train never uses `base.sha` to decide what a PR changed.** It never computes a PR's diff at all. The only base
+   sha it reads is `compare`'s `base_commit.sha`, the base-branch TIP at the moment of comparison, and it reads it for
+   one purpose: checking, after the merge, that the squash commit's first parent is that same tip (5a). A gate that
+   does need a PR's changed set takes it from the merge-base (`scripts/lib/push-range.mjs`), not from `base.sha`.
 5a. **What is guaranteed about the base, and what is only detected** (#16, #19). With `--match-head-commit`, GitHub
    binds the merge to the PR head; only a base that REQUIRES up-to-date branches also binds it to the base. A base
    without that (WCA's choice) can advance between our compare and our merge. The train does not refuse such a base
