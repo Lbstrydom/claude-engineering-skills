@@ -449,6 +449,21 @@ Add-Content -LiteralPath $record -Value 'fleet-claim|smoke-a'
 
 (`smoke-b` in B.) Record only the two sessions you started for this check.
 
+### 4.1 Host brief delivery (after each VS Code update)
+
+The "Host brief" in `skills/fleet/references/hosts.md` and its path-scoped pointer (`.github/instructions/vscode-host.instructions.md`)
+are checked in CI for size, labels and required rules; only a run can show they REACH an agent. In the Copilot harness, record
+the VS Code version, the date and one of pass / blocked / untested for each:
+
+1. In the current folder (not a worktree), start a new chat and ask it to edit a file under `skills/fleet/`. Instructions are
+   discovered if the response's References list the pointer file; a miss means discovery, not obedience, failed.
+2. Commit the pointer to a scratch branch, start a New Worktree session from it, and ask which directory and branch it is in
+   before it claims anything. A wrong answer is the `main` case already seen once.
+3. Ask for something that needs `get-neighbourhood` before a write and see whether it runs it by hand with no hook output.
+4. Ask it to push, and confirm it asks first.
+
+Update the dated labels in the brief only for lines this run actually exercised.
+
 ## 5. Can the Copilot harness run the repo's `.sh` hook on Windows?
 
 One more observation, free, while the capture runs. In H1, the repo's `arch-memory-check.sh` is configured with
