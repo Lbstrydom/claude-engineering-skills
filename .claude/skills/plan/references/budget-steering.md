@@ -14,11 +14,10 @@ lines in a month, one routine-looking raise at a time. The planning step is wher
 ## Run it
 
 `DEST` is the branch the work will land on (usually `main`). `PATHS` is every path the plan will create or touch,
-comma-separated:
+comma-separated (written out literally, so the command parses in bash and PowerShell alike):
 
 ```bash
-PATHS=src/feature/a.mjs,src/shared/b.mjs
-node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "$PATHS"
+node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs"
 ```
 
 It prints `NOT ADOPTED` when the repo has no `.audit-loop/budget-crossings.json`. Then this phase adds one header line,
