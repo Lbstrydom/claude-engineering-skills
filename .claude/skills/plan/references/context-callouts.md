@@ -61,3 +61,15 @@ Known user-visible issues (from persona testing):
   • [P0] Form submit unresponsive — "Pieter" session, Apr 14 (focus: adding a bottle)
   • [P1] No loading state on search — 3 sessions, recurring
 ```
+
+## Phase 1 — Persona history: repo resolution and output states (moved from SKILL.md)
+
+The command resolves the repo itself (`--repo` ->
+`PERSONA_TEST_REPO_NAME` from `.env` -> ambient `git remote`) — do NOT
+shell-expand the env var into `--repo`, which yields an empty flag in any
+session that did not export it. Read it only through `cross-skill.mjs`.
+
+Output shape: `{ok: true, cloud: true|false, measured, scope:{mode,slug}, rows: [...]}`.
+When `cloud:false`, no persona-test database is configured — proceed without
+this signal. When `measured:false`, no repo resolved and nothing was read —
+also proceed, but never read the empty `rows` as "no findings".

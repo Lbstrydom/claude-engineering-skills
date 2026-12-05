@@ -161,19 +161,19 @@ node scripts/cross-skill.mjs get-incident-neighbourhood --json '{
 }'
 ```
 
-Returns `{records, totalCandidatesConsidered, freshnessWarning}`. Render
-**only when `records.length > 0`** (don't add a "no incidents — proceed"
-line on every plan; that creates noise). When `freshnessWarning` is non-null,
-add a freshness warning ABOVE the table. When the security strategy document
-doesn't exist (response carries a `hint`), add a soft bootstrap warning at the
-top of the plan output. → `references/context-callouts.md` §Phase 0.5c — read
-when rendering any of these three.
+Render **only when `records.length > 0`** (no "no incidents" line); a `freshnessWarning` (above the table) or a
+`hint` (no strategy doc: bootstrap warning at the top) → `references/context-callouts.md` §Phase 0.5c.
 
 Soft warning only — never blocks plan generation.
 
 For any plan that crosses a trust boundary surfaced in the incidents
 callout, add a required **"Security Considerations"** section in the
 plan output addressing each relevant invariant.
+
+### Phase 0.5d — Budget steering
+
+`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base origin/main --paths <touched,paths>`: new
+single-purpose modules go in a feature folder, not a near-ceiling catch-all. → `references/budget-steering.md`.
 
 ### Phase 0.6 — Read the rendered architecture map for the target domain(s)
 
@@ -192,19 +192,13 @@ proposing solutions without understanding what already exists.
 ### Pre-step — Persona test history (frontend or full-stack scope only)
 
 If scope ⊇ frontend, check whether persona testing has surfaced pain points in
-the area being planned. The command resolves the repo itself (`--repo` ->
-`PERSONA_TEST_REPO_NAME` from `.env` -> ambient `git remote`) — do NOT
-shell-expand the env var into `--repo`, which yields an empty flag in any
-session that did not export it. Read it only through `cross-skill.mjs`.
+the area being planned (repo resolution: `references/context-callouts.md` §Phase 1).
 
 ```bash
 node scripts/cross-skill.mjs get-persona-sessions-by-repo --limit 5 --select persona,focus,verdict,findings,p0_count,p1_count
 ```
 
-Output shape: `{ok: true, cloud: true|false, measured, scope:{mode,slug}, rows: [...]}`.
-When `cloud:false`, no persona-test database is configured — proceed without
-this signal. When `measured:false`, no repo resolved and nothing was read —
-also proceed, but never read the empty `rows` as "no findings".
+`cloud:false` or `measured:false` → proceed without this signal; an empty `rows` is never "no findings".
 
 Filter `rows` whose `focus` overlaps with the feature. If matches found, include in the Context Summary as **Known user-visible issues**
 (→ `references/context-callouts.md` §Phase 1 — read when rendering that block). Treat P0/P1 matches as HIGH priority in the design.
@@ -643,6 +637,7 @@ in Phase 0 tells you which ones).
 | `references/performance-measurement.md` | Budgets as percentile × factor, CPU-time guards, browser step timings, a load-harness recipe. | A plan names concurrent users, a pilot, load testing or a latency target. |
 | `references/context-callouts.md` | Render templates for the plan's context callouts — incident table, freshness and bootstrap warnings, persona issues. | Phase 0.5c returned records, a `freshnessWarning` or a `hint`, OR Phase 1 persona rows matched the feature. |
 | `references/authoring-rationale.md` | Why /plan's authoring rules exist — Code Trace, repo-relative paths, Mermaid checks, payload file, Depends on. | A rule is questioned, fewer than 5 plan paths resolve, OR a change repeats across ≥~5 similar sites. |
+| `references/budget-steering.md` | Phase 0.5d — steer new modules into a feature folder when a target domain is near its size ceiling. | Phase 0.5d printed a NEAR CEILING or SECOND CROSSING line. |
 | `references/campaign.md` | Campaign mode — the C1-C12 contract an evaluation or test campaign plan must carry, and the dress-rehearsal gate. | `--campaign` was passed, OR the plan's output is a measurement (eval, test set, experiment). |
 | `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
 

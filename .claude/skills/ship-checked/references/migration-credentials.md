@@ -82,3 +82,21 @@ could not be reached — zero stores answering reports `NOTHING WAS CHECKED`, ne
 - **Do not** hand-apply DDL in a console and leave `audit_loop_migrations`
   unaware — the ledger is what every later drift check reads, and a schema change
   it never recorded reads as drift forever after.
+
+## Step 0.5g — consumers' stores and the runtime DSN (moved from SKILL.md)
+
+**Consumers are on their own stores — check theirs too** (source-repo only,
+`--check-migrations` above asks only about the AMBIENT store):
+
+```bash
+npm run stores:drift
+```
+
+Print its stdout verbatim — it renders the finished card. **Never blocks, no
+override flag** — applying a migration to a consumer's production database is
+an operator decision. **Read the `unqueried` / `no store` lines** — a store
+nobody could reach is reported explicitly, never counted as current; if NO
+store answered, the card says `NOTHING WAS CHECKED` instead of `all current`.
+
+**The runtime DSN usually cannot apply migrations** — do NOT grant the runtime
+role ownership or put an admin DSN in `.env`. The rest of this file applies when `--migrate` is refused with `42501`.

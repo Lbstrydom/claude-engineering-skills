@@ -30,6 +30,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read # the budget second-crossing step reads the PR body as evidence
 
 jobs:
   static-gates:
@@ -68,3 +69,16 @@ jobs:
           git cat-file -e "$AUDIT_PUSH_RANGE_BASE^{commit}" || git fetch --no-tags origin "$AUDIT_PUSH_RANGE_BASE"
           git cat-file -e "$AUDIT_PUSH_RANGE_HEAD^{commit}" || git fetch --no-tags origin "$AUDIT_PUSH_RANGE_HEAD"
           npm run check:static:ci
+
+      # The second-crossing rule (docs/reference/budget-second-crossing.md): a size ceiling raised again within 30 days
+      # needs a net-neutral move, a census, a split, or Louis's override line. PR events only: the PR body is evidence,
+      # and a push to main has no PR number and nothing left to refuse (landing is gated by ship-train and fleet).
+      # `edited` re-runs this when the body changes. fetch-depth 0 above is required: a shallow clone is exit 2.
+      - name: Budget second crossing
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/budget-crossing-gate.mjs --base "$BASE_SHA" --head "$HEAD_SHA" --pr "$PR_NUMBER" --require-config

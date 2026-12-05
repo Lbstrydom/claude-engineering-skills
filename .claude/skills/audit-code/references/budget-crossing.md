@@ -1,0 +1,35 @@
+---
+summary: Step 5.0c — a ceiling raised again within 30 days without a move, census, split or override is a HIGH finding.
+---
+
+# Step 5.0c — Budget second crossing
+
+**The standard (Louis, 2026-12-05):** "when we raise a cap there is a genuine credible software development engineering
+logic that is best in class and we don't just raise to get some code done, if that happens we need to fix structurally
+first".
+
+## Run it
+
+```bash
+git fetch origin main
+node scripts/budget-crossing-gate.mjs --base origin/main --head HEAD --json
+```
+
+If the branch already has a PR, add `--pr` and its number, so the PR body counts as evidence.
+
+## Map the result to findings
+
+| `results[].verdict` / `global` | Finding |
+|---|---|
+| `refused` | **HIGH** `[BudgetCrossing] <name> raised again within 30 days`. The recommendation is the structural fix: split the domain by purpose, or put the new single-purpose module in a feature folder. A census or Louis's override is the alternative. Blocks convergence. |
+| `unmeasured`, or a non-null `global` | **HIGH** `[BudgetCrossing] second-crossing rule could not be checked: <reason>` (for example a shallow clone). Blocks convergence: an unmeasured gate is not a pass. |
+| `override` | no finding. List the `overrideLine` in the round card as a **declared** override. |
+| `first` / `move` / `census` / `split` | no finding |
+| `policy: "none"` | no finding. The repo has not adopted the rule. |
+
+A first raise is not refused by the gate, but the standard still applies. If the diff raises any ceiling, the change
+must say why in engineering terms. A raise made only to fit new code into a near-full catch-all folder is a MEDIUM
+`[BudgetCrossing]` sustainability finding.
+
+Never resolve a finding by writing the `Budgets-override:` line yourself. It is Louis's, and it works on trust,
+because every session uses the same GitHub login.
