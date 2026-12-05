@@ -53,7 +53,7 @@ import { createBlockRun } from './lib/sync-block-run.mjs';
 import { createConfirmPrompt } from './lib/sync-prompt.mjs';
 import { describeSafeToCommit } from './lib/sync-status.mjs';
 import { describeUnmeasuredTargets, enforceBaseLagForTarget } from './lib/sync-base-lag.mjs';
-import { describeRunSummary, circularHydrateEntry, createRefusalTally } from './lib/sync-run-summary.mjs';
+import { describeRunSummary, circularHydrateEntry, createRefusalTally, syncExitCode } from './lib/sync-run-summary.mjs';
 import { createGitAncestry, planRollbackResponse, rollbackAgainstStamps, manifestStamp } from './lib/sync-rollback-guard.mjs';
 import { untrackNewlyIgnored } from './lib/sync-untrack.mjs';
 import { hookEpilogueLines } from './lib/prepush-hook-version.mjs';
@@ -1858,7 +1858,7 @@ async function main() {
   // both pages). No pre-push rebuild needed. See docs/plans/local-dashboard.md
   // §2.1 addendum + .gitignore.
 
-  await finishAndExit(totalErrors > 0 || refused.snapshot().total > 0 ? 1 : 0);   // drain first: the summary above is the last thing a piped run sees
+  await finishAndExit(syncExitCode(totalErrors, refused.snapshot().total));   // drain first: the summary above is the last thing a piped run sees
 }
 
 async function maybePromptSharedCloudUpdate({ sourceRepoDir, stdio }) {

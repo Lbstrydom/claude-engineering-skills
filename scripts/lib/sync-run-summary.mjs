@@ -96,6 +96,18 @@ export function createRefusalTally() {
 }
 
 /**
+ * The process exit code of a sync: 1 when ANY error was counted (a shadow failure, a failed write, an aborted target, ...) OR any
+ * divergence refusal was counted, else 0. One function so both signals are explicit at the single call site: refusals are no
+ * longer folded into `totalErrors` (upstream report 137f312d), and an exit that read only `totalErrors` would silently turn a
+ * partly-refused sync green.
+ * @param {number} totalErrors @param {number} refusedTotal
+ * @returns {0|1}
+ */
+export function syncExitCode(totalErrors, refusedTotal) {
+  return totalErrors > 0 || refusedTotal > 0 ? 1 : 0;
+}
+
+/**
  * @param {{
  *   dryRun: boolean, targetCount: number, totalSkipped: number, totalErrors: number,
  *   totalNew: number, totalUpdated: number, totalUnchanged: number,
