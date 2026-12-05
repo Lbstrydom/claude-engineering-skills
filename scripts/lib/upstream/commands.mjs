@@ -30,9 +30,10 @@ import {
 } from './dispositions.mjs';
 import {
   DISPOSITION_LEDGER_PATH, mergeLedgerEntry,
-  upsertDispositionLedgerEntry, serialiseDispositionLedger,
+  serialiseDispositionLedger,
   applyMissingDispositions, captureReconcilePrecondition, readUpstreamLedgerEvidence, readWorkingLedger,
 } from './disposition-ledger.mjs';
+import { landDispositionEntry } from './disposition-landing.mjs';
 import { resolveBaseFreshness } from '../git-freshness.mjs';
 import { resolveFixCommit } from './fix-commit.mjs'; export { resolveFixCommit };
 import { foldEventsToState, NON_LIFECYCLE_EVENTS } from './events.mjs';
@@ -559,6 +560,7 @@ export async function upstreamList({
 export async function upstreamTransition({
   repoRoot = process.cwd(), transitionFn, id, to, note = null, commit = null, actor = null,
   disposition = null, storeFingerprint, resolveUpstreamCommit, fetchObject,
+  landFn = landDispositionEntry,
 }) {
   // NO `= null` default, deliberately (2026-09-07). A default here would convert "the
   // caller never asked" into "the caller determined there is no store" before
@@ -641,12 +643,13 @@ export async function upstreamTransition({
     };
   }
 
-  // Sequential ledger-then-DB write (§2.4): the cheap local write FIRST. The
-  // descriptor says the entry is now an uncommitted change that must land (plan
-  // docs/plans/upstream-disposition-landing.md §2.3); `storeTransitioned` says
-  // whether it may, because a failed store write leaves an entry that must NOT.
-  const dispositionFile = parsedDisposition ? await upsertDispositionLedgerEntry(repoRoot, {
-    issueId: normId, state: to, disposition: safeDispositionValue, storeFingerprint,
+  // Landing-then-store (docs/plans/upstream-disposition-pr-landing.md). The ledger entry is opened as a PR cut from
+  // origin/main in a throwaway worktree; the invoking checkout is never written. It runs BEFORE the store transition, so
+  // a landing failure (it throws LANDING_FAILED) leaves the store untouched, and success is never reported while the
+  // entry exists only locally. A store failure AFTER the PR opened is reported with the PR named, see the notice.
+  const dispositionFile = parsedDisposition ? await landFn({
+    repoRoot,
+    entry: { issueId: normId, state: to, disposition: safeDispositionValue, storeFingerprint },
   }) : null;
   // A THROWN store write is the same partial state as a returned failure, so it takes
   // the same path (code-audit R1 M1). The dispatcher already maps both to `EXCEPTION`.

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { upstreamTransition, DISPOSITION_LEDGER_PATH } from '../scripts/lib/upstream/commands.mjs';
+import { localLand } from './helpers/local-land.mjs';
 
 let repo;
 const ISSUE_ID = 'aaaaaaaa-1111-2222-3333-444444444444';
@@ -102,7 +103,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
       repoRoot: repo, id: ISSUE_ID, to: 'wont_fix', note: 'a reason',
       disposition: 'exempt:no probe or test applies',
       // Required since 2026-09-07 — these three actually reach the ledger write.
-      storeFingerprint: null,
+      storeFingerprint: null, landFn: localLand,
       transitionFn: async (a) => {
         order.push('db-write');
         assert.equal(fs.existsSync(path.join(repo, DISPOSITION_LEDGER_PATH)), true, 'ledger must exist BEFORE the DB write');
@@ -121,7 +122,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
       repoRoot: repo, id: ISSUE_ID, to: 'wont_fix', note: 'a reason',
       disposition: 'exempt:updated reason',
       // Required since 2026-09-07 — these three actually reach the ledger write.
-      storeFingerprint: null,
+      storeFingerprint: null, landFn: localLand,
       transitionFn: async (a) => ({ ok: true, id: a.id }),
     });
     const ledger = JSON.parse(fs.readFileSync(path.join(repo, DISPOSITION_LEDGER_PATH), 'utf-8'));
@@ -140,7 +141,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
       repoRoot: repo, id: failingId, to: 'wont_fix', note: 'a reason',
       disposition: 'probe:some-probe',
       // Required since 2026-09-07 — these three actually reach the ledger write.
-      storeFingerprint: null,
+      storeFingerprint: null, landFn: localLand,
       transitionFn: async () => ({ ok: false, code: 'CONFLICT', error: 'state changed under us — re-read and retry' }),
     });
     // The function surfaces the failure honestly...
