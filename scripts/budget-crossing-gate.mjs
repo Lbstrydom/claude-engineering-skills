@@ -30,6 +30,9 @@ const CLI = 'budget-crossing-gate';
 const GH_TIMEOUT_MS = 30000;
 const FLEET_BODY_BUDGET_MS = 20000;
 const FLEET_PHASES = new Set(['ready', 'land']);
+/** Printed whenever no policy exists on either side: loud, never a pass worded as a measurement. */
+const NOT_ADOPTED = `${CLI}: NOT ADOPTED — no .audit-loop/budget-crossings.json at the base or head, so nothing was measured. `
+  + 'Adopt it: consumer-adoption runbook, "Adopting the second-crossing rule for size ceilings".';
 const FLAGS = ['--base', '--head', '--pr', '--text-file', '--as-of', '--require-config', '--json', '--report',
   '--near-ceiling', '--paths', '--census', '--format', '--help', '-h', '--selfcheck-relocation'];
 
@@ -68,7 +71,7 @@ export function readPrBody(ref, cwd, timeoutMs = GH_TIMEOUT_MS) {
 function printReport(report) {
   const lines = [];
   if (report.global) lines.push(`${CLI}: UNMEASURED — ${report.global.reason}`);
-  if (report.policy === 'none') lines.push(`${CLI}: no .audit-loop/budget-crossings.json at the base or head — nothing measured`);
+  if (report.policy === 'none') lines.push(NOT_ADOPTED);
   if (report.policy === 'adopting') lines.push(`${CLI}: adopting — the policy is new in this change and judged from the head`);
   for (const r of report.results) {
     const ceiling = r.from === null || r.from === undefined ? `new at ${r.to}` : `${r.from} -> ${r.to}`;
@@ -154,6 +157,7 @@ async function main() {
     const c = candidates({ run, base, head, paths: argv.includes('--near-ceiling') ? paths : [] });
     if (json) process.stdout.write(`${JSON.stringify(c, null, 2)}\n`);
     else if (!c.ok) process.stdout.write(`${CLI}: unmeasured — ${c.reason}\n`);
+    else if (c.policy === 'none') process.stdout.write(`${NOT_ADOPTED}\n`);
     else {
       for (const r of c.raised) process.stdout.write(`  RAISED ${r.name} ${r.from ?? 'new'} -> ${r.to}; last raise ${r.lastRaise ?? 'never'}${r.secondCrossing ? ' — SECOND CROSSING: needs a census, a split, or Louis\'s override' : ''}\n`);
       for (const n of c.nearCeiling) process.stdout.write(`  NEAR CEILING ${n.name}: ${n.size}/${n.ceiling} (${n.pct}%), last raise ${n.lastRaise ?? 'never'} — put new single-purpose code in a feature folder, not here\n`);

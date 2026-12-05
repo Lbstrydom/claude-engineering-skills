@@ -25,7 +25,7 @@ node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --text-f
 
 The base is the destination tip, not the merge-base. The gate computes the merge-base itself, so a raise that landed
 after your branch was cut still counts. A repo without `.audit-loop/budget-crossings.json` has not adopted the rule:
-the gate says so and exits 0.
+the gate prints `NOT ADOPTED` and exits 0. Put that line in the ship card; it is not a pass.
 
 | Exit | Meaning | Do |
 |---|---|---|

@@ -21,8 +21,8 @@ PATHS=src/feature/a.mjs,src/shared/b.mjs
 node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "$PATHS"
 ```
 
-It prints `no raise and nothing near its ceiling` when the repo has not adopted the rule
-(`.audit-loop/budget-crossings.json`). Then this phase adds nothing. Exit 2 means nothing was measured (for example a
+It prints `NOT ADOPTED` when the repo has no `.audit-loop/budget-crossings.json`. Then this phase adds one header line,
+`- ⚠ **Size budgets**: not adopted (no .audit-loop/budget-crossings.json)`, and nothing else. Exit 2 means nothing was measured (for example a
 shallow clone): say so in the plan, never read it as "nothing near its ceiling".
 
 ## Render

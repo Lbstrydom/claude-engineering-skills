@@ -1955,9 +1955,14 @@ A repo with size baselines (per-file or per-domain line or character ceilings) a
 
 1. Write `.audit-loop/budget-crossings.json` naming each baseline, the JSON pointer to its `{key: number}` map, the
    unit, and (for domains) each key's globs. The PR that adds it is judged by its own policy.
-2. Every CI job that runs `scripts/.claude-skills/budget-crossing-gate.mjs` needs full history (`fetch-depth: 0`): a
-   shallow clone is exit 2, never a pass.
-3. If the repo lands through `/fleet`, add the `.fleet.json` check (`--format fleet-check --require-config`,
+2. **Where it is enforced in a consumer.** The synced tool lives in the gitignored `scripts/.claude-skills/`, which a CI
+   checkout does not have (`skills:hydrate` cannot run in CI), so in a consumer the rule bites locally: `/ship-checked`
+   (stops the ship), `/audit-code` (HIGH finding), `/plan` (steering) and `fleet ready`/`land` (step 3). A repo that wants
+   a CI-side check keeps its own repo-owned step; wherever the gate does run it needs full history (`fetch-depth: 0`),
+   since a shallow clone is exit 2, never a pass.
+3. A minimal policy needs no member globs (`"members": {"kind": "globs", "globs": {}}`): the 30-day rule then works on
+   the ceilings alone, and a census, a split or a net-neutral move is credited only for the keys you give globs.
+4. If the repo lands through `/fleet`, add the `.fleet.json` check (`--format fleet-check --require-config`,
    `runIn: [ready, land]`, `severity: block`).
 
 The config shape, the verdicts and the evidence forms: [budget-second-crossing.md](../reference/budget-second-crossing.md).
