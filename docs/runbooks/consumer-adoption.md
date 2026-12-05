@@ -949,6 +949,8 @@ are listed by name.
 
 ## Linked git worktrees — the tooling tree is not there
 
+**Caught at push time (2026-12-06).** `prepush-check` refuses an unhydrated checkout BEFORE the lease and the sandbox: `pre-push NOT RUN`, each remedy once (`npm ci`, `npm run skills:hydrate`, and your own), exit 1, nothing verified. It checks `node_modules` (nearest one, must hold a real entry), `scripts/.claude-skills/` (consumers only) and any generated input you declare in the tracked `.worktree-required-inputs.json`: `{"inputs": [{"path": "public/index.html", "remedy": "npm run prebuild"}]}`. A malformed declaration is itself a refusal. Code: `scripts/lib/worktree-hydration.mjs`.
+
 **Symptom.** Any synced command dies with a bare Node error carrying no
 diagnosis:
 
