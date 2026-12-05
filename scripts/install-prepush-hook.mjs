@@ -181,7 +181,7 @@ trap 'prepush_on_exit $?' EXIT
 # from "the first ref is".
 ZERO_SHA="0000000000000000000000000000000000000000"
 PUSH_BASE=""
-PUSH_HEAD=""
+PUSH_HEAD="" PUSH_REMOTE_REF=""
 PUBLISHED_REFS=0   # ref updates that send commits — anything but a deletion
 DELETED_REFS=0
 PUSH_STDIN=""   # v16: kept whole - the archive lane, \`landing\` and \`sync-lane\` read the same lines (stdin can be consumed once)
@@ -203,6 +203,7 @@ if [ ! -t 0 ]; then
       # Fast-forward: the remote tip is in the pushed history, so what is new is exactly REMOTE_SHA..LOCAL_SHA.
       PUSH_BASE="$REMOTE_SHA"
       PUSH_HEAD="$LOCAL_SHA"
+      PUSH_REMOTE_REF="$REMOTE_REF"
       echo "[prepush-hook] push base: the remote tip $REMOTE_SHA (fast-forward)" >&2
     else
       # A new branch - or (v14) REWRITTEN history: after a rebase and a force push the remote tip is NOT an ancestor of the pushed
@@ -217,6 +218,7 @@ if [ ! -t 0 ]; then
       if [ -n "$CANDIDATE_BASE" ]; then
         PUSH_BASE="$CANDIDATE_BASE"
         PUSH_HEAD="$LOCAL_SHA"
+        PUSH_REMOTE_REF="$REMOTE_REF"
         echo "[prepush-hook] push base: $CANDIDATE_BASE, the merge-base with origin/main ($PUSH_BASE_WHY)" >&2
       else
         echo "[prepush-hook] push base: UNKNOWN - no merge-base with origin/main ($PUSH_BASE_WHY)" >&2
@@ -228,6 +230,7 @@ PUSH_STDIN_EOF
 fi
 export AUDIT_PUSH_RANGE_BASE="$PUSH_BASE"
 export AUDIT_PUSH_RANGE_HEAD="$PUSH_HEAD"
+export AUDIT_PUSH_REMOTE_REF="$PUSH_REMOTE_REF" AUDIT_PUSH_PUBLISHED_REFS="$PUBLISHED_REFS"   # v19: the range line's target branch + ref count (prepush-affected-tests.mjs)
 
 # ── Consumer extension point, reached from EVERY exit path (v5) ─────────────
 # UNMANAGED — the consumer owns .githooks/pre-push.local. This installer rewrites

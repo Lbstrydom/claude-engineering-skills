@@ -315,6 +315,7 @@ source comments that no docs linter sees — stays valid.
 | [consumers whose store is private by policy — honest populations, analysis shipped to the data, reports carried by hand](./policy-private-consumer-stores.md) | `Complete` |  |
 | [Postgres Parity — One Postgres Code Path for the Audit-Loop Store](./postgres-parity.md) | `Complete` | 2026-07-18 — the one deferred follow-up was retired, not built; see §12 "Follow-up retired". No open work… |
 | [Predictive Audit Strategy — Data Loop Completion & Intelligence](./predictive-audit-strategy.md) | `Complete` | shipped — `predictiveConfig` block exported from `scripts/lib/config.mjs`… |
+| [Affected-only pre-push tests for consumers whose required CI runs on the same host](./prepush-affected-tests.md) | `Complete` |  |
 | [pre-push — a sanctioned lane for `archive/*` refs](./prepush-archive-lane.md) | `Complete` | shipped in #208 (status reconciled against merged PRs 2026-10-25) |
 | [Pre-push convergence and scope honesty (cluster A)](./prepush-convergence-cluster-a.md) | `Complete` | shipped as hook v15 in #306 (e9543903). |
 | [Pre-push gate — stop teaching the bypass (consumer feedback 2026-11-11, theme 1)](./prepush-gate-consumer-feedback-theme1.md) | `Complete` | shipped as hook v17 (#338, fd19c356) and v18 (#339, dda8bab6). Item 1c (changed-chunk scoping) is split out… |
@@ -455,6 +456,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Phase I Plan Audit Summary](./phase-i-claudemd-hygiene-audit-summary.md) |  |
 | [Postgres-Parity M1 — `/audit-code` Summary](./postgres-parity-m1-audit-summary.md) |  |
 | [Postgres-Parity M3 + M4 — `/audit-code` Summary](./postgres-parity-m3m4-audit-summary.md) |  |
+| [Audit summary: affected-only pre-push tests](./prepush-affected-tests-audit-summary.md) |  |
 | [Audit Summary — Pre-push hook fails closed when killed](./prepush-hook-fail-closed-when-killed-audit-summary.md) |  |
 | [Audit summary: Python indexing for architectural memory](./python-arch-memory-indexing-audit-summary.md) |  |
 | [Audit summary: REDUCE decides by reference (upstream aa0298f2)](./reduce-rehydrate-findings-by-ref-audit-summary.md) |  |

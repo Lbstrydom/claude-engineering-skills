@@ -101,7 +101,8 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
 
 /**
  * Run `cmd args...` to completion, stopping its whole tree when `signal` aborts or `timeoutMs` passes. `env` is the child's whole
- * environment (omitted: it inherits this process's), so a caller hands the child a value without mutating `process.env`.
+ * environment (omitted: it inherits this process's), so a caller hands the child a value without mutating `process.env`; `cwd`
+ * likewise (omitted: this process's), so a caller never has to `chdir` the whole process around an await.
  * `ownGroup: false` (POSIX) keeps the child in THIS process's group, and its stops walk its process tree instead of signalling a
  * group: a nested `lease run`'s command must stay where every enclosing run's group stop reaches it, at any depth, while its own
  * `--timeout` still reaches its own descendants.
@@ -111,12 +112,12 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
  * `abandoned` knows the tree is still running; nothing here claims it was terminated.
  * @returns {Promise<{code: number|null, signal: string|null, timedOut: boolean, stopped: boolean, spawnError?: string, stopFailed?: string[], abandoned?: boolean}>}
  */
-export function runChild({ cmd, args = [], env, ownGroup = true, signal, timeoutMs, graceMs = 10_000, abandonMs = 5_000, onSpawn, spawn = cp.spawn, stop = stopTree, platform = process.platform, execPath, exists, stdio = 'inherit' }) {
+export function runChild({ cmd, args = [], env, cwd, ownGroup = true, signal, timeoutMs, graceMs = 10_000, abandonMs = 5_000, onSpawn, spawn = cp.spawn, stop = stopTree, platform = process.platform, execPath, exists, stdio = 'inherit' }) {
   return new Promise((resolve) => {
     let child;
     const target = resolveSpawnTarget({ cmd, args, platform, ...(execPath ? { execPath } : {}), ...(exists ? { exists } : {}) });
     try {
-      child = spawn(target.cmd, target.args, { stdio, shell: false, detached: ownGroup && platform !== 'win32', windowsHide: true, ...(env ? { env } : {}) });
+      child = spawn(target.cmd, target.args, { stdio, shell: false, detached: ownGroup && platform !== 'win32', windowsHide: true, ...(env ? { env } : {}), ...(cwd ? { cwd } : {}) });
     } catch (e) { resolve({ code: null, signal: null, timedOut: false, stopped: false, spawnError: e.message, target }); return; }
     let stopped = false; let timedOut = false; let graceTimer = null; let timeoutTimer = null; let abandonTimer = null; let settled = false;
     const stopFailed = [];

@@ -1966,3 +1966,25 @@ A repo with size baselines (per-file or per-domain line or character ceilings) a
    `runIn: [ready, land]`, `severity: block`).
 
 The config shape, the verdicts and the evidence forms: [budget-second-crossing.md](../reference/budget-second-crossing.md).
+
+## Adopting affected-only pre-push tests (required CI on the same host)
+
+For a vitest repo whose REQUIRED CI check runs the full suite on the same machine as its local pushes (self-hosted
+runners beside the sessions): running the full suite at pre-push too doubles the load for no extra assurance. Adopt in one PR:
+
+1. Commit `.audit-loop/prepush-tests.json` with `"ciSameHost": true`, the vitest `filters` your unit suite runs (e.g.
+   `["tests/unit"]`), any `vitestArgs` it needs (`--config=...`, `--project=...`), an optional `lintScript`, and
+   `forceFullOn` globs for files whose change should always run everything (lockfile, vitest config, global setup),
+   `alwaysRun` globs for tests that scan files instead of importing them (contract tests: they run on every push,
+   docs-only included), and `"mentionScan": true` to also select tests whose text names a changed file (fixtures and
+   SQL read through `fs`). A Markdown or other non-code change runs no tests unless one of those two selects some.
+2. In `.githooks/pre-push.local`, replace the full unit-suite command with
+   `node scripts/.claude-skills/prepush-affected-tests.mjs`, keeping its exit code authoritative.
+3. Re-install the hook (v19 exports the target branch the CLI needs; an older hook makes every push run the full suite),
+   from this repo, with your consumer's registry alias: `npm run hooks:install -- --target wine-cellar-app`.
+4. Check it before the first real push: `node scripts/.claude-skills/prepush-affected-tests.mjs --dry-run --json`
+   (no range set by hand = `no-push-range`, full: that is the fail-closed path working).
+
+A push to `main` always runs the full suite; anything the CLI cannot establish runs the full suite and says why; a
+docs-only push runs no tests and says `verdict=unmeasured`. Decision table, reasons and exit codes:
+[prepush-affected-tests.md](../reference/prepush-affected-tests.md).
