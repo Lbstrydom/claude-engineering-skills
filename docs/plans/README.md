@@ -40,6 +40,7 @@ This is the list to read when asking "what is in flight?".
 | [fleet hygiene — detached worktrees in prune, a prune ASK threshold, ghAccount in the PR probe](./fleet-hygiene.md) | `In Progress` |  |
 | [`fleet lease run --ci` — a waiting same-host CI job holds back fresh grants from every repo](./fleet-lease-ci-cross-repo-holdback.md) | `In Progress` |  |
 | [a same-host CI job declares "CI running" with a marker file, no lease tooling in the CI clone](./fleet-lease-ci-running-marker.md) | `In Progress` |  |
+| [a load-aware machine lease — measure the real host before granting heavy work](./fleet-lease-host-load-aware.md) | `In Progress` |  |
 | [`fleet lease run` — re-entry by live token, `--wait 0` never queues, `bad-request` distinct, CI participation](./fleet-lease-run-reentry-and-zero-wait.md) | `In Progress` |  |
 | [fleet train id collision within one second (CI flake, run 44940239208)](./fleet-train-id-collision.md) | `In Progress` | implemented on branch claude/fleet-trainid-collision-9f2c, awaiting audit |
 | [fleet train landing friction — classified tier failures, kind-aware rerun, guard-only approval, git timeouts, contained branches, reason codes](./fleet-train-landing-friction.md) | `In Progress` |  |
@@ -437,6 +438,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit convergence summary — debt readers ask the store](./debt-readers-ask-store-audit-summary.md) |  |
 | [Audit Summary — discovery-portfolio-secret-redaction](./discovery-portfolio-secret-redaction-audit-summary.md) |  |
 | [Audit Summary — fleet hooks-path removal guard](./fleet-hooks-path-removal-guard-audit-summary.md) |  |
+| [Audit summary: fleet-lease-host-load-aware (2026-12-05)](./fleet-lease-host-load-aware-audit-summary.md) |  |
 | [Audit summary: fleet lease orphaned waiters and priority](./fleet-lease-orphan-waiters-and-priority-audit-summary.md) |  |
 | [Audit summary: fleet prune surfacing (upstream 56773c7c)](./fleet-prune-surfacing-audit-summary.md) |  |
 | [Audit summary: fleet train landing friction](./fleet-train-landing-friction-audit-summary.md) |  |

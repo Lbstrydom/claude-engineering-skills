@@ -19,6 +19,14 @@ import { summarise } from './fleet/lease.mjs';
 /** The exit status of a step that outlived its budget. The hook reads exactly this value as "refuse the push". */
 export const STEP_TIMEOUT_EXIT = 124;
 
+/**
+ * The environment variable a step's process receives: epoch ms by which it must have finished its own work - the step's budget
+ * minus {@link STEP_DEADLINE_RESERVE_MS} for cleanup and reporting. A step that waits (the audit's host gate) waits no longer, so a
+ * busy host ends it with its own diagnosis instead of this runner's 124 kill (plan fleet-lease-host-load-aware §2.3).
+ */
+export const STEP_DEADLINE_ENV = 'PREPUSH_STEP_DEADLINE_MS';
+export const STEP_DEADLINE_RESERVE_MS = 60_000;
+
 /** The exit of a step stopped from outside (SIGINT's conventional 128 + 2). */
 export const INTERRUPTED_EXIT = 130;
 const SIGNUM = Object.freeze({ SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SIGKILL: 9, SIGTERM: 15 });
@@ -72,19 +80,21 @@ export function timeoutRefusal({ step, elapsedMs, budgetMs, lease }) {
  * @param {typeof setInterval} [o.every]
  * @param {typeof clearInterval} [o.stopEvery]
  * @param {() => string} [o.leaseText]
+ * @param {Record<string, string|undefined>} [o.env] - the step's environment (default this process's), plus {@link STEP_DEADLINE_ENV}
  * @returns {Promise<{code: number, timedOut: boolean, elapsedMs: number, interrupted?: boolean, signal?: string, stopFailed?: string[]}>}
  */
 export async function runStep({
   step, cmd, args = [], budgetMs, progressMs = 30_000, stdio = 'inherit', signal, log = () => {}, clock = Date.now, run = runChild,
-  every = setInterval, stopEvery = clearInterval, leaseText = describeLeaseHolder,
+  every = setInterval, stopEvery = clearInterval, leaseText = describeLeaseHolder, env = process.env, wallClock = Date.now,
 }) {
   const t0 = clock();
+  const stepEnv = { ...env, [STEP_DEADLINE_ENV]: String(wallClock() + budgetMs - STEP_DEADLINE_RESERVE_MS) };
   const beat = progressMs > 0
     ? every(() => log(`[prepush-hook] ${step}: still running (${secs(clock() - t0)}s of ${secs(budgetMs)}s)`), progressMs)
     : null;
   beat?.unref?.();
   let r;
-  try { r = await run({ cmd, args, timeoutMs: budgetMs, stdio, ...(signal ? { signal } : {}) }); } finally { if (beat) stopEvery(beat); }
+  try { r = await run({ cmd, args, env: stepEnv, timeoutMs: budgetMs, stdio, ...(signal ? { signal } : {}) }); } finally { if (beat) stopEvery(beat); }
   const elapsedMs = clock() - t0;
   // A stop that FAILED (c729) leaves the step's tree possibly running; the refusal below is still right, but it must not read as a clean kill.
   const failed = Array.isArray(r.stopFailed) && r.stopFailed.length > 0 ? { stopFailed: r.stopFailed } : {};

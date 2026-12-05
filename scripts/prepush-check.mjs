@@ -57,7 +57,9 @@ import './lib/help-guard-run.mjs'; import { execFileSync, spawnSync } from 'node
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { log, toShellExitCode } from './lib/cli-io.mjs';
+import { finishAndExit, log, toShellExitCode } from './lib/cli-io.mjs';
+import { runPrepushUnderLease } from './lib/fleet/prepush-lease.mjs';
+import { repoIdentity } from './lib/fleet/lease-identity.mjs';
 import { dependencySetChanged } from './lib/dependency-identity.mjs';
 import { installedTreeStale } from './lib/installed-tree-identity.mjs';
 import { countTopLevelEntries, findNodeModules } from './lib/node-modules-resolver.mjs';
@@ -457,9 +459,19 @@ function removeWorktree(sandbox, repoRoot) {
   }
 }
 
-function main() {
-  if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
+/**
+ * The heavy checks run under the machine lease and its host gate (lib/fleet/prepush-lease.mjs): they wait, bounded, for the slot and for
+ * host capacity, and a wait that runs out is NOT RUN - the push is refused, never passed unverified.
+ */
+async function main() {
+  if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); return 0; }
+  const repoRoot = git(['rev-parse', '--show-toplevel']);
+  let branch = 'HEAD';
+  try { branch = git(['rev-parse', '--abbrev-ref', 'HEAD']); } catch { /* detached or unreadable: named HEAD */ }
+  return runPrepushUnderLease({ repo: repoIdentity(repoRoot), branch, log, job: ({ releaseNow }) => runChecks({ releaseNow }) });
+}
 
+function runChecks({ releaseNow = () => {} } = {}) {
   // Two DIFFERENT roots, and conflating them is a live defect class.
   // `repoRoot` is the checkout this push came from — correct for every git
   // operation below. Gitignored local artifacts live in the MAIN checkout,
@@ -527,7 +539,7 @@ function main() {
   };
   // A killed hook must not leave worktrees behind; git would keep listing them.
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(sig, () => { cleanup(); process.exit(130); });
+    process.on(sig, () => { cleanup(); releaseNow(); process.exit(130); });
   }
 
   try {
@@ -691,4 +703,4 @@ function main() {
   }
 }
 
-process.exit(main());
+await finishAndExit(await main());

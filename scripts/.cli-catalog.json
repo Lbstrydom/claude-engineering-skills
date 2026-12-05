@@ -990,6 +990,10 @@
     "scripts/ship-record.mjs": {
       "description": "Ship record catch-up: record PRs merged without /ship-checked (status, catchup, floor, init); writes only new session-log entry files.",
       "category": "skills"
+    },
+    "scripts/fleet-host-gate.mjs": {
+      "description": "Measure host load (kernel CPU, Windows commit), publish it as a snapshot, or gate a same-host CI job until the host has capacity (exit 75 NOT RUN).",
+      "category": "skills"
     }
   }
 }

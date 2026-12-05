@@ -89,6 +89,9 @@ export const CORE_ENTRY = [
   // /fleet — multi-session coordination CLI (status/claim/land). Walker pulls
   // the lib/fleet/ closure automatically; the skill names it by this path.
   'scripts/fleet.mjs',
+  // The lease's host gate for same-host CI in an isolated distro (docs/plans/fleet-lease-host-load-aware.md §2.4): the fleet
+  // lease-run reference names it, and a consumer copies it (with lib/cli-entry.mjs and lib/host-load.mjs) into its runner.
+  'scripts/fleet-host-gate.mjs',
   // Second-crossing rule for size ceilings (docs/plans/budget-second-crossing.md). Ships the TOOL only: the policy is the
   // consumer-owned `.audit-loop/budget-crossings.json` (no sync list names it; absent = nothing measured, exit 2 under
   // --require-config). /ship-checked, /audit-code and /plan run it, and a `.fleet.json` check runs it at ready/land.

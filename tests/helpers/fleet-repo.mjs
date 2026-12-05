@@ -20,6 +20,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git } from './git.mjs';
+import { IDLE_HOST_PIN } from '../../scripts/lib/host-load.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FLEET_CLI = path.resolve(HERE, '..', '..', 'scripts', 'fleet.mjs');
@@ -183,7 +184,10 @@ export function scrubbedEnv(extra = {}, { prependPath = [], basePath } = {}) {
   delete env.FLEET_NOW;
   // A suite run under `fleet lease run` inherits its lease token; a test's CLI must not see it (it would read as a nested run).
   delete env.FLEET_LEASE_RUN_TOKEN;
-  return { ...env, FLEET_MACHINE_DIR: TEST_MACHINE_DIR, ...extra };
+  // The lease measures the host before a fresh grant; a test reads an idle host unless it pins its own (host-load.mjs IDLE_HOST_PIN).
+  // Ambient host-gate switches and limits must not reach a test either (an ambient FLEET_HOST_CPU_MAX_PCT=1 would make the idle pin busy).
+  for (const k of ['FLEET_HOST_LOAD', 'FLEET_HOST_CPU_MAX_PCT', 'FLEET_HOST_MEM_MIN_FREE_MB', 'FLEET_HOST_SAMPLE_MS']) delete env[k];
+  return { ...env, FLEET_HOST_LOAD_PIN: IDLE_HOST_PIN, FLEET_MACHINE_DIR: TEST_MACHINE_DIR, ...extra };
 }
 
 /** Install the fake `gh`; returns the dir to prepend to PATH plus helpers to drive it. */

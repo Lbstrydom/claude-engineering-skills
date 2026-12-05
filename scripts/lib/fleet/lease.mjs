@@ -4,7 +4,7 @@
  * peak-cost hours. It replaces asking a person "is the slot free" with reading a file.
  *
  * COOPERATIVE, like the rest of fleet: nothing here enforces anything; sessions read it and honour it. The pre-push
- * hook does not consult it.
+ * hook consults it only through CES's own sandbox runner (prepush-check.mjs); the consumer hook does not.
  *
  * The policy is pure over an injected clock and an injected process probe, so every rule is tested without a
  * process or a real home directory. The store is `lease.json` + `lease.lock` in {@link machineDir}.
@@ -25,7 +25,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, ciRunningOf, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
+  KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, ciRunningOf, hostBusyOf, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
 } from './lease-model.mjs';
 import { ciRunningReason } from './lease-ci-marker.mjs';
 import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
@@ -98,6 +98,13 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   // Stage 2: the turn rule decides a FRESH grant. A renewal or rotation is the same running job, never a new one.
   let basis = 'same-job';
   let turnBasis = null; // what the turn rule said (a renewal's is judged on its projection); only 'in-turn' is capped below
+  // Stage 2a'' (plan fleet-lease-host-load-aware §2.2): a host measured SATURATED before this decision holds back every fresh grant,
+  // CI included - starting heavy work into a saturated host is the failure being fixed. Fresh grants only: a renewal is the same
+  // running job, so nothing live is preempted. The repo stays queued (`waitRefusal`), so its place in the turn order is kept.
+  if (!(cur && mine)) {
+    const host = hostBusyOf(probe);
+    if (host) return waitRefusal('host-busy', `the host is saturated: ${host.reasons.join('; ')} - a fresh heavy run waits for capacity`);
+  }
   // Stage 2a' (plan fleet-lease-ci-running-marker D4): a same-host CI job that declared itself with a marker file (it has no lease
   // tooling) holds back every fresh non-CI grant from ANY repo. Fresh grants only, so a live holder is never preempted.
   if (!(cur && mine) && req.ci !== true) {

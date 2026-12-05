@@ -93,3 +93,33 @@ minute. A lease that cannot see CI cannot prevent that; the gate failed on innoc
   at the holder's release (`references/lease.md` §Same-host CI goes first). A live holder is never preempted, so CI still
   waits out a run already holding the slot - and a queued job holds the only runner while it waits. Size `--wait` to the
   longest local run you accept, and say so in the repo's CI docs.
+
+## The host gate: the lease measures the machine
+
+A fresh grant (`lease run`, `lease acquire` without `--token`, `sync:pr`) first measures the HOST: kernel CPU busy over 3 s and,
+on Windows, free COMMIT (error 1455 is commit running out). CPU ≥ `FLEET_HOST_CPU_MAX_PCT` (90) or free commit/memory below
+`FLEET_HOST_MEM_MIN_FREE_MB` (4096) refuses it `host-busy` (exit 75, queued, retried while `--wait` lasts); renewals are never
+refused. Unmeasured is said and not held back; `FLEET_HOST_LOAD=off` disables it, said. `lease status` prints `host load:`.
+Why the kernel counter, not per-process sums: a per-process sample misses workers that exit inside it (measured 2026-12-05).
+
+- **Audits** take no slot but wait for capacity (`AUDIT_HOST_WAIT_MIN`, 15) and exit **75 NOT RUN** before any provider call.
+  Inside a pre-push step (`PREPUSH_STEP_DEADLINE_MS` set) one reading decides: the step's budget is the audit's own.
+- **CES pre-push** runs its checks under the slot (`AUDIT_PREPUSH_LEASE_WAIT_MIN`, 20); not granted is `NOT RUN`, push refused.
+- **A consumer's own heavy pre-push** (`.githooks/pre-push.local`): wrap it in `fleet lease run --wait <min> --`.
+
+**Same-host CI in an isolated WSL distro** (interop and automount off) cannot read the lease or see Windows load; its own
+load IS visible to Windows. Wire it with `node scripts/fleet-host-gate.mjs`, which needs only node and copies as three files
+(`fleet-host-gate.mjs`, `lib/cli-entry.mjs`, `lib/host-load.mjs`, same relative layout; pin their sha256):
+
+1. Windows scheduled task, every minute, one per distro (PowerShell; `$ces` is the CES checkout, `$distro` e.g. `wine-ci`):
+   `node "$ces\scripts\fleet-host-gate.mjs" publish --to "\\wsl.localhost\$distro\var\lib\fleet-host"`
+   (the folder must exist and be writable by the distro's default user).
+2. In the distro, as the runner's job-started hook (`ACTIONS_RUNNER_HOOK_JOB_STARTED`) or the job's first step:
+   `node /opt/wine-ci/bin/fleet-host-gate.mjs gate --wait 30 --require-host --snapshot /var/lib/fleet-host/host-load.json`
+3. Install check, in the distro: the same command with `--wait 0`; it must print a fresh, fully measured host reading.
+
+`gate` waits while the VM OR the host snapshot is busy and exits **75 NOT RUN - machine busy** when the wait runs out: fail the
+job with that message (a re-run is the remedy, never `neutral`/`skipped`). `--require-host` treats a missing, stale (> 2 min)
+or partly unmeasured snapshot as busy, so a dead publisher cannot silently remove protection; without it the gate is
+fail-open and says so. Load that rises between two snapshots is not seen until the next one, and runners that read the same
+idle snapshot can start together: this is load shedding at admission, not a reservation.

@@ -13,7 +13,7 @@
  * @module scripts/lib/fleet/lease-turns
  */
 import {
-  LIMITS, admissionCheck, appendJournal, ciRunningOf, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
+  LIMITS, admissionCheck, appendJournal, ciRunningOf, hostBusyOf, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
 } from './lease-model.mjs';
 
 export const turnMinOf = (lease) => lease.turnMin ?? LIMITS.defaultTurnMin;
@@ -148,7 +148,9 @@ function settleOffers(lease, now, probe, depth = 0) {
   // marker never holds a CI run back (stage 2a'). Every caller that mutates the lease passes a probe carrying markers.
   const marks = (first.runners ?? []).some((r) => r.ci) ? [] : ciRunningOf(probe, now);
   const markedOut = marks.some((m) => m.startedAt === undefined || ms(m.startedAt) - offered < LIMITS.claimMs);
-  const blocked = conflictingWindows(lease, first.repoKey, new Date(offered), now).length > 0 || markedOut;
+  // A host measured saturated (plan fleet-lease-host-load-aware §2.2, Gemini G1) blocks every fresh grant like a marker: the
+  // head could not have gone, so its claim clock restarts and a busy host never lapses it to the back of the queue.
+  const blocked = conflictingWindows(lease, first.repoKey, new Date(offered), now).length > 0 || markedOut || hostBusyOf(probe) !== null;
   if (slotUsed || blocked) return set({ ...first, offeredAt: stamp0 });
   if (now.getTime() - offered < LIMITS.claimMs || depth > 0) return next;
   // Lapse: to the back, with a fresh waiting clock and a NEW episode.
