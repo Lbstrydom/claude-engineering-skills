@@ -16,13 +16,19 @@ is `declarative` in `matchFileKind`, so docs-only never reached the none row; ve
 | R2 (backend, sustainability) | SIGNIFICANT_ISSUES | 5 | 6 | 9 | H3 (= R1 M7, same concern), H4 (already fixed) |
 | R3 | SIGNIFICANT_ISSUES | 1 | 6 | 5 (1 as compromise) | M1/M2 bounded mention-scan I/O (accepted risk) |
 | R4 | PASS | 0 | 1 | 1 (mechanical) | - |
+| R5 (after the final gate: fleet `runChild` reuse) | SIGNIFICANT_ISSUES | 1 | 3 | 4 | - |
+| R6 (round cap) | SIGNIFICANT_ISSUES | 1 | 1 | 2 (fixed at the cause: `runChild` gained a `cwd`) | - |
+
+After R4 the own tree-kill runner was replaced by fleet's `runChild` (`lib/fleet/lease-spawn.mjs`, already used by
+`prepush-step.mjs`), which R5/R6 audited; R6 is the code-audit cap, so its fix went to the Gemini round-2 gate.
 
 Between R1 and R2 the change also took wine's design input (WCA session, wine `a36462178`): `alwaysRun`,
 `mentionScan`, argv batching and an opt-in `budgetSeconds` (plan §Addendum).
 
 **Final gate**: Gemini (`gemini-4-neon`) round 1 **APPROVE**, `gateDisposition: approve`, 0 blocking, 1 LOW (a stale
-sentence in the reference doc, fixed after the gate). The gate's coverage note: `Code: PARTIAL, 746 changed line(s)
-never shown`, so the approval covers the lines the reviewer was shown.
+sentence in the reference doc, fixed after the gate). **Round 2** (over the R5/R6 changes): **APPROVE**, 0 blocking, 0
+debt. Coverage note from both rounds: `Code: PARTIAL` (801 changed lines never shown in round 2), so the approval covers
+the lines the reviewer was shown.
 
 **Census** (R4): backend and sustainability `completed`; structure, wiring, frontend, duplication and adjacency
 `ineligible (excluded by --passes on R2+; R1 ran all of them)`; R1 adjacency `errored (enumeration bound,
@@ -41,4 +47,6 @@ maxContainers=54)`; arch-memory `ineligible (--scope diff)`.
   2,369 unit files, identical to a hand `vitest list --changed`; the affected run passed 61 files / 828 tests,
   `verdict=pass target=head`, 63 s at `--maxWorkers=2`. This predates the seeds/budget additions, which the fake-runner
   suite covers.
-- Suites: `tests/prepush-affected-decide.test.mjs` + `tests/prepush-affected-cli.test.mjs` 128/128; hook v16/v18/v19 green.
+- Suites: `tests/prepush-affected-decide.test.mjs` + `tests/prepush-affected-cli.test.mjs` + fleet lease-spawn tests 167/167;
+  hook v16/v18/v19 green. `tests/run-tests-hang-controls.test.mjs` failed 9/13 when run beside four other suites on the
+  shared box (172 node processes) and passed alone; it imports only `stopTree`, which this change does not touch.
