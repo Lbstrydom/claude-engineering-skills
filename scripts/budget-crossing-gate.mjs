@@ -47,7 +47,8 @@ net-neutral move, or carries a census, a split, or the owner's line:
 
 Options:
   --base REF         destination tip (e.g. origin/main); need not be an ancestor of --head
-  --head REF         the change (default HEAD)
+  --head REF         the change's own head (default HEAD). In CI pass the PR head sha, never the merge commit:
+                     with a base older than its first parent, main's later raises would read as this change's
   --pr N             also read PR #N's body as evidence (gh)
   --text-file F      also read F as evidence (e.g. a drafted PR body)
   --as-of ISO        evaluation date (default: later of the head and base commit dates)

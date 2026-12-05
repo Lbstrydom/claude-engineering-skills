@@ -74,7 +74,10 @@ Dates come from **git history, never the clock**.
 - **History** is the first-parent log of the baseline on the destination tip. Each commit that raises a key is a raise
   event, dated by its committer date. On a squash-merged main, that is the landing time. Reading it costs two
   subprocesses per baseline (`git log --raw`, then one `git cat-file --batch`).
-- **What the PR raises** is the baseline diff from merge-base(base, head) to head. `--base` need not be an ancestor of
+- **What the PR raises** is the baseline diff from merge-base(base, head) to head. **`--head` is the change's own head**: in CI,
+  `pull_request.head.sha`, never the merge commit. A merge commit against a base older than its first parent would carry
+  main's later raises into this change (wine-cellar-app's own checker blamed a docs-only PR that way, 2026-12-05);
+  `tests/budget-crossing-evaluate.test.mjs` pins both the shape and the workflows. `--base` need not be an ancestor of
   the head, so a raise that landed after the branch was cut is in the walk.
 - **The evaluation date** is the later of the head commit's committer date and the destination tip's, so a re-run gives
   the same answer. A gap below zero counts as inside the window, and day 30 itself is outside. `--as-of` overrides it.
