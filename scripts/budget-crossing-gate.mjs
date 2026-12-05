@@ -28,6 +28,7 @@ import { evaluate, exitCodeFor, fleetFindings, candidates, censusFor } from './l
 
 const CLI = 'budget-crossing-gate';
 const GH_TIMEOUT_MS = 30000;
+const FLEET_BODY_BUDGET_MS = 20000;
 const FLEET_PHASES = new Set(['ready', 'land']);
 const FLAGS = ['--base', '--head', '--pr', '--text-file', '--as-of', '--require-config', '--json', '--report',
   '--near-ceiling', '--paths', '--census', '--format', '--help', '-h', '--selfcheck-relocation'];
@@ -57,8 +58,8 @@ Exit codes: 0 pass, 1 refused, 2 could not check
 `;
 
 /** The PR body via gh, or null with the reason on stderr (a missing body only removes evidence). */
-export function readPrBody(ref, cwd) {
-  const r = spawnSync('gh', ['pr', 'view', String(ref), '--json', 'body', '-q', '.body'], { cwd, encoding: 'utf8', windowsHide: true, timeout: GH_TIMEOUT_MS });
+export function readPrBody(ref, cwd, timeoutMs = GH_TIMEOUT_MS) {
+  const r = spawnSync('gh', ['pr', 'view', String(ref), '--json', 'body', '-q', '.body'], { cwd, encoding: 'utf8', windowsHide: true, timeout: Math.max(1, timeoutMs) });
   if (r.status === 0) return r.stdout;
   process.stderr.write(`${CLI}: could not read PR ${ref} body (${(r.stderr || r.error?.message || '').trim().split('\n')[0]}); judging on commit messages only\n`);
   return null;
@@ -81,7 +82,10 @@ function printReport(report) {
 
 async function fleetCheck(repo, requireConfig) {
   let doc;
-  try { doc = JSON.parse(fs.readFileSync(0, 'utf8')); } catch (e) {
+  try {
+    doc = JSON.parse(fs.readFileSync(0, 'utf8'));
+    if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) throw new Error('not a JSON object');
+  } catch (e) {
     process.stdout.write(`${JSON.stringify({ schemaVersion: 1, findings: [{ level: 'block', message: `budget second crossing: unreadable fleet document (${e.message})` }] })}\n`);
     return 0;
   }
@@ -92,12 +96,16 @@ async function fleetCheck(repo, requireConfig) {
   const findings = [];
   if (!FLEET_PHASES.has(doc.phase)) findings.push({ level: 'block', message: `budget second crossing: unmeasured — fleet phase ${JSON.stringify(doc.phase)} is not ready or land` });
   else if (!Array.isArray(list) || list.length === 0) findings.push({ level: 'block', message: `budget second crossing: unmeasured — the fleet document has no ${doc.phase === 'land' ? 'trainSources' : 'sessions'}` });
+  else if (list.some((s) => s === null || typeof s !== 'object' || typeof s.oid !== 'string' || !s.oid)) findings.push({ level: 'block', message: 'budget second crossing: unmeasured — a fleet target has no oid' });
   if (!doc.baseOid) findings.push({ level: 'block', message: 'budget second crossing: unmeasured — the fleet document has no baseOid' });
   const targets = findings.length ? [] : list.map((s) => (doc.phase === 'land'
     ? { head: s.oid, pr: s.prNumber ?? null, label: s.id ?? s.oid }
     : { head: s.oid, pr: s.branch ?? null, label: s.id ?? s.branch }));
+  // One budget for every PR-body read: past it, the remaining targets are judged on commit messages alone, which can
+  // only remove evidence (turn a pass into a refusal), never add it.
+  const bodiesUntil = Date.now() + FLEET_BODY_BUDGET_MS;
   for (const t of targets) {
-    const prBody = t.pr ? readPrBody(t.pr, repo) ?? '' : '';
+    const prBody = t.pr && Date.now() < bodiesUntil ? readPrBody(t.pr, repo, Math.min(GH_TIMEOUT_MS, bodiesUntil - Date.now())) ?? '' : '';
     const rep = evaluate({ run, base: doc.baseOid, head: t.head, prBody });
     for (const f of fleetFindings(rep, { requireConfig }).findings) findings.push({ ...f, message: `${t.label}: ${f.message}` });
   }

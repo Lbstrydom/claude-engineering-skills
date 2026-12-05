@@ -226,18 +226,22 @@ function judgeRaise(ctx, budget, key, mbMap, headMap, events, evidence) {
   const override = evidence.overrides.find((o) => mine(o.name) && o.reason.trim());
   if (override) return { ...out, verdict: 'override', reason: 'declared override (works on trust)', overrideLine: override.line };
   const census = [...evidence.census].find(([n]) => mine(n));
+  // Every evidence form is judged before a verdict is chosen: a census that fails (or cannot be measured) never hides
+  // a valid split, and its diagnostic is kept for when nothing else carries the raise.
   let censusFailure = null;
   if (census) {
     const members = measuredMembers(ctx, rule, key, budget.unit);
-    if (!members) return { ...out, verdict: 'unmeasured', reason: `a census is claimed but ${name} has no member rule` };
-    if (!members.length) return { ...out, verdict: 'unmeasured', reason: `a census is claimed but ${name} holds no files at the head` };
-    const problems = censusProblems(census[1], members, importIndex(ctx));
-    if (!problems.length) return { ...out, verdict: 'census', reason: `census of ${members.length} file(s)` };
-    censusFailure = `census does not match the head: ${problems.slice(0, 5).join('; ')}`;
+    if (!members) censusFailure = { verdict: 'unmeasured', reason: `a census is claimed but ${name} has no member rule` };
+    else if (!members.length) censusFailure = { verdict: 'unmeasured', reason: `a census is claimed but ${name} holds no files at the head` };
+    else {
+      const problems = censusProblems(census[1], members, importIndex(ctx));
+      if (!problems.length) return { ...out, verdict: 'census', reason: `census of ${members.length} file(s)` };
+      censusFailure = { verdict: 'refused', reason: `census does not match the head: ${problems.slice(0, 5).join('; ')}` };
+    }
   }
   const split = splitInto(ctx, budget, key, mbMap, headMap);
   if (split) return { ...out, verdict: 'split', reason: split };
-  if (censusFailure) return { ...out, verdict: 'refused', reason: censusFailure };
+  if (censusFailure) return { ...out, ...censusFailure };
   return {
     ...out, verdict: 'refused',
     reason: `raised again within ${ctx.config.windowDays} days (last ${inWindow.map((e) => e.date).sort().at(-1)}). `

@@ -329,6 +329,11 @@
       "domain": "shared-lib"
     },
     {
+      "pattern": "scripts/lib/budget-crossing/**",
+      "domain": "shared-lib",
+      "_why": "The second-crossing rule (docs/plans/budget-second-crossing.md), added 2026-12-05 with the module. A domain-neutral evaluator over git and a consumer policy: it imports only shared-lib (module-graph, file-taxonomy, vcs, file-io, cli-io, gate-provenance/registry globToRegExp). Importers: scripts/budget-crossing-gate.mjs (scripts) and scripts/lib/ship-train/commands.mjs + scripts/ship-train.mjs (ship); both already declare shared-lib, so this adds no new domain edge in either direction."
+    },
+    {
       "pattern": "scripts/lib/checklist/**",
       "domain": "shared-lib"
     },

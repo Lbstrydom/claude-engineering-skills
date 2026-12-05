@@ -7,18 +7,24 @@
  *
  * **The census is measured, not read.** Each member file, its size and its static importer count are recomputed at the
  * head and compared; only `purpose` is the author's. Importers are counted over relative ESM `import`/`export from`
- * and string-literal `import()` in `.mjs`/`.js`/`.cjs` files (module-graph.mjs): scoped and static, with the file's
- * own unresolved relative specifiers on the same line, and `unmeasured` for every other kind of file.
+ * and string-literal `import()` in JS and TypeScript files (module-graph.mjs): scoped and static, with the file's own
+ * unresolved relative specifiers on the same line. Only `.mjs`/`.js` members get a count; CommonJS `require()` is
+ * not read, so a `.cjs` member (and every other kind of file) reads `unmeasured`.
  * Plan: docs/plans/budget-second-crossing.md §2.3.
  * @module scripts/lib/budget-crossing/evidence
  */
-import { parseImports, resolveSpecifier, isBareSpecifier } from '../module-graph.mjs';
+import { parseImports, resolveSpecifier, isBareSpecifier, RESOLVABLE_EXTENSIONS } from '../module-graph.mjs';
+import { LANGUAGES } from '../file-taxonomy.mjs';
 import { extensionOf } from './config.mjs';
 
-const JS_EXTENSIONS = new Set(['.mjs', '.js', '.cjs']);
 /** Files whose imports are read to count importers: JS members are imported from TypeScript too. */
-const IMPORTER_EXTENSIONS = new Set([...JS_EXTENSIONS, '.ts', '.mts', '.cts', '.tsx', '.jsx']);
-const REQUIRE_RE = /\brequire\(\s*['"]([^'"\n]+)['"]\s*\)/g;
+const extsOf = (id) => LANGUAGES.find((l) => l.id === id)?.extensions ?? [];
+const IMPORTER_EXTENSIONS = new Set([...extsOf('js'), ...extsOf('ts')].filter((e) => e !== '.cjs'));
+/**
+ * Files whose importer count is a measurement. CommonJS `require()` is NOT read (resolving it needs CommonJS extension
+ * and index rules, and a raw-text scan cannot tell a call from a comment), so a `.cjs` member reads `unmeasured`.
+ */
+const MEASURED_EXTENSIONS = new Set(RESOLVABLE_EXTENSIONS.filter((e) => extsOf('js').includes(e) && e !== '.cjs'));
 
 /** The override line's fixed text; `<name>` is a key as `resolveEvidenceKey` reads it. */
 export function overrideLine(name, reason = '<reason>') {
@@ -72,10 +78,7 @@ export function buildImportIndex(jsFiles, allFiles) {
   for (const [file, buf] of jsFiles) {
     let miss = 0;
     const targets = new Set();
-    const src = buf.toString('utf8');
-    const specs = new Set(parseImports(src, { dynamic: true }));
-    for (const m of src.matchAll(REQUIRE_RE)) specs.add(m[1]);
-    for (const spec of specs) {
+    for (const spec of parseImports(buf.toString('utf8'), { dynamic: true })) {
       if (isBareSpecifier(spec)) continue;
       const r = resolveSpecifier({ fromFile: file, specifier: spec, repoFiles });
       if (r.resolved) targets.add(r.resolved); else miss += 1;
@@ -93,7 +96,7 @@ export function isImporterScanned(file) {
 
 /** True for a file whose importers the index can count (a resolvable JS module). */
 export function isImportMeasured(file) {
-  return JS_EXTENSIONS.has(extensionOf(file));
+  return MEASURED_EXTENSIONS.has(extensionOf(file));
 }
 
 /**

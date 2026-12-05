@@ -106,7 +106,8 @@ test('--selfcheck-relocation answers OK', () => {
 test('fleet-check mode blocks an unknown phase or an empty target list', () => {
   const r = repo();
   const baseOid = r.git(['rev-parse', 'main']);
-  for (const doc of [{ schemaVersion: 1, phase: 'status', baseOid, sessions: [{ id: 's', oid: baseOid }] }, { schemaVersion: 1, phase: 'land', baseOid }]) {
+  for (const doc of [{ schemaVersion: 1, phase: 'status', baseOid, sessions: [{ id: 's', oid: baseOid }] }, { schemaVersion: 1, phase: 'land', baseOid },
+    null, { schemaVersion: 1, phase: 'ready', baseOid, sessions: [null] }]) {
     const out = JSON.parse(cli(r.dir, ['--format', 'fleet-check'], JSON.stringify(doc)).stdout);
     assert.equal(out.findings[0].level, 'block', JSON.stringify(out));
   }

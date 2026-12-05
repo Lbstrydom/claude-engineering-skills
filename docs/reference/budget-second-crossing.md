@@ -82,7 +82,8 @@ Dates come from **git history, never the clock**.
 - **Census.** Generate it with `--census <budget-id>/<key>`, then fill in each `purpose: ?`:
   `- <path> | <size> | importers: <n> | unresolved: <m> | purpose: <text>`. Every member, its size, its importer count
   and its own unresolved relative imports are recomputed at the head. Importers are a **static, scoped** count: relative
-  ESM `import`/`export … from` and string-literal `import()` in `.mjs/.js/.cjs` files. Any other file reads
+  ESM `import`/`export … from` and string-literal `import()`, read from JS and TypeScript files. Only `.mjs`/`.js`
+  members get a count. CommonJS `require()` is not read, so a `.cjs` member, like any other file, reads
   `importers: unmeasured`.
 - **Split.** `git diff -M` must show a rename from a path in the key's base globs to a path in a new key's globs (and
   outside the old key's). The new key needs a ceiling in the head baseline, and no file may sit in both keys.

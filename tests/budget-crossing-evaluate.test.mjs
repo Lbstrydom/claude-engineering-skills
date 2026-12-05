@@ -426,11 +426,24 @@ test('a stale census does not hide a valid split', () => {
   assert.equal(rep.results.find((x) => x.key === 'shared').verdict, 'split');
 });
 
-test('TypeScript and require() importers count in a census', () => {
+test('TypeScript importers count in a census; require() and comments do not', () => {
   const r = domainRepo();
   r.write('src/feature/use.ts', "import { a } from '../shared/a.mjs';\n");
   r.write('src/feature/old.cjs', "const a = require('../shared/a.mjs');\n");
+  r.write('src/feature/note.ts', "// import { a } from '../shared/a.mjs';\n");
+  r.write('src/shared/legacy.cjs', 'module.exports = 1;\n');
   r.commit('importers', '2026-11-20T12:00:00Z');
   const block = censusFor({ run: r.run, head: 'HEAD', name: 'shared' });
-  assert.match(block.text, /- src\/shared\/a\.mjs \| 301 \| importers: 2 \|/);
+  assert.match(block.text, /- src\/shared\/a\.mjs \| 301 \| importers: 1 \|/);
+  assert.match(block.text, /- src\/shared\/legacy\.cjs \| 2 \| importers: unmeasured \| unresolved: n\/a \|/);
+});
+
+test('an emptied domain with an empty census still passes on a valid split', () => {
+  const r = domainRepo();
+  r.write(CONFIG, DOMAIN_POLICY({ 'shared-ui': ['src/shared-ui/**'] }));
+  r.move('src/shared/a.mjs', 'src/shared-ui/a.mjs');
+  r.write('budgets.json', { budgets: { shared: 700, other: 500, 'shared-ui': 400 } });
+  r.commit('split everything out', '2026-11-20T12:00:00Z');
+  const rep = judge(r, { prBody: 'Budget-census: shared\n' });
+  assert.equal(rep.results.find((x) => x.key === 'shared').verdict, 'split');
 });

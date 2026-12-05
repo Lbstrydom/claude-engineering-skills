@@ -112,6 +112,7 @@ const CAPABILITY_BOUND = {
   'scripts/lib/symbol-index/graph-coverage.mjs': { max: 1, reason: 'dependency-cruiser cruisable set' },
   'scripts/lib/sensitive-egress-gate.mjs': { max: 1, reason: 'symbol-extractor egress allowlist (ts-morph handles these only)' },
   'scripts/lib/accepted-debt-check.mjs': { max: 2, reason: 'Babel-parsed JS/TS verifier' },
+  'scripts/lib/budget-crossing/evidence.mjs': { max: 1, reason: 'census importer scan: module-graph parseImports reads JS/TS import syntax only (derived from the taxonomy js/ts languages)' },
   'scripts/lib/efficacy-lints.mjs': { max: 3, reason: 'AST-vs-regex gate (Babel) and a comment-syntax table' },
   'scripts/lib/quickfix-patterns.mjs': { max: 6, reason: 'JS/TS-syntax pattern language guards' },
   'scripts/lib/module-graph.mjs': { max: 1, reason: 'Node module-specifier resolution' },

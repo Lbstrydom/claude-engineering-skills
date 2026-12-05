@@ -11,7 +11,7 @@
  */
 import { z } from 'zod';
 import { canonicalizeEol } from '../file-io.mjs';
-import { matchGlob } from '../symbol-index/domain-tagger.mjs';
+import { globToRegExp } from '../gate-provenance/registry.mjs';
 
 /** Repo-relative path of the policy. Consumer-owned: no sync list names it. */
 export const CONFIG_PATH = '.audit-loop/budget-crossings.json';
@@ -99,7 +99,15 @@ export function membersOf(budget, key, files) {
   if (budget.members.kind === 'path') return list.includes(key) ? [key] : [];
   const globs = budget.members.globs[key];
   if (!globs) return null;
-  return list.filter((f) => globs.some((g) => matchGlob(f, g)));
+  const res = globs.map(globRe);
+  return list.filter((f) => res.some((re) => re.test(f.replaceAll('\\', '/'))));
+}
+
+const GLOB_CACHE = new Map();
+/** A member glob as a segment-aware regex (`*` inside one segment, `**` across segments), compiled once. */
+function globRe(glob) {
+  if (!GLOB_CACHE.has(glob)) GLOB_CACHE.set(glob, globToRegExp(glob));
+  return GLOB_CACHE.get(glob);
 }
 
 /** `.mjs` for `a/b.test.mjs`; '' when the basename has no dot. */
