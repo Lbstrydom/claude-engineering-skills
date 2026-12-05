@@ -233,3 +233,11 @@ unusable - there is no fall-through to Gemini or public Opus. Off Azure nothing 
 (4) A KILLED RUN LEAVES A TRAIL. `.audit/prepush/last-run.steps.log` is appended to as each step and phase starts, heartbeats and ends
 (timestamped, with the pid), so a push stopped mid-audit shows its last step and where the audit's live output file is.
 The runner must offer the `trail` capability. Re-install: `npm run hooks:install -- --target <name>`.
+
+## v19
+The hook also exports `AUDIT_PUSH_REMOTE_REF` (the remote ref of the SAME ref line the push range came from, empty when no
+range resolved) and `AUDIT_PUSH_PUBLISHED_REFS` (how many ref lines publish commits), beside `AUDIT_PUSH_RANGE_BASE/_HEAD`.
+They reach `.githooks/pre-push.local`, where `scripts/.claude-skills/prepush-affected-tests.mjs` needs them to tell a push to
+a default branch (always the full suite) from a feature-branch push (affected tests only). A hook older than v19 leaves both
+unset, which that CLI reads as `unknown-target-ref`: the full suite, never a narrower one.
+Re-install: `npm run hooks:install -- --target <name>`.

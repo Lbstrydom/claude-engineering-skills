@@ -1966,3 +1966,23 @@ A repo with size baselines (per-file or per-domain line or character ceilings) a
    `runIn: [ready, land]`, `severity: block`).
 
 The config shape, the verdicts and the evidence forms: [budget-second-crossing.md](../reference/budget-second-crossing.md).
+
+## Adopting affected-only pre-push tests (required CI on the same host)
+
+For a vitest repo whose REQUIRED CI check runs the full suite on the same machine as its local pushes (self-hosted
+runners beside the sessions): running the full suite at pre-push too doubles the load for no extra assurance. Adopt in one PR:
+
+1. Commit `.audit-loop/prepush-tests.json` with `"ciSameHost": true`, the vitest `filters` your unit suite runs (e.g.
+   `["tests/unit"]`), any `vitestArgs` it needs (`--config=...`, `--project=...`), an optional `lintScript`, and
+   `forceFullOn` globs for files whose change should always run everything (lockfile, vitest config, global setup,
+   fixtures tests read through `fs`).
+2. In `.githooks/pre-push.local`, replace the full unit-suite command with
+   `node scripts/.claude-skills/prepush-affected-tests.mjs`, keeping its exit code authoritative.
+3. Re-install the hook (v19 exports the target branch the CLI needs; an older hook makes every push run the full suite):
+   `npm run hooks:install -- --target <name>` from this repo.
+4. Check it before the first real push: `node scripts/.claude-skills/prepush-affected-tests.mjs --dry-run --json`
+   (no range set by hand = `no-push-range`, full: that is the fail-closed path working).
+
+A push to `main` always runs the full suite; anything the CLI cannot establish runs the full suite and says why; a
+docs-only push runs no tests and says `verdict=unmeasured`. Decision table, reasons and exit codes:
+[prepush-affected-tests.md](../reference/prepush-affected-tests.md).

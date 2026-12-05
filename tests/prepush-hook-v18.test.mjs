@@ -38,9 +38,8 @@ const MARKER = buildOwnershipUnverifiedFinding('[disowned-paths] WARN: could not
 const PASS = { verdict: 'PASS', findings: [] };
 
 describe('hook v18 - version', () => {
-  it('is 18 and the runner offers the trail capability the hook requires', () => {
-    assert.equal(PREPUSH_HOOK_VERSION, 18);
-    assert.match(HOOK_BODY, /# hook-version: 18/);
+  it('is at least 18 and the runner offers the trail capability the hook requires', () => {
+    assert.ok(PREPUSH_HOOK_VERSION >= 18);
     assert.ok(CAPABILITIES.includes('trail'));
     assert.match(HOOK_BODY, /for cap in [^;]* trail; do/);
   });
@@ -280,7 +279,7 @@ describe('the real hook', () => {
     const { r, trail, during } = hook(PASS);
     assert.equal(r.status, 0, r.stderr);
     assert.notEqual(during, 'NO TRAIL');
-    assert.match(during, /hook v18 started/);
+    assert.match(during, /hook v[0-9]+ started/);
     assert.match(during, /step code-audit: start \(budget \d+s, output streams to /);
     assert.match(during, /audit starting: snapshot /);
     assert.doesNotMatch(during, /audit finished/, 'the end was not yet written while the audit ran');
