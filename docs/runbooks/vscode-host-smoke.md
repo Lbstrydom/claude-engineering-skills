@@ -512,7 +512,7 @@ example `pretooluse.bash.json`. A second payload for the same event and tool wit
 ### 6.3 If projection refuses: approve the paths, then re-project
 
 Projection **refuses** any key path not yet approved for that event. The allowlist contains approved Copilot shapes,
-including an unconfirmed synthetic Write shape; a different recording can still introduce unknown paths. stderr lists those paths, for example
+including the recorded Write shape (`path`, `file_text`); a different recording can still introduce unknown paths. stderr lists those paths, for example
 `unknown key path: tool_input.some_new_field`.
 
 1. Read the printed **paths** privately. They hold no values, but a path is built from the payload's own key names, which
@@ -554,9 +554,9 @@ Cluster D's Tier 2 (the quick-fix, syntax and grep hooks reading Copilot's tool 
 `pretooluse.bash.json` (the shell command), `posttooluse.edit.json` (an edit or a new file) and
 `userpromptsubmit.json`. The names follow the payload's `tool_name`; with PascalCase events, run `20261125` saw `Bash`,
 `Edit` and `Read` only: `powershell` arrived as `Bash`, and `apply_patch` (used to create files too) as `Edit`, with
-`tool_input` a **string**, not an object. The one exception to "map only what was recorded" is the committed `Write`
-mapping (`path`, `file_text`): it rests on a synthetic fixture, no live `Write` event was confirmed, and it must be
-re-checked against a recording before anyone relies on it. If the fixtures are missing when Tier 2 starts, report
+`tool_input` a **string**, not an object. The committed `Write` mapping (`path`, `file_text`) was first built from a
+synthetic fixture; a fresh Copilot session recorded live `Write` events with that shape in both the pre- and
+post-tool captures (2026-12-05, VS Code 1.148.0, one session), so it now rests on a recording. If the fixtures are missing when Tier 2 starts, report
 "Tier 2 deferred: no recorded fixtures". `tests/hook-host.test.mjs` fails as soon as a tool fixture lands without its
 mapping, so commit fixtures together with the Tier 2 code. Otherwise commit only after §7 passes, and only these paths
 by name:
