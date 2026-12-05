@@ -323,6 +323,7 @@ export function realRunVerdictOf(plan) {
  *   managedBlockReader?: (input: {run: Runner, repoRoot: string, baseSha: string|null}) => ((relPath: string) => string),
  * }} input
  * @returns {{ok: boolean, measured: boolean, outcome: 'current'|'unchecked'|'stale-accepted'|'fast-forwarded'|'would-fast-forward'|'refused'|'stale-base-unmeasured', lines: string[],
+ *   onBase?: boolean,
  *   applyVerdict: ReturnType<typeof realRunVerdictOf>|null}} `applyVerdict` — DRY RUN only: what a real sync's base-lag gate does with the
  *   same plan (`realRunVerdictOf`). null on a real run, whose `ok`/`outcome` already say what happened, so a failed fast-forward never
  *   sits beside a predicted "yes".
@@ -352,7 +353,9 @@ function enforceBaseLagCore({ repoRoot, run, classify, dryRun = false, allowStal
     ? gatherFastForwardChanges(run, repoRoot, facts.headSha, facts.baseSha)
     : null;
   const plan = planBaseLag({ repoRoot, baseBranch: facts.baseBranch, lag, behindCount: facts.behindCount, aheadCount: facts.aheadCount, classified, allowStale, managedBlockTransition, ffChanges });
-  return { ...executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }), plan };
+  // `onBase` (additive): `current` also covers `off-base`, and a caller proving "anything merged on origin is in HEAD" (the
+  // sync-PR oracle, lib/sync-divergence.mjs) needs the checkout ON the base branch, not merely not-behind something else.
+  return { ...executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }), plan, onBase: facts.currentBranch === facts.baseBranch };
 }
 
 /** The real run's (and dry run's) action on a `planBaseLag` result. Split out so `enforceBaseLag` can hand the plan to `realRunVerdictOf`. */
@@ -490,7 +493,7 @@ const C = { R: '\x1b[31m', Y: '\x1b[33m', G: '\x1b[32m', D: '\x1b[2m', X: '\x1b[
  *
  * @param {{name: string, path: string}} repo
  * @param {{dryRun?: boolean, allowStale?: boolean, run?: Runner, classify?: Function, managedBlockReader?: Function, write?: (line: string) => void}} [opts]
- * @returns {Promise<{proceed: boolean, measured: boolean, outcome: string, applyVerdict: {safe: boolean|null, line: string}|null}>}
+ * @returns {Promise<{proceed: boolean, measured: boolean, outcome: string, applyVerdict: {safe: boolean|null, line: string}|null, onBase: boolean}>}
  */
 export async function enforceBaseLagForTarget(repo, { dryRun = false, allowStale = false, run, classify, managedBlockReader, write = (l) => console.log(l) } = {}) {
   // Every git call here is local or one short network round trip: bound it, and never let git prompt for credentials in a sync.
@@ -509,5 +512,5 @@ export async function enforceBaseLagForTarget(repo, { dryRun = false, allowStale
   const r = enforceBaseLag({ repoRoot: repo.path, run: runner, classify: classifier, dryRun, allowStale, managedBlockReader: blockReader });
   const colour = r.ok ? (r.outcome === 'current' ? C.D : r.outcome === 'fast-forwarded' ? C.G : C.Y) : C.R;
   for (const line of r.lines) write(`  ${colour}base-lag${C.X} ${line}`);
-  return { proceed: r.ok, measured: r.measured, outcome: r.outcome, applyVerdict: r.applyVerdict };
+  return { proceed: r.ok, measured: r.measured, outcome: r.outcome, applyVerdict: r.applyVerdict, onBase: r.onBase === true };
 }

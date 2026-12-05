@@ -272,6 +272,18 @@ first.
 rather than on HEAD is what stops it firing on ordinary updates — a HEAD-based
 base treats every upstream change as consumer divergence.
 
+**A closed sync PR is not a pull waiting to happen.** When disk equals HEAD but the
+base sits on an unabsorbed `chore/sync-*` branch, the sync refuses
+`diverged-stale-checkout` (merge or pull) — UNLESS GitHub says that branch's PR was
+CLOSED unmerged, no sync PR is open, and the base-lag check measured the checkout
+current on its base branch ([sync-pr-state.mjs](../../scripts/lib/sync-pr-state.mjs)).
+Then no pull can ever deliver the base, so a disk that equals an earlier upstream
+version is replaced LOUDLY (`diverged-closed-sync-pr`, with `syncPr` in the
+receipt), and anything else is consumer work (`diverged-committed`). The manifest
+converges by writing, never by re-pinning. Refusals are summarised by count and
+reason (`Refused: 9 (diverged-stale-checkout 9)`), never as one error. Plan:
+[sync-closed-sync-pr-adoption.md](../plans/sync-closed-sync-pr-adoption.md).
+
 `.sync-receipt.json` is a deliberate exception to the generated-artifact policy:
 it is committed because **its dirtiness is the only evidence a sync ran**, the
 sync never commits on the consumer's behalf. It is append-only (newest-first)
