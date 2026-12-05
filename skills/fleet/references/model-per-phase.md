@@ -49,7 +49,7 @@ merge), the worker reads its own model
 ## 3. Coordinator-pass check (detects drift, does not prevent it)
 
 Each pass, `list_sessions` with `linked: true`, then `get_session` each child that is past planning and still live (implementing,
-auditing, landing, or idle with an unmerged branch); skip done, merged and archived children, so the reads stay bounded. Flag any still on Opus (or an unreadable model) and switch it, or ask it to hold. Say in the pass
+auditing, landing, or idle with an unmerged branch); skip done, merged and archived children, so the reads stay bounded. Flag any not on `claude-sonnet-5-5` at `medium` (an unreadable one too) and switch it, or ask it to hold. Say in the pass
 note how many children were read; "none flagged" with zero read is not a result.
 
 ## 4. Residual: the app's optional `model`

@@ -50,6 +50,10 @@ Round 2: H4 (switch operation) valid in part: `set_session_model` is named, the 
 (host cannot switch -> fresh Sonnet chip from a hand-over note) is added. M3 (unbounded pass reads) valid: live children only.
 Stop at 2 rounds: the remaining character is implementation detail.
 
+Code audit round 1 (7 findings, all valid): checks widened from "Opus" to "not Sonnet at medium"; triggers now include final
+gates and landing; hosts without `get_session` resume on the coordinator's written confirmation; the plan-chip handoff is marked
+the one exception to PHASE LENGTH; the `<model>` placeholder removed.
+
 ## 4. Acceptance criteria
 
 - Every claim of enforcement says "contract plus fail-closed self-checks, not the app", and names the residual.

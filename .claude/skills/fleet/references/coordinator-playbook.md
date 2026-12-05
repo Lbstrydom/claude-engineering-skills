@@ -180,5 +180,5 @@ before filing it: about half the claims were false in the first measurement. 20 
 ## 12. Model per phase: state it at launch, check it each pass
 
 Every `start_session` states `model` and `effort` (omission is a defect); implementation, audit and land chips start on
-`claude-sonnet-5-5`. Each pass, `get_session` each linked child past planning and flag any on Opus: this detects, not prevents.
+`claude-sonnet-5-5`. Each pass, `get_session` each linked child past planning and flag any not on Sonnet at medium: this detects, not prevents.
 Contract and app residual: `model-per-phase.md`.
