@@ -27,6 +27,7 @@ This is the list to read when asking "what is in flight?".
 | [Second-crossing rule for size budgets (census or split, not another raise)](./budget-second-crossing.md) | `Approved` | (Louis, 2026-12-05) — In Progress |
 | [One CI-evidence oracle for fleet landing (approve, serial, ship-batch, rollup)](./ci-evidence-oracle.md) | `Draft` |  |
 | [shard the CES full suite across parallel Actions jobs](./ci-full-suite-sharding.md) | `In Progress` |  |
+| [Consumer merge train (`ci-merge --train`)](./consumer-merge-train.md) | `In Progress` |  |
 | [Coordinator-owned aggregate ship (one ship action per batch)](./coordinator-aggregate-ship.md) | `In Progress` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Fable 5.2 vs Opus 5.5 on coordinator-grade decisions](./fable-vs-opus-decision-eval.md) | `Approved` |  |
@@ -428,6 +429,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary: cli-entry-guard-migration](./cli-entry-guard-migration-audit-summary.md) |  |
 | [`/audit-code` summary — `machine/git-autocrlf` probe (8620cfe8)](./consumer-friction-doctor-audit-summary.md) |  |
 | [Audit summary — consumer hydrate bootstrap hardening](./consumer-hydrate-bootstrap-hardening-audit-summary.md) |  |
+| [Audit summary: consumer-merge-train](./consumer-merge-train-audit-summary.md) |  |
 | [Audit Summary: consumer-sync-operator-ux-fixes](./consumer-sync-operator-ux-fixes-audit-summary.md) |  |
 | [Audit convergence summary — debt readers ask the store](./debt-readers-ask-store-audit-summary.md) |  |
 | [Audit Summary — discovery-portfolio-secret-redaction](./discovery-portfolio-secret-redaction-audit-summary.md) |  |

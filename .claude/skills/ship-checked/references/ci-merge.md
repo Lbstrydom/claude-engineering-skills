@@ -48,3 +48,33 @@ merge commit after merging (a failed deploy exits 1 but the merge stays reported
 
 One JSON envelope on stdout: `{ok, mode, exitCode, results[], report}`. Paste `report` into the done report. Exit 0 green or merged,
 1 red or refused, 2 bad flags, 3 timed out.
+
+## Train: landing several audited PRs (consumers)
+
+`ship-train` is source-repo-only; a consumer lands a batch with `ci-merge --train`. Pin each PR to the FULL sha that
+was audited (`$h123` holds it):
+
+```bash
+node scripts/ci-merge.mjs --train --pr "123@$h123,124@$h124" --lease-wait 30
+```
+
+- **One PR at a time, in the order given.** PR 124 is not read until 123 has merged or been skipped.
+- **Skip, never retry.** A PR that is red, whose head is not its pin, that conflicts, or that times out is reported with
+  its reason and the train moves on. Exit 1 if any PR was skipped, else 3 if one timed out, else 0.
+- **A rerun never clears a red head.** Every check-run attempt and every commit status ever posted on the audited head
+  and the head being merged is read; any failure (not `cancelled`, not an `--allow-fail` name) skips the PR
+  (`failed-then-rerun`). The read covers what GitHub still lists (the 1000 most recent check suites). An unreadable or
+  incomplete history skips it too (`attempts-unmeasured`).
+- **Behind is asked of GitHub, whatever the ruleset.** A PR behind its base is updated (`update-branch`), the new head
+  must be exactly `[old head, a base commit]`, CI is waited for again, and the merge is pinned to that new head. A base
+  that does not require up-to-date branches still gets this; plain `--merge` does not.
+- **Nothing local.** No local branch, fetch or checkout is read, so a stale local `main` cannot stop a train.
+- **The base is locked at the first read.** A PR retargeted mid-train is skipped (`base-changed`).
+- **Merged but unverified STOPS the train** (exit 1, the rest `not-attempted`): the base moved between the check and
+  the merge (`LANDED ON AN UNTESTED BASE`), a failure appeared after the pre-merge read (`RED AFTER LANDING`), the
+  history became unreadable, or it landed on another branch. A merge GitHub accepted but that could not be read back
+  (`merge-unconfirmed`) stops it too. The report names the squash sha and what settles each cause; resolve it, then
+  start a new train for the rest.
+- **Machine lease.** The whole train holds the `gate` slot at `high` priority, waiting up to `--lease-wait` minutes
+  (default 30, `0` refuses at once). Not granted: exit 3, nothing read or merged. Inside `fleet lease run` it uses
+  that lease.

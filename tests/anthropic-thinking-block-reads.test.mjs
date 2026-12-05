@@ -28,6 +28,7 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { textFromResponse } from '../scripts/lib/anthropic-client.mjs';
@@ -92,13 +93,14 @@ describe('textFromResponse: the answer is the TEXT block, wherever it sits', () 
 
 describe('the labeller survives a thinking-first response', () => {
   // `labelWorkUnits` writes its cache under `<repoRoot>/.audit`, so each case
-  // needs its own root. Tracked and removed rather than left behind: these are
-  // real directories in the repo's own gitignored `.audit/`, and a suite that
-  // leaks one per run accumulates them invisibly (the first version of this
-  // file left two per `npm test`).
+  // needs its own root. The roots live in the OS temp directory, never in the
+  // repo's gitignored `.audit/`: a clean checkout (the pre-push sandbox, a fresh
+  // clone) has no `.audit/`, and `mkdtempSync` under it threw ENOENT and broke the
+  // 2026-12-04 train. Tracked and removed rather than left behind (the first
+  // version of this file left two per `npm test`).
   const roots = [];
   const freshRoot = () => {
-    const dir = fs.mkdtempSync(path.join(REPO_ROOT, '.audit', 'wul-think-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wul-think-'));
     roots.push(dir);
     return dir;
   };
