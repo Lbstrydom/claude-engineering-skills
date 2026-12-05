@@ -456,6 +456,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Phase I Plan Audit Summary](./phase-i-claudemd-hygiene-audit-summary.md) |  |
 | [Postgres-Parity M1 — `/audit-code` Summary](./postgres-parity-m1-audit-summary.md) |  |
 | [Postgres-Parity M3 + M4 — `/audit-code` Summary](./postgres-parity-m3m4-audit-summary.md) |  |
+| [Audit summary: affected-only pre-push tests](./prepush-affected-tests-audit-summary.md) |  |
 | [Audit Summary — Pre-push hook fails closed when killed](./prepush-hook-fail-closed-when-killed-audit-summary.md) |  |
 | [Audit summary: Python indexing for architectural memory](./python-arch-memory-indexing-audit-summary.md) |  |
 | [Audit summary: REDUCE decides by reference (upstream aa0298f2)](./reduce-rehydrate-findings-by-ref-audit-summary.md) |  |

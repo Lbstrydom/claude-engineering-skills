@@ -96,6 +96,6 @@ export function makeConsumer({ config = undefined, files = { 'src/a.mjs': 'expor
     AUDIT_PUSH_RANGE_BASE: baseSha, AUDIT_PUSH_RANGE_HEAD: headSha, AUDIT_PUSH_REMOTE_REF: 'refs/heads/feat',
     AUDIT_PUSH_PUBLISHED_REFS: '1', FAKE_VITEST_SCRIPT: scriptPath, ...over,
   });
-  const dispose = () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const dispose = () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   return { repo, baseSha, headSha, setScript, calls, pushEnv, write, git: (args) => git(repo, args), dispose };
 }

@@ -25,11 +25,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { resolvePushRange } from './lib/push-range.mjs';
 import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
+import { runChild } from './lib/fleet/lease-spawn.mjs';
 import { detectPackageManager, packageManagerInvocation } from './lib/package-manager.mjs';
 import { CONFIG_PATH, parsePrepushTestsConfig } from './lib/prepush-affected/config.mjs';
 import {
@@ -78,27 +79,19 @@ function checkoutFacts(repoRoot) {
 }
 
 /**
- * Run one child (lint, the selector, a test batch) under an optional wall-clock budget, its stdout AND stderr on our
- * stderr so the hook terminal streams it and our stdout stays free for the dry-run envelope; git's repo-pointing env is
- * scrubbed, as the managed hook does before pre-push.local. On expiry the WHOLE process tree is killed (vitest forks workers; a
- * killed parent alone would leave them loading the shared host, the failure this budget exists to prevent).
+ * Run one child (lint, the selector, a test batch) under an optional wall-clock budget, through fleet's tree-stopping runner
+ * (lib/fleet/lease-spawn.mjs, the one prepush-step.mjs uses): on expiry the WHOLE process tree is stopped (`taskkill /T /F`
+ * on Windows, a process-group kill elsewhere), since vitest forks workers and a killed parent alone would leave them loading
+ * the shared host. stdout AND stderr go to our stderr, so the hook terminal streams them and our stdout stays free for the
+ * dry-run envelope; git's repo-pointing env is scrubbed, as the managed hook does before pre-push.local. Runs in the
+ * process cwd, which main() sets to the repo root.
  * @returns {Promise<{status: number|null, error: Error|null, timedOut: boolean}>}
  */
-function runChildBudgeted(bin, args, { repoRoot, timeoutMs = null, shell = false }) {
-  return new Promise((resolve) => {
-    let timedOut = false;
-    let child;
-    try {
-      child = spawn(bin, args, { cwd: repoRoot, stdio: ['ignore', 2, 2], env: sanitizeGitEnv(repoRoot), shell, windowsHide: true, detached: process.platform !== 'win32' });
-    } catch (e) { resolve({ status: null, error: e, timedOut: false }); return; }
-    const timer = timeoutMs === null ? null : setTimeout(() => {
-      timedOut = true;
-      if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-      else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
-    }, Math.max(0, timeoutMs));
-    child.on('error', (e) => { if (timer) clearTimeout(timer); resolve({ status: null, error: e, timedOut }); });
-    child.on('close', (code) => { if (timer) clearTimeout(timer); resolve({ status: code, error: null, timedOut }); });
-  });
+async function runChildBudgeted(bin, args, { repoRoot, timeoutMs = null }) {
+  if (timeoutMs !== null && timeoutMs <= 0) return { status: null, error: null, timedOut: true };
+  const r = await runChild({ cmd: bin, args, env: sanitizeGitEnv(repoRoot), stdio: ['ignore', 2, 2], ...(timeoutMs === null ? {} : { timeoutMs }) });
+  if (r.stopFailed || r.abandoned) log(`could not confirm the process tree stopped (${(r.stopFailed ?? ['abandoned']).join('; ')}); it may still be running`);
+  return { status: r.code, error: r.spawnError ? new Error(r.spawnError) : null, timedOut: r.timedOut === true };
 }
 
 /** Exported for tests: the whole run, given a repo root and an env. Resolves to the exit code; never exits. */
@@ -107,7 +100,7 @@ export async function runPrepushAffected({ repoRoot, env = process.env, dryRun =
   try {
     return await runInner({ repoRoot, env, dryRun, json, out, tmp });
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   }
 }
 
@@ -223,7 +216,7 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     if (pm.ambiguous || pm.invalidDeclaration) { log(`cannot tell this repo's package manager (${pm.candidates.join(', ') || 'invalid packageManager field'})`); return 2; }
     const inv = packageManagerInvocation(pm.name);
     log(`lint: ${pm.name} run ${config.lintScript}`);
-    const l = await runChildBudgeted(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, shell: inv.shell, timeoutMs: remaining() });
+    const l = await runChildBudgeted(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, timeoutMs: remaining() });
     if (l.timedOut) {
       // Lint is not what the CI backstop covers, so a lint the budget cut is a lint that did not pass: refuse.
       log(`lint did not finish within the ${config.budgetSeconds}s budget - refusing the push (lint is not covered by the CI test backstop)`);
@@ -316,7 +309,9 @@ async function main() {
   if (!top) { log('not inside a git checkout'); await finishAndExit(2); return; }
   let code;
   try {
-    code = await runPrepushAffected({ repoRoot: path.resolve(top.trim()), dryRun, json });
+    const repoRoot = path.resolve(top.trim());
+    process.chdir(repoRoot);   // the child runner spawns in the process cwd
+    code = await runPrepushAffected({ repoRoot, dryRun, json });
   } catch (e) {
     log(`crashed: ${e?.stack ?? e}`);
     code = 2;
