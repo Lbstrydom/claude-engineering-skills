@@ -66,7 +66,8 @@ export function readCeilings(json, pointer) {
   let node = json;
   for (const raw of pointer.split('/').slice(1)) {
     const seg = raw.replaceAll('~1', '/').replaceAll('~0', '~');
-    node = node !== null && typeof node === 'object' ? node[seg] : undefined;
+    // Own properties only: `/files/__proto__` or `/constructor` must be "no map", never an inherited object.
+    node = node !== null && typeof node === 'object' && Object.hasOwn(node, seg) ? node[seg] : undefined;
   }
   if (node === null || typeof node !== 'object' || Array.isArray(node)) throw new Error(`no map at ${pointer}`);
   for (const [k, v] of Object.entries(node)) {
@@ -97,8 +98,8 @@ export function measureSize(buf, unit) {
 export function membersOf(budget, key, files) {
   const list = [...files];
   if (budget.members.kind === 'path') return list.includes(key) ? [key] : [];
+  if (!Object.hasOwn(budget.members.globs, key)) return null;
   const globs = budget.members.globs[key];
-  if (!globs) return null;
   const res = globs.map(globRe);
   return list.filter((f) => res.some((re) => re.test(f.replaceAll('\\', '/'))));
 }

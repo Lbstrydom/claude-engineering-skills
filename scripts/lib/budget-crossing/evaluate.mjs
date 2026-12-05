@@ -74,9 +74,9 @@ function openContext({ run, base, head, prBody = '', asOf = null, now = Date.now
 
 /** The member rule for a key: the policy's, or (for a key the policy does not know) the head config's. */
 function memberRule(ctx, budget, key) {
-  if (budget.members.kind === 'path' || budget.members.globs[key]) return budget;
+  if (budget.members.kind === 'path' || own(budget.members.globs, key)) return budget;
   const headBudget = ctx.headConfig?.budgets.find((b) => b.id === budget.id);
-  return headBudget?.members.kind === 'globs' && headBudget.members.globs[key] ? headBudget : budget;
+  return headBudget?.members.kind === 'globs' && own(headBudget.members.globs, key) ? headBudget : budget;
 }
 
 /** A key's members in one tree, computed once per (rule, key, tree). */
@@ -179,11 +179,11 @@ function measuredMembers(ctx, rule, key, unit) {
 
 /** A split: a file renamed out of K's base globs into a new key's globs, no overlap, the new key budgeted. */
 function splitInto(ctx, budget, key, mbMap, headMap) {
-  if (budget.members.kind !== 'globs' || !budget.members.globs[key]) return null;
+  if (budget.members.kind !== 'globs' || !own(budget.members.globs, key)) return null;
   const inK = (p) => membersOf(budget, key, [p]).length === 1;
   for (const n of Object.keys(headMap).filter((k) => !own(mbMap, k) && k !== key)) {
     const rule = memberRule(ctx, budget, n);
-    if (rule.members.kind !== 'globs' || !rule.members.globs[n]) continue;
+    if (rule.members.kind !== 'globs' || !own(rule.members.globs, n)) continue;
     const inN = (p) => membersOf(rule, n, [p]).length === 1;
     if ([...ctx.trees.head.keys()].some((p) => inK(p) && inN(p))) continue;
     const moved = renameList(ctx).filter((r) => inK(r.from) && inN(r.to) && !inK(r.to));

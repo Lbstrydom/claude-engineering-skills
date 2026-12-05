@@ -42,6 +42,12 @@ test('measureSize: lines match file-size-ratchet (split on \\n), chars fold CRLF
   assert.equal(measureSize(null, 'lines'), 0);
 });
 
+test('inherited property names are never a map or a member rule', () => {
+  assert.throws(() => readCeilings({ files: { a: 1 } }, '/files/__proto__'), /no map at/);
+  assert.throws(() => readCeilings({}, '/constructor'), /no map at/);
+  assert.equal(membersOf(VALID.budgets[1], 'constructor', ['src/shared/a.mjs']), null);
+});
+
 test('membersOf: path kind is the key itself, globs kind filters the file list', () => {
   const files = ['src/shared/a.mjs', 'src/feat/b.mjs', 'other.mjs', 'scripts/x.mjs'];
   assert.deepEqual(membersOf(VALID.budgets[0], 'scripts/x.mjs', files), ['scripts/x.mjs']);
