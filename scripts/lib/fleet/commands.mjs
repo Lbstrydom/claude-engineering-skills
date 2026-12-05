@@ -545,7 +545,8 @@ warning: startOid not recorded — ${start.reason}` : '')
 /**
  * A branch that exists only as a remote-tracking ref (`refs/remotes/<remote>/<name>`), made local so it can be adopted
  * (fleet feedback #4: `fleet add <branch>` refused a branch a teammate had pushed). Creates `<name>` from the remote ref with
- * NO tracking configuration (so rolling it back is just the ref) and NO checkout. Never overwrites: a local branch of that name is the caller's to use. Ambiguity (the name on two
+ * NO tracking configuration (so rolling it back is just the ref) and NO checkout. Never overwrites a branch: a local branch of that name is the caller's to use.
+ * A symbolic ref at the name is refused by a best-effort check that is NOT atomic with the create: a symref made by another process in between can still be replaced on a Git whose update-ref reads a dangling symref as absent. Ambiguity (the name on two
  * remotes) is refused, naming both — a guess would adopt the wrong tip.
  * @returns {{ok: true, created: string}|{ok: false, reason: string}|null} null when there is nothing to create (no remote ref)
  */
