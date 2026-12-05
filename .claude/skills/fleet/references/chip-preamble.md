@@ -28,11 +28,11 @@ ROUTE. ROUTE_CHOICE. [rule 3]
   direct fix: /audit-code --scope diff, then stop at ship-ready.
   /cycle --autonomous: /plan, then /audit-plan (stop at the first clean GPT round plus the final review), then STOP.
   landing or triage: cherry-pick, audit, stop at ship-ready.
-MODEL. Your launch set the model for your role (`references/model-per-phase.md`). BEFORE you write implementation code or run
-/audit-plan or /audit-code, read your own model (`get_session`, session_id "self", field `model`). On Opus, or unreadable: STOP,
-message the coordinator asking for the switch to claude-sonnet-5-5, end your turn, and write no implementation until a fresh
-self-read shows Sonnet. Your own request for a switch is not confirmation of one. [rule 16]
-[MODEL HANDOFF, /cycle --autonomous plan chips only. You plan on the strong model. When the plan is DRAFTED, BEFORE /audit-plan,
+MODEL. Your launch set the model for your role (`references/model-per-phase.md`). BEFORE you write implementation code, run
+/audit-plan or /audit-code or a final gate, or land (cherry-pick, merge), read your own `model` and `effort` (`get_session`,
+session_id "self"). Anything but claude-sonnet-5-5 at medium, or unreadable (no `get_session` included): STOP, message the
+coordinator asking for the switch, end your turn, and do that work only after a fresh self-read shows Sonnet at medium. Your own request for a switch is not confirmation of one. [rule 16]
+[MODEL HANDOFF, /cycle --autonomous plan chips only; the ONE exception to PHASE LENGTH and to stopping after plan audit. You plan on the strong model. When the plan is DRAFTED, BEFORE /audit-plan,
 END YOUR TURN and send the coordinator: "plan drafted: PLAN_PATH". Run /audit-plan and implement only after the coordinator
 says "go" on the cheaper model. [rule 16]]
 

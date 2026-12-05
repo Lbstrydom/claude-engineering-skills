@@ -34,15 +34,17 @@ right model**: an omitted field is a decision nobody made. The ROLE picks the mo
 
 ## 2. Worker self-check (chip)
 
-Before the FIRST of: writing implementation code, running `/audit-plan`, running `/audit-code`, the worker reads its own model
+Before the FIRST of: writing implementation code, running `/audit-plan`, `/audit-code` or a final gate, or landing (cherry-pick,
+merge), the worker reads its own model
 (`get_session` with `session_id "self"`: fields `model` and `effort`; a fresh read each time, never one remembered from earlier).
 
 - Sonnet (`claude-sonnet-5-5`) at `medium`: proceed. Right model, wrong effort: report it the same way.
-- Opus, or anything else, or the read fails: **fail closed.** Stop, message the parent coordinator ("on <model>, past planning;
-  switch me to claude-sonnet-5-5"), end the turn, and write no implementation. A message asking for the switch is NOT
+- Opus, any other model, the wrong effort, or the read fails: **fail closed.** Stop, message the parent coordinator ("on Opus,
+  past planning; switch me to claude-sonnet-5-5 at medium"), end the turn, and write no implementation. A message asking for the switch is NOT
   confirmation of it. Resume only when a fresh `get_session` self-read shows Sonnet.
 - A plan chip is the one legitimate Opus reader: it may be on Opus until it ends its turn after the draft.
-- A host with no `get_session` (VS Code, `hosts.md`): say the model unverified in the first status note; never claim Sonnet.
+- A host with no `get_session` (VS Code, `hosts.md`): the read cannot succeed, so ask the coordinator to confirm the launch
+  settings in writing and state them as unverified; never claim Sonnet. The coordinator's written confirmation is the resume condition.
 
 ## 3. Coordinator-pass check (detects drift, does not prevent it)
 
