@@ -345,9 +345,9 @@ describe('sync-pr-state CLI helpers', () => {
       const moved = prState.recheckClosedPrAdoption({ reason: 'diverged-closed-sync-pr' }, at);
       assert.equal(moved.reason, 'diverged-stale-checkout');
       assert.equal(moved.staleSyncPr.state, 'unknown');
-      rmSync(f);
+      rmSync(f, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
       assert.ok(prState.recheckClosedPrAdoption({ reason: 'diverged-closed-sync-pr' }, at));
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 
