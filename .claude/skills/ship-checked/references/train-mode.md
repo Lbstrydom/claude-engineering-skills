@@ -7,7 +7,8 @@ summary: /ship-checked --train runbook — plan, land, verify, sync a batch of s
 **Source-repo-gated** — use this ONLY when `package.json.name === "claude-engineering-skills"`;
 in any other repository say so and stop. `ship-train` is not part of the synced consumer
 tooling: it classifies PRs against the sync closure and publishes through the source
-repository's own sync tools, neither of which exists in a consumer.
+repository's own sync tools, neither of which exists in a consumer. **A consumer lands a batch of audited PRs with
+`ci-merge --train`** (`references/ci-merge.md` §Train): serial, pinned, skips a red PR, under the machine lease.
 
 **Kept source-repo-gated on purpose (2026-11-16).** A consumer's gap was the RECORD half (no status entry, no
 ship_event), and that is `references/record-catchup.md` — no train needed. Lifting the gate would not fix
