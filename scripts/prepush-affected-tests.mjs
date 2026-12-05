@@ -70,7 +70,8 @@ function checkoutFacts(repoRoot) {
   // Tracked CONTENT, not just status: a file already modified and modified again keeps the same porcelain line.
   const tracked = git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=no']);
   const diff = git(repoRoot, ['diff', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD', '--']);
-  const staged = git(repoRoot, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--']);   // the index too: an MM file can change its staged half alone
+  // The index too (an MM file can change its staged half alone), as blob ids: exact, read-only, and no patch to buffer.
+  const staged = git(repoRoot, ['ls-files', '-s', '-z']);
   const trackedPrint = tracked === null || diff === null || staged === null ? null
     : createHash('sha256').update(tracked).update('\0').update(diff).update('\0').update(staged).digest('hex');
   return { checkoutHead: head ? head.trim() : null, clean: status === null ? null : status === '', trackedPrint };
