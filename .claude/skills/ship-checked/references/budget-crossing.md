@@ -21,10 +21,17 @@ evidence. `DEST` is the branch the PR targets (usually `main`):
 ```bash
 git fetch origin "$DEST"
 s=0; node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --text-file .claude/tmp/pr-body.md || s=$?
-case $s in 0|3|4) ;; *) exit $s ;; esac
+echo "budget-crossing exit $s"
 ```
 
-The `|| s=$?` keeps a `set -e` shell from stopping on 3 or 4 before the `case` reads them. The base is the destination
+PowerShell (a native command's non-zero exit does not stop the script; read it from `$LASTEXITCODE`):
+
+```powershell
+$DEST = 'main'; git fetch origin $DEST
+node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --text-file .claude/tmp/pr-body.md; "budget-crossing exit $LASTEXITCODE"
+```
+
+The `|| s=$?` keeps a `set -e` shell from stopping on 3 or 4 before you act on the code (table below). The base is the destination
 tip, not the merge-base. The gate computes the merge-base itself, so a raise that landed after your branch was cut
 still counts. **Only exit 0 is a measured pass**; 3 and 4 measured nothing. Put their line in the ship card verbatim.
 
