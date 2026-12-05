@@ -1,0 +1,61 @@
+---
+summary: Model per phase — launch contract, worker self-check, pass check, and the app residual.
+---
+
+# Model per phase
+
+The rule (the user's, since 2026-11-13): **Opus 5.5 is for coordinators and for analysis or writing a plan. Sonnet 5.5, medium
+effort, is for `/audit-plan`, `/audit-code`, final gates, implementation and landing.** On 2026-12-05 every worker in four repos
+ran Opus through implementation and audits, because the app's `start_session` makes `model` optional and inherits the
+coordinator's Opus, and the recipe sat only in a memory note. Prose that nothing forces decays.
+
+**This is enforced by contract plus fail-closed self-checks, not by the app.** The app cannot be made to require `model`
+(residual, below). Control sits at LAUNCH; the gates that run after the work (`/audit-code`, ship-commit, the AI-Models trailer)
+only DETECT, because the spend has already happened.
+
+## 1. Launch contract (coordinator)
+
+Every `start_session` call states `model` AND `effort` explicitly. **Omission is a defect, even when it would have inherited the
+right model**: an omitted field is a decision nobody made. The ROLE picks the model:
+
+| Role | `model` | `effort` |
+|---|---|---|
+| implementation, audit, land | `claude-sonnet-5-5` | `medium` |
+| plan (analysis, writing a plan) | the strong model (Opus) | `medium` |
+
+- A **plan chip** is briefed to END ITS TURN after the plan draft, BEFORE `/audit-plan`, and send the coordinator "plan drafted:
+  PLAN_PATH". The coordinator switches it ONCE (`set_session_model` to `claude-sonnet-5-5`; a session cannot switch itself),
+  reads `model` and `effort` back with `get_session` (the start result is not the check), then replies "go" to the SAME session, which
+  already holds the draft. Where the host cannot switch a session, launch a fresh Sonnet chip from a hand-over note instead
+  (`handover-winddown.md`); never let the Opus chip implement. Switch once: a switch re-reads the conversation uncached.
+- A **card started later** (`own_initiative`, a `proposal_id`) carries the same rule: put the model and effort in the card. If the
+  card cannot carry them, switch the session the moment it starts, before it does any work, and read it back.
+- A `/cycle --autonomous` chip is a plan chip until the handoff, then an implementation chip.
+
+## 2. Worker self-check (chip)
+
+Before the FIRST of: writing implementation code, running `/audit-plan`, running `/audit-code`, the worker reads its own model
+(`get_session` with `session_id "self"`: fields `model` and `effort`; a fresh read each time, never one remembered from earlier).
+
+- Sonnet (`claude-sonnet-5-5`) at `medium`: proceed. Right model, wrong effort: report it the same way.
+- Opus, or anything else, or the read fails: **fail closed.** Stop, message the parent coordinator ("on <model>, past planning;
+  switch me to claude-sonnet-5-5"), end the turn, and write no implementation. A message asking for the switch is NOT
+  confirmation of it. Resume only when a fresh `get_session` self-read shows Sonnet.
+- A plan chip is the one legitimate Opus reader: it may be on Opus until it ends its turn after the draft.
+- A host with no `get_session` (VS Code, `hosts.md`): say the model unverified in the first status note; never claim Sonnet.
+
+## 3. Coordinator-pass check (detects drift, does not prevent it)
+
+Each pass, `list_sessions` with `linked: true`, then `get_session` each child that is past planning and still live (implementing,
+auditing, landing, or idle with an unmerged branch); skip done, merged and archived children, so the reads stay bounded. Flag any still on Opus (or an unreadable model) and switch it, or ask it to hold. Say in the pass
+note how many children were read; "none flagged" with zero read is not a result.
+
+## 4. Residual: the app's optional `model`
+
+Nothing stops a coordinator forgetting §1 except this contract and §3. A draft feature request the user may send; it is not sent
+by any session:
+
+> `start_session`: please make `model` required, or add per-role defaults (for example a `role` of plan / implement / audit
+> that maps to a configured model and effort). Today an omitted `model` silently inherits the coordinator's, so a rule that
+> workers run a cheaper model than coordinators fails by default and only a human-written convention holds it. A required
+> field, or a role default, makes the cheaper choice the one that needs no memory.

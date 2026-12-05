@@ -42,6 +42,7 @@ This is the list to read when asking "what is in flight?".
 | [a same-host CI job declares "CI running" with a marker file, no lease tooling in the CI clone](./fleet-lease-ci-running-marker.md) | `In Progress` |  |
 | [a load-aware machine lease — measure the real host before granting heavy work](./fleet-lease-host-load-aware.md) | `In Progress` |  |
 | [`fleet lease run` — re-entry by live token, `--wait 0` never queues, `bad-request` distinct, CI participation](./fleet-lease-run-reentry-and-zero-wait.md) | `In Progress` |  |
+| [Model-per-phase in the /fleet coordinator tooling: launch contract plus fail-closed self-checks](./fleet-model-per-phase-launch-contract.md) | `Approved` |  |
 | [fleet train id collision within one second (CI flake, run 44940239208)](./fleet-train-id-collision.md) | `In Progress` | implemented on branch claude/fleet-trainid-collision-9f2c, awaiting audit |
 | [fleet train landing friction — classified tier failures, kind-aware rerun, guard-only approval, git timeouts, contained branches, reason codes](./fleet-train-landing-friction.md) | `In Progress` |  |
 | [fleet — the rest of a work consumer's November run report](./fleet-work-consumer-feedback-nov-2.md) | `In Progress` | implemented on branch `claude/fleet-feedback-batch2`, PR pending |

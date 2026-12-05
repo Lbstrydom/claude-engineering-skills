@@ -112,13 +112,13 @@ args, 3 blocked/refused, 4 a train ran red (land). `--json` to parse.
 - **Removing a worktree is the user's decision.** `archive --apply` deletes one:
   show the dry run, apply only on the user's go-ahead in chat. Before removing
   ANY worktree (`archive --apply`, or a command `prune` printed), check the
-  host's session list (pinned, dormant included) for a session whose cwd is it, and ask the user about other hosts'
-  sessions (`references/hosts.md`); if one may exist, do not remove it.
+  host's session list (pinned, dormant included) for a session whose cwd is it, and ask about other hosts'
+  sessions (`references/hosts.md`); if one may exist, keep it.
   Both verbs also refuse while another worktree's `core.hooksPath` points inside it: run the printed re-point command first.
-- Each `FYI` line in `next` or the footer, and the machine lease line, are information, not a `DO`: relay them; never claim, archive or prune on one.
+- An `FYI` line in `next` or the footer, and the lease line, are information, not a `DO`: relay; never claim, archive or prune on one.
 - Coordinating, not participating (chip authority, routing, ship-ready end state, consumer sync, titles, sweeps, push lanes): `references/coordination.md`; the why: `references/coordination-rationale.md`.
-- **Background runs** go under `node scripts/run-heartbeat.mjs run …`, with `watch` armed on Monitor; STALE or UNKNOWN is never healthy, an expired watcher is no verdict: `references/background-runs.md`.
-- pr-mode `land --approve` prints a plan ONLY when every PR's required checks passed (a skipped check never ran; pending, missing and unknown refuse, with no plan): relay the refusal, approve again when green, and prefer `--serial`, which re-assesses before each merge. A head moved since `ready` reads `ready (stale)`: re-run `ready`. Interrupted `land`/`--serial`/`restack`: `references/landing.md`.
+- **Background runs** go under `node scripts/run-heartbeat.mjs run …` with `watch` armed on Monitor; STALE or UNKNOWN is never healthy: `references/background-runs.md`.
+- pr-mode `land --approve` prints a plan ONLY when every PR's required checks passed (skipped, pending, missing and unknown refuse): relay the refusal, approve again when green; prefer `--serial`. `ready (stale)`: re-run `ready`. Interrupted `land`/`--serial`/`restack`: `references/landing.md`.
 
 ## Config — optional `.fleet.json` at the repo root
 
@@ -139,6 +139,7 @@ situations — read them only when the trigger applies.
 | `references/chip-preamble.md` | The standard launch block for a chip prompt: authority, route, turn rule, claim, stop point, pre-authorised ship. | You write or paste a chip's launch prompt, or a chip asks what it may do alone. |
 | `references/coordination.md` | Coordinating without host messages — next, directives, unregistered work, and the numbered coordinator rules. | You coordinate sessions, post or read a directive, or dispatch chips. |
 | `references/coordination-rationale.md` | Why each coordinator rule exists, with the measurements, incidents and command detail the terse rules omit. | A coordinator rule needs its why, a measurement or exact detail. |
+| `references/model-per-phase.md` | Model per phase — launch contract, worker self-check, pass check, and the app residual. | You start or switch a chip, or check a model. |
 | `references/coordinator-playbook.md` | Coordinator playbook — merging, stacks, archiving, fast-forwards and rebases when one session coordinates the others. | You coordinate and are about to merge, archive, fast-forward a shared checkout or rebase onto a moved main. |
 | `references/ending-a-session.md` | Ending a session — release, archive-check, prune, archive, and stopping branch and worktree clutter. | You retire a session or prune a worktree or branch. |
 | `references/handover-winddown.md` | Wind-down before handover prepare — the directive, measured readiness, context file and safe-to-archive list. | You wind down before an account switch. |

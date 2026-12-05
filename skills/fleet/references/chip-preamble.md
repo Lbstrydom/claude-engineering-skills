@@ -28,8 +28,13 @@ ROUTE. ROUTE_CHOICE. [rule 3]
   direct fix: /audit-code --scope diff, then stop at ship-ready.
   /cycle --autonomous: /plan, then /audit-plan (stop at the first clean GPT round plus the final review), then STOP.
   landing or triage: cherry-pick, audit, stop at ship-ready.
-[MODEL HANDOFF, /cycle --autonomous only. You plan on the strong model. When /audit-plan converges, END YOUR TURN and send
-the coordinator: "plan audited, ready to implement: PLAN_PATH". Implement only after the coordinator says "go". [rule 16]]
+MODEL. Your launch set the model for your role (`references/model-per-phase.md`). BEFORE you write implementation code or run
+/audit-plan or /audit-code, read your own model (`get_session`, session_id "self", field `model`). On Opus, or unreadable: STOP,
+message the coordinator asking for the switch to claude-sonnet-5-5, end your turn, and write no implementation until a fresh
+self-read shows Sonnet. Your own request for a switch is not confirmation of one. [rule 16]
+[MODEL HANDOFF, /cycle --autonomous plan chips only. You plan on the strong model. When the plan is DRAFTED, BEFORE /audit-plan,
+END YOUR TURN and send the coordinator: "plan drafted: PLAN_PATH". Run /audit-plan and implement only after the coordinator
+says "go" on the cheaper model. [rule 16]]
 
 TURN. A FREE lease is not a turn. Two things wait for the coordinator to say it is your turn: opening a PR, and taking the
 heavy slot (fleet lease acquire, or lease run); a refused acquire queues you. Pushing your own branch does NOT wait: push
@@ -86,8 +91,8 @@ converged only with the artifact beside it (commit sha, PR number, CI run id or 
 ## Notes for the coordinator
 
 - **Fill ROUTE_CHOICE with one route.** The chip must not choose it (rule 3).
-- **Keep the model handoff for `/cycle --autonomous` chips**: the planning turn runs on the strong model and the chip stops
-  after `/audit-plan`; you switch its model and reply "go" (rule 16).
+- **State `model` and `effort` in every `start_session`** (omission is a defect; `references/model-per-phase.md`). Keep the
+  model handoff for plan chips: they stop after the draft, you switch once, verify with `get_session`, reply "go" (rule 16).
 - **A pre-authorised ship is a launch-prompt decision.** Include the bracketed block by default ONLY when the user's own
   instructions carry the standing coordinator-ship grant (`references/ship-batch.md`); otherwise leave it out and the chip ends
   at ship-ready as before. The coded check, not the chip's own reading of the list, decides at commit time.
