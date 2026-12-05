@@ -87,6 +87,15 @@ The gate refuses to report a clean pass when it didn't actually evaluate anythin
 - **Theme-apply integrity**: a `class`/`attribute` theme whose apply target matches
   nothing is surfaced as a warning (the state's parity evidence is suspect) — a
   silently-unflipped theme would fabricate parity evidence.
+- **Settled capture** (`capture-settle.mjs`): before any style read the extractor waits
+  for stylesheet links, fonts and two frames, then polls a style/DOM fingerprint until
+  two consecutive samples match, and re-reads it after the capture. A cell that never
+  settles, or moved during the read, is a `missingStates` entry (**UNVERIFIED**, exit 2
+  under `--gate`) — never a source of findings. `--settle-ms <n>` bounds the barrier.
+- **Every blocker is printed**: on `--gate` the human report lists ALL blocking findings
+  (those that survived scoping and the baseline) in a `BLOCKING` section before the
+  advisory list, regardless of severity; the JSON envelope carries `blockingFindings`
+  (each with its `divergenceKey`).
 - **`--themes` with an unknown name** → **exit 2** (the contract theme list is the
   single source of truth; a silent drop would capture a different matrix than
   requested).

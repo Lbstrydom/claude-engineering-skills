@@ -6,6 +6,8 @@
  * @module scripts/lib/visual/render
  */
 
+import { divergenceKey } from './drift.mjs';
+
 const SEV_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, info: 4 };
 
 /**
@@ -19,9 +21,10 @@ const SEV_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, info: 4 };
  * @param {string[]} [args.statesCollected]
  * @param {string[]} [args.warnings]
  * @param {number} [args.gateBlockers]
+ * @param {object[]} [args.blockers] - the findings that failed the gate (post-scope, post-baseline); ALL are printed
  * @returns {string}
  */
-export function renderHuman({ staticMode, url = null, findings = [], diagnostics = [], scorecard = [], unverifiableSurfaces = [], statesCollected = [], warnings = [], gateBlockers = 0 }) {
+export function renderHuman({ staticMode, url = null, findings = [], diagnostics = [], scorecard = [], unverifiableSurfaces = [], statesCollected = [], warnings = [], gateBlockers = 0, blockers = [] }) {
   const L = [];
   L.push('═══════════════════════════════════════');
   if (staticMode) {
@@ -55,17 +58,25 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
     L.push(`  ${mark} ${row.surfaceId} — ${row.status === 'unverified' ? 'UNVERIFIED (capture stall/empty)' : `${row.violations} violation(s)`}`);
   }
 
-  // Findings
+  // Findings. wine 65edfb56: under --gate every BLOCKING finding is printed first, in
+  // full, regardless of severity or the advisory cap — a gate that exits 1 must name
+  // what failed it (the blockers used to sort below the 40-line cut).
   const sorted = [...findings].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9));
   const gated = sorted.filter((f) => f.gateEligible);
-  L.push('', `Findings: ${findings.length} (${gated.length} gate-eligible)`);
-  for (const f of sorted.slice(0, 40)) {
-    const tag = f.gateEligible ? '⛔' : '·';
+  const line = (f, tag) => {
     const loc = [f.surfaceId, f.nodeKey, f.device, f.theme].filter(Boolean).join('/');
     L.push(`  ${tag} [${f.severity}] ${f.class} — ${loc}${f.property ? ` {${f.property}}` : ''}`);
     if (f.expected || f.actual) L.push(`      expected: ${f.expected ?? '—'} | actual: ${f.actual ?? '—'}`);
+  };
+  const blockerSet = new Set(blockers);
+  if (blockers.length) {
+    L.push('', `⛔ BLOCKING findings (${blockers.length}) — these failed the gate:`);
+    for (const f of [...blockers].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9))) line(f, '⛔');
   }
-  if (sorted.length > 40) L.push(`  …and ${sorted.length - 40} more`);
+  const rest = sorted.filter((f) => !blockerSet.has(f));
+  L.push('', `Findings: ${findings.length} (${gated.length} gate-eligible${blockers.length ? `, ${blockers.length} blocking listed above` : ''})`);
+  for (const f of rest.slice(0, 40)) line(f, f.gateEligible ? '⛔' : '·');
+  if (rest.length > 40) L.push(`  …and ${rest.length - 40} more (advisory or baselined; all are in the --out/--format json envelope)`);
 
   if (unverifiableSurfaces.length) L.push('', `⚠ Unverifiable surfaces (degraded, not gated): ${unverifiableSurfaces.join(', ')}`);
   for (const w of warnings) L.push(`⚠ ${w}`);
@@ -74,7 +85,7 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
 }
 
 /** Build the JSON envelope (the `--out`/`--format json` payload). */
-export function buildJson({ staticMode, url, findings, diagnostics, scorecard, unverifiableSurfaces, statesCollected, warnings, gateBlockers }) {
+export function buildJson({ staticMode, url, findings, diagnostics, scorecard, unverifiableSurfaces, statesCollected, warnings, gateBlockers, blockers }) {
   return {
     mode: staticMode ? 'static' : 'verify',
     url: url ?? null,
@@ -85,6 +96,7 @@ export function buildJson({ staticMode, url, findings, diagnostics, scorecard, u
     unverifiableSurfaces: unverifiableSurfaces ?? [],
     warnings: warnings ?? [],
     gateBlockers: gateBlockers ?? 0,
+    blockingFindings: (blockers ?? []).map((f) => ({ ...f, divergenceKey: divergenceKey(f) })),
   };
 }
 

@@ -26,6 +26,7 @@ import { stableNodeKey } from './node-key.mjs';
 import { resolveProvenance } from './provenance-resolver.mjs';
 import { playwrightInstallHint } from '../package-manager.mjs';
 import { buildPinInitScript, isDomFlip, readFlipState, probesDiffer } from './theme-flip.mjs';
+import { createSettleTracker, captureVerdict, SAMPLE_INTERVAL_MS, DEFAULT_SETTLE_MS } from './capture-settle.mjs';
 
 /** Computed properties collected per node (union of what the four tiers read). */
 export const COLLECTED_PROPS = [
@@ -60,11 +61,13 @@ const ANIM_FREEZE_INIT = `(()=>{const inject=()=>{const s=document.createElement
  * @param {boolean} [args.fullDom] - theme-safety v2: also capture the full-DOM
  *   text-candidate sweep (`scope:'fullDom'` nodes + per-state captureStats) for
  *   the contrast parity-delta. Default off → capture is byte-identical to v1.
+ * @param {number} [args.settleMs] - budget for the settle barrier (stylesheets, fonts,
+ *   style/DOM fingerprint stability). A page that does not settle is unverified.
  * @param {number} [args.fullDomNodeBudget] - early-stop bound on EMITTED full-DOM
  *   text candidates (visit ceiling = 25×); clipping sets `captureStats.truncated`.
  * @returns {Promise<{ok:boolean, code?:string, reason?:string, perState?:object[], unverifiableSurfaces?:string[], warnings?:string[], missingStates?:Array<{device:string,theme:string,reason:string}>, expectedStates?:number}>}
  */
-export async function runExtract({ url, contract, devices, themeNames = null, storageState = null, timeoutMs = 30000, fullDom = false, fullDomNodeBudget = 4000 }) {
+export async function runExtract({ url, contract, devices, themeNames = null, storageState = null, timeoutMs = 30000, fullDom = false, fullDomNodeBudget = 4000, settleMs = DEFAULT_SETTLE_MS }) {
   let chromium;
   try { ({ chromium } = await import('playwright')); }
   catch (err) {
@@ -149,9 +152,22 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             missingStates.push({ device: device.name, theme: theme.name, reason });
           } else {
             let flip = null;
+            let settle = null;
             const surfaceSels = surfaces.map((s) => s.selector);
-            const onSettled = async () => { flip = await reassertAndVerifyFlip(page, theme.apply, surfaceSels); };
+            const onSettled = async () => {
+              flip = await reassertAndVerifyFlip(page, theme.apply, surfaceSels);
+              settle = await settleCapture(page, surfaceSels, { settleMs, timeoutMs });
+            };
             const { nodes, capturedSurfaces, fullDomStats } = await collectState(page, { surfaces, props: COLLECTED_PROPS, timeoutMs, fullDom, fullDomNodeBudget, onSettled });
+            // Determinism gate (wine 1f91afb9): the page must have stopped moving before
+            // the style read AND still be in the same state after it. Otherwise the cell
+            // is UNVERIFIED (excluded + recorded), never a source of findings.
+            const verdict = captureVerdict(settle, await sampleFingerprint(page, surfaceSels).catch(() => null));
+            if (!verdict.ok) {
+              warnings.push(`${stateLabel}: ${verdict.reason}`);
+              missingStates.push({ device: device.name, theme: theme.name, reason: verdict.reason });
+              continue;
+            }
             // Re-read AFTER the style collection: the flip must still be live at capture
             // time, and the pin must not have given up on an app that keeps reverting it.
             if (isDomFlip(theme.apply)) flip = { ...(await readFlipState(page, theme.apply, surfaceSels)), probe: flip?.probe };
@@ -293,6 +309,60 @@ async function reassertAndVerifyFlip(page, apply, surfaceSelectors) {
     void document.body.offsetWidth;
   }, { apply, css: FREEZE_CSS });
   return readFlipState(page, apply, surfaceSelectors);
+}
+
+/**
+ * In-page style/DOM fingerprint: element count plus, per element in the audited
+ * subtrees (and html/body), the tag and the painted colour/size properties. Two equal
+ * consecutive samples mean the DOM and the styles stopped moving.
+ */
+async function sampleFingerprint(page, surfaceSelectors) {
+  return page.evaluate((sels) => {
+    const props = ['color', 'background-color', 'border-top-color', 'opacity', 'font-size', 'width', 'height', 'display'];
+    const seen = new Set();
+    const roots = [document.documentElement, document.body, ...sels.map((s) => document.querySelector(s))].filter(Boolean);
+    const parts = [];
+    let n = 0;
+    for (const r of roots) {
+      for (const el of [r, ...r.querySelectorAll('*')]) {
+        if (seen.has(el)) continue;
+        seen.add(el);
+        if (++n > 3000) break;
+        const cs = getComputedStyle(el);
+        parts.push(el.tagName + ':' + props.map((p) => cs.getPropertyValue(p)).join('|'));
+      }
+    }
+    return `${n}#${parts.join(';')}`;
+  }, surfaceSelectors);
+}
+
+/**
+ * Settle barrier (wine 1f91afb9). Bounded: networkidle, every stylesheet link loaded or
+ * errored, fonts ready, two animation frames, then poll the fingerprint until it is
+ * stable. Returns {settled, fingerprint, samples}; never throws.
+ */
+async function settleCapture(page, surfaceSelectors, { settleMs, timeoutMs }) {
+  const deadline = Date.now() + Math.min(settleMs, timeoutMs);
+  try {
+    await page.waitForLoadState('networkidle', { timeout: Math.min(2000, settleMs) }).catch(() => {});
+    await page.evaluate(async (budget) => {
+      const within = (p) => Promise.race([p, new Promise((r) => setTimeout(r, budget))]);
+      const links = [...document.querySelectorAll('link[rel~="stylesheet"]')].filter((l) => !l.sheet && !l.disabled);
+      await within(Promise.all(links.map((l) => new Promise((r) => { l.addEventListener('load', r, { once: true }); l.addEventListener('error', r, { once: true }); }))));
+      if (document.fonts && document.fonts.ready) { try { await within(document.fonts.ready); } catch { /* ignore */ } }
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      void document.body.offsetWidth;
+    }, Math.max(500, deadline - Date.now()));
+    const tracker = createSettleTracker();
+    while (true) {
+      const fp = await sampleFingerprint(page, surfaceSelectors);
+      if (tracker.push(fp)) return { settled: true, fingerprint: tracker.last, samples: tracker.samples };
+      if (Date.now() >= deadline) return { settled: false, fingerprint: tracker.last, samples: tracker.samples };
+      await page.waitForTimeout(SAMPLE_INTERVAL_MS);
+    }
+  } catch {
+    return { settled: false, fingerprint: null, samples: 0 };
+  }
 }
 
 /**

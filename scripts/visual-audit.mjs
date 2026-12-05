@@ -225,6 +225,7 @@ async function main() {
 
   // Gate scope (only meaningful with --gate).
   let gateBlockers = 0;
+  let blockingFindings = [];
   if (args.gate) {
     const isFull = args.scope === 'full';
     // `--scope full` gates the WHOLE contracted surface (allSurfaces sentinel), NOT
@@ -268,6 +269,7 @@ async function main() {
       process.stderr.write(`  [visual-audit] no ${BASELINE_FILE} — gate blocks on ALL ${blockers.length} changed-surface finding(s). Run with --update-baseline to accept today's findings and block only on new ones.\n`);
     }
     gateBlockers = blockers.length;
+    blockingFindings = blockers;
   }
 
   const statesCollected = ext.perState.map((s) => `${s.device}/${s.theme}`);
@@ -286,8 +288,8 @@ async function main() {
   const vrRes = writeVerifyResult(root, verifyResult);
   if (!vrRes.ok) process.stderr.write(`  [visual-audit] verify-result: ${vrRes.error}\n`);
 
-  const out = buildJson({ staticMode: false, url: args.verify, findings, diagnostics, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers });
-  emit(args, out, renderHuman({ staticMode: false, url: args.verify, findings, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers }));
+  const out = buildJson({ staticMode: false, url: args.verify, findings, diagnostics, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers, blockers: blockingFindings });
+  emit(args, out, renderHuman({ staticMode: false, url: args.verify, findings, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers, blockers: blockingFindings }));
 
   if (args.gate && gateBlockers > 0) process.exit(1);
   process.exit(0);
