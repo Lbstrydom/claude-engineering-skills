@@ -504,3 +504,31 @@ describe('code audit R2 fixes: no reading or grant at or past a deadline', () =>
     }
   });
 });
+
+describe('delta audit (c52cfcae..4b118981) fixes', () => {
+  it('H1: a whitespace-only limit is refused, a real zero accepted', () => {
+    assert.throws(() => H.hostLimits({ FLEET_HOST_MEM_MIN_FREE_MB: '  ' }), H.HostLoadConfigError);
+    assert.equal(H.hostLimits({ FLEET_HOST_MEM_MIN_FREE_MB: '0' }).memMinFreeMb, 0);
+  });
+  it('H2/M3: a pin with a misspelled key or not an object is refused', () => {
+    for (const bad of ['{"cpuBusyPtc":100,"memFreeMb":65536}', '[1,2]', '"x"']) assert.throws(() => H.pinnedLoad({ FLEET_HOST_LOAD_PIN: bad }), H.HostLoadConfigError, bad);
+    assert.equal(H.pinnedLoad({ FLEET_HOST_LOAD_PIN: '{"memFreeMb":100}' }).cpu.measured, false, 'control: an omitted field stays allowed');
+  });
+  it('H3: the CI gate honours FLEET_HOST_LOAD (off passes, said; invalid throws)', async () => {
+    const lines = [];
+    const busy = async () => load(cpuOk(99), memOk(50_000));
+    assert.equal(await gateRun(parseArgs(['gate', '--wait', '0']), { env: { FLEET_HOST_LOAD: 'off' }, measure: busy, err: (l) => lines.push(l) }), 0);
+    assert.match(lines.join(), /gate OFF/);
+    await assert.rejects(gateRun(parseArgs(['gate', '--wait', '0']), { env: { FLEET_HOST_LOAD: 'of' }, measure: busy, err: () => {} }), H.HostLoadConfigError);
+  });
+  it('M1: after a busy reading, a final poll with no time to sample refuses instead of admitting', async () => {
+    const c = { t: 0 };
+    const verdicts = ['busy', 'unmeasured'];
+    const r = await H.waitForHostCapacity({ waitMin: 1, pollMs: 59_950, now: () => c.t, sleep: async (ms) => { c.t += ms; }, measure: async () => verdicts.shift(), assess: (v) => ({ verdict: v, reasons: [v], text: v }) });
+    assert.deepEqual([r.ok, r.code], [false, 'host-busy']);
+  });
+  it('M2: an impossible memory reading (free above total) is not measured', () => {
+    assert.equal(H.validMemory({ measured: true, kind: 'commit', totalMb: 100, freeMb: 100_000 }), false);
+    assert.equal(H.validMemory({ measured: true, kind: 'commit', totalMb: 100_000, freeMb: 100 }), true);
+  });
+});

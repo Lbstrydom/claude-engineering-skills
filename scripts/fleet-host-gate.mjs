@@ -20,7 +20,7 @@
  */
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import {
-  HOST_BUSY_EXIT, HostLoadConfigError, SNAPSHOT_MAX_AGE_MS, assessForGate, assessHostLoad, fullMeasureMs, hostLimits, measureHostLoad,
+  HOST_BUSY_EXIT, HostLoadConfigError, SNAPSHOT_MAX_AGE_MS, assessForGate, assessHostLoad, fullMeasureMs, hostGateDisabled, hostLimits, measureHostLoad,
   readSnapshot, waitForHostCapacity, writeSnapshot,
 } from './lib/host-load.mjs';
 
@@ -78,7 +78,8 @@ export async function run(o, { env = process.env, measure = measureHostLoad, rea
     err(`host load published to ${file}: ${assessHostLoad(load, limits).text}`);
     return 0;
   }
-  // gate
+  // gate - the shared switch applies here too (delta audit H3): off is said and passes; an invalid value throws HostLoadConfigError.
+  if (hostGateDisabled(env)) { err('fleet-host-gate: host load gate OFF (FLEET_HOST_LOAD=off): not measured, not held back'); return 0; }
   const pollMs = Number(env.FLEET_HOST_POLL_MS) > 0 ? Number(env.FLEET_HOST_POLL_MS) : 30_000; // a test seam for the interval only
   const snapshotOf = () => (o.snapshot ? read(o.snapshot, new Date(now()), SNAPSHOT_MAX_AGE_MS) : { measured: false, reason: 'no --snapshot given' });
   const res = await waitForHostCapacity({

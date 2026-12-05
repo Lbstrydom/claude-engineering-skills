@@ -135,7 +135,7 @@
     {
       "case": "cli-entry-shared-lib",
       "sourceHead": "ff3c790b",
-      "why": "a shared lib imported by scripts/fleet.mjs (cli-entry.mjs) plus sync files: reaches the fleet family through the import graph",
+      "why": "a shared lib imported by scripts/fleet.mjs (cli-entry.mjs) plus sync files: reaches the fleet family through the import graph. Since 2026-12-05 (docs/plans/fleet-lease-host-load-aware.md) scripts/prepush-check.mjs takes the machine lease, so cli-entry.mjs also reaches it (lease-model -> file-io -> plan-paths -> cli-entry) and prepush-archive-lane-hook.test.mjs, which names prepush-check.mjs, now rightly runs: no mustSkip",
       "changed": [
         ".file-size-baseline.json",
         "scripts/lib/cli-entry.mjs",
@@ -152,9 +152,7 @@
         "tests/fleet-cli-approve.test.mjs",
         "tests/cli-entry.test.mjs"
       ],
-      "mustSkip": [
-        "tests/prepush-archive-lane-hook.test.mjs"
-      ]
+      "mustSkip": []
     },
     {
       "case": "merge-of-main-into-a-branch",

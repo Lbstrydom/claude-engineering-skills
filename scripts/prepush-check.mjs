@@ -59,7 +59,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { finishAndExit, log, toShellExitCode } from './lib/cli-io.mjs';
 import { runPrepushUnderLease } from './lib/fleet/prepush-lease.mjs';
-import { repoIdentity } from './lib/fleet/lease-cmd.mjs';
+import { repoIdentity } from './lib/fleet/lease-identity.mjs';
 import { dependencySetChanged } from './lib/dependency-identity.mjs';
 import { installedTreeStale } from './lib/installed-tree-identity.mjs';
 import { countTopLevelEntries, findNodeModules } from './lib/node-modules-resolver.mjs';

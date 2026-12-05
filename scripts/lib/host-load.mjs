@@ -60,7 +60,7 @@ export function hostLimits(env = process.env) {
   for (const [key, [name, lo, hi]] of Object.entries(LIMIT_VARS)) {
     const raw = env[name];
     if (raw === undefined || raw === '') continue;
-    const n = Number(raw);
+    const n = /^\d{1,9}$/.test(raw) ? Number(raw) : NaN;
     if (!Number.isInteger(n) || n < lo || n > hi) throw new HostLoadConfigError(`${name} must be a whole number from ${lo} to ${hi} (got ${JSON.stringify(raw)})`);
     out[key] = n;
   }
@@ -178,11 +178,12 @@ export function pinnedLoad(env = process.env, now = new Date()) {
   let p;
   try { p = JSON.parse(raw); } catch { throw new HostLoadConfigError(`${HOST_LOAD_PIN_ENV} is not JSON: ${raw}`); }
   const okNum = (v, hi) => v === undefined || (Number.isFinite(v) && v >= 0 && v <= hi);
-  if (!p || typeof p !== 'object' || !okNum(p.cpuBusyPct, 100) || !okNum(p.memFreeMb, 1e9)) throw new HostLoadConfigError(`${HOST_LOAD_PIN_ENV} must be {"cpuBusyPct": 0-100, "memFreeMb": n}, either optional (got ${raw})`);
+  const plain = p !== null && typeof p === 'object' && !Array.isArray(p) && Object.keys(p).every((k) => k === 'cpuBusyPct' || k === 'memFreeMb');
+  if (!plain || !okNum(p.cpuBusyPct, 100) || !okNum(p.memFreeMb, 1e9)) throw new HostLoadConfigError(`${HOST_LOAD_PIN_ENV} must be {"cpuBusyPct": 0-100, "memFreeMb": n}, either optional (got ${raw})`);
   return {
     v: 1, at: now.toISOString(), source: 'pin', host: os.hostname(),
     cpu: p.cpuBusyPct === undefined ? { measured: false, reason: 'not in the pin' } : { measured: true, busyPct: Math.round(p.cpuBusyPct), cores: 0, sampleMs: 0, scope: 'host' },
-    memory: p.memFreeMb === undefined ? { measured: false, reason: 'not in the pin' } : { measured: true, kind: 'commit', totalMb: 0, freeMb: Math.round(p.memFreeMb), usedPct: 0 },
+    memory: p.memFreeMb === undefined ? { measured: false, reason: 'not in the pin' } : { measured: true, kind: 'commit', freeMb: Math.round(p.memFreeMb) },
   };
 }
 
@@ -222,7 +223,7 @@ export const fullMeasureMs = (env = process.env) => hostLimits(env).sampleMs + P
  * snapshot) is unmeasured, never "ok" (code audit R1 H2).
  */
 export function validCpu(c) { return c?.measured === true && Number.isFinite(c.busyPct) && c.busyPct >= 0 && c.busyPct <= 100; }
-export function validMemory(m) { return m?.measured === true && Number.isFinite(m.freeMb) && m.freeMb >= 0 && (m.totalMb === undefined || (Number.isFinite(m.totalMb) && m.totalMb >= 0)); }
+export function validMemory(m) { return m?.measured === true && Number.isFinite(m.freeMb) && m.freeMb >= 0 && (m.totalMb === undefined || (Number.isFinite(m.totalMb) && m.totalMb > 0 && m.freeMb <= m.totalMb)); }
 const normCpu = (c) => (validCpu(c) ? c : c?.measured === true ? { measured: false, reason: 'its CPU reading carries no usable figure' } : (c ?? { measured: false, reason: 'no reading' }));
 const normMem = (m) => (validMemory(m) ? m : m?.measured === true ? { measured: false, reason: 'its memory reading carries no usable figure' } : (m ?? { measured: false, reason: 'no reading' }));
 
@@ -285,7 +286,8 @@ export async function waitForHostCapacity({
     log(`host busy - ${assessment.reasons.join('; ')}; waiting (next reading in ${Math.round(wait / 1000)} s, at most ${Math.ceil(left / 60_000)} min more)`);
     await sleep(wait, signal);
     if (signal?.aborted) return end(false, 'stopped', assessment);
-    if (now() >= deadline) return end(false, 'host-busy', assessment);
+    // Too little time left for a real sample after a busy reading: refused, never admitted on an empty reading (delta audit M1).
+    if (deadline - now() < MIN_MEASURE_MS) return end(false, 'host-busy', assessment);
   }
 }
 

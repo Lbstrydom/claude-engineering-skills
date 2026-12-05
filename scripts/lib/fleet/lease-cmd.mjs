@@ -22,6 +22,10 @@ import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
 import { cpuSaturationLine, machineCpu, sampleTree } from './lease-cpu.mjs';
 import { HostLoadConfigError } from '../host-load.mjs';
 import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
+import { repoIdentity } from './lease-identity.mjs';
+
+// Re-exported: callers that imported it from here keep working (it moved to lease-identity.mjs to keep its closure small).
+export { repoIdentity };
 import { CI_MARKER_ENV, ciMarkerLines, declaredCiMarker, readCiMarkers, withCiMarkers } from './lease-ci-marker.mjs';
 import { failed, ok, refused, selfId } from './commands.mjs';
 import { gitCommonDir, runGit } from './git-facts.mjs';
@@ -49,20 +53,6 @@ export const ALLOWED = Object.freeze({
 });
 
 const hhmm = (d) => `${d.toISOString().slice(11, 16)}Z`;
-
-/** `owner/repo` from the origin URL, else the checkout's folder name, else `unknown`. Display only; never compared. */
-function repoSlug(cwd) {
-  const remote = runGit(['remote', 'get-url', 'origin'], cwd);
-  const top = runGit(['rev-parse', '--show-toplevel'], cwd);
-  return repoLabel(remote.ok ? remote.stdout : '', top.ok ? top.stdout : '');
-}
-
-/** This checkout's `{repoKey, repo}`, or null when git cannot say (a lease needs a repo to attribute to). */
-export function repoIdentity(cwd) {
-  const c = gitCommonDir(cwd);
-  if (!c.ok) return null;
-  try { return { repoKey: repoKeyOf(c.dir), repo: repoSlug(cwd) }; } catch { return null; }
-}
 
 function wholeNumber(flags, name) {
   if (flags[name] === undefined) return undefined;
