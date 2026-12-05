@@ -131,9 +131,22 @@ export function classifyAttempts(runs, statuses = [], allow = new Set()) {
   return [...red].sort();
 }
 
+const CHECK_RUN_STATUSES = new Set(['queued', 'in_progress', 'completed', 'waiting', 'requested', 'pending']);
+const CHECK_RUN_CONCLUSIONS = new Set(['success', 'failure', 'neutral', 'cancelled', 'skipped', 'timed_out', 'action_required', 'stale', 'startup_failure']);
+const STATUS_STATES = new Set(['error', 'failure', 'pending', 'success']);
+const nonEmpty = (s) => typeof s === 'string' && s.length > 0;
+
+/** A history record is VALID, not merely present: a projected null or an unknown value is unmeasured, never ignored as clean. */
+export const HISTORY_SHAPES = Object.freeze({
+  page: (r) => r.page === true && Number.isSafeInteger(r.total) && r.total >= 0 && Number.isSafeInteger(r.n) && r.n >= 0,
+  checkRun: (r) => nonEmpty(r.name) && CHECK_RUN_STATUSES.has(r.status)
+    && (r.status === 'completed' ? CHECK_RUN_CONCLUSIONS.has(r.conclusion) : (r.conclusion === null || CHECK_RUN_CONCLUSIONS.has(r.conclusion))),
+  status: (r) => nonEmpty(r.context) && STATUS_STATES.has(r.state),
+});
+
 /**
- * Run one paginated `gh api` read of JSON lines. Every line must be an object carrying one of the `shapes` (each a key list),
- * else the read is unmeasured. Returns the rows grouped by the index of the shape they matched.
+ * Run one paginated `gh api` read of JSON lines. Every line must be an object some predicate in `shapes` accepts, else the read is
+ * unmeasured. Returns the rows grouped by the index of the predicate that accepted them.
  */
 function readJsonLines(d, args, shapes, what) {
   const r = d.gh(['api', '--paginate', ...args]);
@@ -143,8 +156,8 @@ function readJsonLines(d, args, shapes, what) {
     if (!line.trim()) continue;
     let row;
     try { row = JSON.parse(line); } catch { return { ok: false, error: `${what}: an unparseable line` }; }
-    const i = row && typeof row === 'object' && !Array.isArray(row) ? shapes.findIndex((keys) => keys.every((k) => k in row)) : -1;
-    if (i < 0) return { ok: false, error: `${what}: a record of an unexpected shape` };
+    const i = row && typeof row === 'object' && !Array.isArray(row) ? shapes.findIndex((ok) => ok(row)) : -1;
+    if (i < 0) return { ok: false, error: `${what}: an invalid record (${line.trim().slice(0, 120)})` };
     groups[i].push(row);
   }
   return { ok: true, groups };
@@ -174,14 +187,17 @@ export function readAllAttempts(repo, sha, d) {
   // `--jq` runs per page: a check-run page is an object wrapping `check_runs` with GitHub's own `total_count`. Each page prints
   // one metadata line (even when empty), then its rows.
   const runs = readJsonLines(d, [`repos/${repo}/commits/${sha}/check-runs?filter=all&per_page=100`, '--jq',
-    '{page: true, total: .total_count, n: (.check_runs | length)}, (.check_runs[] | {name,status,conclusion})'],
-  [['page', 'total', 'n'], ['name', 'status', 'conclusion']], 'check runs');
+    // A page that is not an object with an ARRAY `check_runs` is a jq error: `length` and `[]` would also accept an object.
+    'if type == "object" and (.check_runs | type) == "array" then ({page: true, total: .total_count, n: (.check_runs | length)}, (.check_runs[] | {name,status,conclusion})) else error("a check-run page of an unexpected shape") end'],
+  [HISTORY_SHAPES.page, HISTORY_SHAPES.checkRun], 'check runs');
   if (!runs.ok) return runs;
   const [pages, rows] = runs.groups;
   const gap = checkRunsIncomplete(pages, rows);
   if (gap) return { ok: false, error: `check runs on ${sha.slice(0, 8)}: ${gap}` };
-  // Each status page is an array: `.[]` flattens it, and an empty array prints nothing (an empty history, not an error).
-  const statuses = readJsonLines(d, [`repos/${repo}/commits/${sha}/statuses?per_page=100`, '--jq', '.[] | {context,state}'], [['context', 'state']], 'commit statuses');
+  // Each status page must be an array: `.[]` flattens it, and an empty array prints nothing (an empty history, not an error).
+  // A page of any other type is a jq error (non-zero exit), never iterated: `.[]` over an object would silently yield its values.
+  const statuses = readJsonLines(d, [`repos/${repo}/commits/${sha}/statuses?per_page=100`, '--jq',
+    'if type == "array" then (.[] | {context,state}) else error("a status page that is not an array") end'], [HISTORY_SHAPES.status], 'commit statuses');
   if (!statuses.ok) return statuses;
   return { ok: true, runs: rows, statuses: statuses.groups[0] };
 }
@@ -245,6 +261,8 @@ export async function processPr(ref, options, d) {
   let pinned = o.expectHead ?? null; // moves only to a head our own verified update-branch produced
   let settleSince = 0;
   let auditedHead = null; // train: the first head read, which the pin already proved is the audited one
+  let lockedBase = null; // train: the base branch at the first read
+  let auditedHistoryClean = false; // train: the audited head's full history was read and is clean (before any update-branch)
 
   for (;;) {
     const elapsed = d.now() - started;
@@ -258,7 +276,14 @@ export async function processPr(ref, options, d) {
 
     const head = v.headRefOid;
     out.head = head;
-    if (pinned && !String(head).startsWith(pinned) && !(ownMove && awaitingNewHeadFrom === expectedHead)) {
+    if (o.train) {
+      // The destination is locked at the first read: --match-head-commit binds the head, nothing binds the base (a retarget).
+      lockedBase ??= v.baseRefName ?? null;
+      if (!lockedBase) return finish('refused', 'base-unmeasured', { head, detail: 'GitHub did not name the base branch; nothing says where this would land' });
+      if (v.baseRefName !== lockedBase) return finish('refused', 'base-changed', { head, detail: `the PR now targets ${v.baseRefName}, not ${lockedBase} as when the train first read it` });
+      out.base = lockedBase;
+    }
+    if (pinned &&!String(head).startsWith(pinned) && !(ownMove && awaitingNewHeadFrom === expectedHead)) {
       return finish('refused', 'head-mismatch', { head, detail: `the PR head is ${head}, not the pushed ${pinned}; its checks are for another commit` });
     }
     auditedHead ??= head;
@@ -325,6 +350,14 @@ export async function processPr(ref, options, d) {
     // Every check on this head is terminal, none disallowed-failing. Report mode stops here.
     if (!o.merge) {
       return finish('green', out.allowedFailures.length ? 'green-with-allowed-failures' : 'all-checks-passed', { head });
+    }
+
+    // Train: an audited head that was ever red is skipped BEFORE anything is mutated (no update-branch, no new CI run).
+    if (o.train && !auditedHistoryClean) {
+      const h = historyVerdict(repo ?? repoFromUrl(v.url ?? out.url), [auditedHead], allow, d);
+      if (h.state === 'unmeasured') return finish('refused', 'attempts-unmeasured', { head, detail: `could not read every check-run attempt on ${h.sha.slice(0, 8)} (${h.error}); a red attempt cannot be ruled out` });
+      if (h.state === 'red') return finish('failed', 'failed-then-rerun', { head, failures: h.red, detail: `${h.red.join(', ')} failed on ${h.sha.slice(0, 8)} in an earlier attempt; a green rerun does not clear a red head` });
+      auditedHistoryClean = true;
     }
 
     const ms = v.mergeStateStatus;
@@ -405,6 +438,8 @@ export async function processPr(ref, options, d) {
       // The pre-merge read cannot see a failure posted between it and the merge: read both histories again now (plan 4).
       const h = historyVerdict(repo ?? repoFromUrl(v.url ?? out.url), [auditedHead, head], allow, d);
       if (h.state !== 'clean') out.postMergeHistory = h;
+      // Where it landed: the merged PR must still name the base the train locked (a retarget between read and merge).
+      if (after.view.baseRefName !== lockedBase) out.landedOnOtherBranch = { expected: lockedBase, actual: after.view.baseRefName ?? null };
     }
     if (o.deployWait) out.deploy = await waitForDeploy(out, v.url ?? out.url, o, d);
     return out;
@@ -477,6 +512,7 @@ export async function waitForDeploy(out, url, o, d) {
  */
 export async function runQueue(refs, options, d) {
   const results = [];
+  let stopped = null;
   for (const entry of refs) {
     const isPinned = entry !== null && typeof entry === 'object';
     const ref = isPinned ? entry.pr : entry;
@@ -484,9 +520,20 @@ export async function runQueue(refs, options, d) {
       results.push({ pr: ref, ok: false, merged: false, verdict: 'not-attempted', reason: 'an earlier PR in the queue did not merge' });
       continue;
     }
+    // A train STOPS at a merged-unverified PR: the base may already need investigating or a revert, so nothing more lands on it.
+    if (stopped) {
+      results.push({ pr: ref, ok: false, merged: false, verdict: 'not-attempted', reason: `PR ${stopped} merged unverified or unconfirmed; establish its state and resolve it, then start a new train for the rest` });
+      continue;
+    }
     const opts = isPinned && entry.head ? { ...options, expectHead: entry.head } : options;
     const r = await processPr(ref, opts, d);
-    if (options.continueOnFail && !r.ok) (d.log ?? (() => {}))(`${ref}: skipped (${r.reason ?? r.verdict}); the train continues with the next PR`);
+    // A merge GitHub accepted but that could not be read back may have landed: its state is unknown, so the train stops too.
+    if (options.continueOnFail && (isMergedUnverified(r) || r.verdict === 'merge-unconfirmed')) {
+      stopped = r.number ?? ref;
+      (d.log ?? (() => {}))(`${ref}: ${r.verdict === 'merge-unconfirmed' ? 'merge UNCONFIRMED' : 'merged UNVERIFIED'}; the train stops here`);
+    } else if (options.continueOnFail && !r.ok) {
+      (d.log ?? (() => {}))(`${ref}: skipped (${r.reason ?? r.verdict}); the train continues with the next PR`);
+    }
     results.push(r);
   }
   return results;
@@ -496,7 +543,23 @@ export async function runQueue(refs, options, d) {
  * A train merge whose base cannot be shown to be the one its CI ran against: it moved under the merge, or could not be read.
  * The merge happened (verdict stays `merged`), but the run must not read as clean (plan decision 5a).
  */
-export const isMergedUnverified = (r) => Boolean(r?.merged && (r.landedOnUntestedBase || r.landedBase?.state === 'unmeasured' || r.postMergeHistory));
+export const isMergedUnverified = (r) => Boolean(r?.merged && (r.landedOnUntestedBase || r.landedBase?.state === 'unmeasured' || r.postMergeHistory || r.landedOnOtherBranch));
+
+/**
+ * What to do about a merged-unverified PR, one line per cause, each against the evidence that settles THAT cause.
+ * @returns {string[]}
+ */
+export function remediationLines(r) {
+  const sq = r.mergeCommit ? String(r.mergeCommit) : 'the squash commit (sha unread: find it on the base branch)';
+  const out = [];
+  // A red found after landing is already a red head: no later green run clears it (a rerun may diagnose, never clear).
+  if (r.postMergeHistory?.state === 'red') out.push(`a failure was observed in the history of ${String(r.postMergeHistory.sha)} after the merge (when it ran is not established); a green run on ${sq} does not clear it. Investigate that check, then revert ${sq} or land a fix forward`);
+  // Unreadable history: a green squash run cannot say whether an earlier attempt failed, so recover the history itself.
+  if (r.postMergeHistory?.state === 'unmeasured') out.push(`recover the full check history of ${String(r.postMergeHistory.sha)} (check-runs?filter=all and statuses); if it shows a failure, or cannot be recovered, escalate and revert ${sq}`);
+  if (r.landedOnOtherBranch) out.push(`${sq} landed on ${r.landedOnOtherBranch.actual ?? 'an unread branch'}, not ${r.landedOnOtherBranch.expected}: revert it there and re-land the PR on the intended base`);
+  if (r.landedOnUntestedBase || r.landedBase?.state === 'unmeasured') out.push(`get CI for the squash commit ${sq} itself (its push run on the base branch); if that run is red, revert it. A later tip's CI includes other commits and is not attributable to this PR: investigate before reverting on it`);
+  return out;
+}
 
 /** Exit code for a result set: 1 any failed/refused/merged-unverified, else 3 any timeout, else 0. A failed deploy is a 1. */
 export function exitCodeFor(results) {
@@ -522,13 +585,8 @@ export function renderReport(results) {
     if (r.landedBase?.state === 'unmeasured') lines.push('  LANDED BASE UNMEASURED: the parent of the merge commit could not be read, so its CI base is unverified');
     if (r.postMergeHistory?.state === 'red') lines.push(`  RED AFTER LANDING: ${r.postMergeHistory.red.join(', ')} reported a failure on ${String(r.postMergeHistory.sha).slice(0, 8)} after the pre-merge read`);
     if (r.postMergeHistory?.state === 'unmeasured') lines.push(`  HISTORY UNMEASURED AFTER LANDING: ${r.postMergeHistory.error}`);
-    if (isMergedUnverified(r)) {
-      const sq = r.mergeCommit ? String(r.mergeCommit) : 'the squash commit (sha unread: find it on the base branch)';
-      // A red found after landing is already a red head: no later green run clears it (a rerun may diagnose, never clear).
-      lines.push(r.postMergeHistory?.state === 'red'
-        ? `  remediation: the PR head was red when it landed; a green run on ${sq} does not clear that. Revert ${sq} or land a fix forward, deciding from the failing check`
-        : `  remediation: get CI for the squash commit ${sq} itself (its push run on the base branch); if that run is red, revert it. A later tip's CI includes other commits and is not attributable to this PR: investigate before reverting on it`);
-    }
+    if (r.landedOnOtherBranch) lines.push(`  LANDED ON ANOTHER BRANCH: the PR was retargeted to ${r.landedOnOtherBranch.actual ?? '(unreadable)'} before the merge; the train locked ${r.landedOnOtherBranch.expected}`);
+    if (isMergedUnverified(r)) for (const line of remediationLines(r)) lines.push(`  remediation: ${line}`);
     if (r.deploy) lines.push(`  deploy ${r.deploy.name}: ${r.deploy.state}${r.deploy.reason ? ` (${r.deploy.reason})` : ''}`);
   }
   return lines.join('\n');

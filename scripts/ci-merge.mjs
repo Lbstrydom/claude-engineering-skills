@@ -8,7 +8,7 @@
  *   node scripts/ci-merge.mjs --pr 123 --merge                     # wait, then merge if safe (the caller's explicit merge decision)
  *   node scripts/ci-merge.mjs --pr 123,124 --merge                 # serial queue: one PR at a time, stops at the first that does not merge
  *   node scripts/ci-merge.mjs --pr current --wait-only             # the current branch's PR
- *   node scripts/ci-merge.mjs --train --pr 123@1a2b3c4,124@5d6e7f8 # merge train: audited heads, serial, skip a red PR, under the lease
+ *   node scripts/ci-merge.mjs --train --pr "123@$h123,124@$h124"   # merge train: each $h is the FULL audited sha; serial, skip a red PR, under the lease
  *
  * Flags:
  *   --pr <n[@sha][,n[@sha]...]|current>  PR number(s); required. `n@sha` pins that PR to the commit you audited
@@ -87,8 +87,9 @@ export function buildOptions({ values, bools }) {
   if (!raw.length) throw new ArgvError('ci-merge: --pr <n[@sha][,n[@sha]...]|current> is required');
   const entries = raw.map((p) => {
     if (p === 'current') return { pr: p, head: null };
-    const m = /^(\d+)(?:@([0-9a-f]{7,40}))?$/i.exec(p);
-    if (!m) throw new ArgvError(`ci-merge: "${p}" is not a PR number, or a PR number @ a hex commit sha`);
+    // Canonical decimal only: `007` and `7` would otherwise be two entries naming one PR.
+    const m = /^([1-9]\d*)(?:@([0-9a-f]{7,40}))?$/i.exec(p);
+    if (!m) throw new ArgvError(`ci-merge: "${p}" is not a PR number (no leading zero), or a PR number @ a hex commit sha`);
     return { pr: m[1], head: m[2] ? m[2].toLowerCase() : null };
   });
   const prs = entries.map((e) => e.pr);

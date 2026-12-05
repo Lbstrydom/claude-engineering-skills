@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyAttempts, classifyCheck, exitCodeFor, parseNameList, processPr, renderReport, runQueue, repoFromUrl } from '../scripts/lib/ci-merge.mjs';
+import { classifyAttempts, classifyCheck, exitCodeFor, parseNameList, processPr, remediationLines, renderReport, runQueue, repoFromUrl } from '../scripts/lib/ci-merge.mjs';
 import { buildOptions, main, parseArgv } from '../scripts/ci-merge.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'ci-merge.mjs');
@@ -433,13 +433,19 @@ function trainWorld(prs, { behind = {}, attempts = {}, statuses = {}, parents = 
     const [a0, a1, a2] = args;
     if (a0 === 'pr' && a1 === 'view') {
       const p = prs[a2];
-      const v = view({ number: Number(a2), url: url(a2), headRefOid: p.head, baseRefName: 'main', statusCheckRollup: p.rollup ?? [run('ci')], mergeStateStatus: p.ms ?? 'CLEAN' });
-      return { status: 0, stdout: JSON.stringify(merged.has(a2) ? { ...v, state: 'MERGED', mergeCommit: { oid: H(String(a2).slice(-1) === '7' ? 'e' : 'f') } } : v), stderr: '' };
+      p.reads = (p.reads ?? 0) + 1;
+      const base = typeof p.base === 'function' ? p.base(p.reads) : (p.base ?? 'main');
+      const v = view({ number: Number(a2), url: url(a2), headRefOid: p.head, baseRefName: base, statusCheckRollup: p.rollup ?? [run('ci')], mergeStateStatus: typeof p.ms === 'function' ? p.ms(p) : (p.ms ?? 'CLEAN') });
+      return { status: 0, stdout: JSON.stringify(merged.has(a2) ? { ...v, baseRefName: p.mergedBase ?? base, state: 'MERGED', mergeCommit: { oid: H(String(a2).slice(-1) === '7' ? 'e' : 'f') } } : v), stderr: '' };
     }
     if (a0 === 'pr' && a1 === 'merge') { merged.add(a2); return { status: 0, stdout: '', stderr: '' }; }
     if (a0 === 'pr' && a1 === 'update-branch') { onUpdate?.(a2, prs); return { status: 0, stdout: '', stderr: '' }; }
     if (a0 !== 'api') return { status: 1, stdout: '', stderr: `unexpected ${args.join(' ')}` };
     const path = args.find((x) => x.startsWith('repos/'));
+    // The history reads must ask for EVERY attempt and EVERY page: a fake that answered anything would hide a dropped flag.
+    // Checked before any per-test override, so no test can answer a read the production code built wrongly.
+    if (/check-runs/.test(path) && (!path.includes('filter=all') || !args.includes('--paginate') || !args.some((x) => x.includes('(.check_runs | type) == "array"')))) return { status: 1, stdout: '', stderr: 'test fake: check-runs read without filter=all, --paginate or the array-page guard' };
+    if (/\/statuses/.test(path) && (!args.includes('--paginate') || !args.some((x) => x.includes('if type == "array"')))) return { status: 1, stdout: '', stderr: 'test fake: statuses read without --paginate or the array-page guard' };
     for (const [re, fn] of Object.entries(api)) if (new RegExp(re).test(path)) return fn(path);
     let m;
     if ((m = /compare\/main\.\.\.([0-9a-f]{40})$/.exec(path))) return { status: 0, stdout: JSON.stringify({ behind: behind[m[1]] ?? 0, base: BASE }), stderr: '' };
@@ -499,12 +505,12 @@ describe('merge train: a rerun never clears a red head', () => {
   });
   test('a failure posted after the pre-merge read is caught on the post-merge re-read: merged-unverified, exit 1', async () => {
     let reads = 0;
-    const w = trainWorld({ 7: { head: H('1') } }, { api: { 'check-runs': () => { reads += 1; return { status: 0, stdout: [PG(1, 1), JSON.stringify({ name: 'ci', status: 'completed', conclusion: reads > 1 ? 'failure' : 'success' })].join('\n'), stderr: '' }; } } });
+    const w = trainWorld({ 7: { head: H('1') } }, { api: { 'check-runs': () => { reads += 1; return { status: 0, stdout: [PG(1, 1), JSON.stringify({ name: 'ci', status: 'completed', conclusion: w.mergeCalls().length ? 'failure' : 'success' })].join('\n'), stderr: '' }; } } });
     const res = await train(w, [{ pr: '7', head: H('1') }]);
     assert.equal(res[0].verdict, 'merged');
     assert.equal(res[0].postMergeHistory.state, 'red');
     assert.equal(exitCodeFor(res), 1);
-    assert.match(renderReport(res), /RED AFTER LANDING[\s\S]*does not clear that\. Revert e{40} or land a fix forward/);
+    assert.match(renderReport(res), /RED AFTER LANDING[\s\S]*when it ran is not established[\s\S]*does not clear it\. Investigate that check, then revert e{40} or land a fix forward/);
   });
   test('a failed attempt under a green rerun -> failed-then-rerun, no merge', async () => {
     const w = trainWorld({ 7: { head: H('1') } }, { attempts: { [H('1')]: [{ name: 'ci', status: 'completed', conclusion: 'failure' }, { name: 'ci', status: 'completed', conclusion: 'success' }] } });
@@ -664,5 +670,118 @@ describe('merge train: CLI and lease', () => {
     for (const f of ['scripts/ci-merge.mjs', 'scripts/lib/ci-merge.mjs', 'scripts/lib/fleet/lease-run.mjs', 'scripts/lib/fleet/lease.mjs', 'scripts/lib/fleet/lease-cmd.mjs']) {
       assert.ok([...files].some((x) => x.endsWith(f)), `${f} missing from the sync closure`);
     }
+  });
+});
+
+describe('merge train: audit round 1 fixes', () => {
+  test('a red attempt on a BEHIND audited head is skipped before any update-branch (strict and non-strict bases)', async () => {
+    const red = { [H('1')]: [{ name: 'ci', status: 'completed', conclusion: 'failure' }, { name: 'ci', status: 'completed', conclusion: 'success' }] };
+    for (const extra of [{ behind: { [H('1')]: 2 } }, {}]) {
+      const ms = extra.behind ? 'CLEAN' : 'BEHIND';
+      const w = trainWorld({ 7: { head: H('1'), ms } }, { attempts: red, ...extra });
+      const [r] = await train(w, [{ pr: '7', head: H('1') }]);
+      assert.equal(r.reason, 'failed-then-rerun', ms);
+      assert.ok(!w.calls.some((c) => c.startsWith('pr update-branch')), `${ms}: no update-branch for a head already red`);
+    }
+  });
+  test('a PR retargeted between reads is refused base-changed before any merge', async () => {
+    // Checks still running on the first read, so the train reads again; by then the PR targets another branch.
+    const w = trainWorld({ 7: { head: H('1'), base: (n) => (n === 1 ? 'main' : 'release'), rollup: [run('ci', null, 'IN_PROGRESS')] } });
+    const [r] = await runQueue([{ pr: '7', head: H('1') }], { merge: true, train: true, continueOnFail: true, settleMs: 0, timeoutMs: 1e9 }, { gh: w.gh, ...clock(), log: () => {} });
+    assert.equal(r.reason, 'base-changed');
+    assert.equal(w.mergeCalls().length, 0);
+  });
+  test('merged onto another branch -> merged-unverified, the train STOPS, the rest not-attempted', async () => {
+    const w = trainWorld({ 7: { head: H('1'), mergedBase: 'release' }, 8: { head: H('2') } });
+    const res = await train(w, [{ pr: '7', head: H('1') }, { pr: '8', head: H('2') }]);
+    assert.deepEqual(res[0].landedOnOtherBranch, { expected: 'main', actual: 'release' });
+    assert.equal(res[1].verdict, 'not-attempted');
+    assert.match(res[1].reason, /merged unverified/);
+    assert.deepEqual(w.mergeCalls(), [`pr merge 7 --squash --match-head-commit ${H('1')}`]);
+    assert.equal(exitCodeFor(res), 1);
+    assert.match(renderReport(res), /LANDED ON ANOTHER BRANCH[\s\S]*remediation: e{40} landed on release, not main/);
+  });
+  test('the base moving under a merge also stops the train (no more merges on a suspect base)', async () => {
+    const w = trainWorld({ 7: { head: H('1') }, 8: { head: H('2') } }, { landedOn: H('d') });
+    const res = await train(w, [{ pr: '7', head: H('1') }, { pr: '8', head: H('2') }]);
+    assert.deepEqual(res.map((r) => r.verdict), ['merged', 'not-attempted']);
+  });
+  test('invalid history records are unmeasured, never ignored as clean', async () => {
+    for (const row of [
+      { name: 'ci', status: 'completed', conclusion: null },
+      { name: 'ci', status: null, conclusion: 'failure' },
+      { name: 'ci', status: 'exploded', conclusion: null },
+      { name: '', status: 'completed', conclusion: 'success' },
+      { name: 'ci', status: 'completed', conclusion: 'weird' },
+    ]) {
+      const w = trainWorld({ 7: { head: H('1') } }, { attempts: { [H('1')]: [row] } });
+      const [r] = await train(w, [{ pr: '7', head: H('1') }]);
+      assert.equal(r.reason, 'attempts-unmeasured', JSON.stringify(row));
+    }
+    for (const st of [{ context: 'ci', state: null }, { context: null, state: 'failure' }, { context: 'ci', state: 'meh' }]) {
+      const w = trainWorld({ 7: { head: H('1') } }, { statuses: { [H('1')]: [st] } });
+      const [r] = await train(w, [{ pr: '7', head: H('1') }]);
+      assert.equal(r.reason, 'attempts-unmeasured', JSON.stringify(st));
+    }
+  });
+  test('an unmeasured post-merge history has its own remediation (recover the history), not the squash-CI one', () => {
+    const r = { merged: true, mergeCommit: H('e'), postMergeHistory: { state: 'unmeasured', sha: H('1'), error: 'HTTP 502' }, landedBase: { state: 'tested' } };
+    const lines = remediationLines(r);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /recover the full check history/);
+  });
+  test('a leading-zero PR number is refused, so 007 and 7 cannot both enter a train', () => {
+    assert.throws(() => buildOptions(parseArgv(['--train', '--pr', `7@${H('1')},007@${H('1')}`])), /no leading zero/);
+  });
+});
+
+describe('merge train: the REAL machine lease', () => {
+  test('while another holder has the gate slot the train exits 3 with zero gh calls; once released it runs', async () => {
+    const { runUnderLease } = await import('../scripts/lib/fleet/lease-run.mjs');
+    const fs = await import('node:fs'); const os = await import('node:os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-merge-train-lease-'));
+    const identity = { repoKey: 'abcdef012345', repo: 'o/r' }; // the lease schema's repoKey: 12 lowercase hex
+    const lease = { dir, identity };
+    const prev = process.exitCode;
+    // Held outside the try, so `finally` can always release the competing job and wait for it, whatever failed first.
+    let release = () => {}; const held = new Promise((r) => { release = r; });
+    let other = Promise.resolve();
+    try {
+      let granted; const grantedP = new Promise((r) => { granted = r; });
+      other = runUnderLease({ dir, identity: { repoKey: identity.repoKey, holder: 'someone-else' }, repo: 'o/r', kind: 'gate', forMin: 30, waitMin: 0, log: () => {} }, async () => { granted(); await held; });
+      // If the competing holder is not granted, fail with its outcome instead of hanging on a promise nothing resolves.
+      await Promise.race([grantedP, other.then((r) => { throw new Error(`the competing holder was not granted: ${JSON.stringify(r)}`); })]);
+      const w1 = trainWorld({ 7: { head: H('1') } }); let env1;
+      const code1 = await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: w1.gh, ...clock(), log: () => {}, env: {}, emit: (e) => { env1 = e; }, lease });
+      assert.equal(code1, 3, JSON.stringify(env1?.lease));
+      assert.equal(env1.lease.outcome, 'not-granted');
+      assert.equal(w1.calls.length, 0);
+      release(); await other;
+      const w2 = trainWorld({ 7: { head: H('1') } }); let env2;
+      const code2 = await main(['--train', '--lease-wait', '0', '--pr', `7@${H('1')}`], { gh: w2.gh, ...clock(), log: () => {}, env: {}, emit: (e) => { env2 = e; }, lease });
+      assert.equal(code2, 0, JSON.stringify(env2?.lease));
+      assert.equal(env2.results[0].verdict, 'merged');
+    } finally {
+      release();
+      await other.catch(() => {}); // settled before the directory goes; a failure above is still the one reported
+      process.exitCode = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('merge train: audit round 3 fix', () => {
+  test('a merge accepted but not read back (merge-unconfirmed) STOPS the train: its state is unknown', async () => {
+    const w = trainWorld({ 7: { head: H('1') }, 8: { head: H('2') } });
+    let merged7 = false;
+    const gh = (args) => {
+      if (args[0] === 'pr' && args[1] === 'merge' && args[2] === '7') merged7 = true;
+      if (merged7 && args[0] === 'pr' && args[1] === 'view' && args[2] === '7') return { status: 1, stdout: '', stderr: 'HTTP 502' };
+      return w.gh(args);
+    };
+    const res = await runQueue([{ pr: '7', head: H('1') }, { pr: '8', head: H('2') }], { merge: true, train: true, continueOnFail: true, settleMs: 0 }, { gh, ...clock(), log: () => {} });
+    assert.deepEqual(res.map((r) => r.verdict), ['merge-unconfirmed', 'not-attempted']);
+    assert.ok(!w.calls.some((c) => c.startsWith('pr merge 8')), 'PR 8 must not merge after an unconfirmed merge');
+    assert.equal(exitCodeFor(res), 1);
   });
 });

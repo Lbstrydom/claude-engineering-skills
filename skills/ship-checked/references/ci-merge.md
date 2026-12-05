@@ -69,9 +69,12 @@ node scripts/ci-merge.mjs --train --pr "123@$h123,124@$h124" --lease-wait 30
   must be exactly `[old head, a base commit]`, CI is waited for again, and the merge is pinned to that new head. A base
   that does not require up-to-date branches still gets this; plain `--merge` does not.
 - **Nothing local.** No local branch, fetch or checkout is read, so a stale local `main` cannot stop a train.
-- **Merged but unverified** exits 1 even though the PR merged: the base moved between the check and the merge
-  (`LANDED ON AN UNTESTED BASE`), or a failure appeared on the head after the pre-merge read (`RED AFTER LANDING`). The
-  report names the squash sha and what to do.
+- **The base is locked at the first read.** A PR retargeted mid-train is skipped (`base-changed`).
+- **Merged but unverified STOPS the train** (exit 1, the rest `not-attempted`): the base moved between the check and
+  the merge (`LANDED ON AN UNTESTED BASE`), a failure appeared after the pre-merge read (`RED AFTER LANDING`), the
+  history became unreadable, or it landed on another branch. A merge GitHub accepted but that could not be read back
+  (`merge-unconfirmed`) stops it too. The report names the squash sha and what settles each cause; resolve it, then
+  start a new train for the rest.
 - **Machine lease.** The whole train holds the `gate` slot at `high` priority, waiting up to `--lease-wait` minutes
   (default 30, `0` refuses at once). Not granted: exit 3, nothing read or merged. Inside `fleet lease run` it uses
   that lease.
