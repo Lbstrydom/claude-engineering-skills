@@ -25,7 +25,7 @@ import { spawnSync } from 'node:child_process';
 import { assertKnownFlags, ArgvError, finishAndExit, requiredFlagValue } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { defaultRunGit } from './lib/budget-crossing/git.mjs';
-import { evaluate, exitCodeFor, fleetFindings, candidates, censusFor, describeAdoptedElsewhere, EXIT } from './lib/budget-crossing/evaluate.mjs';
+import { evaluate, exitCodeFor, exitCodeForCandidates, fleetFindings, candidates, censusFor, describeAdoptedElsewhere } from './lib/budget-crossing/evaluate.mjs';
 
 const CLI = 'budget-crossing-gate';
 const GH_TIMEOUT_MS = 30000;
@@ -172,11 +172,7 @@ async function main() {
       if (!c.raised.length && !c.nearCeiling.length) process.stdout.write(`${CLI}: no raise and nothing near its ceiling\n`);
     }
     // Advisory, but never silent about measuring nothing: the same codes as a judged run (2 / 3 / 4), never 0.
-    let code = EXIT.PASS;
-    if (!c.ok) code = EXIT.UNMEASURED;
-    else if (c.policy === 'none') code = EXIT.NOT_ADOPTED;
-    else if (c.policy === 'elsewhere') code = EXIT.ADOPTED_ELSEWHERE;
-    await finishAndExit(code); return;
+    await finishAndExit(exitCodeForCandidates(c, { requireConfig })); return;
   }
 
   let prBody = '';

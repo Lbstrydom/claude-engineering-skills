@@ -34,7 +34,7 @@ still counts. **Only exit 0 is a measured pass**; 3 and 4 measured nothing. Put 
 | 1 | `REFUSED`: raised again within 30 days with no evidence | **stop the ship.** Fix it structurally: split the domain by purpose, or move the new module into a feature folder. If the raise is genuinely right, write a census (below) or ask Louis |
 | 2 | could not check: shallow clone, unreadable revision or baseline, invalid policy, or `BROKEN DECLARATION` (the gate the policy names does not exist at the head) | **stop.** `git fetch --unshallow`, fix the policy, or restore or re-point the declared gate; never ship it as checked |
 | 3 | `NOT ADOPTED`: no `.audit-loop/budget-crossings.json` | continue; the card says `Budget second crossing: NOT ADOPTED (nothing measured)`, never "passed" |
-| 4 | `ADOPTED ELSEWHERE`: the policy names another gate that enforces the rule, and it exists at the head | continue; the card carries the `ADOPTED ELSEWHERE: <name> (<path or npm script>)` line, and that gate's own result is the measurement |
+| 4 | `ADOPTED ELSEWHERE`: the policy declares another gate enforces the rule, and that file or npm script exists at the head. The gate did not run it | continue; the card says `Budget second crossing: not measured here — declared to <name> (<path or npm script>)`. This skill does not check that the declared gate ran or passed: that is the repo's own CI or hook |
 
 ## The evidence forms
 

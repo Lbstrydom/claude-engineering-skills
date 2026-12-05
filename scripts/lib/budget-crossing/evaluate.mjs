@@ -69,16 +69,21 @@ const GATE_MODES = new Set(['100644', '100755']);
  */
 function verifyDeclaration(ctx) {
   const by = parseDeclaredBy(ctx.declaration.by);
+  // A regular file only: a symlink is also a blob, but its content is link text, never the gate or the package file.
+  const regularFile = (p) => {
+    const e = entryAt(ctx.run, ctx.headSha, p);
+    if (!e) return { ok: false, reason: `${p} does not exist at the head` };
+    if (e.type !== 'blob' || !GATE_MODES.has(e.mode)) return { ok: false, reason: `${p} at the head is ${e.type} mode ${e.mode}, not a regular file` };
+    return { ok: true, id: e.id };
+  };
   if (by.kind === 'path') {
-    const e = entryAt(ctx.run, ctx.headSha, by.path);
-    if (!e) return { ok: false, reason: `${by.path} does not exist at the head` };
-    if (e.type !== 'blob' || !GATE_MODES.has(e.mode)) return { ok: false, reason: `${by.path} at the head is ${e.type} mode ${e.mode}, not a regular file` };
-    return { ok: true, check: `${by.path} is a committed file at the head` };
+    const f = regularFile(by.path);
+    return f.ok ? { ok: true, check: `${by.path} is a committed file at the head` } : f;
   }
-  const id = ctx.trees.head.get('package.json');
-  if (!id) return { ok: false, reason: `npm run ${by.script}: there is no package.json at the head` };
+  const pkgFile = regularFile('package.json');
+  if (!pkgFile.ok) return { ok: false, reason: `npm run ${by.script}: ${pkgFile.reason}` };
   let pkg;
-  try { pkg = JSON.parse(blob(ctx, id).toString('utf8')); } catch (e) {
+  try { pkg = JSON.parse(blob(ctx, pkgFile.id).toString('utf8')); } catch (e) {
     if (e instanceof GitReadError) throw e;
     return { ok: false, reason: `npm run ${by.script}: package.json at the head is not JSON (${e.message})` };
   }
@@ -103,7 +108,8 @@ function declarationOutcome(ctx) {
 
 /** One line for any surface: who enforces the rule, and that this gate measured nothing. */
 export function describeAdoptedElsewhere(a) {
-  return `ADOPTED ELSEWHERE: ${a.name} (${a.by}) enforces the second-crossing rule; this gate measured nothing. `
+  return `ADOPTED ELSEWHERE: ${a.name} (${a.by}) is declared to enforce the second-crossing rule; this gate measured `
+    + 'nothing and did not run it. '
     + `Declared in ${CONFIG_PATH}${a.declaredAt === 'base' ? ' at the base' : ''}: ${a.reason}`
     + `${a.headDropsDeclaration ? ' (the head removes the declaration; the base still applies to this change)' : ''}`;
 }
@@ -390,6 +396,16 @@ export function exitCodeFor(report, { requireConfig = false } = {}) {
   if (report.policy === 'elsewhere') return EXIT.ADOPTED_ELSEWHERE;
   if (report.results.some((r) => r.verdict === 'unmeasured')) return EXIT.UNMEASURED;
   return report.results.some((r) => r.verdict === 'refused') ? EXIT.REFUSED : EXIT.PASS;
+}
+
+/**
+ * The exit code for a `candidates()` result, through the same rule as a judged run, so `--report` can never drift from
+ * it (no policy is 3, or 2 under `requireConfig`; a declaration is 4; unmeasured is 2). Raised keys are not judged
+ * here, so a measured report is 0.
+ */
+export function exitCodeForCandidates(c, opts = {}) {
+  if (!c.ok) return EXIT.UNMEASURED;
+  return exitCodeFor({ policy: c.policy, results: [], global: null }, opts);
 }
 
 /**

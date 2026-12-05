@@ -68,6 +68,29 @@ test('NOT ADOPTED is exit 3 (2 with --require-config) and a fleet info finding, 
   assert.match(res.stdout, /NOT ADOPTED/);
   assert.doesNotMatch(res.stdout, /clean|ADOPTED ELSEWHERE/);
   assert.equal(cli(r.dir, ['--base', 'main', '--require-config']).status, 2);
+  // --report shares the judged run's rule, --require-config included.
+  assert.equal(cli(r.dir, ['--report', '--base', 'main']).status, 3);
+  assert.equal(cli(r.dir, ['--report', '--base', 'main', '--require-config']).status, 2);
+});
+
+test('a package.json that is a symlink is a broken npm declaration: its blob is link text, never the package', () => {
+  const r = repo({ [CONFIG]: { adoptedElsewhere: { ...DECL, by: 'npm run budget' } }, 'a.txt': 'a' });
+  r.write('.linktext', '{"scripts":{"budget":"true"}}');
+  const id = r.git(['hash-object', '-w', '.linktext']);
+  r.remove('.linktext');
+  r.git(['update-index', '--add', '--cacheinfo', `120000,${id},package.json`]);
+  r.git(['commit', '-q', '-m', 'symlink package'], { GIT_COMMITTER_DATE: '2026-11-21T12:00:00Z', GIT_AUTHOR_DATE: '2026-11-21T12:00:00Z' });
+  const res = cli(r.dir, ['--base', 'main']);
+  assert.equal(res.status, 2, res.stdout + res.stderr);
+  assert.match(res.stdout, /BROKEN DECLARATION.*package\.json at the head is blob mode 120000/);
+});
+
+test('a declaration name or reason with a control character is an invalid policy (it could forge an output line)', () => {
+  for (const decl of [{ ...DECL, name: 'gate\nREFUSED x' }, { ...DECL, reason: 'ok\u001b[32m green' }]) {
+    const res = cli(repo(declared(decl), { 'a.txt': 'b' }).dir, ['--base', 'main']);
+    assert.equal(res.status, 2, res.stdout + res.stderr);
+    assert.match(res.stdout, /is invalid: .*printable/);
+  }
 });
 
 test('ADOPTED ELSEWHERE by a committed file: exit 4 in every mode, names the gate and path, says nothing was measured', () => {
@@ -100,7 +123,7 @@ test('a broken declaration is exit 2 and says BROKEN DECLARATION, naming what is
   const npm = (pkg) => ({ [CONFIG]: { adoptedElsewhere: { ...DECL, by: 'npm run budgets:check' } }, ...(pkg === undefined ? {} : { 'package.json': pkg }) });
   const cases = [
     [repo(declared(), { [GATE]: null }), /scripts\/own-gate\.mjs does not exist at the head/],
-    [repo(npm(undefined), { 'a.txt': 'b' }), /no package\.json at the head/],
+    [repo(npm(undefined), { 'a.txt': 'b' }), /package\.json does not exist at the head/],
     [repo(npm([]), { 'a.txt': 'b' }), /not a JSON object/],
     [repo(npm({ scripts: { 'budgets:check': '' } }), { 'a.txt': 'b' }), /defines no such script/],
     [repo(npm({ scripts: {} }), { 'a.txt': 'b' }), /defines no such script/],

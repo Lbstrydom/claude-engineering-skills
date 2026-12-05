@@ -52,13 +52,15 @@ export function parseDeclaredBy(by) {
  * A consumer whose own gate enforces the rule names it here instead of declaring budgets. The gate then measures
  * nothing and says who does, after checking that the named file or npm script exists at the head.
  */
+// Printed inside the gate's own output: a control character (a newline, an ANSI escape) could forge a verdict line.
+const printable = (field) => z.string().trim().min(1).refine((s) => !/[\u0000-\u001f\u007f-\u009f]/.test(s), `${field} must be one line of printable text`);
 const AdoptedElsewhereSchema = z.strictObject({
-  name: z.string().trim().min(1),
+  name: printable('name'),
   by: z.string().min(1).superRefine((by, c) => {
     const p = parseDeclaredBy(by);
     if (p.error) c.addIssue({ code: 'custom', message: p.error });
   }),
-  reason: z.string().trim().min(1),
+  reason: printable('reason'),
 });
 
 export const ConfigSchema = z.strictObject({
