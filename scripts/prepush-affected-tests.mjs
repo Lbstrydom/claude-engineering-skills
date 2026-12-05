@@ -84,12 +84,14 @@ function checkoutFacts(repoRoot) {
  * on Windows, a process-group kill elsewhere), since vitest forks workers and a killed parent alone would leave them loading
  * the shared host. stdout AND stderr go to our stderr, so the hook terminal streams them and our stdout stays free for the
  * dry-run envelope; git's repo-pointing env is scrubbed, as the managed hook does before pre-push.local. Runs in the
- * process cwd, which main() sets to the repo root.
+ * process cwd, which runPrepushAffected sets to the repo root.
  * @returns {Promise<{status: number|null, error: Error|null, timedOut: boolean}>}
  */
-async function runChildBudgeted(bin, args, { repoRoot, timeoutMs = null }) {
+async function runChildBudgeted(bin, args, { repoRoot, env, timeoutMs = null }) {
   if (timeoutMs !== null && timeoutMs <= 0) return { status: null, error: null, timedOut: true };
-  const r = await runChild({ cmd: bin, args, env: sanitizeGitEnv(repoRoot), stdio: ['ignore', 2, 2], ...(timeoutMs === null ? {} : { timeoutMs }) });
+  // ownGroup false: the children stay in THIS process's group, so an enclosing `fleet lease run` group stop still reaches vitest and its
+  // workers; our own timeout walks the process tree instead.
+  const r = await runChild({ cmd: bin, args, env: sanitizeGitEnv(repoRoot, env), ownGroup: false, stdio: ['ignore', 2, 2], ...(timeoutMs === null ? {} : { timeoutMs }) });
   if (r.stopFailed || r.abandoned) log(`could not confirm the process tree stopped (${(r.stopFailed ?? ['abandoned']).join('; ')}); it may still be running`);
   return { status: r.code, error: r.spawnError ? new Error(r.spawnError) : null, timedOut: r.timedOut === true };
 }
@@ -97,9 +99,12 @@ async function runChildBudgeted(bin, args, { repoRoot, timeoutMs = null }) {
 /** Exported for tests: the whole run, given a repo root and an env. Resolves to the exit code; never exits. */
 export async function runPrepushAffected({ repoRoot, env = process.env, dryRun = false, json = false, out = (s) => process.stdout.write(s) }) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-affected-'));
+  const cwd = process.cwd();
+  process.chdir(repoRoot);   // every child (lint, vitest) runs in the repo it judges; the runner spawns in the process cwd
   try {
     return await runInner({ repoRoot, env, dryRun, json, out, tmp });
   } finally {
+    process.chdir(cwd);
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   }
 }
@@ -159,7 +164,7 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
   // Selection is computed BEFORE lint on a dry run (nothing runs), AFTER the post-lint re-check on a real one.
   const select = async () => {
     const listPath = path.join(tmp, 'list.json');
-    const r = await runChildBudgeted(process.execPath, [entry, ...listArgs({ base: range.base, vitestArgs: config.vitestArgs, filters: config.filters, jsonPath: listPath })], { repoRoot, timeoutMs: remaining() });
+    const r = await runChildBudgeted(process.execPath, [entry, ...listArgs({ base: range.base, vitestArgs: config.vitestArgs, filters: config.filters, jsonPath: listPath })], { repoRoot, env, timeoutMs: remaining() });
     if (r.timedOut) return { ok: false, budget: true, reason: 'the budget expired during selection' };
     if (r.error || r.status !== 0) return { ok: false, reason: `vitest list exited ${r.status ?? 'abnormally'}${r.error ? ` (${r.error.message})` : ''}` };
     let listText = null;
@@ -216,7 +221,7 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     if (pm.ambiguous || pm.invalidDeclaration) { log(`cannot tell this repo's package manager (${pm.candidates.join(', ') || 'invalid packageManager field'})`); return 2; }
     const inv = packageManagerInvocation(pm.name);
     log(`lint: ${pm.name} run ${config.lintScript}`);
-    const l = await runChildBudgeted(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, timeoutMs: remaining() });
+    const l = await runChildBudgeted(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, env, timeoutMs: remaining() });
     if (l.timedOut) {
       // Lint is not what the CI backstop covers, so a lint the budget cut is a lint that did not pass: refuse.
       log(`lint did not finish within the ${config.budgetSeconds}s budget - refusing the push (lint is not covered by the CI test backstop)`);
@@ -260,7 +265,7 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     if (left !== null && left <= 0) { budgetHit = true; notRun += batches.slice(i).reduce((n, b) => n + b.length, 0); break; }
     const reportPath = path.join(tmp, `report-${i}.json`);
     if (batches.length > 1) log(`batch ${i + 1}/${batches.length}: ${targets.length} file(s)`);
-    const t = await runChildBudgeted(process.execPath, [entry, ...runArgs({ vitestArgs: config.vitestArgs, targets, reportPath })], { repoRoot, timeoutMs: left });
+    const t = await runChildBudgeted(process.execPath, [entry, ...runArgs({ vitestArgs: config.vitestArgs, targets, reportPath })], { repoRoot, env, timeoutMs: left });
     if (t.error) { log(`could not start vitest: ${t.error.message}`); return 2; }
     if (t.timedOut) { budgetHit = true; notRun += batches.slice(i).reduce((n, b) => n + b.length, 0); break; }
     let reportText = null;
@@ -309,9 +314,7 @@ async function main() {
   if (!top) { log('not inside a git checkout'); await finishAndExit(2); return; }
   let code;
   try {
-    const repoRoot = path.resolve(top.trim());
-    process.chdir(repoRoot);   // the child runner spawns in the process cwd
-    code = await runPrepushAffected({ repoRoot, dryRun, json });
+    code = await runPrepushAffected({ repoRoot: path.resolve(top.trim()), dryRun, json });
   } catch (e) {
     log(`crashed: ${e?.stack ?? e}`);
     code = 2;

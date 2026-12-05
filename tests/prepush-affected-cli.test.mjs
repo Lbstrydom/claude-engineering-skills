@@ -215,6 +215,22 @@ describe('audit round 3', () => {
   }));
 });
 
+describe('audit round 5 - the exported entry point', () => {
+  it('runs children in repoRoot with the env it was GIVEN, from any cwd, and restores the cwd', async () => {
+    const { runPrepushAffected } = await import('../scripts/prepush-affected-tests.mjs');
+    const fx = makeConsumer();
+    try {
+      fx.setScript({ list: { files: ['tests/a.test.mjs'] } });
+      const before = process.cwd();
+      assert.equal(process.env.FAKE_VITEST_SCRIPT, undefined, 'precondition: the fake script path is only in the passed env');
+      const code = await runPrepushAffected({ repoRoot: fx.repo, env: { ...process.env, ...fx.pushEnv(), PREPUSH_TESTS_FULL: '' } });
+      assert.equal(code, 0);
+      assert.equal(process.cwd(), before);
+      assert.deepEqual(runs(fx)[0].filter((a) => !a.startsWith('-')), ['run', 'tests/a.test.mjs']);
+    } finally { fx.dispose(); }
+  });
+});
+
 describe('docs-only push - no tests, unmeasured, never pass', () => {
   it('only a markdown file changed: no run, verdict unmeasured, exit 0', () => withFx({ files: { 'docs/guide.md': '# changed\n' } }, (fx) => {
     const r = run(fx);
