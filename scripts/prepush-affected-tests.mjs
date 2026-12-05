@@ -83,15 +83,15 @@ function checkoutFacts(repoRoot) {
  * (lib/fleet/lease-spawn.mjs, the one prepush-step.mjs uses): on expiry the WHOLE process tree is stopped (`taskkill /T /F`
  * on Windows, a process-group kill elsewhere), since vitest forks workers and a killed parent alone would leave them loading
  * the shared host. stdout AND stderr go to our stderr, so the hook terminal streams them and our stdout stays free for the
- * dry-run envelope; git's repo-pointing env is scrubbed, as the managed hook does before pre-push.local. Runs in the
- * process cwd, which runPrepushAffected sets to the repo root.
+ * dry-run envelope; git's repo-pointing env is scrubbed, as the managed hook does before pre-push.local. Runs in
+ * `repoRoot` (never by changing this process's cwd: an exported async entry point must not move it under other work).
  * @returns {Promise<{status: number|null, error: Error|null, timedOut: boolean}>}
  */
 async function runChildBudgeted(bin, args, { repoRoot, env, timeoutMs = null }) {
   if (timeoutMs !== null && timeoutMs <= 0) return { status: null, error: null, timedOut: true };
   // ownGroup false: the children stay in THIS process's group, so an enclosing `fleet lease run` group stop still reaches vitest and its
   // workers; our own timeout walks the process tree instead.
-  const r = await runChild({ cmd: bin, args, env: sanitizeGitEnv(repoRoot, env), ownGroup: false, stdio: ['ignore', 2, 2], ...(timeoutMs === null ? {} : { timeoutMs }) });
+  const r = await runChild({ cmd: bin, args, cwd: repoRoot, env: sanitizeGitEnv(repoRoot, env), ownGroup: false, stdio: ['ignore', 2, 2], ...(timeoutMs === null ? {} : { timeoutMs }) });
   if (r.stopFailed || r.abandoned) log(`could not confirm the process tree stopped (${(r.stopFailed ?? ['abandoned']).join('; ')}); it may still be running`);
   return { status: r.code, error: r.spawnError ? new Error(r.spawnError) : null, timedOut: r.timedOut === true };
 }
@@ -99,12 +99,9 @@ async function runChildBudgeted(bin, args, { repoRoot, env, timeoutMs = null }) 
 /** Exported for tests: the whole run, given a repo root and an env. Resolves to the exit code; never exits. */
 export async function runPrepushAffected({ repoRoot, env = process.env, dryRun = false, json = false, out = (s) => process.stdout.write(s) }) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-affected-'));
-  const cwd = process.cwd();
-  process.chdir(repoRoot);   // every child (lint, vitest) runs in the repo it judges; the runner spawns in the process cwd
   try {
     return await runInner({ repoRoot, env, dryRun, json, out, tmp });
   } finally {
-    process.chdir(cwd);
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   }
 }

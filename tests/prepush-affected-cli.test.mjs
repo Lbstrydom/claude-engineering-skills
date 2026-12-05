@@ -10,6 +10,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -216,7 +217,7 @@ describe('audit round 3', () => {
 });
 
 describe('audit round 5 - the exported entry point', () => {
-  it('runs children in repoRoot with the env it was GIVEN, from any cwd, and restores the cwd', async () => {
+  it('runs children in repoRoot with the env it was GIVEN, from any cwd, never moving the process cwd', async () => {
     const { runPrepushAffected } = await import('../scripts/prepush-affected-tests.mjs');
     const fx = makeConsumer();
     try {
@@ -228,6 +229,18 @@ describe('audit round 5 - the exported entry point', () => {
       assert.equal(process.cwd(), before);
       assert.deepEqual(runs(fx)[0].filter((a) => !a.startsWith('-')), ['run', 'tests/a.test.mjs']);
     } finally { fx.dispose(); }
+  });
+});
+
+describe('fleet runChild cwd option (used so no caller chdirs the process)', () => {
+  it('spawns the child in the given cwd', async () => {
+    const { runChild } = await import('../scripts/lib/fleet/lease-spawn.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'runchild-cwd-'));
+    try {
+      const r = await runChild({ cmd: process.execPath, args: ['-e', "require('fs').writeFileSync('here.txt', process.cwd())"], cwd: dir, stdio: 'ignore' });
+      assert.equal(r.code, 0);
+      assert.equal(fs.realpathSync(fs.readFileSync(path.join(dir, 'here.txt'), 'utf8')), fs.realpathSync(dir));
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 
