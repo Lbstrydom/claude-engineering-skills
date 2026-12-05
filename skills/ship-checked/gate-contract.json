@@ -796,6 +796,30 @@
     {
       "line": "> trailers), stop and tell the user: no gate ran.",
       "reason": "The host built-in tripwire (added 2026-11-24 for Claude Ship). An instruction to the agent for the case where Claude Code's own built-in /ship ran instead of this skill; no /ship-checked code runs in that case, so there is no exit code to assert. The mechanical guard for the collision is skills:check's reserved-name rule (scripts/lib/skill-reserved-names.mjs, tests/skill-reserved-names.test.mjs)."
+    },
+    {
+      "line": "--text-file .claude/tmp/pr-body.md --require-config`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.",
+      "reason": "Step 0.5j, the second-crossing rule (docs/reference/budget-second-crossing.md). The exit codes the step acts on are the CLI's own contract, enforced in scripts/budget-crossing-gate.mjs and pinned by tests/budget-crossing-gate-cli.test.mjs (1 refused, 2 could not check, a crash is 2) and tests/budget-crossing-evaluate.test.mjs; stopping the ship on them is the agent's act, with no further exit code to assert. The same gate is enforced mechanically at landing (ship-train decidePr, tests/ship-train-cli.test.mjs; the .fleet.json check)."
+    },
+    {
+      "line": "`references/upstream-triage.md` — read before closing any report. Incident history: `references/pre-ship-gate-queries.md` §0.5h.",
+      "reason": "Step 0.5h triage pointer, rewrapped when the step was condensed (the owning-store / FULL-uuid / freshness detail lives in references/upstream-triage.md). A reading instruction for a separate act from shipping; no exit code to assert."
+    },
+    {
+      "line": "### 0.5j — Budget second crossing (BLOCKS)",
+      "reason": "Step 0.5j heading and lead-in for the second-crossing rule; the enforcing exit codes are dispositioned on the step's command line (scripts/budget-crossing-gate.mjs, tests/budget-crossing-gate-cli.test.mjs). The sentence states Louis's standard (2026-12-05); it has no exit code of its own."
+    },
+    {
+      "line": "Raise a cap only for a credible engineering reason. Run `node scripts/budget-crossing-gate.mjs --base origin/main",
+      "reason": "Step 0.5j heading and lead-in for the second-crossing rule; the enforcing exit codes are dispositioned on the step's command line (scripts/budget-crossing-gate.mjs, tests/budget-crossing-gate-cli.test.mjs). The sentence states Louis's standard (2026-12-05); it has no exit code of its own."
+    },
+    {
+      "line": "**Source-repo only: also run `npm run stores:drift`** for the consumers' own stores and print it verbatim (never",
+      "reason": "Step 0.5g pointer to the consumers' store-drift card (npm run stores:drift), condensed when its detail moved to references/migration-credentials.md. Advisory by design: applying a migration to a consumer's production database is an operator decision, so it never blocks and there is no exit code to assert."
+    },
+    {
+      "line": "blocks); it and a `--migrate` refused with `42501` → `references/migration-credentials.md`.",
+      "reason": "Step 0.5g pointer to the consumers' store-drift card (npm run stores:drift), condensed when its detail moved to references/migration-credentials.md. Advisory by design: applying a migration to a consumer's production database is an operator decision, so it never blocks and there is no exit code to assert."
     }
   ]
 }

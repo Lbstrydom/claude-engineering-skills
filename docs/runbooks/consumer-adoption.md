@@ -1948,3 +1948,16 @@ Fleet proposal 39f0. Until v13 the hook wrote the audit's result envelope and th
 - **Bounded.** The newest `AUDIT_PREPUSH_KEEP_REPORTS` (default 20; a positive decimal of at most 6 digits, leading zeros ignored; anything else - non-numeric, `0`/`00`, negative, fractional, longer - falls back to 20, never to "delete everything"); the files the current run just published are never pruned, so the retained set is them plus the newest N-1 others of each kind are retained, pruned after each run; `.tmp.*` leftovers from a killed hook are removed after a day. Pruning is best-effort and never changes the push's outcome.
 - **Triage.** `jq '.findings[] | select(.severity=="HIGH" or .severity=="MEDIUM")' .audit/prepush/<tree>.report.json`; `git rev-parse HEAD^{tree}` gives the key for the commit you pushed.
 - **The push base after a rebase (p-20261024154912-06f9, same release).** The hook used the remote tip (`REMOTE_SHA`) as the audit's base unconditionally. After a rebase onto main and a `--force-with-lease` push the remote tip is not an ancestor of the pushed commit, so `openai-audit` failed `not-an-ancestor` (an `auditScopeFatal`: refused UNMEASURED) and the stale base dragged main's files into the changed set, so plan selection picked a plan the branch never touched (storyline, head d069cd30). The remote tip is now used only when `git merge-base --is-ancestor` says it is in the pushed history (a fast-forward, unchanged); otherwise - rewritten history, or a new branch - the base is `git merge-base origin/main <pushed>`. The hook prints which: `push base: <sha> (fast-forward)` or `push base: <sha>, the merge-base with origin/main (rewritten history: ... | new branch)`, and `AUDIT_PUSH_RANGE_BASE` carries it. Cost of the fallback: a rebased branch is audited over its whole divergence from main, not just the last push's delta (the same scope a first push of it had).
+
+## Adopting the second-crossing rule for size ceilings
+
+A repo with size baselines (per-file or per-domain line or character ceilings) adopts the rule in one PR:
+
+1. Write `.audit-loop/budget-crossings.json` naming each baseline, the JSON pointer to its `{key: number}` map, the
+   unit, and (for domains) each key's globs. The PR that adds it is judged by its own policy.
+2. Every CI job that runs `scripts/.claude-skills/budget-crossing-gate.mjs` needs full history (`fetch-depth: 0`): a
+   shallow clone is exit 2, never a pass.
+3. If the repo lands through `/fleet`, add the `.fleet.json` check (`--format fleet-check --require-config`,
+   `runIn: [ready, land]`, `severity: block`).
+
+The config shape, the verdicts and the evidence forms: [budget-second-crossing.md](../reference/budget-second-crossing.md).

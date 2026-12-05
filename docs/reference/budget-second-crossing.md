@@ -24,8 +24,8 @@ Library: `scripts/lib/budget-crossing/`. Plan and audit trail: [`budget-second-c
   "nearCeilingPct": 90,
   "timeLimitMs": 30000,
   "budgets": [
-    { "id": "domains", "file": "tests/unit/contracts/_baselines/domainBudgets.json", "ceilings": "/budgets",
-      "unit": "lines", "members": { "kind": "globs", "globs": { "shared-frontend": ["public/js/shared/**"] } } },
+    { "id": "domains", "file": "budgets/<domains>.json", "ceilings": "/budgets",
+      "unit": "lines", "members": { "kind": "globs", "globs": { "shared": ["src/shared/**"] } } },
     { "id": "file-size", "file": ".file-size-baseline.json", "ceilings": "/files", "unit": "lines",
       "members": { "kind": "path" } }
   ]
