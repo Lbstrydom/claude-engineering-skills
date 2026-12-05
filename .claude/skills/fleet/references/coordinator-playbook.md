@@ -26,8 +26,7 @@ git rev-parse "$AUDITED^{tree}" "$HEAD^{tree}"                # or: the two tree
 gh pr merge $PR --squash --match-head-commit $HEAD            # refuses if the head moved since
 ```
 
-Compare trees by object id, not by an empty `git diff` (diff settings, e.g. ignored submodules, can hide one). Mismatch: do not merge; ask. When handing off your own audited PR, report
-both the audited sha and the PR head sha.
+Compare trees by object id, not an empty `git diff`. Mismatch: do not merge; ask. Handing off your own audited PR: report both shas.
 
 A chip that SHIPPED itself differs from its audited tree by its ship docs, by construction; never compare those by hand: `land --ship-batch` judges that delta with one grammar (`references/ship-batch.md`).
 
@@ -51,9 +50,7 @@ or merge without `--delete-branch`. After a squash merge, rebasing the rest of t
 and force-pushing can be refused by a pre-push gate that compares against the remote's
 old sha; expect that refusal and resolve it rather than bypassing the hook.
 
-Better still, avoid the stack: tell each session to branch off `main`, never off another
-session's branch. A branch cut from a sibling's pre-squash commit is guaranteed a conflict
-once that sibling lands as a squash (add/add). Repair: cherry-pick the branch's own commits onto `main`.
+Better: tell each session to branch off `main`, never off a sibling's branch (guaranteed add/add conflict once the sibling squashes). Repair: cherry-pick its own commits onto `main`.
 
 ## 3. Before archiving a session or removing a worktree
 
@@ -87,8 +84,7 @@ must either break that rule or improvise, so ask for a merge of `origin/main`. I
 must then cover the merged tree, not the pre-merge one. The squash merge
 flattens the merge commit anyway.
 
-A concurrent session can implement the SAME feature and land it on main while you work —
-worse than a conflict, because both sides may apply cleanly into duplicate code. Before
+A concurrent session can land the SAME feature on main while you work: both sides may apply cleanly into duplicate code. Before
 rebasing, list the files both lines changed (**POSIX shell only** — Git Bash on Windows;
 it uses process substitution):
 
@@ -111,8 +107,8 @@ branch runs its targeted and affected-file tests plus the required gates, and `f
 ## 6a. Wait with ONE background command, never poll turns
 
 Waiting on CI or another session is ONE background command that exits when the condition holds (it wakes the session),
-never repeated poll turns: each turn re-reads the whole context (§10), so a poll loop pays N times for one fact. A timed
-pulse is that loop; the exception is a one-off reminder for a deadline no event will signal.
+never repeated poll turns: each re-reads the whole context (§10). A timed pulse is that loop; the exception is a one-off
+reminder for a deadline no event will signal.
 
 ## 7a. Land the chips that shipped themselves, in one action
 
@@ -179,5 +175,10 @@ Per-PR audits judge one diff, so a duplicated mechanism, a stale doc or an overl
 merges, and once at the end of a run, build a digest of the range (each commit's subject and body, the net diffs of AGENTS.md,
 skills and the baselines, the headers of new scripts and docs), send it to ONE strong model asking only for cross-PR problems
 (duplicated mechanisms, contradicting docs, overlapping gates, a PR undoing another), and verify every finding against the code
-before filing it: about half the claims were false in the first measurement. 20 is derived from one range (2 MEDIUM-or-above misses
-in 33 commits, none in a 7-commit control), so revise it with the next measurement.
+before filing it: about half the claims were false in the first measurement. 20 is derived from one range (33 commits), so revise it.
+
+## 12. Model per phase: state it at launch, check it each pass
+
+Every `start_session` states `model` and `effort` (omission is a defect); implementation, audit and land chips start on
+`claude-sonnet-5-5`. Each pass, `get_session` each linked child past planning and flag any not on Sonnet at medium: this detects, not prevents.
+Contract and app residual: `model-per-phase.md`.
