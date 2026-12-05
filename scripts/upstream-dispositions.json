@@ -36,6 +36,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "0aab5c0f-df55-4dee-9620-26f3f0429c2f",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/gemini-verdict-reward.test.mjs"
+      },
+      "recordedAt": "2026-11-28T09:44:14.360Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "0e61e88e-8294-4144-8bae-84c15db85ea6",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -245,6 +256,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "477617f6-a79c-49fd-b71c-0662eb0dd2cf",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/brief-section-coverage.test.mjs"
+      },
+      "recordedAt": "2026-11-28T09:58:52.663Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "4d5cd75b-e44a-46b1-aa56-25706dfc8e07",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
@@ -275,6 +297,17 @@
         "value": "tests/skill-command-blocks-parse-under-powershell.test.mjs"
       },
       "recordedAt": "2026-09-12T21:27:22.361Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "54bb7b5b-501c-4290-8c65-18a78c2c8385",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "wont_fix",
+      "disposition": {
+        "kind": "exempt",
+        "value": "duplicate of fb793680"
+      },
+      "recordedAt": "2026-11-17T13:01:27.659Z"
     },
     {
       "schemaVersion": 1,
@@ -443,6 +476,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "74f209a8-d551-439c-aec1-37766ca91ad8",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/gemini-client-pinned.test.mjs"
+      },
+      "recordedAt": "2026-11-27T21:30:07.325Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "7525049e-e8fc-4a7e-a3ee-ad983d3c6272",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -608,6 +652,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "aa0298f2-4405-4d80-878c-0358731d172c",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/reduce-rehydrate.test.mjs"
+      },
+      "recordedAt": "2026-11-28T10:22:53.982Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "aa6469b3-bfcd-447b-9806-bfbb05a33121",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
@@ -649,6 +704,17 @@
         "value": "tests/sync-owned-sidecar.test.mjs"
       },
       "recordedAt": "2026-09-04T20:35:29.861Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "aeaca1fd-22a6-4fd9-b43d-e174c97e035b",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/final-review-deletions.test.mjs"
+      },
+      "recordedAt": "2026-11-28T09:54:31.687Z"
     },
     {
       "schemaVersion": 1,
@@ -762,6 +828,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "c1f6738a-3518-4b54-a9eb-3af4fa81c33f",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/brainstorm-artifact-context.test.mjs"
+      },
+      "recordedAt": "2026-11-28T09:44:13.470Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "c446e6c1-1b1e-4595-8daa-bfe85b35bce5",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -869,6 +946,17 @@
         "value": "doc-only README fix, no executable contract to test"
       },
       "recordedAt": "2026-09-12T21:27:35.203Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "dd3e4276-d892-4dbe-806a-95e9072671b0",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/cycle-cluster-audit-argv.test.mjs"
+      },
+      "recordedAt": "2026-11-28T09:54:32.444Z"
     },
     {
       "schemaVersion": 1,
