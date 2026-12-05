@@ -72,31 +72,9 @@ Kickoff card: `/audit-code — Starting | Plan: <path> | Max 6 rounds | SID: $SI
 
 ## Step 0.5 — Architectural-memory catalogue (--scope=full only)
 
-When `--scope=full`, fetch the repo's symbol catalogue from architectural
-memory (if populated) and inline a "Symbol catalogue" section into the
-prompt context (POSIX shell only) — it lets the auditor catch cross-file duplication that
-diff-scope cannot see.
-
-```bash
-# .audit/ is gitignored — a fresh checkout or new linked worktree lacks it, and the redirect fails first.
-mkdir -p .audit
-# Any failure below (a command, the JSON, or an {"ok":false} envelope such as RPC_ERROR — exit stays 0) ends as "no catalogue".
-rm -f .audit/symbol-catalogue.json .audit/active-refresh.json
-TOPN="${ARCH_AUDIT_FULL_TOPN:-200}"    # Read JSON with node, never jq (not in check-deps).
-if node scripts/cross-skill.mjs resolve-repo-identity > .audit/repo-identity.json &&
-   node scripts/cross-skill.mjs get-active-refresh-id --repo-uuid "$(node -p "require('./.audit/repo-identity.json').repoUuid")" > .audit/active-refresh.json &&
-   REFRESH_ID=$(node -p "const r=require('./.audit/active-refresh.json');r.ok===false||r.cloud===false?'':(r.refreshId||'')") && [ -n "$REFRESH_ID" ] &&
-   node scripts/cross-skill.mjs list-symbols-for-snapshot --json "{\"refreshId\":\"$REFRESH_ID\",\"limit\":$TOPN}" > .audit/symbol-catalogue.json &&
-   node -e "process.exitCode=require('./.audit/symbol-catalogue.json').ok===false?1:0"
-then :; else rm -f .audit/symbol-catalogue.json; echo "arch-memory: no catalogue (cloud off, no snapshot, or RPC_ERROR)" >&2; fi
-```
-
-Read `.audit/symbol-catalogue.json` and format the rows as a `## Symbol catalogue (top N by domain)` section
-with `(domain alphabetical, symbol_name alphabetical)` ordering. Note
-truncation in the section header if `count == limit`.
-
-The recipe handles the skip states itself (no `.audit/symbol-catalogue.json` ⇒ omit the
-section). Advisory — never fail the run.
+When `--scope=full`, inline the repo's symbol catalogue from architectural memory into the prompt context, so the
+auditor can catch cross-file duplication that diff-scope cannot see. Recipe (POSIX shell, skip states, formatting):
+`references/symbol-catalogue.md`. Advisory — never fail the run.
 
 ---
 
@@ -477,6 +455,11 @@ the pass condition. A detector that errors here is reported `errored` in Step 6'
 census, never folded into "reached zero". → `references/detector-census.md` §Step 5.0b
 — read when a detector result is disputed.
 
+### Step 5.0c — Budget second crossing (blocks convergence)
+
+`node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --json` (`--pr` too when a PR exists): a `refused` or
+`unmeasured` result is a HIGH `[BudgetCrossing]` finding. → `references/budget-crossing.md`.
+
 ### Step 5.1 — Debt Resolution Prompt
 
 After verification, reopened debt topics with no matching finding this round
@@ -686,6 +669,8 @@ situations — read them only when the trigger applies.
 | `references/duplication-wave.md` | Duplication wave (Wave 5) — what it scans, the @duplicate-justification pragma, test-dir and orphan rules. | A `[Duplication]` finding is intentional, OR a pragma is not being honoured. |
 | `references/r2-plus-mode.md` | R2+ audit mode — ledger rulings, diff annotations, smart pass selection, suppression. | Round ≥ 2 AND need to choose passes OR troubleshoot suppression. |
 | `references/triage-rubrics.md` | Step 3 rubrics in full — same-file independence (column/constraint + transaction) and the honest-deferral check. | Step 3 — about to defer a finding, especially one in a file the diff touches. |
+| `references/symbol-catalogue.md` | Step 0.5 — the --scope=full symbol-catalogue recipe: fetch, skip states, formatting. | `--scope=full`. |
+| `references/budget-crossing.md` | Step 5.0c — a ceiling raised again within 30 days without a move, census, split or override is a HIGH finding. | The diff raises a size ceiling. |
 | `references/detector-census.md` | Detector-first census — the ledger detector schema, disposition keys, and why Step 5.0b re-runs at full scope. | Step 3.7 — a finding spans more than one file, OR Step 5.0b — a detector result is disputed. |
 | `references/ledger-format.md` | Adjudication ledger schema + writer invocation example for each finding outcome. | Step 3.5 — about to write ledger entries, OR diagnosing R2+ suppression misbehaviour. |
 | `references/debt-capture.md` | Phase D debt ledger — persist out-of-scope valid findings so they don't re-surface. | Step 3.6 — candidate deferrals present, OR Step 5.1 — debt resolution prompt firing, OR periodically to cluster/resolve the accumulated backlog (see its "Periodic Debt Health" section). |

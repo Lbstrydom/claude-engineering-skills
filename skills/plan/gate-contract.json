@@ -131,6 +131,14 @@
     {
       "line": "**Section 10 acceptance criteria are what `/ux-lock verify` grades** for frontend/full-stack — a **report, not a gate**: verify exits 0 even when criteria fail, and `/ship-checked` does not read `plan_satisfaction`. Write them to be gradeable, not because they block a ship (they don't)",
       "reason": "Rename 2026-11-24 (/ship -> /ship-checked): the enforcement-verb match is the \"check\" inside the skill NAME ship-checked, not a gate this skill enforces. The sentence was dispositionless before the rename because it named /ship; its meaning is unchanged."
+    },
+    {
+      "line": "`node scripts/budget-crossing-gate.mjs --report --near-ceiling --base \"origin/$DEST\" --paths \"$PATHS\"`: new",
+      "reason": "Phase 0.5d budget steering: --report never blocks (exit 0 by design, tests/budget-crossing-gate-cli.test.mjs); the steer is a planning instruction rendered as header lines, with no exit code to assert."
+    },
+    {
+      "line": "`cloud:false` or `measured:false` → proceed without this signal; an empty `rows` is never \"no findings\".",
+      "reason": "Phase 1 persona-history pre-step, condensed when its output-shape detail moved to references/context-callouts.md §Phase 1. Unchanged meaning: the measured:false and unscoped-store behaviour is enforced in scripts/lib/cross-skill/scope.mjs and pinned by tests/cross-skill-scope-resolver.test.mjs."
     }
   ]
 }

@@ -789,6 +789,10 @@
       "description": "Push local-only debt entries into the private store through the durable-write seam. Additive-only: never deletes a store row.",
       "category": "audit"
     },
+    "budget:crossing:gate": {
+      "description": "Second-crossing rule: a size ceiling raised again within 30 days of its last raise is refused unless the change is a net-neutral move or carries a census, a split or the owner's override line. Raise dates come from the baseline's git history.",
+      "category": "diagnostic"
+    },
     "size:ratchet:gate": {
       "description": "Drift-only ratchet over files already past 1000 lines: they may not grow, and a shrink must be locked in with --update-baseline so the baseline does not stay at the historical high-water mark.",
       "category": "diagnostic"

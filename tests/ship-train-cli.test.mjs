@@ -28,7 +28,7 @@ afterEach(() => { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, 
  * A fake world: PRs keyed by number with commits [{oid, tree, subject}] and a
  * change list; a store returning `runs`; fleet sessions by branch.
  */
-function fakeCtx({ prs, runs = [], fleet = {}, pinning = { rules: [], protection: '404' }, store = 'ok', landed = null, notes = [] }) {
+function fakeCtx({ prs, runs = [], fleet = {}, pinning = { rules: [], protection: '404' }, store = 'ok', landed = null, notes = [], budget = { policy: 'base', global: null, results: [] } }) {
   const gh = (args) => {
     const [a0, a1, a2] = args;
     if (a0 === 'api' && /\/rules\/branches\//.test(a1)) return JSON.stringify(pinning.rules);
@@ -89,6 +89,7 @@ function fakeCtx({ prs, runs = [], fleet = {}, pinning = { rules: [], protection
     repo: () => REPO,
     fleetStatus: () => JSON.stringify({ status: { base: { name: 'main' }, items: Object.entries(fleet).map(([branch, s]) => ({ branch, state: s.state, ready: { oid: s.oid }, pr: { number: s.pr } })) } }),
     closure: () => new Set(['scripts/ship-commit.mjs']),
+    budgetCrossing: () => budget,
     gitCommonDir: () => dir,
     store: {
       resolveRepoRowIdForRead: async () => (store === 'ok' ? { ok: true, repoRowId: 'repo-1' } : { ok: false, reason: store }),
@@ -175,6 +176,39 @@ describe('plan', () => {
     assert.equal(env.due.due, true);
     assert.equal(env.trainReady, true);
     assert.deepEqual(env.prs[0].decision.models, ['claude', 'gemini', 'gpt']);
+  });
+
+  test('a second crossing refuses the PR at the pinned destination; unmeasured refuses too; an override passes and is carried', async () => {
+    const seen = [];
+    const verdicts = {
+      refused: { global: null, results: [{ name: 'file-size/a.mjs', verdict: 'refused', reason: 'raised again within 30 days' }] },
+      unmeasured: { global: { verdict: 'unmeasured', reason: 'shallow clone' }, results: [] },
+      override: { global: null, results: [{ name: 'file-size/a.mjs', verdict: 'override', reason: 'declared', overrideLine: 'Budgets-override: a.mjs second crossing: Louis' }] },
+    };
+    for (const [kind, report] of Object.entries(verdicts)) {
+      const ctx = fakeCtx({ prs: { 202: PR202 }, runs: [converged(oid('a'), oid('1'))], fleet: readyFleet });
+      ctx.budgetCrossing = (args) => { seen.push(args); return report; };
+      const env = await runPlan(ctx, opts({ prs: [202] }));
+      const row = env.prs[0];
+      if (kind === 'override') {
+        assert.equal(row.refusal, null);
+        assert.equal(row.decision.gate, 'converged');
+        assert.deepEqual(row.budgetOverrides, ['Budgets-override: a.mjs second crossing: Louis']);
+      } else {
+        assert.equal(row.decision, null);
+        assert.equal(row.refusal.code, kind === 'refused' ? 'budget-second-crossing' : 'budget-crossing-unmeasured');
+        assert.equal(env.trainReady, false);
+      }
+    }
+    assert.equal(seen[0].head, oid('1'));
+    assert.equal(seen[0].base, BASE);
+  });
+
+  test('a train context with no budgetCrossing check refuses as unmeasured (fail closed)', async () => {
+    const ctx = fakeCtx({ prs: { 202: PR202 }, runs: [converged(oid('a'), oid('1'))], fleet: readyFleet });
+    delete ctx.budgetCrossing;
+    const env = await runPlan(ctx, opts({ prs: [202] }));
+    assert.equal(env.prs[0].refusal.code, 'budget-crossing-unmeasured');
   });
 
   test('a strict destination turns an at-head converged audit into passed', async () => {

@@ -125,6 +125,12 @@
 > is the live drift check — **zero eligible rows is `unmeasured`, never green**.
 > [Plan](docs/plans/own-model-telemetry-pr3.md)
 >
+> **A ceiling raised twice in 30 days is censused and split, not raised again** (Louis, 2026-12-05): a cap rises only
+> for a credible, best-in-class engineering reason, never to get code in; otherwise fix it structurally first.
+> `scripts/budget-crossing-gate.mjs` reads raise dates from the baseline's git history (never the clock) over the repo's
+> `.audit-loop/budget-crossings.json`, and refuses a second crossing without a net-neutral move, a census, a split or
+> Louis's `Budgets-override:` line, which agents never write. [Reference](docs/reference/budget-second-crossing.md).
+>
 > **Skill markdown may not grow.** `npm run skills:size:gate` ratchets every
 > `skills/**/*.md` (and the canonical shared references, never the generated copies)
 > in characters against `.skill-size-baseline.json`: a file over 12,000 chars (≈3K

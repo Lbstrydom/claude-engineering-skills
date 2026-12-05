@@ -754,6 +754,18 @@
     {
       "line": "cross-vendor; only this gate shares a Claude author's family.",
       "reason": "Wording only (field report 5, 2026-11-23): names the final gate by role and says that on the Azure profile Foundry Claude is the policy choice, not a fallback. Routing is code (selectProvider in scripts/gemini-review.mjs); the independence note is computed by scripts/lib/final-review/gate-label.mjs and pinned by tests/final-review-gate-label.test.mjs. No enforcement claim of its own."
+    },
+    {
+      "line": "`references/symbol-catalogue.md`. Advisory — never fail the run.",
+      "reason": "Step 0.5 (--scope=full) symbol catalogue, condensed when its recipe moved to references/symbol-catalogue.md; advisory by design, the recipe itself ends every failure as no catalogue."
+    },
+    {
+      "line": "### Step 5.0c — Budget second crossing (blocks convergence)",
+      "reason": "Step 5.0c, the second-crossing rule (docs/reference/budget-second-crossing.md). The verdicts it maps to findings are the CLI's own contract, enforced in scripts/budget-crossing-gate.mjs and scripts/lib/budget-crossing/evaluate.mjs and pinned by tests/budget-crossing-evaluate.test.mjs and tests/budget-crossing-gate-cli.test.mjs; raising the HIGH finding is the agent's triage act with no further exit code to assert."
+    },
+    {
+      "line": "`node scripts/budget-crossing-gate.mjs --base \"origin/$DEST\" --json` (`--pr` too when a PR exists): a `refused` or",
+      "reason": "Step 5.0c, the second-crossing rule (docs/reference/budget-second-crossing.md). The verdicts it maps to findings are the CLI's own contract, enforced in scripts/budget-crossing-gate.mjs and scripts/lib/budget-crossing/evaluate.mjs and pinned by tests/budget-crossing-evaluate.test.mjs and tests/budget-crossing-gate-cli.test.mjs; raising the HIGH finding is the agent's triage act with no further exit code to assert."
     }
   ]
 }

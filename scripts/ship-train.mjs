@@ -50,6 +50,8 @@ import {
 } from './lib/ship-train/commands.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { recordTrainLandings } from './lib/fleet/ledger-hook.mjs';
+import { evaluate as evaluateBudgetCrossing } from './lib/budget-crossing/evaluate.mjs';
+import { defaultRunGit } from './lib/budget-crossing/git.mjs';
 
 const VERBS = ['plan', 'message', 'land', 'verify', 'sync'];
 const KNOWN_FLAGS = [
@@ -135,6 +137,8 @@ async function realContext(cwd) {
       deps: fleetDeps, cwd, s: { prNumber: pr }, run: { trainId, remote, base }, h, priorHead,
     }),
     closure: () => new Set(getSyncClosure().files.map((f) => f.split(path.sep).join('/'))),
+    // The second-crossing rule (docs/reference/budget-second-crossing.md), judged against the pinned destination tip.
+    budgetCrossing: ({ base, head, prBody }) => evaluateBudgetCrossing({ run: defaultRunGit(cwd), base, head, prBody }),
     store,
     // Fleet's serial landing, with the squash-message callback (plan §2.4).
     serial: {
@@ -215,6 +219,7 @@ function renderText(env) {
       const gate = p.decision ? `${p.decision.gate}${p.decision.runId ? ` run ${p.decision.runId.slice(0, 8)}` : ''}` : `REFUSED ${p.refusal.code}${p.refusal.override ? ` (override: ${p.refusal.override} ${p.pr})` : ''}`;
       out.push(`  #${p.pr} ${p.tier.padEnd(10)} ${gate.padEnd(28)} ${p.blockers.length ? `BLOCKED: ${p.blockers.join('; ')}` : 'fleet-ready'}  ${p.title}`);
       if (p.refusal) out.push(`      ${p.refusal.message}`);
+      for (const o of p.budgetOverrides ?? []) out.push(`      DECLARED OVERRIDE (works on trust; Louis's line): ${o}`);
     }
     out.push(env.due.due ? `due: yes (${env.due.triggers.join(', ')})` : `due: no — ${env.due.missing.join('; ')}`);
     out.push(env.trainReady ? 'train ready: yes — next: write the train log, then fleet land' : 'train ready: no');

@@ -113,7 +113,7 @@ Python framework (if detected) shapes status.md section titles — see
 
 Collect signals before proceeding so the ship_event emitted at the end
 is accurate. Best-effort — if a query fails, log and proceed. Sub-step order:
-`0.5a → 0.5b → 0.5e → 0.5g → 0.5h → 0.5i → 0.5f`, then the H2 Steps 0.5c and 0.5d.
+`0.5a → 0.5b → 0.5e → 0.5g → 0.5j → 0.5h → 0.5i → 0.5f`, then the H2 Steps 0.5c and 0.5d.
 Incident history behind every rule below: `references/pre-ship-gate-queries.md`
 — read when debugging a nudge's behaviour, or before changing one.
 
@@ -419,22 +419,13 @@ node scripts/ship-commit.mjs --check-migrations
 - **On a block**: run `node scripts/setup-postgres.mjs --migrate`, then
   continue — Step 6.3 will pass without a retry once applied.
 
-**Consumers are on their own stores — check theirs too** (source-repo only,
-`--check-migrations` above asks only about the AMBIENT store):
+**Source-repo only: also run `npm run stores:drift`** for the consumers' own stores and print it verbatim (never
+blocks); it and a `--migrate` refused with `42501` → `references/migration-credentials.md`.
 
-```bash
-npm run stores:drift
-```
+### 0.5j — Budget second crossing (BLOCKS)
 
-Print its stdout verbatim — it renders the finished card. **Never blocks, no
-override flag** — applying a migration to a consumer's production database is
-an operator decision. **Read the `unqueried` / `no store` lines** — a store
-nobody could reach is reported explicitly, never counted as current; if NO
-store answered, the card says `NOTHING WAS CHECKED` instead of `all current`.
-
-**The runtime DSN usually cannot apply migrations** — do NOT grant the runtime
-role ownership or put an admin DSN in `.env`. → `references/migration-credentials.md`
-— read when `--migrate` is refused with `42501`.
+Raise a cap only for a credible engineering reason. After the last commit, run `node scripts/budget-crossing-gate.mjs
+--base "origin/$DEST" --text-file .claude/tmp/pr-body.md`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.
 
 ### 0.5h — Upstream issue queue (advisory, source-repo only)
 
@@ -455,10 +446,8 @@ not repo state; it always exits 0. **Read the `unqueried` / `no store` lines,
 and do not treat the count as complete when either is present** —
 `NOTHING WAS CHECKED` means an unasked question, not a clean queue.
 
-Triaging a report is a separate act from shipping: run `ack|fix|wont-fix` only
-against **the store that owns the row**, by the **FULL uuid**, after checking
-`freshness`/`priorFixes` → `references/upstream-triage.md` — read before closing
-any report. Incident history: `references/pre-ship-gate-queries.md` §0.5h.
+Triage is a separate act (owning store, FULL uuid, freshness):
+`references/upstream-triage.md` — read before closing any report. Incident history: `references/pre-ship-gate-queries.md` §0.5h.
 
 ### 0.5i — Stalled comparison campaigns (advisory, source-repo only)
 
@@ -1114,6 +1103,7 @@ situations — read them only when the trigger applies.
 | `references/upstream-triage.md` | Step 0.5h — triaging a consumer's upstream report: the owning store, the FULL uuid, and the freshness check. | Step 0.5h's card lists a report you are about to `ack`, `fix` or `wont-fix`. |
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 6.8 — the push succeeded and the artifact must be verified from the consumer side. |
 | `references/ci-merge.md` | ci-merge.mjs - wait on every check of the pushed head, reject red or UNSTABLE, update BEHIND, squash-merge. | A push opened or updated a PR: waiting on CI, or merging. |
+| `references/budget-crossing.md` | Step 0.5j — a size ceiling raised again within 30 days stops the ship without a move, census, split or override. | The change raises a size ceiling. |
 | `references/claims-check.md` | Step 1.5 claims check — every figure in a write-up traces to an artifact and carries its provenance label. | Step 1.5 — the change carries a write-up, results doc or status report. |
 | `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
 

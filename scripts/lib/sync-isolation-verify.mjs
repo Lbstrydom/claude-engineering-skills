@@ -79,6 +79,7 @@ const CLI_SMOKE_SET = [
   'ux-lock-run.mjs', // WS2 deterministic /ux-lock runner
   'nav-audit.mjs',   // /nav-audit CLI orchestrator
   'fleet.mjs',       // /fleet coordination CLI; declared in sync-to-repos.mjs (verified before adding)
+  'budget-crossing-gate.mjs', // second-crossing gate; reads the repo it runs in (cwd); declared in sync-entry-lists.mjs CORE_ENTRY
   'visual-audit.mjs',// /visual-audit CLI orchestrator
   'persona-consistency-run.mjs', // Phase 4 consistency-mode runner; declared in
                                  // sync-to-repos.mjs (verified before adding —

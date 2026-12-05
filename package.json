@@ -198,6 +198,7 @@
     "knip": "node scripts/knip-gate.mjs --report",
     "knip:gate": "node scripts/knip-gate.mjs",
     "size:ratchet:gate": "node scripts/file-size-ratchet.mjs",
+    "budget:crossing:gate": "node scripts/budget-crossing-gate.mjs",
     "skills:size:gate": "node scripts/skill-size-ratchet.mjs",
     "gitignore:policy:gate": "node scripts/check-gitignore-policy.mjs",
     "status:integrity:gate": "node scripts/check-status-log-integrity.mjs",
