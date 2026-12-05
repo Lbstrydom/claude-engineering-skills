@@ -424,6 +424,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit Summary — Architecture-Intent PR-C (Postgres Adapter)](./arch-intent-pr-c-audit-summary.md) |  |
 | [Audit Summary: audit-target-identity-commit-sha-correction](./audit-target-identity-commit-sha-correction-audit-summary.md) |  |
 | [Audit Summary — brainstorm-arch-context](./brainstorm-arch-context-audit-summary.md) |  |
+| [Audit summary: budget-second-crossing](./budget-second-crossing-audit-summary.md) |  |
 | [Audit summary: cli-entry-guard-migration](./cli-entry-guard-migration-audit-summary.md) |  |
 | [`/audit-code` summary — `machine/git-autocrlf` probe (8620cfe8)](./consumer-friction-doctor-audit-summary.md) |  |
 | [Audit summary — consumer hydrate bootstrap hardening](./consumer-hydrate-bootstrap-hardening-audit-summary.md) |  |
