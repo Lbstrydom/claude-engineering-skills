@@ -1,6 +1,6 @@
 # Plan: Second-crossing rule for size budgets (census or split, not another raise)
 - **Date**: 2026-12-05
-- **Status**: Draft
+- **Status**: Approved (Louis, 2026-12-05) — In Progress
 - **Author**: Claude + Louis
 - **Scope**: backend (a synced CLI and its library, fleet/train wiring, skill prose; no UI). Stack: `js-ts`.
 - **Target domain(s)**: `scripts`, `shared-lib`, `ship`, `skills-content`
@@ -117,9 +117,15 @@ graph LR
   either side → `no-config` (§2.4 outcome table).
 - **Renames.** A key absent at the base whose head members equal the full base member set of a key that disappeared
   is a rename: it inherits that key's raise history. Anything else new is a new key (first crossing).
-- **No relocation exemption.** Every raise counts. The consumer that verifies relocations keeps doing so in its own
-  check; a relocation that lands as a second crossing carries the override line like any other (§2.3). A commit-message
-  exemption would be text the gate cannot verify.
+- **Moves count, unless the diff shows they are net-neutral (Louis, 2026-12-05).** A raise of K is a **net-neutral
+  move**, and needs no evidence, when in the same diff (`mb → head`) the code it received left somewhere else at least as
+  fast: K's measured growth `Δ_K` (members' size at head minus at `mb`, in K's unit) is covered by the shrink of files
+  **outside K's members** with an extension K's members have (a deleted or renamed-away file shrinks by its whole
+  size). Credit is allocated once: two raised keys cannot spend the same shrink. Measured from file sizes at the two
+  revisions only; a commit message saying "move" is never read. A move that hides new code (destination +100, source
+  −60) is not net-neutral and is judged as an ordinary raise. Stated limit: the credit is size, not content, so an
+  unrelated deletion of the same kind of code in the same diff also covers a raise; the standard is net-neutral or
+  better, which is what this measures.
 
 ### 2.2 "Crossed within 30 days", derived from git history (#5, #11, #17)
 
@@ -183,7 +189,7 @@ refusal, never a refusal into a pass.
 | Verdict | Meaning | CLI exit | Fleet finding | Train | /audit-code | /ship-checked |
 |---|---|---|---|---|---|---|
 | `first` | no raise in window | 0 | none | pass | none | pass |
-| `override` / `census` / `split` | second crossing with evidence | 0 | `info` (override: `warn`, printed verbatim) | pass, printed on card | none (override listed) | pass, printed |
+| `move` / `override` / `census` / `split` | net-neutral move, or second crossing with evidence | 0 | `info` (override: `warn`, printed verbatim) | pass, printed on card | none (override listed) | pass, printed |
 | `refused` | second crossing, no valid evidence | 1 | `block` | refuse `budget-second-crossing` | HIGH finding | stop |
 | `unmeasured` | history, members or text unreadable | 2 | `block` | refuse `budget-crossing-unmeasured` | HIGH finding | stop |
 | `no-config` | no config at base or head | 0, or 2 with `--require-config` | `block` with `--require-config` | n/a (CES has config) | none | pass |
@@ -294,6 +300,9 @@ cap), `docs/runbooks/consumer-adoption.md` (modify: adoption step, including the
 
 Red-then-green, one defect at a time.
 
+- Move rule: a net-neutral move (destination +100, source −100) passes without evidence; a move hiding new code
+  (destination +100, source −60) is refused; one shrink cannot cover two raised keys; a source of another extension
+  does not count.
 - `evaluate`: first raise passes; second raise at day 29 refused, day 30 passes; negative gap refused; `--as-of`
   honoured; override with empty reason, for another key, or as an ambiguous bare key refused; each verdict maps to the
   outcome-table exit code.
@@ -316,7 +325,11 @@ Red-then-green, one defect at a time.
 - **Proof plan**: each verdict gets a red test first; the pass condition is the verdict and exit code; the PR body
   reports the positive control's exit codes and timings.
 
-## 12. Decisions for Louis
+## 12. Decisions (approved by Louis 2026-12-05, relayed by the CES coordinator)
+
+All five approved; #2 changed: a move is exempt when the diff shows it net-neutral or better by file sizes (§2.1),
+never on a text claim. The docs say plainly that the override works on trust (same gh login for every session) and
+that adopting needs `fetch-depth: 0` in CI. The original proposals, for the record:
 
 1. **Date source**: git history of the baseline (this plan) instead of the consumer's in-file `raised` stamps. That
    consumer's CI must fetch full history to adopt it.
