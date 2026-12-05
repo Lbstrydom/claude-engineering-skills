@@ -177,6 +177,26 @@ test('policy transitions: the base wins for loosening, the head may rename the g
   assert.match(inv.stdout, /at head is invalid/);
 });
 
+test('a base declaration whose gate main added after this branch was cut is verified at the base (the merge keeps it)', () => {
+  const r = makeRepo('bc-ae-');
+  repos.push(r);
+  r.write('a.txt', 'a');
+  r.commit('seed', '2026-10-01T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.write('README.md', 'docs only\n');
+  r.commit('docs only', '2026-11-05T12:00:00Z');
+  r.git(['checkout', '-q', 'main']);
+  r.write(CONFIG, { adoptedElsewhere: DECL });
+  r.write(GATE, '// gate\n');
+  r.commit('declare own gate', '2026-11-10T12:00:00Z');
+  r.git(['checkout', '-q', 'pr']);
+  const res = cli(r.dir, ['--base', 'main']);
+  assert.equal(res.status, 4, res.stdout + res.stderr);
+  assert.match(res.stdout, /added after this branch was cut/);
+  // A gate present at the merge-base and removed by this change is still broken.
+  assert.equal(cli(repo(declared(), { [GATE]: null }).dir, ['--base', 'main']).status, 2);
+});
+
 test('fleet check: elsewhere and none are info, a broken declaration blocks, every document schema-valid', () => {
   const run = (r) => {
     const baseOid = r.git(['rev-parse', 'main']);

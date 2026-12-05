@@ -62,35 +62,50 @@ function choosePolicy(baseCfg, headCfg) {
 const GATE_MODES = new Set(['100644', '100755']);
 
 /**
- * Checks that the declared gate exists at the head: a regular file at the path, or a non-empty npm script in the head's
- * package.json. "Exists" is all it proves; the declared gate is not run. A false claim is `broken`; a git read that
+ * Checks that the declared gate exists at one revision (`where` names it in the text): a regular file at the path, or a
+ * non-empty npm script in that revision's package.json. "Exists" is all it proves; the declared gate is not run. A false claim is `broken`; a git read that
  * fails throws GitReadError (could not check), so the two never share a reason.
  * @returns {{ok: true, check: string} | {ok: false, reason: string}}
  */
-function verifyDeclaration(ctx) {
+function verifyAt(ctx, sha, where) {
   const by = parseDeclaredBy(ctx.declaration.by);
   // A regular file only: a symlink is also a blob, but its content is link text, never the gate or the package file.
   const regularFile = (p) => {
-    const e = entryAt(ctx.run, ctx.headSha, p);
-    if (!e) return { ok: false, reason: `${p} does not exist at the head` };
-    if (e.type !== 'blob' || !GATE_MODES.has(e.mode)) return { ok: false, reason: `${p} at the head is ${e.type} mode ${e.mode}, not a regular file` };
+    const e = entryAt(ctx.run, sha, p);
+    if (!e) return { ok: false, reason: `${p} does not exist at ${where}` };
+    if (e.type !== 'blob' || !GATE_MODES.has(e.mode)) return { ok: false, reason: `${p} at ${where} is ${e.type} mode ${e.mode}, not a regular file` };
     return { ok: true, id: e.id };
   };
   if (by.kind === 'path') {
     const f = regularFile(by.path);
-    return f.ok ? { ok: true, check: `${by.path} is a committed file at the head` } : f;
+    return f.ok ? { ok: true, check: `${by.path} is a committed file at ${where}` } : f;
   }
   const pkgFile = regularFile('package.json');
   if (!pkgFile.ok) return { ok: false, reason: `npm run ${by.script}: ${pkgFile.reason}` };
   let pkg;
   try { pkg = JSON.parse(blob(ctx, pkgFile.id).toString('utf8')); } catch (e) {
     if (e instanceof GitReadError) throw e;
-    return { ok: false, reason: `npm run ${by.script}: package.json at the head is not JSON (${e.message})` };
+    return { ok: false, reason: `npm run ${by.script}: package.json at ${where} is not JSON (${e.message})` };
   }
-  if (pkg === null || typeof pkg !== 'object' || Array.isArray(pkg)) return { ok: false, reason: `npm run ${by.script}: package.json at the head is not a JSON object` };
+  if (pkg === null || typeof pkg !== 'object' || Array.isArray(pkg)) return { ok: false, reason: `npm run ${by.script}: package.json at ${where} is not a JSON object` };
   const script = pkg.scripts !== null && typeof pkg.scripts === 'object' && Object.hasOwn(pkg.scripts, by.script) ? pkg.scripts[by.script] : undefined;
-  if (typeof script !== 'string' || !script.trim()) return { ok: false, reason: `npm run ${by.script}: package.json at the head defines no such script` };
-  return { ok: true, check: `npm script "${by.script}" is defined at the head` };
+  if (typeof script !== 'string' || !script.trim()) return { ok: false, reason: `npm run ${by.script}: package.json at ${where} defines no such script` };
+  return { ok: true, check: `npm script "${by.script}" is defined at ${where}` };
+}
+
+/**
+ * Checks the declared gate exists in what this change lands: at the head, or (for a base declaration) at the base when
+ * main added it after this branch was cut, which the merge keeps. Present at the merge-base but gone at the head means
+ * this change removed it: broken.
+ */
+function verifyDeclaration(ctx) {
+  const atHead = verifyAt(ctx, ctx.headSha, 'the head');
+  if (atHead.ok || ctx.declaration.declaredAt !== 'base') return atHead;
+  const atBase = verifyAt(ctx, ctx.baseSha, 'the base');
+  if (atBase.ok && !verifyAt(ctx, ctx.mb, 'the merge-base').ok) {
+    return { ok: true, check: `${atBase.check}, added after this branch was cut (the merge keeps it)` };
+  }
+  return atHead;
 }
 
 /**
@@ -283,6 +298,14 @@ function renamedFrom(ctx, budget, key, mbMap, headMap) {
   return null;
 }
 
+/**
+ * The keys this change raises: above the merge-base value (or new), and above the destination's value where it has one.
+ * A PR that re-raises a ceiling to a value main already reached adds no raise to the merge; main's raise is history.
+ */
+function raisedKeys(mb, head, base) {
+  return Object.keys(head).filter((k) => (!own(mb, k) || head[k] > mb[k]) && (!own(base, k) || head[k] > base[k])).sort();
+}
+
 function judgeRaise(ctx, budget, key, mbMap, headMap, events, evidence) {
   const name = `${budget.id}/${key}`;
   const base = { budgetId: budget.id, key, name, from: own(mbMap, key) ? mbMap[key] : null, to: headMap[key] };
@@ -350,7 +373,7 @@ export function evaluate(opts) {
   try {
     const maps = new Map();
     for (const b of ctx.config.budgets) {
-      try { maps.set(b.id, { mb: ceilingsAt(ctx, 'mb', b), head: ceilingsAt(ctx, 'head', b) }); } catch (e) {
+      try { maps.set(b.id, { mb: ceilingsAt(ctx, 'mb', b), head: ceilingsAt(ctx, 'head', b), base: ceilingsAt(ctx, 'base', b) }); } catch (e) {
         if (e instanceof GitReadError) throw e;
         results.push({ budgetId: b.id, key: null, name: b.id, verdict: 'unmeasured', reason: `${b.file} is not a readable baseline (${e.message})` });
       }
@@ -364,7 +387,7 @@ export function evaluate(opts) {
         results.push({ budgetId: b.id, key: null, name: b.id, verdict: 'unmeasured', reason: `${b.file} is deleted in this change: removing a budget is the owner's decision, not a pass` });
         continue;
       }
-      const raised = Object.keys(head).filter((k) => !own(mb, k) || head[k] > mb[k]).sort();
+      const raised = raisedKeys(mb, head, maps.get(b.id).base);
       if (!raised.length) continue;
       if (clock() > deadline.at) throw new GitReadError(`time limit ${ctx.config.timeLimitMs} ms exceeded`);
       const events = raiseEvents(ctx.run, ctx.baseSha, b);
@@ -459,7 +482,7 @@ export function candidates(opts) {
       const head = ceilingsAt(ctx, 'head', b);
       const events = raiseEvents(ctx.run, ctx.baseSha, b);
       const last = (k) => (events.get(k) ?? []).reduce((m, e) => (!m || Date.parse(e.date) > Date.parse(m) ? e.date : m), null);
-      for (const k of Object.keys(head).filter((x) => !own(mb, x) || head[x] > mb[x]).sort()) {
+      for (const k of raisedKeys(mb, head, ceilingsAt(ctx, 'base', b))) {
         const inWindow = eventsInWindow(events.get(k) ?? [], ctx.asOf, ctx.config.windowDays).length > 0;
         raised.push({ name: `${b.id}/${k}`, from: own(mb, k) ? mb[k] : null, to: head[k], lastRaise: last(k), secondCrossing: inWindow });
       }

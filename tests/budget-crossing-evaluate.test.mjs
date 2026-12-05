@@ -155,15 +155,35 @@ test('a branch behind main is never blamed for raises main made after it was cut
   assert.deepEqual(wrong.results.map((x) => x.name), ['file-size/big.mjs']);
 });
 
+test('a PR re-raising a ceiling to the value main already reached is no raise: main\'s raise is history', () => {
+  const r = makeRepo(); repos.push(r);
+  r.write(CONFIG, FILE_POLICY);
+  r.write('baseline.json', { files: { 'big.mjs': 1100 } });
+  r.commit('seed', '2026-10-01T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.write('baseline.json', { files: { 'big.mjs': 1200 } });
+  r.commit('pr raise to 1200', '2026-11-12T12:00:00Z');
+  r.git(['checkout', '-q', 'main']);
+  r.write('baseline.json', { files: { 'big.mjs': 1200 } });
+  r.commit('main raise to 1200', '2026-11-10T12:00:00Z');
+  r.git(['checkout', '-q', 'pr']);
+  assert.deepEqual(judge(r).results, []);
+  // Above main's value it is still this change's raise, and a second crossing.
+  r.write('baseline.json', { files: { 'big.mjs': 1250 } });
+  r.commit('pr raise to 1250', '2026-11-13T12:00:00Z');
+  assert.equal(only(judge(r)).verdict, 'refused');
+});
+
 test('CI passes the PR head, never the merge commit, beside pull_request.base.sha', () => {
   // The safe shape above holds only while --head is the PR's own head; github.sha (the merge commit) with a stale
-  // base.sha would blame a PR for main's later raises.
+  // base.sha would blame a PR for main's later raises. Read from the step that runs the tool, not the whole file.
   const wf = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', '.github', 'workflows', f), 'utf8');
-  for (const [file, step] of [['static-gates.yml', 'node scripts/budget-crossing-gate.mjs'], ['full-suite.yml', 'scripts/gate-provenance.mjs']]) {
-    const text = wf(file);
-    assert.ok(text.includes(step), `${file} still runs ${step}`);
-    assert.match(text, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/, `${file}: HEAD_SHA is the PR head`);
-    assert.match(text, /--head "\$HEAD_SHA"/, `${file}: --head is HEAD_SHA`);
+  for (const [file, tool] of [['static-gates.yml', 'node scripts/budget-crossing-gate.mjs'], ['full-suite.yml', 'scripts/gate-provenance.mjs']]) {
+    const steps = wf(file).split(/\n\s+- (?=name:|uses:|run:)/);
+    const step = steps.find((s) => s.split('\n').some((l) => !l.trim().startsWith('#') && l.includes(tool)));
+    assert.ok(step, `${file}: a step runs ${tool}`);
+    assert.match(step, /\n\s+HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/, `${file}: HEAD_SHA is the PR head`);
+    assert.match(step, /^(?!\s*#).*--head "\$HEAD_SHA"/m, `${file}: --head is HEAD_SHA`);
   }
 });
 

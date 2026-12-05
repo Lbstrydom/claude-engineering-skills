@@ -79,8 +79,10 @@ Dates come from **git history, never the clock**.
   main's later raises into this change (wine-cellar-app's own checker blamed a docs-only PR that way, 2026-12-05);
   `tests/budget-crossing-evaluate.test.mjs` pins both the shape and the workflows. `--base` need not be an ancestor of
   the head, so a raise that landed after the branch was cut is in the walk.
-- **The evaluation date** is the later of the head commit's committer date and the destination tip's, so a re-run gives
-  the same answer. A gap below zero counts as inside the window, and day 30 itself is outside. `--as-of` overrides it.
+- **The evaluation date** is the later of the head commit's committer date and the destination tip's, capped at the
+  present (a future-dated commit cannot stretch the gap), so a re-run gives the same answer once that date has passed.
+- **A raise** is a key above its merge-base value (or new) **and** above the destination's value: re-raising to a value
+  main already reached adds nothing to the merge, so main's raise is history, not this change's. A gap below zero counts as inside the window, and day 30 itself is outside. `--as-of` overrides it.
 - **A shallow clone is `unmeasured` (exit 2), never a pass.** In CI that means `fetch-depth: 0`. A repo whose CI fetches
   the base at depth 1 must deepen it before adopting the gate.
 - **A renamed key** inherits its history when its members are exactly the renamed members of a key that disappeared.
