@@ -165,4 +165,11 @@ async function main() {
   await finishAndExit(exitCodeFor(report, { requireConfig }));
 }
 
-if (isInvokedAsScript(import.meta.url)) await main();
+if (isInvokedAsScript(import.meta.url)) {
+  // A crash is "could not check" (2), never 1: node's default exit for an uncaught error would read as a refusal.
+  try { await main(); } catch (e) {
+    process.stderr.write(`${CLI}: could not check — ${e?.stack ?? e}
+`);
+    await finishAndExit(2);
+  }
+}

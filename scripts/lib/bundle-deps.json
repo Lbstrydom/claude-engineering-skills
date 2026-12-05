@@ -171,6 +171,7 @@
         "scripts/.claude-skills/lib/audit/tiered-provider-calls.mjs",
         "scripts/.claude-skills/lib/audit/usage-event.mjs",
         "scripts/.claude-skills/lib/brainstorm/schemas.mjs",
+        "scripts/.claude-skills/lib/budget-crossing/config.mjs",
         "scripts/.claude-skills/lib/campaign/adjudicate.mjs",
         "scripts/.claude-skills/lib/campaign/config.mjs",
         "scripts/.claude-skills/lib/checklist/schema.mjs",
