@@ -14,6 +14,13 @@ committed baseline) that is raised a second time within 30 days must not simply 
 needs one of three things in the PR: a **census** of what the domain holds (each file, its size and its real
 importers), a **split** of the domain by purpose into new domains, or an explicit **owner override line**.
 
+**The standard, in Louis's words (2026-12-05)**, which every skill text this plan touches carries, for every new and
+existing consumer through the sync: *"when we raise a cap there is a genuine credible software development engineering
+logic that is best in class and we don't just raise to get some code done, if that happens we need to fix structurally
+first"*. The gate enforces the repeat case mechanically; the prose in `/plan`, `/audit-code`, `/ship-checked` and the
+reference doc states the standard for every raise, first or second: a raise must carry its engineering reason, and a
+raise made only to get code in is fixed structurally instead.
+
 **Why.** In one consumer, a shared frontend folder went 16k → 17k → 18k → 19k lines in November, and its script
 library went 13k → 14k → 15k. Both were grab-bags that new single-purpose code defaulted into. Each raise looked
 routine; the pattern only showed across raises.
