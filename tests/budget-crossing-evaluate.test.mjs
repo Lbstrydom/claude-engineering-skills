@@ -124,6 +124,69 @@ test('a branch cut BEFORE the first raise is judged against the advanced destina
   assert.equal(only(judge(r)).verdict, 'refused');
 });
 
+test('a branch behind main is never blamed for raises main made after it was cut (stale base, fresh base, or merge commit)', () => {
+  // wine-cellar-app's own checker diffed a stale PR base.sha against the CI merge tree and blamed a docs-only PR for a
+  // raise another PR had landed. This gate diffs merge-base(base, head) -> head, so whichever base CI passes, main's
+  // later raises are history, never this change.
+  const r = makeRepo(); repos.push(r);
+  r.write(CONFIG, FILE_POLICY);
+  r.write('baseline.json', { files: { 'big.mjs': 1100 } });
+  const staleBase = r.commit('seed', '2026-10-01T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.write('README.md', 'docs only\n');
+  const prHead = r.commit('docs only', '2026-11-05T12:00:00Z');
+  r.git(['checkout', '-q', 'main']);
+  r.write('baseline.json', { files: { 'big.mjs': 1200 } });
+  r.commit('landed raise 1', '2026-11-10T12:00:00Z');
+  r.write('baseline.json', { files: { 'big.mjs': 1300 } });
+  const mainTip = r.commit('landed raise 2 (a second crossing, on main)', '2026-11-20T12:00:00Z');
+  // The CI merge commit: main's tip merged with the PR head (first parent = main).
+  r.git(['merge', '-q', '--no-ff', '-m', 'merge pr', prHead], { GIT_COMMITTER_DATE: '2026-11-21T12:00:00Z', GIT_AUTHOR_DATE: '2026-11-21T12:00:00Z' });
+  const merge = r.git(['rev-parse', 'HEAD']);
+  for (const [base, head, label] of [[staleBase, prHead, 'stale base.sha'], [mainTip, prHead, 'fresh base'], [`${merge}^1`, merge, 'merge commit']]) {
+    const rep = evaluate({ run: r.run, base, head, now: NOW });
+    assert.equal(rep.global, null, label);
+    assert.deepEqual(rep.results, [], `${label}: ${JSON.stringify(rep.results)}`);
+    assert.equal(exitCodeFor(rep), 0, label);
+  }
+  // Negative control, and the reason every caller passes the PR's OWN head: a stale base against the CI merge commit
+  // is WCA's shape exactly, and main's raise lands on this docs-only change.
+  const wrong = evaluate({ run: r.run, base: staleBase, head: merge, now: NOW });
+  assert.deepEqual(wrong.results.map((x) => x.name), ['file-size/big.mjs']);
+});
+
+test('a PR re-raising a ceiling to the value main already reached is no raise: main\'s raise is history', () => {
+  const r = makeRepo(); repos.push(r);
+  r.write(CONFIG, FILE_POLICY);
+  r.write('baseline.json', { files: { 'big.mjs': 1100 } });
+  r.commit('seed', '2026-10-01T12:00:00Z');
+  r.git(['checkout', '-q', '-b', 'pr']);
+  r.write('baseline.json', { files: { 'big.mjs': 1200 } });
+  r.commit('pr raise to 1200', '2026-11-12T12:00:00Z');
+  r.git(['checkout', '-q', 'main']);
+  r.write('baseline.json', { files: { 'big.mjs': 1200 } });
+  r.commit('main raise to 1200', '2026-11-10T12:00:00Z');
+  r.git(['checkout', '-q', 'pr']);
+  assert.deepEqual(judge(r).results, []);
+  // Above main's value it is still this change's raise, and a second crossing.
+  r.write('baseline.json', { files: { 'big.mjs': 1250 } });
+  r.commit('pr raise to 1250', '2026-11-13T12:00:00Z');
+  assert.equal(only(judge(r)).verdict, 'refused');
+});
+
+test('CI passes the PR head, never the merge commit, beside pull_request.base.sha', () => {
+  // The safe shape above holds only while --head is the PR's own head; github.sha (the merge commit) with a stale
+  // base.sha would blame a PR for main's later raises. Read from the step that runs the tool, not the whole file.
+  const wf = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', '.github', 'workflows', f), 'utf8');
+  for (const [file, tool] of [['static-gates.yml', 'node scripts/budget-crossing-gate.mjs'], ['full-suite.yml', 'scripts/gate-provenance.mjs']]) {
+    const steps = wf(file).split(/\n\s+- (?=name:|uses:|run:)/);
+    const step = steps.find((s) => s.split('\n').some((l) => !l.trim().startsWith('#') && l.includes(tool)));
+    assert.ok(step, `${file}: a step runs ${tool}`);
+    assert.match(step, /\n\s+HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/, `${file}: HEAD_SHA is the PR head`);
+    assert.match(step, /^(?!\s*#).*--head "\$HEAD_SHA"/m, `${file}: --head is HEAD_SHA`);
+  }
+});
+
 const domainTemplate = repoTemplate((r) => {
   r.write(CONFIG, DOMAIN_POLICY());
   r.write('budgets.json', { budgets: { shared: 500, other: 500 } });
@@ -282,14 +345,16 @@ test('the adopting PR (config only at head) is judged by the head config and can
   assert.equal(exitCodeFor(rep, { requireConfig: true }), 0);
 });
 
-test('no config anywhere: exit 0, or 2 with --require-config (never a silent pass when required)', () => {
+test('no config anywhere: exit 3 (NOT ADOPTED, never the measured-pass 0), or 2 with --require-config', () => {
   const r = makeRepo(); repos.push(r);
   r.write('a.txt', 'a');
   r.commit('seed', '2026-10-01T12:00:00Z');
   const rep = judge(r);
   assert.equal(rep.policy, 'none');
-  assert.equal(exitCodeFor(rep), 0);
+  assert.equal(exitCodeFor(rep), 3);
   assert.equal(exitCodeFor(rep, { requireConfig: true }), 2);
+  assert.equal(fleetFindings(rep).findings[0].level, 'info');
+  assert.match(fleetFindings(rep).findings[0].message, /NOT ADOPTED/);
   assert.equal(fleetFindings(rep, { requireConfig: true }).findings[0].level, 'block');
 });
 

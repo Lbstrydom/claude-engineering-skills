@@ -25,8 +25,44 @@ const BudgetSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, 'lower-case letters, digits and dashes'),
   file: z.string().min(1),
   ceilings: z.string().regex(/^(\/[^/]*)+$/, 'a JSON pointer such as /files'),
-  unit: z.enum(['lines', 'chars']),
+  unit: z.enum(['lines', 'newlines', 'chars']),
   members: MembersSchema,
+});
+
+const NPM_RUN = /^npm run ([A-Za-z0-9][A-Za-z0-9:._-]*)$/;
+
+/**
+ * What a declaration's `by` names, in its closed grammar: `npm run <script>` exactly, or a plain repo-relative path.
+ * Anything that starts with `npm` or holds whitespace must be the npm form, so a malformed command never passes as a
+ * path. Pure; the caller verifies the thing exists.
+ * @param {string} by
+ * @returns {{kind: 'npm', script: string} | {kind: 'path', path: string} | {error: string}}
+ */
+export function parseDeclaredBy(by) {
+  // Printed in the gate's output and passed to git: no control character (an ANSI escape, a NUL) gets either far.
+  if (/[\u0000-\u0008\u000b\u000e-\u001f\u007f-\u009f]/.test(by)) return { error: `${JSON.stringify(by)} holds a control character` };
+  if (/^npm(\s|$)/.test(by) || /\s/.test(by)) {
+    const m = NPM_RUN.exec(by);
+    return m ? { kind: 'npm', script: m[1] } : { error: `"${by}" is neither "npm run <script>" nor a path without spaces` };
+  }
+  if (by.startsWith('/') || /^[A-Za-z]:/.test(by) || by.includes('\\')) return { error: `"${by}" is not a repo-relative path with forward slashes` };
+  if (by.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return { error: `"${by}" has an empty, "." or ".." segment` };
+  return { kind: 'path', path: by };
+}
+
+/**
+ * A consumer whose own gate enforces the rule names it here instead of declaring budgets. The gate then measures
+ * nothing and says who does, after checking that the named file or npm script exists at the head.
+ */
+// Printed inside the gate's own output: a control character (a newline, an ANSI escape) could forge a verdict line.
+const printable = (field) => z.string().trim().min(1).refine((s) => !/[\u0000-\u001f\u007f-\u009f]/.test(s), `${field} must be one line of printable text`);
+const AdoptedElsewhereSchema = z.strictObject({
+  name: printable('name'),
+  by: z.string().min(1).superRefine((by, c) => {
+    const p = parseDeclaredBy(by);
+    if (p.error) c.addIssue({ code: 'custom', message: p.error });
+  }),
+  reason: printable('reason'),
 });
 
 export const ConfigSchema = z.strictObject({
@@ -34,7 +70,13 @@ export const ConfigSchema = z.strictObject({
   windowDays: z.number().int().positive().default(30),
   nearCeilingPct: z.number().positive().max(100).default(90),
   timeLimitMs: z.number().int().positive().default(30000),
-  budgets: z.array(BudgetSchema).min(1),
+  budgets: z.array(BudgetSchema).min(1).optional(),
+  adoptedElsewhere: AdoptedElsewhereSchema.optional(),
+}).superRefine((c, ctx) => {
+  // One file says either "measured here" or "measured there", never both and never neither.
+  if (!c.budgets === !c.adoptedElsewhere) {
+    ctx.addIssue({ code: 'custom', message: 'declare exactly one of budgets (measured by this gate) or adoptedElsewhere (measured by another gate)' });
+  }
 });
 
 /**
@@ -49,7 +91,7 @@ export function parseConfig(text) {
     return { ok: false, reason: r.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ') };
   }
   const seen = new Set();
-  for (const b of r.data.budgets) {
+  for (const b of r.data.budgets ?? []) {
     if (seen.has(b.id)) return { ok: false, reason: `duplicate budget id "${b.id}"` };
     seen.add(b.id);
   }
@@ -77,13 +119,19 @@ export function readCeilings(json, pointer) {
 }
 
 /**
- * A file's size in a budget's unit, counted exactly as CES's two ratchets count: `lines` splits on `\n`
- * (file-size-ratchet.mjs), `chars` folds CRLF first (skill-size-ratchet.mjs). Absent → 0.
+ * A file's size in a budget's unit: `lines` splits on `\n` as file-size-ratchet.mjs does (a file ending in a newline
+ * is one more than `wc -l`), `newlines` counts `\n` bytes exactly as `wc -l` does (for ceilings measured that way),
+ * `chars` folds CRLF first (skill-size-ratchet.mjs). Absent → 0.
  * @param {Buffer|null} buf
- * @param {'lines'|'chars'} unit
+ * @param {'lines'|'newlines'|'chars'} unit
  */
 export function measureSize(buf, unit) {
   if (!buf) return 0;
+  if (unit === 'newlines') {
+    let n = 0;
+    for (const b of buf) if (b === 0x0a) n += 1;
+    return n;
+  }
   return unit === 'chars' ? canonicalizeEol(buf).toString('utf8').length : buf.toString('utf8').split('\n').length;
 }
 

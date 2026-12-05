@@ -13,16 +13,26 @@ lines in a month, one routine-looking raise at a time. The planning step is wher
 
 ## Run it
 
-`DEST` is the branch the work will land on (usually `main`). `PATHS` is every path the plan will create or touch,
-comma-separated (written out literally, so the command parses in bash and PowerShell alike):
+`DEST` is the branch the work will land on (usually `main`). Replace the two example paths with every path the plan
+will create or touch, comma-separated and written out literally. Bash (`|| s=$?` keeps a `set -e` shell running on the
+non-zero codes below):
 
 ```bash
-node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs"
+s=0; node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs" || s=$?
+echo "budget-crossing exit $s"
 ```
 
-It prints `NOT ADOPTED` when the repo has no `.audit-loop/budget-crossings.json`. Then this phase adds one header line,
-`- ⚠ **Size budgets**: not adopted (no .audit-loop/budget-crossings.json)`, and nothing else. Exit 2 means nothing was measured (for example a
-shallow clone): say so in the plan, never read it as "nothing near its ceiling".
+PowerShell (a native command's non-zero exit does not stop the script; read it from `$LASTEXITCODE`):
+
+```powershell
+$DEST = 'main'; node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs"; "budget-crossing exit $LASTEXITCODE"
+```
+
+It never blocks the plan. Exit 3 (`NOT ADOPTED`, no `.audit-loop/budget-crossings.json`): this phase adds one header
+line, `- ⚠ **Size budgets**: not adopted (no .audit-loop/budget-crossings.json)`, and nothing else. Exit 4
+(`ADOPTED ELSEWHERE`): one header line, `- **Size budgets**: not measured here (declared to <name>, <path or npm script>)`,
+and steer by that gate's own rules. Exit 2 means nothing was measured (for example a shallow clone, or a declared gate
+that does not exist): say so in the plan, never read it as "nothing near its ceiling".
 
 ## Render
 

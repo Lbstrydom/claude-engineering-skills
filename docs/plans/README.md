@@ -161,6 +161,7 @@ source comments that no docs linter sees — stays valid.
 | [`/brainstorm --with-arch` — codebase architecture context for external LLMs](./brainstorm-arch-context.md) | `Complete` |  |
 | [/brainstorm artifact-send honesty + gemini-review bandit arm registration](./brainstorm-artifact-honesty-and-gemini-bandit-arm.md) | `Complete` | implemented 2026-11-28 in one PR (merge by the coordinator) |
 | [Brainstorm-skill upgrades + Quick-fix detection (v1)](./brainstorm-quickfix-v1.md) | `Complete` | shipped — both halves: `/brainstorm` enhancements (see brainstorm-and-arch-discoverability) + quick-fix… |
+| [Second-crossing gate — "adopted elsewhere" declaration](./budget-crossing-adopted-elsewhere.md) | `Complete` |  |
 | [Campaign Arm-State and Snapshot-Identity Integrity](./campaign-arm-state-and-identity-integrity.md) | `Complete` | implemented via `/cycle --autonomous` (3 clusters, each audited to convergence), consolidated Gemini gate… |
 | [CES full suite on GitHub Actions, light local pre-push](./ci-full-suite-actions.md) | `Complete` |  |
 | [CLI contract hardening — strict boolean flags, emit ordering, replay CLI honesty](./cli-contract-hardening-flags-emit-replay.md) | `Complete` | plan audited: GPT 2 rounds NEEDS_REVISION to READY_TO_IMPLEMENT; Gemini plan gate APPROVE, round 1 |
@@ -426,6 +427,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit Summary — Architecture-Intent PR-C (Postgres Adapter)](./arch-intent-pr-c-audit-summary.md) |  |
 | [Audit Summary: audit-target-identity-commit-sha-correction](./audit-target-identity-commit-sha-correction-audit-summary.md) |  |
 | [Audit Summary — brainstorm-arch-context](./brainstorm-arch-context-audit-summary.md) |  |
+| [Audit summary: budget-crossing-adopted-elsewhere](./budget-crossing-adopted-elsewhere-audit-summary.md) |  |
 | [Audit summary: budget-second-crossing](./budget-second-crossing-audit-summary.md) |  |
 | [Audit summary: cli-entry-guard-migration](./cli-entry-guard-migration-audit-summary.md) |  |
 | [`/audit-code` summary — `machine/git-autocrlf` probe (8620cfe8)](./consumer-friction-doctor-audit-summary.md) |  |
