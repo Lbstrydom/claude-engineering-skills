@@ -29,9 +29,11 @@ export const REASONS = Object.freeze({
   DELETED_CODE: 'deleted-code',
   NO_CODE_CHANGED: 'no-code-changed',
   LINT_DIRTIED: 'lint-dirtied-tree',
+  SELECTOR_DIRTIED: 'selector-dirtied-tree',
+  RUN_MODIFIED_CHECKOUT: 'run-modified-checkout',
+  BUDGET_EXCEEDED: 'budget-exceeded',
   SELECTOR_FAILED: 'selector-failed',
   NOTHING_SELECTED: 'nothing-selected',
-  SELECTION_TOO_LARGE: 'selection-too-large',
   NO_TESTS_EXECUTED: 'no-tests-executed',
 });
 
@@ -130,29 +132,46 @@ export function targetOf(f, cleanAfterLint, checkoutHeadAfterLint) {
 export const headField = (f) => (pushHeadOf(f) ? pushHeadOf(f).slice(0, 8) : '-');
 
 /**
- * After lint (which may rewrite files), an `affected` decision stands only if HEAD and the clean tree survived.
+ * After a step that may rewrite the checkout (lint; vitest's own config and plugins while it selects), any narrowed
+ * decision (`affected` OR `none`) stands only if HEAD and the clean tree survived; otherwise it is the full suite.
+ * @param {{mode: string, reason: string|null}} decision
+ * @param {{pushHead: string|null, checkoutHeadAfter: string|null, cleanAfter: boolean|null, reason: string}} after
  * @returns {{mode: string, reason: string|null}}
  */
-export function recheckAfterLint(decision, { pushHead, checkoutHeadAfterLint, cleanAfterLint }) {
-  if (decision.mode !== 'affected') return decision;
-  if (cleanAfterLint !== true || checkoutHeadAfterLint !== pushHead) return { mode: 'full', reason: REASONS.LINT_DIRTIED };
+export function recheckCheckout(decision, { pushHead, checkoutHeadAfter, cleanAfter, reason }) {
+  if (decision.mode === 'full') return decision;
+  if (cleanAfter !== true || checkoutHeadAfter !== pushHead) return { mode: 'full', reason };
   return decision;
 }
 
-/** Longest argv (characters) a selection may add before the run falls back to full: Windows caps a command line at 32,767. */
-export const MAX_SELECTION_CHARS = 24000;
-
 /**
- * Turn the selector's answer into the run. A selector that failed in any way, or selected nothing for a code change,
- * is the full suite: a silent zero would cost coverage.
- * @param {{ok: true, files: string[]} | {ok: false, reason: string}} selector
+ * Turn the selector's answer and the declared seeds into the run. A selector or mention scan that failed in any way, or
+ * a code change that neither the graph nor a mention selected anything for, is the full suite: a silent zero would cost
+ * coverage. `alwaysRun` files are added to every selection but never count as "something was selected": they run whatever
+ * changed, so they say nothing about this change.
+ * @param {{ok: true, files: string[]} | {ok: false, reason: string}} selector vitest's graph answer
+ * @param {{mentions?: {ok: true, files: string[]} | {ok: false, reason: string} | null, always?: string[]}} [seeds]
  * @returns {{mode: 'affected', reason: null, files: string[]} | {mode: 'full', reason: string, detail?: string}}
  */
-export function resolveSelection(selector) {
+export function resolveSelection(selector, { mentions = null, always = [] } = {}) {
   if (!selector?.ok) return { mode: 'full', reason: REASONS.SELECTOR_FAILED, detail: selector?.reason ?? 'no answer' };
-  if (selector.files.length === 0) return { mode: 'full', reason: REASONS.NOTHING_SELECTED };
-  if (selector.files.reduce((n, p) => n + p.length + 1, 0) > MAX_SELECTION_CHARS) return { mode: 'full', reason: REASONS.SELECTION_TOO_LARGE };
-  return { mode: 'affected', reason: null, files: [...selector.files] };
+  if (mentions && !mentions.ok) return { mode: 'full', reason: REASONS.SELECTOR_FAILED, detail: mentions.reason };
+  const changeDriven = new Set([...selector.files, ...(mentions?.files ?? [])]);
+  if (changeDriven.size === 0) return { mode: 'full', reason: REASONS.NOTHING_SELECTED };
+  return { mode: 'affected', reason: null, files: [...new Set([...changeDriven, ...always])].sort() };
+}
+
+/**
+ * Merge the json reports of a run split into argv-sized batches. Any unreadable batch report makes the whole run
+ * unproven; totals add; executed files union.
+ * @param {Array<{ok: true, total: number, passed: number, files: string[]} | {ok: false, reason: string}>} reports
+ */
+export function mergeReports(reports) {
+  if (reports.length === 0) return { ok: false, reason: 'no batch ran' };
+  const bad = reports.find((r) => !r?.ok);
+  if (bad) return { ok: false, reason: bad?.reason ?? 'no report' };
+  return { ok: true, total: reports.reduce((n, r) => n + r.total, 0), passed: reports.reduce((n, r) => n + r.passed, 0),
+    files: [...new Set(reports.flatMap((r) => r.files))].sort() };
 }
 
 /**
@@ -166,11 +185,12 @@ export function judgeRun({ status, report }, expectedFiles) {
   if (!report?.ok) return { verdict: 'fail', reason: REASONS.NO_TESTS_EXECUTED, detail: report?.reason ?? 'no report' };
   if (!(report.total >= 1) || !(report.passed >= 1)) return { verdict: 'fail', reason: REASONS.NO_TESTS_EXECUTED, detail: `total=${report.total} passed=${report.passed}` };
   if (expectedFiles) {
+    // Every selected file must have run. EXTRA files are allowed: vitest reads a positional as a path-substring filter, so
+    // `tests/a.test.js` also runs `pkg/tests/a.test.js`; more coverage than selected is never a false pass.
     const ran = new Set(report.files);
     const missing = expectedFiles.filter((p) => !ran.has(p));
-    const extra = report.files.filter((p) => !expectedFiles.includes(p));
-    if (missing.length || extra.length) {
-      return { verdict: 'fail', reason: REASONS.NO_TESTS_EXECUTED, detail: `executed files differ from the selection (missing ${missing.length}, extra ${extra.length})` };
+    if (missing.length) {
+      return { verdict: 'fail', reason: REASONS.NO_TESTS_EXECUTED, detail: `${missing.length} selected file(s) did not run (first: ${missing[0]})` };
     }
   }
   return { verdict: 'pass', reason: null };
@@ -178,7 +198,7 @@ export function judgeRun({ status, report }, expectedFiles) {
 
 /**
  * The one summary line, printed last on stderr.
- * @param {{mode: string, reason: string|null, selected: number|null, verdict: 'pass'|'fail'|'unmeasured', target: string, head: string}} s
+ * @param {{mode: string, reason: string|null, selected: number|null, verdict: 'pass'|'fail'|'unmeasured'|'partial', target: string, head: string}} s
  */
 export function summaryLine(s) {
   if (s.mode === 'none' && s.verdict === 'pass') throw new Error('summaryLine: mode none cannot be a pass');

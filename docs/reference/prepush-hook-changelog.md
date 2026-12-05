@@ -240,4 +240,4 @@ range resolved) and `AUDIT_PUSH_PUBLISHED_REFS` (how many ref lines publish comm
 They reach `.githooks/pre-push.local`, where `scripts/.claude-skills/prepush-affected-tests.mjs` needs them to tell a push to
 a default branch (always the full suite) from a feature-branch push (affected tests only). A hook older than v19 leaves both
 unset, which that CLI reads as `unknown-target-ref`: the full suite, never a narrower one.
-Re-install: `npm run hooks:install -- --target <name>`.
+Re-install: `npm run hooks:install -- --target wine-cellar-app` (your consumer's alias).

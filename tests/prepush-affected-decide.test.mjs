@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { parsePrepushTestsConfig, refusedVitestArg } from '../scripts/lib/prepush-affected/config.mjs';
 import {
-  decide, REASONS, isTestInert, parseNameStatusZ, resolveSelection, judgeRun, summaryLine, targetOf, recheckAfterLint, headField,
-  MAX_SELECTION_CHARS,
+  decide, REASONS, isTestInert, parseNameStatusZ, resolveSelection, judgeRun, summaryLine, targetOf, recheckCheckout, headField,
+  mergeReports,
 } from '../scripts/lib/prepush-affected/decide.mjs';
-import { parseListJson, parseRunReport, listArgs, runArgs } from '../scripts/lib/prepush-affected/vitest-adapter.mjs';
+import { parseListJson, parseRunReport, listArgs, runArgs, chunkFiles } from '../scripts/lib/prepush-affected/vitest-adapter.mjs';
+import { alwaysRunFiles, candidateTests, mentionNeedles, mentionedTests, underFilters } from '../scripts/lib/prepush-affected/seeds.mjs';
 
 const B = 'a'.repeat(40);
 const H = 'b'.repeat(40);
@@ -75,7 +76,9 @@ describe('selection, judgement and the summary', () => {
   it('selector failure and zero selected go full', () => {
     assert.equal(resolveSelection({ ok: false, reason: 'x' }).reason, REASONS.SELECTOR_FAILED);
     assert.equal(resolveSelection({ ok: true, files: [] }).reason, REASONS.NOTHING_SELECTED);
-    assert.equal(resolveSelection({ ok: true, files: ['x'.repeat(MAX_SELECTION_CHARS)] }).reason, REASONS.SELECTION_TOO_LARGE);
+    assert.equal(resolveSelection({ ok: true, files: ['t/a.test.js'] }, { mentions: { ok: false, reason: 'r' } }).reason, REASONS.SELECTOR_FAILED);
+    assert.equal(resolveSelection({ ok: true, files: [] }, { always: ['c/x.test.js'] }).reason, REASONS.NOTHING_SELECTED, 'alwaysRun alone is not a selection for a code change');
+    assert.deepEqual(resolveSelection({ ok: true, files: [] }, { mentions: { ok: true, files: ['t/m.test.js'] }, always: ['c/x.test.js'] }).files, ['c/x.test.js', 't/m.test.js']);
     assert.deepEqual(resolveSelection({ ok: true, files: ['t/a.test.js'] }), { mode: 'affected', reason: null, files: ['t/a.test.js'] });
   });
   it('a pass needs exit 0 AND executed, passing tests AND (affected) the selected set', () => {
@@ -86,7 +89,8 @@ describe('selection, judgement and the summary', () => {
     assert.equal(judgeRun({ status: 0, report: { ok: false, reason: 'x' } }, null).reason, REASONS.NO_TESTS_EXECUTED);
     assert.equal(judgeRun({ status: 0, report: rep({ total: 0, passed: 0 }) }, null).reason, REASONS.NO_TESTS_EXECUTED);
     assert.equal(judgeRun({ status: 0, report: rep({ passed: 0 }) }, null).reason, REASONS.NO_TESTS_EXECUTED);
-    assert.equal(judgeRun({ status: 0, report: rep() }, ['a']).reason, REASONS.NO_TESTS_EXECUTED);
+    assert.equal(judgeRun({ status: 0, report: rep() }, ['a']).verdict, 'pass', 'an EXTRA executed file (vitest substring filter) is not a failure');
+    assert.equal(judgeRun({ status: 0, report: rep() }, ['a', 'c']).reason, REASONS.NO_TESTS_EXECUTED, 'a selected file that did not run is');
   });
   it('mode none can never print pass', () => {
     assert.throws(() => summaryLine({ mode: 'none', reason: 'x', selected: 0, verdict: 'pass', target: 'head', head: '-' }));
@@ -102,11 +106,15 @@ describe('selection, judgement and the summary', () => {
     assert.equal(targetOf(facts({ publishedRefs: '2' }), true, H), 'checkout');
     assert.equal(headField(facts({ range: { ok: false } })), '-');
   });
-  it('lint that moved HEAD or dirtied the tree turns affected into full', () => {
-    const d = { mode: 'affected', reason: null };
-    assert.deepEqual(recheckAfterLint(d, { pushHead: H, checkoutHeadAfterLint: H, cleanAfterLint: true }), d);
-    assert.equal(recheckAfterLint(d, { pushHead: H, checkoutHeadAfterLint: H, cleanAfterLint: false }).reason, REASONS.LINT_DIRTIED);
-    assert.equal(recheckAfterLint(d, { pushHead: H, checkoutHeadAfterLint: B, cleanAfterLint: true }).reason, REASONS.LINT_DIRTIED);
+  it('a step that moved HEAD or dirtied the tree turns affected OR none into full', () => {
+    const r = REASONS.LINT_DIRTIED;
+    for (const d of [{ mode: 'affected', reason: null }, { mode: 'none', reason: REASONS.NO_CODE_CHANGED }]) {
+      assert.deepEqual(recheckCheckout(d, { pushHead: H, checkoutHeadAfter: H, cleanAfter: true, reason: r }), d);
+      assert.equal(recheckCheckout(d, { pushHead: H, checkoutHeadAfter: H, cleanAfter: false, reason: r }).reason, r);
+      assert.equal(recheckCheckout(d, { pushHead: H, checkoutHeadAfter: B, cleanAfter: true, reason: r }).reason, r);
+    }
+    const full = { mode: 'full', reason: REASONS.FORCED_FULL };
+    assert.deepEqual(recheckCheckout(full, { pushHead: H, checkoutHeadAfter: B, cleanAfter: false, reason: r }), full);
   });
 });
 
@@ -122,7 +130,7 @@ describe('parsePrepushTestsConfig', () => {
     ['unknown key', { fullScript: 'test' }], ['__proto__ key', JSON.parse('{"__proto__": {"x": 1}}')], ['bad version', { version: 2 }],
     ['ciSameHost not boolean', { ciSameHost: 'yes' }], ['jest', { runner: 'jest' }], ['filters not strings', { filters: [1] }],
     ['positional vitestArgs', { vitestArgs: ['tests'] }], ['passWithNoTests', { vitestArgs: ['--passWithNoTests'] }],
-    ['reporter', { vitestArgs: ['--reporter=dot'] }], ['outputFile.json', { vitestArgs: ['--outputFile.json=x'] }],
+    ['reporter', { vitestArgs: ['--reporter=dot'] }], ['update', { vitestArgs: ['--update'] }], ['-u', { vitestArgs: ['-u'] }], ['outputFile.json', { vitestArgs: ['--outputFile.json=x'] }],
     ['flag in filters', { filters: ['--run'] }], ['lintScript with a space', { lintScript: 'lint; rm' }], ['empty defaultBranches', { defaultBranches: [] }],
   ]) {
     it(`rejects ${name}`, () => assert.equal(ok(o).ok, false));
@@ -152,11 +160,55 @@ describe('vitest adapter', () => {
     assert.equal(parseListJson(JSON.stringify([{ file: path.resolve('/other/x.test.js') }]), root).ok, false);
     assert.equal(parseListJson(JSON.stringify([{}]), root).ok, false);
     assert.equal(parseListJson(null, root).ok, false);
+    assert.deepEqual(parseListJson(JSON.stringify([{ file: path.join(root, '..integration', 'x.test.js') }]), root), { ok: true, files: ['..integration/x.test.js'] });
   });
   it('parseRunReport: the jest-compatible fields or a failure', () => {
     const rep = { numTotalTests: 3, numPassedTests: 3, testResults: [{ name: path.join(root, 'tests', 'a.test.js') }] };
     assert.deepEqual(parseRunReport(JSON.stringify(rep), root), { ok: true, total: 3, passed: 3, files: ['tests/a.test.js'] });
     assert.equal(parseRunReport(JSON.stringify({ numTotalTests: 3 }), root).ok, false);
     assert.equal(parseRunReport('x', root).ok, false);
+  });
+});
+
+describe('declared seeds (wine design: alwaysRun + mentionScan)', () => {
+  const tracked = ['tests/unit/contracts/hook.test.js', 'tests/unit/a.test.js', 'tests/unit/b.spec.mjs', 'tests/e2e/x.test.js', 'src/db/schema.sql',
+    'src/a.js', 'src/x/index.js', 'src/y/index.js', 'src/z/index.js', 'src/w/index.js'];
+  it('candidateTests keeps test-named files under the filters', () => {
+    assert.deepEqual(candidateTests(tracked, ['tests/unit']), ['tests/unit/contracts/hook.test.js', 'tests/unit/a.test.js', 'tests/unit/b.spec.mjs']);
+    assert.equal(underFilters('tests/unitx/a.test.js', ['tests/unit']), false);
+  });
+  it('alwaysRunFiles matches globs over tracked files', () => {
+    assert.deepEqual(alwaysRunFiles(tracked, ['tests/unit/contracts/**']), ['tests/unit/contracts/hook.test.js']);
+    assert.deepEqual(alwaysRunFiles(tracked, []), []);
+  });
+  it('mentionNeedles: path always; basename only when >= 6 chars and shared by <= 3 tracked files', () => {
+    const n = mentionNeedles(['src/db/schema.sql', 'src/x/index.js', 'src/a.js'], tracked);
+    assert.ok(n.includes('src/db/schema.sql') && n.includes('schema.sql'));
+    assert.ok(n.includes('src/x/index.js') && !n.includes('index.js'), 'index.js is shared by 4 tracked files');
+    assert.ok(n.includes('src/a.js') && !n.includes('a.js'), 'a.js is shorter than 6');
+  });
+  it('mentionedTests selects tests naming a needle; an unreadable test is a failure, never a skip', () => {
+    const texts = { 't/1.test.js': "fs.readFileSync('src/db/schema.sql')", 't/2.test.js': 'nothing here' };
+    assert.deepEqual(mentionedTests(Object.keys(texts), ['schema.sql'], (p) => texts[p]), { ok: true, files: ['t/1.test.js'] });
+    assert.equal(mentionedTests(['t/3.test.js'], ['x'], () => null).ok, false);
+    assert.deepEqual(mentionedTests(['t/1.test.js'], [], () => null), { ok: true, files: [] });
+  });
+});
+
+describe('batching and merged reports', () => {
+  it('chunkFiles keeps every file, in order, each batch within the cap', () => {
+    const files = Array.from({ length: 50 }, (_, i) => `tests/unit/f${i}.test.js`);
+    const b = chunkFiles(files, 100);
+    assert.deepEqual(b.flat(), files);
+    for (const x of b) assert.ok(x.length === 1 || x.reduce((n, f) => n + f.length + 1, 0) <= 100);
+    assert.ok(b.length > 1);
+    assert.deepEqual(chunkFiles(['x'.repeat(300)], 100), [['x'.repeat(300)]]);
+    assert.deepEqual(chunkFiles([], 100), []);
+  });
+  it('mergeReports sums and unions; any bad batch makes the whole run unproven', () => {
+    assert.deepEqual(mergeReports([{ ok: true, total: 2, passed: 2, files: ['a'] }, { ok: true, total: 3, passed: 1, files: ['b', 'a'] }]),
+      { ok: true, total: 5, passed: 3, files: ['a', 'b'] });
+    assert.equal(mergeReports([{ ok: true, total: 1, passed: 1, files: ['a'] }, { ok: false, reason: 'x' }]).ok, false);
+    assert.equal(mergeReports([]).ok, false);
   });
 });

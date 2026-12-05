@@ -9,6 +9,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +47,7 @@ describe('positive control A - affected mode runs the affected test', () => {
     assert.deepEqual(rr[0].filter((a) => !a.startsWith('-')), ['run', 'tests/a.test.mjs']);
   }));
 
-  it('RED: the same push with the executed set differing from the selection fails, never passes', () => withFx({}, (fx) => {
+  it('RED: a selected file that did not execute fails, never passes', () => withFx({}, (fx) => {
     fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/b.test.mjs'] } });
     const r = run(fx);
     assert.equal(r.status, 1, r.stderr);
@@ -115,6 +116,61 @@ describe('fail-closed rows observed end to end', () => {
   }));
 });
 
+describe('checkout integrity after each step that can write', () => {
+  const lintPkg = { name: 'fx', version: '1.0.0', private: true, scripts: { lint: 'node lint.mjs' } };
+  const dirtyLint = { 'lint.mjs': "import fs from 'node:fs'; fs.writeFileSync('generated.txt', 'x');\n" };
+  it('a docs-only push whose lint dirties the tree runs full, never nothing', () => withFx({ packageJson: lintPkg, extra: dirtyLint,
+    config: { version: 1, ciSameHost: true, filters: ['tests'], lintScript: 'lint' }, files: { 'docs/guide.md': '# x\n' } }, (fx) => {
+    fx.setScript({ run: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.deepEqual([r.s.mode, r.s.reason], ['full', 'lint-dirtied-tree']);
+  }));
+  it('a selector that writes into the checkout sends the run to full (selector-dirtied-tree)', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'], touch: 'selector-wrote.txt' }, run: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.deepEqual([r.s.mode, r.s.reason, r.s.target], ['full', 'selector-dirtied-tree', 'checkout']);
+  }));
+  it('a run that rewrites a TRACKED file fails (run-modified-checkout), even with every test green', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { touch: 'src/b.mjs' } });
+    const r = run(fx);
+    assert.equal(r.status, 1, r.stderr);
+    assert.deepEqual([r.s.verdict, r.s.reason, r.s.target], ['fail', 'run-modified-checkout', 'checkout']);
+  }));
+  it('a run that only leaves an untracked file still passes, labelled target=checkout', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { touch: 'coverage-leftover.txt' } });
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([r.s.verdict, r.s.target], ['pass', 'checkout']);
+  }));
+  it('an extra executed file (vitest substring filter) is not a failure', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs', 'tests/b.test.mjs'] } });
+    assert.equal(run(fx).status, 0);
+  }));
+});
+
+describe('budget (wine: the shared host must not run an unbounded suite)', () => {
+  it('expiry kills the whole tree, reports partial or unmeasured, never pass, and exits 0', () => withFx({ config: { version: 1, ciSameHost: true, filters: ['tests'], budgetSeconds: 10 } }, (fx) => {
+    const marker = path.join(path.dirname(fx.repo), 'grandchild-alive.txt');
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { sleepMs: 120000, grandchildMarker: marker, grandchildAfterMs: 15000 } });
+    const t0 = Date.now();
+    const r = run(fx);
+    const ranFor = Date.now() - t0;
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(ranFor < 60000, 'the run was not stopped at the budget (' + ranFor + 'ms)');
+    assert.deepEqual([r.s.verdict, r.s.reason], ['unmeasured', 'budget-exceeded']);
+    assert.match(r.stderr, /NOT RUN LOCALLY \(budget\)/);
+    assert.ok(fs.existsSync(marker + '.started'), 'vacuous-pass guard: the worker never started, so the kill was not exercised');
+    const until = t0 + 20000;
+    while (Date.now() < until) { /* past the worker's write time */ }
+    assert.equal(fs.existsSync(marker), false, 'a vitest worker survived the budget kill');
+  }));
+  it('without a budget the same slow run completes (control for the case above)', () => withFx({}, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { sleepMs: 3000 } });
+    const r = run(fx);
+    assert.equal(r.s.verdict, 'pass', r.stderr);
+  }));
+});
+
 describe('docs-only push - no tests, unmeasured, never pass', () => {
   it('only a markdown file changed: no run, verdict unmeasured, exit 0', () => withFx({ files: { 'docs/guide.md': '# changed\n' } }, (fx) => {
     const r = run(fx);
@@ -168,6 +224,53 @@ describe('lint', () => {
     assert.equal(r.s.reason, 'lint-dirtied-tree');
     assert.equal(r.s.target, 'checkout');
     assert.equal(lists(fx).length, 0);
+  }));
+});
+
+describe('declared seeds (wine: alwaysRun contracts + mentionScan for fs-read specs)', () => {
+  const extra = {
+    'tests/contracts/scan.test.mjs': "// reads AGENTS.md through fs\n",
+    'tests/sql.test.mjs': "// fs.readFileSync('db/schema.sql')\n",
+    'db/schema.sql': 'create table t (id int);\n',
+  };
+  const cfg = (o) => ({ version: 1, ciSameHost: true, filters: ['tests'], alwaysRun: ['tests/contracts/**'], ...o });
+
+  it('alwaysRun joins a code-change selection', () => withFx({ extra, config: cfg() }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.s.selected, '2');
+    assert.deepEqual(runs(fx)[0].filter((a) => !a.startsWith('-')), ['run', 'tests/a.test.mjs', 'tests/contracts/scan.test.mjs']);
+  }));
+
+  it('a docs-only push still runs alwaysRun (mode affected, reason no-code-changed), never nothing', () => withFx({ extra, config: cfg(), files: { 'docs/guide.md': '# x\n' } }, (fx) => {
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual([r.s.mode, r.s.reason, r.s.selected, r.s.verdict], ['affected', 'no-code-changed', '1', 'pass']);
+    assert.equal(lists(fx).length, 0, 'the graph selector has nothing to say about a docs-only push');
+  }));
+
+  it('mentionScan selects a test that names a changed non-imported file; the graph selected nothing', () => withFx({ extra,
+    config: cfg({ alwaysRun: [], mentionScan: true }), files: { 'db/schema.sql': 'create table t (id bigint);\n' } }, (fx) => {
+    fx.setScript({ list: { files: [] } });
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.s.mode, 'affected');
+    assert.deepEqual(runs(fx)[0].filter((a) => !a.startsWith('-')), ['run', 'tests/sql.test.mjs']);
+  }));
+
+  it('RED: the same push without mentionScan has nothing selected and runs full', () => withFx({ extra,
+    config: cfg({ alwaysRun: [] }), files: { 'db/schema.sql': 'create table t (id bigint);\n' } }, (fx) => {
+    fx.setScript({ list: { files: [] }, run: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.equal(r.s.reason, 'nothing-selected');
+  }));
+
+  it('an alwaysRun glob that matches nothing is a selector failure: full', () => withFx({ extra, config: cfg({ alwaysRun: ['tests/nope/**'] }) }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.equal(r.s.reason, 'selector-failed');
+    assert.match(r.stderr, /alwaysRun matched no tracked file/);
   }));
 });
 

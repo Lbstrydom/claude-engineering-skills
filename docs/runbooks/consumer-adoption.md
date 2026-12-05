@@ -1974,12 +1974,14 @@ runners beside the sessions): running the full suite at pre-push too doubles the
 
 1. Commit `.audit-loop/prepush-tests.json` with `"ciSameHost": true`, the vitest `filters` your unit suite runs (e.g.
    `["tests/unit"]`), any `vitestArgs` it needs (`--config=...`, `--project=...`), an optional `lintScript`, and
-   `forceFullOn` globs for files whose change should always run everything (lockfile, vitest config, global setup,
-   fixtures tests read through `fs`).
+   `forceFullOn` globs for files whose change should always run everything (lockfile, vitest config, global setup),
+   `alwaysRun` globs for tests that scan files instead of importing them (contract tests: they run on every push,
+   docs-only included), and `"mentionScan": true` to also select tests whose text names a changed file (fixtures and
+   SQL read through `fs`). A Markdown or other non-code change runs no tests unless one of those two selects some.
 2. In `.githooks/pre-push.local`, replace the full unit-suite command with
    `node scripts/.claude-skills/prepush-affected-tests.mjs`, keeping its exit code authoritative.
-3. Re-install the hook (v19 exports the target branch the CLI needs; an older hook makes every push run the full suite):
-   `npm run hooks:install -- --target <name>` from this repo.
+3. Re-install the hook (v19 exports the target branch the CLI needs; an older hook makes every push run the full suite),
+   from this repo, with your consumer's registry alias: `npm run hooks:install -- --target wine-cellar-app`.
 4. Check it before the first real push: `node scripts/.claude-skills/prepush-affected-tests.mjs --dry-run --json`
    (no range set by hand = `no-push-range`, full: that is the fail-closed path working).
 

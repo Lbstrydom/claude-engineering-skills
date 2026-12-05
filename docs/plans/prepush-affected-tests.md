@@ -310,3 +310,31 @@ session after a sync: not in this PR.
 - Gemini final gate: R1 CONCERNS (G1 HIGH blocking: `.md` is `declarative` in `matchFileKind`, so docs-only never
   reached the none row, verified by running `matchFileKind`; G2 MEDIUM: target derived per row) → both fixed
   (`isTestInert`, target derived independently). R2 APPROVE, 0 new findings.
+
+## Addendum — converged with wine's local design (2026-12-05)
+
+The WCA session building wine's local gate (`scripts/prepush-unit-gate.mjs`, wine branch
+`claude/prepush-affected-tests-954a1e`, `a36462178`) reported three things this plan lacked and wine needs, or wine keeps
+a fork:
+
+1. **Tests a module graph cannot see.** Wine's 377 contract tests (`tests/unit/contracts/**`) scan files instead of
+   importing them, and several specs read SQL, hooks or baselines through `fs`. Added two DECLARED seeds
+   (`scripts/lib/prepush-affected/seeds.mjs`): `alwaysRun` globs (joined to every selection, and run on a docs-only
+   push, so mode `none` happens only when no seed applies), and `mentionScan` (a test whose text names a changed path,
+   or its basename when ≥ 6 chars and shared by ≤ 3 tracked files, is selected; an unreadable candidate is a selector
+   failure). `alwaysRun` never counts as "something was selected" for the `nothing-selected` rule: it says nothing about
+   the change. An `alwaysRun` glob that matches no tracked file is a selector failure (a typo must not silently drop the
+   contracts).
+2. **The Windows argv cap.** With the contracts in every selection, one `vitest run <files>` overflows 32,767 chars, so
+   `selection-too-large` would have made every wine push full. Replaced by batching (`chunkFiles`, 20,000 chars per
+   run); the first failing batch stops; reports merge (`mergeReports`) and the executed-set check runs over the union.
+3. **A budget** (wine's second message: an unbounded full fallback on this host is the 5 Dec load again). Adopted as an
+   opt-in `budgetSeconds`, counted from start (selection included). On expiry the whole process tree is killed
+   (`taskkill /T /F` on Windows, a process-group SIGKILL elsewhere); failures already seen still fail; unrun files are
+   printed; the verdict is `partial` or `unmeasured`, NEVER `pass`, so a budget-cut run cannot read green; exit 0
+   because the required CI check runs everything. Batches hold at most 100 files under a budget.
+4. Code-audit round 1 (H6 M9) added rechecks after the selector and after the run, the superset executed-file rule
+   (vitest positionals are substring filters), and `--update`/`-u` refusal; see the audit summary.
+
+Not adopted, by design: wine's exit 3 ("hook runs full") — this CLI runs the full invocation itself; wine's
+changed-files-only lint — `lintScript` is the consumer's own script, which can be a changed-files lint.

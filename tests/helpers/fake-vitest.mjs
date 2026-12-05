@@ -19,12 +19,20 @@ const opt = (name) => { const a = argv.find((x) => x.startsWith(name + '=')); re
 const abs = (p) => path.resolve(process.cwd(), p);
 if (argv[0] === 'list') {
   const l = script.list ?? {};
+  if (l.touch) fs.writeFileSync(l.touch, 'written by the selector');
   if (l.raw !== undefined) fs.writeFileSync(opt('--json'), l.raw);
   else if (!l.noFile) fs.writeFileSync(opt('--json'), JSON.stringify((l.files ?? []).map((f) => ({ file: abs(f) }))));
   process.exit(l.exit ?? 0);
 }
 if (argv[0] === 'run') {
   const r = script.run ?? {};
+  if (r.touch) fs.writeFileSync(r.touch, 'written by the run');
+  if (r.grandchildMarker) {
+    const { spawn } = await import('node:child_process');
+    const code = 'require("fs").writeFileSync(' + JSON.stringify(r.grandchildMarker + '.started') + ', "up"); setTimeout(() => require("fs").writeFileSync(' + JSON.stringify(r.grandchildMarker) + ', "alive"), ' + (r.grandchildAfterMs ?? 6000) + ')';
+    spawn(process.execPath, ['-e', code], { stdio: 'ignore' });
+  }
+  if (r.sleepMs) await new Promise((res) => setTimeout(res, r.sleepMs));
   const targets = argv.filter((a, i) => i > 0 && !a.startsWith('-'));
   const files = r.files ?? targets.filter((t) => /\\.test\\./.test(t));
   const report = r.raw !== undefined ? r.raw : JSON.stringify({ numTotalTests: r.total ?? files.length, numPassedTests: r.passed ?? files.length,

@@ -21,11 +21,34 @@ export function runArgs({ vitestArgs, targets, reportPath }) {
   return ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${reportPath}`, ...vitestArgs, ...targets];
 }
 
+/** Longest file list (characters) one vitest run takes: Windows caps a whole command line at 32,767. */
+export const MAX_BATCH_CHARS = 20000;
+
+/** Files per batch under a declared budget: an expiry then loses at most one small batch, not the whole selection. */
+export const BUDGET_BATCH_FILES = 100;
+
+/**
+ * Split a selection into runs that each fit one command line (and, under a budget, at most `maxFiles` files). Order kept;
+ * a single over-long path still gets its own batch.
+ */
+export function chunkFiles(files, maxChars = MAX_BATCH_CHARS, maxFiles = Infinity) {
+  const batches = [];
+  let cur = [];
+  let len = 0;
+  for (const f of files) {
+    if (cur.length && (len + f.length + 1 > maxChars || cur.length >= maxFiles)) { batches.push(cur); cur = []; len = 0; }
+    cur.push(f);
+    len += f.length + 1;
+  }
+  if (cur.length) batches.push(cur);
+  return batches;
+}
+
 /** Absolute or repo-relative → repo-relative forward-slashed, or null when it escapes the repo. */
 export function toRepoRelative(file, repoRoot) {
   if (typeof file !== 'string' || file === '') return null;
   const rel = path.relative(repoRoot, path.resolve(repoRoot, file));
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
   return rel.split(path.sep).join('/');
 }
 
