@@ -25,7 +25,7 @@ echo "budget-crossing exit $s"
 PowerShell (a native command's non-zero exit does not stop the script; read it from `$LASTEXITCODE`):
 
 ```powershell
-node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/main" --paths "src/feature/a.mjs,src/shared/b.mjs"; "budget-crossing exit $LASTEXITCODE"
+$DEST = 'main'; node scripts/budget-crossing-gate.mjs --report --near-ceiling --base "origin/$DEST" --paths "src/feature/a.mjs,src/shared/b.mjs"; "budget-crossing exit $LASTEXITCODE"
 ```
 
 It never blocks the plan. Exit 3 (`NOT ADOPTED`, no `.audit-loop/budget-crossings.json`): this phase adds one header
