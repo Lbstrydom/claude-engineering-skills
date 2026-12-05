@@ -70,7 +70,9 @@ function checkoutFacts(repoRoot) {
   // Tracked CONTENT, not just status: a file already modified and modified again keeps the same porcelain line.
   const tracked = git(repoRoot, ['status', '--porcelain=v1', '-z', '--untracked-files=no']);
   const diff = git(repoRoot, ['diff', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD', '--']);
-  const trackedPrint = tracked === null || diff === null ? null : createHash('sha256').update(tracked).update('\0').update(diff).digest('hex');
+  const staged = git(repoRoot, ['diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', '--']);   // the index too: an MM file can change its staged half alone
+  const trackedPrint = tracked === null || diff === null || staged === null ? null
+    : createHash('sha256').update(tracked).update('\0').update(diff).update('\0').update(staged).digest('hex');
   return { checkoutHead: head ? head.trim() : null, clean: status === null ? null : status === '', trackedPrint };
 }
 
@@ -154,6 +156,7 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
   const budgetMs = config.budgetSeconds && config.ciSameHost === true ? config.budgetSeconds * 1000 : null;
   const remaining = () => (budgetMs === null ? null : budgetMs - (Date.now() - startedAt));
   const budgetCut = (what, mode) => {
+    if (dryRun && json) out(`${JSON.stringify({ cli: CLI, dryRun: true, lint: 'not-run (dry-run)', mode, reason: REASONS.BUDGET_EXCEEDED, selected: null, detail: `the budget expired during ${what}`, target: 'checkout', head })}\n`);
     log(`budget of ${config.budgetSeconds}s reached during ${what}: tests NOT RUN LOCALLY (budget) - the required CI check runs them`);
     process.stderr.write(`${summaryLine({ mode, reason: REASONS.BUDGET_EXCEEDED, selected: null, verdict: 'unmeasured', target: 'checkout', head })}\n`);
     return 0;
@@ -220,7 +223,12 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     const inv = packageManagerInvocation(pm.name);
     log(`lint: ${pm.name} run ${config.lintScript}`);
     const l = await runChildBudgeted(inv.bin, [...inv.prefix, 'run', config.lintScript], { repoRoot, shell: inv.shell, timeoutMs: remaining() });
-    if (l.timedOut) return budgetCut('lint', decision.mode);
+    if (l.timedOut) {
+      // Lint is not what the CI backstop covers, so a lint the budget cut is a lint that did not pass: refuse.
+      log(`lint did not finish within the ${config.budgetSeconds}s budget - refusing the push (lint is not covered by the CI test backstop)`);
+      process.stderr.write(`${summaryLine({ mode: decision.mode, reason: REASONS.BUDGET_EXCEEDED, selected: null, verdict: 'fail', target: 'checkout', head })}\n`);
+      return 1;
+    }
     if (l.error || l.status !== 0) {
       log(`lint failed (exit ${l.status ?? 'abnormal'}${l.error ? `: ${l.error.message}` : ''})`);
       process.stderr.write(`${summaryLine({ mode: decision.mode, reason: decision.reason, selected: null, verdict: 'fail', target: 'checkout', head })}\n`);

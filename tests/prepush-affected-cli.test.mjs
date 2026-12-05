@@ -199,6 +199,22 @@ describe('audit round 2', () => {
   }));
 });
 
+describe('audit round 3', () => {
+  it('a lint the budget cuts FAILS the push: CI backs up tests, not lint', () => withFx({ packageJson: { name: 'fx', version: '1.0.0', private: true, scripts: { lint: 'node lint.mjs' } },
+    extra: { 'lint.mjs': 'setTimeout(() => {}, 60000);\n' }, config: { version: 1, ciSameHost: true, filters: ['tests'], lintScript: 'lint', budgetSeconds: 3 } }, (fx) => {
+    const r = run(fx);
+    assert.equal(r.status, 1, r.stderr);
+    assert.deepEqual([r.s.verdict, r.s.reason], ['fail', 'budget-exceeded']);
+    assert.equal(fx.calls().length, 0);
+  }));
+  it('--dry-run --json still prints its envelope when the budget cuts selection', () => withFx({ config: { version: 1, ciSameHost: true, filters: ['tests'], budgetSeconds: 3 } }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'], hangMs: 60000 } });
+    const r = run(fx, {}, ['--dry-run', '--json']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).reason, 'budget-exceeded');
+  }));
+});
+
 describe('docs-only push - no tests, unmeasured, never pass', () => {
   it('only a markdown file changed: no run, verdict unmeasured, exit 0', () => withFx({ files: { 'docs/guide.md': '# changed\n' } }, (fx) => {
     const r = run(fx);

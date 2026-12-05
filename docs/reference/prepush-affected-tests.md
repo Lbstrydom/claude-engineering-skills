@@ -20,8 +20,8 @@ on the same host. It runs lint, then only the tests vitest's own module graph sa
 | `forceFullOn` | `[]` | globs (`**`, `*`, `?`) whose change always runs the full suite |
 | `defaultBranches` | `["main"]` | a push to one of these is always full |
 | `alwaysRun` | `[]` | globs of tests run on EVERY push, docs-only included (contract tests that scan files); never counts as a selection |
-| `budgetSeconds` | none | wall-clock cap (1-7200) from start, selection included; on expiry the whole vitest process tree is killed, failures already seen still fail the push, unrun files are printed `NOT RUN LOCALLY (budget)`, and the verdict is `partial` (some batches passed) or `unmeasured` (none finished), never `pass`; exit 0. Under a budget, batches hold at most 100 files |
-| `mentionScan` | `false` | also select tests whose text names a changed path (or a distinctive basename): covers `fs`-read inputs and deleted modules |
+| `budgetSeconds` | none | wall-clock cap (1-7200) from start, selection included; on expiry the whole vitest process tree is killed, failures already seen still fail the push, unrun files are printed `NOT RUN LOCALLY (budget)`, and the verdict is `partial` (some batches passed) or `unmeasured` (none finished), never `pass`; exit 0. Under a budget, batches hold at most 100 files. Applies only with `ciSameHost: true`. A LINT the budget cuts fails the push (exit 1): the CI backstop covers tests, not lint |
+| `mentionScan` | `false` | also select tests whose text names a changed path (or a distinctive basename): covers `fs`-read inputs and deleted modules. Scans tracked `*.test.*`/`*.spec.*` files matching `filters` (vitest's substring rule); a custom-named test file is not scanned, so list it in `alwaysRun` |
 
 No file → exit 2 `NOT CONFIGURED`. An invalid file → exit 2.
 
