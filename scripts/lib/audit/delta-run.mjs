@@ -136,7 +136,8 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
       && Object.hasOwn(ev, 'auditedBranch') && (ev.auditedBranch === null || (typeof ev.auditedBranch === 'string' && ev.auditedBranch.trim() !== ''));
     if (valid) {
       const recorded = parentScopeBase(auditDir, ev.runId);
-      if (recorded && base && recorded !== base) return err(`--base ${base} disagrees with the base the parent audit recorded (${recorded.slice(0, 12)})`);
+      const sameCommit = (x, y) => { try { return git(['rev-parse', '--verify', `${x}^{commit}`]).trim() === git(['rev-parse', '--verify', `${y}^{commit}`]).trim(); } catch { return false; } };
+      if (recorded && base && !sameCommit(recorded, base)) return err(`--base ${base} disagrees with the base the parent audit recorded (${recorded.slice(0, 12)})`);
       const scopeBase = recorded ?? base;
       if (!scopeBase) return err('the original audit scope cannot be derived: the parent audit result is not on disk; pass --base <the base that audit diffed against>');
       // A moving ref is not the audit's base: resolve it to a commit, require it to be an ancestor of the audited sha's
@@ -187,7 +188,15 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
   fs.rmSync(resultFile, { force: true }); // a result this invocation did not create can never be read as its own
   fs.writeFileSync(patchFile, `${patch}\n`);
-  const { result, status } = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile });
+  // The audit CLI overwrites the gate-evidence marker even on a failing run; the parent's marker is the evidence a retry
+  // starts from, so it is restored whatever the outcome.
+  const markerFile = path.join(root, GATE_EVIDENCE_RELPATH);
+  const markerBefore = (() => { try { return fs.readFileSync(markerFile); } catch { return null; } })();
+  let audited;
+  try { audited = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile }); } finally {
+    try { if (markerBefore === null) fs.rmSync(markerFile, { force: true }); else fs.writeFileSync(markerFile, markerBefore); } catch { /* reported by the next read of the marker */ }
+  }
+  const { result, status } = audited;
 
   const after = checkout();
   let verdict;

@@ -407,3 +407,26 @@ describe('audit-r5 findings', () => {
     assert.equal(calls.length, n);
   });
 });
+
+describe('final-review (Gemini) findings', () => {
+  const marker = () => path.join(root, '.audit/last-audit-run.json');
+  test('the parent gate-evidence marker survives an audit that overwrites it, on PASS, FAIL and a throw', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const before = fs.readFileSync(marker(), 'utf8');
+    const clobber = (result) => () => { fs.writeFileSync(marker(), '{"runId":"delta-run-clobber"}'); return { result, status: 0 }; };
+    assert.equal((await run({ audit: clobber(resultFor()) })).code, 'PASS');
+    assert.equal(fs.readFileSync(marker(), 'utf8'), before);
+    fs.rmSync(path.join(root, '.audit'), { recursive: true, force: true }); evidence(audited);
+    assert.equal((await run({ audit: clobber(resultFor({ findings: [{ severity: 'HIGH' }] })) })).code, 'FAIL');
+    assert.equal(fs.readFileSync(marker(), 'utf8'), before);
+    await assert.rejects(run({ audit: () => { fs.writeFileSync(marker(), 'x'); throw new Error('boom'); } }));
+    assert.equal(fs.readFileSync(marker(), 'utf8'), before);
+  });
+
+  test('a recorded 40-char base and the same commit spelled as a ref or short sha agree', async () => {
+    const full = git(root, 'merge-base', 'main', audited);
+    fs.writeFileSync(path.join(root, '.audit/p-r1-result.json'), JSON.stringify({ _cloudRunId: 'run-12345678', _diffBase: full }));
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    assert.equal((await run({ args: { base: full.slice(0, 8) } })).code, 'PASS');
+  });
+});
