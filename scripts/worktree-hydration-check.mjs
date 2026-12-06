@@ -25,12 +25,10 @@ const HELP = `Usage: node scripts/.claude-skills/worktree-hydration-check.mjs [-
 Is this checkout hydrated (node_modules, scripts/.claude-skills/, declared generated inputs)? Exit 0 yes, 7 no (remedies on stderr), 2 usage error.`;
 
 async function main() {
-  if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); await finishAndExit(0); return; }
   try { assertKnownFlags(process.argv, KNOWN_FLAGS, { cli: 'worktree-hydration-check.mjs' }); } catch (err) {
     if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); await finishAndExit(2); return; }
     throw err;
   }
-  if (process.argv.includes('--help') || process.argv.includes('-h')) { process.stderr.write(`${HELP}\n`); await finishAndExit(0); return; }
   const argv = process.argv.slice(2);
   let rootArg;
   for (let k = 0; k < argv.length; k += 1) {
@@ -41,6 +39,8 @@ async function main() {
     rootArg = val;
     if (eq === null) k += 1;
   }
+  if (process.argv.includes('--help') || process.argv.includes('-h')) { process.stderr.write(`${HELP}\n`); await finishAndExit(0); return; }
+  if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); await finishAndExit(0); return; }
   const root = path.resolve(rootArg ?? process.cwd());
   const assessment = assessHydration(root);
   if (assessment.ok) { await finishAndExit(0); return; }

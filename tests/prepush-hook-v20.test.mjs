@@ -234,6 +234,21 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
     } finally { fx.dispose(); }
   });
 
+  it('no probe reachable AND the worktree own synced tree is empty: refused on that evidence (a discovery gap never reads as a pass)', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture({ probeIn: 'none' });
+    try {
+      const wt = path.join(fx.base, 'wt');
+      git(['worktree', 'add', '-q', '-b', 'feat', wt], fx.consumer);   // main has no probe either, and the source has none
+      const got = runHook(wt, fx.source);
+      assert.equal(got.status, 1, got.stderr);
+      assert.match(got.stderr, /pre-push NOT RUN/);
+      assert.match(got.stderr, /npm run skills:hydrate/);
+      assert.doesNotMatch(got.stderr, /hydration check skipped/);
+      assert.equal(fs.existsSync(path.join(wt, LOCAL_RAN)), false);
+    } finally { fx.dispose(); }
+  });
+
   it('a delete-only push is not refused for an unhydrated tree (nothing is published)', (t) => {
     if (!HAS_BASH) return t.skip('bash is required');
     const fx = makeFixture({ declared: [{ path: 'public/index.html', remedy: 'npm run prebuild' }] });
@@ -273,7 +288,7 @@ describe('hook v20 - the probe CLI and discovery edge cases', () => {
   it('a missing, flag-like or repeated --root is a usage error (2), never a silent cwd check', () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'v20-usage-'));
     try {
-      for (const a of [['--root'], ['--root='], ['--root', d, '--root', d]]) assert.equal(probe(d, ...a).status, 2, a.join(' '));
+      for (const a of [['--root'], ['--root='], ['--root', '--selfcheck-relocation'], ['--root', d, '--root', d]]) assert.equal(probe(d, ...a).status, 2, a.join(' '));
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
 

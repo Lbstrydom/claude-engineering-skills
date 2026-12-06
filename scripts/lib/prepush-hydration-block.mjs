@@ -7,7 +7,7 @@
  * pushed from (the hook's cwd), never the checkout the probe happens to live in.
  *
  * Where the probe comes from, in order: this worktree's synced tree, the synced tree of any worktree git lists, main checkout first (a fresh worktree's own
- * `scripts/.claude-skills/` is empty - the condition being detected), then `$CLAUDE_AUDIT_LOOP_DIR/scripts`. None found: said on stderr, the
+ * `scripts/.claude-skills/` is empty - the condition being detected), then `$CLAUDE_AUDIT_LOOP_DIR/scripts`. None found: a consumer worktree whose own synced tree is EMPTY is refused on that evidence alone (`npm run skills:hydrate`); otherwise said on stderr and the
  * push goes on (nothing here can judge it). Found but it did not answer 0 or the not-hydrated code: REFUSED - a probe that could not run is not a pass.
  * @module scripts/lib/prepush-hydration-block
  */
@@ -45,6 +45,14 @@ if [ -n "$HYDRATION_CLI" ]; then
     echo "✗  [prepush-hook] pre-push NOT RUN - the hydration probe could not run (exit $HYDRATION_RC): $HYDRATION_CLI - push BLOCKED (a probe that did not answer is not a pass)." >&2
     exit 1
   fi
+elif [ -f "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST}" ] && [ -z "$(ls -A "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}" 2>/dev/null | grep -v '^[.]' | head -n 1)" ]; then
+  # No probe anywhere AND this consumer worktree's own synced tree is empty: that IS the unhydrated state, so it is refused on its own evidence
+  # (whatever git version, path spelling or repo layout hid the probes elsewhere) - a gap in discovery never reads as a pass.
+  echo "✗  [prepush-hook] pre-push NOT RUN - this worktree is not hydrated (environment, not your diff): $HYDRATION_ROOT" >&2
+  echo "     - ${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/ is missing or empty" >&2
+  echo "   Fix, then push again (no gate was started, nothing was verified):" >&2
+  echo "     npm run skills:hydrate" >&2
+  exit 1
 else
   echo "[prepush-hook] ▸ hydration check skipped: no ${HYDRATION_CHECK_CLI} found (sync this repo, then npm run skills:hydrate)" >&2
 fi
