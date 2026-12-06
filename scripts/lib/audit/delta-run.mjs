@@ -186,18 +186,20 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
-  fs.rmSync(resultFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); // a result this invocation did not create can never be read as its own
+  // Never delete a path this invocation did not create: it may be another audit session's result (a caller-chosen sid).
+  if (fs.existsSync(resultFile)) return err(`${path.relative(root, resultFile)} already exists; it is not this invocation's result and is left untouched (use a fresh sid)`);
   atomicWriteFileSync(patchFile, `${patch}\n`);
   // The audit CLI overwrites the gate-evidence marker even on a failing run; the parent's marker is the evidence a retry
   // starts from, so it is restored whatever the outcome.
   const markerFile = path.join(root, GATE_EVIDENCE_RELPATH);
   let markerBefore = null; // null = no marker existed (ENOENT); any other read failure is an error, never 'absent'
   try { markerBefore = fs.readFileSync(markerFile, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') return err(`cannot snapshot the parent gate-evidence marker (${e.code ?? e.message}): refusing to run an audit that would overwrite it`); }
-  let audited; let restoreError = null;
-  try { audited = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile }); } finally {
+  let audited; let restoreError = null; let auditError = null;
+  try { audited = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile }); } catch (e) { auditError = e; } finally {
     try { if (markerBefore === null) fs.rmSync(markerFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); else atomicWriteFileSync(markerFile, markerBefore); } catch (e) { restoreError = e; }
   }
-  if (restoreError) return err(`the parent gate-evidence marker could not be restored (${restoreError.code ?? restoreError.message}); no record was written: restore ${GATE_EVIDENCE_RELPATH} from the parent audit before retrying`);
+  if (restoreError) return err(`${auditError ? `the audit threw (${auditError.message}) AND ` : ''}the parent gate-evidence marker could not be restored (${restoreError.code ?? restoreError.message}); no record was written: restore ${GATE_EVIDENCE_RELPATH} from the parent audit before retrying`);
+  if (auditError) throw auditError;
   const { result, status } = audited;
 
   const after = checkout();

@@ -195,13 +195,14 @@ describe('runDelta', () => {
     assert.deepEqual(deltaRecords(), []);
   });
 
-  test('a result file left by an earlier invocation is removed before the audit runs', async () => {
+  test('an existing result file is never deleted or read as this invocation result: error, nothing spent, file untouched', async () => {
     commit('src/a.js', 'one\nfixed\n', 'fix');
-    let existed = null;
-    await run({ args: { sid: 'fixed-sid' }, audit: (a) => { existed = fs.existsSync(a.resultFile); return { result: resultFor(), status: 0 }; } });
-    fs.writeFileSync(path.join(root, '.audit/fixed-sid-r1-result.json'), '{"stale":true}');
-    await run({ args: { sid: 'fixed-sid' }, audit: (a) => { existed = fs.existsSync(a.resultFile); return { result: resultFor(), status: 0 }; } });
-    assert.equal(existed, false);
+    const f = path.join(root, '.audit/fixed-sid-r1-result.json');
+    fs.writeFileSync(f, '{"someone elses":true}');
+    const r = await run({ args: { sid: 'fixed-sid' } });
+    assert.equal(r.code, 'ERROR');
+    assert.equal(calls.length, 0);
+    assert.equal(fs.readFileSync(f, 'utf8'), '{"someone elses":true}');
   });
 
   test('an audit that read a different sha or tree than the head is not a pass', async () => {
@@ -448,5 +449,16 @@ describe('audit-r6 findings', () => {
     const r = await run();
     assert.equal(calls.length, 0);
     assert.ok(['ERROR', 'REFUSED'].includes(r.code));
+  });
+});
+
+describe('audit-r7 findings', () => {
+  test('an audit that throws AND a marker that cannot be restored reports both, not just the throw', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const marker = path.join(root, '.audit/last-audit-run.json');
+    const r = await run({ audit: () => { fs.rmSync(marker, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); fs.mkdirSync(marker); throw new Error('boom'); } });
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /boom/);
+    assert.match(r.error, /could not be restored/);
   });
 });
