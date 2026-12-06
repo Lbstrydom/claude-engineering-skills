@@ -115,12 +115,12 @@ export async function landDispositionEntry({
   // failure is not fatal: the worst case is the duplicate this guard exists to avoid, which merges as a trivial no-op.
   const { title: existingTitle } = prText(entry);
   const listed = run('gh', ['pr', 'list', '--state', 'open', '--base', BASE_BRANCH, '--search', `"${existingTitle}" in:title`,
-    '--json', 'url,title,headRefName', '--limit', '20'], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
+    '--json', 'url,title,headRefName,isDraft', '--limit', '20'], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
   if (ok(listed)) {
     let prs = [];
     try { prs = JSON.parse(listed.stdout || '[]'); } catch { /* unparseable: treat as none */ }
     const hit = Array.isArray(prs) ? prs.find((p) => p?.title === existingTitle && p?.url) : null;
-    if (hit) return { outcome: 'pr-opened', prUrl: hit.url, branch: hit.headRefName ?? null, reused: true, ...base };
+    if (hit) return { outcome: 'pr-opened', prUrl: hit.url, branch: hit.headRefName ?? null, reused: true, reusedWasDraft: hit.isDraft !== false, ...base };
   }
 
   const tmp = fs.mkdtempSync(path.join(tmpBase, 'upstream-disposition-'));
@@ -144,8 +144,10 @@ export async function landDispositionEntry({
     const pr = run('gh', ['pr', 'create', '--draft', '--base', BASE_BRANCH, '--head', branch, '--title', title, '--body', body],
       { cwd: wt, timeoutMs: NET_TIMEOUT_MS });
     if (!ok(pr)) {
-      throw landingError(`gh pr create failed: ${why(pr)}. Branch ${branch} IS pushed to origin; open its PR by hand `
-        + `(gh pr create --base ${BASE_BRANCH} --head ${branch}), or check \`gh auth status\` for the right account`);
+      throw landingError(`gh pr create failed: ${why(pr)}. Branch ${branch} IS pushed to origin. `
+        + `Check \`gh pr list --head ${branch}\` first (the PR may exist though the response was lost); if it does not, open it as a DRAFT `
+        + `(gh pr create --draft --base ${BASE_BRANCH} --head ${branch}), never as a ready PR, because the store has not closed this report. `
+        + 'Or re-run the command once \`gh auth status\` shows the right account (a re-run reuses an open PR of the same title)');
     }
     const prUrl = parsePrUrl(pr.stdout);
     if (!prUrl) throw landingError(`gh pr create printed no URL (branch ${branch} is pushed): ${String(pr.stdout).trim()}`);
@@ -172,13 +174,16 @@ export async function landDispositionEntry({
  *   (the reconcile gate would read ledger-ahead-of-store). Reports `closed: false` when it could not.
  *
  * @param {{repoRoot: string, landing: {outcome: string, prUrl: string|null}, storeOk: boolean, run?: typeof spawnRunner}} args
- * @returns {{prState: 'none'|'ready'|'closed'|'close-failed'|'draft-ambiguous'}}
+ * @returns {{prState: 'none'|'ready'|'closed'|'close-failed'|'draft-ambiguous'|'reused-untouched'}}
  */
 export function finalizeLanding({ repoRoot, landing, storeOk, ambiguous = false, run = spawnRunner }) {
   if (landing?.outcome !== 'pr-opened' || !landing.prUrl) return { prState: 'none' };
   // A THROWN store write is not proof the row did not move (a commit whose response was lost). Closing the only PR that
   // carries the entry would then leave the store closed with nothing landing. Leave the draft for a human to settle.
   if (ambiguous) return { prState: 'draft-ambiguous' };
+  // A REUSED PR was opened by an earlier run, not this one: it may already be ready and awaiting merge (the row closed on that
+  // run). Never close it or delete its branch on this run's store outcome; readying an already-ready PR is a no-op.
+  if (landing.reused && !storeOk) return { prState: 'reused-untouched' };
   if (storeOk) {
     const r = run('gh', ['pr', 'ready', landing.prUrl], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
     if (!ok(r)) {

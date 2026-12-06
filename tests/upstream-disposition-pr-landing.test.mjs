@@ -206,6 +206,11 @@ describe('finalizeLanding', () => {
     assert.equal(finalizeLanding({ repoRoot: '.', landing, storeOk: false, ambiguous: true, run: r.run }).prState, 'draft-ambiguous');
     assert.deepEqual(r.calls, []);
   });
+  it('a REUSED PR is never closed on this run store failure (it may already be ready and awaiting merge)', () => {
+    const r = rec(0);
+    assert.equal(finalizeLanding({ repoRoot: '.', landing: { ...landing, reused: true }, storeOk: false, run: r.run }).prState, 'reused-untouched');
+    assert.deepEqual(r.calls, []);
+  });
   it('nothing to settle when no PR was opened', () => {
     assert.equal(finalizeLanding({ repoRoot: '.', landing: { outcome: 'already-landed', prUrl: null }, storeOk: true, run: rec(1).run }).prState, 'none');
   });

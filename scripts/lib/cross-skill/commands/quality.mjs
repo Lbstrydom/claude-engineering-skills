@@ -540,6 +540,9 @@ export function renderDispositionFileNotice(file, idFlag) {
   const tag = '  [upstream]';
   if (file.outcome === 'already-landed') return [];
   const pr = file.prUrl ?? `branch ${file.branch}`;
+  if (file.prState === 'reused-untouched') {
+    return [`${tag} The store transition did not succeed (error above). The disposition PR ${pr} predates this run, so it was left untouched: check it with the issue history before merging.`];
+  }
   if (file.prState === 'draft-ambiguous') {
     return [
       `${tag} The store write threw, so it is UNKNOWN whether the row closed. The disposition PR is left as a DRAFT: ${pr}`,
