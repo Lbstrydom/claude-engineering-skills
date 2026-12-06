@@ -118,7 +118,7 @@ JSON envelope carries `bundle`. Resolution: env `VISUAL_AUDIT_BUNDLE_SHA` → a 
 - uses: actions/checkout@v4
   with: { repository: Lbstrydom/claude-engineering-skills, ref: "<full commit sha or release tag>", path: ces }
 - run: echo "VISUAL_AUDIT_BUNDLE_SHA=$(git -C ces rev-parse HEAD)" >> "$GITHUB_ENV"
-# your existing hydrate step: copy ces/scripts/visual-audit.mjs and ces/scripts/lib into scripts/.claude-skills/
+# your existing hydrate step: copy the checkout's visual-audit entry file and its lib/ directory into scripts/.claude-skills/
 - run: node scripts/.claude-skills/visual-audit.mjs --verify "$URL" --gate --require-bundle-sha "<same sha or prefix>"
 ```
 
