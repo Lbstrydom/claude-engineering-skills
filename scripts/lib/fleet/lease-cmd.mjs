@@ -345,7 +345,12 @@ export function cmdLease(ctx, flags, positionals) {
   // on by that time, so the verdict never rests on a slot read from before the wait (audit R1 H1/M1). Whole seconds, like acquire.
   if (sub === 'status' && !ctx.hostMeasured) {
     const t0 = Date.now();
-    return hostStatus(ctx.env).then((host) => cmdLease({ ...ctx, now: new Date(ctx.now.getTime() + Math.floor((Date.now() - t0) / 1000) * 1000), hostMeasured: true, hostReading: host }, flags, positionals));
+    return hostStatus(ctx.env).then(async (host) => {
+      // EVERY slow measurement happens here, before the lease is read (audit R2 H1/H2): the display CPU too, which falls back to
+      // its own sampler when the gate is off or could not measure CPU. FLEET_CPU_BUSY_PCT pins the display only, never the verdict.
+      const cpu = pinnedCpu(ctx.env) ?? (host.load?.cpu?.measured ? host.load.cpu : await machineCpu({ env: ctx.env }));
+      return cmdLease({ ...ctx, now: new Date(ctx.now.getTime() + Math.floor((Date.now() - t0) / 1000) * 1000), hostMeasured: true, hostReading: host, cpuReading: cpu }, flags, positionals);
+    });
   }
 
   if (sub === 'status') {
@@ -354,11 +359,9 @@ export function cmdLease(ctx, flags, positionals) {
     const s = summarise(read, ctx.now, probe);
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
-    return holderTree(s, probe, ctx.env).then(async (tree) => {
-      // ONE CPU reading for the whole output: the host gate's; the lease's own sampler only when the gate is off, CPU was not
-      // measured, or FLEET_CPU_BUSY_PCT pins the display (a test seam that never reaches the verdict).
-      const pinned = pinnedCpu(ctx.env);
-      const cpu = pinned ?? (host.load?.cpu?.measured ? host.load.cpu : await machineCpu({ env: ctx.env }));
+    // holderTree samples a HELD slot's process tree after this read; a held slot already says no, so a release during it can only make this conservative.
+    return holderTree(s, probe, ctx.env).then((tree) => {
+      const cpu = ctx.cpuReading; // measured before the lease was read (above)
       const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
       const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
