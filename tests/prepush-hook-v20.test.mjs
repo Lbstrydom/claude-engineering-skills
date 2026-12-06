@@ -274,9 +274,10 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
       const wt = path.join(fx.base, 'wt');
       git(['worktree', 'add', '-q', '-b', 'feat', wt], fx.consumer);
       hydrate(wt);
-      writeProbe(path.join(wt, TOOLING));
       fs.mkdirSync(path.join(wt, 'scripts'), { recursive: true });
       stamp(wt, 'a'.repeat(40));
+      writeProbe(path.join(fx.consumer, TOOLING));   // the trusted copy: the main checkout's
+      writeProbe(path.join(wt, TOOLING), 'process.exit(0);\n');   // an OLD probe in the stale tree, which knows nothing of staleness and says hydrated
       const stale = runHook(wt, fx.source);
       assert.equal(stale.status, 1, stale.stderr);
       assert.match(stale.stderr, /pre-push NOT RUN/);

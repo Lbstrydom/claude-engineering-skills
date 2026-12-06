@@ -6,7 +6,7 @@
  * consumer's gate for environment reasons. The probe is `worktree-hydration-check.mjs`, run by PATH, with `--root` = the worktree being
  * pushed from (the hook's cwd), never the checkout the probe happens to live in.
  *
- * Where the probe comes from, in order: this worktree's synced tree, the synced tree of any worktree git lists, main checkout first (a fresh worktree's own
+ * Where the probe comes from, in order: the synced tree of any worktree git lists, main checkout first, then the source checkout, then this worktree's own (never first: it is the tree being judged, and a stale one holds a probe that predates the staleness check; a fresh worktree's own
  * `scripts/.claude-skills/` is empty - the condition being detected), then `$CLAUDE_AUDIT_LOOP_DIR/scripts`. None found: a consumer worktree whose own synced tree is EMPTY is refused on that evidence alone (`npm run skills:hydrate`); otherwise said on stderr and the
  * push goes on (nothing here can judge it). Found but it did not answer 0 or the not-hydrated code: REFUSED - a probe that could not run is not a pass.
  * @module scripts/lib/prepush-hydration-block
@@ -22,20 +22,20 @@ export const HYDRATION_BLOCK = `
 # ── Hydration (v20, upstream report 26d0993a): is the worktree being pushed from usable at all? ──────────────────────────────────────
 # A fresh linked worktree has no node_modules, an empty ${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/ and none of the consumer's generated inputs
 # (.worktree-required-inputs.json), so the gate failed minutes in for ENVIRONMENT reasons. Judged on THIS worktree (cwd), before the audit and
-# before .githooks/pre-push.local. The probe is found by path: this tree, else another worktree's, else the source checkout's.
+# before .githooks/pre-push.local. The probe is found by path: a listed worktree's (main first), else the source checkout's, else this tree's.
 HYDRATION_ROOT="$(pwd -W 2>/dev/null || pwd)"
-# Looked at in order: this worktree, every worktree git lists (the main checkout is its first entry; git's own answer, never a path derived from the git dir),
-# then the source checkout. A --separate-git-dir repo makes git list its git dir as the main entry: its probe then comes from another worktree or the source.
+# Looked at in order: every worktree git lists (the main checkout is its first entry, and the freshest copy), then the source checkout, then this worktree's own (git's own answer, never a path derived from the git dir). A --separate-git-dir repo makes git list its git dir as the main entry: its probe then comes from another worktree or the source.
 HYDRATION_CLI=""
 # -z: NUL-delimited, so a path with a quote or a non-ASCII character arrives raw, never C-quoted (git 2.36+; an older git lists nothing here and the source checkout is tried).
 HYDRATION_WTS="$(git worktree list --porcelain -z 2>/dev/null | tr '\\0' '\\n' | sed -n 's/^worktree //p')"
-[ -f "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
 while [ -z "$HYDRATION_CLI" ] && IFS= read -r hydration_wt; do
   [ -f "$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
 done <<HYDRATION_WTS_EOF
 $HYDRATION_WTS
 HYDRATION_WTS_EOF
 [ -z "$HYDRATION_CLI" ] && [ -f "$CLAUDE_AUDIT_LOOP_DIR/scripts/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$CLAUDE_AUDIT_LOOP_DIR/scripts/${HYDRATION_CHECK_CLI}"
+# Last resort, and never first: the worktree's OWN copy is the very tree being judged, and a stale one holds a probe that predates the staleness check.
+[ -z "$HYDRATION_CLI" ] && [ -f "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
 if [ -n "$HYDRATION_CLI" ]; then
   prepush_trail "hydration check via $HYDRATION_CLI"
   node "$HYDRATION_CLI" --root "$HYDRATION_ROOT" >&2 </dev/null
