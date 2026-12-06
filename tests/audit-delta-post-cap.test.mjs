@@ -71,7 +71,7 @@ describe('audit-delta --post-cap', () => {
   test('an audit that never stopped at a cap is not routed: exit 2 NOT_AT_CAP (R1 H4); a plan-sized card (round 4) is not a code cap', () => {
     write('.audit-loop/post-cap-delta.json', { enabled: true });
     commit('src/a.js', 'one\ntwo\n', 'after');
-    fs.rmSync(path.join(root, `.audit/${SID}-r7-structural-card.json`));
+    fs.rmSync(path.join(root, `.audit/${SID}-r7-structural-card.json`), { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
     assert.deepEqual([run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json?.code], ['NOT_AT_CAP']);
     write(`.audit/${SID}-r4-structural-card.json`, {});
     assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
@@ -83,9 +83,9 @@ describe('audit-delta --post-cap', () => {
     // a round the gate never read (a CONTINUE ran after it) makes the blocked gate stale: by round number, not clock (R3/R5 H1)
     write(`.audit/${SID}-r8-result.json`, { _cloudRunId: 'run-12345678', _auditedSha: audited });
     assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
-    fs.rmSync(path.join(root, `.audit/${SID}-r8-result.json`));
+    fs.rmSync(path.join(root, `.audit/${SID}-r8-result.json`), { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
     // a stale card: CONTINUE ran round 7 afterwards, so the card no longer describes the state
-    fs.rmSync(path.join(root, `.audit/${SID}-gemini-result-v2.json`)); markCapped();
+    fs.rmSync(path.join(root, `.audit/${SID}-gemini-result-v2.json`), { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); markCapped();
     write(`.audit/${SID}-r7-result.json`, { _cloudRunId: 'run-12345678', _auditedSha: audited });
     assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
   });
