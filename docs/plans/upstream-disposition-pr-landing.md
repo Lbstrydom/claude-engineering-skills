@@ -61,9 +61,8 @@ ledger (a consumer repo) is refused, so a PR can never create a ledger in the wr
 branch this call created is deleted.
 
 **Accepted limits** (independent: none changes what the gate reports). A process killed between the store write and `gh pr ready`
-leaves a closed row with a draft PR and no notice; the reconcile gate reports it on every push. A crash between push and PR
-creation leaves a pushed branch; a re-run opens a second PR for the same entry, and whichever merges
-second is a no-op or a trivial rebase. Concurrent closes of the SAME issue are settled by the store
+leaves a closed row with a draft PR and no notice; the reconcile gate reports it on every push. A retry first looks for an open PR with the same title and REUSES it (no duplicate after a lost
+`gh pr create` response); a failed listing falls through to opening a new one, whose duplicate merges as a no-op. Concurrent closes of the SAME issue are settled by the store
 (terminal states are final), and the loser's PR is closed by the failure path. A PR abandoned open
 keeps the reconcile gate reporting "never committed here" on every push, which is the durable
 reminder; no extra monitor is added.

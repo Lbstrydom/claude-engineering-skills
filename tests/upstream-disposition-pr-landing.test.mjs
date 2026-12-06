@@ -120,6 +120,23 @@ describe('landDispositionEntry (real git, fake gh)', () => {
     assert.equal(ghCalls.length, calls);
   });
 
+  it('REUSES an open PR with the same title instead of opening a duplicate (retry after a lost response)', async () => {
+    const title = 'chore(upstream): record 11111111 disposition (fixed)';
+    const calls = [];
+    const run = (cmd, args, opts) => {
+      if (cmd !== 'gh') return spawnRunner(cmd, args, opts);
+      calls.push(args);
+      return args[1] === 'list'
+        ? { status: 0, stdout: JSON.stringify([{ title, url: 'https://github.com/o/r/pull/77', headRefName: 'chore/x' }]), stderr: '' }
+        : { status: 1, stdout: '', stderr: 'must not create' };
+    };
+    const res = await landDispositionEntry({ repoRoot: clone, entry: { ...ENTRY, issueId: '11111111-1111-4222-8333-444444444444' }, tmpBase: root, stamp: 'T8', run });
+    assert.equal(res.prUrl, 'https://github.com/o/r/pull/77');
+    assert.equal(res.reused, true);
+    assert.ok(calls.every((a) => a[1] !== 'create'));
+    assert.equal(g(origin, 'branch', '--list', '*T8*'), '', 'nothing was pushed');
+  });
+
   it('refuses (LANDING_FAILED) when origin cannot be fetched, rather than landing from a stale base', async () => {
     g(clone, 'remote', 'set-url', 'origin', path.join(root, 'gone.git'));
     try {

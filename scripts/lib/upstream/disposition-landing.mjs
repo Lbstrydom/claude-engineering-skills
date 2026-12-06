@@ -110,6 +110,19 @@ export async function landDispositionEntry({
   }
   if (landing.landed === null) throw landingError(`cannot tell whether origin/main carries this entry: ${landing.reason}`);
 
+  // IDEMPOTENT RETRY: a lost `gh pr create` response, or a crash after it, leaves a PR a re-run would duplicate. An open PR
+  // with this exact title IS this entry's landing, so reuse it (finalizeLanding then readies or closes it as usual). A list
+  // failure is not fatal: the worst case is the duplicate this guard exists to avoid, which merges as a trivial no-op.
+  const { title: existingTitle } = prText(entry);
+  const listed = run('gh', ['pr', 'list', '--state', 'open', '--base', BASE_BRANCH, '--search', `"${existingTitle}" in:title`,
+    '--json', 'url,title,headRefName', '--limit', '20'], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
+  if (ok(listed)) {
+    let prs = [];
+    try { prs = JSON.parse(listed.stdout || '[]'); } catch { /* unparseable: treat as none */ }
+    const hit = Array.isArray(prs) ? prs.find((p) => p?.title === existingTitle && p?.url) : null;
+    if (hit) return { outcome: 'pr-opened', prUrl: hit.url, branch: hit.headRefName ?? null, reused: true, ...base };
+  }
+
   const tmp = fs.mkdtempSync(path.join(tmpBase, 'upstream-disposition-'));
   const wt = path.join(tmp, 'wt');
   const branch = landingBranchName(entry.issueId, stamp);
