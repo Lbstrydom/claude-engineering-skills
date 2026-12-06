@@ -88,6 +88,64 @@ describe('assessHydration', () => {
     assert.equal(r.problems[0].kind, 'declaration');
   });
 
+  test('a repo with NO package.json (non-JS consumer) has nothing to resolve: ok, but its other checks still run', () => {
+    assert.deepEqual(assessHydration(tree({ 'README.md': 'x' })), { ok: true, problems: [] });
+    const r = assessHydration(tree({ ...BOOT }));   // consumer signal, empty tooling: still refused without a package.json
+    assert.equal(r.ok, false);
+    assert.equal(r.problems[0].kind, 'tooling');
+    const d = assessHydration(tree({ [REQUIRED_INPUTS_FILE]: JSON.stringify({ inputs: [{ path: 'gen/out.txt', remedy: 'make gen' }] }) }));
+    assert.equal(d.problems[0].remedy, 'make gen');
+  });
+
+  test('a dangling package.json symlink is a broken declaration, not "no package.json"', (t) => {
+    const root = tree({ ...BOOT, 'scripts/.claude-skills/a.mjs': '1' });
+    try { fs.symlinkSync(path.join(root, 'missing-target.json'), path.join(root, 'package.json')); } catch { return t.skip('symlinks are not available here'); }
+    const r = assessHydration(root);
+    assert.equal(r.ok, false);
+    assert.match(r.problems[0].what, /package.json unreadable/);
+  });
+
+  describe('a STALE hydrated tree (bundle stamp differs from the main checkout)', () => {
+    const stamped = (sha, extra = {}) => ({ 'scripts/.sync-manifest.json': JSON.stringify(sha === null ? {} : { commitSha: sha }), ...extra });
+    const SHA_A = 'a'.repeat(40);
+    const SHA_B = 'b'.repeat(40);
+    const wtree = (sha) => healthy(stamped(sha));
+
+    test('STALE: a different stamp is refused with skills:hydrate, naming both stamps', () => {
+      const r = assessHydration(wtree(SHA_A), { mainRoot: tree({ ...stamped(SHA_B) }) });
+      assert.equal(r.ok, false);
+      assert.equal(r.problems[0].kind, 'tooling');
+      assert.equal(r.problems[0].remedy, 'npm run skills:hydrate');
+      assert.match(r.problems[0].what, /STALE.*aaaaaaaa.*bbbbbbbb/);
+    });
+
+    test('a worktree with NO stamp while the main has one is stale too', () => {
+      const r = assessHydration(wtree(null), { mainRoot: tree({ ...stamped(SHA_B) }) });
+      assert.equal(r.ok, false);
+      assert.match(r.problems[0].what, /stamp is missing/);
+    });
+
+    test('FRESH: an equal stamp (case-insensitive) passes', () => {
+      assert.equal(assessHydration(wtree(SHA_A), { mainRoot: tree({ ...stamped(SHA_A.toUpperCase()) }) }).ok, true);
+    });
+
+    test('no usable stamp in the main checkout: nothing to compare against, not a verdict', () => {
+      assert.equal(assessHydration(wtree(SHA_A), { mainRoot: tree({ 'README.md': 'x' }) }).ok, true);
+      assert.equal(assessHydration(wtree(SHA_A), { mainRoot: tree({ ...stamped(null) }) }).ok, true);
+    });
+
+    test('negative control: the same differing stamps are NOT judged without a mainRoot, nor when the root IS the main checkout', () => {
+      const w = wtree(SHA_A);
+      assert.equal(assessHydration(w).ok, true);
+      assert.equal(assessHydration(w, { mainRoot: w }).ok, true);
+    });
+
+    test('a non-consumer (no bootstrap) is never judged on a stamp', () => {
+      const w = tree({ 'package.json': PKG, 'node_modules/zod/package.json': '{}', ...stamped(SHA_A) });
+      assert.equal(assessHydration(w, { mainRoot: tree({ ...stamped(SHA_B) }) }).ok, true);
+    });
+  });
+
   test('an unreadable package.json is not a pass', () => {
     const root = tree({ 'package.json': '{broken', ...BOOT });
     assert.equal(assessHydration(root).ok, false);

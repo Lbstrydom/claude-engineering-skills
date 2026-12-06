@@ -37,6 +37,7 @@ import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { GIT_LOCAL_ENV_VARS } from './lib/git-env-sanitize.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { PREPUSH_HOOK_VERSION, HOOK_MARKER } from './lib/prepush-hook-version.mjs';
+import { HYDRATION_BLOCK } from './lib/prepush-hydration-block.mjs';
 
 // Every accepted flag. `--target` and `--format` TAKE A VALUE (both the
 // `--flag value` and `--flag=value` forms are accepted by the guard).
@@ -329,7 +330,7 @@ if [ "$PUBLISHED_REFS" -eq 0 ] && [ "$DELETED_REFS" -gt 0 ]; then
   PREPUSH_OUTCOME=exempt
   exit 0
 fi
-
+${HYDRATION_BLOCK}
 # v17: no docs/plans directory is NOT "nothing to audit". It used to \`finish\` here, so a worktree without the directory pushed code
 # with no audit and no UNMEASURED line (consumer feedback 2026-11-11, 1a). Now it flows into plan selection (skipped unless
 # AUDIT_PREPUSH_PLAN names a plan, which always wins) and from there into the no-plan decision like any other push.

@@ -110,6 +110,7 @@ function buildStaleCheckoutFixture(workspace) {
   git(['config', 'user.email', 'local@example.invalid'], local);
   git(['config', 'user.name', 'Local'], local);
 
+  fs.writeFileSync(path.join(local, 'package.json'), '{}\n');   // hook v20 judges hydration: a checkout with no package.json is refused
   fs.mkdirSync(path.join(local, 'docs', 'plans'), { recursive: true });
   fs.writeFileSync(
     path.join(local, 'docs', 'plans', 'good.md'),

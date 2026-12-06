@@ -7,7 +7,7 @@ summary: The consumer pre-push hook's version history (v2-v18), moved out of scr
 The generated hook body lives in `HOOK_BODY` in [`scripts/install-prepush-hook.mjs`](../../scripts/install-prepush-hook.mjs); its
 version is `PREPUSH_HOOK_VERSION` in [`scripts/lib/prepush-hook-version.mjs`](../../scripts/lib/prepush-hook-version.mjs). Bump it when the
 body changes in a way a consumer must re-install to pick up. A stale body is detectable by its `# hook-version:` line; re-install with
-`npm run hooks:install -- --target <name>` (after the consumer's sync). Moved here verbatim from the installer's comment block on
+`npm run hooks:install -- --target wine` (your consumer's alias, after its sync). Moved here verbatim from the installer's comment block on
 2026-11-11 (hook v18), newest last.
 
 ## v2
@@ -241,3 +241,15 @@ They reach `.githooks/pre-push.local`, where `scripts/.claude-skills/prepush-aff
 a default branch (always the full suite) from a feature-branch push (affected tests only). A hook older than v19 leaves both
 unset, which that CLI reads as `unknown-target-ref`: the full suite, never a narrower one.
 Re-install: `npm run hooks:install -- --target wine-cellar-app` (your consumer's alias).
+
+## v20
+The hook refuses a push from an UNHYDRATED worktree before anything else runs (after the delete-only exit, before plan selection, the audit and
+`.githooks/pre-push.local`): `pre-push NOT RUN`, each remedy once, exit 1 (upstream report 26d0993a, which #613 fixed for this repo's own hook only).
+It runs `worktree-hydration-check.mjs` (over `lib/worktree-hydration.mjs`) by PATH, with `--root` = the worktree being pushed from, found in this
+worktree's synced tree, else the MAIN checkout's (a fresh worktree's own `scripts/.claude-skills/` is empty - the condition being detected), else
+`$CLAUDE_AUDIT_LOOP_DIR/scripts`. Not found: a stderr line, the push goes on. Found, the probe exits 0 (hydrated) or 7 (diagnosed refusal, already printed); ANY other status (a crash exits 1) is a probe failure: REFUSED. A consumer declares
+generated inputs (`public/index.html`, remedy `npm run prebuild`) in the tracked `.worktree-required-inputs.json`. The hook body's block lives in
+`scripts/lib/prepush-hydration-block.mjs`. Re-install: `npm run hooks:install -- --target <name>` (after the consumer's sync).
+Staleness (added to v20 before merge): in a linked worktree whose synced tree is non-empty, the bundle stamp (`commitSha` in `scripts/.sync-manifest.json`) must equal
+the main checkout's, else `pre-push NOT RUN` with `npm run skills:hydrate` (`skills:hydrate` copies once and nothing rechecked it: 8 of 17 wine worktrees carried a pre-fix tree).
+A main checkout with no readable stamp is not a verdict; the main checkout itself is never judged.

@@ -89,8 +89,8 @@ function runHook({ consumer, source }, stdin) {
 
 describe('hook v19 - version', () => {
   it('is 19 and the body exports the target ref and the published-ref count', () => {
-    assert.equal(PREPUSH_HOOK_VERSION, 19);
-    assert.match(HOOK_BODY, /# hook-version: 19/);
+    assert.ok(PREPUSH_HOOK_VERSION >= 19);
+    assert.match(HOOK_BODY, new RegExp('# hook-version: ' + PREPUSH_HOOK_VERSION));
     assert.match(HOOK_BODY, /export AUDIT_PUSH_REMOTE_REF="\$PUSH_REMOTE_REF" AUDIT_PUSH_PUBLISHED_REFS="\$PUBLISHED_REFS"/);
   });
 });

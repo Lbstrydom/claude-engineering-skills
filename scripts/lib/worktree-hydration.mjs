@@ -117,9 +117,10 @@ function workspaceDirs(rootDir, pkg) {
 
 /**
  * @param {string} rootDir the checkout (worktree) root
+ * @param {{mainRoot?: string|null}} [opts] `mainRoot`: the MAIN checkout of this repo when `rootDir` is a linked worktree of it (the caller resolves it; this module stays git-free).
  * @returns {{ok: boolean, problems: Array<{kind: 'node_modules'|'tooling'|'input'|'declaration', what: string, remedy: string}>}}
  */
-export function assessHydration(rootDir) {
+export function assessHydration(rootDir, { mainRoot = null } = {}) {
   const problems = [];
   let pkg = null;
   try {
@@ -127,7 +128,8 @@ export function assessHydration(rootDir) {
     if (!isObj(pkg)) throw new Error('not a JSON object');
   } catch (err) {
     pkg = null;
-    problems.push({ kind: 'declaration', what: `package.json unreadable (${err.code ?? err.message})`, remedy: 'restore package.json from git' });
+    // No package.json at all is a non-JS repo: nothing to resolve, so no node_modules problem. A present-but-unreadable or malformed one (a dangling symlink included: lstat sees the entry) is still a problem.
+    if (err.code !== 'ENOENT' || fs.lstatSync(path.join(rootDir, 'package.json'), { throwIfNoEntry: false })) problems.push({ kind: 'declaration', what: `package.json unreadable (${err.code ?? err.message})`, remedy: 'restore package.json from git' });
   }
 
   if (pkg) {
@@ -161,6 +163,18 @@ export function assessHydration(rootDir) {
   const consumer = fs.existsSync(path.join(rootDir, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST));
   if (consumer && !hasRealEntry(path.join(rootDir, LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR))) {
     problems.push({ kind: 'tooling', what: `${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/ is missing or empty`, remedy: 'npm run skills:hydrate' });
+  }
+
+  // A copy goes STALE: `skills:hydrate` copies once and nothing rechecks it (wine, 2026-12-06: 8 of 17 hydrated worktrees carried a pre-fix tree and a fix
+  // read as "not in effect"). The bundle stamp (`commitSha` of the upstream commit the tree came from) must equal the main checkout's. A main stamp we cannot
+  // read is not a verdict on this worktree (nothing to compare against), and the main checkout itself is the source, never stale.
+  if (consumer && mainRoot && path.resolve(mainRoot) !== path.resolve(rootDir) && hasRealEntry(path.join(rootDir, LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR))) {
+    const stamp = (dir) => { try { const sha = JSON.parse(fs.readFileSync(path.join(dir, LAYOUT_CONSTANTS.MANIFEST_PATH), 'utf8'))?.commitSha; return typeof sha === 'string' && /^[0-9a-f]{7,64}$/i.test(sha) ? sha.toLowerCase() : null; } catch { return null; } };
+    const main = stamp(mainRoot);
+    const here = stamp(rootDir);
+    if (main && here !== main) {
+      problems.push({ kind: 'tooling', what: `${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/ is STALE: its bundle stamp is ${here ? here.slice(0, 8) : 'missing'}, the main checkout's is ${main.slice(0, 8)}`, remedy: 'npm run skills:hydrate' });
+    }
   }
 
   const declFile = path.join(rootDir, REQUIRED_INPUTS_FILE);
