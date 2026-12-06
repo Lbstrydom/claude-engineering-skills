@@ -115,7 +115,7 @@ const tagLine = (name, sha, remoteSha = ZERO) => `refs/tags/${name} ${sha} refs/
 
 describe('hook v16 - version', () => {
   it('the installed body carries the CURRENT marker (v17 since 2026-11-11), and the version constant is the one place it lives', () => {
-    assert.equal(HOOK_VERSION_MARKER, '# hook-version: 19');
+    assert.equal(HOOK_VERSION_MARKER, '# hook-version: 20');
   });
   it('a stale install is named on every push, non-blocking, when the source expects a newer hook', (t) => {
     scenario(t, 'stale', { plan: true }, ({ c, source }) => {

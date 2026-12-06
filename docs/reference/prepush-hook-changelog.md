@@ -241,3 +241,12 @@ They reach `.githooks/pre-push.local`, where `scripts/.claude-skills/prepush-aff
 a default branch (always the full suite) from a feature-branch push (affected tests only). A hook older than v19 leaves both
 unset, which that CLI reads as `unknown-target-ref`: the full suite, never a narrower one.
 Re-install: `npm run hooks:install -- --target wine-cellar-app` (your consumer's alias).
+
+## v20
+The hook refuses a push from an UNHYDRATED worktree before anything else runs (after the delete-only exit, before plan selection, the audit and
+`.githooks/pre-push.local`): `pre-push NOT RUN`, each remedy once, exit 1 (upstream report 26d0993a, which #613 fixed for this repo's own hook only).
+It runs `worktree-hydration-check.mjs` (over `lib/worktree-hydration.mjs`) by PATH, with `--root` = the worktree being pushed from, found in this
+worktree's synced tree, else the MAIN checkout's (a fresh worktree's own `scripts/.claude-skills/` is empty - the condition being detected), else
+`$CLAUDE_AUDIT_LOOP_DIR/scripts`. Not found: a stderr line, the push goes on. Found but it answered neither 0 nor 1: REFUSED. A consumer declares
+generated inputs (`public/index.html`, remedy `npm run prebuild`) in the tracked `.worktree-required-inputs.json`. The hook body's block lives in
+`scripts/lib/prepush-hydration-block.mjs`. Re-install: `npm run hooks:install -- --target <name>` (after the consumer's sync).

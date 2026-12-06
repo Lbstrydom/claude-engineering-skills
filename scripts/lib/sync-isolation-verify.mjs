@@ -80,6 +80,7 @@ const CLI_SMOKE_SET = [
   'nav-audit.mjs',   // /nav-audit CLI orchestrator
   'fleet.mjs',       // /fleet coordination CLI; declared in sync-to-repos.mjs (verified before adding)
   'budget-crossing-gate.mjs', // second-crossing gate; reads the repo it runs in (cwd); declared in sync-entry-lists.mjs CORE_ENTRY
+  'worktree-hydration-check.mjs', // managed pre-push hook (v20) hydration probe; declared in sync-entry-lists.mjs CORE_ENTRY
   'prepush-affected-tests.mjs', // affected-only pre-push tests; reads the repo it runs in (cwd); declared in sync-entry-lists.mjs CORE_ENTRY
   'visual-audit.mjs',// /visual-audit CLI orchestrator
   'persona-consistency-run.mjs', // Phase 4 consistency-mode runner; declared in
