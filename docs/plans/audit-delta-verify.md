@@ -44,11 +44,15 @@ small change inside what was audited, and did someone look at it?*
 ## 4. Honest limits
 
 - The original scope's base comes from the parent audit's own result when it is on disk; otherwise it is the caller's `--base`,
-  an attestation (resolved to a commit, merge-base'd, recorded as `caller-base`). Persisting the audited base in the gate-evidence
+  an attestation (it must be an ancestor of the audited sha, and is recorded and cited as `caller-base`). Persisting the audited base in the gate-evidence
   marker itself is the clean fix and a change to that writer, left out of this PR.
 
 - Local `.audit/` files are provenance, necessary not sufficient (same status as the gate-evidence marker). The cited line
   carries both shas and the parent run id so a coordinator can check them against the PR and the store.
+- Chain records are local files bound to the head's real tree and a complete-PASS shape; a record is reused only when every field
+  it would record (parent run, depth, cumulative lines, scope base, reason) is identical, else it is a refused conflict. One audit
+  per range at a time (a `.lock`). They are still provenance a local user can write: the coordinator's check of the cited line
+  against the PR head and the store is the control, not the file.
 - No store write: the extension is recorded locally and in the PR note, not as an `audit_runs` row. A store column would be a
   migration for a convenience; the merge decision does not read it.
 - Gemini's 2-round final-review cap is a separate gate and is unchanged: a delta does not re-run it. A final-review-capped PR

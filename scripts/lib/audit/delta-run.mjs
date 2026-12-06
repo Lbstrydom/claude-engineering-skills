@@ -70,18 +70,18 @@ function parentScopeBase(auditDir, runId) {
 }
 
 /** A chain record is parent evidence only if it is a complete PASS record: anything partial is ignored, never defaulted. */
-function validChainRecord(r) {
+function validChainRecord(r, treeOfHead) {
   return r?.kind === 'audit-delta/v1' && r.verdict?.verdict === 'PASS' && /^[0-9a-f]{40}$/.test(String(r.headSha))
-    && /^[0-9a-f]{40}$/.test(String(r.headTree)) && /^[0-9a-f]{40}$/.test(String(r.parent?.auditedSha))
+    && r.headTree === treeOfHead && /^[0-9a-f]{40}$/.test(String(r.parent?.auditedSha))
     && RUN_ID_RE.test(String(r.parent?.runId ?? '')) && Number.isInteger(r.depth) && r.depth >= 1
     && Number.isFinite(r.cumulativeLines) && r.cumulativeLines >= 0 && Array.isArray(r.auditedFiles);
 }
 
 /** The most conservative chain record whose head IS `from`: deepest, then largest cumulative. */
-function chainRecord(auditDir, from) {
+function chainRecord(auditDir, from, fromTree) {
   let names = [];
   try { names = fs.readdirSync(auditDir).filter((f) => /^delta-[0-9a-f]{12}-[0-9a-f]{12}\.json$/.test(f)); } catch { return null; }
-  const recs = names.map((n) => readJson(path.join(auditDir, n))).filter((r) => validChainRecord(r) && r.headSha === from);
+  const recs = names.map((n) => readJson(path.join(auditDir, n))).filter((r) => validChainRecord(r, fromTree) && r.headSha === from);
   recs.sort((a, b) => (b.depth - a.depth) || (b.cumulativeLines - a.cumulativeLines));
   return recs[0] ?? null;
 }
@@ -125,8 +125,9 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
 
   const auditDir = path.join(root, '.audit');
   let parent = null; let scopeInfo = null;
-  const chain = chainRecord(auditDir, fromSha);
+  const chain = chainRecord(auditDir, fromSha, fromTree);
   if (chain) {
+    scopeInfo = chain.scope ?? null; // the chain inherits its root audit's scope attestation
     parent = { auditedSha: fromSha, runId: chain.parent.runId, auditedFiles: chain.auditedFiles, depth: chain.depth, cumulativeLines: chain.cumulativeLines };
   } else {
     const ev = readJson(path.join(root, GATE_EVIDENCE_RELPATH));
@@ -143,14 +144,11 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
       let scope;
       try {
         const baseSha = git(['rev-parse', '--verify', `${scopeBase}^{commit}`]).trim();
-        // A commit id must itself be an ancestor of the audited sha (a merge-base would silently swap in an OLDER commit).
-        // A branch NAME moves, so its fork point with the audited sha is the base it meant: merge-base, recorded as that sha.
-        const isSha = /^[0-9a-f]{7,40}$/i.test(scopeBase);
-        let anchor = baseSha;
-        if (isSha) { try { git(['merge-base', '--is-ancestor', baseSha, fromSha]); } catch { return err(`--base ${scopeBase} is not an ancestor of the audited sha ${fromSha.slice(0, 12)}`); } }
-        else anchor = git(['merge-base', baseSha, fromSha]).trim();
-        scope = git(['diff', '--name-only', '-z', anchor, fromSha]).split('\0').filter(Boolean);
-        scopeInfo = { base: anchor, source: recorded ? 'parent-result' : 'caller-base' };
+        // The base must be an ancestor of the audited sha, whatever it is spelled as: a merge-base would silently swap in an
+        // OLDER commit and widen the scope. A branch that moved: pass its fork point, `git merge-base <ref> <from>`.
+        try { git(['merge-base', '--is-ancestor', baseSha, fromSha]); } catch { return err(`--base ${scopeBase} is not an ancestor of the audited sha ${fromSha.slice(0, 12)}; pass its fork point: git merge-base ${scopeBase} ${fromSha.slice(0, 12)}`); }
+        scope = git(['diff', '--name-only', '-z', baseSha, fromSha]).split('\0').filter(Boolean);
+        scopeInfo = { base: baseSha, source: recorded ? 'parent-result' : 'caller-base' };
       } catch { return err(`cannot derive the original audit scope from base ${scopeBase}`); }
       parent = { auditedSha: fromSha, runId: ev.runId, auditedFiles: scope, depth: 0, cumulativeLines: 0 };
     }
@@ -163,10 +161,19 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
 
   fs.mkdirSync(auditDir, { recursive: true });
   const recFile = path.join(auditDir, `delta-${fromSha.slice(0, 12)}-${headSha.slice(0, 12)}.json`);
+  const expected = { headSha, headTree, parentSha: fromSha, runId: parent.runId, depth: parent.depth + 1, cumulativeLines: parent.cumulativeLines + evaluation.summary.changedLines, allowReason: evaluation.summary.allowReason ?? null, scopeBase: scopeInfo?.base ?? null };
+  const sameRecord = (r) => r?.kind === 'audit-delta/v1' && r.verdict?.verdict === 'PASS' && r.headSha === expected.headSha && r.headTree === expected.headTree && r.parent?.auditedSha === expected.parentSha
+    && r.parent?.runId === expected.runId && r.depth === expected.depth && r.cumulativeLines === expected.cumulativeLines && (r.allowReason ?? null) === expected.allowReason && (r.scope?.base ?? null) === expected.scopeBase;
   const existing = readJson(recFile);
-  if (existing && validChainRecord(existing) && existing.headSha === headSha && existing.parent.auditedSha === fromSha && existing.allowReason === (evaluation.summary.allowReason ?? null)) {
-    return { code: 'PASS', exitCode: EXIT.PASS, record: existing, note: formatDeltaNote(existing), verdict: existing.verdict, summary: evaluation.summary, reused: true };
-  }
+  if (sameRecord(existing)) return { code: 'PASS', exitCode: EXIT.PASS, record: existing, note: formatDeltaNote(existing), verdict: existing.verdict, summary: evaluation.summary, reused: true };
+  // One audit per range at a time: a second concurrent invocation would buy the same audit twice.
+  const lockFile = `${recFile}.lock`;
+  try { fs.closeSync(fs.openSync(lockFile, 'wx')); } catch (e) { if (e.code === 'EEXIST') return err(`another delta audit of this range is running (${path.relative(root, lockFile)}); if it is stale, remove it`); throw e; }
+  try {
+    return await auditAndRecord();
+  } finally { try { fs.rmSync(lockFile, { force: true }); } catch { /* a stale lock is named in the next refusal */ } }
+
+  async function auditAndRecord() {
   const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
@@ -189,10 +196,10 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
     if (e.code !== 'EEXIST') throw e;
     // Immutable: an existing record for this exact parent..head is reported as it is, or the conflict is refused.
     const prior = readJson(recFile);
-    const same = prior?.kind === 'audit-delta/v1' && prior.headSha === headSha && prior.parent?.auditedSha === fromSha && prior.parent?.runId === record.parent.runId
-      && prior.verdict?.verdict === 'PASS' && prior.allowReason === record.allowReason && prior.changedLines === record.changedLines;
+    const same = sameRecord(prior);
     if (!same) return err(`${path.relative(root, recFile)} already exists and is unreadable or conflicts with this run; inspect it, do not overwrite`);
     final = prior;
   }
   return { code: 'PASS', exitCode: EXIT.PASS, record: final, note: formatDeltaNote(final), verdict, summary: evaluation.summary };
+  }
 }

@@ -32,7 +32,7 @@ const resultFor = (o = {}) => {
   return { verdict: 'PASS', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: sha, _auditedTree: treeOf(sha), ...o };
 };
 const run = (o = {}) => runDelta({
-  root, from: audited, head: 'HEAD', planFile: 'plan.md', base: 'main',
+  root, from: audited, head: 'HEAD', planFile: 'plan.md', base: git(root, 'merge-base', 'main', audited),
   io: { runAudit: (a) => { calls.push(a); return o.audit ? o.audit(a) : { result: o.result ?? resultFor(), status: 0 }; }, nowIso: '2026-12-06T10:00:00Z' },
   ...o.args,
 });
@@ -330,5 +330,55 @@ describe('audit-r3 findings', () => {
     commit('src/caf\u00e9.js', 'a\nb\n', 'fix accented');
     const r = await run();
     assert.equal(r.code, 'PASS', JSON.stringify(r));
+  });
+});
+
+describe('audit-r4 findings', () => {
+  test('a branch NAME that is not an ancestor of the audited sha is an error too (no silent merge-base), with the fork-point remedy', async () => {
+    git(root, 'switch', '-q', 'main'); commit('side.txt', 's', 'main side');
+    git(root, 'switch', '-q', 'feat');
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run({ args: { base: 'main' } });
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /git merge-base main/);
+  });
+
+  test('a chain record whose headTree is not the real tree of its head is ignored', async () => {
+    const h1 = commit('src/a.js', 'one\nfixed\n', 'fix 1');
+    assert.equal((await run()).code, 'PASS');
+    const f = path.join(root, `.audit/delta-${audited.slice(0, 12)}-${h1.slice(0, 12)}.json`);
+    const rec = JSON.parse(fs.readFileSync(f, 'utf8')); rec.headTree = 'e'.repeat(40);
+    fs.writeFileSync(f, JSON.stringify(rec));
+    commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
+    const r = await run({ args: { from: h1 } });
+    assert.ok(r.refusals.some((x) => x.code === 'DELTA_PARENT_UNAUDITED'));
+  });
+
+  test('a record made under a different parent run is NOT reused: it conflicts and is refused, not reported as current', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    assert.equal((await run()).code, 'PASS');
+    evidence(audited, { runId: 'run-87654321' });
+    const r = await run();
+    assert.equal(r.code, 'ERROR');
+    assert.equal(r.reused, undefined);
+  });
+
+  test('a range already being audited refuses a second invocation, and the lock is released after a run', async () => {
+    const head = commit('src/a.js', 'one\nfixed\n', 'fix');
+    const lock = path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json.lock`);
+    fs.writeFileSync(lock, '');
+    const busy = await run();
+    assert.equal(busy.code, 'ERROR');
+    assert.match(busy.error, /another delta audit/);
+    assert.equal(calls.length, 0);
+    fs.rmSync(lock);
+    assert.equal((await run()).code, 'PASS');
+    assert.equal(fs.existsSync(lock), false);
+  });
+
+  test('the lock is released when the audit throws', async () => {
+    const head = commit('src/a.js', 'one\nfixed\n', 'fix');
+    await assert.rejects(run({ audit: () => { throw new Error('boom'); } }));
+    assert.equal(fs.existsSync(path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json.lock`)), false);
   });
 });
