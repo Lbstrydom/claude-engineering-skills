@@ -25,6 +25,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "064a200d-9ee3-477d-9bad-dc4eb5157e27",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/sync-open-predecessor.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:18.927Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "08b4f5fc-1de9-4a78-8094-25589100b774",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
