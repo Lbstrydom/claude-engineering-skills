@@ -290,6 +290,23 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
     } finally { fx.dispose(); }
   });
 
+  it('the worktree being judged is NOT searched among the listed worktrees: its old probe loses to the source checkout probe even when main has none', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture({ probeIn: 'source' });
+    try {
+      const stamp = (dir, sha) => { fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true }); fs.writeFileSync(path.join(dir, 'scripts', '.sync-manifest.json'), JSON.stringify({ commitSha: sha })); };
+      stamp(fx.consumer, 'b'.repeat(40));
+      const wt = path.join(fx.base, 'wt');
+      git(['worktree', 'add', '-q', '-b', 'feat', wt], fx.consumer);
+      hydrate(wt);
+      stamp(wt, 'a'.repeat(40));
+      writeProbe(path.join(wt, TOOLING), 'process.exit(0);\n');   // an old probe in the stale tree, which says hydrated
+      const got = runHook(wt, fx.source);   // main has no probe; the SOURCE has the real one
+      assert.equal(got.status, 1, got.stderr);
+      assert.match(got.stderr, /STALE/);
+    } finally { fx.dispose(); }
+  });
+
   it('a delete-only push is not refused for an unhydrated tree (nothing is published)', (t) => {
     if (!HAS_BASH) return t.skip('bash is required');
     const fx = makeFixture({ declared: [{ path: 'public/index.html', remedy: 'npm run prebuild' }] });

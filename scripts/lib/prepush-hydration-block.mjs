@@ -29,6 +29,8 @@ HYDRATION_CLI=""
 # -z: NUL-delimited, so a path with a quote or a non-ASCII character arrives raw, never C-quoted (git 2.36+; an older git lists nothing here and the source checkout is tried).
 HYDRATION_WTS="$(git worktree list --porcelain -z 2>/dev/null | tr '\\0' '\\n' | sed -n 's/^worktree //p')"
 while [ -z "$HYDRATION_CLI" ] && IFS= read -r hydration_wt; do
+  # Never the worktree being judged: its copy is tried last (below). -ef compares the files themselves, so two spellings of one path agree.
+  if [ "$hydration_wt" = "$HYDRATION_ROOT" ] || [ "$hydration_wt" -ef "$HYDRATION_ROOT" ] 2>/dev/null; then continue; fi
   [ -f "$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
 done <<HYDRATION_WTS_EOF
 $HYDRATION_WTS
