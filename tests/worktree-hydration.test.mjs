@@ -40,7 +40,7 @@ describe('assessHydration', () => {
 
   test('an EMPTY scripts/.claude-skills is as missing as an absent one', () => {
     const root = healthy();
-    fs.rmSync(path.join(root, 'scripts/.claude-skills/a.mjs'));
+    fs.rmSync(path.join(root, 'scripts/.claude-skills/a.mjs'), { recursive: true, maxRetries: 3, retryDelay: 50 });
     assert.equal(assessHydration(root).problems[0].kind, 'tooling');
   });
 
@@ -51,7 +51,7 @@ describe('assessHydration', () => {
 
   test('empty node_modules is refused with npm ci (the wine 2026-12-05 shape)', () => {
     const root = healthy();
-    fs.rmSync(path.join(root, 'node_modules'), { recursive: true });
+    fs.rmSync(path.join(root, 'node_modules'), { recursive: true, maxRetries: 3, retryDelay: 50 });
     fs.mkdirSync(path.join(root, 'node_modules'));
     const r = assessHydration(root);
     assert.equal(r.problems.find((p) => p.kind === 'node_modules').remedy, 'npm ci');
@@ -59,7 +59,7 @@ describe('assessHydration', () => {
 
   test('absent node_modules is refused too', () => {
     const root = healthy();
-    fs.rmSync(path.join(root, 'node_modules'), { recursive: true });
+    fs.rmSync(path.join(root, 'node_modules'), { recursive: true, maxRetries: 3, retryDelay: 50 });
     assert.equal(assessHydration(root).problems.some((p) => p.kind === 'node_modules'), true);
   });
 
