@@ -77,7 +77,7 @@ function makeFixture({ probeIn = 'synced', declared, separateGitDir = false } = 
   hydrate(consumer, { inputs: declared });
   if (probeIn === 'synced') writeProbe(path.join(consumer, TOOLING));
   if (probeIn === 'source') writeProbe(path.join(source, 'scripts'));
-  const dispose = () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  const dispose = () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   return { base, consumer, source, dispose };
 }
 
@@ -282,14 +282,14 @@ describe('hook v20 - the probe CLI and discovery edge cases', () => {
         assert.equal(r.status, HYDRATION_NOT_HYDRATED_EXIT, `${form[0]}: ${r.stderr}`);
         assert.match(r.stderr, /pre-push NOT RUN/);
       }
-    } finally { fs.rmSync(good, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); fs.rmSync(bare, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+    } finally { fs.rmSync(good, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); fs.rmSync(bare, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 
   it('a missing, flag-like or repeated --root is a usage error (2), never a silent cwd check', () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'v20-usage-'));
     try {
       for (const a of [['--root'], ['--root='], ['--root', '--selfcheck-relocation'], ['--root', '-h'], ['--root', d, '--root', d]]) assert.equal(probe(d, ...a).status, 2, a.join(' '));
-    } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+    } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 
   it('a probe in a worktree whose path holds a space and a non-ASCII character is found (git would C-quote it without -z)', (t) => {
