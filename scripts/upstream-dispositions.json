@@ -1133,6 +1133,17 @@
         "value": "tests/unlocked-fixes-mode.test.mjs"
       },
       "recordedAt": "2026-09-06T11:13:31.233Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "e0f7edb2-b588-46e7-b076-66838b1ac72f",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/prepush-affected-cli.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:41.828Z"
     }
   ]
 }
