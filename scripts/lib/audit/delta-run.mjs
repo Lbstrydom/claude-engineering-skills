@@ -187,14 +187,14 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
   fs.rmSync(resultFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); // a result this invocation did not create can never be read as its own
-  fs.writeFileSync(patchFile, `${patch}\n`);
+  atomicWriteFileSync(patchFile, `${patch}\n`);
   // The audit CLI overwrites the gate-evidence marker even on a failing run; the parent's marker is the evidence a retry
   // starts from, so it is restored whatever the outcome.
   const markerFile = path.join(root, GATE_EVIDENCE_RELPATH);
-  const markerBefore = (() => { try { return fs.readFileSync(markerFile); } catch { return null; } })();
+  const markerBefore = (() => { try { return fs.readFileSync(markerFile, 'utf8'); } catch { return null; } })();
   let audited;
   try { audited = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile }); } finally {
-    try { if (markerBefore === null) fs.rmSync(markerFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); else fs.writeFileSync(markerFile, markerBefore); } catch { /* reported by the next read of the marker */ }
+    try { if (markerBefore === null) fs.rmSync(markerFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); else atomicWriteFileSync(markerFile, markerBefore); } catch { /* reported by the next read of the marker */ }
   }
   const { result, status } = audited;
 
