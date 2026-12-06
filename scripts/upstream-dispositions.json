@@ -1004,6 +1004,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "e0f7edb2-b588-46e7-b076-66838b1ac72f",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/prepush-affected-cli.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:58:34.855Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "e265d10b-cff1-444e-a18b-8585743644ee",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
