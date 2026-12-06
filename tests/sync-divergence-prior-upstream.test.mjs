@@ -175,3 +175,76 @@ describe('createPriorUpstreamResolver - bounded work (audit R1 M2)', () => {
     assert.equal(r.stats.exhausted, false);
   });
 });
+
+describe('createPriorUpstreamResolver - the stats say WHY an answer was null (2026-12-06: logCalls 0 named nothing)', () => {
+  const probeGit = (probe) => (args) => {
+    if (args[0] === 'rev-parse') return probe;
+    return { status: 0, stdout: Buffer.from('') };
+  };
+
+  test('a shallow-probe that ERRORED is recorded: status, stdout, error code and a CLASS of stderr (never its text), and the oracle was asked', () => {
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git: probeGit({ status: 128, stdout: Buffer.from(''), stderr: Buffer.from('fatal: detected dubious ownership in repository at /x\nmore\n') }) });
+    assert.equal(r.matches('p', sha('x')), null);
+    assert.equal(r.stats.logCalls, 0);
+    assert.deepEqual(r.stats.outcomes.p, { asked: 1, nullWhy: 'history-incomplete' });
+    assert.deepEqual(r.stats.shallowProbe, { status: 128, stdout: '', error: null, stderrKind: 'dubious-ownership' });
+    assert.ok(!JSON.stringify(r.stats).includes('/x'), 'the path git printed is never retained');
+  });
+
+  test('a probe that says "true" (shallow) is told apart from an error by its own stdout', () => {
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git: probeGit({ status: 0, stdout: Buffer.from('true\n') }) });
+    assert.equal(r.matches('p', sha('x')), null);
+    assert.equal(r.stats.outcomes.p.nullWhy, 'history-incomplete');
+    assert.equal(r.stats.shallowProbe.stdout, 'true');
+    assert.equal(r.stats.shallowProbe.status, 0);
+  });
+
+  test('no disk hash: asked, nullWhy no-disk-hash, and the probe was never run', () => {
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git: probeGit({ status: 0, stdout: Buffer.from('false\n') }) });
+    assert.equal(r.matches('p', null), null);
+    assert.equal(r.stats.outcomes.p.nullWhy, 'no-disk-hash');
+    assert.equal(r.stats.shallowProbe, null);
+  });
+
+  test('a resolver nobody asked reports asked 0 (the oracle was never consulted) - the negative control', () => {
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git: probeGit({ status: 0, stdout: Buffer.from('false\n') }) });
+    assert.deepEqual(Object.keys(r.stats.outcomes), []);
+    assert.equal(r.stats.shallowProbe, null);
+  });
+
+  test('outcomes are PER PATH: a null for one file is not overwritten or inherited by a healthy answer for another (multi-path)', () => {
+    const git = (args, { input } = {}) => {
+      if (args[0] === 'rev-parse') return { status: 0, stdout: Buffer.from('false\n') };
+      if (args[0] === 'log') return { status: 0, stdout: Buffer.from(`:100644 100644 ${'0'.repeat(39)}1 ${'a'.repeat(40)} M\tx\n`) };
+      return { status: 0, stdout: Buffer.from(`${String(input).trim()} blob 3\nabc\n`) };
+    };
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git });
+    assert.equal(r.matches('a', null), null);          // a: no disk hash
+    assert.equal(r.matches('b', sha('nope')), false);  // b: a healthy negative afterwards
+    assert.deepEqual(r.stats.outcomes.a, { asked: 1, nullWhy: 'no-disk-hash' });
+    assert.deepEqual(r.stats.outcomes.b, { asked: 1, nullWhy: null });
+    assert.equal(r.stats.outcomes.c, undefined, 'a path nobody asked about has no outcome (asked 0 at the abort)');
+  });
+
+  test('source paths named like inherited properties get their OWN outcome and never touch Object.prototype', () => {
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git: probeGit({ status: 0, stdout: Buffer.from('false\n') }) });
+    for (const name of ['__proto__', 'constructor', 'toString']) assert.equal(r.matches(name, null), null);
+    for (const name of ['__proto__', 'constructor', 'toString']) assert.deepEqual(r.stats.outcomes[name], { asked: 1, nullWhy: 'no-disk-hash' }, name);
+    assert.equal(({}).asked, undefined, 'Object.prototype was not polluted');
+    assert.equal(Object.getPrototypeOf(r.stats.outcomes), null);
+  });
+
+  test('a healthy answer leaves nullWhy null and records the probe', () => {
+    const calls = [];
+    const git = (args, { input } = {}) => {
+      calls.push(args[0]);
+      if (args[0] === 'rev-parse') return { status: 0, stdout: Buffer.from('false\n') };
+      if (args[0] === 'log') return { status: 0, stdout: Buffer.from(`:100644 100644 ${'0'.repeat(39)}1 ${'a'.repeat(40)} M\tx\n`) };
+      return { status: 0, stdout: Buffer.from(`${String(input).trim()} blob 3\nabc\n`) };
+    };
+    const r = createPriorUpstreamResolver({ sourceRoot: '.', git });
+    assert.equal(r.matches('p', sha('nope')), false);
+    assert.deepEqual(r.stats.outcomes.p, { asked: 1, nullWhy: null });
+    assert.equal(r.stats.shallowProbe.stdout, 'false');
+  });
+});

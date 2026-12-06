@@ -1,0 +1,49 @@
+<!-- population: not-store-derived — a write-up of CI runs, plan hashes and local reproduction attempts; no audit-store figure is claimed -->
+
+# Unexplained CI-only failure: the "UNMANIFESTED orphan" subtest, shard 4 (2026-12-06)
+
+**Status: not reproduced; recorded as debt, not fixed.** Debt-ledger topic `a64c1d9e0b7f` (captured with `scripts/debt-auto-capture.mjs`, run `shard4-sync-prior-2026-12-06`).
+**Revisit trigger: it recurs in any shard. Read the `(prior-upstream history: {...})` stats on the ABORT block first.**
+
+## What failed
+
+- Test: `tests/sync-prior-upstream-rewritten.test.mjs:356`, suite "storyline's case: the f3b37321-era rewritten render is updated, not refused", subtest
+  "an UNMANIFESTED orphan holding the earlier rendered version is proved ours by content (the real scan and resolver)".
+- Run `47635264418` at `f4d871e5` (merge `8958c1e6` into main `33415615`), CI plan **`21820a0d3bd5`**, the test in **shard 4**. Failed identically when the failed job was re-run.
+- Symptom: the sync exits 1 with `ABORT 1 unowned collision(s)` on `.claude/skills/fleet/references/chip-preamble.md` ("no banner and differs from source").
+  The three sibling subtests of the same suite, which use the same prior-upstream resolver on the manifested path, passed in that run.
+- On main the test sat in shard 1; the PR's new test files moved it to shard 4.
+
+## What was tried (all green)
+
+- Run `47645915216` at `cf0bd2e4`, plan **`0445eabd29e3`** (main had moved: #623, #624): the test ran in **shard 2**, `ok 5` twice. Different plan, different shard: it proves nothing about the failure.
+- The exact merge commit, on Windows and in `node:22` Linux (Docker): alone, three times in a row, six in parallel, with the 36 sync/hook/prepush files of its shard, and as the **full plan-`21820a0d3bd5` shard 4**
+  (`run-tests.mjs --shard 4/4`, 347 files, same order, `CI=true`, container-local filesystem). The other failures in that run were environmental (no git remote, no Chromium, a worktree `zod` import, git env) and none was in this test.
+
+## Recurrence (2026-12-06, #625)
+
+The same subtest failed again on #625's CI (run `47653389910`, shard 2, yet another plan), and this time the instrument spoke:
+`prior-upstream history: {"logCalls":0,"batchCalls":0,"blobsRead":0,...}`. `logCalls: 0` means `git log` never ran, so `blobsOf` returned null before logging, or `matches` was never asked.
+That leaves: `historyIsComplete()` false (`git rev-parse --is-shallow-repository` errored or said `true`), an empty disk hash (`consumerHashState` not `present`), or the oracle never consulted (`expected` null: the render threw).
+The stats now separate these, PER COLLIDING PATH (printed on its `collide` line): `asked` (0 or absent = never consulted), `nullWhy` (`no-disk-hash` | `history-incomplete` | `log-failed` | `blob-load-failed` | `blob-unanswered`) and `hashState` (the consumer file's hash state), plus the run-wide `shallowProbe` (status, stdout, error code, and a CLASS of the stderr - `dubious-ownership`, `not-a-git-repository`, `permission-denied`, `other`, `none` - never its text, which can carry a checkout path) on the aggregate line.
+Reading the code for (3): `sanitizeGitEnv` only deletes git-local `GIT_*` variables (it keeps `HOME`/`GIT_CONFIG_*`), and falls back to the static baseline if its own `rev-parse --local-env-vars` fails, so it cannot by itself make the probe fail; a dubious-ownership refusal would show as `shallowProbe.stderrKind`. The third branch is the one nothing in the code rules out: the orphan scan reads the source with `readSourceOrNull(srcRel)` from the WORKING TREE, so a sibling test that rewrites `skills/` or `.claude/skills/` in this checkout at that instant leaves `sourceText` null, `expected` null, and the oracle is never asked (no `asked` on its collide line, `logCalls: 0`) - a concurrency cause that moves with the shard plan. Not shown; the per-path `asked` is what separates it.
+So the next recurrence names its branch. It is not a shard-4 artifact: it moved shards with the plan, which fits an environment or concurrency cause (a sibling touching the repository's `.git`, or git refusing the source checkout on the runner) better than file co-scheduling.
+
+## Code path
+
+`scripts/sync-to-repos.mjs` orphan scan, then `decideUnmanifested` (`scripts/lib/sync-outbound.mjs`), then `priorUpstream.matches` (`scripts/lib/sync-divergence.mjs`, `createPriorUpstreamResolver`):
+last 100 versions of the path from `git log` in the source checkout, a run-wide blob budget (2000), and `null` when the source is shallow. A `null` or `false` with a rendered `expected` yields the collision.
+It has not been shown which of the three it was.
+
+## The instrument
+
+The ABORT block of the sync now appends `(prior-upstream history: {logCalls, blobsRead, exhausted, renderFailures, slotIncomparable, ...})` (#622, `cf0bd2e4`).
+`exhausted: true` is the blob budget, `renderFailures > 0` a render that threw, and all-zero counts with a negative answer an honest "no earlier version matched".
+
+## CI-only suspects (none shown)
+
+1. **`actions/checkout` default fetch-depth versus the history bound.** The workflow uses `fetch-depth: 0` for the suite, and the resolver returns `null` on any shallow source, so a shallow checkout would read as "unknown", not "no".
+   But the resolver also reads only the **last 100 versions of the path** in the history reachable from the checked-out ref (the merge ref in CI), so a merge-ref history that differs in shape from a full local clone could push the f3b37321-era version out of the window.
+   The suite's history-dependent DIAGNOSTIC ("f3b37321 is among the last 100 versions of the path") passed in the failing run, which argues against this, but it checks the repository history, not the exact git invocation the sync made.
+2. git version or git configuration on the runner.
+3. Timing or co-scheduling under that shard plan.
