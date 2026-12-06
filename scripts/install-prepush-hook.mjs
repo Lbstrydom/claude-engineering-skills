@@ -330,7 +330,6 @@ if [ "$PUBLISHED_REFS" -eq 0 ] && [ "$DELETED_REFS" -gt 0 ]; then
   PREPUSH_OUTCOME=exempt
   exit 0
 fi
-
 ${HYDRATION_BLOCK}
 # v17: no docs/plans directory is NOT "nothing to audit". It used to \`finish\` here, so a worktree without the directory pushed code
 # with no audit and no UNMEASURED line (consumer feedback 2026-11-11, 1a). Now it flows into plan selection (skipped unless

@@ -16,7 +16,8 @@ import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 export const HYDRATION_CHECK_CLI = 'worktree-hydration-check.mjs';
 
 /** POSIX sh, spliced into the hook body inside a JS template literal (so `$` is literal here). */
-export const HYDRATION_BLOCK = `# ── Hydration (v20, upstream report 26d0993a): is the worktree being pushed from usable at all? ──────────────────────────────────────
+export const HYDRATION_BLOCK = `
+# ── Hydration (v20, upstream report 26d0993a): is the worktree being pushed from usable at all? ──────────────────────────────────────
 # A fresh linked worktree has no node_modules, an empty ${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/ and none of the consumer's generated inputs
 # (.worktree-required-inputs.json), so the gate failed minutes in for ENVIRONMENT reasons. Judged on THIS worktree (cwd), before the audit and
 # before .githooks/pre-push.local. The probe is found by path: this tree, else the main checkout's, else the source checkout's.
