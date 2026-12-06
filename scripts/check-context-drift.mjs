@@ -37,7 +37,7 @@ import { scanInstructionFiles } from './lib/claudemd/file-scanner.mjs';
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
 import { makeFenceTracker } from './lib/markdown-fence-tracker.mjs';
 import {
-  readContextConfig, DEFAULT_MAX_AGENTS_MD_CHARS, DEFAULT_MAX_KERNEL_BYTES, agentsMdCharCount, kernelByteOffset,
+  readContextConfig, DEFAULT_MAX_AGENTS_MD_CHARS, DEFAULT_MAX_KERNEL_BYTES, agentsMdCharCount, kernelByteOffset, findKernelMarker,
 } from './lib/claudemd/context-size.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
@@ -344,7 +344,8 @@ function checkAgentsKernel(agentsPath, agentsContent, config) {
     }
     return findings;
   }
-  const markerLine = agentsContent.slice(0, agentsContent.indexOf('<!-- agents-md:kernel-end -->')).split('\n').length;
+  const markerChar = findKernelMarker(agentsContent).charIndex;
+  const markerLine = agentsContent.slice(0, markerChar).split('\n').length;
   if (offset > budget) {
     findings.push({
       ruleId: 'ctx/agents-md-kernel-over-budget', severity: 'warn', file: agentsPath, line: markerLine,
@@ -353,7 +354,6 @@ function checkAgentsKernel(agentsPath, agentsContent, config) {
       semanticId: hashId(agentsPath, 'kernel-over'),
     });
   }
-  const markerChar = agentsContent.indexOf('<!-- agents-md:kernel-end -->');
   for (const h of headings) {
     const sec = sectionOffsets(agentsContent, h);
     const idx = sec ? sec.start : -1;

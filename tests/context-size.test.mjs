@@ -120,17 +120,17 @@ describe('kernel byte budget (ctx/agents-md-kernel-*)', () => {
   test('kernelByteOffset counts UTF-8 bytes before the marker, null without one', async () => {
     const { kernelByteOffset } = await import('../scripts/lib/claudemd/context-size.mjs');
     assert.equal(kernelByteOffset('abc'), null);
-    assert.equal(kernelByteOffset('é—' + MARK), 5); // 2 + 3 bytes
+    assert.equal(kernelByteOffset('é—\n' + MARK), 6); // 2 + 3 bytes + the newline
   });
 
   test('over budget fails: marker one byte past the budget', () => {
-    withRepo('# A\n' + 'x'.repeat(30717) + MARK + '\n', undefined, (dir) => {
+    withRepo('# A\n' + 'x'.repeat(30716) + '\n' + MARK + '\n', undefined, (dir) => {
       assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
     });
   });
 
   test('exactly at budget passes', () => {
-    withRepo('# A\n' + 'x'.repeat(30720 - 4) + MARK + '\n', undefined, (dir) => {
+    withRepo('# A\n' + 'x'.repeat(30715) + '\n' + MARK + '\n', undefined, (dir) => {
       assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
     });
   });
@@ -159,7 +159,7 @@ describe('kernel byte budget (ctx/agents-md-kernel-*)', () => {
   });
 
   test('maxKernelBytes config overrides the default', () => {
-    withRepo('# A\n' + 'x'.repeat(200) + MARK + '\n', JSON.stringify({ maxKernelBytes: 100 }), (dir) => {
+    withRepo('# A\n' + 'x'.repeat(200) + '\n' + MARK + '\n', JSON.stringify({ maxKernelBytes: 100 }), (dir) => {
       assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
     });
   });
@@ -182,6 +182,19 @@ describe('kernel byte budget (ctx/agents-md-kernel-*)', () => {
     });
     withRepo('# A\n<!--\n## Safety\n-->\n' + MARK + '\n## Safety\nbelow\n', cfg, (dir) => {
       assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'the commented example must not satisfy the check');
+    });
+  });
+
+  test('an example of the marker in prose, inline code or a fence is not the marker', () => {
+    const cfg = JSON.stringify({ maxKernelBytes: 100 });
+    // the only marker is the real one, far past the budget; the early examples must not be measured instead
+    const FENCE = '```';
+    const early = 'Put ' + MARK + ' after the rules.\n' + FENCE + '\n' + MARK + '\n' + FENCE + '\n';
+    withRepo('# A\n' + early + 'x'.repeat(300) + '\n' + MARK + '\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'), 'measured the example, not the real marker');
+    });
+    withRepo('# A\nsee ' + MARK + ' in the docs\n' + 'x'.repeat(300) + '\n', cfg, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'), 'inline mention treated as a marker');
     });
   });
 });

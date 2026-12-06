@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { makeFenceTracker } from '../markdown-fence-tracker.mjs';
 
 /** The optional `.claude-context-allowlist.json` shape (strict: an unknown key is an error). */
 export const ConfigSchema = z.object({
@@ -75,8 +76,26 @@ export const KERNEL_END_MARKER = '<!-- agents-md:kernel-end -->';
  * @returns {number|null}
  */
 export function kernelByteOffset(text) {
-  const i = text.indexOf(KERNEL_END_MARKER);
-  return i < 0 ? null : Buffer.byteLength(text.slice(0, i), 'utf8');
+  return findKernelMarker(text)?.byteOffset ?? null;
+}
+
+/**
+ * The real kernel-end marker: a line that is the marker and nothing else, outside any fenced code block. An example
+ * of the marker in prose, inline code or a fence is documentation, and measuring against it would pass a kernel that
+ * is far over budget.
+ * @param {string} text
+ * @returns {{charIndex: number, byteOffset: number}|null}
+ */
+export function findKernelMarker(text) {
+  const isFenced = makeFenceTracker();
+  let pos = 0;
+  for (const line of text.split('\n')) {
+    if (!isFenced(line) && line.trim() === KERNEL_END_MARKER) {
+      return { charIndex: pos, byteOffset: Buffer.byteLength(text.slice(0, pos), 'utf8') };
+    }
+    pos += line.length + 1;
+  }
+  return null;
 }
 
 /**
