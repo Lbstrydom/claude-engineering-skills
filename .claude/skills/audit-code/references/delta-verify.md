@@ -35,3 +35,31 @@ upgrades an unconverged audit. The delta audit's own result counts every HIGH/ME
 **Merge record.** Cite the `Audit-Delta:` line in the PR body next to the original audit's line; the coordinator binds the
 merge to the head named in that line (`--match-head-commit`). Local records are provenance, necessary not sufficient: check
 the head sha and run id in the line against the PR.
+
+## Post-cap routing (opt-in, off by default)
+
+A repo opts in by committing `.audit-loop/post-cap-delta.json` as `{"enabled": true}` (consumer-owned; a missing,
+invalid or `false` file is OFF, and an invalid one says why). CES itself ships it off.
+
+**When:** the code audit stopped CAPPED (GPT exit 4) or the final gate hit its 2-round cap, and commits landed after
+the audited sha. The structural-or-stop card prints the matching line under its human-call choices.
+
+```bash
+node scripts/audit-delta.mjs --post-cap --sid "$SID" --plan "$PLAN_FILE"
+```
+
+`--sid` is the capped audit's session. `<from>` is the gate-evidence marker's audited sha, trusted only if the marker's
+run id and sha equal the SID's last round result (a capped round writes none, so that is the last round that ran) and
+its branch is the checked-out one; a later audit overwriting the marker is refused (`runDelta` re-pins the run id). The SID must also show a stop that is still current: a code structural card past round 6 with no later result (a CONTINUE makes it stale), or a final-gate round-2 result that is `blocked` and read the last code round; otherwise `NOT_AT_CAP`. `--plan` is read relative to where you ran it. The marker must be well-formed (run id, time, sha, tree, branch). Exclusive with `--from` and `--head`: it audits the checked-out HEAD.
+
+| Outcome | Exit | Do |
+|---|---|---|
+| `PASS` | 0 | paste the printed `Audit-Delta:` line in the PR body next to the audit's line |
+| `NOTHING_AFTER_AUDIT` | 0 | nothing landed; no line needed |
+| `NOT_OPTED_IN`, `POLICY_INVALID`, `EVIDENCE_RUN_MISMATCH`, `EVIDENCE_BRANCH_MISMATCH`, `NOT_AT_CAP`, `REFUSED` (`DELTA_*`) | 2 | human call: a full round, or the person decides |
+| `NO_AUDIT_EVIDENCE`, `UNRESOLVED_GIT_STATE`, `NO_SID_RESULT`, cannot run | 1 | human call |
+| `UNMEASURED` / `FAIL` | 3 / 5 | human call |
+
+**Boundary (human calls, never automated):** stopping at the cap itself (STOP / STRUCTURAL / CONTINUE), anything over
+audit-delta's limits, every non-pass exit above, and the merge. The delta audit runs on GPT only (`openai-audit.mjs`,
+`latest-gpt`); no Claude reviewer or final-gate pass is added on this path.

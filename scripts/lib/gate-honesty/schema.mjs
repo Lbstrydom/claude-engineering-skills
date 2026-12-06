@@ -67,6 +67,8 @@ export const CLI_EXIT_SCENARIOS = Object.freeze([
   // /harness-retro enforce preflight: an identity no scan ranked is refused before
   // any write. Files only: a `git init` fixture dir with no scan artifact.
   'retro-enforce-unscanned-refusal',
+  // Post-cap audit-delta routing is opt-in and OFF by default: with no .audit-loop/post-cap-delta.json, `--post-cap` exits 2.
+  'post-cap-delta-off-by-default',
 ]);
 
 const ProofSchema = z.enum(['process', 'unit-seam']);

@@ -34,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { normaliseCategoryKey, findingFiles, groupByLinkKeys } from '../concern-identity.mjs';
 import { normalizePath, atomicWriteFileSync } from '../file-io.mjs';
 import { discoverRoundResults, readRoundResult } from './transcript.mjs';
+import { readPostCapPolicy, resolveRepoRoot, renderPostCapCardLines } from './post-cap-route.mjs';
 import { assessCapProductivity, readLedgerEntries, renderCapProductivity } from './cap-productivity.mjs';
 
 export const CARD_VERSION = 1;
@@ -250,7 +251,7 @@ export function verdictFor(cluster, evidence, coverage) {
  * @param {object} input
  * @returns {object} the card JSON
  */
-export function assembleCard({ sid, mode, round, planFile, caps, audit, auditUnmeasured = null, sources, archByCluster = {}, notes = [], productivity = null, now = new Date() }) {
+export function assembleCard({ sid, mode, round, planFile, caps, audit, auditUnmeasured = null, sources, archByCluster = {}, notes = [], productivity = null, postCapDelta = null, now = new Date() }) {
   const clusters = (audit?.clusters || []).map((c) => {
     const answered = Object.fromEntries(Object.entries(sources).filter(([n]) => n !== 'arch'));
     const arch = archByCluster[c.id];
@@ -279,6 +280,7 @@ export function assembleCard({ sid, mode, round, planFile, caps, audit, auditUnm
       : null,
     auditUnmeasured,
     productivity,
+    postCapDelta,
     sources: Object.fromEntries(Object.entries(sources).map(([n, s]) => [n, { status: s.status, detail: s.detail ?? null, count: (s.items || []).length }])),
     unmeasuredSources,
     notes,
@@ -360,6 +362,7 @@ export function renderStructuralCard(card) {
   } else if (caps) {
     L.push(`  CONTINUE    not available (absolute cap ${caps.absolute})`);
   }
+  if (mode === 'code' && card.postCapDelta) L.push(...renderPostCapCardLines(card.postCapDelta));
   return L.join('\n');
 }
 
@@ -600,7 +603,8 @@ export async function buildStructuralCard({
 
   const ledger = rounds ? (deps.readLedger || readLedgerEntries)({ sid, auditDir }) : { entries: null, unmeasured: null };
   const productivity = rounds ? assessCapProductivity({ rounds, ledgerEntries: ledger.entries, ledgerUnmeasured: ledger.unmeasured }) : null;
-  const card = assembleCard({ sid, mode, round, planFile, caps, audit, auditUnmeasured: unmeasured, sources: withArch, archByCluster, notes, productivity });
+  const postCapDelta = mode === 'code' ? readPostCapPolicy({ root: resolveRepoRoot(cwd) }) : null;
+  const card = assembleCard({ sid, mode, round, planFile, caps, audit, auditUnmeasured: unmeasured, sources: withArch, archByCluster, notes, productivity, postCapDelta });
   return { card, text: renderStructuralCard(card) };
 }
 

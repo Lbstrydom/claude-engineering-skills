@@ -64,7 +64,7 @@ substitute when the GPT legs have no route, and which of `AUDIT_DEGRADED` /
 `AUDIT_NOT_RUN` to report so a run that did not happen stays distinguishable
 from one that passed.
 
-Initialise session ID: `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")` — epoch ms plus a PID, so concurrent sessions get separate files. A further round on the same change keeps this SID (`--round N+1 --ledger`, `references/round-cap-and-structural-card.md`).
+Initialise session ID: `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")`. A further round on the same change keeps this SID (`--round N+1 --ledger`, `references/round-cap-and-structural-card.md`).
 
 Kickoff card: `/audit-code — Starting | Plan: <path> | Max 6 rounds | SID: $SID`.
 
@@ -277,11 +277,10 @@ Stability uses `_hash` for exact cross-round matching:
 | Summary line ends `— not convergence evidence` | **Not stable, whatever H/M/L say** — the change was not read (`changed-lines-unread` / `unrecognised-files-unreviewed` / `required-subjects-not-full`). Re-run short files with `--files`; too big alone → report not converged. Details: `references/convergence-report.md` §not-convergence remedies |
 | Threshold met, 0 new, 2/2 stable | **CONVERGED** → Step 6, then REQUIRED Step 7 |
 | Same file/concern recurs 3 rounds running | **Pivot**: stop, propose a new design (`references/pivot-rule.md`) |
-| Round 6, not stable | Run round 7: exit 4, a human call; then REQUIRED Step 7 |
+| Round 6, not stable | Round 7 exits 4: a human call (post-cap delta: opt-in, off by default: `references/delta-verify.md`); then REQUIRED Step 7 |
 
 **Max 6 rounds for code audits, 8 absolute — enforced by `openai-audit.mjs`.** Round 7 exits `4` (`CAPPED`) with
-the card, never a retry. An opted-in **meta-review** (`references/meta-review.md`: `AUDIT_META_REVIEW_T2=on` round 4,
-`AUDIT_META_REVIEW_T1=on` here) may admit it; on `META_STOP`/`META_STRUCTURAL` run its debt command.
+the card, never a retry. An opted-in **meta-review** (`references/meta-review.md`) may admit it.
 
 **Step 7 (final gate) is MANDATORY** after the last audit round,
 regardless of convergence. Ladder (`references/gemini-gate.md`; never
@@ -348,8 +347,8 @@ Persist out-of-scope valid findings to `.audit/tech-debt.json` so future
 audits suppress them automatically. Eligible candidates: Step 3 triage
 findings with `action = defer`.
 
-> **A rejected capture is a lost suppression.** An over-cap rationale is rejected and the run exits non-zero: any deferral that fails to land is never suppressed in a future audit — so `9 of 15 captured` is a failure, not a ship.
-> Read the `Rejected entries:` listing, fix what it names, re-run (idempotent). Do not shorten a rationale to fit the 4000-char limit: the Step 3 honest-deferral requirement is the point.
+> **A rejected capture is a lost suppression.** An over-cap rationale is rejected and the run exits non-zero: any deferral that fails to land is never suppressed in a future audit.
+> Fix what the `Rejected entries:` listing names and re-run (idempotent); never shorten a rationale to fit 4000 chars.
 
 Full per-reason field requirements, capture flow, sensitivity-scan rules,
 and status card format: `references/debt-capture.md`.

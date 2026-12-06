@@ -56,6 +56,7 @@ This is the list to read when asking "what is in flight?".
 | [Own-model full capture — every audit call, every finding, every chip trajectory, from day one](./own-model-full-capture.md) | `Draft` |  |
 | [Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)](./own-model-pr-derived-work-items.md) | `Draft` |  |
 | [Performance checklist, step timings, performance-measurement reference](./performance-checklist-and-step-timings.md) | `In Progress` |  |
+| [Post-cap audit-delta routing (per-repo opt-in)](./post-cap-audit-delta-routing.md) | `Draft` |  |
 | [a telemetry path from a consumer whose store CES cannot reach](./private-store-telemetry-path.md) | `Approved` |  |
 | [REDUCE decides by reference, MAP findings survive byte for byte](./reduce-rehydrate-findings-by-ref.md) | `In Progress` |  |
 | [render-mermaid must not overwrite a tracked architecture map](./render-mermaid-tracked-output-guard.md) | `Draft` |  |
@@ -465,6 +466,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Phase G.3 Plan Audit Summary](./phase-g3-github-adapter-audit-summary.md) |  |
 | [Phase H Plan Audit Summary](./phase-h-public-distribution-audit-summary.md) |  |
 | [Phase I Plan Audit Summary](./phase-i-claudemd-hygiene-audit-summary.md) |  |
+| [Audit summary: post-cap audit-delta routing](./post-cap-audit-delta-routing-audit-summary.md) |  |
 | [Postgres-Parity M1 — `/audit-code` Summary](./postgres-parity-m1-audit-summary.md) |  |
 | [Postgres-Parity M3 + M4 — `/audit-code` Summary](./postgres-parity-m3m4-audit-summary.md) |  |
 | [Audit summary: affected-only pre-push tests](./prepush-affected-tests-audit-summary.md) |  |
