@@ -97,6 +97,14 @@ describe('assessHydration', () => {
     assert.equal(d.problems[0].remedy, 'make gen');
   });
 
+  test('a dangling package.json symlink is a broken declaration, not "no package.json"', (t) => {
+    const root = tree({ ...BOOT, 'scripts/.claude-skills/a.mjs': '1' });
+    try { fs.symlinkSync(path.join(root, 'missing-target.json'), path.join(root, 'package.json')); } catch { return t.skip('symlinks are not available here'); }
+    const r = assessHydration(root);
+    assert.equal(r.ok, false);
+    assert.match(r.problems[0].what, /package.json unreadable/);
+  });
+
   test('an unreadable package.json is not a pass', () => {
     const root = tree({ 'package.json': '{broken', ...BOOT });
     assert.equal(assessHydration(root).ok, false);
