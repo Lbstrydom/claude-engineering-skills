@@ -293,3 +293,42 @@ describe('parseNumstatZ', () => {
     assert.throws(() => parseNumstatZ('garbage\0'), /unparseable/);
   });
 });
+
+describe('audit-r3 findings', () => {
+  test('an explicit --base that is not an ancestor of the audited sha is an error, not a silently older merge-base', async () => {
+    git(root, 'switch', '-q', 'main'); const other = commit('side.txt', 's', 'main side');
+    git(root, 'switch', '-q', 'feat');
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run({ args: { base: other } });
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /not an ancestor/);
+  });
+
+  test('a partial or fabricated chain record is ignored, never defaulted into parent evidence', async () => {
+    const h1 = commit('src/a.js', 'one\nfixed\n', 'fix 1');
+    commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
+    fs.writeFileSync(path.join(root, `.audit/delta-${audited.slice(0, 12)}-${h1.slice(0, 12)}.json`), JSON.stringify({ kind: 'audit-delta/v1', headSha: h1, parent: { runId: 'run-12345678' } }));
+    const r = await run({ args: { from: h1 } });
+    assert.equal(r.code, 'REFUSED');
+    assert.ok(r.refusals.some((x) => x.code === 'DELTA_PARENT_UNAUDITED'));
+  });
+
+  test('re-running an identical, already-recorded delta reuses the record and buys no second audit', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    assert.equal((await run()).code, 'PASS');
+    const n = calls.length;
+    const again = await run();
+    assert.equal(again.code, 'PASS');
+    assert.equal(again.reused, true);
+    assert.equal(calls.length, n);
+  });
+
+  test('a non-ASCII file name is compared exactly (NUL-delimited on both sides of the scope check)', async () => {
+    const first = commit('src/caf\u00e9.js', 'a\n', 'accented');
+    evidence(first);
+    audited = first;
+    commit('src/caf\u00e9.js', 'a\nb\n', 'fix accented');
+    const r = await run();
+    assert.equal(r.code, 'PASS', JSON.stringify(r));
+  });
+});

@@ -185,3 +185,16 @@ describe('the allow reason is recorded', () => {
     assert.match(formatDeltaNote(rec), /extracted helper the fix needs/);
   });
 });
+
+describe('a one-line note', () => {
+  test('an allow reason containing a line break is no reason at all', () => {
+    const f = [{ path: 'src/new.js', added: 3, deleted: 0 }];
+    assert.ok(codes(ev({}, { files: f }, { allowNewFiles: 'a reason long enough\nsecond line' })).includes('DELTA_OUT_OF_SCOPE'));
+  });
+  test('a caller-attested scope base is named in the note, on one line', () => {
+    const rec = buildDeltaRecord({ parent: parent(), headSha: HEAD, headTree: 'c'.repeat(40), evaluation: ev(), verdict: { verdict: 'PASS' }, sid: 's', scope: { base: 'd'.repeat(40), source: 'caller-base' } });
+    const note = formatDeltaNote(rec);
+    assert.equal(note.split('\n').length, 1);
+    assert.match(note, /attested by caller/);
+  });
+});

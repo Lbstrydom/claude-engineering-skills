@@ -104,7 +104,8 @@ export function evaluateDelta({ parent, range, options = {} }) {
   const outside = files.flatMap((f) => [f.path, f.oldPath].filter(Boolean)).map(toPosix).filter((p) => !scope.has(p));
   if (outside.length) {
     const reason = String(options.allowNewFiles ?? '').trim();
-    if (reason.length >= MIN_ALLOW_REASON_CHARS) { summary.allowedNewFiles = true; summary.allowReason = reason; }
+    // One line only: the reason is quoted into the one-line PR note, so a line break makes it no reason at all.
+    if (reason.length >= MIN_ALLOW_REASON_CHARS && !/[\r\n\u2028\u2029]/.test(reason)) { summary.allowedNewFiles = true; summary.allowReason = reason; }
     else refuse('DELTA_OUT_OF_SCOPE', `file(s) outside the original audit scope; pass --allow-new-files "<reason, ${MIN_ALLOW_REASON_CHARS}+ chars>" or run a full round`, [...new Set(outside)]);
   }
   return { eligible: refusals.length === 0, refusals, summary };
@@ -166,5 +167,6 @@ export function buildDeltaRecord({ parent, headSha, headTree, evaluation, verdic
 export function formatDeltaNote(rec) {
   return `Audit-Delta: ${rec.verdict.verdict} ${rec.parent.auditedSha.slice(0, 12)}..${rec.headSha.slice(0, 12)} `
     + `${rec.files} file(s), ${rec.changedLines} lines, depth ${rec.depth}, extends run ${rec.parent.runId} `
-    + `(delta audit, not a full round${rec.allowedNewFiles ? `; out-of-scope file allowed: ${rec.allowReason}` : ''})`;
+    + `(delta audit, not a full round${rec.allowedNewFiles ? `; out-of-scope file allowed: ${String(rec.allowReason).replace(/\s+/g, ' ')}` : ''}`
+    + `${rec.scope?.source === 'caller-base' ? `; scope base ${String(rec.scope.base).slice(0, 12)} attested by caller` : ''})`;
 }

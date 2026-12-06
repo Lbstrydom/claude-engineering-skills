@@ -69,11 +69,19 @@ function parentScopeBase(auditDir, runId) {
   return null;
 }
 
+/** A chain record is parent evidence only if it is a complete PASS record: anything partial is ignored, never defaulted. */
+function validChainRecord(r) {
+  return r?.kind === 'audit-delta/v1' && r.verdict?.verdict === 'PASS' && /^[0-9a-f]{40}$/.test(String(r.headSha))
+    && /^[0-9a-f]{40}$/.test(String(r.headTree)) && /^[0-9a-f]{40}$/.test(String(r.parent?.auditedSha))
+    && RUN_ID_RE.test(String(r.parent?.runId ?? '')) && Number.isInteger(r.depth) && r.depth >= 1
+    && Number.isFinite(r.cumulativeLines) && r.cumulativeLines >= 0 && Array.isArray(r.auditedFiles);
+}
+
 /** The most conservative chain record whose head IS `from`: deepest, then largest cumulative. */
 function chainRecord(auditDir, from) {
   let names = [];
   try { names = fs.readdirSync(auditDir).filter((f) => /^delta-[0-9a-f]{12}-[0-9a-f]{12}\.json$/.test(f)); } catch { return null; }
-  const recs = names.map((n) => readJson(path.join(auditDir, n))).filter((r) => r?.kind === 'audit-delta/v1' && r.headSha === from);
+  const recs = names.map((n) => readJson(path.join(auditDir, n))).filter((r) => validChainRecord(r) && r.headSha === from);
   recs.sort((a, b) => (b.depth - a.depth) || (b.cumulativeLines - a.cumulativeLines));
   return recs[0] ?? null;
 }
@@ -135,9 +143,14 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
       let scope;
       try {
         const baseSha = git(['rev-parse', '--verify', `${scopeBase}^{commit}`]).trim();
-        const mb = git(['merge-base', baseSha, fromSha]).trim();
-        scope = lines(git(['diff', '--name-only', mb, fromSha]));
-        scopeInfo = { base: mb, source: recorded ? 'parent-result' : 'caller-base' };
+        // A commit id must itself be an ancestor of the audited sha (a merge-base would silently swap in an OLDER commit).
+        // A branch NAME moves, so its fork point with the audited sha is the base it meant: merge-base, recorded as that sha.
+        const isSha = /^[0-9a-f]{7,40}$/i.test(scopeBase);
+        let anchor = baseSha;
+        if (isSha) { try { git(['merge-base', '--is-ancestor', baseSha, fromSha]); } catch { return err(`--base ${scopeBase} is not an ancestor of the audited sha ${fromSha.slice(0, 12)}`); } }
+        else anchor = git(['merge-base', baseSha, fromSha]).trim();
+        scope = git(['diff', '--name-only', '-z', anchor, fromSha]).split('\0').filter(Boolean);
+        scopeInfo = { base: anchor, source: recorded ? 'parent-result' : 'caller-base' };
       } catch { return err(`cannot derive the original audit scope from base ${scopeBase}`); }
       parent = { auditedSha: fromSha, runId: ev.runId, auditedFiles: scope, depth: 0, cumulativeLines: 0 };
     }
@@ -149,6 +162,11 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   if (!planFile) return err('--plan <file> is required to run the audit');
 
   fs.mkdirSync(auditDir, { recursive: true });
+  const recFile = path.join(auditDir, `delta-${fromSha.slice(0, 12)}-${headSha.slice(0, 12)}.json`);
+  const existing = readJson(recFile);
+  if (existing && validChainRecord(existing) && existing.headSha === headSha && existing.parent.auditedSha === fromSha && existing.allowReason === (evaluation.summary.allowReason ?? null)) {
+    return { code: 'PASS', exitCode: EXIT.PASS, record: existing, note: formatDeltaNote(existing), verdict: existing.verdict, summary: evaluation.summary, reused: true };
+  }
   const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
@@ -166,7 +184,6 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
     return { code, exitCode: EXIT[code], verdict, summary: evaluation.summary };
   }
   const record = buildDeltaRecord({ parent, headSha, headTree, evaluation, verdict, nowIso: io.nowIso, sid: dsid, scope: scopeInfo });
-  const recFile = path.join(auditDir, `delta-${fromSha.slice(0, 12)}-${headSha.slice(0, 12)}.json`);
   let final = record;
   try { atomicWriteFileSync(recFile, `${JSON.stringify(record, null, 2)}\n`, { exclusive: true }); } catch (e) {
     if (e.code !== 'EEXIST') throw e;
