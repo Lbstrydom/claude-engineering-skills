@@ -18,6 +18,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { writeOutput } from './lib/file-io.mjs';
 import { parseDevicesFlag } from './lib/device-presets.mjs';
 import {
@@ -34,12 +35,24 @@ import { assembleLiveFindings } from './lib/visual/findings.mjs';
 import { partitionFindings, scopeToChanged, divergenceKey, assessCaptureIntegrity, gateUnverifiedReason } from './lib/visual/drift.mjs';
 import { writeObservedEnvelope, writeVerifyResult, readBaseline, writeBaseline } from './lib/visual/store.mjs';
 import { renderHuman, buildJson, buildScorecard } from './lib/visual/render.mjs';
+import { resolveBundleId, satisfiesPin } from './lib/visual/bundle-id.mjs';
 
 async function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
 
   const args = parseArgs(process.argv.slice(2));
   const root = args.root || process.cwd();
+
+  // First log line: which bundle ran (wine 32e707f2). A run must be attributable to the
+  // code that produced its verdict; `--require-bundle-sha` makes a CI pin assertable.
+  const bundle = resolveBundleId({ scriptDir: path.dirname(fileURLToPath(import.meta.url)) });
+  process.stderr.write(`  [visual-audit] bundle ${bundle.short} (source: ${bundle.source})
+`);
+  if (args.requireBundleSha && !satisfiesPin(bundle, args.requireBundleSha)) {
+    process.stderr.write(`  [visual-audit] --require-bundle-sha ${args.requireBundleSha}: running bundle is ${bundle.sha ?? 'unknown'} (${bundle.source}) - refusing (a pinned CI hydrate that drifted must fail, not run different gate code).
+`);
+    process.exit(2);
+  }
 
   // Theme-safety v2 (plan decision 2): --full-dom is a verify-only capture flag.
   // A silent no-op without --verify would read as "full-DOM ran, found nothing".
@@ -146,6 +159,19 @@ async function main() {
       const msg = `theme-safety: ${cov.eligible} form control(s) in ${state.device}/${state.theme} had no provenance evidence — unadapted-color check UNVERIFIED for that state (not a clean pass)`;
       (ext.warnings ||= []).push(msg);
       process.stderr.write(`  [visual-audit] ${msg}\n`);
+    }
+  }
+
+  // Provenance honesty (wine 50ad0f9a): a contracted node whose matched declarations could not
+  // be collected (CDP failure) is never judged a literal - theme_unmapped_token is skipped for
+  // it, and that is said out loud rather than read as a clean pass.
+  for (const state of ext.perState) {
+    const lost = (state.nodes || []).filter((n) => n.provenance === 'unavailable').length;
+    if (lost > 0) {
+      const msg = `provenance: ${lost} node(s) in ${state.device}/${state.theme} had no matched-declaration evidence (CDP unavailable) - theme_unmapped_token UNVERIFIED for them (not a clean pass)`;
+      (ext.warnings ||= []).push(msg);
+      process.stderr.write(`  [visual-audit] ${msg}
+`);
     }
   }
 
@@ -288,7 +314,7 @@ async function main() {
   const vrRes = writeVerifyResult(root, verifyResult);
   if (!vrRes.ok) process.stderr.write(`  [visual-audit] verify-result: ${vrRes.error}\n`);
 
-  const out = buildJson({ staticMode: false, url: args.verify, findings, diagnostics, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers, blockers: blockingFindings });
+  const out = buildJson({ staticMode: false, url: args.verify, findings, diagnostics, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers, blockers: blockingFindings, bundle });
   emit(args, out, renderHuman({ staticMode: false, url: args.verify, findings, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers, blockers: blockingFindings }));
 
   if (args.gate && gateBlockers > 0) process.exit(1);
@@ -315,6 +341,7 @@ function parseArgs(argv) {
     storageState: get('--storage-state'),
     timeoutMs: parseInt(get('--timeout') || '30000', 10),
     settleMs: parseInt(get('--settle-ms') || '4000', 10),
+    requireBundleSha: get('--require-bundle-sha'),
     explain: argv.includes('--explain'),
     allowScreenshot: argv.includes('--allow-external-screenshot'),
     out: get('--out'),

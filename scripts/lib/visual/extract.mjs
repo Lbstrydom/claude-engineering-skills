@@ -151,54 +151,58 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             warnings.push(`${stateLabel}: ${reason}`);
             missingStates.push({ device: device.name, theme: theme.name, reason });
           } else {
-            let flip = null;
-            let settle = null;
-            const surfaceSels = surfaces.map((s) => s.selector);
-            const onSettled = async () => {
-              flip = await reassertAndVerifyFlip(page, theme.apply, surfaceSels);
-              settle = await settleCapture(page, surfaceSels, { settleMs, timeoutMs });
-            };
-            const { nodes, capturedSurfaces, fullDomStats } = await collectState(page, { surfaces, props: COLLECTED_PROPS, timeoutMs, fullDom, fullDomNodeBudget, onSettled });
-            // Determinism gate (wine 1f91afb9): the page must have stopped moving before
-            // the style read AND still be in the same state after it. Otherwise the cell
-            // is UNVERIFIED (excluded + recorded), never a source of findings.
-            const verdict = captureVerdict(settle, await sampleFingerprint(page, surfaceSels).catch(() => null));
-            if (!verdict.ok) {
-              warnings.push(`${stateLabel}: ${verdict.reason}`);
-              missingStates.push({ device: device.name, theme: theme.name, reason: verdict.reason });
-              continue;
+            // Declared `reach` surfaces (wine 380d6064 / c8a81b23) are captured one at a
+            // time on a FRESH page after their steps ran, so one surface's opened UI
+            // (a modal, a panel) never leaks into another's capture. Surfaces without
+            // `reach` share the base group, captured exactly as before.
+            const reachSurfaces = surfaces.filter((s) => (s.reach || []).length > 0);
+            const groups = [{ list: surfaces.filter((s) => !(s.reach || []).length), reach: false, prefix: 'va-' },
+              ...reachSurfaces.map((s, i) => ({ list: [s], reach: true, prefix: `va-r${i + 1}-` }))];
+            const allNodes = [];
+            let baseFullDomStats = null;
+            let cellFailed = false;
+            for (let gi = 0; gi < groups.length; gi++) {
+              const g = groups[gi];
+              if (gi > 0) {
+                // fresh page for this reach surface
+                await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+                if ((await applyTheme(page, theme.apply)) === false) {
+                  warnings.push(`${stateLabel}: surface ${g.list[0].id}: theme could not be re-applied for its reach capture - surface marked unverified`);
+                  unverifiable.add(g.list[0].id);
+                  continue;
+                }
+              }
+              const res = await captureGroup(page, context, { group: g, theme, timeoutMs, settleMs, url, fullDom: g.reach ? false : fullDom, fullDomNodeBudget });
+              if (!res.ok) {
+                warnings.push(`${stateLabel}: ${res.reason}`);
+                if (g.reach) { for (const s of g.list) unverifiable.add(s.id); continue; }
+                missingStates.push({ device: device.name, theme: theme.name, reason: res.reason });
+                cellFailed = true;
+                break;
+              }
+              if (!g.reach && res.flip && res.flip.probe) flipProbes.push({ theme: theme.name, probe: res.flip.probe });
+              // Capture honesty: a declared surface that never produced content is unverifiable.
+              for (const s of g.list) if (!res.capturedSurfaces.has(s.id)) unverifiable.add(s.id);
+              allNodes.push(...res.nodes);
+              if (!g.reach) baseFullDomStats = res.fullDomStats;
             }
-            // Re-read AFTER the style collection: the flip must still be live at capture
-            // time, and the pin must not have given up on an app that keeps reverting it.
-            if (isDomFlip(theme.apply)) flip = { ...(await readFlipState(page, theme.apply, surfaceSels)), probe: flip?.probe };
-            if (flip && isDomFlip(theme.apply) && (!flip.live || flip.exhausted)) {
-              const reason = `theme "${theme.name}" flip was ${flip.live ? 'repeatedly reverted by the app (pin gave up)' : 'reverted by the app and could not be re-asserted'} — capture marked unverified, no theme findings emitted from it`;
-              warnings.push(`${stateLabel}: ${reason}`);
-              missingStates.push({ device: device.name, theme: theme.name, reason });
-              continue;
+            if (!cellFailed) {
+              // Finalize: compute stable node keys + provenance in Node context.
+              const evidence = allNodes.map((n) => ({
+                ...n,
+                device: device.name,
+                theme: theme.name,
+                nodeKey: stableNodeKey(n.descriptor),
+                matched: resolveMatched(n.declarations),
+                provenance: n.scope === 'fullDom' ? undefined : n.provenance,
+              }));
+              perState.push({
+                device: device.name, theme: theme.name, viewportWidth: device.viewport.width, nodes: evidence,
+                // Per-state capture stats for the parity-delta's scope-aware coverage
+                // (theme-safety v2 decision 4): present only when --full-dom ran.
+                ...(baseFullDomStats ? { captureStats: { ...baseFullDomStats, device: device.name, theme: theme.name } } : {}),
+              });
             }
-            if (flip && flip.probe) flipProbes.push({ theme: theme.name, probe: flip.probe });
-            // Capture honesty: a declared surface that never produced content is unverifiable.
-            for (const s of surfaces) if (!capturedSurfaces.has(s.id)) unverifiable.add(s.id);
-
-            // CDP forcePseudoState per interactive node (bounded). fullDom nodes carry
-            // interactive:false/focusable:false so they never enter this pass.
-            await capturePseudoStates(context, page, nodes, surfaces);
-
-            // Finalize: compute stable node keys + provenance in Node context.
-            const evidence = nodes.map((n) => ({
-              ...n,
-              device: device.name,
-              theme: theme.name,
-              nodeKey: stableNodeKey(n.descriptor),
-              matched: resolveMatched(n.declarations),
-            }));
-            perState.push({
-              device: device.name, theme: theme.name, viewportWidth: device.viewport.width, nodes: evidence,
-              // Per-state capture stats for the parity-delta's scope-aware coverage
-              // (theme-safety v2 decision 4): present only when --full-dom ran.
-              ...(fullDomStats ? { captureStats: { ...fullDomStats, device: device.name, theme: theme.name } } : {}),
-            });
           }
         } catch (err) {
           const reason = (err && err.message) ? err.message : String(err);
@@ -312,6 +316,72 @@ async function reassertAndVerifyFlip(page, apply, surfaceSelectors) {
 }
 
 /**
+ * Capture ONE surface group on the current page: (reach steps for a reach surface) →
+ * flip re-assert + settle barrier → batched style read → determinism verdict → flip
+ * re-read → CDP pseudo-state/provenance pass. Never throws on a capture-quality failure:
+ * returns {ok:false, reason} so the caller degrades to unverified.
+ */
+async function captureGroup(page, context, { group, theme, url, timeoutMs, settleMs, fullDom, fullDomNodeBudget }) {
+  const surfaces = group.list;
+  const surfaceSels = surfaces.map((s) => s.selector);
+  if (group.reach) {
+    // Settle FIRST: a click before the app has booted its handlers is flaky by construction.
+    const pre = await settleCapture(page, surfaceSels, { settleMs, timeoutMs });
+    if (!pre.settled) return { ok: false, reason: `surface ${surfaces[0].id}: the page never settled before its reach steps ran - surface marked unverified` };
+    const r = await runReach(page, surfaces[0].reach, { url, timeoutMs });
+    if (!r.ok) return { ok: false, reason: `surface ${surfaces[0].id}: reach step ${r.index + 1} (${r.step}) failed (${r.reason}) - surface marked unverified, never clean` };
+  }
+  let flip = null;
+  let settle = null;
+  const onSettled = async () => {
+    flip = await reassertAndVerifyFlip(page, theme.apply, surfaceSels);
+    settle = await settleCapture(page, surfaceSels, { settleMs, timeoutMs });
+  };
+  const { nodes, capturedSurfaces, fullDomStats } = await collectState(page, { surfaces, props: COLLECTED_PROPS, timeoutMs, fullDom, fullDomNodeBudget, onSettled, idPrefix: group.prefix });
+  // Determinism gate (wine 1f91afb9): the page must have stopped moving before the style
+  // read AND still be in the same state after it. Otherwise the capture is UNVERIFIED.
+  const verdict = captureVerdict(settle, await sampleFingerprint(page, surfaceSels).catch(() => null));
+  if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  // Re-read AFTER the style collection: the flip must still be live at capture time, and
+  // the pin must not have given up on an app that keeps reverting it.
+  if (isDomFlip(theme.apply)) flip = { ...(await readFlipState(page, theme.apply, surfaceSels)), probe: flip?.probe };
+  if (flip && isDomFlip(theme.apply) && (!flip.live || flip.exhausted)) {
+    return { ok: false, reason: `theme "${theme.name}" flip was ${flip.live ? 'repeatedly reverted by the app (pin gave up)' : 'reverted by the app and could not be re-asserted'} — capture marked unverified, no theme findings emitted from it` };
+  }
+  // CDP forcePseudoState per interactive node (bounded) + provenance for every contracted
+  // node. fullDom nodes carry interactive:false/focusable:false and are skipped.
+  await capturePseudoStates(context, page, nodes, surfaces);
+  return { ok: true, nodes, capturedSurfaces, fullDomStats, flip };
+}
+
+/**
+ * Run a surface's declared `reach` steps (schema `SurfaceSchema.reach`). Bounded by the
+ * extract timeout; `goto` is same-origin only. Returns {ok:true} or
+ * {ok:false, index, step, reason} — a failing step is never swallowed.
+ */
+async function runReach(page, steps, { url, timeoutMs }) {
+  const timeout = Math.min(timeoutMs, 8000);
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    try {
+      if (st.do === 'click') await page.click(st.selector, { timeout });
+      else if (st.do === 'type') await page.fill(st.selector, st.text, { timeout });
+      else if (st.do === 'press') { if (st.selector) await page.press(st.selector, st.key, { timeout }); else await page.keyboard.press(st.key); }
+      else if (st.do === 'waitFor') await page.waitForSelector(st.selector, { state: 'visible', timeout });
+      else if (st.do === 'goto') {
+        const origin = new URL(url).origin;
+        const target = new URL(st.path, origin);
+        if (target.origin !== origin) return { ok: false, index: i, step: st.do, reason: 'goto must stay on the audited origin' };
+        await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+      } else return { ok: false, index: i, step: String(st.do), reason: 'unknown step' };
+    } catch (err) {
+      return { ok: false, index: i, step: st.do, reason: String((err && err.message) || err).split('\n')[0].slice(0, 160) };
+    }
+  }
+  return { ok: true };
+}
+
+/**
  * In-page style/DOM fingerprint: element count plus, per element in the audited
  * subtrees (and html/body), the tag and the painted colour/size properties. Two equal
  * consecutive samples mean the DOM and the styles stopped moving.
@@ -369,7 +439,7 @@ async function settleCapture(page, surfaceSelectors, { settleMs, timeoutMs }) {
  * Batched in-browser collection: tag audited nodes, gather computed styles, rects,
  * scroll metrics, structural descriptors, and the background-stack ancestor walk.
  */
-async function collectState(page, { surfaces, props, timeoutMs, fullDom = false, fullDomNodeBudget = 4000, onSettled = null }) {
+async function collectState(page, { surfaces, props, timeoutMs, fullDom = false, fullDomNodeBudget = 4000, onSettled = null, idPrefix = 'va-' }) {
   // Wait for content presence per surface (not just container mount — G2-1).
   for (const s of surfaces) {
     await page.waitForFunction(
@@ -383,7 +453,7 @@ async function collectState(page, { surfaces, props, timeoutMs, fullDom = false,
   // freeze AFTER the flip, await fonts, then read the flip back — all before any style read.
   if (onSettled) await onSettled();
 
-  const raw = await page.evaluate(({ surfaces, props, fullDom, fullDomNodeBudget }) => {
+  const raw = await page.evaluate(({ surfaces, props, fullDom, fullDomNodeBudget, idPrefix }) => {
     const UNRESOLVABLE = 'unresolvable';
     let instanceCounter = 0;
     const out = [];
@@ -533,7 +603,7 @@ async function collectState(page, { surfaces, props, timeoutMs, fullDom = false,
           // still emit a minimal record for theme-conditional detection
         }
         const rect = el.getBoundingClientRect();
-        const id = `va-${++instanceCounter}`;
+        const id = `${idPrefix}${++instanceCounter}`;
         el.setAttribute('data-va-instance', id);
         capturedEls.add(el);
         const computed = {};
@@ -652,7 +722,7 @@ async function collectState(page, { surfaces, props, timeoutMs, fullDom = false,
     }
 
     return { out, captured, fullDomStats };
-  }, { surfaces, props, fullDom, fullDomNodeBudget });
+  }, { surfaces, props, fullDom, fullDomNodeBudget, idPrefix });
 
   const budgetHits = raw.out.filter((n) => n.__budgetExceeded);
   const nodes = raw.out.filter((n) => !n.__budgetExceeded);
@@ -660,36 +730,49 @@ async function collectState(page, { surfaces, props, timeoutMs, fullDom = false,
   return { nodes: nodes.filter((n) => !n.__warning), capturedSurfaces: new Set(raw.captured), fullDomStats: raw.fullDomStats };
 }
 
-/** CDP forcePseudoState protocol — read effective :hover/:focus/:disabled styles. */
+/**
+ * CDP pass over the captured nodes: (1) forcePseudoState per interactive node
+ * (bounded by interactiveBudget) to read EFFECTIVE :hover/:focus styles, and (2) the
+ * matched declarations (provenance) for EVERY contracted node. wine 50ad0f9a: the
+ * declarations used to be collected only inside the interactive branch, so a tokened
+ * colour on a div/span had no provenance and gated as `theme_unmapped_token`. Every
+ * contracted node now carries `provenance: 'collected' | 'unavailable'`; the parity tier
+ * never emits an unmapped-token finding for an `unavailable` node (unverified, not a
+ * false literal).
+ */
 async function capturePseudoStates(context, page, nodes, surfaces) {
+  const contracted = nodes.filter((n) => n.scope !== 'fullDom');
+  for (const n of contracted) n.provenance = 'unavailable';
   let cdp;
   try {
     cdp = await context.newCDPSession(page);
     await cdp.send('DOM.enable');
     await cdp.send('CSS.enable');
-  } catch { return; /* CDP unavailable → signifier tier degrades to unverified */ }
+  } catch { return; /* CDP unavailable → signifier tier + provenance degrade to unverified */ }
 
   const budgetById = new Map(surfaces.map((s) => [s.id, s.interactiveBudget || 120]));
   const remaining = new Map();
   try {
     const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
-    for (const node of nodes) {
-      if (!node.interactive && !node.focusable && !node.disabled) continue;
-      const left = remaining.get(node.surfaceId) ?? budgetById.get(node.surfaceId) ?? 120;
-      if (left <= 0) continue;
-      remaining.set(node.surfaceId, left - 1);
+    for (const node of contracted) {
       try {
         const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-va-instance="${node.auditInstanceId}"]` });
         if (!nodeId) continue;
-        node.pseudo = {};
-        for (const [state, pseudo] of [['hover', ['hover']], ['focus', ['focus']], ['focusVisible', ['focus', 'focus-visible']]]) {
-          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: pseudo });
-          node.pseudo[state] = await readComputed(page, node.auditInstanceId);
+        const wantsPseudo = node.interactive || node.focusable || node.disabled;
+        const left = remaining.get(node.surfaceId) ?? budgetById.get(node.surfaceId) ?? 120;
+        if (wantsPseudo && left > 0) {
+          remaining.set(node.surfaceId, left - 1);
+          node.pseudo = {};
+          for (const [state, pseudo] of [['hover', ['hover']], ['focus', ['focus']], ['focusVisible', ['focus', 'focus-visible']]]) {
+            await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: pseudo });
+            node.pseudo[state] = await readComputed(page, node.auditInstanceId);
+          }
+          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
         }
-        await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
         // Matched declarations for provenance (winning-declaration resolution).
-        node.declarations = await collectDeclarations(cdp, nodeId);
-      } catch { /* per-node failure → leave pseudo unset (degrades, never crashes) */ }
+        const decls = await collectDeclarations(cdp, nodeId);
+        if (decls) { node.declarations = decls; node.provenance = 'collected'; }
+      } catch { /* per-node failure → pseudo unset / provenance stays 'unavailable' (degrades, never crashes) */ }
     }
   } finally {
     await cdp.detach().catch(() => {});

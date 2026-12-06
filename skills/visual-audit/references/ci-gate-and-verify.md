@@ -100,6 +100,25 @@ The gate refuses to report a clean pass when it didn't actually evaluate anythin
   single source of truth; a silent drop would capture a different matrix than
   requested).
 
+### Attributable, pinnable CI hydrate
+
+The first log line is `[visual-audit] bundle <sha12> (source: env|manifest|git|unknown)`, and the
+JSON envelope carries `bundle`. Resolution: env `VISUAL_AUDIT_BUNDLE_SHA` → a synced install's
+`scripts/.sync-manifest.json` `commitSha` → `git HEAD` only when run from the source repo →
+`unknown` (never rendered as current). A CI job that copies the bundle out of a checkout
+(no manifest, no `.git`) should **pin the checkout and stamp the sha**:
+
+```yaml
+- uses: actions/checkout@v4
+  with: { repository: Lbstrydom/claude-engineering-skills, ref: "<full commit sha or release tag>", path: ces }
+- run: echo "VISUAL_AUDIT_BUNDLE_SHA=$(git -C ces rev-parse HEAD)" >> "$GITHUB_ENV"
+- run: node scripts/visual-audit.mjs --verify "$URL" --gate --require-bundle-sha "<same sha or prefix>"
+```
+
+`--require-bundle-sha <sha-prefix>` exits **2** when the running bundle does not match (or is
+`unknown`), so a drifted or unpinned hydrate fails loudly instead of running different gate code.
+Pin to a full commit sha, or to a tag you control; a moving `main` is the failure this prevents.
+
 ### Theme-safety v2 — `--full-dom` (opt-in, advisory, default-off)
 
 `--verify <url> --full-dom [--full-dom-node-budget <n>]` adds the **full-DOM contrast

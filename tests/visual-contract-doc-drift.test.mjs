@@ -38,7 +38,7 @@ const GOOD_DOC = {
   exclude: [],
   surfaces: [{
     id: 'a', label: 'a', selector: '.a', sourceGlobs: [], component: 'a',
-    excludeSelectors: [], allowOverlapWith: [], nodeBudget: 1, interactiveBudget: 1,
+    excludeSelectors: [], allowOverlapWith: [], nodeBudget: 1, interactiveBudget: 1, reach: [],
   }],
   tokenSources: [{ type: 'css-vars', path: 'x', theme: null, families: ['colors'] }],
   themes: [{ name: 'light', apply: { mode: 'class', target: 'html', value: 'light' } }],

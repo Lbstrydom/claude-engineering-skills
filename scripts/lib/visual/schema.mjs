@@ -93,6 +93,18 @@ export const SEVERITY = /** @type {const} */ (['P0', 'P1', 'P2', 'P3', 'info']);
 
 // ── Contract (committed, STRICT) ────────────────────────────────────────────
 
+// Declared steps that REACH an interaction-opened surface (modal, drawer, wizard). Run per
+// device x theme on a fresh page before the surface is captured; a failing step makes the
+// surface unverified, never clean. Strict, closed vocabulary: they open the surface, the
+// checks stay computed-style only (scope firewall).
+const ReachStepSchema = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('click'), selector: z.string().min(1) }).strict(),
+  z.object({ do: z.literal('type'), selector: z.string().min(1), text: z.string() }).strict(),
+  z.object({ do: z.literal('press'), key: z.string().min(1), selector: z.string().min(1).optional() }).strict(),
+  z.object({ do: z.literal('waitFor'), selector: z.string().min(1) }).strict(),
+  z.object({ do: z.literal('goto'), path: z.string().regex(/^\/(?!\/)/, 'goto.path must be a same-origin path starting with a single "/"') }).strict(),
+]);
+
 const SurfaceSchema = z.object({
   id: z.string().min(1),
   label: z.string().optional(),
@@ -103,6 +115,7 @@ const SurfaceSchema = z.object({
   allowOverlapWith: z.array(z.string().min(1)).default([]),
   nodeBudget: z.number().int().positive().default(400),
   interactiveBudget: z.number().int().positive().default(120),
+  reach: z.array(ReachStepSchema).default([]),
 }).strict();
 
 const TokenSourceSchema = z.object({
@@ -275,6 +288,8 @@ export function computeContractDigest(contract) {
         allowOverlapWith: arrSort(s?.allowOverlapWith),
         nodeBudget: s?.nodeBudget ?? 400,
         interactiveBudget: s?.interactiveBudget ?? 120,
+        // Only when declared: a contract without `reach` keeps its pre-reach digest byte-for-byte.
+        ...(Array.isArray(s?.reach) && s.reach.length ? { reach: s.reach } : {}),
       }))
       .sort((a, b) => a.id.localeCompare(b.id)),
     tokenSources: (Array.isArray(c.tokenSources) ? c.tokenSources : [])
