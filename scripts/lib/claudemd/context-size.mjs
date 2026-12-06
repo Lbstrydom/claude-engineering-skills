@@ -57,9 +57,10 @@ export const ConfigSchema = z.object({
 // headroom, so the shrink is locked in rather than left as slack to regrow into.
 export const DEFAULT_MAX_AGENTS_MD_CHARS = 79000;
 
-// Hosts that truncate AGENTS.md drop its tail silently: Codex reads `project_doc_max_bytes` = 32 KiB
-// by default (docs: developers.openai.com/codex), Devin 16 KiB per file. Everything before the
-// kernel-end marker must fit that budget, so the rules whose loss is a safety failure are the part
+// Hosts that truncate AGENTS.md drop its tail silently: Codex reads `project_doc_max_bytes` = 32 KiB by
+// default (docs: developers.openai.com/codex); Devin reads 16 KiB per file, which this check does NOT
+// enforce (the safety sections are ordered first so they fall inside it, but that is ordering, not a gate).
+// Everything before the kernel-end marker must fit the Codex budget, so the rules whose loss is a safety failure are the part
 // such a host is sure to read. 30720 = 32 KiB minus 2 KiB of headroom: Codex adds a global
 // ~/.codex AGENTS.md and a separator to the same budget, and this check sees only this one file.
 export const DEFAULT_MAX_KERNEL_BYTES = 30720;

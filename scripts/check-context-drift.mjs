@@ -284,14 +284,30 @@ function checkAgentsSize(agentsPath, agentsContent, config) {
   return [];
 }
 
-/** Character offset where the line equal to `heading` starts, or -1. */
-function headingCharOffset(content, heading) {
+/**
+ * Start offset of the section whose H2 line equals `heading`, and of the next H2 (-1 at end of file). Only real
+ * headings count: a line inside a fenced code block or an HTML comment is an example, not a section.
+ * @returns {{start: number, next: number}|null}
+ */
+function sectionOffsets(content, heading) {
+  const isFenced = makeFenceTracker();
+  let inComment = false;
   let pos = 0;
+  let start = -1;
   for (const line of content.split('\n')) {
-    if (line.trim() === heading.trim()) return pos;
+    const fenced = isFenced(line);
+    const wasInComment = inComment;
+    if (!fenced) {
+      if (!inComment && line.includes('<!--') && !line.includes('-->')) inComment = true;
+      else if (inComment && line.includes('-->')) inComment = false;
+    }
+    if (!fenced && !wasInComment && /^## /.test(line)) {
+      if (start !== -1) return { start, next: pos };
+      if (line.trim() === heading.trim()) start = pos;
+    }
     pos += line.length + 1;
   }
-  return -1;
+  return start === -1 ? null : { start, next: -1 };
 }
 
 /**
@@ -339,11 +355,19 @@ function checkAgentsKernel(agentsPath, agentsContent, config) {
   }
   const markerChar = agentsContent.indexOf('<!-- agents-md:kernel-end -->');
   for (const h of headings) {
-    const idx = headingCharOffset(agentsContent, h);
-    if (idx === -1 || idx >= markerChar) {
+    const sec = sectionOffsets(agentsContent, h);
+    const idx = sec ? sec.start : -1;
+    // The section must END above the marker too: a heading kept above it with its rules below is the failure this
+    // check exists for. Only blank lines and HTML comments may sit between the marker and the next H2.
+    let split = false;
+    if (sec && sec.start < markerChar && (sec.next === -1 || sec.next > markerChar)) {
+      const after = agentsContent.slice(markerChar, sec.next === -1 ? undefined : sec.next);
+      split = after.replace(/<!--[\s\S]*?-->/g, '').trim() !== '';
+    }
+    if (idx === -1 || idx >= markerChar || split) {
       findings.push({
         ruleId: 'ctx/agents-md-kernel-missing-heading', severity: 'warn', file: agentsPath, line: markerLine,
-        message: `kernelHeadings lists "${h}", which is ${idx === -1 ? 'not a heading of AGENTS.md' : 'after the kernel-end marker'}. ` +
+        message: `kernelHeadings lists "${h}", which is ${idx === -1 ? 'not a heading of AGENTS.md' : idx >= markerChar ? 'after the kernel-end marker' : 'split by the kernel-end marker (its rules are below it)'}. ` +
                  'Rename it in kernelHeadings together with the heading, or move the section above the marker.',
         semanticId: hashId(agentsPath, 'kernel-heading:' + h),
       });

@@ -825,7 +825,7 @@ Opt-in 2nd final reviewer (`FINAL_REVIEW_SHADOW`, default unset, never gates). *
 
 ## Azure AI Foundry Work Profile
 
-[azure-work-profile.md](docs/runbooks/azure-work-profile.md). **Opt-in only**: active only when `AZURE_OPENAI_ENDPOINT` is set; without it, clients and models are byte-identical to the public path. **An availability gate must ask whether a ROUTE exists, not whether a public env var is set** (`lib/provider-availability.mjs`; `isClaudeAvailable()`, never `ANTHROPIC_API_KEY`). The other three tripwires (deployment is constructor state, endpoint and credential are one unit, a deployment switch is a different vector space) load from `.claude/rules/azure-provider.md` when you edit a provider, client or embed file; hosts that do not load rules open it by hand.
+[azure-work-profile.md](docs/runbooks/azure-work-profile.md). **Opt-in only**: active only when `AZURE_OPENAI_ENDPOINT` is set; without it, clients and models are byte-identical to the public path. **An availability gate must ask whether a ROUTE exists, not whether a public env var is set** (`lib/provider-availability.mjs`; `isClaudeAvailable()`, never `ANTHROPIC_API_KEY`). The other three tripwires (deployment is constructor state, endpoint and credential are one unit, a deployment switch is a different vector space) load from `.claude/rules/azure-provider.md` when you edit a provider, client, embed or brainstorm file, or an azure/provider test; hosts that do not load rules open it by hand.
 
 ## Cross-Skill Data Loop
 

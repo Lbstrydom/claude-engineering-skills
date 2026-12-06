@@ -163,4 +163,25 @@ describe('kernel byte budget (ctx/agents-md-kernel-*)', () => {
       assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
     });
   });
+
+  test('a configured heading with the marker INSIDE its section fails (rules below the marker)', () => {
+    const cfg = JSON.stringify({ kernelHeadings: ['## Safety'] });
+    withRepo('# A\n## Safety\n' + MARK + '\nthe rules live down here\n## Tail\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'));
+    });
+    // positive control: the marker sits after the whole section, only a comment before the next H2
+    withRepo('# A\n## Safety\nthe rules\n' + MARK + '\n<!-- note -->\n## Tail\n', cfg, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'));
+    });
+  });
+
+  test('a heading inside a fenced code block or an HTML comment is not a section', () => {
+    const cfg = JSON.stringify({ kernelHeadings: ['## Safety'] });
+    withRepo('# A\n```md\n## Safety\n```\n' + MARK + '\n## Safety\nreal one, below the marker\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'the fenced example must not satisfy the check');
+    });
+    withRepo('# A\n<!--\n## Safety\n-->\n' + MARK + '\n## Safety\nbelow\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'the commented example must not satisfy the check');
+    });
+  });
 });

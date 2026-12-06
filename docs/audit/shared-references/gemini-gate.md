@@ -231,7 +231,7 @@ left as debt:
 node scripts/gemini-review.mjs review $PLAN_FILE .audit/$SID-transcript-v2.json --mode $AUDIT_MODE --round 2 --prior .audit/$SID-gemini-result.json --out .audit/$SID-gemini-result-v2.json 2>.audit/$SID-gemini-stderr-v2.log
 ```
 
-Have Gemini, not GPT, verify that its own findings were addressed: GPT already
+Have the final reviewer that raised the findings (Gemini, or the fallback that ran) verify they were addressed, not GPT: GPT already
 missed them, so a GPT check would repeat the blind spot. This
 closes the loop properly.
 

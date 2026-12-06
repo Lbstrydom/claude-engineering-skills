@@ -31,10 +31,12 @@ now sits. This file and `.github/instructions/agents-md-editing.instructions.md`
 > its section's size — shortened, not relocated. **And 28 sentences here are
 > quoted character-for-character by gate contracts** (`statedIn: AGENTS.md`), so
 > `npm run check` fails on any rewording: list them before editing —
-> [gate-honesty.md](docs/reference/gate-honesty.md) §`stated` is a VERBATIM quote.
+> [gate-honesty.md](../../docs/reference/gate-honesty.md) §`stated` is a VERBATIM quote.
 
 > **Kernel budget.** Everything before `<!-- agents-md:kernel-end -->` must fit 30720 bytes: a host that
-> truncates AGENTS.md (Codex reads 32 KiB by default, Devin 16 KiB per file) drops the tail silently, so the
-> rules whose loss is a safety failure sit above the marker. `npm run context:check` fails when the head is
-> over budget or a heading listed in `kernelHeadings` (`.claude-context-allowlist.json`) falls after the marker.
+> truncates AGENTS.md (Codex reads 32 KiB by default) drops the tail silently, so the rules whose loss is a
+> safety failure sit above the marker. Devin reads only 16 KiB per file; that is not enforced, so keep the
+> most critical sections first. `npm run context:check` fails when the head is
+> over budget, or a heading listed in `kernelHeadings` (`.claude-context-allowlist.json`) falls after the marker or
+> has the marker inside its section.
 > Rename such a heading and its `kernelHeadings` entry in the same commit.
