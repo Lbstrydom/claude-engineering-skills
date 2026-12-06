@@ -25,6 +25,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "064a200d-9ee3-477d-9bad-dc4eb5157e27",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/sync-open-predecessor.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:18.927Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "08b4f5fc-1de9-4a78-8094-25589100b774",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -165,6 +176,17 @@
         "value": "tests/worktree-preflight-gate.test.mjs"
       },
       "recordedAt": "2026-08-29T17:12:04.549Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "26d0993a-3959-47e1-905b-dbe66ce95a76",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/worktree-hydration.test.mjs"
+      },
+      "recordedAt": "2026-12-06T02:15:09.656Z"
     },
     {
       "schemaVersion": 1,
@@ -685,6 +707,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "a1949097-8afc-4d9d-ba6b-b7f32fe4def1",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/upstream-issue-triage.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:07.217Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "aa0298f2-4405-4d80-878c-0358731d172c",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -1155,6 +1188,17 @@
         "value": "tests/unlocked-fixes-mode.test.mjs"
       },
       "recordedAt": "2026-09-06T11:13:31.233Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "e0f7edb2-b588-46e7-b076-66838b1ac72f",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/prepush-affected-cli.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:41.828Z"
     }
   ]
 }
