@@ -430,3 +430,23 @@ describe('final-review (Gemini) findings', () => {
     assert.equal((await run({ args: { base: full.slice(0, 8) } })).code, 'PASS');
   });
 });
+
+describe('audit-r6 findings', () => {
+  test('a marker that cannot be restored is an error and writes no record', async () => {
+    const head = commit('src/a.js', 'one\nfixed\n', 'fix');
+    const marker = path.join(root, '.audit/last-audit-run.json');
+    const r = await run({ audit: () => { fs.rmSync(marker, { force: true }); fs.mkdirSync(marker); return { result: resultFor(), status: 0 }; } }); // a directory where the file was: the restore cannot succeed
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /could not be restored/);
+    assert.equal(fs.existsSync(path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json`)), false);
+  });
+
+  test('a marker that exists but cannot be read is not treated as absent: error before any audit', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const marker = path.join(root, '.audit/last-audit-run.json');
+    fs.rmSync(marker, { force: true }); fs.mkdirSync(marker);
+    const r = await run();
+    assert.equal(calls.length, 0);
+    assert.ok(['ERROR', 'REFUSED'].includes(r.code));
+  });
+});

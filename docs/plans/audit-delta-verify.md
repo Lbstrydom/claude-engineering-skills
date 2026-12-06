@@ -55,6 +55,9 @@ small change inside what was audited, and did someone look at it?*
   against the PR head and the store is the control, not the file.
 - The plan file is context for the auditor, not part of a record's identity: the same range reuses its PASS whatever `--plan` is
   passed. The subject is the diff, which the record binds by sha and tree.
+- The audit CLI writes the one shared `.audit/last-audit-run.json`; the delta snapshots it first and restores it after (a restore
+  failure is an error and writes no record). The range lock is per delta record, not per marker, so run one audit at a time per
+  working tree; a concurrent full audit in the same tree can be overwritten by the restore. Declared, not engineered away.
 - No store write: the extension is recorded locally and in the PR note, not as an `audit_runs` row. A store column would be a
   migration for a convenience; the merge decision does not read it.
 - Gemini's 2-round final-review cap is a separate gate and is unchanged: a delta does not re-run it. A final-review-capped PR
