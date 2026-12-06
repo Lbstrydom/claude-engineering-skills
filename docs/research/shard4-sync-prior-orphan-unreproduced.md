@@ -1,0 +1,38 @@
+# Unexplained CI-only failure: the "UNMANIFESTED orphan" subtest, shard 4 (2026-12-06)
+
+**Status: not reproduced; recorded as debt, not fixed.** Debt-ledger topic `a64c1d9e0b7f` (captured with `scripts/debt-auto-capture.mjs`, run `shard4-sync-prior-2026-12-06`).
+**Revisit trigger: it recurs in any shard. Read the `(prior-upstream history: {...})` stats on the ABORT block first.**
+
+## What failed
+
+- Test: `tests/sync-prior-upstream-rewritten.test.mjs:356`, suite "storyline's case: the f3b37321-era rewritten render is updated, not refused", subtest
+  "an UNMANIFESTED orphan holding the earlier rendered version is proved ours by content (the real scan and resolver)".
+- Run `47635264418` at `f4d871e5` (merge `8958c1e6` into main `33415615`), CI plan **`21820a0d3bd5`**, the test in **shard 4**. Failed identically when the failed job was re-run.
+- Symptom: the sync exits 1 with `ABORT 1 unowned collision(s)` on `.claude/skills/fleet/references/chip-preamble.md` ("no banner and differs from source").
+  The three sibling subtests of the same suite, which use the same prior-upstream resolver on the manifested path, passed in that run.
+- On main the test sat in shard 1; the PR's new test files moved it to shard 4.
+
+## What was tried (all green)
+
+- Run `47645915216` at `cf0bd2e4`, plan **`0445eabd29e3`** (main had moved: #623, #624): the test ran in **shard 2**, `ok 5` twice. Different plan, different shard: it proves nothing about the failure.
+- The exact merge commit, on Windows and in `node:22` Linux (Docker): alone, three times in a row, six in parallel, with the 36 sync/hook/prepush files of its shard, and as the **full plan-`21820a0d3bd5` shard 4**
+  (`run-tests.mjs --shard 4/4`, 347 files, same order, `CI=true`, container-local filesystem). The other failures in that run were environmental (no git remote, no Chromium, a worktree `zod` import, git env) and none was in this test.
+
+## Code path
+
+`scripts/sync-to-repos.mjs` orphan scan, then `decideUnmanifested` (`scripts/lib/sync-outbound.mjs`), then `priorUpstream.matches` (`scripts/lib/sync-divergence.mjs`, `createPriorUpstreamResolver`):
+last 100 versions of the path from `git log` in the source checkout, a run-wide blob budget (2000), and `null` when the source is shallow. A `null` or `false` with a rendered `expected` yields the collision.
+It has not been shown which of the three it was.
+
+## The instrument
+
+The ABORT block of the sync now appends `(prior-upstream history: {logCalls, blobsRead, exhausted, renderFailures, slotIncomparable, ...})` (#622, `cf0bd2e4`).
+`exhausted: true` is the blob budget, `renderFailures > 0` a render that threw, and all-zero counts with a negative answer an honest "no earlier version matched".
+
+## CI-only suspects (none shown)
+
+1. **`actions/checkout` default fetch-depth versus the history bound.** The workflow uses `fetch-depth: 0` for the suite, and the resolver returns `null` on any shallow source, so a shallow checkout would read as "unknown", not "no".
+   But the resolver also reads only the **last 100 versions of the path** in the history reachable from the checked-out ref (the merge ref in CI), so a merge-ref history that differs in shape from a full local clone could push the f3b37321-era version out of the window.
+   The suite's history-dependent DIAGNOSTIC ("f3b37321 is among the last 100 versions of the path") passed in the failing run, which argues against this, but it checks the repository history, not the exact git invocation the sync made.
+2. git version or git configuration on the runner.
+3. Timing or co-scheduling under that shard plan.
