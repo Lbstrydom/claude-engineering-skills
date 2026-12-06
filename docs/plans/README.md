@@ -28,6 +28,7 @@ This is the list to read when asking "what is in flight?".
 | [One CI-evidence oracle for fleet landing (approve, serial, ship-batch, rollup)](./ci-evidence-oracle.md) | `Draft` |  |
 | [shard the CES full suite across parallel Actions jobs](./ci-full-suite-sharding.md) | `In Progress` |  |
 | [Consumer merge train (`ci-merge --train`)](./consumer-merge-train.md) | `In Progress` |  |
+| [consumer-reported fixes, batch of 2026-12-06](./consumer-reports-2026-12-06.md) | `In Progress` | one PR, seven clusters |
 | [Coordinator-owned aggregate ship (one ship action per batch)](./coordinator-aggregate-ship.md) | `In Progress` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Fable 5.2 vs Opus 5.5 on coordinator-grade decisions](./fable-vs-opus-decision-eval.md) | `Approved` |  |

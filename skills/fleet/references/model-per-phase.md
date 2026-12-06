@@ -61,3 +61,11 @@ by any session:
 > that maps to a configured model and effort). Today an omitted `model` silently inherits the coordinator's, so a rule that
 > workers run a cheaper model than coordinators fails by default and only a human-written convention holds it. A required
 > field, or a role default, makes the cheaper choice the one that needs no memory.
+
+## When this session cannot start sessions: propose or queue
+
+A coordinator that is driven over Remote Control, or whose current turn was started by a peer's message or an automated event rather
+than by the user, cannot start a session: the app refuses the call. Do not retry it and do not work around it from a shell. Record
+the work where the user will see it instead: a proposal card (`start_session` with `initiation: own_initiative`, which the app
+allows on such a turn), or `fleet propose` when no card can be shown. The user starts it on their next turn; a brief that was
+queued launches on one "start them".

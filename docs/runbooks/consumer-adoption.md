@@ -823,6 +823,12 @@ npm run sync -- --target $Target --dry-run
 Do not use `--overwrite-diverged` for this: it overwrites every diverged file in
 the target, not just the one you are migrating.
 
+**A stranded manifest entry: `node scripts/.claude-skills/sync-repin.mjs --all`.** When a sync PR was closed or never merged, the
+gitignored `scripts/.sync-manifest.json` keeps its hashes while the files are `origin/main`'s, so every later sync refuses them as
+consumer edits. `sync-repin` re-pins a path only when disk == the default-branch blob AND manifest != disk, refuses (and names why)
+anything else, supports `--dry-run`, and writes a `_notes` line with the required `TEMP - pending upstream fix` label (the next sync
+drops it). `sync-status.mjs --help` prints usage. **`npm run sync` refuses a consumer that has an unmerged `chore/sync-*` PR open** (it would strand that PR's paths in the manifest, 137f312d): merge it and `git pull --ff-only` first; `--allow-open-sync-pr` is the deliberate override. Upstream reports: `upstream list --summary` is the compact one-line-per-report view.
+
 **Your own path rules must allow `.sync-blocks/`.** A new top-level directory can
 fail your repo's own gates even when every sync check is green: the sync cannot
 see a repo-local path allowlist, a phase gate's allowed prefixes, or a test that

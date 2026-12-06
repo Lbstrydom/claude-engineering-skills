@@ -882,6 +882,8 @@ export const REGISTRY = Object.freeze([
     name: 'upstream',
     flags: ['title', 'body', 'severity', 'affected-path', 'actor', 'id', 'note', 'commit',
       'state', 'before', 'limit', 'repo-id', 'disposition', 'slug', { name: 'worksheet', kind: 'boolean' },
+      // `list --summary`: one line per report (id, state, severity, repo, title) instead of the 30 KB JSON blob (a1949097).
+      { name: 'summary', kind: 'boolean' },
       { name: 'export', kind: 'boolean' },
       // `--gate` (round-3 audit H5 compromise): `reconcile --gate` exits non-zero
       // when any terminal db row still carries the migration-generated catch-all

@@ -50,7 +50,15 @@ import {
 import { RECEIPT_PATH, readSyncReceipt } from './lib/sync-receipt.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
-const KNOWN_FLAGS = ['--format', '--repo-root', '--selfcheck-relocation'];
+const KNOWN_FLAGS = ['--format', '--repo-root', '--selfcheck-relocation', '--help', '-h'];
+const USAGE = `sync-status - classify a consumer's git status into sync-owned vs consumer edits (read-only)
+
+  node scripts/sync-status.mjs [--format json|text] [--repo-root <dir>]
+
+  --format <json|text>  output shape (default text)
+  --repo-root <dir>     the repository to inspect (default: cwd)
+  --help, -h            print this usage
+`;
 const KNOWN_FORMATS = new Set(['json', 'text']);
 const G = '\x1b[32m', Y = '\x1b[33m', D = '\x1b[2m', X = '\x1b[0m', B = '\x1b[1m';
 
@@ -234,6 +242,7 @@ export function classifyRepo(repoRoot) {
  * @returns {number} exit code
  */
 export function main(argv = process.argv, out = process.stdout, err = process.stderr) {
+  if (argv.slice(2).some((a) => a === '--help' || a === '-h')) { out.write(USAGE); return 0; }
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'sync-status' });
 
   const rest = argv.slice(2);

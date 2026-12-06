@@ -260,6 +260,7 @@ export const CORE_ENTRY = [
   // wine-cellar-app 2026-07-19 §4 and caught by /ship-checked Step 6.8's first real run.
   'scripts/check-doc-citations.mjs',
   'scripts/sync-status.mjs', // consumer git-status ownership triage; see the file's own header
+  'scripts/sync-repin.mjs', // consumer-runnable re-pin of a stranded manifest entry (137f312d); see the file's own header
   // Local weekly-maintenance replica of the 5 GH Actions cron workflows
   // (docs/runbooks/local-maintenance-checks.md) — opt-in, default-OFF, invoked
   // opportunistically from the pre-push hook. Spawns each replicated check

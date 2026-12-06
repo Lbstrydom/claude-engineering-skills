@@ -653,6 +653,10 @@
       "description": "Classify a consumer repo's dirty `git status` paths as sync-owned (safe to commit as-is) vs its own edits, using the committed scripts/.sync-owned.json sidecar.",
       "category": "sync"
     },
+    "sync:repin": {
+      "description": "Re-pin stranded entries in a consumer's gitignored sync manifest: only when disk equals the default-branch blob and the manifest differs; refuses and names everything else (--all | --path, --dry-run).",
+      "category": "sync"
+    },
     "sync:pr": {
       "description": "For each registered consumer, commit the sync-owned dirty group on a chore/sync-<sha> branch, push, open a PR and arm squash auto-merge. Skips receipt-only changes and checkouts off their base branch.",
       "category": "sync"

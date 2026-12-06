@@ -339,11 +339,34 @@ describe('declared seeds (wine: alwaysRun contracts + mentionScan for fs-read sp
     assert.equal(r.s.reason, 'nothing-selected');
   }));
 
+  it('an alwaysRun glob matching only NON-test files is a selector failure: full, never a run that executes nothing (e0f7edb2)', () => withFx({
+    extra: { ...extra, 'tests/contracts/fixture.json': '{}\n' }, config: cfg({ alwaysRun: ['tests/contracts/*.json'] }) }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.equal(r.s.reason, 'selector-failed');
+    assert.match(r.stderr, /alwaysRun matched no tracked test file/);
+  }));
+
+  it('one live glob does not hide a dead one: the dead glob is named and the run is full (audit H1/H11)', () => withFx({ extra, config: cfg({ alwaysRun: ['tests/contracts/**', 'tests/security/**'] }) }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.equal(r.s.reason, 'selector-failed');
+    assert.match(r.stderr, /matched no tracked test file \(tests\/security\/\*\*\)/);
+  }));
+
+  it('alwaysRun [dir/**] selects the tests in it and never its fixtures (e0f7edb2)', () => withFx({
+    extra: { ...extra, 'tests/contracts/__fixtures__/m.json': '{}\n' }, config: cfg() }, (fx) => {
+    fx.setScript({ list: { files: ['tests/a.test.mjs'] } });
+    const r = run(fx);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(runs(fx)[0].filter((a) => !a.startsWith('-')), ['run', 'tests/a.test.mjs', 'tests/contracts/scan.test.mjs']);
+  }));
+
   it('an alwaysRun glob that matches nothing is a selector failure: full', () => withFx({ extra, config: cfg({ alwaysRun: ['tests/nope/**'] }) }, (fx) => {
     fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { files: ['tests/a.test.mjs'] } });
     const r = run(fx);
     assert.equal(r.s.reason, 'selector-failed');
-    assert.match(r.stderr, /alwaysRun matched no tracked file/);
+    assert.match(r.stderr, /alwaysRun matched no tracked test file/);
   }));
 });
 

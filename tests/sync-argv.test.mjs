@@ -143,7 +143,7 @@ describe('D15 — grammar', () => {
 
   test('KNOWN_FLAGS lists exactly the flags the parser reads', () => {
     assert.deepEqual([...KNOWN_FLAGS].sort(), [
-      '--adopt-orphans', '--allow-rollback', '--allow-stale-base', '--dry-run', '--no-prompt',
+      '--adopt-orphans', '--allow-open-sync-pr', '--allow-rollback', '--allow-stale-base', '--dry-run', '--no-prompt',
       '--overwrite-diverged', '--quiet-legacy-check', '--target', '--target-path',
     ]);
   });

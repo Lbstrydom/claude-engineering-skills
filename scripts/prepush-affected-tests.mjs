@@ -36,7 +36,7 @@ import { CONFIG_PATH, parsePrepushTestsConfig } from './lib/prepush-affected/con
 import {
   decide, recheckCheckout, resolveSelection, judgeRun, summaryLine, targetOf, headField, parseNameStatusZ, mergeReports, REASONS,
 } from './lib/prepush-affected/decide.mjs';
-import { alwaysRunFiles, candidateTests, mentionNeedles, mentionedTests } from './lib/prepush-affected/seeds.mjs';
+import { alwaysRunFiles, alwaysRunUnmatched, candidateTests, mentionNeedles, mentionedTests } from './lib/prepush-affected/seeds.mjs';
 import { vitestEntry, listArgs, runArgs, parseListJson, parseRunReport, chunkFiles, BUDGET_BATCH_FILES } from './lib/prepush-affected/vitest-adapter.mjs';
 
 const CLI = 'prepush-affected-tests';
@@ -174,8 +174,9 @@ async function runInner({ repoRoot, env, dryRun, json, out, tmp }) {
     const ls = git(repoRoot, ['ls-files', '-z']);
     if (ls === null) return { ok: false, reason: 'git ls-files failed' };
     const tracked = ls.split('\0').filter(Boolean);
-    const always = alwaysRunFiles(tracked, config.alwaysRun);
-    if (config.alwaysRun.length && always.length === 0) return { ok: false, reason: `alwaysRun matched no tracked file (${config.alwaysRun.join(', ')})` };
+    const always = alwaysRunFiles(tracked, config.alwaysRun, config.filters);
+    const dead = alwaysRunUnmatched(tracked, config.alwaysRun, config.filters);
+    if (dead.length) return { ok: false, reason: `alwaysRun matched no tracked test file (${dead.join(', ')})` };
     if (!config.mentionScan) return { ok: true, always, mentions: null };
     const readText = (p) => { try { return fs.readFileSync(path.join(repoRoot, p), 'utf8'); } catch { return null; } };
     const mentions = mentionedTests(candidateTests(tracked, config.filters), mentionNeedles(facts.changes.entries.map((e) => e.path), tracked), readText);

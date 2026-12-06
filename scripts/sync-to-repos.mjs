@@ -40,6 +40,7 @@ import {
   eolInsensitiveEqual, formatRefusalReport,
   isSyncBookkeeping, classifyHeldStaleness,
 } from './lib/sync-divergence.mjs';
+import { guardOpenSyncPr } from './lib/sync-open-predecessor.mjs';
 import { syncPrOracleForTarget, recheckClosedPrAdoption, overwriteReceiptEntry } from './lib/sync-pr-state.mjs';
 import {
   OVERRIDES_PATH, loadOverrides, matchOverride, renderGitignoreExtras,
@@ -794,6 +795,9 @@ async function main() {
     if (!baseLag.proceed) { totalErrors++; console.log(''); continue; }
     if (!baseLag.measured) unmeasuredTargets.push({ name: repo.name, outcome: baseLag.outcome, applyVerdict: baseLag.applyVerdict });
     const syncPrOracle = syncPrOracleForTarget(repo.path, baseLag); // asks gh only for a stale-checkout ref (lib/sync-pr-state.mjs)
+    // An unmerged sync PR strands this run's paths in the gitignored manifest (137f312d): stop BEFORE the lock or any write.
+    { const op = guardOpenSyncPr(repo, { dryRun: DRY_RUN, allow: ARGV.flags.allowOpenSyncPr, colors: { R, Y, D, X } }); for (const l of op.lines) console.log(l);
+      if (op.stop) { if (!DRY_RUN) totalErrors++; console.log(''); continue; } }
 
     // One sync at a time writes into a consumer (pre-push syncs from several worktrees race on payload, manifest and
     // receipt). Held until the receipt is committed (released below); a dry run writes nothing and takes no lock.

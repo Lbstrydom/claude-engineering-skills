@@ -83,8 +83,20 @@ describe('supersede-then-resync through the CLI (upstream report 137f312d)', {
     assert.equal(read(DST_REL), older, 'back on main, the file is the earlier version again — and the gitignored manifest is not');
   });
 
-  it('gh cannot answer ⇒ still refused, counted by real count and kind, exit 1, file untouched', async () => {
+  it('gh cannot list open PRs at all ⇒ the WHOLE target is refused up front (fail closed, #610): exit 1, nothing written, no receipt entry', async () => {
     fake.setFixture({ head: 'fail', open: 'fail', api: { sha: githubHead() } });
+    const r = await sync();
+    const out = stripAnsi(r.out);
+    assert.equal(r.code, 1, out.slice(-3000));
+    assert.equal(read(DST_REL), older, 'nothing was written');
+    assert.match(out, /could not check whether an earlier sync PR is still unmerged/);
+    assert.match(out, /--allow-open-sync-pr/);
+    assert.ok(fake.calls().some((a) => a.includes('--state') && a.includes('open') && a.join(' ').includes('--repo github.com/acme/consumer')), 'the guard asked gh for the open PRs, naming the repo');
+    assert.ok(!fs.existsSync(path.join(consumer, '.sync-receipt.json')) || JSON.parse(read('.sync-receipt.json')).recentSyncs.length === 1, 'no receipt entry was added by the refused run');
+  });
+
+  it('no open sync PR but gh cannot answer the stale branch ⇒ still refused per file, counted by real count and kind, exit 1, file untouched', async () => {
+    fake.setFixture({ head: 'fail', open: [], api: { sha: githubHead() } });
     const r = await sync();
     const out = stripAnsi(r.out);
     assert.equal(r.code, 1, out.slice(-3000));

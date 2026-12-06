@@ -93,6 +93,10 @@ export const SyncManifestSchema = z.object({
   mcpManagedServers: z.array(z.string().min(1)).min(1)
     .refine((a) => new Set(a).size === a.length && a.every((n, i) => i === 0 || a[i - 1] < n), { message: 'mcpManagedServers must be sorted and unique' })
     .optional(),
+  // Free-text annotations a consumer-side tool may add (sync-repin.mjs writes the runbook's required `TEMP - pending upstream
+  // fix` label here). Declared so the non-strict schema does not strip them on the next parse; the next sync rewrites the
+  // manifest and drops them, which is right for a TEMP label.
+  _notes: z.array(z.string().min(1)).optional(),
 });
 
 export function hashFile(absPath) {
