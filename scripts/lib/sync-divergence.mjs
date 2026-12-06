@@ -672,7 +672,8 @@ export function createPriorUpstreamResolver({
   }));
   const stats = { logCalls: 0, batchCalls: 0, blobsRead: 0, exhausted: false, retainedBytes: 0, renderFailures: 0, slotIncomparable: 0,
     // Why an answer was null, for the abort block (2026-12-06: logCalls 0 could not say whether the oracle was asked, or what the shallow probe said).
-    asked: 0, nullWhy: null, shallowProbe: null };
+    // shallowProbe is run-wide (asked once); outcomes is PER SOURCE PATH, so an abort naming several files reports each one's own answer.
+    shallowProbe: null, outcomes: {} };
   /** @type {Map<string, {body: Buffer|null, binary: boolean}>} blob oid -> its OWN copy of the body (null: binary, over a cap, or never read) */
   const retained = new Map();
   /** @type {Map<string, string[]|null>} blob oid -> [sha256 of the LF bytes, sha256 of the CRLF form], null when unreadable */
@@ -774,12 +775,14 @@ export function createPriorUpstreamResolver({
     stats,
     _retained: retained,
     matches(srcRel, diskHash, { render, acceptRaw = true } = {}) {
-      stats.asked++;
+      const out = (stats.outcomes[srcRel] ??= { asked: 0, nullWhy: null });
+      out.asked++;
+      out.nullWhy = null;
       const disk = typeof diskHash === 'string' ? diskHash.replace(/^sha256:/, '') : null;
-      if (!disk) { stats.nullWhy = 'no-disk-hash'; return null; }
+      if (!disk) { out.nullWhy = 'no-disk-hash'; return null; }
       const oids = blobsOf(srcRel);
-      if (!oids) { stats.nullWhy = complete === false ? 'history-incomplete' : 'log-failed'; return null; }
-      if (!load(oids)) { stats.nullWhy = 'blob-load-failed'; return null; }
+      if (!oids) { out.nullWhy = complete === false ? 'history-incomplete' : 'log-failed'; return null; }
+      if (!load(oids)) { out.nullWhy = 'blob-load-failed'; return null; }
       let unanswered = !render && !acceptRaw; // nothing was asked of any blob: that is not a negative
       for (const o of oids) {
         const raw = blobHashes.get(o);
@@ -796,6 +799,7 @@ export function createPriorUpstreamResolver({
           else if (rendered.hashes.includes(disk)) return true;
         }
       }
+      if (unanswered) out.nullWhy = 'blob-unanswered';
       return unanswered ? null : false;
     },
   };

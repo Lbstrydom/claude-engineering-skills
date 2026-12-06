@@ -1126,7 +1126,7 @@ async function main() {
       const verdict = decideUnmanifested({
         srcRel, dstRel, destContent: dest.state === 'present' ? dest.content : null, sourceText: mcpPlan.textFor(srcRel) ?? readSourceOrNull(srcRel),
         rewriteConfig, blocks: blockRun.for(dstRel), bannerMarker: BANNER_MARKER,
-        priorUpstreamMatches: ({ acceptRaw } = {}) => { const h = hashConsumerFile(repo.path, dstRel); priorUpstream.stats.consumerHashState = h.state; return h.state === 'present' ? priorUpstream.matches(srcRel, h.hash.slice('sha256:'.length), { render: priorRenderer(srcRel, dstRel), acceptRaw: acceptRaw !== false }) : null; },
+        priorUpstreamMatches: ({ acceptRaw } = {}) => { const h = hashConsumerFile(repo.path, dstRel); (priorUpstream.stats.outcomes[srcRel] ??= { asked: 0, nullWhy: null }).hashState = h.state; return h.state === 'present' ? priorUpstream.matches(srcRel, h.hash.slice('sha256:'.length), { render: priorRenderer(srcRel, dstRel), acceptRaw: acceptRaw !== false }) : null; },
       });
       if (verdict.disposition === 'owned') contentOwned.push({ dstRel, evidence: verdict.evidence });
       else if (verdict.disposition === 'shared-merge') sharedMerge.push(dstRel);
@@ -1176,14 +1176,14 @@ async function main() {
       // operator reaches for to ask "what would this do?" could not see the
       // whole-target abort. That cost a real investigation an hour.
       console.log(`  ${R}${DRY_RUN ? 'would ABORT' : 'ABORT'}${X}  ${collisions.length} unowned collision(s); will not overwrite.`);
-      for (const c of collisions.slice(0, 10)) console.log(`    ${R}collide${X}  ${c}`);
+      for (const c of collisions.slice(0, 10)) console.log(`    ${R}collide${X}  ${c} ${D}${JSON.stringify(priorUpstream.stats.outcomes[intendedWrites.get(c)] ?? { asked: 0 })}${X}`);
       if (collisions.length > 10) console.log(`    ${D}... ${collisions.length - 10} more${X}`);
       // These survived the content check: no banner, and not byte-identical to
       // what we would write. That is the residue the guard exists for — most
       // plausibly a real consumer file, or one of ours that was edited in place
       // (itself a governance violation worth seeing). --adopt-orphans still
       // overrides, after checking the reported paths.
-      console.log(`    ${D}no banner and differs from source — inspect before adopting (prior-upstream history: ${JSON.stringify(priorUpstream.stats)})${X}`);
+      console.log(`    ${D}no banner and differs from source — inspect before adopting (prior-upstream history: ${JSON.stringify({ ...priorUpstream.stats, outcomes: undefined })}; per path above: asked 0 = the oracle was never consulted)${X}`);
       console.log(`    ${D}if these are ours, re-run with --adopt-orphans to re-record them${X}`);
       totalErrors++;
       console.log('');
