@@ -22,8 +22,19 @@ export const underFilters = (p, filters) => filters.length === 0 || filters.some
 /** The tracked test files under the filters. */
 export const candidateTests = (tracked, filters) => tracked.filter((p) => TEST_FILE.test(p) && underFilters(p, filters));
 
-/** Tracked files matching any `alwaysRun` glob. */
-export const alwaysRunFiles = (tracked, globs) => (globs.length ? tracked.filter((p) => globs.some((g) => globMatch(g, p))).sort() : []);
+const isLiteral = (g) => !/[*?[\]{}]/.test(g);
+
+/** Would `alwaysRun` glob `g` select `p`? A WILDCARD glob selects test files only, under the vitest filters (e0f7edb2: a glob such as
+ *  `tests/contracts/**` also matches fixtures and helpers, which vitest never runs). A LITERAL path is the consumer naming that file,
+ *  so a custom-named test (documented: "list it in alwaysRun") still selects; the executed-set check catches a non-test. */
+const selects = (g, p, filters) => globMatch(g, p) && (isLiteral(g) || (TEST_FILE.test(p) && underFilters(p, filters)));
+
+/** Tracked test files selected by any `alwaysRun` glob. */
+export const alwaysRunFiles = (tracked, globs, filters = []) =>
+  (globs.length ? tracked.filter((p) => globs.some((g) => selects(g, p, filters))).sort() : []);
+
+/** The `alwaysRun` globs that select NO tracked test: each is a config error, not a tolerated no-op (per-glob, so one live glob cannot hide a dead one). */
+export const alwaysRunUnmatched = (tracked, globs, filters = []) => globs.filter((g) => !tracked.some((p) => selects(g, p, filters)));
 
 const base = (p) => p.slice(p.lastIndexOf('/') + 1);
 

@@ -425,6 +425,11 @@ export async function upstreamCmd(ctx) {
           res.error || 'listUpstreamIssues failed', res,
         );
       }
+      if (ctx.hasFlag('summary')) {
+        process.stdout.write(`${(await import('../../upstream/render-summary.mjs')).renderSummary(res.items || [], { state })}
+`);
+        return undefined;
+      }
       if (ctx.hasFlag('worksheet')) {
         process.stdout.write(`${m.renderWorksheet(res.items || [], { state })}\n`);
         return undefined;

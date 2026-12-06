@@ -11,7 +11,7 @@ import {
   mergeReports,
 } from '../scripts/lib/prepush-affected/decide.mjs';
 import { parseListJson, parseRunReport, listArgs, runArgs, chunkFiles } from '../scripts/lib/prepush-affected/vitest-adapter.mjs';
-import { alwaysRunFiles, candidateTests, mentionNeedles, mentionedTests, underFilters } from '../scripts/lib/prepush-affected/seeds.mjs';
+import { alwaysRunFiles, alwaysRunUnmatched, candidateTests, mentionNeedles, mentionedTests, underFilters } from '../scripts/lib/prepush-affected/seeds.mjs';
 
 const B = 'a'.repeat(40);
 const H = 'b'.repeat(40);
@@ -181,6 +181,14 @@ describe('declared seeds (wine design: alwaysRun + mentionScan)', () => {
   it('alwaysRunFiles matches globs over tracked files', () => {
     assert.deepEqual(alwaysRunFiles(tracked, ['tests/unit/contracts/**']), ['tests/unit/contracts/hook.test.js']);
     assert.deepEqual(alwaysRunFiles(tracked, []), []);
+  });
+  it('alwaysRunFiles selects TEST files only (e0f7edb2): fixtures, helpers and allowlists under the glob never run', () => {
+    const t = ['tests/c/a.test.js', 'tests/c/__fixtures__/m.json', 'tests/c/_lib/h.mjs', 'tests/c/_allow/x.mjs', 'tests/other/z.test.js'];
+    assert.deepEqual(alwaysRunFiles(t, ['tests/c/**']), ['tests/c/a.test.js']);
+    assert.deepEqual(alwaysRunFiles(t, ['tests/**'], ['tests/c']), ['tests/c/a.test.js'], 'the vitest filters rule applies too');
+    assert.deepEqual(alwaysRunFiles(t, ['tests/c/__fixtures__/**']), [], 'a glob matching only non-test files selects nothing (the caller fails loud)');
+    assert.deepEqual(alwaysRunFiles(['tests/c/check-contract.js'], ['tests/c/check-contract.js']), ['tests/c/check-contract.js'], 'a LITERAL path names a custom-named test and still selects');
+    assert.deepEqual(alwaysRunUnmatched(t, ['tests/c/**', 'tests/c/__fixtures__/**', 'tests/none/**']), ['tests/c/__fixtures__/**', 'tests/none/**'], 'per glob: a live glob never hides a dead one');
   });
   it('mentionNeedles: path always; basename only when >= 6 chars and shared by <= 3 tracked files', () => {
     const n = mentionNeedles(['src/db/schema.sql', 'src/x/index.js', 'src/a.js'], tracked);

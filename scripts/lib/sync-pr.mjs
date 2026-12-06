@@ -89,11 +89,10 @@ import { MANAGED_BLOCK_FILES } from './sync-path-map.mjs';
 export { classifyBundleFreshness, gatherSourceFacts, gatherGitignoreTransition, createManagedBlockTransitionReader };
 import { createGitAncestry } from './sync-rollback-guard.mjs';
 import { SYNC_BUNDLE_TRAILER } from './prepush-lanes.mjs';
-// The base-lag oracle (and the runner / git helpers it shares with this module) lives in sync-base-lag.mjs, which the sync asks BEFORE
-// writing; re-exported here so `sync:pr` and every existing importer keep one door.
+import { cancelSupersededRuns, auditStatementLines } from './sync-pr-extras.mjs';
+// The base-lag oracle (and the runner / git helpers it shares with this module) lives in sync-base-lag.mjs, which the sync asks BEFORE writing; re-exported here: one door.
 import { spawnRunner, ok, why, parseSymrefHead, classifyBaseLag, gatherBaseFacts } from './sync-base-lag.mjs';
 export { spawnRunner, parseSymrefHead, classifyBaseLag, gatherBaseFacts };
-
 /** Every reason `planConsumerPr` can decline. Strings are the CLI's contract. */
 export const SKIP_REASON = Object.freeze({
   CLEAN: 'clean',
@@ -127,7 +126,7 @@ export function branchNameFor(commitSha) {
  * @param {{repo: string, commitSha: string, surface: string[], leftBehind: string[], consumerName: string, autoMerge?: boolean, deleted?: string[]}} input — `autoMerge: false`: never claim it is armed; `deleted`: paths gc retired
  * @returns {{title: string, message: string, body: string}}
  */
-export function buildPrText({ repo, commitSha, surface, leftBehind, consumerName, autoMerge = true, deleted = [] }) {
+export function buildPrText({ repo, commitSha, surface, leftBehind, consumerName, autoMerge = true, deleted = [], upstreamPrs = [] }) {
   const short = String(commitSha).slice(0, 8);
   const title = `chore(sync): bundle sync from ${repo} ${short}`;
   const fileList = surface.map((p) => `- \`${p}\`${deleted.includes(p) ? ' — deleted (retired by the sync, listed under `gcDeleted` in `.sync-receipt.json`)' : ''}`).join('\n');
@@ -160,6 +159,7 @@ export function buildPrText({ repo, commitSha, surface, leftBehind, consumerName
         '',
       ]
       : []),
+    ...auditStatementLines({ repo, commitSha, upstreamPrs }),
     `_Opened by \`npm run sync:pr\` from the upstream repo. ${autoMerge ? 'Squash auto-merge is armed; it lands when the required checks pass.' : 'Auto-merge is NOT armed: merge it by hand once the checks pass.'}_`,
     '',
     // A mechanical sync has no model author. Consumers that gate PRs on an
@@ -673,7 +673,7 @@ export function decideSupersession(record, evidence, { baseBranch, repo }) {
 export function supersedeOlderSyncPrs({
   gh, run, ancestry, repoRoot, repo, baseBranch, baseSha, newBranch, newBundleSha, newUrl, log = () => {},
 }) {
-  const out = { status: 'none', superseded: [], kept: [], warnings: [] };
+  const out = { status: 'none', superseded: [], kept: [], cancelledRuns: [], warnings: [] };
   const listed = gh(['pr', 'list', '--state', 'open', '--base', baseBranch, '--limit', String(SUPERSEDE_LIST_LIMIT), '--json', SUPERSEDE_LIST_FIELDS]);
   const parsed = ok(listed) ? parseOpenSyncPrs(listed.stdout, { excludeBranch: newBranch }) : null;
   if (!parsed) {
@@ -728,7 +728,7 @@ export function supersedeOlderSyncPrs({
       continue;
     }
     out.superseded.push({ number: pr.number, url: pr.url, branch: pr.branch });
-    log(`  superseded older sync PR #${pr.number} (${pr.branch}) — closed, branch kept`);
+    log(`  superseded older sync PR #${pr.number} (${pr.branch}) — closed, branch kept`); cancelSupersededRuns(gh, pr, out, log);
   }
 
   if (parsed.full) {

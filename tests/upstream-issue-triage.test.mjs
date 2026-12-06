@@ -678,3 +678,19 @@ test('bundle stamp: found via the resolver, lost via a raw cwd', () => {
     rmTmp(dir);
   }
 });
+
+// a1949097 — compact human view for de-duplicating before a report.
+test('renderSummary: one line per report (id prefix, state, severity, repo, title); empty is said, not blank', async () => {
+  const { renderSummary } = await import('../scripts/lib/upstream/render-summary.mjs');
+  const out = renderSummary([{ id: 'e0f7edb2-b588-46e7', state: 'open', severity: 'HIGH', repo_name: 'o/r', title: 'a\n  multi-line   title' }]);
+  const rows = out.split('\n');
+  assert.equal(rows.length, 4, 'heading, blank, header, one row');
+  assert.match(rows[3], /^e0f7edb2 {2}open {6}high {4}o\/r +a multi-line title$/);
+  assert.equal(renderSummary([], { state: 'open' }), 'No open upstream issues.');
+});
+
+test('renderSummary strips terminal control sequences from consumer-authored text (audit M3)', async () => {
+  const { renderSummary } = await import('../scripts/lib/upstream/render-summary.mjs');
+  const out = renderSummary([{ id: 'abcdef12', state: 'open', severity: 'low', repo_name: 'o/r\u001b[31m', title: 'x\u001b]52;c;AAAA\u0007y' }]);
+  assert.ok(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(out), 'no control characters survive');
+});

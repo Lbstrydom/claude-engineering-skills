@@ -91,3 +91,10 @@ Exit codes follow `fleet land`: 0 ok, 3 refused or stopped, 4 a train that ran r
 ## CI evidence
 
 Every admission and every merge uses the ONE CI-evidence oracle and ONE disposition table (see landing.md, "Required checks must have RUN"): only passed and a proven none-required permit; a failed or never-run check refuses that member; pending or missing waits; anything unknown stops the RUN. ship-batch and rollup re-assess immediately before each merge and verify it after (merged-unverified is a halt).
+
+## A hand-run merge step waits for a check to EXIST
+
+`gh pr checks <pr> --watch` straight after a push can exit 0 before any check has registered: with nothing to watch it has nothing
+to fail, and a green exit then reads as "CI passed". Before a merge step trusts it, wait until every REQUIRED check has registered, not
+merely one: poll `gh pr checks <pr> --required --json name,bucket` until it lists the names the branch rules require (an empty list is
+`checks-pending`, never green), then watch, then re-read the buckets. The landing oracle above already refuses that; this is for the step you write by hand.

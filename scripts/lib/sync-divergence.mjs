@@ -576,7 +576,9 @@ export function readDivergenceVcs(repoRoot, relPath, baseHash, { syncPrOracle = 
  */
 export function formatRefusalReport(refusals, { repoPath, receiptPath, overridesPath, colors = {} }) {
   const { R = '', Y = '', D = '', X = '' } = colors;
-  const lines = [`  ${R}REFUSED${X} ${refusals.length} file(s) changed in this repo since our last sync — not overwritten:`];
+  // "changed in this repo" is false for a stale checkout: nobody here changed them; the last sync's PR simply is not on this checkout's branch.
+  const allStale = refusals.every((r) => r.reason === 'diverged-stale-checkout');
+  const lines = [`  ${R}REFUSED${X} ${refusals.length} file(s) ${allStale ? "differ from the last sync's recorded base because that sync's PR is not merged into this checkout" : 'differ from what the last sync recorded (changed here, or a sync PR not merged into this checkout)'} — not overwritten:`];
   for (const { path, reason, staleSyncRef } of refusals.slice(0, 20)) {
     const where = staleSyncRef ? ` [${staleSyncRef}]` : '';
     lines.push(`    ${R}diverged${X} ${path} ${D}(${describeReason(reason)})${where}${X}`);

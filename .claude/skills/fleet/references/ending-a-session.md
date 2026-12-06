@@ -108,3 +108,10 @@ user's decision; the coordinator rules that govern when to bring it to them are 
   `fleet prune --apply` clears the LOCAL branches and worktrees those two do not.
 
 - **hooksPath guard.** `archive --apply` and `prune` also refuse while another worktree's `core.hooksPath` points inside the one being removed (git would then run no hooks there): run the printed re-point command first.
+
+## Windows: a terminal tab inside the worktree blocks `git worktree remove`
+
+On Windows `git worktree remove` (and `fleet prune`'s removal) fails with a permission or "in use" error while any terminal tab's
+current directory is inside that worktree: the shell holds the folder open. Close the tab, or `cd` it out of the worktree, and
+re-run; do not retry in a loop and do not delete the folder by hand (git would keep the registration). A failed remove can leave
+the worktree half-deregistered, so re-check `git worktree list` before the next command that takes `-C <worktree>`.

@@ -29,7 +29,7 @@
 /** Presence-only flags. `--flag=<anything>` is an error. */
 export const BOOLEAN_FLAGS = Object.freeze([
   '--dry-run', '--no-prompt', '--adopt-orphans', '--overwrite-diverged',
-  '--allow-rollback', '--allow-stale-base', '--quiet-legacy-check',
+  '--allow-rollback', '--allow-stale-base', '--allow-open-sync-pr', '--quiet-legacy-check',
 ]);
 
 /** Flags that take exactly one value. */
@@ -45,6 +45,7 @@ const FLAG_KEY = Object.freeze({
   '--overwrite-diverged': 'overwriteDiverged',
   '--allow-rollback': 'allowRollback',
   '--allow-stale-base': 'allowStaleBase',
+  '--allow-open-sync-pr': 'allowOpenSyncPr',
   '--quiet-legacy-check': 'quietLegacyCheck',
 });
 
@@ -55,7 +56,7 @@ const FLAG_KEY = Object.freeze({
  * @returns {{
  *   flags: {dryRun: boolean, noPrompt: boolean, adoptOrphans: boolean,
  *           overwriteDiverged: boolean, allowRollback: boolean,
- *           allowStaleBase: boolean, quietLegacyCheck: boolean},
+ *           allowStaleBase: boolean, allowOpenSyncPr: boolean, quietLegacyCheck: boolean},
  *   target: string|null, targetPath: string|null, errors: string[]
  * }}
  */

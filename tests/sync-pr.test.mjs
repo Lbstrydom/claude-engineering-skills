@@ -171,6 +171,15 @@ describe('buildPrText', () => {
     assert.match(t.message, /never commits here/);
   });
 
+  it('every body carries an audit statement: \ by default, a pointer to the upstream PRs when given', async () => {
+    const t = buildPrText({ repo: 'o/r', commitSha: 'a'.repeat(40), surface: ['x'], leftBehind: [], consumerName: 'c' });
+    assert.match(t.body, /^no audit: .{20,}$/m);
+    assert.match(t.body, new RegExp('github.com/o/r/commit/' + 'a'.repeat(40)));
+    const u = buildPrText({ repo: 'o/r', commitSha: 'b'.repeat(40), surface: ['x'], leftBehind: [], consumerName: 'c', upstreamPrs: [{ number: 9, url: 'https://github.com/o/r/pull/9' }] });
+    assert.ok(!/^no audit:/m.test(u.body), 'a pointer replaces the no-audit line, never both');
+    assert.match(u.body, /^Audited upstream in: https:\/\/github\.com\/o\/r\/pull\/9$/m);
+  });
+
   it('declares AI-Models: none in the body (matches wine-cellar-app\'s check pattern), never as a commit trailer', async () => {
     const t = buildPrText({ repo: 'o/r', commitSha: SHA, surface: ['a.md'], leftBehind: ['x.md'], consumerName: 'c' });
     // The consumer check greps for a line-anchored `AI-Models:` with tokens ^[a-z][a-z0-9.-]*$.
@@ -661,7 +670,7 @@ describe('runConsumerPr — supersedes an older open sync PR', () => {
     assert.equal(r.supersede.status, 'complete');
     assert.deepEqual(r.supersede.superseded.map((p) => p.number), [5]);
     const gh = calls.filter((c) => c.cmd === 'gh').map((c) => c.args.slice(0, 2).join(' '));
-    assert.deepEqual(gh, ['pr create', 'pr list', 'pr view', 'pr view', 'pr close', 'pr merge']);
+    assert.deepEqual(gh, ['pr create', 'pr list', 'pr view', 'pr view', 'pr close', 'run list', 'pr merge']);
     assert.equal(calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'view')[0].args[2], 'https://github.com/o/r/pull/7', 'the successor is confirmed open first');
     const close = calls.find((c) => c.cmd === 'gh' && c.args[1] === 'close');
     assert.equal(close.args[2], '5');
@@ -671,11 +680,40 @@ describe('runConsumerPr — supersedes an older open sync PR', () => {
     assert.ok(merge.args.includes('https://github.com/o/r/pull/7'), 'only the NEW PR is ever merged');
   });
 
+  it('cancels the queued and in-progress CI runs, never a finished one (fb1cb13e)', async () => {
+    const runs = [{ databaseId: 11, status: 'in_progress', headSha: OLD_HEAD }, { databaseId: 12, status: 'queued', headSha: OLD_HEAD }, { databaseId: 13, status: 'completed', headSha: OLD_HEAD },
+      { databaseId: 14, status: 'queued', headSha: 'f'.repeat(40) }]; // 14: same branch name elsewhere / another head - never ours to cancel
+    const { run, calls } = fakeRunner(supersedeScript({ 'gh run list': { stdout: JSON.stringify(runs) } }));
+    const r = await exec(run, { ancestry: olderAncestry });
+    assert.equal(r.supersede.status, 'complete');
+    assert.deepEqual(r.supersede.cancelledRuns.map((c) => c.runId), [11, 12]);
+    const cancels = calls.filter((c) => c.cmd === 'gh' && c.args[1] === 'cancel').map((c) => c.args[2]);
+    assert.deepEqual(cancels, ['11', '12']);
+    const list = calls.find((c) => c.cmd === 'gh' && c.args[1] === 'list' && c.args[0] === 'run');
+    assert.equal(list.args[list.args.indexOf('--branch') + 1], 'chore/sync-aaaa1111', 'runs are listed by the closed PR branch');
+    const order = calls.filter((c) => c.cmd === 'gh').map((c) => c.args.slice(0, 2).join(' '));
+    assert.ok(order.indexOf('pr close') < order.indexOf('run cancel'), 'cancel only after the close');
+  });
+
+  it('a run that will not cancel is a warning naming the manual command; the supersession still completes', async () => {
+    const { run } = fakeRunner(supersedeScript({ 'gh run list': { stdout: JSON.stringify([{ databaseId: 11, status: 'in_progress', headSha: OLD_HEAD }]) }, 'gh run cancel': { status: 1, stderr: 'HTTP 403' } }));
+    const r = await exec(run, { ancestry: olderAncestry });
+    assert.equal(r.supersede.status, 'complete');
+    assert.deepEqual(r.supersede.cancelledRuns, []);
+    assert.ok(r.supersede.warnings.some((w) => /gh run cancel 11/.test(w)));
+  });
+
+  it('a PR that is KEPT open has its CI left alone', async () => {
+    const { run, calls } = fakeRunner(supersedeScript());
+    await exec(run, { ancestry: () => 'no' });
+    assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[0] === 'run'));
+  });
+
   it('nothing is superseded when no older sync PR is open', async () => {
     const { run, calls } = fakeRunner({ 'gh pr create': { stdout: 'https://github.com/o/r/pull/7\n' } });
     const r = await exec(run, { ancestry: olderAncestry });
     assert.equal(r.ok, true);
-    assert.deepEqual(r.supersede, { status: 'none', superseded: [], kept: [], warnings: [] });
+    assert.deepEqual(r.supersede, { status: 'none', superseded: [], kept: [], cancelledRuns: [], warnings: [] });
     assert.ok(!calls.some((c) => c.cmd === 'gh' && ['view', 'close'].includes(c.args[1])));
   });
 
@@ -886,5 +924,19 @@ describe('classifyBundleFreshness - the decision table', () => {
       assert.equal(classifyBundleFreshness({ stamp: bad, sourceSha: A, sourceDirty: false }), 'unverified', String(bad));
       assert.equal(classifyBundleFreshness({ stamp: A, sourceSha: bad, sourceDirty: false }), 'unverified', String(bad));
     }
+  });
+});
+
+describe('supersession CI cancel - truncation and audit statement honesty (audit M2/M4)', () => {
+  it('a FULL run page is reported as possibly truncated, never read as complete', async () => {
+    const runs = Array.from({ length: 200 }, (_, i) => ({ databaseId: i + 1, status: 'completed' }));
+    const { run } = fakeRunner(supersedeScript({ 'gh run list': { stdout: JSON.stringify(runs) } }));
+    const r = await exec(run, { ancestry: olderAncestry });
+    assert.ok(r.supersede.warnings.some((w) => /full page/.test(w)));
+  });
+  it('the default body claims no audit evidence it does not have', () => {
+    const t = buildPrText({ repo: 'o/r', commitSha: 'c'.repeat(40), surface: ['x'], leftBehind: [], consumerName: 'c' });
+    assert.doesNotMatch(t.body, /was audited and merged upstream/);
+    assert.match(t.body, /^no audit: .*carries no audit evidence of its own/m);
   });
 });
