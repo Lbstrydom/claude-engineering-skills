@@ -542,6 +542,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "7a73f3f4-6ad9-467e-aa68-9272ef744199",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/audit-delta-verify.test.mjs"
+      },
+      "recordedAt": "2026-12-06T02:38:00.488Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "7af14dd6-820d-4176-9144-5e38a9484c34",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
