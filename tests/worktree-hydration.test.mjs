@@ -21,7 +21,7 @@ function tree(files) {
 const PKG = JSON.stringify({ name: 'x', devDependencies: { zod: '1.0.0' } });
 const BOOT = { '.audit-loop/hydrate-bootstrap.mjs': '// bootstrap' };
 // A scratch dir under os.tmpdir() has no ancestor node_modules, so the walk-up cannot leak the host's.
-const healthy = (extra = {}) => tree({ 'package.json': PKG, 'node_modules/zod/index.js': '1', 'scripts/.claude-skills/a.mjs': '1', ...BOOT, ...extra });
+const healthy = (extra = {}) => tree({ 'package.json': PKG, 'node_modules/zod/package.json': '1', 'scripts/.claude-skills/a.mjs': '1', ...BOOT, ...extra });
 
 describe('assessHydration', () => {
   test('a fully hydrated consumer worktree is ok', () => {
@@ -31,7 +31,7 @@ describe('assessHydration', () => {
   });
 
   test('missing scripts/.claude-skills in a consumer (bootstrap tracked) is refused with skills:hydrate', () => {
-    const root = tree({ 'package.json': PKG, 'node_modules/zod/index.js': '1', ...BOOT });
+    const root = tree({ 'package.json': PKG, 'node_modules/zod/package.json': '1', ...BOOT });
     const r = assessHydration(root);
     assert.equal(r.ok, false);
     assert.equal(r.problems[0].kind, 'tooling');
@@ -45,7 +45,7 @@ describe('assessHydration', () => {
   });
 
   test('the source repo itself (no bootstrap file) does not need synced tooling', () => {
-    const root = tree({ 'package.json': PKG, 'node_modules/zod/index.js': '1' });
+    const root = tree({ 'package.json': PKG, 'node_modules/zod/package.json': '1' });
     assert.equal(assessHydration(root).ok, true);
   });
 
@@ -118,7 +118,7 @@ describe('audit findings (r1)', () => {
     assert.match(r.problems[0].what, /zod/);
   });
   test('an empty local node_modules beside a real ancestor install is hydrated (Node walks up)', () => {
-    const outer = tree({ 'node_modules/zod/index.js': '1' });
+    const outer = tree({ 'node_modules/zod/package.json': '1' });
     const root = path.join(outer, 'wt'); fs.mkdirSync(path.join(root, 'node_modules'), { recursive: true });
     fs.writeFileSync(path.join(root, 'package.json'), PKG);
     assert.equal(assessHydration(root).ok, true);
@@ -128,6 +128,8 @@ describe('audit findings (r1)', () => {
     const r = assessHydration(root);
     assert.equal(r.problems[0].kind, 'node_modules');
     fs.mkdirSync(path.join(root, 'packages/a/node_modules/zod'), { recursive: true });
+    assert.equal(assessHydration(root).ok, false, 'an empty package directory is not a package');
+    fs.writeFileSync(path.join(root, 'packages/a/node_modules/zod/package.json'), '{}');
     assert.equal(assessHydration(root).ok, true);
   });
   test('a package.json that is valid JSON but not an object is a declaration problem, never a skip', () => {
@@ -162,5 +164,39 @@ describe('pre-push wiring', () => {
     assert.match(r.stderr, /npm ci/);
     assert.doesNotMatch(r.stderr, /Pre-push checks in a clean checkout/);
     assert.ok(Date.now() - t0 < 15000);
+  });
+});
+
+describe('audit findings (r2)', () => {
+  const ws = (patterns, files) => tree({ 'package.json': JSON.stringify({ name: 'r', workspaces: patterns }), ...files });
+  const dep = (n) => JSON.stringify({ name: n, dependencies: { zod: '1' } });
+  test('workspace patterns beyond a trailing /*: **, nested, {a,b}, and ! exclusions', () => {
+    assert.equal(assessHydration(ws(['packages/**'], { 'packages/x/y/package.json': dep('y') })).ok, false);
+    assert.equal(assessHydration(ws(['packages/*/*'], { 'packages/x/y/package.json': dep('y') })).ok, false);
+    assert.equal(assessHydration(ws(['packages/{a,b}'], { 'packages/b/package.json': dep('b') })).ok, false);
+    assert.equal(assessHydration(ws(['packages/*', '!packages/skip'], { 'packages/skip/package.json': dep('skip') })).ok, true);
+    assert.equal(assessHydration(ws(['packages/*', '!packages/skip'], { 'packages/keep/package.json': dep('keep') })).ok, false);
+  });
+  test('a workspace manifest that is malformed or not an object is a declaration problem, never skipped', () => {
+    for (const body of ['{broken', 'null', '[]']) {
+      const r = assessHydration(ws(['packages/*'], { 'packages/a/package.json': body }));
+      assert.equal(r.problems.some((p) => p.kind === 'declaration'), true, body);
+    }
+  });
+  test('malformed dependency or workspaces sections are declaration problems, not empty', () => {
+    assert.equal(assessHydration(tree({ 'package.json': JSON.stringify({ dependencies: 'invalid' }) })).problems[0].kind, 'declaration');
+    assert.equal(assessHydration(tree({ 'package.json': JSON.stringify({ workspaces: 5 }) })).problems[0].kind, 'declaration');
+  });
+  test('an optionalDependency overriding a dependency of the same name may be absent', () => {
+    const root = tree({ 'package.json': JSON.stringify({ dependencies: { fsevents: '1' }, optionalDependencies: { fsevents: '1' } }) });
+    assert.equal(assessHydration(root).ok, true);
+  });
+  test('a legal in-checkout name starting with two dots is not treated as escaping', () => {
+    const root = healthy({ [REQUIRED_INPUTS_FILE]: JSON.stringify({ inputs: [{ path: '..generated/out', remedy: 'npm run gen' }] }), '..generated/out': 'x' });
+    assert.equal(assessHydration(root).ok, true);
+  });
+  test('a file where a package directory should be does not resolve', () => {
+    const root = tree({ 'package.json': PKG, 'node_modules/zod': 'not a directory' });
+    assert.equal(assessHydration(root).problems[0].kind, 'node_modules');
   });
 });

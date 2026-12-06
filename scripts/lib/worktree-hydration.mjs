@@ -39,33 +39,70 @@ function hasRealEntry(dir) {
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 
-/** Does `name` resolve the way Node resolves it: `node_modules/<name>` at `fromDir` or any ancestor? */
+/** Does `name` resolve the way Node resolves it: `node_modules/<name>/package.json` at `fromDir` or any ancestor? An empty directory is not a package. */
 function resolvesDep(fromDir, name) {
   let dir = path.resolve(fromDir);
   for (;;) {
-    if (fs.existsSync(path.join(dir, 'node_modules', name))) return true;
+    if (fs.existsSync(path.join(dir, 'node_modules', name, 'package.json'))) return true;
     const parent = path.dirname(dir);
     if (parent === dir) return false;
     dir = parent;
   }
 }
 
-/** Declared dependency names of one manifest directory (dependencies + devDependencies; optional ones may legitimately be absent). */
+/**
+ * Declared dependency names of one manifest (dependencies + devDependencies, minus any name also in optionalDependencies,
+ * which npm lets be absent). A section that is present but not an object is a declaration problem, not an empty one.
+ * @returns {{names: string[], bad: string[]}}
+ */
 function declaredDeps(pkg) {
-  return [...Object.keys(isObj(pkg.dependencies) ? pkg.dependencies : {}), ...Object.keys(isObj(pkg.devDependencies) ? pkg.devDependencies : {})];
+  const bad = [];
+  const section = (k) => { if (pkg[k] === undefined) return {}; if (!isObj(pkg[k])) { bad.push(k); return {}; } return pkg[k]; };
+  const optional = new Set(Object.keys(section('optionalDependencies')));
+  return { names: [...Object.keys(section('dependencies')), ...Object.keys(section('devDependencies'))].filter((n) => !optional.has(n)), bad };
 }
 
-/** Workspace directories for the common `workspaces: ["packages/*", "apps/web"]` (or `{packages: [...]}`) forms. */
-function workspaceDirs(rootDir, pkg) {
-  const globs = Array.isArray(pkg.workspaces) ? pkg.workspaces : (isObj(pkg.workspaces) && Array.isArray(pkg.workspaces.packages) ? pkg.workspaces.packages : []);
-  const dirs = [];
-  for (const g of globs.filter(isText)) {
-    if (g.endsWith('/*')) {
-      const base = path.join(rootDir, g.slice(0, -2));
-      try { for (const e of fs.readdirSync(base, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') dirs.push(path.join(base, e.name)); } catch { /* absent glob base: nothing declared there */ }
-    } else dirs.push(path.join(rootDir, g));
+/** npm-workspace glob -> RegExp over a forward-slash relative directory: `*`, `**`, `{a,b}` (no other syntax is claimed). */
+function globToRegExp(g) {
+  const sl = '/';
+  let re = '';
+  for (let i = 0; i < g.length; i += 1) {
+    const c = g[i];
+    if (c === '*' && g[i + 1] === '*') { re += '.*'; i += 1; if (g[i + 1] === sl) i += 1; }
+    else if (c === '*') re += '[^/]*';
+    else if (c === '{') re += '(?:';
+    else if (c === '}') re += ')';
+    else if (c === ',') re += '|';
+    else re += c.replace(/[.+?^$()|[\]\\]/g, '\\$&');
   }
-  return dirs;
+  return new RegExp(`^${re}$`);
+}
+
+/**
+ * Workspace manifests of an npm workspace root: every directory under the root (not dot, not node_modules, depth <= 5) that
+ * holds a package.json and matches a positive pattern and no `!` pattern.
+ * @returns {{dirs: string[], bad: string[]}}
+ */
+function workspaceDirs(rootDir, pkg) {
+  const raw = Array.isArray(pkg.workspaces) ? pkg.workspaces : (isObj(pkg.workspaces) ? pkg.workspaces.packages : undefined);
+  if (pkg.workspaces === undefined) return { dirs: [], bad: [] };
+  if (!Array.isArray(raw) || !raw.every(isText)) return { dirs: [], bad: ['workspaces'] };
+  const norm = (g) => g.replace(/^[.]\//, '').replace(/\/$/, '');
+  const include = raw.filter((g) => !g.startsWith('!')).map((g) => globToRegExp(norm(g)));
+  const exclude = raw.filter((g) => g.startsWith('!')).map((g) => globToRegExp(norm(g.slice(1))));
+  const dirs = [];
+  const walk = (rel, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(path.join(rootDir, rel), { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (include.some((re) => re.test(r)) && !exclude.some((re) => re.test(r)) && fs.existsSync(path.join(rootDir, r, 'package.json'))) dirs.push(path.join(rootDir, r));
+      if (depth < 5) walk(r, depth + 1);
+    }
+  };
+  walk('', 0);
+  return { dirs, bad: [] };
 }
 
 /**
@@ -84,16 +121,30 @@ export function assessHydration(rootDir) {
   }
 
   if (pkg) {
-    // Every declared dependency must RESOLVE as Node would (here or in an ancestor): a non-empty directory holding one
-    // unrelated package, or an empty local one beside a real ancestor install, are both judged by the packages themselves.
-    const units = [[rootDir, pkg]];
-    for (const dir of workspaceDirs(rootDir, pkg)) {
-      try { const w = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); if (isObj(w)) units.push([dir, w]); } catch { /* an unreadable workspace manifest is not a declaration of ours */ }
+    // Every declared dependency must RESOLVE as Node would (here or in an ancestor, as a real package): a directory holding one
+    // unrelated package, an empty package directory, or an empty local one beside a real ancestor install are judged by the
+    // packages themselves. A workspace manifest we cannot read is a declaration problem, never a silent skip.
+    const units = [[rootDir, pkg, 'package.json']];
+    const ws = workspaceDirs(rootDir, pkg);
+    for (const k of ws.bad) problems.push({ kind: 'declaration', what: `package.json "${k}" is malformed`, remedy: 'fix package.json' });
+    for (const dir of ws.dirs) {
+      const rel = path.relative(rootDir, dir).split(path.sep).join('/');
+      try {
+        const w = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+        if (!isObj(w)) throw new Error('not a JSON object');
+        units.push([dir, w, `${rel}/package.json`]);
+      } catch (err) { problems.push({ kind: 'declaration', what: `${rel}/package.json unreadable (${err.code ?? err.message})`, remedy: 'restore it from git' }); }
     }
-    const missing = [...new Set(units.flatMap(([dir, m]) => declaredDeps(m).filter((d) => !resolvesDep(dir, d))))];
-    if (missing.length) {
-      const shown = missing.slice(0, 3).join(', ') + (missing.length > 3 ? `, +${missing.length - 3} more` : '');
-      problems.push({ kind: 'node_modules', what: `${missing.length} declared dependenc${missing.length === 1 ? 'y does' : 'ies do'} not resolve (${shown})`, remedy: 'npm ci' });
+    const missing = new Set();
+    for (const [dir, m, label] of units) {
+      const d = declaredDeps(m);
+      for (const k of d.bad) problems.push({ kind: 'declaration', what: `${label} "${k}" is not an object`, remedy: 'fix package.json' });
+      for (const n of d.names) if (!resolvesDep(dir, n)) missing.add(n);
+    }
+    if (missing.size) {
+      const all = [...missing];
+      const shown = all.slice(0, 3).join(', ') + (all.length > 3 ? `, +${all.length - 3} more` : '');
+      problems.push({ kind: 'node_modules', what: `${all.length} declared dependenc${all.length === 1 ? 'y does' : 'ies do'} not resolve (${shown})`, remedy: 'npm ci' });
     }
   }
 
@@ -112,7 +163,7 @@ export function assessHydration(rootDir) {
         if (!isObj(i) || !isText(i.path) || !isText(i.remedy)) throw new Error('each input needs a non-empty string path and remedy');
         const abs = path.resolve(rootDir, i.path);
         const rel = path.relative(path.resolve(rootDir), abs);
-        if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`input path "${i.path}" must be inside the checkout and name a file or directory in it`);
+        if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error(`input path "${i.path}" must be inside the checkout and name a file or directory in it`);
         if (!fs.existsSync(abs)) problems.push({ kind: 'input', what: i.path, remedy: i.remedy });
       }
     } catch (err) {
