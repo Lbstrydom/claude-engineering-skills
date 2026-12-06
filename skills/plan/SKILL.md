@@ -222,7 +222,7 @@ Filter `rows` whose `focus` overlaps with the feature. If matches found, include
 10. **Check responsive behaviour**: how the UI handles different screen sizes
 11. **Note pain points**: what feels clunky, inconsistent, or confusing
 
-Do NOT propose a plan until exploration is complete.
+Propose a plan only after exploration is complete.
 
 ---
 

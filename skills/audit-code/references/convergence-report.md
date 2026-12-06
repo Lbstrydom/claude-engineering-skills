@@ -146,7 +146,7 @@ the "two surfaces must show the same number" check.
 # AppData/Local/Temp, Node's resolution of the same literal in C:\tmp, and the
 # snippet threw MODULE_NOT_FOUND on a file that genuinely existed.) Found by tracing
 # WHY a consumer repo's 101 real audit runs, over 30 days, all had a genuine
-# Gemini verdict computed (visible in that session's own logs) but NEVER
+# Gemini verdict computed (visible in that session's own logs) but never
 # persisted to audit_runs — this exact snippet was silently throwing inside
 # $(...), which discards the failure and leaves RUN_ID empty with no visible
 # error. fs.readFileSync + JSON.parse (not require — this is a data file, not a

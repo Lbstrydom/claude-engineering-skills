@@ -44,7 +44,7 @@ describe('contract: <invariant>', () => {
 describe('the detector is actually reading something (vacuous-pass guards)', () => {
   // 3. VACUOUS-PASS GUARD — MANDATORY when the real assertion is "expect empty".
   //    A silently broken search returns nothing, which is what passing looks
-  //    like. Prove the probe can find something it MUST find.
+  //    like. Prove the probe can find something it must find.
   it('the probe works at all', () => {
     expect(probe(somethingItMustFind)).not.toHaveLength(0);
   });

@@ -3,7 +3,7 @@ name: security-strategy
 description: |
   On-demand maintenance of the per-repo security memory: bootstrap an
   initial threat model + add/append incidents to docs/security-strategy.md
-  with proper marker comments, then refresh the Supabase index. NEVER
+  with proper marker comments, then refresh the Supabase index. It never
   gates planning — /plan reads the resulting memory automatically via
   Phase 0.5b.
   Triggers on: "security strategy", "add security incident", "draft

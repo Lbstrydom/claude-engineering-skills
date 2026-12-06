@@ -54,8 +54,8 @@ second flag `--allow-external-screenshot`.
 1. **Declared-token reconciliation** (spine). A rendered value on a contracted surface must be
    on the declared scale OR set by a token-referencing declaration → else `token_violation`.
    Token-less apps get an inferred-cluster fallback: **report-only, never gating**.
-2. **Theme parity** (light/dark). MUST-MATCH in-flow geometry (only for nodes rendered in
-   *both* themes — a `display:none`-in-one-theme element is intentional). MAY-DIFFER colors are
+2. **Theme parity** (light/dark). Must-match in-flow geometry (only for nodes rendered in
+   *both* themes — a `display:none`-in-one-theme element is intentional). May-differ colors are
    allowed when tokened; an untokened literal identical across themes → `theme_unmapped_token`.
    Contrast is a byproduct over the resolved opaque backdrop → `contrast_failure`.
 3. **Layout physics**. `layout_overflow` / `content_clipping` / `clipped_by_ancestor` (box vs clipping-ancestor box — clipped content never scrolls, so scrollWidth can't see it) / `unexpected_overlap` (excludes

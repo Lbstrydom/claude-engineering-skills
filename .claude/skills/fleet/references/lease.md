@@ -10,7 +10,7 @@ whose turn it is. Cooperative (nothing enforces it); `hold`/directives outrank i
 (lock, bad file), 2 argv.
 
 **The slot is for local CPU/IO-heavy work only** (a full `npm test`, the pre-push gate, an install, a disk sweep). An
-API-bound job (`/audit-code`, `/audit-plan`, the Gemini review) only waits on a provider: it NEVER takes the slot.
+API-bound job (`/audit-code`, `/audit-plan`, the Gemini review) only waits on a provider: it never takes the slot.
 
 ## Verbs
 

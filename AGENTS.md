@@ -72,22 +72,22 @@ implementation. Three invariants that constrain any change here:
 Category lists, the 12-case diff-state matrix, both error enums and their exit
 codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md).
 
-## Do NOT
+## Use these instead
 
-- Use `_def.typeName` / `_def.shape()` (Zod 3) or `require()` — see §Dependencies
-- Send `.env` or credential files to external APIs
-- Use `import 'dotenv/config'` — cwd-only; import `lib/load-env.mjs` instead
-- Create new Anthropic/OpenAI client instances per call — reuse the one from `main()`
-- Hand-keep a "which files are code" extension list — derive from `file-taxonomy.mjs` ([contract](docs/reference/file-coverage.md))
+- Zod 4's `_def.type` and `shape`, and ESM `import` — Zod 3's `_def.typeName` / `_def.shape()` and `require()` fail here (see §Dependencies)
+- Keep `.env` and credential files out of anything sent to an external API: the secret leaves the machine and may be cached or indexed there
+- `lib/load-env.mjs`, not `import 'dotenv/config'` (it reads the cwd only)
+- One client per process: call `createAnthropicClient()` (cached) for Anthropic and create the OpenAI client once in `main()`, so a per-call client never bypasses the backend seam
+- `file-taxonomy.mjs` to decide "which files are code" ([contract](docs/reference/file-coverage.md)), not a hand-kept extension list
 
-## Dependencies (CRITICAL — check versions before flagging issues)
+## Dependencies (check versions before flagging issues)
 
-| Package | Version | Notes |
+| Package | Major (exact pin: `package.json`) | Notes |
 |---------|---------|-------|
-| `zod` | **4.6.7** | Zod 4 API — NOT Zod 3. `_def.type` is a string (`'object'`, `'array'`, `'enum'`), NOT `_def.typeName` (`'ZodObject'`). `shape` is a direct property on object schemas, NOT `_def.shape()`. `_def.entries` for enums, NOT `_def.values`. |
-| `openai` | **7.8.0** | v7 since 2026-08-09; `responses.parse()` + `zodTextFormat()` unchanged (live-verified 2026-09-03; later zod bumps CI-verified only) |
+| `zod` | **4** | Zod 4 API, not Zod 3. `_def.type` is a string (`'object'`, `'array'`, `'enum'`), not `_def.typeName` (`'ZodObject'`). `shape` is a direct property on object schemas, not `_def.shape()`. `_def.entries` for enums, not `_def.values`. |
+| `openai` | **7** | v7 since 2026-08-09; `responses.parse()` + `zodTextFormat()` unchanged (live-verified 2026-09-03; later zod bumps CI-verified only) |
 | `@google/genai` | ^3.6.1 | 3.x defaults to API `v1`; every client takes `geminiClientOptions()` (pins `v1beta`) |
-| `dotenv` | 17.4.2 | Load via `lib/load-env.mjs`, never `dotenv/config` (cwd-only) |
+| `dotenv` | 18 | Load via `lib/load-env.mjs`, not `dotenv/config` (cwd-only) |
 
 ## Security incident memory — mandatory consultation
 
@@ -95,7 +95,7 @@ codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md)
 
 ### Secret pre-write gate + audit trail (back-port from corporate kit)
 
-`npm run security:refresh` REFUSES a high-confidence secret (scrub `docs/security-strategy.md`, re-run) and auto-redacts PII. The final redactor is `lib/secret-patterns.mjs`, deliberately **NOT** `sanitizer.mjs`, which corrupts incident prose. [Kit](docs/plans/security/).
+`npm run security:refresh` refuses a high-confidence secret (scrub `docs/security-strategy.md`, re-run) and auto-redacts PII. The final redactor is `lib/secret-patterns.mjs`, deliberately **not** `sanitizer.mjs`, which corrupts incident prose. [Kit](docs/plans/security/).
 
 ## Architectural Memory — pre-fix consultation (MANDATORY)
 
@@ -105,7 +105,7 @@ consults it automatically — **but ad-hoc fixes bypass the planning skill entir
 where most architectural drift creeps in.
 
 **Rule** — before writing a new function, class, hook, component, route, method or
-constant as part of a fix or feature request, you MUST run
+constant as part of a fix or feature request, run
 `node scripts/cross-skill.mjs get-neighbourhood --json` with `targetPaths` (files
 you intend to touch), `intentDescription` (one line on what you are about to write)
 and `k: 8`.
@@ -132,7 +132,7 @@ them means stale tooling ([history](docs/plans/arch-memory-band-recalibration.md
 new symbol); trivial edits (typos, formatting, one-line conditionals); doc-only or
 test-only changes (unless adding test helpers); cloud store offline
 (`{"cloud": false}` — log an `arch:refresh` hint, proceed). `{"cloud": true, "repoRegistered": false}`
-is NOT offline: the store is up and this repo has no row — nothing was compared, so run `arch:refresh`.
+is not offline: the store is up and this repo has no row — nothing was compared, so run `arch:refresh`.
 
 **The rule above is host-neutral and mandatory; the hook is Claude-Code-only
 ACCELERATION, not cross-agent enforcement.** A
@@ -206,8 +206,8 @@ gitignored `.env`). Call sites use `createAnthropicClient()`, never
 `new Anthropic()` — guarded by
 [anthropic-client-migration.test.mjs](tests/anthropic-client-migration.test.mjs).
 
-> **A BACKEND MUST NOT ACCEPT A CALL IT CANNOT HONOUR — THROW AND PIN.** A param
-> `cli` accepts and then drops or OUTRANKS surfaced as a MODEL failure.
+> **A backend must not accept a call it cannot honour — throw and pin.** A param
+> `cli` accepts and then drops or outranks surfaced as a model failure.
 > `unserviceableCliParams` is the single oracle, decided from the PARAMS, and an
 > **ALLOWLIST**: it serves `model`/`max_tokens`/`messages` and **THROWS** on every
 > other param, named or not, ambient or explicit — never routed to sdk, which would
@@ -311,13 +311,13 @@ beats a silent one.
 
 **The rule is host-neutral; the hook is Claude-Code-only acceleration.** A shortcut signature is surfaced before the change is called done, by either layer: the `quickfix` wave in /audit-code (all hosts, `quickFix == 0`) or `.claude/hooks/quickfix-scan.mjs` (Claude Code, every edit, never blocks). The cadence differs, so on Copilot say so. [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md).
 
-## Where enforcement lives — NOT in a `$PATH` wrapper
+## Where enforcement lives — not in a `$PATH` wrapper
 
 **Enforcement goes into the code that performs the action**, host-agnostic and fail-closed (`assertDisposableDbUrl`); a raw-shell gotcha with no repo code in the path stays prose. **A `$PATH` wrapper shadowing `git`/`npm` was REJECTED 2026-11-15**: read the four reasons in [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md) before proposing one.
 
 ## Commit provenance trailers (`AI-*`)
 
-`AI-*` trailers are written ONLY by `ship-commit.mjs` / `ship-train.mjs`; **never hand-type them**. `AI-Gate: passed` is rare by design: never hand-write `.audit/last-audit-run.json` or reorder a ship to chase it. [commit-provenance.md](docs/reference/commit-provenance.md).
+`AI-*` trailers are written only by `ship-commit.mjs` / `ship-train.mjs`; **never hand-type them**. `AI-Gate: passed` is rare by design: never hand-write `.audit/last-audit-run.json` or reorder a ship to chase it. [commit-provenance.md](docs/reference/commit-provenance.md).
 
 ## Consumer-repo layout (isolation)
 
@@ -438,16 +438,16 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 >
 > **Two-layer dependency model** — **Observed** (the DB import graph, gitignored:
 > what code *actually* imports) + **Manual** (`allowedDeps` in the committed
-> `domain-map.json`: intent the graph cannot see). Manual entries are NOT a
+> `domain-map.json`: intent the graph cannot see). Manual entries are not a
 > fallback, and a stale observed envelope is rejected. **Coverage honesty**: the
 > envelope carries a `coverage` verdict counting what the graph DROPPED; absent
 > reads `unknown`, never clean. `npm run arch:coverage-gate` owns the exit code —
-> in `check`, NOT `dashboard:setup`.
+> in `check`, not `dashboard:setup`.
 > [Detail](docs/reference/architecture-index.md) ·
 > [Design](docs/plans/observed-graph-coverage-honesty.md)
 >
-> **THE CORPUS IS THE REPO, NOT THE DISK — and dep-cruiser's extension list is a
-> QUESTION, not a constant.** The index walked the filesystem against a fixed
+> **The corpus is the repo, not the disk — and dep-cruiser's extension list is a
+> question, not a constant.** The index walked the filesystem against a fixed
 > `SKIP_DIRS` and never asked git, so gitignored-and-untracked files were indexed
 > as a consumer's code; and `CRUISABLE_EXTENSIONS` *claimed* `.ts`/`.vue` parseable
 > when dep-cruiser could not resolve `typescript`, so `arch:drift` printed
@@ -601,7 +601,7 @@ the naming convention: [`skill-roster.md`](docs/reference/skill-roster.md) — r
 it before renaming a skill or "simplifying" a wave.
 
 **Skill file structure** (progressive disclosure): `skills/<name>/` is
-**authoritative — edit ONLY here** — with `SKILL.md` (canonical flow, ≤3K tokens),
+**authoritative — edit only here** — with `SKILL.md` (the canonical flow; its size limit is the skill-markdown ratchet below),
 `references/<topic>.md` (loaded on demand) and optional `examples/`.
 `.claude/skills/<name>/` is the generated copy — run `npm run skills:regenerate`
 and **never hand-edit it**.
@@ -642,7 +642,7 @@ colocated `gate-contract.json` binding a stated gate to its enforcing code+test
 `skills:check`/`gates:check` ([detail](docs/reference/gate-honesty.md)). Each
 skill is a sibling — shared env vars and cloud audit store, distinct scopes.
 
-> **AN UNMEASURED ROUND MUST NOT WEAR A CLEAN ROUND'S CLOTHES.** A round that lost
+> **An unmeasured round must not look like a clean one.** A round that lost
 > every pass to Azure 429s printed `Verdict: INCOMPLETE | H:0 M:0 L:0`, exit 0 — one
 > word from a clean audit — and the convergence test reads only those numbers, so
 > `/cycle` converges and ships. Pinned: `formatAuditSummaryLine` refuses the
@@ -816,7 +816,7 @@ Opt-in 2nd final reviewer (`FINAL_REVIEW_SHADOW`, default unset, never gates). *
 ## Model Swap-In Evaluation Harness
 
 [model-eval-harness.md](docs/runbooks/model-eval-harness.md). Binding on any measurement work:
-- **A model swap is SYNCHRONOUS**: run it when the model ships, adjudicate in the same sitting, verdict → `docs/research/`. Only intervention-over-organic-work earns a shadow, and exactly two are open; **do not add a sixth collector.**
+- **A model swap is SYNCHRONOUS**: run it when the model ships, adjudicate in the same sitting, verdict → `docs/research/`. Only intervention-over-organic-work earns a shadow, and the ones still open are listed in the runbook; **do not add another standing collector.**
 - **Stamp `contractEpoch` at the collector**; unstamped ⇒ ineligible; bump on a meaning-changing fix and re-collect, **never backfill by date**.
 
 ## Local Weekly Maintenance Checks (opt-in)
@@ -825,11 +825,7 @@ Opt-in 2nd final reviewer (`FINAL_REVIEW_SHADOW`, default unset, never gates). *
 
 ## Azure AI Foundry Work Profile
 
-[azure-work-profile.md](docs/runbooks/azure-work-profile.md). **Opt-in only**: active only when `AZURE_OPENAI_ENDPOINT` is set; without it, clients and models are byte-identical to the public path. For any code reaching a provider:
-- **An availability gate must ask whether a ROUTE exists, not whether a public env var is set.** An `OPENAI_API_KEY` check upstream of an Azure-aware seam is dead on Azure (tell: a failure with zero latency). One oracle, `lib/provider-availability.mjs`; `isClaudeAvailable()`, never `ANTHROPIC_API_KEY`. An omitted `azureRoute` ADOPTS the tenant's route; pass `azureRoute: null` only where an id means the public service. Tests spawning such a CLI scrub `AZURE_*`; /brainstorm's voices are `defaultProviders()`, never a constant.
-- **The deployment is constructor state** (`AzureOpenAI({endpoint, deployment, apiVersion})`), never a concatenated path or a client shared across purposes.
-- **Endpoint and credential are ONE unit**: `createAnthropicClient({azureRoute})`, never a bare `baseURL`; assert on the emitted request.
-- **A deployment or resource switch is a DIFFERENT vector space**: provenance is `resolveEmbedProfile()`, and `arch:refresh` auto-promotes to a full re-embed.
+[azure-work-profile.md](docs/runbooks/azure-work-profile.md). **Opt-in only**: active only when `AZURE_OPENAI_ENDPOINT` is set; without it, clients and models are byte-identical to the public path. **An availability gate must ask whether a ROUTE exists, not whether a public env var is set** (`lib/provider-availability.mjs`; `isClaudeAvailable()`, never `ANTHROPIC_API_KEY`). The other three tripwires (deployment is constructor state, endpoint and credential are one unit, a deployment switch is a different vector space) load from `.claude/rules/azure-provider.md` when you edit a provider, client or embed file; hosts that do not load rules open it by hand.
 
 ## Cross-Skill Data Loop
 

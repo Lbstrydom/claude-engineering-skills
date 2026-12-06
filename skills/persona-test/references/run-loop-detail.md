@@ -8,7 +8,7 @@ Each section below backs a one-line rule that stays resident in SKILL.md.
 
 ## Pre-flight — why the cloud probe goes through `whoami`
 
-**Do NOT read `AUDIT_DB_URL` from the Claude Code session's `process.env`.** The
+**Do not read `AUDIT_DB_URL` from the Claude Code session's `process.env`.** The
 consumer repo's `.env` (and the shared `~/.audit-loop.env`) are not loaded into
 the session, so a bare env check reports false negatives — the var looks unset
 even when cloud is fully configured, and the session silently runs stateless.

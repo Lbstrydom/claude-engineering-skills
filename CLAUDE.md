@@ -31,10 +31,11 @@ this override does not apply to them.
 ### Memory & the `#`-key
 
 During a Claude Code session, press `#` to have Claude auto-incorporate
-learnings into memory. Default target: **AGENTS.md** (canonical, shared with
-teammates). Only use this CLAUDE.md for learnings that are genuinely
-Claude-specific (slash commands, hooks, MCP overrides). When in doubt,
-prefer AGENTS.md.
+learnings into memory. Default target: a `docs/` page the learning belongs to, or
+a path-scoped rule under `.claude/rules/` (AGENTS.md is a size-capped list of
+tripwires, so add a line there only when an agent that never opens the linked doc would
+still repeat the mistake). Use this CLAUDE.md for learnings that are genuinely
+Claude-specific (slash commands, hooks, MCP overrides).
 
 Auto-memory directory (managed by the harness, do not hand-edit unless
 removing stale entries):
@@ -45,8 +46,8 @@ removing stale entries):
 `.claude-plugin/plugin.json` + `evals/` at repo root let `claude plugin eval`
 test whether a skill's SKILL.md prose actually steers Claude to the right
 skill for an ambiguous prompt (e.g. `/plan` vs `/audit-plan`, `/explain` vs
-`/investigate`) — a surface `npm test` doesn't cover, since that suite only
-exercises `scripts/lib/**`. **CLI-only, by design**: Copilot/Cursor have no
+`/investigate`) — a surface `npm test` doesn't cover, since `npm test` runs the
+scripts and their tests, not a model choosing between skills. **CLI-only, by design**: Copilot/Cursor have no
 equivalent feature, and the eval sandbox never reads `.claude/skills/`, so it
 cannot affect the Copilot-native distribution surface either way. Pilot
 cases, cost guidance, and how to extend it:

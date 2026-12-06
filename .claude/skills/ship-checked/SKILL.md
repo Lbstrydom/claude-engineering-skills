@@ -134,7 +134,7 @@ openP0, openP1, pendingVerificationP0, pendingVerificationP1}`.
 
 **Check `measured` BEFORE reading any count** (same rule as Step 0.5b).
 `measured: false` means the gate asked nothing — report it as UNMEASURED,
-naming the resolution it attempted, and NEVER as "gate silent":
+naming the resolution it attempted, and never as "gate silent":
 
 ```
 ⚠ UX GATE — UNMEASURED (<reason>)
@@ -324,7 +324,7 @@ describe the unwindowed set:
 node scripts/cross-skill.mjs list-unremediated-acceptances --all-ages
 ```
 
-**Use `byMode.total` as `unremediated_count` — NEVER `rows.length`** (capped
+**Use `byMode.total` as `unremediated_count` — not `rows.length`** (capped
 at 20). `byMode.plan` rows depend on the plan's status:
 - **Plan still in flight** → real work; treat it as an obligation.
 - **Plan marked Complete** → write the class off: record it as `dismissed`
@@ -623,7 +623,7 @@ Copilot, Cursor, Codex, Windsurf — reads it). **`CLAUDE.md` is a thin addendum
 that `@./AGENTS.md`-imports it and holds only Claude-Code-only notes. They are
 **not** byte-mirrors.
 
-- **NEVER copy `CLAUDE.md` over `AGENTS.md`** — a thin CLAUDE.md would overwrite
+- **Do not copy `CLAUDE.md` over `AGENTS.md`** — a thin CLAUDE.md would overwrite
   and destroy the canonical file.
 - Put **shared** content in `AGENTS.md`; **Claude-only** notes in `CLAUDE.md`.
 - Then run **`node scripts/check-context-drift.mjs --strict`** — it enforces the topology (CLAUDE.md
@@ -730,7 +730,7 @@ git add docs/plans/*.md              # only if plan was updated
 # are gitignored (Category A; rebuilt by Step 0.5d, never committed).
 ```
 
-**Do NOT stage**: `.env`, credentials, `node_modules/`, temp/generated files.
+**Do not stage**: `.env`, credentials, `node_modules/`, temp/generated files — a staged secret stays in history after a revert.
 
 If untracked files look unintentional (temp, OS files), skip silently.
 Include all source, docs, tests, and config.
@@ -757,7 +757,7 @@ path>`, deleted once the commit lands) works too, but never your session
 scratchpad dir — `--message-file` refuses any path outside `repoRoot`. Why
 stdin is preferred: `references/commit-provenance-deep-dive.md`.
 
-Do NOT include any `AI-*` lines — the helper is their only writer and rejects
+Leave out any `AI-*` lines — the helper is their only writer and rejects
 them (`reserved-trailer`).
 
 Decide the provenance values (full convention: `docs/reference/commit-provenance.md`):
@@ -844,7 +844,7 @@ one line: `provenance trailers skipped (helper unavailable — re-run npm
 run sync)`.
 
 If push fails (behind remote, etc.), inform the user and suggest the
-fix. Do NOT force push.
+fix. Do not force push: it can overwrite commits others have pulled.
 
 **Undo note**: report `Pushed <old>..<new> to origin/<branch>; undo: git revert --no-edit -m 1 $(git rev-list --first-parent <old>..<new>)`
 (a new branch: close its PR).

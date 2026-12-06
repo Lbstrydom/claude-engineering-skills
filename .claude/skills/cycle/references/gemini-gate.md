@@ -237,8 +237,8 @@ left as debt:
 node scripts/gemini-review.mjs review $PLAN_FILE .audit/$SID-transcript-v2.json --mode $AUDIT_MODE --round 2 --prior .audit/$SID-gemini-result.json --out .audit/$SID-gemini-result-v2.json 2>.audit/$SID-gemini-stderr-v2.log
 ```
 
-**CRITICAL**: Do NOT use GPT to verify Gemini's findings — GPT already
-missed them. Gemini must verify its own concerns were addressed. This
+Have Gemini, not GPT, verify that its own findings were addressed: GPT already
+missed them, so a GPT check would repeat the blind spot. This
 closes the loop properly.
 
 Round 2 `approve`/`approve_with_debt` → done (capture debt from the `-v2`
@@ -315,7 +315,7 @@ This is now mitigated by two layers:
    recorded on the result envelope as `_scopeFilteredCount` +
    `_scopeFilteredFindings[]` so they're auditable.
 
-For this to work you MUST populate `transcript.changed_files` — pass
+For this to work populate `transcript.changed_files` — pass
 `--changed` to the builder (see "Build the transcript" above; it warns on
 stderr when a code-mode transcript ends up with an empty list). If the list is
 empty, the filter is a no-op (Gemini auto-falls-back to corpus-wide review,

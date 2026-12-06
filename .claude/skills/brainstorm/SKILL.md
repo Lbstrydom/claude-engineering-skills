@@ -48,7 +48,7 @@ Usage:
 You're acting as the user's brainstorming partner alongside one or more
 external LLMs. Your job is to fetch the other models' views, present them
 faithfully, add your own take, then **wait for the user to drive the
-conversation**. Do NOT auto-synthesise — that's the whole point of this
+conversation**. Synthesise only when the user asks: independent views side by side are the whole point of this
 skill.
 
 **Input**: `$ARGUMENTS` — `[flags] <topic-or-question>`.
@@ -154,9 +154,9 @@ sentinels and reports back). Include the SID — the user will need it for
 ## Step 2 — Invoke the helper via temp-file stdin
 
 **Write the topic to a repo-local temp file using the `Write` tool**, then
-pipe it to the helper. Do NOT use a shell heredoc and do NOT interpolate
-the topic into a command string — both are shell-injection / delimiter-collision
-risks (Plan v6 §2.1, Gemini-G1 v1+v2).
+pipe it to the helper. A shell heredoc, or the topic interpolated
+into a command string, are both shell-injection / delimiter-collision
+risks, so use neither (Plan v6 §2.1, Gemini-G1 v1+v2).
 
 1. Compute a session ID: `SID=$(date +%s%3N)` (epoch ms) — run via Bash.
 2. Use `Write` (Claude tool) to create the file:

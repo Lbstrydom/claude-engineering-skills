@@ -1,6 +1,6 @@
 # Plan: Agent-context prompting best practice + lean always-loaded context
 - **Date**: 2026-12-06
-- **Status**: Approved
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`). Mostly docs: `AGENTS.md`, rules twins, `skills/**` markdown. One small code change: a byte-budget check in `context:check`.
 - **Target domain(s)**: `claudemd-management`, `install`, `brainstorm`, `skills-content`
@@ -278,3 +278,10 @@ Run: `claude-api prompt-audit` procedure, read-only subagent, 2026-12-06, at `e6
 ## Audit trail
 - /audit-plan R1 (GPT): SIGNIFICANT_GAPS H6 M1, 7/7 accepted and fixed. R2: NEEDS_REVISION M2, 2/2 accepted. Stopped at two rounds: no HIGH left.
 - Final gate R1 (Gemini): CONCERNS, 1 blocking and 2 debt, all fixed in the plan. R2: APPROVE.
+
+## Implementation log
+- **Phases 1-2** (commit `706eb340`): `ctx/agents-md-kernel-*` findings, `maxKernelBytes` (30720) and `kernelHeadings` config; AGENTS.md kernel is 27,740 bytes (Codex's 32 KiB cut used to land at line 491 of 870); editing preamble moved verbatim to `agents-md-editing` rules twins.
+- **Phase 3**: three of the four all-caps headlines rewritten. `RETAGGING A MODULE CHANGES EVERY EDGE` stays: `scripts/lib/checklist/pilot.mjs:163` is a hash-frozen instrument that anchors on it, so rewording it is Louis's call (re-freeze). `(MANDATORY)` on the Architectural Memory heading stays: `scripts/lib/repo-context.mjs:34` reads that heading. `## Do NOT` became `## Use these instead` and the Dependencies heading lost `CRITICAL`; `POLICY_SECTIONS` takes alias groups so a consumer on the old AGENTS.md still resolves (`tests/policy-context-aliases.test.mjs`). Of the 94 "never" lines, the audit found about 40 are already "do X, never Y" with a reason; those stay, since they already follow the guide. The `never` lines were not rewritten wholesale.
+- **Phase 4**: 12 skill/reference files, 31 replacements; skill-size ratchet stayed clean, so no re-baseline was needed.
+- **Phase 5, narrowed to the Azure section**: the other two candidates (§Sensitive paths + VCS, §Anthropic Backend Routing) are entirely tripwires with an incident each, and Anthropic Routing hosts gate fragment #1 and applies at every call site, so they stay resident (compaction risk R8). The Azure stub keeps the sentence `scripts/lib/checklist/pilot.mjs` anchors on, so the frozen pilot needs no change.
+- **Phase 6**: Dependencies table shows majors only (`package.json` is the pin oracle); "≤3K tokens" claim, the "exactly two shadows open" count (the runbook still says two; AGENTS.md now points at it), the client-reuse conflict, CLAUDE.md `npm test` scope and `#`-key default, ux-lock bare `git stash`, fleet chip-preamble model id. **Follow-up, not in this PR**: `docs/runbooks/model-eval-harness.md:198` still lists the final-review A/B as open although AGENTS.md records it CLOSED 2026-07-28.

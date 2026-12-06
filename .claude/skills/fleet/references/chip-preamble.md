@@ -30,7 +30,7 @@ ROUTE. ROUTE_CHOICE. [rule 3]
   landing or triage: cherry-pick, audit, stop at ship-ready.
 MODEL. Your launch set the model for your role (`references/model-per-phase.md`). BEFORE you write implementation code, run
 /audit-plan or /audit-code or a final gate, or land (cherry-pick, merge), read your own `model` and `effort` (`get_session`,
-session_id "self"). Anything but claude-sonnet-5-5 at medium, or unreadable (no `get_session` included): STOP, message the
+session_id "self"). Anything but the execution model and effort that `model-per-phase.md` names (Sonnet at medium today), or unreadable (no `get_session` included): STOP, message the
 coordinator asking for the switch, end your turn, and do that work only after a fresh self-read shows Sonnet at medium (with no `get_session`: the coordinator's written confirmation). Your own request for a switch is not confirmation of one. [rule 16]
 [MODEL HANDOFF, /cycle --autonomous plan chips only; the ONE exception to PHASE LENGTH and to stopping after plan audit. You plan on the strong model. When the plan is DRAFTED, BEFORE /audit-plan,
 END YOUR TURN and send the coordinator: "plan drafted: PLAN_PATH". Run /audit-plan and implement only after the coordinator

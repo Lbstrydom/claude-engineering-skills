@@ -895,7 +895,7 @@ byte-checked in `npm run check`. **Edit the canonical, never a copy.**
   Step 6.8; `unverified` must name a concrete blocked prerequisite, never a bare
   "not applicable".
 
-## Dependencies (CRITICAL — check versions before flagging issues)
+## Dependencies (check versions before flagging issues)
 
 <!-- moved in stage 4, 2026-11-22 -->
 
