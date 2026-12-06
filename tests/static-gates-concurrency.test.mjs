@@ -4,7 +4,7 @@
  * A push and a PR-body edit fire `synchronize` and `edited` in the same second. In one shared per-ref concurrency group
  * with cancel-in-progress, the cancelled run could be the LAST `static-gates` check on the head, and the required check
  * then read "cancelled" with everything green. `edited` must stay (the budget second-crossing step reads the PR body),
- * so an `edited` run gets its own group: it never cancels, and is never cancelled by, a code run.
+ * so an `edited` run gets its own group (the run id) and is never cancelled: not by a code run, not by another edit.
  *
  * The group expression is EVALUATED here for each event (GitHub's `&&`/`||`/`==`/string-literal subset is JS-compatible),
  * so the proof is on the computed groups, not on the YAML text.
@@ -43,27 +43,32 @@ describe('static-gates concurrency', () => {
     for (const t of ['opened', 'synchronize', 'reopened']) assert.ok(wf.on.pull_request.types.includes(t), t);
   });
 
-  it('a body edit and a push land in DIFFERENT groups: neither can cancel the other', () => {
+  it('a body edit and a push land in DIFFERENT groups, and an edit is never cancelled: neither can cancel the other', () => {
     const sync = group(ev('pull_request', 'synchronize', REF, '1'));
     const edit = group(ev('pull_request', 'edited', REF, '2'));
     assert.notEqual(sync, edit, `both computed ${sync}`);
+    assert.equal(cancels(ev('pull_request', 'edited', REF, '2')), false);
   });
 
-  it('negative control: the old expression put them in ONE group (the defect, reproduced)', () => {
+  it('two edits on one head do not cancel each other either (the audit residual race): every edit has its own group and runs to completion', () => {
+    assert.notEqual(group(ev('pull_request', 'edited', REF, '2')), group(ev('pull_request', 'edited', REF, '4')));
+    assert.equal(cancels(ev('pull_request', 'edited', REF, '4')), false);
+  });
+
+  it('negative control: the old expression put a push and an edit in ONE cancelling group (the defect, reproduced)', () => {
     const old = "static-gates-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}";
     assert.equal(evaluate(old, ev('pull_request', 'synchronize', REF, '1')), evaluate(old, ev('pull_request', 'edited', REF, '2')));
   });
 
-  it('runs of the SAME kind still supersede each other (two pushes share a group, two edits share a group)', () => {
+  it('code runs still supersede earlier code runs of the PR (their head is stale then): one group, cancelling', () => {
     assert.equal(group(ev('pull_request', 'synchronize', REF, '1')), group(ev('pull_request', 'opened', REF, '3')));
-    assert.equal(group(ev('pull_request', 'edited', REF, '2')), group(ev('pull_request', 'edited', REF, '4')));
+    assert.equal(group(ev('pull_request', 'synchronize', REF, '1')), group(ev('pull_request', 'reopened', REF, '5')));
     assert.ok(cancels(ev('pull_request', 'synchronize', REF, '1')));
-    assert.ok(cancels(ev('pull_request', 'edited', REF, '2')));
   });
 
   it('different PRs never share a group', () => {
     assert.notEqual(group(ev('pull_request', 'synchronize', 'refs/pull/1/merge', '1')), group(ev('pull_request', 'synchronize', 'refs/pull/2/merge', '1')));
-    assert.notEqual(group(ev('pull_request', 'edited', 'refs/pull/1/merge', '1')), group(ev('pull_request', 'edited', 'refs/pull/2/merge', '1')));
+    assert.notEqual(group(ev('pull_request', 'edited', 'refs/pull/1/merge', '1')), group(ev('pull_request', 'edited', 'refs/pull/1/merge', '2')));
   });
 
   it('every push to main keeps its own group and is never cancelled (unchanged)', () => {
