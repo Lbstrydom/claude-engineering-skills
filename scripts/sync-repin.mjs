@@ -67,10 +67,10 @@ function gitWritesCrlf(repoRoot, rel) {
   const a = `${attr.status === 0 ? attr.stdout.toString('utf8') : ''}\n`;
   if (/: text: (unset|false)\s/.test(a) || /: eol: lf\s/.test(a)) return false;
   if (/: eol: crlf\s/.test(a)) return true;
-  autocrlf ??= git(repoRoot, ['config', '--get', 'core.autocrlf']).stdout.toString('utf8').trim().toLowerCase() === 'true'; // once per run (R3 M1)
-  return autocrlf;
+  if (!autocrlf.has(repoRoot)) autocrlf.set(repoRoot, git(repoRoot, ['config', '--get', 'core.autocrlf']).stdout.toString('utf8').trim().toLowerCase() === 'true'); // once per repo (R3 M1; keyed so an in-process second call never inherits another repo's setting, final gate G1)
+  return autocrlf.get(repoRoot);
 }
-let autocrlf;
+const autocrlf = new Map();
 
 /**
  * sha256 of the blob at `ref:rel` in the manifest's hash format, plus the same bytes with LF -> CRLF (what a Windows `core.autocrlf`
