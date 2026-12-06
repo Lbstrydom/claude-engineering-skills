@@ -11,10 +11,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { _internals } from '../scripts/install-prepush-hook.mjs';
 import { PREPUSH_HOOK_VERSION } from '../scripts/lib/prepush-hook-version.mjs';
-import { HYDRATION_CHECK_CLI } from '../scripts/lib/prepush-hydration-block.mjs';
+import { HYDRATION_CHECK_CLI, HYDRATION_NOT_HYDRATED_EXIT } from '../scripts/lib/prepush-hydration-block.mjs';
 import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
 import { REQUIRED_INPUTS_FILE } from '../scripts/lib/worktree-hydration.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
@@ -246,6 +247,49 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
       });
       assert.equal(r.status, 0, r.stderr);
       assert.doesNotMatch(r.stderr, /NOT RUN/);
+    } finally { fx.dispose(); }
+  });
+});
+
+describe('hook v20 - the probe CLI and discovery edge cases', () => {
+  const CLI = fileURLToPath(REAL_CLI);
+  const probe = (cwd, ...a) => spawnSync(process.execPath, [CLI, ...a], { cwd, encoding: 'utf-8' });
+
+  it('--root and --root= judge the TARGET directory, not the cwd (hydrated cwd, bare target)', () => {
+    const good = fs.mkdtempSync(path.join(os.tmpdir(), 'v20-good-'));
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'v20-bare-'));
+    try {
+      hydrate(good);
+      fs.writeFileSync(path.join(bare, 'package.json'), JSON.stringify({ name: 'b', devDependencies: { zod: '1.0.0' } }));
+      assert.equal(probe(good).status, 0, 'positive control: the hydrated cwd passes');
+      for (const form of [['--root', bare], [`--root=${bare}`]]) {
+        const r = probe(good, ...form);
+        assert.equal(r.status, HYDRATION_NOT_HYDRATED_EXIT, `${form[0]}: ${r.stderr}`);
+        assert.match(r.stderr, /pre-push NOT RUN/);
+      }
+    } finally { fs.rmSync(good, { recursive: true, force: true }); fs.rmSync(bare, { recursive: true, force: true }); }
+  });
+
+  it('a missing, flag-like or repeated --root is a usage error (2), never a silent cwd check', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'v20-usage-'));
+    try {
+      for (const a of [['--root'], ['--root='], ['--root', d, '--root', d]]) assert.equal(probe(d, ...a).status, 2, a.join(' '));
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
+
+  it('a probe in a worktree whose path holds a space and a non-ASCII character is found (git would C-quote it without -z)', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture({ probeIn: 'none' });
+    try {
+      const odd = path.join(fx.base, 'wt é one');
+      const b = path.join(fx.base, 'b');
+      git(['worktree', 'add', '-q', '-b', 'fa', odd], fx.consumer);
+      git(['worktree', 'add', '-q', '-b', 'fb', b], fx.consumer);
+      writeProbe(path.join(odd, TOOLING));
+      const got = runHook(b, fx.source);
+      assert.equal(got.status, 1, got.stderr);
+      assert.match(got.stderr, /pre-push NOT RUN/);
+      assert.doesNotMatch(got.stderr, /hydration check skipped/);
     } finally { fx.dispose(); }
   });
 });

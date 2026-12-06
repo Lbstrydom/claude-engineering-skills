@@ -27,7 +27,8 @@ HYDRATION_ROOT="$(pwd -W 2>/dev/null || pwd)"
 # Looked at in order: this worktree, every worktree git lists (the main checkout is its first entry; git's own answer, never a path derived from the git dir),
 # then the source checkout. A --separate-git-dir repo makes git list its git dir as the main entry: its probe then comes from another worktree or the source.
 HYDRATION_CLI=""
-HYDRATION_WTS="$(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')"
+# -z: NUL-delimited, so a path with a quote or a non-ASCII character arrives raw, never C-quoted (git 2.36+; an older git lists nothing here and the source checkout is tried).
+HYDRATION_WTS="$(git worktree list --porcelain -z 2>/dev/null | tr '\\0' '\\n' | sed -n 's/^worktree //p')"
 [ -f "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
 while [ -z "$HYDRATION_CLI" ] && IFS= read -r hydration_wt; do
   [ -f "$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"

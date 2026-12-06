@@ -247,6 +247,6 @@ The hook refuses a push from an UNHYDRATED worktree before anything else runs (a
 `.githooks/pre-push.local`): `pre-push NOT RUN`, each remedy once, exit 1 (upstream report 26d0993a, which #613 fixed for this repo's own hook only).
 It runs `worktree-hydration-check.mjs` (over `lib/worktree-hydration.mjs`) by PATH, with `--root` = the worktree being pushed from, found in this
 worktree's synced tree, else the MAIN checkout's (a fresh worktree's own `scripts/.claude-skills/` is empty - the condition being detected), else
-`$CLAUDE_AUDIT_LOOP_DIR/scripts`. Not found: a stderr line, the push goes on. Found but it answered neither 0 nor 1: REFUSED. A consumer declares
+`$CLAUDE_AUDIT_LOOP_DIR/scripts`. Not found: a stderr line, the push goes on. Found, the probe exits 0 (hydrated) or 7 (diagnosed refusal, already printed); ANY other status (a crash exits 1) is a probe failure: REFUSED. A consumer declares
 generated inputs (`public/index.html`, remedy `npm run prebuild`) in the tracked `.worktree-required-inputs.json`. The hook body's block lives in
 `scripts/lib/prepush-hydration-block.mjs`. Re-install: `npm run hooks:install -- --target <name>` (after the consumer's sync).

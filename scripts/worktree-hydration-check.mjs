@@ -31,9 +31,17 @@ async function main() {
     throw err;
   }
   if (process.argv.includes('--help') || process.argv.includes('-h')) { process.stderr.write(`${HELP}\n`); await finishAndExit(0); return; }
-  const i = process.argv.indexOf('--root');
-  if (i >= 0 && !process.argv[i + 1]) { process.stderr.write('--root needs a directory\n'); await finishAndExit(2); return; }
-  const root = path.resolve(i >= 0 ? process.argv[i + 1] : process.cwd());
+  const argv = process.argv.slice(2);
+  let rootArg;
+  for (let k = 0; k < argv.length; k += 1) {
+    const eq = argv[k].startsWith('--root=') ? argv[k].slice('--root='.length) : null;
+    const val = eq !== null ? eq : (argv[k] === '--root' ? argv[k + 1] : undefined);
+    if (eq === null && argv[k] !== '--root') continue;
+    if (!val || val.startsWith('--') || rootArg !== undefined) { process.stderr.write('--root needs exactly one directory\n'); await finishAndExit(2); return; }
+    rootArg = val;
+    if (eq === null) k += 1;
+  }
+  const root = path.resolve(rootArg ?? process.cwd());
   const assessment = assessHydration(root);
   if (assessment.ok) { await finishAndExit(0); return; }
   process.stderr.write(`${formatNotRun(assessment, root)}\n`);
