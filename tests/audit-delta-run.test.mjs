@@ -382,3 +382,28 @@ describe('audit-r4 findings', () => {
     assert.equal(fs.existsSync(path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json.lock`)), false);
   });
 });
+
+describe('audit-r5 findings', () => {
+  test('a conflicting or torn existing record is refused BEFORE any audit is bought', async () => {
+    const head = commit('src/a.js', 'one\nfixed\n', 'fix');
+    fs.writeFileSync(path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json`), '{ torn');
+    const r = await run();
+    assert.equal(r.code, 'ERROR');
+    assert.equal(calls.length, 0);
+  });
+
+  test('a record published while this invocation waited for the lock is reused, not re-audited', async () => {
+    const head = commit('src/a.js', 'one\nfixed\n', 'fix');
+    assert.equal((await run()).code, 'PASS');
+    const n = calls.length;
+    const rec = path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json`);
+    const saved = fs.readFileSync(rec, 'utf8');
+    fs.rmSync(rec);
+    // Simulate A seeing no record, then B publishing before A takes the lock: the first read is empty, the late one is not.
+    const realRead = fs.readFileSync; let reads = 0;
+    fs.readFileSync = (p, ...a) => { if (String(p) === rec && reads++ === 0) { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; } return realRead(p, ...a); };
+    fs.writeFileSync(rec, saved);
+    try { const r = await run(); assert.equal(r.reused, true); } finally { fs.readFileSync = realRead; }
+    assert.equal(calls.length, n);
+  });
+});

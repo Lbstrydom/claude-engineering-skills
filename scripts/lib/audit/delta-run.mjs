@@ -164,12 +164,20 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const expected = { headSha, headTree, parentSha: fromSha, runId: parent.runId, depth: parent.depth + 1, cumulativeLines: parent.cumulativeLines + evaluation.summary.changedLines, allowReason: evaluation.summary.allowReason ?? null, scopeBase: scopeInfo?.base ?? null };
   const sameRecord = (r) => r?.kind === 'audit-delta/v1' && r.verdict?.verdict === 'PASS' && r.headSha === expected.headSha && r.headTree === expected.headTree && r.parent?.auditedSha === expected.parentSha
     && r.parent?.runId === expected.runId && r.depth === expected.depth && r.cumulativeLines === expected.cumulativeLines && (r.allowReason ?? null) === expected.allowReason && (r.scope?.base ?? null) === expected.scopeBase;
-  const existing = readJson(recFile);
-  if (sameRecord(existing)) return { code: 'PASS', exitCode: EXIT.PASS, record: existing, note: formatDeltaNote(existing), verdict: existing.verdict, summary: evaluation.summary, reused: true };
+  const settle = () => {
+    const existing = readJson(recFile);
+    if (sameRecord(existing)) return { code: 'PASS', exitCode: EXIT.PASS, record: existing, note: formatDeltaNote(existing), verdict: existing.verdict, summary: evaluation.summary, reused: true };
+    if (fs.existsSync(recFile)) return err(`${path.relative(root, recFile)} already exists, is unreadable or conflicts with the current parent evidence; inspect it, do not overwrite (no audit was bought)`);
+    return null;
+  };
+  const early = settle();
+  if (early) return early;
   // One audit per range at a time: a second concurrent invocation would buy the same audit twice.
   const lockFile = `${recFile}.lock`;
   try { fs.closeSync(fs.openSync(lockFile, 'wx')); } catch (e) { if (e.code === 'EEXIST') return err(`another delta audit of this range is running (${path.relative(root, lockFile)}); if it is stale, remove it`); throw e; }
   try {
+    const late = settle(); // another invocation may have published while this one waited for the lock
+    if (late) return late;
     return await auditAndRecord();
   } finally { try { fs.rmSync(lockFile, { force: true }); } catch { /* a stale lock is named in the next refusal */ } }
 
