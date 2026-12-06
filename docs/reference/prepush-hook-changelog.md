@@ -250,3 +250,6 @@ worktree's synced tree, else the MAIN checkout's (a fresh worktree's own `script
 `$CLAUDE_AUDIT_LOOP_DIR/scripts`. Not found: a stderr line, the push goes on. Found, the probe exits 0 (hydrated) or 7 (diagnosed refusal, already printed); ANY other status (a crash exits 1) is a probe failure: REFUSED. A consumer declares
 generated inputs (`public/index.html`, remedy `npm run prebuild`) in the tracked `.worktree-required-inputs.json`. The hook body's block lives in
 `scripts/lib/prepush-hydration-block.mjs`. Re-install: `npm run hooks:install -- --target <name>` (after the consumer's sync).
+Staleness (added to v20 before merge): in a linked worktree whose synced tree is non-empty, the bundle stamp (`commitSha` in `scripts/.sync-manifest.json`) must equal
+the main checkout's, else `pre-push NOT RUN` with `npm run skills:hydrate` (`skills:hydrate` copies once and nothing rechecked it: 8 of 17 wine worktrees carried a pre-fix tree).
+A main checkout with no readable stamp is not a verdict; the main checkout itself is never judged.

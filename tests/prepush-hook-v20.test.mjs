@@ -264,6 +264,31 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
     } finally { fx.dispose(); }
   });
 
+  it('STALE hydration: a hydrated worktree whose bundle stamp differs from the main checkout is refused; an equal stamp passes', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture();
+    try {
+      const stamp = (dir, sha) => fs.writeFileSync(path.join(dir, 'scripts', '.sync-manifest.json'), JSON.stringify({ commitSha: sha }));
+      fs.mkdirSync(path.join(fx.consumer, 'scripts'), { recursive: true });
+      stamp(fx.consumer, 'b'.repeat(40));
+      const wt = path.join(fx.base, 'wt');
+      git(['worktree', 'add', '-q', '-b', 'feat', wt], fx.consumer);
+      hydrate(wt);
+      writeProbe(path.join(wt, TOOLING));
+      fs.mkdirSync(path.join(wt, 'scripts'), { recursive: true });
+      stamp(wt, 'a'.repeat(40));
+      const stale = runHook(wt, fx.source);
+      assert.equal(stale.status, 1, stale.stderr);
+      assert.match(stale.stderr, /pre-push NOT RUN/);
+      assert.match(stale.stderr, /STALE.*aaaaaaaa.*bbbbbbbb/);
+      assert.match(stale.stderr, /npm run skills:hydrate/);
+      assert.equal(fs.existsSync(path.join(wt, LOCAL_RAN)), false);
+      stamp(wt, 'b'.repeat(40));   // re-hydrated: the same hook now lets it through
+      const fresh = runHook(wt, fx.source);
+      assert.equal(fresh.status, 0, fresh.stderr);
+    } finally { fx.dispose(); }
+  });
+
   it('a delete-only push is not refused for an unhydrated tree (nothing is published)', (t) => {
     if (!HAS_BASH) return t.skip('bash is required');
     const fx = makeFixture({ declared: [{ path: 'public/index.html', remedy: 'npm run prebuild' }] });

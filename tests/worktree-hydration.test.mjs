@@ -105,6 +105,47 @@ describe('assessHydration', () => {
     assert.match(r.problems[0].what, /package.json unreadable/);
   });
 
+  describe('a STALE hydrated tree (bundle stamp differs from the main checkout)', () => {
+    const stamped = (sha, extra = {}) => ({ 'scripts/.sync-manifest.json': JSON.stringify(sha === null ? {} : { commitSha: sha }), ...extra });
+    const SHA_A = 'a'.repeat(40);
+    const SHA_B = 'b'.repeat(40);
+    const wtree = (sha) => healthy(stamped(sha));
+
+    test('STALE: a different stamp is refused with skills:hydrate, naming both stamps', () => {
+      const r = assessHydration(wtree(SHA_A), { mainRoot: tree({ ...stamped(SHA_B) }) });
+      assert.equal(r.ok, false);
+      assert.equal(r.problems[0].kind, 'tooling');
+      assert.equal(r.problems[0].remedy, 'npm run skills:hydrate');
+      assert.match(r.problems[0].what, /STALE.*aaaaaaaa.*bbbbbbbb/);
+    });
+
+    test('a worktree with NO stamp while the main has one is stale too', () => {
+      const r = assessHydration(wtree(null), { mainRoot: tree({ ...stamped(SHA_B) }) });
+      assert.equal(r.ok, false);
+      assert.match(r.problems[0].what, /stamp is missing/);
+    });
+
+    test('FRESH: an equal stamp (case-insensitive) passes', () => {
+      assert.equal(assessHydration(wtree(SHA_A), { mainRoot: tree({ ...stamped(SHA_A.toUpperCase()) }) }).ok, true);
+    });
+
+    test('no usable stamp in the main checkout: nothing to compare against, not a verdict', () => {
+      assert.equal(assessHydration(wtree(SHA_A), { mainRoot: tree({ 'README.md': 'x' }) }).ok, true);
+      assert.equal(assessHydration(wtree(SHA_A), { mainRoot: tree({ ...stamped(null) }) }).ok, true);
+    });
+
+    test('negative control: the same differing stamps are NOT judged without a mainRoot, nor when the root IS the main checkout', () => {
+      const w = wtree(SHA_A);
+      assert.equal(assessHydration(w).ok, true);
+      assert.equal(assessHydration(w, { mainRoot: w }).ok, true);
+    });
+
+    test('a non-consumer (no bootstrap) is never judged on a stamp', () => {
+      const w = tree({ 'package.json': PKG, 'node_modules/zod/package.json': '{}', ...stamped(SHA_A) });
+      assert.equal(assessHydration(w, { mainRoot: tree({ ...stamped(SHA_B) }) }).ok, true);
+    });
+  });
+
   test('an unreadable package.json is not a pass', () => {
     const root = tree({ 'package.json': '{broken', ...BOOT });
     assert.equal(assessHydration(root).ok, false);

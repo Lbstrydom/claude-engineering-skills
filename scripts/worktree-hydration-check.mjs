@@ -17,6 +17,8 @@ import path from 'node:path';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { HYDRATION_NOT_HYDRATED_EXIT } from './lib/prepush-hydration-block.mjs';
+import { execFileSync } from 'node:child_process';
+import { resolveMainWorktree } from './skills-hydrate.mjs';
 import { assessHydration, formatNotRun } from './lib/worktree-hydration.mjs';
 
 const KNOWN_FLAGS = ['--root', '--help', '-h', '--selfcheck-relocation'];
@@ -42,7 +44,8 @@ async function main() {
   if (process.argv.includes('--help') || process.argv.includes('-h')) { process.stderr.write(`${HELP}\n`); await finishAndExit(0); return; }
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); await finishAndExit(0); return; }
   const root = path.resolve(rootArg ?? process.cwd());
-  const assessment = assessHydration(root);
+  const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000 });
+  const assessment = assessHydration(root, { mainRoot: resolveMainWorktree(run) });
   if (assessment.ok) { await finishAndExit(0); return; }
   process.stderr.write(`${formatNotRun(assessment, root)}\n`);
   await finishAndExit(HYDRATION_NOT_HYDRATED_EXIT);
