@@ -26,7 +26,8 @@ meaningful key fails loudly (`scripts/lib/visual/schema.mjs`).
     "excludeSelectors": [".promo-hero"],    // intentional-variation escape hatch
     "allowOverlapWith": [".tooltip"],       // layout-physics allowlist
     "nodeBudget": 400,                      // cap; exceeding → unverified_due_to_budget
-    "interactiveBudget": 120                // cap on CDP-per-node pseudo-state probing
+    "interactiveBudget": 120,               // cap on CDP-per-node pseudo-state probing
+    "reach": [{ "do": "click", "selector": "#open-wizard" }] // optional steps that OPEN an interaction-only surface
   }],
   "tokenSources": [{
     "type": "css-vars", "path": "src/tokens.css", "theme": null,
@@ -44,6 +45,15 @@ meaningful key fails loudly (`scripts/lib/visual/schema.mjs`).
   }
 }
 ```
+
+**`reach`** (optional, default `[]`) makes interaction-opened surfaces (a modal, a drawer, a
+wizard started from a menu) auditable. Steps run in order, per device × theme, on a fresh
+page after it has settled and BEFORE the surface is captured: `{"do":"click","selector"}`,
+`{"do":"type","selector","text"}`, `{"do":"press","key"[,"selector"]}`, `{"do":"waitFor",
+"selector"}`, `{"do":"goto","path":"/x?y=1"}` (same-origin path only). A step that fails, or a
+surface still empty afterwards, makes that surface **unverified** (never clean). Steps only
+open the surface — every check stays a computed-style assertion (scope firewall). A surface
+with no `reach` that is hidden at load stays unverifiable.
 
 `themes[].apply`'s shape is a discriminated union on `mode` — the example above shows only
 `class`; every mode's own fields are in the Theme-apply protocol section below, not
