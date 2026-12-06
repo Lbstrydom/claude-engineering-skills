@@ -22,7 +22,9 @@ small change inside what was audited, and did someone look at it?*
 3. `evaluateDelta` (pure) → refusals or eligible. A refusal calls no audit and writes nothing; exit 2 = run a full round.
 4. Eligible: one scoped `openai-audit code --round 1` over the delta diff only. It is a fresh round-1 SUBJECT (the delta),
    not a continuation, so it neither consumes nor evades the cap counter; the size caps are what bound it.
-5. `deltaVerdict`: PASS needs a measured result with no HIGH/MEDIUM. INCOMPLETE/withheld convergence = UNMEASURED (exit 3).
+5. `deltaVerdict` fails closed: PASS needs a findings list, `runStatus` complete, coverage complete+pass, `_auditedSha`/`_auditedTree`
+   equal to the recorded head, audit exit 0, and no HIGH/MEDIUM. Anything else is UNMEASURED (exit 3). The head must be the
+   checked-out HEAD of a clean tree, before and after.
 6. Only PASS writes `.audit/delta-<head12>.json` (names parent run + sha, head sha/tree, size, depth, `countsAsRound:false`)
    and prints the one-line `Audit-Delta:` note for the PR body.
 
@@ -30,7 +32,8 @@ small change inside what was audited, and did someone look at it?*
 
 1. A delta with no parent evidence for exactly `<from>` — it extends an audit, it cannot be the first one.
 2. A rewritten history or a merge commit in the range — code in the head that the delta diff does not show.
-3. A big change in small steps — per-delta caps (3 files, 60 lines), cumulative cap (150), chain depth (2); binary/unknown size
+3. A big change in small steps — per-delta caps (3 files, 60 lines, 200,000 patch bytes), cumulative cap (150), chain depth (2),
+   chain records immutable and keyed parent+head (a shorter path to the same head cannot reset depth); binary/unknown size
    counts as over. No option lifts a cap; over a cap the answer is a full round.
 4. A file outside the original audit scope, unless `--allow-new-files` carries a 15+ char reason; it still counts toward size.
 5. The audit machinery, gates, hooks, CI, baselines, lockfiles, migrations, CODEOWNERS or merge path; any sensitive path.

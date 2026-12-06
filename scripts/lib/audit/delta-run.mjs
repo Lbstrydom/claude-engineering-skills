@@ -1,12 +1,21 @@
 /**
  * @fileoverview The IO half of the delta audit (`scripts/audit-delta.mjs`): reads the git facts and the parent
  * audit's evidence, asks {@link evaluateDelta}, and ONLY IF it is eligible spends one scoped audit over the
- * post-audit diff. A refusal calls nothing and writes nothing. Only a `PASS` writes `.audit/delta-<head12>.json`.
+ * post-audit diff. A refusal calls nothing and writes nothing. Only a `PASS` writes
+ * `.audit/delta-<from12>-<head12>.json`.
  *
  * **Parent evidence** is either the gate-evidence marker the audit wrote for exactly `from`
- * (`.audit/last-audit-run.json`, {@link GATE_EVIDENCE_RELPATH}) or a prior delta record whose head IS `from`
- * (a chain; depth and cumulative lines carry). Local files are provenance, necessary not sufficient: the cited note
- * names the run id and both shas so a coordinator can check the store and the PR head.
+ * (`.audit/last-audit-run.json`, {@link GATE_EVIDENCE_RELPATH}), validated as its writer's contract (a run id of the
+ * right shape, a parseable time, and an `auditedTree` that IS `from`'s git tree), or a prior delta record whose head IS
+ * `from` (a chain). The original SCOPE comes from the parent audit's own result (`_diffBase` of the result carrying that
+ * run id), never from a caller's guess; with no such result an explicit `--base` is required. Local files are
+ * provenance, necessary not sufficient: the cited note names the run id and both shas so a coordinator can check them.
+ *
+ * **The audit reads THIS checkout**, so the head must be the checked-out HEAD of a clean tree, before and after; the
+ * result must carry `_auditedSha`/`_auditedTree` equal to the head being recorded, and the audit must exit 0 and write a
+ * result file that this invocation created (a unique path, removed first). Chain records are immutable and keyed by
+ * parent AND head; the lookup takes the most conservative one (deepest, largest cumulative) so a second path to the same
+ * head cannot reset the depth.
  *
  * Exit codes: 0 PASS (or ELIGIBLE under check-only) · 1 cannot run · 2 REFUSED, a full round is required ·
  * 3 UNMEASURED (the audit was incomplete) · 5 FAIL (findings). 2 and 5 are never a pass.
@@ -15,84 +24,137 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { GATE_EVIDENCE_RELPATH } from './gate-evidence.mjs';
-import { buildDeltaRecord, deltaVerdict, evaluateDelta, formatDeltaNote } from './delta-verify.mjs';
+import { RUN_ID_RE } from '../commit-trailers.mjs';
+import { DELTA_LIMITS, buildDeltaRecord, deltaVerdict, evaluateDelta, formatDeltaNote } from './delta-verify.mjs';
 
 const EXIT = Object.freeze({ PASS: 0, ELIGIBLE: 0, ERROR: 1, REFUSED: 2, UNMEASURED: 3, FAIL: 5 });
 
-const defaultGit = (root) => (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 }).trim();
+const defaultGit = (root) => (args, opts = {}) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: opts.maxBuffer ?? 64 * 1024 * 1024 });
+// @duplicate-justification: target=scripts/setup-permissions.mjs:readJson reason=that helper is private to an unrelated CLI; a shared reader would couple the audit path to it
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
 const lines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
-/** `git diff --numstat -M` rows -> [{path, oldPath?, added, deleted}] (binary '-' counts become null). */
-function parseNumstat(out) {
-  return lines(out).map((row) => {
-    const [a, d, ...rest] = row.split('\t');
-    const spec = rest.join('\t');
-    const m = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(spec);
-    const arrow = / => /.exec(spec);
-    let p = spec; let oldPath;
-    if (m) { p = `${m[1]}${m[3]}${m[4]}`.replace(/\/\//g, '/'); oldPath = `${m[1]}${m[2]}${m[4]}`.replace(/\/\//g, '/'); }
-    else if (arrow) { [oldPath, p] = spec.split(' => '); }
+/**
+ * `git diff --numstat -z -M` -> [{path, oldPath?, added, deleted}]. NUL-delimited, so a name holding ' => ', a tab or
+ * non-ASCII bytes is exact. A rename record is `added\tdeleted\t\0old\0new\0`; binary counts ('-') become null.
+ * @param {string} out
+ */
+export function parseNumstatZ(out) {
+  const parts = out.split('\0');
+  const rows = [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const head = parts[i];
+    if (!head) continue;
+    const m = /^(-|\d+)\t(-|\d+)\t(.*)$/s.exec(head);
+    if (!m) throw new Error(`unparseable numstat record: ${JSON.stringify(head.slice(0, 80))}`);
     const n = (v) => (v === '-' ? null : Number(v));
-    return { path: p, ...(oldPath ? { oldPath } : {}), added: n(a), deleted: n(d) };
-  });
+    if (m[3] === '') { rows.push({ path: parts[i + 2], oldPath: parts[i + 1], added: n(m[1]), deleted: n(m[2]) }); i += 2; }
+    else rows.push({ path: m[3], added: n(m[1]), deleted: n(m[2]) });
+  }
+  return rows;
+}
+
+/** Find the parent audit's own result (by run id) to read the base it actually diffed against. */
+function parentScopeBase(auditDir, runId) {
+  let names = [];
+  try { names = fs.readdirSync(auditDir).filter((f) => f.endsWith('-result.json')); } catch { return null; }
+  for (const n of names) {
+    const r = readJson(path.join(auditDir, n));
+    if (r?._cloudRunId === runId && typeof r._diffBase === 'string' && r._diffBase) return r._diffBase;
+  }
+  return null;
+}
+
+/** The most conservative chain record whose head IS `from`: deepest, then largest cumulative. */
+function chainRecord(auditDir, from) {
+  let names = [];
+  try { names = fs.readdirSync(auditDir).filter((f) => /^delta-[0-9a-f]{12}-[0-9a-f]{12}\.json$/.test(f)); } catch { return null; }
+  const recs = names.map((n) => readJson(path.join(auditDir, n))).filter((r) => r?.kind === 'audit-delta/v1' && r.headSha === from);
+  recs.sort((a, b) => (b.depth - a.depth) || (b.cumulativeLines - a.cumulativeLines));
+  return recs[0] ?? null;
 }
 
 /**
- * @param {{root: string, from: string, head?: string, planFile?: string, base?: string, allowNewFiles?: string|null,
+ * @param {{root: string, from: string, head?: string, planFile?: string, base?: string|null, allowNewFiles?: string|null,
  *   checkOnly?: boolean, sid?: string, io?: {git?: Function, runAudit?: Function, nowIso?: string}}} o
  * @returns {Promise<{code: string, exitCode: number, refusals?: object[], note?: string, record?: object, verdict?: object, summary?: object, error?: string}>}
  */
-export async function runDelta({ root, from, head = 'HEAD', planFile, base = 'origin/main', allowNewFiles = null, checkOnly = false, sid, io = {} }) {
-  const git = io.git ?? defaultGit(root);
+export async function runDelta({ root, from, head = 'HEAD', planFile, base = null, allowNewFiles = null, checkOnly = false, sid, io = {} }) {
+  const git = (io.git ?? defaultGit(root));
   const err = (error) => ({ code: 'ERROR', exitCode: EXIT.ERROR, error });
-  let fromSha; let headSha; let headTree;
+  let fromSha; let headSha; let headTree; let fromTree;
   try {
-    fromSha = git(['rev-parse', '--verify', `${from}^{commit}`]);
-    headSha = git(['rev-parse', '--verify', `${head}^{commit}`]);
-    headTree = git(['rev-parse', `${headSha}^{tree}`]);
+    fromSha = git(['rev-parse', '--verify', `${from}^{commit}`]).trim();
+    headSha = git(['rev-parse', '--verify', `${head}^{commit}`]).trim();
+    headTree = git(['rev-parse', `${headSha}^{tree}`]).trim();
+    fromTree = git(['rev-parse', `${fromSha}^{tree}`]).trim();
   } catch (e) { return err(`cannot resolve --from/--head: ${String(e.stderr ?? e.message).trim()}`); }
+
+  // The audit reads the working tree, so the recorded head must BE the checked-out HEAD of a clean tree.
+  const checkout = () => {
+    try { return { sha: git(['rev-parse', 'HEAD']).trim(), dirty: git(['status', '--porcelain']).trim() !== '' }; } catch { return null; }
+  };
+  const co = checkout();
+  if (!co) return err('cannot read the checkout state');
+  if (co.sha !== headSha) return err(`--head ${headSha.slice(0, 12)} is not the checked-out HEAD ${co.sha.slice(0, 12)}: the audit reads the working tree, check the head out first`);
+  if (co.dirty && !checkOnly) return err('the working tree is not clean: the audit would read uncommitted bytes, not the head being recorded');
 
   let isAncestor = true;
   try { git(['merge-base', '--is-ancestor', fromSha, headSha]); } catch { isAncestor = false; }
   const mergeCommits = isAncestor ? lines(git(['rev-list', '--merges', `${fromSha}..${headSha}`])).length : 0;
-  const files = isAncestor ? parseNumstat(git(['diff', '--numstat', '-M', fromSha, headSha])) : [];
+  let files = []; let patchBytes = 0; let patch = '';
+  if (isAncestor) {
+    try { files = parseNumstatZ(git(['diff', '--numstat', '-z', '-M', fromSha, headSha])); } catch (e) { return err(`cannot read the delta: ${e.message}`); }
+    try { patch = git(['diff', fromSha, headSha], { maxBuffer: DELTA_LIMITS.maxPatchBytes + 1 }); patchBytes = Buffer.byteLength(patch); } catch { patchBytes = Infinity; }
+  }
 
+  const auditDir = path.join(root, '.audit');
   let parent = null;
-  const chain = readJson(path.join(root, '.audit', `delta-${fromSha.slice(0, 12)}.json`));
-  if (chain?.kind === 'audit-delta/v1' && chain.headSha === fromSha) {
+  const chain = chainRecord(auditDir, fromSha);
+  if (chain) {
     parent = { auditedSha: fromSha, runId: chain.parent.runId, auditedFiles: chain.auditedFiles, depth: chain.depth, cumulativeLines: chain.cumulativeLines };
   } else {
     const ev = readJson(path.join(root, GATE_EVIDENCE_RELPATH));
-    if (ev?.runId && ev.auditedSha === fromSha) {
-      let scope = [];
-      try { scope = lines(git(['diff', '--name-only', `${git(['merge-base', base, fromSha])}`, fromSha])); } catch { scope = null; }
-      if (scope === null) return err(`cannot derive the original audit scope: no merge-base of ${base} and ${fromSha.slice(0, 12)} (pass --base)`);
+    const valid = ev && RUN_ID_RE.test(String(ev.runId ?? '')) && Number.isFinite(Date.parse(ev.ts)) && ev.auditedSha === fromSha
+      && typeof ev.auditedTree === 'string' && ev.auditedTree === fromTree;
+    if (valid) {
+      const recorded = parentScopeBase(auditDir, ev.runId);
+      if (recorded && base && recorded !== base) return err(`--base ${base} disagrees with the base the parent audit recorded (${recorded.slice(0, 12)})`);
+      const scopeBase = recorded ?? base;
+      if (!scopeBase) return err('the original audit scope cannot be derived: the parent audit result is not on disk; pass --base <the base that audit diffed against>');
+      let scope;
+      try { scope = lines(git(['diff', '--name-only', scopeBase, fromSha])); } catch { return err(`cannot derive the original audit scope from base ${scopeBase}`); }
       parent = { auditedSha: fromSha, runId: ev.runId, auditedFiles: scope, depth: 0, cumulativeLines: 0 };
     }
   }
 
-  const evaluation = evaluateDelta({ parent, range: { from: fromSha, isAncestor, mergeCommits, files }, options: { allowNewFiles } });
+  const evaluation = evaluateDelta({ parent, range: { from: fromSha, isAncestor, mergeCommits, files, patchBytes }, options: { allowNewFiles } });
   if (!evaluation.eligible) return { code: 'REFUSED', exitCode: EXIT.REFUSED, refusals: evaluation.refusals, summary: evaluation.summary };
   if (checkOnly) return { code: 'ELIGIBLE', exitCode: EXIT.ELIGIBLE, summary: evaluation.summary };
   if (!planFile) return err('--plan <file> is required to run the audit');
 
-  const auditDir = path.join(root, '.audit');
   fs.mkdirSync(auditDir, { recursive: true });
-  const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${Date.now()}`;
+  const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
-  fs.writeFileSync(patchFile, `${git(['diff', fromSha, headSha])}\n`);
-  const changed = files.map((f) => f.path);
-  const { result } = await io.runAudit({ planFile, patchFile, changed, sid: dsid, resultFile: path.join(auditDir, `${dsid}-r1-result.json`) });
+  const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
+  fs.rmSync(resultFile, { force: true }); // a result this invocation did not create can never be read as its own
+  fs.writeFileSync(patchFile, `${patch}\n`);
+  const { result, status } = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile });
 
-  const verdict = deltaVerdict(result);
+  const after = checkout();
+  let verdict;
+  if (status !== 0) verdict = { verdict: 'UNMEASURED', high: 0, medium: 0, low: 0, reason: `the audit exited ${status}` };
+  else if (!after || after.sha !== headSha || after.dirty) verdict = { verdict: 'UNMEASURED', high: 0, medium: 0, low: 0, reason: 'the checkout changed while the audit ran' };
+  else verdict = deltaVerdict(result, { headSha, headTree });
   if (verdict.verdict !== 'PASS') {
     const code = verdict.verdict === 'FAIL' ? 'FAIL' : 'UNMEASURED';
     return { code, exitCode: EXIT[code], verdict, summary: evaluation.summary };
   }
   const record = buildDeltaRecord({ parent, headSha, headTree, evaluation, verdict, nowIso: io.nowIso, sid: dsid });
-  fs.writeFileSync(path.join(auditDir, `delta-${headSha.slice(0, 12)}.json`), `${JSON.stringify(record, null, 2)}\n`);
+  const recFile = path.join(auditDir, `delta-${fromSha.slice(0, 12)}-${headSha.slice(0, 12)}.json`);
+  try { fs.writeFileSync(recFile, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
   return { code: 'PASS', exitCode: EXIT.PASS, record, note: formatDeltaNote(record), verdict, summary: evaluation.summary };
 }

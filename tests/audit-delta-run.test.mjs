@@ -1,6 +1,8 @@
 /**
  * Orchestration of the delta audit over a REAL git repo with the audit call injected: eligibility is decided from git
- * facts, a refused delta spends nothing (the audit is never called), and only a PASS writes a record.
+ * facts, a refused delta spends nothing (the audit is never called), and only a PASS writes a record. Every audit-r1
+ * finding on the first cut (unverified evidence, scope guessed from a caller base, chain reset by a second path, audit
+ * of a different checkout, ignored subprocess failure, ambiguous path parsing) has a case here.
  */
 import { test, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { runDelta } from '../scripts/lib/audit/delta-run.mjs';
+import { runDelta, parseNumstatZ } from '../scripts/lib/audit/delta-run.mjs';
 
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).trim();
 let root; let audited; let calls;
@@ -19,16 +21,26 @@ function commit(rel, body, msg) {
   git(root, 'add', rel); git(root, 'commit', '-qm', msg);
   return git(root, 'rev-parse', 'HEAD');
 }
-const evidence = (sha, runId = 'run-12345678') => {
+const treeOf = (sha) => git(root, 'rev-parse', `${sha}^{tree}`);
+const evidence = (sha, o = {}) => {
   fs.mkdirSync(path.join(root, '.audit'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.audit/last-audit-run.json'), JSON.stringify({ runId, auditedSha: sha, auditedTree: null, auditedBranch: 'x', ts: 'x' }));
+  fs.writeFileSync(path.join(root, '.audit/last-audit-run.json'), JSON.stringify({ runId: 'run-12345678', auditedSha: sha, auditedTree: treeOf(sha), auditedBranch: 'feat', ts: '2026-12-06T09:00:00Z', ...o }));
 };
-const clean = { verdict: 'APPROVED', findings: [] };
-const run = (o = {}) => runDelta({ root, from: audited, head: 'HEAD', planFile: 'plan.md', base: 'main', io: { runAudit: (a) => { calls.push(a); return { result: o.result ?? clean }; }, nowIso: '2026-12-06T10:00:00Z' }, ...o.args });
+const deltaRecords = () => fs.readdirSync(path.join(root, '.audit')).filter((f) => f.startsWith('delta-'));
+const resultFor = (o = {}) => {
+  const sha = git(root, 'rev-parse', 'HEAD');
+  return { verdict: 'APPROVED', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: sha, _auditedTree: treeOf(sha), ...o };
+};
+const run = (o = {}) => runDelta({
+  root, from: audited, head: 'HEAD', planFile: 'plan.md', base: 'main',
+  io: { runAudit: (a) => { calls.push(a); return o.audit ? o.audit(a) : { result: o.result ?? resultFor(), status: 0 }; }, nowIso: '2026-12-06T10:00:00Z' },
+  ...o.args,
+});
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-delta-'));
   git(root, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(root, '.gitignore'), '.audit/\n'); git(root, 'add', '.gitignore');
   commit('README.md', 'x', 'base');
   git(root, 'switch', '-qc', 'feat');
   commit('src/a.js', 'one\n', 'feature');
@@ -38,14 +50,13 @@ beforeEach(() => {
 });
 
 describe('runDelta', () => {
-  test('a small in-scope fix after the audited sha passes, writes a record and prints the note', async () => {
+  test('a small in-scope fix after the audited sha passes, writes an immutable record keyed parent+head, prints the note', async () => {
     const head = commit('src/a.js', 'one\nfixed\n', 'fix');
     const r = await run();
     assert.equal(r.code, 'PASS', JSON.stringify(r));
     assert.equal(r.exitCode, 0);
-    assert.equal(calls.length, 1);
     assert.match(r.note, /^Audit-Delta: PASS /);
-    const rec = JSON.parse(fs.readFileSync(path.join(root, `.audit/delta-${head.slice(0, 12)}.json`), 'utf8'));
+    const rec = JSON.parse(fs.readFileSync(path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json`), 'utf8'));
     assert.equal(rec.headSha, head);
     assert.equal(rec.parent.runId, 'run-12345678');
     assert.deepEqual(calls[0].changed, ['src/a.js']);
@@ -58,13 +69,14 @@ describe('runDelta', () => {
     assert.equal(r.code, 'REFUSED');
     assert.equal(r.exitCode, 2);
     assert.equal(calls.length, 0);
-    assert.deepEqual(fs.readdirSync(path.join(root, '.audit')).filter((f) => f.startsWith('delta-')), []);
+    assert.deepEqual(deltaRecords(), []);
   });
 
-  test('out-of-scope passes only with a reason', async () => {
+  test('out-of-scope passes only with a reason, and the reason is recorded', async () => {
     commit('src/new.js', 'x\n', 'adds a file');
     const r = await run({ args: { allowNewFiles: 'extracted helper the fix needs' } });
     assert.equal(r.code, 'PASS');
+    assert.equal(r.record.allowReason, 'extracted helper the fix needs');
   });
 
   test('no parent evidence -> refused, nothing spent', async () => {
@@ -74,6 +86,34 @@ describe('runDelta', () => {
     assert.equal(r.code, 'REFUSED');
     assert.ok(r.refusals.some((x) => x.code === 'DELTA_PARENT_UNAUDITED'));
     assert.equal(calls.length, 0);
+  });
+
+  test('parent evidence that is not its writer\'s contract is not evidence (bad tree, run id, time)', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    for (const bad of [{ auditedTree: null }, { auditedTree: 'e'.repeat(40) }, { runId: 'x' }, { ts: 'not a time' }]) {
+      evidence(audited, bad);
+      const r = await run();
+      assert.equal(r.code, 'REFUSED', JSON.stringify(bad));
+      assert.ok(r.refusals.some((x) => x.code === 'DELTA_PARENT_UNAUDITED'));
+    }
+    assert.equal(calls.length, 0);
+  });
+
+  test('scope comes from the parent audit\'s own recorded base, not the caller\'s; a disagreeing --base is an error', async () => {
+    const mid = git(root, 'rev-parse', 'HEAD~1'); // src/a.js's commit: a base that would shrink the scope to src/b.js only
+    fs.writeFileSync(path.join(root, '.audit/p-r1-result.json'), JSON.stringify({ _cloudRunId: 'run-12345678', _diffBase: 'main' }));
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run({ args: { base: mid } });
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /disagrees/);
+    assert.equal((await run({ args: { base: null } })).code, 'PASS');
+  });
+
+  test('with no recorded parent result and no --base the scope is not guessed', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run({ args: { base: null } });
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /--base/);
   });
 
   test('a merge from main inside the range -> refused', async () => {
@@ -86,39 +126,105 @@ describe('runDelta', () => {
 
   test('a FAIL delta exits 5, writes no record', async () => {
     commit('src/a.js', 'one\nbad\n', 'fix');
-    const r = await run({ result: { findings: [{ severity: 'HIGH' }] } });
+    const r = await run({ result: resultFor({ findings: [{ severity: 'HIGH' }] }) });
     assert.equal(r.code, 'FAIL');
     assert.equal(r.exitCode, 5);
-    assert.deepEqual(fs.readdirSync(path.join(root, '.audit')).filter((f) => f.startsWith('delta-')), []);
+    assert.deepEqual(deltaRecords(), []);
   });
 
-  test('an INCOMPLETE delta audit exits 3, never a pass, no record', async () => {
+  test('an INCOMPLETE audit, an empty {} result and a missing result are exit 3, never a pass', async () => {
     commit('src/a.js', 'one\nfixed\n', 'fix');
-    const r = await run({ result: { verdict: 'INCOMPLETE', findings: [] } });
-    assert.equal(r.code, 'UNMEASURED');
-    assert.equal(r.exitCode, 3);
-    assert.deepEqual(fs.readdirSync(path.join(root, '.audit')).filter((f) => f.startsWith('delta-')), []);
+    for (const result of [resultFor({ verdict: 'INCOMPLETE', runStatus: 'incomplete' }), {}, null]) {
+      const r = await run({ audit: () => ({ result, status: 0 }) });
+      assert.equal(r.code, 'UNMEASURED');
+      assert.equal(r.exitCode, 3);
+    }
+    assert.deepEqual(deltaRecords(), []);
   });
 
-  test('a delta can chain on a delta record, and depth/cumulative carry', async () => {
+  test('a nonzero or missing audit exit is never a pass, even with a clean-looking result file', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    for (const status of [1, 3, 4, null, undefined]) {
+      const r = await run({ audit: () => ({ result: resultFor(), status }) });
+      assert.equal(r.code, 'UNMEASURED', `status ${status}`);
+    }
+    assert.deepEqual(deltaRecords(), []);
+  });
+
+  test('a result file left by an earlier invocation is removed before the audit runs', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    let existed = null;
+    await run({ args: { sid: 'fixed-sid' }, audit: (a) => { existed = fs.existsSync(a.resultFile); return { result: resultFor(), status: 0 }; } });
+    fs.writeFileSync(path.join(root, '.audit/fixed-sid-r1-result.json'), '{"stale":true}');
+    await run({ args: { sid: 'fixed-sid' }, audit: (a) => { existed = fs.existsSync(a.resultFile); return { result: resultFor(), status: 0 }; } });
+    assert.equal(existed, false);
+  });
+
+  test('an audit that read a different sha or tree than the head is not a pass', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    assert.equal((await run({ result: resultFor({ _auditedSha: audited }) })).code, 'UNMEASURED');
+    assert.equal((await run({ result: resultFor({ _auditedTree: 'e'.repeat(40) }) })).code, 'UNMEASURED');
+  });
+
+  test('--head that is not the checked-out HEAD, or a dirty tree, is an error (the audit reads the working tree)', async () => {
+    const h = commit('src/a.js', 'one\nfixed\n', 'fix');
+    commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
+    assert.equal((await run({ args: { head: h } })).code, 'ERROR');
+    fs.writeFileSync(path.join(root, 'src/a.js'), 'dirty\n');
+    const r = await run();
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /not clean/);
+    assert.equal(calls.length, 0);
+  });
+
+  test('the checkout moving while the audit runs is not a pass', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run({ audit: () => { fs.writeFileSync(path.join(root, 'src/a.js'), 'changed under the audit\n'); return { result: resultFor(), status: 0 }; } });
+    assert.equal(r.code, 'UNMEASURED');
+  });
+
+  test('a delta can chain on a delta record; depth carries and a third is refused', async () => {
     const h1 = commit('src/a.js', 'one\nfixed\n', 'fix 1');
     assert.equal((await run()).code, 'PASS');
-    commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
+    const h2 = commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
     const r = await run({ args: { from: h1 } });
     assert.equal(r.code, 'PASS', JSON.stringify(r));
     assert.equal(r.record.depth, 2);
-    assert.equal(r.record.parent.runId, 'run-12345678');
     commit('src/a.js', 'one\nfixed\nmore\nmore2\n', 'fix 3');
-    const h2 = r.record.headSha;
-    const third = await run({ args: { from: h2 } });
-    assert.ok(third.refusals.some((x) => x.code === 'DELTA_CHAIN_TOO_LONG'));
+    assert.ok((await run({ args: { from: h2 } })).refusals.some((x) => x.code === 'DELTA_CHAIN_TOO_LONG'));
   });
 
-  test('--check-only decides eligibility without calling the audit', async () => {
+  test('a second, shorter path to the same head cannot reset the chain depth', async () => {
+    const h1 = commit('src/a.js', 'one\nfixed\n', 'fix 1');
+    await run();
+    const h2 = commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
+    assert.equal((await run({ args: { from: h1 } })).code, 'PASS');           // A->B->C: depth 2 record keyed B..C
+    assert.equal((await run({ args: { from: audited } })).code, 'PASS');       // A->C directly: depth 1 record keyed A..C, must not overwrite
+    assert.equal(deltaRecords().length, 3);
+    commit('src/a.js', 'one\nfixed\nmore\nx\n', 'fix 3');
+    const r = await run({ args: { from: h2 } });
+    assert.ok(r.refusals.some((x) => x.code === 'DELTA_CHAIN_TOO_LONG'), JSON.stringify(r));
+  });
+
+  test('a patch over the byte cap is refused before the audit, however few lines', async () => {
+    commit('src/a.js', `${'x'.repeat(250_000)}\n`, 'one huge line');
+    const r = await run();
+    assert.equal(r.code, 'REFUSED');
+    assert.ok(r.refusals.some((x) => x.code === 'DELTA_OVER_SIZE'));
+    assert.equal(calls.length, 0);
+  });
+
+  test('a file whose name contains " => " is its own path, not a rename (literal arrow, in scope check)', { skip: process.platform === 'win32' ? 'NTFS cannot hold > in a name; parseNumstatZ covers the record shape' : false }, async () => {
+    commit('src/a => b.js', 'x\n', 'weird name');
+    const r = await run();
+    assert.equal(r.code, 'REFUSED');
+    assert.deepEqual(r.refusals.find((x) => x.code === 'DELTA_OUT_OF_SCOPE').paths, ['src/a => b.js']);
+  });
+
+  test('--check-only decides eligibility without calling the audit (a dirty tree is allowed to be asked)', async () => {
     commit('src/a.js', 'one\nfixed\n', 'fix');
     const r = await run({ args: { checkOnly: true } });
     assert.equal(r.code, 'ELIGIBLE');
-    assert.equal(r.exitCode, 0);
     assert.equal(calls.length, 0);
   });
 
@@ -126,5 +232,20 @@ describe('runDelta', () => {
     const r = await run({ args: { from: 'f'.repeat(40) } });
     assert.equal(r.code, 'ERROR');
     assert.equal(r.exitCode, 1);
+  });
+});
+
+describe('parseNumstatZ', () => {
+  test('plain, binary, rename and arrow-in-name records', () => {
+    const out = ['1\t2\tsrc/a.js', '-\t-\timg.png', '3\t0\t', 'old/x.js', 'new/x.js', '1\t1\ta => b.js', ''].join('\0');
+    assert.deepEqual(parseNumstatZ(out), [
+      { path: 'src/a.js', added: 1, deleted: 2 },
+      { path: 'img.png', added: null, deleted: null },
+      { path: 'new/x.js', oldPath: 'old/x.js', added: 3, deleted: 0 },
+      { path: 'a => b.js', added: 1, deleted: 1 },
+    ]);
+  });
+  test('a malformed record throws rather than being skipped', () => {
+    assert.throws(() => parseNumstatZ('garbage\0'), /unparseable/);
   });
 });

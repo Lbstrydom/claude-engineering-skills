@@ -64,7 +64,7 @@ substitute when the GPT legs have no route, and which of `AUDIT_DEGRADED` /
 `AUDIT_NOT_RUN` to report so a run that did not happen stays distinguishable
 from one that passed.
 
-Initialise session ID: `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")` (epoch ms + PID: concurrent sessions stay separate). A further round on the same change keeps this SID (`--round N+1 --ledger`, `references/round-cap-and-structural-card.md`).
+Initialise session ID: `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")` — epoch ms plus a PID, so concurrent sessions get separate files. A further round on the same change keeps this SID (`--round N+1 --ledger`, `references/round-cap-and-structural-card.md`).
 
 Kickoff card: `/audit-code — Starting | Plan: <path> | Max 6 rounds | SID: $SID`.
 
@@ -678,7 +678,7 @@ situations — read them only when the trigger applies.
 | `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Step 7 starting, OR Gemini returned CONCERNS/REJECT and need deliberation rules. |
 | `references/meta-review.md` | Automatic meta-review at the round cap: triggers, guard, records, overrides, opt-out. | Exit 4 `META_*`, or a round admitted. |
 | `references/round-cap-and-structural-card.md` | Enforced GPT round cap (plan 3/5, code 6/8), exit 4 CAPPED, and the structural-or-stop card read at the cap. | A round exited 4, OR the audit reached round 6 without converging. |
-| `references/delta-verify.md` | Delta verify - audit a small post-audit commit range; refusals, exit codes, Audit-Delta line. | A small fix after the audit finished or capped. |
+| `references/delta-verify.md` | Delta verify: a cheap audit of a small commit after the audit. | A small fix after the audit finished or capped. |
 | `references/resume.md` | --resume - finish an INCOMPLETE round by replaying the passes that completed, so a 429 or timeout does not re-pay them. | A round ended INCOMPLETE from 429/timeout passes. |
 | `references/contested-verification.md` | Quoted-line verification of contested findings: flow, item states, exit codes. | Step 3 - a finding is disputed or re-raised after a dismissal. |
 | `references/prerequisite-ladder.md` | Step 0 prerequisite ladder — absent helper bundle or auditor route, and reporting a run that did not happen. | Step 0 — a prerequisite did not resolve (helper scripts missing, no GPT route), OR about to report a run that degraded or did not happen. |

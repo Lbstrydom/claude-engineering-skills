@@ -30,6 +30,7 @@ export const DELTA_LIMITS = Object.freeze({
   maxChangedLines: 60,
   maxCumulativeLines: 150,
   maxChainDepth: 2,
+  maxPatchBytes: 200_000,
 });
 
 export const MIN_ALLOW_REASON_CHARS = 15;
@@ -38,11 +39,13 @@ export const MIN_ALLOW_REASON_CHARS = 15;
 export const GOVERNANCE_PATTERNS = Object.freeze([
   /^scripts\/(?:lib\/)?audit\//,
   /^scripts\/(?:openai-audit|gemini-review|audit-loop|audit-delta|ci-merge|ship-[\w-]+|prepush-check|install-git-hooks)\.mjs$/,
-  /^scripts\/lib\/(?:ci-merge|commit-trailers|sensitive-paths|worktree-hydration)\.mjs$/,
+  // The verifier's own imports: a change to one is a change to the judge (docs/plans/audit-delta-verify.md §3.5).
+  /^scripts\/lib\/(?:ci-merge|commit-trailers|sensitive-paths|worktree-hydration|cli-io|cli-entry|file-io|vcs|subprocess)\.mjs$/,
   /^\.githooks\//,
   /^\.github\//,
   /^(?:\.github\/)?CODEOWNERS$/,
-  /^package(?:-lock)?\.json$/,
+  /(?:^|\/)(?:package(?:-lock)?|npm-shrinkwrap)\.json$/,
+  /(?:^|\/)(?:yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/,
   /(?:^|\/)\.[\w.-]*baseline[\w.-]*\.json$/,
   /^\.audit-loop\//,
   /^\.test-tiers\.json$/,
@@ -66,6 +69,8 @@ export function evaluateDelta({ parent, range, options = {} }) {
   const refuse = (code, detail, paths) => refusals.push(paths ? { code, detail, paths } : { code, detail });
   const files = range?.files ?? [];
   const unknownLines = files.some((f) => !Number.isFinite(f.added) || !Number.isFinite(f.deleted));
+  // Bytes bound what the audit must read; lines cannot (one 10 MiB line is one line). Unknown is over, never zero.
+  const overBytes = !Number.isFinite(range?.patchBytes) || range.patchBytes > DELTA_LIMITS.maxPatchBytes;
   const changedLines = files.reduce((n, f) => n + (Number.isFinite(f.added) ? f.added : 0) + (Number.isFinite(f.deleted) ? f.deleted : 0), 0);
   const summary = { files: files.length, changedLines, allowedNewFiles: false };
 
@@ -81,8 +86,8 @@ export function evaluateDelta({ parent, range, options = {} }) {
   const depth = parent.depth ?? 0;
   const cumulative = (parent.cumulativeLines ?? 0) + changedLines;
   if (depth >= DELTA_LIMITS.maxChainDepth) refuse('DELTA_CHAIN_TOO_LONG', `${depth} delta(s) already extend this audit (max ${DELTA_LIMITS.maxChainDepth}): a full round is required`);
-  if (files.length > DELTA_LIMITS.maxFiles || changedLines > DELTA_LIMITS.maxChangedLines || unknownLines) {
-    refuse('DELTA_OVER_SIZE', unknownLines
+  if (files.length > DELTA_LIMITS.maxFiles || changedLines > DELTA_LIMITS.maxChangedLines || unknownLines || overBytes) {
+    refuse('DELTA_OVER_SIZE', overBytes ? `the patch is over ${DELTA_LIMITS.maxPatchBytes} bytes (or its size is unknown): a full round is required` : unknownLines
       ? 'a file has no line count (binary): size cannot be bounded, a full round is required'
       : `${files.length} file(s) / ${changedLines} changed line(s) exceeds ${DELTA_LIMITS.maxFiles} / ${DELTA_LIMITS.maxChangedLines}: a full round is required`);
   }
@@ -98,7 +103,7 @@ export function evaluateDelta({ parent, range, options = {} }) {
   const outside = files.flatMap((f) => [f.path, f.oldPath].filter(Boolean)).map(toPosix).filter((p) => !scope.has(p));
   if (outside.length) {
     const reason = String(options.allowNewFiles ?? '').trim();
-    if (reason.length >= MIN_ALLOW_REASON_CHARS) summary.allowedNewFiles = true;
+    if (reason.length >= MIN_ALLOW_REASON_CHARS) { summary.allowedNewFiles = true; summary.allowReason = reason; }
     else refuse('DELTA_OUT_OF_SCOPE', `file(s) outside the original audit scope; pass --allow-new-files "<reason, ${MIN_ALLOW_REASON_CHARS}+ chars>" or run a full round`, [...new Set(outside)]);
   }
   return { eligible: refusals.length === 0, refusals, summary };
@@ -106,19 +111,25 @@ export function evaluateDelta({ parent, range, options = {} }) {
 
 /**
  * The delta's own verdict from the audit result JSON. Counts every HIGH/MEDIUM the audit reported: a model tag
- * ("pre-existing", "out of scope") never excuses a finding in a diff this small. Only a measured result is a PASS.
+ * ("pre-existing", "out of scope") never excuses a finding in a diff this small. FAIL CLOSED: only a result that
+ * positively shows a COMPLETE run over THIS head is a PASS. `{}`, a missing findings list, an unknown run state, partial
+ * coverage, or a result for another sha/tree are all UNMEASURED, never clean.
  * @param {object|null} result
+ * @param {{headSha: string, headTree: string}} expect the subject the audit must have read
  * @returns {{verdict: 'PASS'|'FAIL'|'UNMEASURED', high: number, medium: number, low: number, reason?: string}}
  */
-export function deltaVerdict(result) {
-  if (!result || typeof result !== 'object') return { verdict: 'UNMEASURED', high: 0, medium: 0, low: 0, reason: 'no audit result' };
-  const fs = Array.isArray(result.findings) ? result.findings : [];
-  const count = (sev) => fs.filter((f) => f?.severity === sev).length;
-  const high = count('HIGH'); const medium = count('MEDIUM'); const low = count('LOW');
-  if (high + medium > 0) return { verdict: 'FAIL', high, medium, low };
-  if (result.verdict === 'INCOMPLETE') return { verdict: 'UNMEASURED', high, medium, low, reason: 'audit INCOMPLETE: its zero counts are not a clean result' };
-  if (result._convergence?.converged === false) return { verdict: 'UNMEASURED', high, medium, low, reason: `convergence withheld (${result._convergence.reason ?? 'unspecified'})` };
-  return { verdict: 'PASS', high, medium, low };
+export function deltaVerdict(result, expect) {
+  const unmeasured = (reason, c = {}) => ({ verdict: 'UNMEASURED', high: c.high ?? 0, medium: c.medium ?? 0, low: c.low ?? 0, reason });
+  if (!result || typeof result !== 'object') return unmeasured('no audit result');
+  if (!Array.isArray(result.findings)) return unmeasured('the result has no findings list');
+  const count = (sev) => result.findings.filter((f) => f?.severity === sev).length;
+  const c = { high: count('HIGH'), medium: count('MEDIUM'), low: count('LOW') };
+  if (c.high + c.medium > 0) return { verdict: 'FAIL', ...c };
+  if (result.verdict === 'INCOMPLETE' || result.runStatus !== 'complete') return unmeasured(`audit not complete (verdict ${result.verdict}, runStatus ${result.runStatus}): its zero counts are not a clean result`, c);
+  if (result._coverage?.status !== 'complete' || result._coverage?.gate !== 'pass') return unmeasured(`coverage ${result._coverage?.status ?? 'absent'}/${result._coverage?.gate ?? 'absent'}: not every changed line was read`, c);
+  if (!expect?.headSha || !expect?.headTree) return unmeasured('no expected subject to bind the result to', c);
+  if (result._auditedSha !== expect.headSha || result._auditedTree !== expect.headTree) return unmeasured('the audit read a different sha/tree than the head being recorded', c);
+  return { verdict: 'PASS', ...c };
 }
 
 /**
@@ -138,6 +149,7 @@ export function buildDeltaRecord({ parent, headSha, headTree, evaluation, verdic
     files: evaluation.summary.files,
     changedLines: evaluation.summary.changedLines,
     allowedNewFiles: evaluation.summary.allowedNewFiles,
+    allowReason: evaluation.summary.allowReason ?? null,
     depth: (parent.depth ?? 0) + 1,
     cumulativeLines: (parent.cumulativeLines ?? 0) + evaluation.summary.changedLines,
     auditedFiles: [...new Set([...(parent.auditedFiles ?? [])])],
@@ -150,5 +162,5 @@ export function buildDeltaRecord({ parent, headSha, headTree, evaluation, verdic
 export function formatDeltaNote(rec) {
   return `Audit-Delta: ${rec.verdict.verdict} ${rec.parent.auditedSha.slice(0, 12)}..${rec.headSha.slice(0, 12)} `
     + `${rec.files} file(s), ${rec.changedLines} lines, depth ${rec.depth}, extends run ${rec.parent.runId} `
-    + `(delta audit, not a full round${rec.allowedNewFiles ? '; out-of-scope file allowed by reason' : ''})`;
+    + `(delta audit, not a full round${rec.allowedNewFiles ? `; out-of-scope file allowed: ${rec.allowReason}` : ''})`;
 }

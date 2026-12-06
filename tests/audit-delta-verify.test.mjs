@@ -12,7 +12,7 @@ import {
 const FROM = 'a'.repeat(40);
 const HEAD = 'b'.repeat(40);
 const parent = (o = {}) => ({ auditedSha: FROM, runId: 'run-12345678', auditedFiles: ['src/a.js', 'src/b.js', 'tests/a.test.js'], depth: 0, cumulativeLines: 0, ...o });
-const range = (o = {}) => ({ from: FROM, isAncestor: true, mergeCommits: 0, files: [{ path: 'src/a.js', added: 5, deleted: 2 }], ...o });
+const range = (o = {}) => ({ from: FROM, isAncestor: true, mergeCommits: 0, patchBytes: 1000, files: [{ path: 'src/a.js', added: 5, deleted: 2 }], ...o });
 const ev = (p = {}, r = {}, opts = {}) => evaluateDelta({ parent: parent(p), range: range(r), options: opts });
 const codes = (res) => res.refusals.map((x) => x.code);
 
@@ -74,6 +74,18 @@ describe('evaluateDelta — what it must NEVER let through', () => {
       assert.ok(codes(res).includes('DELTA_GOVERNANCE_PATH'), `${p} must be refused: ${JSON.stringify(res.refusals)}`);
     }
   });
+  test('every lockfile and nested manifest is governance, in scope or not', () => {
+    for (const p of ['yarn.lock', 'pnpm-lock.yaml', 'packages/a/package.json', 'apps/web/package-lock.json', 'Cargo.lock', 'scripts/lib/cli-io.mjs']) {
+      assert.ok(codes(ev({ auditedFiles: [p] }, { files: [{ path: p, added: 1, deleted: 0 }] })).includes('DELTA_GOVERNANCE_PATH'), p);
+    }
+  });
+  test('a patch over the byte cap is refused even when it is one changed line (a 10 MiB line is not small)', () => {
+    assert.ok(codes(ev({}, { patchBytes: DELTA_LIMITS.maxPatchBytes + 1 })).includes('DELTA_OVER_SIZE'));
+  });
+  test('an unknown patch size is over, never zero', () => {
+    assert.ok(codes(ev({}, { patchBytes: undefined })).includes('DELTA_OVER_SIZE'));
+    assert.ok(codes(ev({}, { patchBytes: Infinity })).includes('DELTA_OVER_SIZE'));
+  });
   test('governance list is real, frozen and non-trivial', () => {
     assert.ok(Object.isFrozen(GOVERNANCE_PATTERNS));
     assert.ok(GOVERNANCE_PATTERNS.length >= 8);
@@ -103,25 +115,38 @@ describe('evaluateDelta — what it must NEVER let through', () => {
 });
 
 describe('deltaVerdict — an unmeasured delta is never a pass', () => {
-  const clean = { verdict: 'APPROVED', findings: [] };
-  test('no findings, measured -> PASS', () => assert.equal(deltaVerdict(clean).verdict, 'PASS'));
+  const HT = 'c'.repeat(40);
+  const expect_ = { headSha: HEAD, headTree: HT };
+  const good = (o = {}) => ({ verdict: 'APPROVED', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: HEAD, _auditedTree: HT, ...o });
+  const dv = (r) => deltaVerdict(r, expect_);
+  test('a complete, covered result for exactly this head, no findings -> PASS (positive control)', () => assert.equal(dv(good()).verdict, 'PASS'));
+  test('{} is not a pass (fail closed)', () => assert.equal(dv({}).verdict, 'UNMEASURED'));
+  test('an ERROR verdict with an empty findings list is not a pass', () => assert.equal(dv(good({ verdict: 'ERROR', runStatus: 'error' })).verdict, 'UNMEASURED'));
+  test('a missing or non-array findings list is not a pass', () => {
+    const r = good(); delete r.findings;
+    assert.equal(dv(r).verdict, 'UNMEASURED');
+    assert.equal(dv(good({ findings: 'none' })).verdict, 'UNMEASURED');
+  });
+  test('partial coverage is not a pass', () => assert.equal(dv(good({ _coverage: { status: 'partial', gate: 'pass' } })).verdict, 'UNMEASURED'));
+  test('a result for another sha or tree is not a pass', () => {
+    assert.equal(dv(good({ _auditedSha: 'd'.repeat(40) })).verdict, 'UNMEASURED');
+    assert.equal(dv(good({ _auditedTree: 'd'.repeat(40) })).verdict, 'UNMEASURED');
+  });
+  test('no expected subject -> not a pass', () => assert.equal(deltaVerdict(good(), undefined).verdict, 'UNMEASURED'));
   test('a HIGH or MEDIUM finding -> FAIL', () => {
-    assert.equal(deltaVerdict({ findings: [{ severity: 'MEDIUM' }] }).verdict, 'FAIL');
-    assert.equal(deltaVerdict({ findings: [{ severity: 'HIGH' }] }).verdict, 'FAIL');
+    assert.equal(dv(good({ findings: [{ severity: 'MEDIUM' }] })).verdict, 'FAIL');
+    assert.equal(dv(good({ findings: [{ severity: 'HIGH' }] })).verdict, 'FAIL');
   });
-  test('LOW only -> PASS (reported, not blocking)', () => assert.equal(deltaVerdict({ findings: [{ severity: 'LOW' }] }).verdict, 'PASS'));
-  test('INCOMPLETE -> UNMEASURED, not PASS', () => assert.equal(deltaVerdict({ verdict: 'INCOMPLETE', findings: [] }).verdict, 'UNMEASURED'));
-  test('missing result -> UNMEASURED', () => assert.equal(deltaVerdict(null).verdict, 'UNMEASURED'));
-  test('convergence withheld for coverage -> UNMEASURED', () => {
-    assert.equal(deltaVerdict({ findings: [], _convergence: { converged: false, reason: 'coverage' } }).verdict, 'UNMEASURED');
-  });
+  test('LOW only -> PASS (reported, not blocking)', () => assert.equal(dv(good({ findings: [{ severity: 'LOW' }] })).verdict, 'PASS'));
+  test('INCOMPLETE -> UNMEASURED, not PASS', () => assert.equal(dv(good({ verdict: 'INCOMPLETE' })).verdict, 'UNMEASURED'));
+  test('missing result -> UNMEASURED', () => assert.equal(dv(null).verdict, 'UNMEASURED'));
   test('a model tag cannot excuse a finding (pre-existing / out-of-scope tags do not count)', () => {
-    assert.equal(deltaVerdict({ findings: [{ severity: 'HIGH', tags: ['pre-existing'] }] }).verdict, 'FAIL');
+    assert.equal(dv(good({ findings: [{ severity: 'HIGH', tags: ['pre-existing'] }] })).verdict, 'FAIL');
   });
 });
 
 describe('record and note', () => {
-  const evald = ev();
+  const evald = ev({}, {}, { allowNewFiles: undefined });
   const rec = buildDeltaRecord({ parent: parent(), headSha: HEAD, headTree: 'c'.repeat(40), evaluation: evald, verdict: { verdict: 'PASS', high: 0, medium: 0, low: 1 }, nowIso: '2026-12-06T10:00:00Z', sid: 'audit-code-1' });
   test('the record names its parent run, sha, head and says it is not a round', () => {
     assert.equal(rec.kind, 'audit-delta/v1');
@@ -143,5 +168,14 @@ describe('record and note', () => {
   test('a non-PASS verdict never yields a record that can read as audited', () => {
     assert.throws(() => buildDeltaRecord({ parent: parent(), headSha: HEAD, headTree: 'c'.repeat(40), evaluation: ev({}, { isAncestor: false }), verdict: { verdict: 'PASS' }, sid: 's' }), /not eligible/);
     assert.throws(() => buildDeltaRecord({ parent: parent(), headSha: HEAD, headTree: 'c'.repeat(40), evaluation: evald, verdict: { verdict: 'UNMEASURED' }, sid: 's' }), /PASS/);
+  });
+});
+
+describe('the allow reason is recorded', () => {
+  test('an out-of-scope allowance carries its reason into the record and the note', () => {
+    const e = ev({}, { files: [{ path: 'src/new.js', added: 3, deleted: 0 }] }, { allowNewFiles: 'extracted helper the fix needs' });
+    const rec = buildDeltaRecord({ parent: parent(), headSha: HEAD, headTree: 'c'.repeat(40), evaluation: e, verdict: { verdict: 'PASS' }, sid: 's' });
+    assert.equal(rec.allowReason, 'extracted helper the fix needs');
+    assert.match(formatDeltaNote(rec), /extracted helper the fix needs/);
   });
 });

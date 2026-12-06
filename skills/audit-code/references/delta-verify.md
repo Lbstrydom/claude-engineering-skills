@@ -1,14 +1,14 @@
 ---
-summary: Delta verify - audit a small post-audit commit range; refusals, exit codes, Audit-Delta line.
+summary: Delta verify: a cheap audit of a small commit after the audit.
 ---
 
 # Delta verify — a small fix after the audit
 
-`node scripts/audit-delta.mjs --from <audited-sha> --plan "$PLAN_FILE" [--head HEAD] [--base origin/main] [--allow-new-files "<reason>"] [--check-only]`
+`node scripts/audit-delta.mjs --from <audited-sha> --plan "$PLAN_FILE" [--head HEAD] [--base <audited-base>] [--allow-new-files "<reason>"] [--check-only]`
 
 For a small, tested commit that landed AFTER a finished (often capped) code audit. It audits only `<from>..<head>`, is
 **not a round** (a delta is its own size-capped subject, so the cap counter is untouched), and on PASS writes
-`.audit/delta-<head12>.json` and prints one line the PR body cites:
+`.audit/delta-<from12>-<head12>.json` (immutable) and prints one line the PR body cites:
 `Audit-Delta: PASS <from12>..<head12> N file(s), M lines, depth D, extends run <id> (delta audit, not a full round)`.
 `--check-only` decides eligibility with no spend.
 
@@ -19,16 +19,16 @@ incomplete) · 5 FAIL (a HIGH or MEDIUM finding). Only 0 is a pass; a refusal ne
 
 | Code | Refuses |
 |---|---|
-| `DELTA_PARENT_UNAUDITED` | no evidence that exactly `<from>` was audited (`.audit/last-audit-run.json`, or a prior delta record whose head is `<from>`). A delta extends an audit; it cannot be the first one |
+| `DELTA_PARENT_UNAUDITED` | no evidence that exactly `<from>` was audited: `.audit/last-audit-run.json` must have a valid run id and time and an `auditedTree` equal to `<from>`'s tree (or a prior delta record whose head is `<from>`). A delta extends an audit; it cannot be the first one |
 | `DELTA_NOT_ANCESTOR`, `DELTA_HAS_MERGE` | history rewritten, or a merge commit in the range: code the delta diff does not show |
-| `DELTA_OVER_SIZE` | over 3 files or 60 changed lines, or a binary file (unknown size). No option lifts it |
+| `DELTA_OVER_SIZE` | over 3 files, 60 changed lines or 200,000 patch bytes, or a binary file (unknown size). No option lifts it |
 | `DELTA_CUMULATIVE_OVER`, `DELTA_CHAIN_TOO_LONG` | over 150 lines across deltas, or a third delta on one audit: a big change cannot ride in small steps |
-| `DELTA_OUT_OF_SCOPE` | a file outside the original audit scope (the PR diff at `<from>`), unless `--allow-new-files "<reason, 15+ chars>"`; it still counts toward every size cap |
-| `DELTA_GOVERNANCE_PATH` | the audit, its gates, hooks, CI, baselines, lockfiles, migrations, CODEOWNERS or the merge path: never overridable |
+| `DELTA_OUT_OF_SCOPE` | a file outside the original audit scope (the PR diff at `<from>`, from the base the parent audit's own result recorded; with no such result on disk pass `--base`, never a guess), unless `--allow-new-files "<reason, 15+ chars>"`; it still counts toward every size cap |
+| `DELTA_GOVERNANCE_PATH` | the audit and its imports, gates, hooks, CI, baselines, any lockfile or package manifest, migrations, CODEOWNERS or the merge path: never overridable |
 | `DELTA_SENSITIVE_PATH` | any sensitive path: never overridable |
 | `DELTA_EMPTY` | nothing to audit |
 
-A delta records WHICH run it extends and says nothing about whether that run converged: it widens the audited head, it never
+The audit reads the working tree, so `--head` must be the checked-out HEAD of a clean tree, before and after; the result must be complete, fully covered and name that exact sha and tree, and the audit must exit 0. A delta records WHICH run it extends and says nothing about whether that run converged: it widens the audited head, it never
 upgrades an unconverged audit. The delta audit's own result counts every HIGH/MEDIUM finding regardless of a model's
 "pre-existing" tag, and an INCOMPLETE audit is UNMEASURED, never PASS.
 

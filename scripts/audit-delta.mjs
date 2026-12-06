@@ -9,7 +9,7 @@ import './lib/help-guard-run.mjs';
  * evidence. A refusal means: run a full round. It never makes a refused change pass.
  *
  * Usage:
- *   node scripts/audit-delta.mjs --from <audited-sha> --plan <plan-file> [--head HEAD] [--base origin/main]
+ *   node scripts/audit-delta.mjs --from <audited-sha> --plan <plan-file> [--head HEAD] [--base <audited-base>]
  *                                [--allow-new-files "<reason>"] [--check-only]
  *
  * Exit codes: 0 PASS (or ELIGIBLE with --check-only) · 1 cannot run · 2 REFUSED (full round required) ·
@@ -35,7 +35,7 @@ function runAudit({ planFile, patchFile, changed, resultFile }) {
   ], { cwd: process.cwd(), stdio: ['ignore', 'inherit', 'inherit'] });
   let result = null;
   try { result = JSON.parse(fs.readFileSync(resultFile, 'utf8')); } catch { /* no result file: UNMEASURED, never a pass */ }
-  return { result, status: r.status };
+  return { result, status: r.status ?? 1 };
 }
 
 async function main() {
@@ -45,7 +45,7 @@ async function main() {
   const from = requiredFlagValue(argv, '--from', 'audit-delta');
   if (!from) { emit({ ok: false, error: '--from <audited-sha> is required' }); return 1; }
   const out = await runDelta({
-    root: process.cwd(), from, head: requiredFlagValue(argv, '--head', 'audit-delta') ?? 'HEAD', planFile: requiredFlagValue(argv, '--plan', 'audit-delta'), base: requiredFlagValue(argv, '--base', 'audit-delta') ?? 'origin/main',
+    root: process.cwd(), from, head: requiredFlagValue(argv, '--head', 'audit-delta') ?? 'HEAD', planFile: requiredFlagValue(argv, '--plan', 'audit-delta'), base: requiredFlagValue(argv, '--base', 'audit-delta'),
     allowNewFiles: requiredFlagValue(argv, '--allow-new-files', 'audit-delta'), checkOnly: hasFlag('check-only'), io: { runAudit },
   });
   emit({ ok: out.code === 'PASS' || out.code === 'ELIGIBLE', ...out });
