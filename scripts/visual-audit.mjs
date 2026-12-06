@@ -120,7 +120,7 @@ async function main() {
       process.exit(2);
     }
   }
-  const ext = await runExtract({ url: args.verify, contract, devices, themeNames, storageState: args.storageState, timeoutMs: args.timeoutMs, fullDom: args.fullDom, fullDomNodeBudget: args.fullDomNodeBudget });
+  const ext = await runExtract({ url: args.verify, contract, devices, themeNames, storageState: args.storageState, timeoutMs: args.timeoutMs, fullDom: args.fullDom, fullDomNodeBudget: args.fullDomNodeBudget, settleMs: args.settleMs });
   if (!ext.ok) { process.stderr.write(`  [visual-audit] extract failed (${ext.code}): ${ext.reason}\n`); process.exit(2); }
   // Capture honesty: zero states captured (every device×theme navigation failed —
   // e.g. the server is down → ERR_CONNECTION_REFUSED) is NOT a clean pass. A dead
@@ -314,6 +314,7 @@ function parseArgs(argv) {
     themes: get('--theme') || get('--themes'),
     storageState: get('--storage-state'),
     timeoutMs: parseInt(get('--timeout') || '30000', 10),
+    settleMs: parseInt(get('--settle-ms') || '4000', 10),
     explain: argv.includes('--explain'),
     allowScreenshot: argv.includes('--allow-external-screenshot'),
     out: get('--out'),
