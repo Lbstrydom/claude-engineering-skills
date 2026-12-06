@@ -891,6 +891,10 @@
     }
   },
   "entryPoints": {
+    "scripts/audit-delta.mjs": {
+      "description": "Delta verify: audit only a small post-audit commit range (not a round), refusing over-size, out-of-scope, governance and unevidenced deltas; prints the Audit-Delta line.",
+      "category": "audit"
+    },
     "scripts/audit-structural-card.mjs": {
       "description": "Print the structural-or-stop card for an audit session: clusters this audit's findings and matches them against the repo backlog, ending in a human call.",
       "category": "audit"
