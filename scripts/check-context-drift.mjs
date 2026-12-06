@@ -318,7 +318,6 @@ function sectionOffsets(content, heading) {
  * consumer that has not adopted the marker is not broken, just unmeasured.
  */
 function checkAgentsKernel(agentsPath, agentsContent, config) {
-  const lineCount = agentsContent.split('\n').length;
   const budget = config.maxKernelBytes;
   const offset = kernelByteOffset(agentsContent);
   const headings = config.kernelHeadings ?? [];

@@ -19,7 +19,7 @@ now sits. This file and `.github/instructions/agents-md-editing.instructions.md`
 > session, so size is a cost.** Subsystem-grade operational detail (connection
 > recipes, env tables, migration mechanics) belongs in `docs/` with a short
 > *what-it-is / when-you-need-it / pointer* stub here, mirroring the skill
-> `SKILL.md ≤3K + references/` pattern. **Enforced since 2026-07-13**: `npm run context:check` (run by
+> `SKILL.md` + `references/` pattern (the size limit is the skill-markdown ratchet). **Enforced since 2026-07-13**: `npm run context:check` (run by
 > the pre-push hook and `/ship-checked` Step 4) fails on
 > `ctx/oversized-agents-md` above **79000 characters**
 > (`DEFAULT_MAX_AGENTS_MD_CHARS` in `scripts/check-context-drift.mjs`) — condense
