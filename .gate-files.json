@@ -267,6 +267,11 @@
       "note": "gate evaluator named as the implementation of a gate contract"
     },
     {
+      "path": "scripts/audit-delta.mjs",
+      "kind": "opaque",
+      "note": "gate evaluator named as the implementation of a gate contract"
+    },
+    {
       "path": "scripts/debt-auto-capture.mjs",
       "kind": "opaque",
       "note": "gate evaluator named as the implementation of a gate contract"
