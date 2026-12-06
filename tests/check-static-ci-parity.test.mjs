@@ -46,7 +46,8 @@ describe('check:static:ci parity', () => {
   });
   it('push runs never share a concurrency group (a group keeps one pending run, so a push range would go unchecked)', () => {
     const wf = fs.readFileSync(path.join(REPO, '.github', 'workflows', 'static-gates.yml'), 'utf8');
-    assert.match(wf, /group: static-gates-\$\{\{ github\.event_name == 'pull_request' && github\.ref \|\| github\.run_id \}\}/);
+    // The per-event groups are EVALUATED in tests/static-gates-concurrency.test.mjs; here: a non-PR event still falls through to its own run id.
+    assert.match(wf, /group: static-gates-\$\{\{ github\.event_name == 'pull_request' && format\(.*\) \|\| github\.run_id \}\}/);
     assert.match(wf, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   });
   it('the job has the stable name static-gates and no path filter (a required check skipped on some PRs disappears silently)', () => {
