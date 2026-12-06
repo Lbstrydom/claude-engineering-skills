@@ -88,6 +88,15 @@ describe('assessHydration', () => {
     assert.equal(r.problems[0].kind, 'declaration');
   });
 
+  test('a repo with NO package.json (non-JS consumer) has nothing to resolve: ok, but its other checks still run', () => {
+    assert.deepEqual(assessHydration(tree({ 'README.md': 'x' })), { ok: true, problems: [] });
+    const r = assessHydration(tree({ ...BOOT }));   // consumer signal, empty tooling: still refused without a package.json
+    assert.equal(r.ok, false);
+    assert.equal(r.problems[0].kind, 'tooling');
+    const d = assessHydration(tree({ [REQUIRED_INPUTS_FILE]: JSON.stringify({ inputs: [{ path: 'gen/out.txt', remedy: 'make gen' }] }) }));
+    assert.equal(d.problems[0].remedy, 'make gen');
+  });
+
   test('an unreadable package.json is not a pass', () => {
     const root = tree({ 'package.json': '{broken', ...BOOT });
     assert.equal(assessHydration(root).ok, false);

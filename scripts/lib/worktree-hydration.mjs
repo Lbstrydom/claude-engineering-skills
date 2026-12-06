@@ -127,7 +127,8 @@ export function assessHydration(rootDir) {
     if (!isObj(pkg)) throw new Error('not a JSON object');
   } catch (err) {
     pkg = null;
-    problems.push({ kind: 'declaration', what: `package.json unreadable (${err.code ?? err.message})`, remedy: 'restore package.json from git' });
+    // No package.json at all is a non-JS repo: nothing to resolve, so no node_modules problem. A present-but-unreadable or malformed one is still a problem.
+    if (err.code !== 'ENOENT') problems.push({ kind: 'declaration', what: `package.json unreadable (${err.code ?? err.message})`, remedy: 'restore package.json from git' });
   }
 
   if (pkg) {

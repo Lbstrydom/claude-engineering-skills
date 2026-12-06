@@ -249,6 +249,21 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
     } finally { fx.dispose(); }
   });
 
+  it('a non-JS consumer (NO package.json) is not refused for a missing package.json; its declared input still is', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture();
+    try {
+      fs.rmSync(path.join(fx.consumer, 'package.json'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+      const ok = runHook(fx.consumer, fx.source);
+      assert.equal(ok.status, 0, ok.stderr);
+      assert.doesNotMatch(ok.stderr, /NOT RUN|package.json unreadable/);
+      fs.writeFileSync(path.join(fx.consumer, REQUIRED_INPUTS_FILE), JSON.stringify({ inputs: [{ path: 'gen/out.txt', remedy: 'make gen' }] }));
+      const bad = runHook(fx.consumer, fx.source);
+      assert.equal(bad.status, 1, bad.stderr);
+      assert.ok(bad.stderr.includes('gen/out.txt'), bad.stderr);
+    } finally { fx.dispose(); }
+  });
+
   it('a delete-only push is not refused for an unhydrated tree (nothing is published)', (t) => {
     if (!HAS_BASH) return t.skip('bash is required');
     const fx = makeFixture({ declared: [{ path: 'public/index.html', remedy: 'npm run prebuild' }] });
