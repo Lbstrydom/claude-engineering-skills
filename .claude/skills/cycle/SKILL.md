@@ -485,7 +485,7 @@ node scripts/cross-skill.mjs preview-gate --format human
 ```
 
 Act on the directive:
-- **`[HALT]`** (`previewGateMode: pre_merge_required`) — a preview env exists and gates the merge.
+- **`[HALT]`** (`previewGateMode: pre_merge_required`) — a preview env exists and is the pre-merge check.
   Run persona-test against the **preview `--url`** and **halt before merge/ship** until it passes;
   do not let Step 7 ship on a failed/again-skipped persona run.
 - **`[WARN]`** (`post_merge_warning` — deploy-from-main / no preview) — surface the warning

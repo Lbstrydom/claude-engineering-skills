@@ -153,7 +153,7 @@ Use the template + fix-type assertion map in
 **A spec that has never failed is not a lock.** You have the fix and the spec in
 hand right now; this is the only moment the proof is cheap.
 
-1. Revert the fix in the working tree only, never with `git stash` (shared across worktrees): `references/scope-and-limitations.md` §Reverting the fix for the RED run.
+1. Revert the fix in the working tree only; `git stash` is shared across worktrees, so avoid it: `references/scope-and-limitations.md` §Reverting the fix for the RED run.
 2. Run the spec → **confirm RED**, and read the failure: it must fail *because
    the fixed behaviour is absent*, not because the page 404'd, the selector was
    wrong, or the app failed to boot.
@@ -292,7 +292,7 @@ registers the SPEC row via cross-skill; this call owns only the RUN rows.)
   → `references/history-and-evidence.md` §Steps V3–V5 — read when asked whether
   verify gates `/ship-checked`, or before claiming it does.
 
-The verify-spec template must emit each test with
+Write the verify-spec template so each test carries
 `{ annotation: [{ type: 'criterion_hash', description: '<hash>' }] }` — naming
 the test by prose is not enough (the hash can't be recovered from a title).
 Full template + translation rules: `references/verify-mode-generation.md`.
