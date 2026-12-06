@@ -21,6 +21,9 @@
  *
  * Plan: docs/plans/upstream-disposition-pr-landing.md.
  *
+ * The PR opens as a DRAFT so it cannot be merged in the window before the store transition. `finalizeLanding`
+ * marks it ready once the store write succeeded, or closes it (deleting the branch this call created) when it did not.
+ *
  * @module scripts/lib/upstream/disposition-landing
  */
 
@@ -87,7 +90,7 @@ function prText(entry) {
  */
 export async function landDispositionEntry({
   repoRoot, entry, run = spawnRunner, tmpBase = os.tmpdir(),
-  stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14),
+  stamp = `${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}-${process.pid}`,
 }) {
   const git = (args, cwd, timeoutMs = LOCAL_TIMEOUT_MS) => run('git', args, { cwd, timeoutMs });
   const need = (r, step) => { if (!ok(r)) throw landingError(`${step} failed: ${why(r)}`); return r; };
@@ -117,7 +120,7 @@ export async function landDispositionEntry({
     need(git(['commit', '--no-verify', '-q', '-m', title, '--', DISPOSITION_LEDGER_PATH], wt), 'git commit');
     need(git(['push', '--no-verify', 'origin', `${branch}:${branch}`], wt, NET_TIMEOUT_MS), `git push origin ${branch}`);
     pushed = true;
-    const pr = run('gh', ['pr', 'create', '--base', BASE_BRANCH, '--head', branch, '--title', title, '--body', body],
+    const pr = run('gh', ['pr', 'create', '--draft', '--base', BASE_BRANCH, '--head', branch, '--title', title, '--body', body],
       { cwd: wt, timeoutMs: NET_TIMEOUT_MS });
     if (!ok(pr)) {
       throw landingError(`gh pr create failed: ${why(pr)}. Branch ${branch} IS pushed to origin; open its PR by hand `
@@ -136,4 +139,31 @@ export async function landDispositionEntry({
     git(['worktree', 'prune'], repoRoot);
     git(['branch', '-D', branch], repoRoot);
   }
+}
+
+/**
+ * Settle the landing PR once the store transition's outcome is known.
+ *
+ * - store ok: `gh pr ready` (a draft cannot be merged). A failure THROWS `LANDING_FAILED`: the store row is closed and the
+ *   entry sits in a draft nobody was told to merge, which is the defect this module exists to remove.
+ * - store failed: `gh pr close --delete-branch`, best effort. A PR for a closure the store refused must never be mergeable
+ *   (the reconcile gate would read ledger-ahead-of-store). Reports `closed: false` when it could not.
+ *
+ * @param {{repoRoot: string, landing: {outcome: string, prUrl: string|null}, storeOk: boolean, run?: typeof spawnRunner}} args
+ * @returns {{prState: 'none'|'ready'|'closed'|'close-failed'}}
+ */
+export function finalizeLanding({ repoRoot, landing, storeOk, run = spawnRunner }) {
+  if (landing?.outcome !== 'pr-opened' || !landing.prUrl) return { prState: 'none' };
+  if (storeOk) {
+    const r = run('gh', ['pr', 'ready', landing.prUrl], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
+    if (!ok(r)) {
+      throw landingError(`the store row is closed but marking ${landing.prUrl} ready failed: ${why(r)}. It is still a DRAFT: run `
+        + `gh pr ready ${landing.prUrl}`);
+    }
+    return { prState: 'ready' };
+  }
+  const r = run('gh', ['pr', 'close', landing.prUrl, '--delete-branch', '--comment',
+    'Closed unmerged: the store transition for this closure did not succeed, so this entry must not land.'],
+  { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
+  return { prState: ok(r) ? 'closed' : 'close-failed' };
 }

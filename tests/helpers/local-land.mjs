@@ -7,5 +7,5 @@ import { DISPOSITION_LEDGER_PATH, upsertDispositionLedgerEntry } from '../../scr
 
 export async function localLand({ repoRoot, entry }) {
   await upsertDispositionLedgerEntry(repoRoot, entry);
-  return { outcome: 'pr-opened', prUrl: 'https://example.invalid/pr/1', branch: 'test-branch', path: DISPOSITION_LEDGER_PATH, base: 'origin/main' };
+  return { outcome: 'pr-opened', prUrl: null, branch: 'test-branch', path: DISPOSITION_LEDGER_PATH, base: 'origin/main' };
 }

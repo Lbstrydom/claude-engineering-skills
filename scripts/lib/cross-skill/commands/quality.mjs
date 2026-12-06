@@ -497,6 +497,7 @@ export async function upstreamCmd(ctx) {
       storeFingerprint: await currentStoreFingerprint(),
       // Test seam only; undefined falls through to the real PR landing.
       landFn: ctx.deps.landDispositionEntry,
+      finalizeFn: ctx.deps.finalizeLanding,
       transitionFn: (a) => ctx.deps.transitionUpstreamIssue(a),
     });
     for (const line of renderDispositionFileNotice(res.dispositionFile, ctx.flag('id'))) {
@@ -522,16 +523,15 @@ export async function upstreamCmd(ctx) {
  * (docs/plans/upstream-disposition-pr-landing.md). The entry reaches origin/main through a
  * PR opened from a throwaway worktree; nothing is written in the invoking checkout.
  *
- * - store transitioned, PR opened: name the PR. It is never auto-merged here.
+ * - store transitioned, PR opened: it was opened as a DRAFT and is now marked ready. It is never auto-merged here.
  * - store transitioned, already on origin/main: silent.
- * - store transition FAILED after the PR opened: the PR must NOT be merged (the gate would
- *   block it as ledger-ahead-of-store). Terminal states are final, so a re-run of an
- *   illegal transition fails again.
+ * - store transition FAILED after the PR opened: the PR is closed unmerged (`prState: 'closed'`); when closing failed
+ *   too, say to close it by hand. Terminal states are final, so a re-run of an illegal transition fails again.
  *
  * PURE, returns lines; the caller writes them.
  *
  * @param {{path: string, outcome: string, prUrl: string|null, branch: string|null, base: string,
- *   storeTransitioned: boolean}|null|undefined} file
+ *   storeTransitioned: boolean, prState?: string}|null|undefined} file
  * @param {string|null} idFlag
  * @returns {string[]}
  */
@@ -541,16 +541,16 @@ export function renderDispositionFileNotice(file, idFlag) {
   if (file.outcome === 'already-landed') return [];
   const pr = file.prUrl ?? `branch ${file.branch}`;
   if (file.storeTransitioned !== true) {
-    return [
-      `${tag} The store transition did not succeed (error above), but a disposition PR is already open: ${pr}`,
-      `${tag} Do NOT merge it: the store row did not reach this state, so the reconcile gate would block pushes on it.`,
-      `${tag} If the failure was transient, fix the cause and re-run the same command (it opens a fresh PR; close this one unmerged).`,
-      `${tag} Otherwise (e.g. an illegal transition: fixed and wont_fix are final), close the PR unmerged.`,
-    ];
+    return file.prState === 'closed'
+      ? [`${tag} The store transition did not succeed (error above), so the disposition PR was closed unmerged: ${pr}`]
+      : [
+        `${tag} The store transition did not succeed (error above), and the disposition PR could NOT be closed: ${pr}`,
+        `${tag} It is a DRAFT. Do NOT merge it: close it (gh pr close ${file.prUrl ?? ''} --delete-branch).`,
+      ];
   }
   const short = String(idFlag ?? '').trim().slice(0, 8) || 'issue';
   return [
-    `${tag} ${short}: disposition entry opened as a PR against ${file.base}: ${pr}`,
+    `${tag} ${short}: disposition entry opened as a PR against ${file.base} and marked ready: ${pr}`,
     `${tag} Nothing was written in this checkout. Not auto-merged: until the PR is merged, \`upstream:reconcile:gate\``,
     `${tag} reports this issue as a pending landing on every push in the repo. Merge it (squash).`,
   ];

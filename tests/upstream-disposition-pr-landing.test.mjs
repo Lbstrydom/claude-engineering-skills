@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-import { landDispositionEntry, parsePrUrl, landingBranchName } from '../scripts/lib/upstream/disposition-landing.mjs';
+import { landDispositionEntry, finalizeLanding, parsePrUrl, landingBranchName } from '../scripts/lib/upstream/disposition-landing.mjs';
 import { upsertDispositionLedgerEntry, DISPOSITION_LEDGER_PATH, readLedgerEntriesAtRef } from '../scripts/lib/upstream/disposition-ledger.mjs';
 import { spawnRunner } from '../scripts/lib/sync-base-lag.mjs';
 
@@ -78,7 +78,7 @@ describe('landDispositionEntry (real git, fake gh)', () => {
     assert.deepEqual(onBranch.entries.map((e) => e.issueId).sort(), [ID_NEW, ID_OLD].sort(), 'cut from origin/main, not from the dirty copy');
     assert.equal(onBranch.entries.length, 2, 'the whitespace-only dirty edit did not leak in');
     // gh was asked for a PR against main from that branch, and was never asked to merge.
-    assert.deepEqual(ghCalls.at(-1).slice(0, 2), ['pr', 'create']);
+    assert.deepEqual(ghCalls.at(-1).slice(0, 3), ['pr', 'create', '--draft'], 'opened as a draft so it cannot merge before the store agrees');
     assert.ok(ghCalls.every((a) => a[1] !== 'merge' && !a.includes('--auto')));
     // main on origin is untouched and no local branch / worktree is left behind.
     assert.equal(g(origin, 'rev-parse', 'main'), g(clone, 'rev-parse', 'origin/main'));
@@ -137,6 +137,29 @@ describe('landDispositionEntry (real git, fake gh)', () => {
     // ...and the entry exists only locally: origin/main does not carry it.
     const onBase = readLedgerEntriesAtRef({ ref: 'refs/remotes/origin/main', repoRoot: clone });
     assert.ok(!onBase.entries.some((e) => e.issueId === 'cccccccc-1111-4222-8333-444444444444'));
+  });
+});
+
+describe('finalizeLanding', () => {
+  const landing = { outcome: 'pr-opened', prUrl: 'https://github.com/o/r/pull/9' };
+  const rec = (status) => { const calls = []; return { calls, run: (c, a) => { calls.push([c, ...a]); return { status, stdout: '', stderr: 'denied' }; } }; };
+  it('store ok: gh pr ready; never merge', () => {
+    const r = rec(0);
+    assert.deepEqual(finalizeLanding({ repoRoot: '.', landing, storeOk: true, run: r.run }), { prState: 'ready' });
+    assert.deepEqual(r.calls, [['gh', 'pr', 'ready', landing.prUrl]]);
+  });
+  it('store ok but ready fails: throws LANDING_FAILED naming the draft', () => {
+    assert.throws(() => finalizeLanding({ repoRoot: '.', landing, storeOk: true, run: rec(1).run }),
+      (e) => e.code === 'LANDING_FAILED' && /DRAFT/.test(e.message));
+  });
+  it('store failed: closes the PR unmerged, deleting the branch; reports close-failed honestly', () => {
+    const r = rec(0);
+    assert.equal(finalizeLanding({ repoRoot: '.', landing, storeOk: false, run: r.run }).prState, 'closed');
+    assert.deepEqual(r.calls[0].slice(0, 5), ['gh', 'pr', 'close', landing.prUrl, '--delete-branch']);
+    assert.equal(finalizeLanding({ repoRoot: '.', landing, storeOk: false, run: rec(1).run }).prState, 'close-failed');
+  });
+  it('nothing to settle when no PR was opened', () => {
+    assert.equal(finalizeLanding({ repoRoot: '.', landing: { outcome: 'already-landed', prUrl: null }, storeOk: true, run: rec(1).run }).prState, 'none');
   });
 });
 

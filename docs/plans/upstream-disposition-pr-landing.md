@@ -42,10 +42,24 @@ reading stderr, which is the thing that failed.
    plumbing (`fetch`, `worktree add/remove`, `branch -D`) runs against it.
 2. **Landing runs BEFORE the store transition.** A landing failure throws `LANDING_FAILED`
    with the store untouched. Success is never reported while the entry exists only locally.
-3. **Never merged, never `--auto`.** The PR is for a human or the coordinator to squash-merge.
+3. **The PR opens as a DRAFT** (cannot merge before the store agrees). After the store write:
+   success -> `gh pr ready` (failure throws `LANDING_FAILED`, naming the draft); failure ->
+   `gh pr close --delete-branch` (best effort, reported as `close-failed` when it cannot).
+   **Never merged, never `--auto`.** The PR is for a human or the coordinator to squash-merge.
 4. If the store write fails after the PR opened, the notice names the PR and says do NOT
    merge it (the gate would read ledger-ahead-of-store).
 5. A stale base is refused: a failed fetch is `LANDING_FAILED`, never a landing from an old ref.
+
+Branch names are `chore/upstream-disposition-<id8>-<ms timestamp>-<pid>`; only the branch this call
+created is ever deleted (locally by `branch -D`, remotely by `gh pr close --delete-branch`).
+The PR repository is whatever `origin` and `gh` resolve for the checkout; base is `main`.
+
+**Accepted limits** (independent: none changes what the gate reports). A crash between push and PR
+creation leaves a pushed branch; a re-run opens a second PR for the same entry, and whichever merges
+second is a no-op or a trivial rebase. Concurrent closes of the SAME issue are settled by the store
+(terminal states are final), and the loser's PR is closed by the failure path. A PR abandoned open
+keeps the reconcile gate reporting "never committed here" on every push, which is the durable
+reminder; no extra monitor is added.
 
 ### 2.3 Not changed
 

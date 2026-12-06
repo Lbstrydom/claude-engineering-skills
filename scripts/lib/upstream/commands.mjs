@@ -33,7 +33,7 @@ import {
   serialiseDispositionLedger,
   applyMissingDispositions, captureReconcilePrecondition, readUpstreamLedgerEvidence, readWorkingLedger,
 } from './disposition-ledger.mjs';
-import { landDispositionEntry } from './disposition-landing.mjs';
+import { landDispositionEntry, finalizeLanding } from './disposition-landing.mjs';
 import { resolveBaseFreshness } from '../git-freshness.mjs';
 import { resolveFixCommit } from './fix-commit.mjs'; export { resolveFixCommit };
 import { foldEventsToState, NON_LIFECYCLE_EVENTS } from './events.mjs';
@@ -560,7 +560,7 @@ export async function upstreamList({
 export async function upstreamTransition({
   repoRoot = process.cwd(), transitionFn, id, to, note = null, commit = null, actor = null,
   disposition = null, storeFingerprint, resolveUpstreamCommit, fetchObject,
-  landFn = landDispositionEntry,
+  landFn = landDispositionEntry, finalizeFn = finalizeLanding,
 }) {
   // NO `= null` default, deliberately (2026-09-07). A default here would convert "the
   // caller never asked" into "the caller determined there is no store" before
@@ -657,7 +657,10 @@ export async function upstreamTransition({
     id: normId, to, note: safeNote, commit, actor,
     disposition: parsedDisposition ? formatDisposition(safeDispositionValue) : null,
   })).catch((err) => { if (!dispositionFile) throw err; return { ok: false, error: err?.message ?? String(err) }; });
-  return dispositionFile ? { ...res, dispositionFile: { ...dispositionFile, storeTransitioned: res?.ok === true } } : res;
+  if (!dispositionFile) return res;
+  // The PR opened as a DRAFT: ready it only now the store agrees, or close it. A ready-failure throws LANDING_FAILED.
+  const settled = finalizeFn({ repoRoot, landing: dispositionFile, storeOk: res?.ok === true });
+  return { ...res, dispositionFile: { ...dispositionFile, ...settled, storeTransitioned: res?.ok === true } };
 }
 
 /** The `--note` value that means "read it from stdin instead". */

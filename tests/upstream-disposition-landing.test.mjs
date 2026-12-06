@@ -61,10 +61,14 @@ describe('renderDispositionFileNotice (pure)', () => {
     assert.doesNotMatch(text, /git add|git commit/, 'it never asks the closer to commit by hand');
     assert.doesNotMatch(text, /<[a-z]/i, 'PowerShell-safe: no angle-bracket placeholders');
   });
-  it('a FAILED store transition names the open PR and says not to merge it', () => {
-    const text = renderDispositionFileNotice(file({ storeTransitioned: false }), ID).join('\n');
+  it('a FAILED store transition says the PR was closed unmerged', () => {
+    const text = renderDispositionFileNotice(file({ storeTransitioned: false, prState: 'closed' }), ID).join('\n');
+    assert.match(text, /closed unmerged/);
+  });
+  it('a FAILED store transition whose PR could not be closed says to close it by hand, never to merge', () => {
+    const text = renderDispositionFileNotice(file({ storeTransitioned: false, prState: 'close-failed' }), ID).join('\n');
     assert.match(text, /Do NOT merge/);
-    assert.match(text, /example\.invalid\/pr\/7/);
+    assert.match(text, /gh pr close https:\/\/example\.invalid\/pr\/7/);
   });
   it('silent when origin/main already carries the entry, or nothing was landed', () => {
     assert.deepEqual(renderDispositionFileNotice(file({ outcome: 'already-landed', prUrl: null, branch: null }), ID), []);
@@ -74,9 +78,11 @@ describe('renderDispositionFileNotice (pure)', () => {
 
 describe('upstreamTransition + the dispatcher (landing is injected)', () => {
   const landed = { outcome: 'pr-opened', prUrl: 'https://example.invalid/pr/7', branch: 'chore/x', path: 'scripts/upstream-dispositions.json', base: 'origin/main' };
-  const close = ({ transitionFn, landFn }) => upstreamTransition({
+  const settled = [];
+  const close = ({ transitionFn, landFn, finalizeFn }) => upstreamTransition({
     repoRoot: os.tmpdir(), id: ID, to: 'wont_fix', note: 'reason', disposition: 'exempt:synthetic test reason',
     storeFingerprint: null, transitionFn, landFn,
+    finalizeFn: finalizeFn ?? (({ storeOk }) => { settled.push(storeOk); return { prState: storeOk ? 'ready' : 'closed' }; }),
   });
 
   it('envelope carries dispositionFile with the PR, and the store was transitioned', async () => {
@@ -84,6 +90,23 @@ describe('upstreamTransition + the dispatcher (landing is injected)', () => {
     assert.equal(res.ok, true);
     assert.equal(res.dispositionFile.prUrl, landed.prUrl);
     assert.equal(res.dispositionFile.storeTransitioned, true);
+    assert.equal(res.dispositionFile.prState, 'ready');
+  });
+
+  it('the draft PR is readied only AFTER the store agrees, and closed when it does not', async () => {
+    settled.length = 0;
+    await close({ transitionFn: async () => ({ ok: true }), landFn: async () => landed });
+    await close({ transitionFn: async () => ({ ok: false, error: 'x' }), landFn: async () => landed });
+    await close({ transitionFn: async () => { throw new Error('boom'); }, landFn: async () => landed });
+    assert.deepEqual(settled, [true, false, false]);
+  });
+
+  it('a ready-failure after the store closed throws LANDING_FAILED (never a silent success)', async () => {
+    await assert.rejects(
+      () => close({ transitionFn: async () => ({ ok: true }), landFn: async () => landed,
+        finalizeFn: () => { const e = new Error('gh pr ready failed'); e.code = 'LANDING_FAILED'; throw e; } }),
+      (err) => err.code === 'LANDING_FAILED',
+    );
   });
 
   it('the landing is asked for the redacted, uuid-keyed entry', async () => {
@@ -127,7 +150,7 @@ describe('upstreamTransition + the dispatcher (landing is injected)', () => {
     flag: (name) => ({ id: ID, note: 'reason', disposition: 'exempt:synthetic test reason' })[name] ?? null,
     hasFlag: () => false,
     resolveScope: async () => ({ kind: 'none' }),
-    deps: { transitionUpstreamIssue: async () => transitionResult, landDispositionEntry },
+    deps: { transitionUpstreamIssue: async () => transitionResult, landDispositionEntry, finalizeLanding: ({ storeOk }) => ({ prState: storeOk ? 'ready' : 'closed' }) },
   });
   async function captureStderr(fn) {
     let err = '';
@@ -156,6 +179,6 @@ describe('upstreamTransition + the dispatcher (landing is injected)', () => {
     const { thrown, err } = await captureStderr(() => upstreamCmd(ctxFor({ ok: false, error: 'store unreachable' }, async () => landed)));
     assert.ok(thrown);
     assert.match(thrown.message, /store unreachable/);
-    assert.match(err(), /Do NOT merge/);
+    assert.match(err(), /closed unmerged/);
   });
 });
