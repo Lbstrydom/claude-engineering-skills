@@ -195,14 +195,15 @@ describe('runDelta', () => {
     assert.deepEqual(deltaRecords(), []);
   });
 
-  test('an existing result file is never deleted or read as this invocation result: error, nothing spent, file untouched', async () => {
+  test('the audit session id is always generated: a caller-supplied sid cannot name another audit patch or result', async () => {
     commit('src/a.js', 'one\nfixed\n', 'fix');
-    const f = path.join(root, '.audit/fixed-sid-r1-result.json');
-    fs.writeFileSync(f, '{"someone elses":true}');
+    const victim = path.join(root, '.audit/fixed-sid-r1-result.json');
+    fs.writeFileSync(victim, '{"someone elses":true}');
     const r = await run({ args: { sid: 'fixed-sid' } });
-    assert.equal(r.code, 'ERROR');
-    assert.equal(calls.length, 0);
-    assert.equal(fs.readFileSync(f, 'utf8'), '{"someone elses":true}');
+    assert.equal(r.code, 'PASS');
+    assert.notEqual(calls[0].sid, 'fixed-sid');
+    assert.match(calls[0].sid, /^audit-delta-[0-9a-f]{8}-[0-9a-f-]{36}$/);
+    assert.equal(fs.readFileSync(victim, 'utf8'), '{"someone elses":true}');
   });
 
   test('an audit that read a different sha or tree than the head is not a pass', async () => {

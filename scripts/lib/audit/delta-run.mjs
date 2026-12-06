@@ -88,10 +88,10 @@ function chainRecord(auditDir, from, fromTree) {
 
 /**
  * @param {{root: string, from: string, head?: string, planFile?: string, base?: string|null, allowNewFiles?: string|null,
- *   checkOnly?: boolean, sid?: string, io?: {git?: Function, runAudit?: Function, nowIso?: string}}} o
+ *   checkOnly?: boolean, io?: {git?: Function, runAudit?: Function, nowIso?: string}}} o
  * @returns {Promise<{code: string, exitCode: number, refusals?: object[], note?: string, record?: object, verdict?: object, summary?: object, error?: string}>}
  */
-export async function runDelta({ root, from, head = 'HEAD', planFile, base = null, allowNewFiles = null, checkOnly = false, sid, io = {} }) {
+export async function runDelta({ root, from, head = 'HEAD', planFile, base = null, allowNewFiles = null, checkOnly = false, io = {} }) {
   const git = (io.git ?? defaultGit(root));
   const err = (error) => ({ code: 'ERROR', exitCode: EXIT.ERROR, error });
   let fromSha; let headSha; let headTree; let fromTree;
@@ -183,11 +183,12 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   } finally { try { fs.rmSync(lockFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); } catch { /* a stale lock is named in the next refusal */ } }
 
   async function auditAndRecord() {
-  const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
+  // The session id is ALWAYS generated here, never caller-chosen: a chosen one could name another audit's patch or result.
+  const dsid = `audit-delta-${headSha.slice(0, 8)}-${randomUUID()}`;
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
-  // Never delete a path this invocation did not create: it may be another audit session's result (a caller-chosen sid).
-  if (fs.existsSync(resultFile)) return err(`${path.relative(root, resultFile)} already exists; it is not this invocation's result and is left untouched (use a fresh sid)`);
+  // Belt and braces over a 122-bit random id: never overwrite or delete a path this invocation did not create.
+  if (fs.existsSync(resultFile) || fs.existsSync(patchFile)) return err(`${path.relative(root, resultFile)} or its patch already exists; it is not this invocation's and is left untouched`);
   atomicWriteFileSync(patchFile, `${patch}\n`);
   // The audit CLI overwrites the gate-evidence marker even on a failing run; the parent's marker is the evidence a retry
   // starts from, so it is restored whatever the outcome.
