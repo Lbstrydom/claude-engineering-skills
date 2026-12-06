@@ -234,6 +234,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "35eed332-7ab8-4a3f-ab79-8ac4748b93c3",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/fleet-host-load.test.mjs"
+      },
+      "recordedAt": "2026-12-06T15:16:42.245Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "36be3a03-6a8f-496f-96f6-a5da084f8fc3",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
@@ -1048,6 +1059,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "e0f7edb2-b588-46e7-b076-66838b1ac72f",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/prepush-affected-cli.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:41.828Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "e265d10b-cff1-444e-a18b-8585743644ee",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
@@ -1188,17 +1210,6 @@
         "value": "tests/unlocked-fixes-mode.test.mjs"
       },
       "recordedAt": "2026-09-06T11:13:31.233Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "e0f7edb2-b588-46e7-b076-66838b1ac72f",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/prepush-affected-cli.test.mjs"
-      },
-      "recordedAt": "2026-12-06T01:59:41.828Z"
     }
   ]
 }
