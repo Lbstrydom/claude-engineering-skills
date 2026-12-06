@@ -1103,6 +1103,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "fb1cb13e-8e8d-4b93-8aaa-769153f97180",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/sync-pr.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:58:55.080Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "fb7b5565-f5b6-42b4-9f13-0acf56ab8ff9",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
