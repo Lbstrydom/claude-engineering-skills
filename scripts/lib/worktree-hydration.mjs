@@ -39,11 +39,14 @@ function hasRealEntry(dir) {
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 
-/** Does `name` resolve the way Node resolves it: `node_modules/<name>/package.json` at `fromDir` or any ancestor? An empty directory is not a package. */
+/**
+ * Does `name` resolve the way Node resolves it: a PARSEABLE `node_modules/<name>/package.json` at `fromDir` or any ancestor? An empty
+ * directory or a corrupt manifest is not a package. A fast resolver check, not `npm ls`: entry points are not verified.
+ */
 function resolvesDep(fromDir, name) {
   let dir = path.resolve(fromDir);
   for (;;) {
-    if (fs.existsSync(path.join(dir, 'node_modules', name, 'package.json'))) return true;
+    try { if (isObj(JSON.parse(fs.readFileSync(path.join(dir, 'node_modules', name, 'package.json'), 'utf8')))) return true; } catch { /* absent or corrupt: keep walking */ }
     const parent = path.dirname(dir);
     if (parent === dir) return false;
     dir = parent;
@@ -64,6 +67,8 @@ function declaredDeps(pkg) {
 
 /** npm-workspace glob -> RegExp over a forward-slash relative directory: `*`, `**`, `{a,b}` (no other syntax is claimed). */
 function globToRegExp(g) {
+  if (/[\[\]?]/.test(g)) throw new Error(`workspace pattern "${g}" uses syntax this check does not implement ([ ] ?)`);
+  if ((g.match(/{/g) ?? []).length !== (g.match(/}/g) ?? []).length) throw new Error(`workspace pattern "${g}" has unbalanced braces`);
   const sl = '/';
   let re = '';
   for (let i = 0; i < g.length; i += 1) {
@@ -79,7 +84,7 @@ function globToRegExp(g) {
 }
 
 /**
- * Workspace manifests of an npm workspace root: every directory under the root (not dot, not node_modules, depth <= 5) that
+ * Workspace manifests of an npm workspace root: every directory under the root (not dot, not node_modules, as deep as a pattern can reach) that
  * holds a package.json and matches a positive pattern and no `!` pattern.
  * @returns {{dirs: string[], bad: string[]}}
  */
@@ -88,21 +93,26 @@ function workspaceDirs(rootDir, pkg) {
   if (pkg.workspaces === undefined) return { dirs: [], bad: [] };
   if (!Array.isArray(raw) || !raw.every(isText)) return { dirs: [], bad: ['workspaces'] };
   const norm = (g) => g.replace(/^[.]\//, '').replace(/\/$/, '');
-  const include = raw.filter((g) => !g.startsWith('!')).map((g) => globToRegExp(norm(g)));
-  const exclude = raw.filter((g) => g.startsWith('!')).map((g) => globToRegExp(norm(g.slice(1))));
+  const bad = [];
+  const compile = (g) => { try { return globToRegExp(norm(g)); } catch (err) { bad.push(err.message); return null; } };
+  const include = raw.filter((g) => !g.startsWith('!')).map(compile).filter(Boolean);
+  const exclude = raw.filter((g) => g.startsWith('!')).map((g) => compile(g.slice(1))).filter(Boolean);
+  if (bad.length) return { dirs: [], bad };
+  // Walk no deeper than a pattern can reach: its segment count, or a fixed ceiling when it has a '**'.
+  const reach = Math.max(1, ...raw.filter((g) => !g.startsWith('!')).map((g) => (g.includes('**') ? 8 : norm(g).split('/').length)));
   const dirs = [];
   const walk = (rel, depth) => {
     let entries = [];
-    try { entries = fs.readdirSync(path.join(rootDir, rel), { withFileTypes: true }); } catch { return; }
+    try { entries = fs.readdirSync(path.join(rootDir, rel), { withFileTypes: true }); } catch (err) { bad.push(`cannot read workspace tree ${rel || '.'} (${err.code ?? err.message})`); return; }
     for (const e of entries) {
       if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') continue;
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (include.some((re) => re.test(r)) && !exclude.some((re) => re.test(r)) && fs.existsSync(path.join(rootDir, r, 'package.json'))) dirs.push(path.join(rootDir, r));
-      if (depth < 5) walk(r, depth + 1);
+      if (depth + 1 < reach) walk(r, depth + 1);
     }
   };
   walk('', 0);
-  return { dirs, bad: [] };
+  return { dirs, bad };
 }
 
 /**
@@ -126,7 +136,7 @@ export function assessHydration(rootDir) {
     // packages themselves. A workspace manifest we cannot read is a declaration problem, never a silent skip.
     const units = [[rootDir, pkg, 'package.json']];
     const ws = workspaceDirs(rootDir, pkg);
-    for (const k of ws.bad) problems.push({ kind: 'declaration', what: `package.json "${k}" is malformed`, remedy: 'fix package.json' });
+    for (const k of ws.bad) problems.push({ kind: 'declaration', what: /s/.test(k) ? k : `package.json "${k}" is malformed`, remedy: 'fix package.json' });
     for (const dir of ws.dirs) {
       const rel = path.relative(rootDir, dir).split(path.sep).join('/');
       try {

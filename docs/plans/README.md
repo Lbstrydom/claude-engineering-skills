@@ -73,6 +73,7 @@ This is the list to read when asking "what is in flight?".
 | [make `npm test` hang-proof (a per-test stall limit and an idle watchdog)](./test-runner-hang-guard.md) | `In Progress` | implemented and audited on branch claude/wonderful-vaughan-7cdb0c; PR open, merge pending |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
+| [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 
 ## Parked
 

@@ -43,6 +43,11 @@ distinct remedy once, and exits 1. Exit 1, not 0: a push that verified nothing m
 - `scripts/.claude-skills/` is judged by `non-empty`, matching the reported failure (absent); a partial sync is the hydrate
   bootstrap's stamp check, not this refusal.
 
+- This is a FAST resolver check (seconds, no npm), not `npm ls`: a dependency resolves when a parseable
+  `node_modules/<name>/package.json` exists here or in an ancestor; entry points and versions are not verified. Workspace
+  patterns are `*`, `**`, `{a,b}` and `!` exclusions; any other syntax (`[ ]`, `?`) is refused as a declaration problem rather
+  than skipped, and the walk is bounded by the pattern depth.
+
 ## 4. Tests (red first — `tests/worktree-hydration.test.mjs`)
 
 Real temp trees, real assessor: hydrated passes; each missing piece refused with its remedy; empty (not just absent)
