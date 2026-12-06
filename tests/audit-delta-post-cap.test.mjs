@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 
-const CLI = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'scripts', 'audit-delta.mjs');
+const CLI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'audit-delta.mjs');
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).trim();
 let root; let audited; const SID = 'audit-code-1-2';
 
@@ -25,6 +26,7 @@ const run = (args, cwd = root) => {
   let json = null; try { json = JSON.parse(r.stdout); } catch { /* not json */ }
   return { status: r.status, json, stderr: r.stderr };
 };
+const markCapped = () => write(`.audit/${SID}-r7-structural-card.json`, { version: 1 });
 const markEvidence = (o = {}) => write('.audit/last-audit-run.json', { runId: 'run-12345678', auditedSha: audited, auditedTree: git(root, 'rev-parse', `${audited}^{tree}`), auditedBranch: 'feat', ts: '2026-12-06T09:00:00Z', ...o });
 const sidResult = (o = {}) => write(`.audit/${SID}-r3-result.json`, { _cloudRunId: 'run-12345678', _auditedSha: audited, _diffBase: git(root, 'merge-base', 'main', audited), ...o });
 
@@ -35,7 +37,7 @@ beforeEach(() => {
   commit('README.md', 'x', 'base');
   git(root, 'switch', '-qc', 'feat');
   audited = commit('src/a.js', 'one\n', 'feature');
-  markEvidence(); sidResult();
+  markEvidence(); sidResult(); markCapped();
 });
 
 describe('audit-delta --post-cap', () => {
@@ -65,6 +67,31 @@ describe('audit-delta --post-cap', () => {
     commit('src/a.js', 'one\ntwo\n', 'after the cap');
     const r = run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']);
     assert.deepEqual([r.status, r.json.code], [0, 'ELIGIBLE'], r.stderr);
+  });
+  test('an audit that never stopped at a cap is not routed: exit 2 NOT_AT_CAP (R1 H4); a plan-sized card (round 4) is not a code cap', () => {
+    write('.audit-loop/post-cap-delta.json', { enabled: true });
+    commit('src/a.js', 'one\ntwo\n', 'after');
+    fs.rmSync(path.join(root, `.audit/${SID}-r7-structural-card.json`));
+    assert.deepEqual([run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json?.code], ['NOT_AT_CAP']);
+    write(`.audit/${SID}-r4-structural-card.json`, {});
+    assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
+    write(`.audit/${SID}-transcript-v2.json`, { rounds: [{ round: 1 }, { round: 2 }, { round: 3 }] });
+    write(`.audit/${SID}-gemini-result-v2.json`, { gateDisposition: 'approve' });
+    assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
+    write(`.audit/${SID}-gemini-result-v2.json`, { gateDisposition: 'blocked' });
+    assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'ELIGIBLE');
+    // a round the gate never read (a CONTINUE ran after it) makes the blocked gate stale: by round number, not clock (R3/R5 H1)
+    write(`.audit/${SID}-r8-result.json`, { _cloudRunId: 'run-12345678', _auditedSha: audited });
+    assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
+    fs.rmSync(path.join(root, `.audit/${SID}-r8-result.json`));
+    // a stale card: CONTINUE ran round 7 afterwards, so the card no longer describes the state
+    fs.rmSync(path.join(root, `.audit/${SID}-gemini-result-v2.json`)); markCapped();
+    write(`.audit/${SID}-r7-result.json`, { _cloudRunId: 'run-12345678', _auditedSha: audited });
+    assert.equal(run(['--post-cap', '--sid', SID, '--plan', 'p.md', '--check-only']).json.code, 'NOT_AT_CAP');
+  });
+  test('--head is refused with --post-cap: the route audits the checked-out HEAD (R1 H5)', () => {
+    write('.audit-loop/post-cap-delta.json', { enabled: true });
+    assert.equal(run(['--post-cap', '--sid', SID, '--head', 'HEAD~1', '--plan', 'p.md']).status, 1);
   });
   test('works from a subdirectory (repo root resolved once)', () => {
     write('.audit-loop/post-cap-delta.json', { enabled: true });

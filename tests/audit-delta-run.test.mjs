@@ -463,3 +463,36 @@ describe('audit-r7 findings', () => {
     assert.match(r.error, /could not be restored/);
   });
 });
+
+describe('expectRunId pins the parent to the run the caller checked (post-cap routing, R1 H2)', () => {
+  test('a marker replaced by another run for the same audited commit is refused, never extended', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    evidence(audited, { runId: 'run-replaced-99' });
+    const r = await run({ args: { expectRunId: 'run-12345678', checkOnly: true } });
+    assert.equal(r.code, 'REFUSED');
+    assert.ok(r.refusals.some((x) => x.code === 'DELTA_PARENT_UNAUDITED'));
+    assert.equal(calls.length, 0);
+  });
+  test('a delta chain of an older audit is not extended under a different run id (R2 H1/H4)', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const ok = await run();
+    assert.equal(ok.code, 'PASS');
+    const head = git(root, 'rev-parse', 'HEAD');
+    commit('src/a.js', 'one\nfixed\nmore\n', 'fix 2');
+    // another run's chain is not this parent, and with no marker for the new run the head reads unaudited ...
+    const pinned = await runDelta({ root, from: head, head: 'HEAD', planFile: 'plan.md', expectRunId: 'run-other-999', checkOnly: true, io: { runAudit: () => { throw new Error('no spend'); } } });
+    assert.equal(pinned.code, 'REFUSED');
+    // ... but a valid marker for the NEW run on that same head is still honoured (R3 H2/M1)
+    evidence(head, { runId: 'run-other-999' });
+    const viaMarker = await runDelta({ root, from: head, head: 'HEAD', planFile: 'plan.md', base: git(root, 'merge-base', 'main', head), expectRunId: 'run-other-999', checkOnly: true, io: { runAudit: () => { throw new Error('no spend'); } } });
+    assert.equal(viaMarker.code, 'ELIGIBLE');
+    evidence(head, { runId: 'run-12345678' });
+    const same = await runDelta({ root, from: head, head: 'HEAD', planFile: 'plan.md', expectRunId: 'run-12345678', checkOnly: true, io: { runAudit: () => { throw new Error('no spend'); } } });
+    assert.equal(same.code, 'ELIGIBLE');
+  });
+  test('the matching run id is accepted (the pin is not a blanket refusal)', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run({ args: { expectRunId: 'run-12345678', checkOnly: true } });
+    assert.equal(r.code, 'ELIGIBLE');
+  });
+});

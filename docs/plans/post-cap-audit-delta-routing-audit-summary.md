@@ -1,0 +1,6 @@
+# Audit summary: post-cap audit-delta routing
+
+- **Plan audit** (audit-plan-1796544152150-338212): R1 H2 M3, R3 H2 after fixes, all accepted and fixed; round 4 hit the plan soft cap (exit 4), not overridden (a human call). Final gate gemini-4-neon: CONCERNS, approve_with_debt, 1 non-blocking MEDIUM folded in.
+- **Code audit** (audit-code-1796545935834-337460, GPT, 6 rounds = the soft cap): findings by round H5 M2 / H4 M2 / H2 M2 / H1 M1 / H1 M2 / H1 M2, every one accepted and fixed except one dismissed (R5 M1: a same-run delta chain is the conservative path). **Not converged by the GPT rule**: round 6 still raised one HIGH and two MEDIUM (a FIFO at the policy path, an unbounded marker read), both fixed after the round with tests and not re-audited by GPT; the cap is a human call and was not overridden.
+- **Final gate** (gemini-4-neon, round 1): APPROVE, `approve`, coverage FULL, 0 new findings, over the tree that includes the post-round-6 fixes.
+- **Residual** (documented, not a defect of this change): a stop is recognised by files the audit leaves in `.audit/` (a round-7+ structural card with no later result; a blocked round-2 final-gate result that read the last code round). A hand-edited `.audit/` could fake one; the delta itself stays size-capped, governance-checked and GPT-audited, and the PR line cites the run id.

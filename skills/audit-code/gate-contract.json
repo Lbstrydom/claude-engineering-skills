@@ -542,11 +542,11 @@
       "reason": "Step 3.5b documents an INPUT precondition of write-code-outcomes.mjs, not a gate the skill enforces. The CLI records rulings and cannot make them; with an un-adjudicated ledger it labels nothing and exits 0, so the skill tells the operator to read `labelled: 0` with a non-zero `total` as a failure. The CLI prints a WARN naming the cause. Re-worded 2026-10-25 when write-ledger-entries began labelling the triaged round itself; the sentence is the same warning, shorter."
     },
     {
-      "line": "| Round 6, not stable | Run round 7: exit 4, a human call; then REQUIRED Step 7 |",
+      "line": "| Round 6, not stable | Round 7 exits 4: a human call (post-cap delta: opt-in, off by default: `references/delta-verify.md`); then REQUIRED Step 7 |",
       "reason": "The convergence-table row for the cap: it restates the round-caps gate (round 7 exits 4 and a human decides), bound executably by the round-caps cli-exit scenarios and tests/audit-round-cap-cli.test.mjs. Reworded 2026-11-25 when the meta-review at the cap became opt-in."
     },
     {
-      "line": "the card, never a retry. An opted-in **meta-review** (`references/meta-review.md`: `AUDIT_META_REVIEW_T2=on` round 4,",
+      "line": "the card, never a retry. An opted-in **meta-review** (`references/meta-review.md`) may admit it.",
       "reason": "Continuation of the round-caps gate statement (the first line of the cap paragraph is the gate's `stated`; the sentence wraps across lines), pointing at the reference file, or the reference index row for it. Not a separate claim: the cap and exit 4 are bound executably by the round-caps cli-exit scenarios and tests/audit-round-cap-cli.test.mjs."
     },
     {
@@ -750,7 +750,7 @@
       "reason": "Part of the Step 0.5 / R2+ shell recipe (debts ec5c549be2df, b47aba3b9a8e, 842d3cf87b6a): the recipe's own `if`/`:?` chain is the behaviour; verified by running it live (happy path and an {\"ok\":false} envelope) and parsed by tests/skill-command-blocks-parse-under-powershell.test.mjs. No SKILL-text exit-code claim to bind."
     },
     {
-      "line": "Initialise session ID: `SID=audit-code-$(node -e \"process.stdout.write(Date.now()+'-'+process.pid)\")` — epoch ms plus a PID, so concurrent sessions get separate files. A further round on the same change keeps this SID (`--round N+1 --ledger`, `references/round-cap-and-structural-card.md`).",
+      "line": "Initialise session ID: `SID=audit-code-$(node -e \"process.stdout.write(Date.now()+'-'+process.pid)\")`. A further round on the same change keeps this SID (`--round N+1 --ledger`, `references/round-cap-and-structural-card.md`).",
       "reason": "Operator guidance (sashiko PR B, plan section 4.8): a further round on the same change continues the SID. Prose nudge, not a gate; code cannot tell the same change under a new SID from a legitimate new audit, so nothing exits on it (the cap itself is enforced separately by the round-cap gate)."
     },
     {
@@ -780,6 +780,10 @@
     {
       "line": "`node scripts/budget-crossing-gate.mjs --base \"origin/$DEST\" --json` (`--pr` too when a PR exists): a `refused` or",
       "reason": "Step 5.0c, the second-crossing rule (docs/reference/budget-second-crossing.md). The verdicts it maps to findings are the CLI's own contract, enforced in scripts/budget-crossing-gate.mjs and scripts/lib/budget-crossing/evaluate.mjs and pinned by tests/budget-crossing-evaluate.test.mjs and tests/budget-crossing-gate-cli.test.mjs; raising the HIGH finding is the agent's triage act with no further exit code to assert."
+    },
+    {
+      "line": "> Fix what the `Rejected entries:` listing names and re-run (idempotent); never shorten a rationale to fit 4000 chars.",
+      "reason": "Operator nudge continuing the debt-capture-partial-refusal gate's `stated` sentence two lines above (the refusal and its non-zero exit are bound executably by that gate's cli-exit scenario); reworded 2026-12-06 to keep SKILL.md under its size baseline."
     }
   ]
 }

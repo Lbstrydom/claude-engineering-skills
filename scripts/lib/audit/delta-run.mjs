@@ -91,7 +91,7 @@ function chainRecord(auditDir, from, fromTree) {
  *   checkOnly?: boolean, io?: {git?: Function, runAudit?: Function, nowIso?: string}}} o
  * @returns {Promise<{code: string, exitCode: number, refusals?: object[], note?: string, record?: object, verdict?: object, summary?: object, error?: string}>}
  */
-export async function runDelta({ root, from, head = 'HEAD', planFile, base = null, allowNewFiles = null, checkOnly = false, io = {} }) {
+export async function runDelta({ root, from, head = 'HEAD', planFile, base = null, allowNewFiles = null, checkOnly = false, expectRunId = null, io = {} }) {
   const git = (io.git ?? defaultGit(root));
   const err = (error) => ({ code: 'ERROR', exitCode: EXIT.ERROR, error });
   let fromSha; let headSha; let headTree; let fromTree;
@@ -126,12 +126,16 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const auditDir = path.join(root, '.audit');
   let parent = null; let scopeInfo = null;
   const chain = chainRecord(auditDir, fromSha, fromTree);
-  if (chain) {
+  // A chain record carries its ROOT audit's run id: `expectRunId` pins it too, or a delta of an older audit could be extended.
+  // A chain of ANOTHER run is not this caller's parent, but it does not make the head unaudited: fall through to the marker.
+  if (chain && (expectRunId === null || chain.parent.runId === expectRunId)) {
     scopeInfo = chain.scope ?? null; // the chain inherits its root audit's scope attestation
     parent = { auditedSha: fromSha, runId: chain.parent.runId, auditedFiles: chain.auditedFiles, depth: chain.depth, cumulativeLines: chain.cumulativeLines };
   } else {
     const ev = readJson(path.join(root, GATE_EVIDENCE_RELPATH));
-    const valid = ev && RUN_ID_RE.test(String(ev.runId ?? '')) && Number.isFinite(Date.parse(ev.ts)) && ev.auditedSha === fromSha
+    // `expectRunId` (post-cap routing) pins the parent to the run its caller already checked: a marker replaced between that
+    // check and this read is refused, never extended.
+    const valid = ev && (expectRunId === null || ev.runId === expectRunId) && RUN_ID_RE.test(String(ev.runId ?? '')) && Number.isFinite(Date.parse(ev.ts)) && ev.auditedSha === fromSha
       && typeof ev.auditedTree === 'string' && ev.auditedTree === fromTree
       && Object.hasOwn(ev, 'auditedBranch') && (ev.auditedBranch === null || (typeof ev.auditedBranch === 'string' && ev.auditedBranch.trim() !== ''));
     if (valid) {

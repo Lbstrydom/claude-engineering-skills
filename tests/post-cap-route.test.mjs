@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   POST_CAP_DELTA_CONFIG, readPostCapPolicy, decidePostCapRoute, renderPostCapCardLines, routeEnvelope, mapDeltaOutcome, resolveRepoRoot,
 } from '../scripts/lib/audit/post-cap-route.mjs';
@@ -34,17 +35,27 @@ describe('readPostCapPolicy', () => {
       assert.match(p.error, /post-cap-delta\.json/);
     });
   }
+  it('a policy path that is not a regular file is invalid, never read or hung on (R5 M2)', () => {
+    const r = tmp(); fs.mkdirSync(path.join(r, POST_CAP_DELTA_CONFIG), { recursive: true });
+    const p = readPostCapPolicy({ root: r });
+    assert.deepEqual([p.enabled, p.source], [false, 'invalid']);
+  });
+  it('an oversized policy file is refused without being read whole (R1 M1)', () => {
+    const r = tmp(); writePolicy(r, JSON.stringify({ enabled: true, _description: 'x'.repeat(20000) }));
+    const p = readPostCapPolicy({ root: r });
+    assert.deepEqual([p.enabled, p.source], [false, 'invalid']); assert.match(p.error, /limit/);
+  });
   it('resolveRepoRoot from a subdirectory of a repo finds the repo root', () => {
-    const here = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', 'scripts');
+    const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts');
     assert.equal(path.resolve(resolveRepoRoot(here)), path.resolve(resolveRepoRoot(path.dirname(here))));
   });
 });
 
 const ON = { enabled: true, source: 'config' };
-const ev = (o = {}) => ({ runId: 'run-12345678', auditedSha: 'a'.repeat(40), auditedTree: 't1', auditedBranch: 'feat', ...o });
-const facts = (o = {}) => ({ headSha: 'b'.repeat(40), headTree: 't2', branch: 'feat', sidRunId: 'run-12345678', sidAuditedSha: 'a'.repeat(40), ...o });
+const ev = (o = {}) => ({ runId: 'run-12345678', auditedSha: 'a'.repeat(40), auditedTree: 't1', auditedBranch: 'feat', ts: '2026-12-06T09:00:00Z', ...o });
+const facts = (o = {}) => ({ headSha: 'b'.repeat(40), headTree: 't2', branch: 'feat', sidRunId: 'run-12345678', sidAuditedSha: 'a'.repeat(40), capped: true, ...o });
 
-describe('decidePostCapRoute: all six actions', () => {
+describe('decidePostCapRoute: all seven actions', () => {
   it('off: absent and invalid policy, distinct codes', () => {
     assert.equal(decidePostCapRoute({ policy: { enabled: false, source: 'absent' }, evidence: ev(), facts: facts() }).code, 'NOT_OPTED_IN');
     const d = decidePostCapRoute({ policy: { enabled: false, source: 'invalid', error: 'boom' }, evidence: ev(), facts: facts() });
@@ -58,6 +69,18 @@ describe('decidePostCapRoute: all six actions', () => {
     assert.equal(decidePostCapRoute({ policy: ON, evidence: null, facts: facts() }).action, 'no-evidence');
     assert.equal(decidePostCapRoute({ policy: ON, evidence: ev({ auditedSha: null }), facts: facts() }).action, 'no-evidence');
   });
+  it('no-evidence: a malformed marker is refused even when everything else matches (R1 H1/H3: no unvalidated nothing-after-audit)', () => {
+    const same = { headSha: 'a'.repeat(40), headTree: 't1' };
+    for (const bad of [{ ts: undefined }, { ts: 'not a time' }, { runId: 'x' }, { auditedTree: '' }, { auditedSha: 'abc' }]) {
+      const d = decidePostCapRoute({ policy: ON, evidence: ev(bad), facts: facts({ ...same, sidRunId: bad.runId ?? 'run-12345678', sidAuditedSha: bad.auditedSha ?? 'a'.repeat(40) }) });
+      assert.equal(d.action, 'no-evidence', JSON.stringify(bad));
+    }
+    assert.equal(decidePostCapRoute({ policy: ON, evidence: ev(), facts: facts(same) }).action, 'nothing');
+  });
+  it('not-capped: a matching audit that never stopped at a cap is not routed (R1 H4)', () => {
+    const d = decidePostCapRoute({ policy: ON, evidence: ev(), facts: facts({ capped: false }) });
+    assert.deepEqual([d.action, d.code], ['not-capped', 'NOT_AT_CAP']);
+  });
   it('foreign-evidence: a later audit overwrote the marker (run id or sha differs from the SID result) / wrong branch', () => {
     assert.equal(decidePostCapRoute({ policy: ON, evidence: ev({ runId: 'run-other-999' }), facts: facts() }).code, 'EVIDENCE_RUN_MISMATCH');
     assert.equal(decidePostCapRoute({ policy: ON, evidence: ev({ auditedSha: 'c'.repeat(40) }), facts: facts() }).code, 'EVIDENCE_RUN_MISMATCH');
@@ -69,7 +92,7 @@ describe('decidePostCapRoute: all six actions', () => {
   });
   it('delta: from is the marker sha', () => {
     const d = decidePostCapRoute({ policy: ON, evidence: ev(), facts: facts() });
-    assert.deepEqual([d.action, d.from], ['delta', 'a'.repeat(40)]);
+    assert.deepEqual([d.action, d.from, d.runId], ['delta', 'a'.repeat(40), 'run-12345678']);
   });
 });
 
@@ -80,6 +103,7 @@ describe('exit contract', () => {
     assert.equal(exit(ON, ev({ runId: 'run-other-999' }), facts()).exitCode, 2);
     assert.equal(exit(ON, ev(), facts({ branch: null })).exitCode, 1);
     assert.equal(exit(ON, null, facts()).exitCode, 1);
+    assert.equal(exit(ON, ev(), facts({ capped: false })).exitCode, 2);
     const n = exit(ON, ev(), facts({ headSha: 'a'.repeat(40), headTree: 't1' }));
     assert.deepEqual([n.exitCode, n.envelope.ok, n.envelope.code], [0, true, 'NOTHING_AFTER_AUDIT']);
   });

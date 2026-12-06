@@ -466,6 +466,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Phase G.3 Plan Audit Summary](./phase-g3-github-adapter-audit-summary.md) |  |
 | [Phase H Plan Audit Summary](./phase-h-public-distribution-audit-summary.md) |  |
 | [Phase I Plan Audit Summary](./phase-i-claudemd-hygiene-audit-summary.md) |  |
+| [Audit summary: post-cap audit-delta routing](./post-cap-audit-delta-routing-audit-summary.md) |  |
 | [Postgres-Parity M1 — `/audit-code` Summary](./postgres-parity-m1-audit-summary.md) |  |
 | [Postgres-Parity M3 + M4 — `/audit-code` Summary](./postgres-parity-m3m4-audit-summary.md) |  |
 | [Audit summary: affected-only pre-push tests](./prepush-affected-tests-audit-summary.md) |  |

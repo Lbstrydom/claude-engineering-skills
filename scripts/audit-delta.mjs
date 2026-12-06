@@ -29,7 +29,7 @@ import { requiredFlagValue, assertKnownFlags, emit, finishAndExit, hasFlag } fro
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { runDelta } from './lib/audit/delta-run.mjs';
 import { GATE_EVIDENCE_RELPATH } from './lib/audit/gate-evidence.mjs';
-import { readPostCapPolicy, resolveRepoRoot, gatherPostCapFacts, decidePostCapRoute, routeEnvelope, mapDeltaOutcome } from './lib/audit/post-cap-route.mjs';
+import { readEvidenceMarker, readPostCapPolicy, resolveRepoRoot, gatherPostCapFacts, decidePostCapRoute, routeEnvelope, mapDeltaOutcome } from './lib/audit/post-cap-route.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -49,13 +49,17 @@ async function main() {
   assertKnownFlags(argv, ['--from', '--head', '--plan', '--base', '--allow-new-files', '--check-only', '--post-cap', '--sid', '--selfcheck-relocation'], { cli: 'audit-delta' });
   if (hasFlag('selfcheck-relocation')) { console.log('OK'); return 0; }
   let from = requiredFlagValue(argv, '--from', 'audit-delta');
+  let planArg = requiredFlagValue(argv, '--plan', 'audit-delta');
   const postCap = hasFlag('post-cap');
   const root = postCap ? resolveRepoRoot(process.cwd()) : process.cwd();
+  let expectRunId = null;
   if (postCap) {
     const sid = requiredFlagValue(argv, '--sid', 'audit-delta');
-    if (from || !sid) { emit({ ok: false, error: '--post-cap takes --sid <SID> and is exclusive with --from' }); return 1; }
-    let evidence = null;
-    try { evidence = JSON.parse(fs.readFileSync(path.join(root, GATE_EVIDENCE_RELPATH), 'utf8')); } catch { /* no marker: the decision says so */ }
+    if (from || !sid || requiredFlagValue(argv, '--head', 'audit-delta')) { emit({ ok: false, error: '--post-cap takes --sid <SID> and is exclusive with --from and --head (it audits the checked-out HEAD)' }); return 1; }
+    // The audit runner starts from process.cwd() and gets root-relative paths: go to the root, keeping --plan as the caller meant it.
+    if (planArg) planArg = path.resolve(process.cwd(), planArg);
+    process.chdir(root);
+    const evidence = readEvidenceMarker(path.join(root, GATE_EVIDENCE_RELPATH)); // null: the decision says no-evidence
     const decision = decidePostCapRoute({ policy: readPostCapPolicy({ root }), evidence, facts: gatherPostCapFacts({ root, sid }) });
     if (decision.action !== 'delta') {
       const r = routeEnvelope(decision);
@@ -65,9 +69,10 @@ async function main() {
       return r.exitCode;
     }
     from = decision.from;
+    expectRunId = decision.runId;
   } else if (!from) { emit({ ok: false, error: '--from <audited-sha> is required' }); return 1; }
   const out = await runDelta({
-    root, from, head: requiredFlagValue(argv, '--head', 'audit-delta') ?? 'HEAD', planFile: requiredFlagValue(argv, '--plan', 'audit-delta'), base: requiredFlagValue(argv, '--base', 'audit-delta'),
+    root, from, expectRunId, head: requiredFlagValue(argv, '--head', 'audit-delta') ?? 'HEAD', planFile: planArg, base: requiredFlagValue(argv, '--base', 'audit-delta'),
     allowNewFiles: requiredFlagValue(argv, '--allow-new-files', 'audit-delta'), checkOnly: hasFlag('check-only'), io: { runAudit },
   });
   const mapped = mapDeltaOutcome(out);
