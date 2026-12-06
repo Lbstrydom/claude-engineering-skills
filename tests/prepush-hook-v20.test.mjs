@@ -47,7 +47,7 @@ function hydrate(root, { inputs } = {}) {
 }
 
 /** consumer (hydrated by default, probe in its synced tree) + a source stub with NO probe, so each case chooses where the probe lives. */
-function makeFixture({ probeIn = 'synced', declared } = {}) {
+function makeFixture({ probeIn = 'synced', declared, separateGitDir = false } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-v20-'));
   const consumer = path.join(base, 'consumer');
   const source = path.join(base, 'source-repo');
@@ -59,7 +59,7 @@ function makeFixture({ probeIn = 'synced', declared } = {}) {
   fs.mkdirSync(path.join(consumer, '.githooks'), { recursive: true });
   fs.mkdirSync(path.join(consumer, '.audit-loop'), { recursive: true });
   fs.writeFileSync(path.join(consumer, '.audit-loop', 'hydrate-bootstrap.mjs'), '// consumer signal');
-  git(['init', '-q', '-b', 'main', consumer]);
+  git(['init', '-q', '-b', 'main', ...(separateGitDir ? ['--separate-git-dir', path.join(base, 'gitdir')] : []), consumer]);
   git(['config', 'user.email', 'fixture@example.invalid'], consumer);
   git(['config', 'user.name', 'Fixture'], consumer);
   fs.writeFileSync(path.join(consumer, 'README.md'), 'seed\n');
@@ -181,7 +181,7 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
     } finally { fx.dispose(); }
   });
 
-  it('a probe that crashes (neither 0 nor 1) REFUSES: a probe that did not answer is not a pass', (t) => {
+  it('a probe that crashes (neither 0 nor the not-hydrated code) REFUSES: a probe that did not answer is not a pass', (t) => {
     if (!HAS_BASH) return t.skip('bash is required');
     const fx = makeFixture({ probeIn: 'none' });
     try {
@@ -190,6 +190,46 @@ describe('hook v20 - a consumer worktree is judged before the audit and the loca
       assert.equal(got.status, 1, got.stderr);
       assert.match(got.stderr, /the hydration probe could not run \(exit 3\)/);
       assert.equal(got.localRan, false);
+    } finally { fx.dispose(); }
+  });
+
+  it('a probe that dies with the runtime own exit 1 (an uncaught exception) is a probe failure, never a diagnosed refusal', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture({ probeIn: 'none' });
+    try {
+      writeProbe(path.join(fx.consumer, TOOLING), "throw new Error('module load failed');\n");
+      const got = runHook(fx.consumer, fx.source);
+      assert.equal(got.status, 1, got.stderr);
+      assert.ok(got.stderr.includes('pre-push NOT RUN - the hydration probe could not run (exit 1)'), got.stderr);
+      assert.equal(got.localRan, false);
+    } finally { fx.dispose(); }
+  });
+
+  it('a repo created with --separate-git-dir still reaches the source checkout probe (nothing skipped)', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture({ separateGitDir: true, probeIn: 'source' });
+    try {
+      const wt = path.join(fx.base, 'wt');
+      git(['worktree', 'add', '-q', '-b', 'feat', wt], fx.consumer);
+      const got = runHook(wt, fx.source);
+      assert.equal(got.status, 1, got.stderr);
+      assert.match(got.stderr, /pre-push NOT RUN/);
+      assert.doesNotMatch(got.stderr, /hydration check skipped/);
+    } finally { fx.dispose(); }
+  });
+
+  it('a bare linked worktree finds a probe in ANOTHER listed worktree when the main checkout has none', (t) => {
+    if (!HAS_BASH) return t.skip('bash is required');
+    const fx = makeFixture({ probeIn: 'none' });
+    try {
+      const a = path.join(fx.base, 'a');
+      const b = path.join(fx.base, 'b');
+      git(['worktree', 'add', '-q', '-b', 'fa', a], fx.consumer);
+      git(['worktree', 'add', '-q', '-b', 'fb', b], fx.consumer);
+      writeProbe(path.join(a, TOOLING));
+      const got = runHook(b, fx.source);
+      assert.equal(got.status, 1, got.stderr);
+      assert.match(got.stderr, /pre-push NOT RUN/);
     } finally { fx.dispose(); }
   });
 

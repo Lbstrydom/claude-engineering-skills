@@ -7,7 +7,7 @@ summary: The consumer pre-push hook's version history (v2-v18), moved out of scr
 The generated hook body lives in `HOOK_BODY` in [`scripts/install-prepush-hook.mjs`](../../scripts/install-prepush-hook.mjs); its
 version is `PREPUSH_HOOK_VERSION` in [`scripts/lib/prepush-hook-version.mjs`](../../scripts/lib/prepush-hook-version.mjs). Bump it when the
 body changes in a way a consumer must re-install to pick up. A stale body is detectable by its `# hook-version:` line; re-install with
-`npm run hooks:install -- --target <name>` (after the consumer's sync). Moved here verbatim from the installer's comment block on
+`npm run hooks:install -- --target wine` (your consumer's alias, after its sync). Moved here verbatim from the installer's comment block on
 2026-11-11 (hook v18), newest last.
 
 ## v2

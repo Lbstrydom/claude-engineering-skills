@@ -6,32 +6,40 @@
  * consumer's gate for environment reasons. The probe is `worktree-hydration-check.mjs`, run by PATH, with `--root` = the worktree being
  * pushed from (the hook's cwd), never the checkout the probe happens to live in.
  *
- * Where the probe comes from, in order: this worktree's synced tree, the MAIN checkout's synced tree (a fresh worktree's own
+ * Where the probe comes from, in order: this worktree's synced tree, the synced tree of any worktree git lists, main checkout first (a fresh worktree's own
  * `scripts/.claude-skills/` is empty - the condition being detected), then `$CLAUDE_AUDIT_LOOP_DIR/scripts`. None found: said on stderr, the
- * push goes on (nothing here can judge it). Found but it did not answer 0 or 1: REFUSED - a probe that could not run is not a pass.
+ * push goes on (nothing here can judge it). Found but it did not answer 0 or the not-hydrated code: REFUSED - a probe that could not run is not a pass.
  * @module scripts/lib/prepush-hydration-block
  */
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 
 export const HYDRATION_CHECK_CLI = 'worktree-hydration-check.mjs';
+/** Distinct from 1, which node itself uses for an uncaught exception or a module-load failure: only a COMPLETED negative assessment exits this. */
+export const HYDRATION_NOT_HYDRATED_EXIT = 7;
 
 /** POSIX sh, spliced into the hook body inside a JS template literal (so `$` is literal here). */
 export const HYDRATION_BLOCK = `
 # ── Hydration (v20, upstream report 26d0993a): is the worktree being pushed from usable at all? ──────────────────────────────────────
 # A fresh linked worktree has no node_modules, an empty ${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/ and none of the consumer's generated inputs
 # (.worktree-required-inputs.json), so the gate failed minutes in for ENVIRONMENT reasons. Judged on THIS worktree (cwd), before the audit and
-# before .githooks/pre-push.local. The probe is found by path: this tree, else the main checkout's, else the source checkout's.
+# before .githooks/pre-push.local. The probe is found by path: this tree, else another worktree's, else the source checkout's.
 HYDRATION_ROOT="$(pwd -W 2>/dev/null || pwd)"
+# Looked at in order: this worktree, every worktree git lists (the main checkout is its first entry; git's own answer, never a path derived from the git dir),
+# then the source checkout. A --separate-git-dir repo makes git list its git dir as the main entry: its probe then comes from another worktree or the source.
 HYDRATION_CLI=""
-HYDRATION_MAIN="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)/.." 2>/dev/null && { pwd -W 2>/dev/null || pwd; })"
-for hydration_cand in "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" "$HYDRATION_MAIN/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" "$CLAUDE_AUDIT_LOOP_DIR/scripts/${HYDRATION_CHECK_CLI}"; do
-  [ -f "$hydration_cand" ] && { HYDRATION_CLI="$hydration_cand"; break; }
-done
+HYDRATION_WTS="$(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')"
+[ -f "$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$HYDRATION_ROOT/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
+while [ -z "$HYDRATION_CLI" ] && IFS= read -r hydration_wt; do
+  [ -f "$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$hydration_wt/${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/${HYDRATION_CHECK_CLI}"
+done <<HYDRATION_WTS_EOF
+$HYDRATION_WTS
+HYDRATION_WTS_EOF
+[ -z "$HYDRATION_CLI" ] && [ -f "$CLAUDE_AUDIT_LOOP_DIR/scripts/${HYDRATION_CHECK_CLI}" ] && HYDRATION_CLI="$CLAUDE_AUDIT_LOOP_DIR/scripts/${HYDRATION_CHECK_CLI}"
 if [ -n "$HYDRATION_CLI" ]; then
   prepush_trail "hydration check via $HYDRATION_CLI"
   node "$HYDRATION_CLI" --root "$HYDRATION_ROOT" >&2 </dev/null
   HYDRATION_RC=$?
-  if [ "$HYDRATION_RC" -eq 1 ]; then exit 1; fi
+  if [ "$HYDRATION_RC" -eq ${HYDRATION_NOT_HYDRATED_EXIT} ]; then exit 1; fi   # a DIAGNOSED refusal: the probe has already printed NOT RUN and the remedies
   if [ "$HYDRATION_RC" -ne 0 ]; then
     echo "✗  [prepush-hook] pre-push NOT RUN - the hydration probe could not run (exit $HYDRATION_RC): $HYDRATION_CLI - push BLOCKED (a probe that did not answer is not a pass)." >&2
     exit 1

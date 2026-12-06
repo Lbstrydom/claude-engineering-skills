@@ -16,6 +16,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { _internals } from '../scripts/install-prepush-hook.mjs';
+import { PREPUSH_HOOK_VERSION } from '../scripts/lib/prepush-hook-version.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
 import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
 import { buildOwnedSidecar } from '../scripts/lib/sync-owned-sidecar.mjs';
@@ -115,18 +116,18 @@ const tagLine = (name, sha, remoteSha = ZERO) => `refs/tags/${name} ${sha} refs/
 
 describe('hook v16 - version', () => {
   it('the installed body carries the CURRENT marker (v17 since 2026-11-11), and the version constant is the one place it lives', () => {
-    assert.equal(HOOK_VERSION_MARKER, '# hook-version: 20');
+    assert.equal(HOOK_VERSION_MARKER, `# hook-version: ${PREPUSH_HOOK_VERSION}`);
   });
   it('a stale install is named on every push, non-blocking, when the source expects a newer hook', (t) => {
     scenario(t, 'stale', { plan: true }, ({ c, source }) => {
       fs.writeFileSync(path.join(source, 'scripts', 'hook-version-override.txt'), '');
-      // Pretend this body is older than the source expects: the source says 20.
+      // Pretend this body is older than the source expects: the source says one more than the body's own version.
       const stub = path.join(source, 'scripts', 'prepush-step.mjs');
       const real = fs.readFileSync(stub, 'utf8');
-      fs.writeFileSync(stub, real.replace("const r = spawnSync(", "if (process.argv[2] === 'hook-version') { console.log('20'); process.exit(0); }\nconst r = spawnSync("));
+      fs.writeFileSync(stub, real.replace("const r = spawnSync(", `if (process.argv[2] === 'hook-version') { console.log('${PREPUSH_HOOK_VERSION + 1}'); process.exit(0); }\nconst r = spawnSync(`));
       const head = c.commit({ 'src/a.mjs': 'export const a = 1;\n' }, 'work');
       const r = runHook(c, source, `refs/heads/main ${head} refs/heads/main ${c.base}\n`);
-      assert.match(r.stderr, /this installed hook is v19 but .* expects v20/);
+      assert.match(r.stderr, new RegExp(`this installed hook is v${PREPUSH_HOOK_VERSION} but .* expects v${PREPUSH_HOOK_VERSION + 1}`));
       assert.equal(r.status, 0, r.stderr);
     });
   });
