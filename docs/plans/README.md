@@ -41,6 +41,7 @@ This is the list to read when asking "what is in flight?".
 | [`fleet lease run --ci` — a waiting same-host CI job holds back fresh grants from every repo](./fleet-lease-ci-cross-repo-holdback.md) | `In Progress` |  |
 | [a same-host CI job declares "CI running" with a marker file, no lease tooling in the CI clone](./fleet-lease-ci-running-marker.md) | `In Progress` |  |
 | [a load-aware machine lease — measure the real host before granting heavy work](./fleet-lease-host-load-aware.md) | `In Progress` |  |
+| [`lease status` answers "may I start heavy now?" in one line, and the gate and lease share one host reading](./fleet-lease-one-verdict.md) | `In Progress` |  |
 | [`fleet lease run` — re-entry by live token, `--wait 0` never queues, `bad-request` distinct, CI participation](./fleet-lease-run-reentry-and-zero-wait.md) | `In Progress` |  |
 | [Model-per-phase in the /fleet coordinator tooling: launch contract plus fail-closed self-checks](./fleet-model-per-phase-launch-contract.md) | `Approved` |  |
 | [fleet train id collision within one second (CI flake, run 44940239208)](./fleet-train-id-collision.md) | `In Progress` | implemented on branch claude/fleet-trainid-collision-9f2c, awaiting audit |
