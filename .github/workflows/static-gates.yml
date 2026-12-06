@@ -23,10 +23,14 @@ on:
 
 concurrency:
   # PR runs cover base..head, so a superseding push to the PR loses nothing: one group per ref, superseded runs cancelled.
+  # A PR `edited` run (the budget step re-reads the body) gets its OWN group (the run id) and is never cancelled, like a push to main: the
+  # push and a body edit fire in the same second, and in a shared group the cancelled run could be the LAST static-gates check on the head,
+  # leaving the required check cancelled with everything green (#625, 2026-12-06). Two edits on one head do not cancel each other either
+  # (an edit is cheap and rare); code runs still supersede earlier code runs, whose head is then stale anyway.
   # A push to main covers only before..after, and a group keeps just ONE pending run, so a shared group would drop a
   # middle push's range unchecked: every push run gets its own group (the run id) and is never cancelled.
-  group: static-gates-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: static-gates-${{ github.event_name == 'pull_request' && github.event.action != 'edited' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 permissions:
   contents: read
