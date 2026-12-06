@@ -76,7 +76,7 @@ export function evaluateDelta({ parent, range, options = {} }) {
   const summary = { files: files.length, changedLines, allowedNewFiles: false };
 
   if (!parent || parent.auditedSha !== range?.from) {
-    refuse('DELTA_PARENT_UNAUDITED', 'no audit evidence for exactly this sha: a delta extends an audit, it cannot be the first one');
+    refuse('DELTA_PARENT_UNAUDITED', 'no audit evidence for exactly this sha: a delta extends an audit, it cannot be the first one. The evidence is the ONE shared .audit/last-audit-run.json, which any other audit in this working tree overwrites: run one audit at a time per working tree and run audit-delta right after the audit it extends (or from a delta record of it)');
     return { eligible: false, refusals, summary };
   }
   if (!range.isAncestor) refuse('DELTA_NOT_ANCESTOR', 'the audited sha is not an ancestor of the head (history was rewritten): a full round is required');

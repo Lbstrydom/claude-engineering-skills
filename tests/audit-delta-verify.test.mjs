@@ -198,3 +198,11 @@ describe('a one-line note', () => {
     assert.match(note, /attested by caller/);
   });
 });
+
+describe('the unaudited refusal names the shared-marker limit', () => {
+  test('DELTA_PARENT_UNAUDITED says the evidence is one shared file and to run one audit at a time', () => {
+    const r = evaluateDelta({ parent: null, range: range(), options: {} });
+    assert.match(r.refusals[0].detail, /shared \.audit\/last-audit-run\.json/);
+    assert.match(r.refusals[0].detail, /one audit at a time per working tree/);
+  });
+});
