@@ -19,8 +19,9 @@ import { ArgvError } from '../cli-io.mjs';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { LEASE_RUN_TOKEN_ENV, exitCodeForSignal, launcherWatch, runUnderLease } from './lease-run.mjs';
 import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
-import { cpuSaturationLine, machineCpu, sampleTree } from './lease-cpu.mjs';
-import { HostLoadConfigError } from '../host-load.mjs';
+import { cpuSaturationLine, machineCpu, pinnedCpu, sampleTree } from './lease-cpu.mjs';
+import { HostLoadConfigError, assessHostLoad, hostGateDisabled, measureAndAssess } from '../host-load.mjs';
+import { heavyStartVerdict } from './lease-verdict.mjs';
 import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
 import { repoIdentity } from './lease-identity.mjs';
 
@@ -258,15 +259,22 @@ export function leaseRunResult(res, { say = () => {}, cmd, timeoutMin, cmdName =
   return done(exitCode, { ...(exitCode !== 0 && child ? { childExit: true } : {}), ...extra });
 }
 
-/** `lease status`'s line for the host gate: what a fresh grant would see now (plan fleet-lease-host-load-aware §2.2). Never throws. */
-async function hostStatusLine(env) {
+/**
+ * `lease status`'s host gate: what a fresh grant would see now (plan fleet-lease-host-load-aware §2.2), from the ONE shared
+ * measurement (`measureAndAssess`, report 60e2ca53) so its CPU figure and verdict are the gate `check`'s. Never throws.
+ * @returns {Promise<{line: string, assessment: object|null, load: object|null}>} assessment null = gate OFF or not measured
+ */
+async function hostStatus(env) {
   try {
-    const gate = hostGateFromEnv(env);
-    if (!gate) return 'host load: gate OFF (FLEET_HOST_LOAD=off) - fresh heavy grants are not held back for host load';
-    const a = await gate();
+    if (hostGateDisabled(env)) return { line: 'host load: gate OFF (FLEET_HOST_LOAD=off) - fresh heavy grants are not held back for host load', assessment: null, load: null, off: true };
+    const { load: measured, limits, window } = await measureAndAssess({ env });
+    // FLEET_CPU_BUSY_PCT pins the CPU reading (a test seam): applied to the ONE reading, so the verdict and the figure still agree.
+    const pin = pinnedCpu(env);
+    const load = pin ? { ...measured, cpu: pin } : measured;
+    const a = assessHostLoad(load, limits);
     const what = { busy: 'BUSY - fresh heavy grants wait', ok: 'ok', unmeasured: 'UNMEASURED - not held back' }[a.verdict];
-    return `host load: ${what} (${a.text})`;
-  } catch (e) { return `host load: not measured (${e.message})`; }
+    return { line: `host load: ${what} (${a.text}; ${pin ? 'pinned' : window})`, assessment: a, load };
+  } catch (e) { return { line: `host load: not measured (${e.message})`, assessment: { verdict: 'unmeasured', reasons: [], text: e.message }, load: null }; }
 }
 
 /** Is this acquire the live holder renewing with its own token? (A peek: the transaction still decides.) */
@@ -337,7 +345,11 @@ export function cmdLease(ctx, flags, positionals) {
     const s = summarise(read, ctx.now, probe);
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
-    return Promise.all([holderTree(s, probe, ctx.env), machineCpu({ env: ctx.env }), hostStatusLine(ctx.env)]).then(([tree, cpu, hostLine]) => {
+    return Promise.all([holderTree(s, probe, ctx.env), hostStatus(ctx.env)]).then(async ([tree, host]) => {
+      // ONE CPU reading for the whole output: the host gate's (same window, same figure the verdict used); the lease's own
+      // 1000 ms sample only when the gate is off or could not measure CPU.
+      const cpu = host.load?.cpu?.measured ? host.load.cpu : await machineCpu({ env: ctx.env });
+      const hostLine = host.line;
       const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
       const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
@@ -345,7 +357,9 @@ export function cmdLease(ctx, flags, positionals) {
       lines.push(cpu.measured ? `machine CPU: ${cpu.busyPct}% busy across ${cpu.cores} cores${cpu.sampleMs ? ` (sampled over ${cpu.sampleMs} ms)` : ''}` : `machine CPU: not measured (${cpu.reason})`);
       if (warn) lines.push(warn);
       lines.push(hostLine);
-      return ok({ sub, dir, lease: s, cpu, ...(tree ? { tree } : {}), text: lines.join('\n') });
+      const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment });
+      lines.push(verdict.line);
+      return ok({ sub, dir, lease: s, cpu, verdict, ...(tree ? { tree } : {}), text: lines.join('\n') });
     });
   }
 

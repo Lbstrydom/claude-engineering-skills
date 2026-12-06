@@ -20,7 +20,7 @@
  */
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import {
-  HOST_BUSY_EXIT, HostLoadConfigError, SNAPSHOT_MAX_AGE_MS, assessForGate, assessHostLoad, fullMeasureMs, hostGateDisabled, hostLimits, measureHostLoad,
+  HOST_BUSY_EXIT, HostLoadConfigError, SNAPSHOT_MAX_AGE_MS, assessForGate, assessHostLoad, fullMeasureMs, hostGateDisabled, hostLimits, measureAndAssess, measureHostLoad,
   readSnapshot, waitForHostCapacity, writeSnapshot,
 } from './lib/host-load.mjs';
 
@@ -64,11 +64,11 @@ export function parseArgs(argv) {
 export async function run(o, { env = process.env, measure = measureHostLoad, read = readSnapshot, write = writeSnapshot, out = (s) => process.stdout.write(s), err = (s) => process.stderr.write(`${s}\n`), sleep, now = () => Date.now(), signal } = {}) {
   const limits = hostLimits(env);
   if (o.sub === 'check') {
-    const load = await measure({ env, signal });
+    // The ONE shared measurement + decision (60e2ca53): `lease status` reads host load through the same function.
+    const { load, assessment: a, window } = await measureAndAssess({ env, measure, signal });
     if (signal?.aborted) { err('fleet-host-gate: stopped. NOT RUN.'); return 130; }
-    const a = assessHostLoad(load, limits);
-    if (o.json) out(`${JSON.stringify({ verdict: a.verdict, reasons: a.reasons, text: a.text, load })}\n`);
-    else err(`host load: ${a.verdict} (${a.text})`);
+    if (o.json) out(`${JSON.stringify({ verdict: a.verdict, reasons: a.reasons, text: a.text, window, load })}\n`);
+    else err(`host load: ${a.verdict} (${a.text}; ${window})`);
     return a.verdict === 'busy' ? HOST_BUSY_EXIT : 0;
   }
   if (o.sub === 'publish') {

@@ -99,7 +99,7 @@ minute. A lease that cannot see CI cannot prevent that; the gate failed on innoc
 A fresh grant (`lease run`, `lease acquire` without `--token`, `sync:pr`) first measures the HOST: kernel CPU busy over 3 s and,
 on Windows, free COMMIT (error 1455 is commit running out). CPU ≥ `FLEET_HOST_CPU_MAX_PCT` (90) or free commit/memory below
 `FLEET_HOST_MEM_MIN_FREE_MB` (4096) refuses it `host-busy` (exit 75, queued, retried while `--wait` lasts); renewals are never
-refused. Unmeasured is said and not held back; `FLEET_HOST_LOAD=off` disables it, said. `lease status` prints `host load:`.
+refused. Unmeasured is said and not held back; `FLEET_HOST_LOAD=off` disables it, said. `lease status` ends with `may start heavy now: yes|no - <reason>` (slot AND CI markers AND host load; also `--json` `verdict`): that line answers "may I start", never `heavy slot: FREE`. It and the gate's `check` share one reading (`measureAndAssess`).
 Why the kernel counter, not per-process sums: a per-process sample misses workers that exit inside it (measured 2026-12-05).
 
 - **Audits** take no slot but wait for capacity (`AUDIT_HOST_WAIT_MIN`, 15) and exit **75 NOT RUN** before any provider call.
