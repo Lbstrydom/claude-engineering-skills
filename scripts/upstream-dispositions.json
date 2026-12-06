@@ -168,6 +168,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "26d0993a-3959-47e1-905b-dbe66ce95a76",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/worktree-hydration.test.mjs"
+      },
+      "recordedAt": "2026-12-06T02:15:09.656Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "2837b033-efc8-4ede-b373-35fdf4a6531f",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
