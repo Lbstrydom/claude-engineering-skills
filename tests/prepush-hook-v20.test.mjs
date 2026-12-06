@@ -288,7 +288,7 @@ describe('hook v20 - the probe CLI and discovery edge cases', () => {
   it('a missing, flag-like or repeated --root is a usage error (2), never a silent cwd check', () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), 'v20-usage-'));
     try {
-      for (const a of [['--root'], ['--root='], ['--root', '--selfcheck-relocation'], ['--root', d, '--root', d]]) assert.equal(probe(d, ...a).status, 2, a.join(' '));
+      for (const a of [['--root'], ['--root='], ['--root', '--selfcheck-relocation'], ['--root', '-h'], ['--root', d, '--root', d]]) assert.equal(probe(d, ...a).status, 2, a.join(' '));
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
 

@@ -35,7 +35,7 @@ async function main() {
     const eq = argv[k].startsWith('--root=') ? argv[k].slice('--root='.length) : null;
     const val = eq !== null ? eq : (argv[k] === '--root' ? argv[k + 1] : undefined);
     if (eq === null && argv[k] !== '--root') continue;
-    if (!val || val.startsWith('--') || rootArg !== undefined) { process.stderr.write('--root needs exactly one directory\n'); await finishAndExit(2); return; }
+    if (!val || val.startsWith('-') || rootArg !== undefined) { process.stderr.write('--root needs exactly one directory\n'); await finishAndExit(2); return; }
     rootArg = val;
     if (eq === null) k += 1;
   }
