@@ -184,3 +184,12 @@ node .\node_modules\@playwright\test\cli.js install chromium
 A `--list` that names exactly the specs of this checkout is the check that matters; `node -e "console.log(process.cwd(), require.resolve('@playwright/test'))"`
 only shows which package a plain Node process resolves from here, not what the config loads. Under `fleet lease run` the child
 inherits the cwd, so `Set-Location` first.
+
+## Reverting the fix for the RED run
+
+Revert in the working tree only. Copy the fixed file to `.claude/tmp/` first, then restore the pre-fix content with
+`git show <pre-fix-sha>:<path> > <path>` (delete the file instead if the fix created it). If the file carried
+uncommitted pre-fix edits, those exist only if you copied the file BEFORE applying the fix; once the fix is in, the sha is the
+only baseline left, so record the RED run as against the sha and say so in the report. A stash is not needed and not
+safe here: the stash stack is shared across every worktree of the repo. After the RED run, copy the fixed file back and
+remove the `.claude/tmp/` copy, on pass or on abort.

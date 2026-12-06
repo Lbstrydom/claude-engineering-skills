@@ -543,7 +543,7 @@ OVERALL VERDICT RULES (deterministic precedence — first match wins):
   5. Incomplete         → zero findings AND gaps
   6. Clean              → zero findings AND covered
 
-  Issues are NEVER masked by coverage gaps — verdict 2 explicitly surfaces
+  Coverage gaps do not hide issues — verdict 2 explicitly surfaces
   the P1/P2 + gap combination rather than letting it fall through to
   "Incomplete" (which would hide the discovered defects).
 

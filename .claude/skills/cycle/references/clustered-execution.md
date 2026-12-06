@@ -34,7 +34,7 @@ cluster updates/invalidates only that cluster's record.
 > measured 2026-08-13, a per-cluster audit declaring 11 files audited **52**,
 > because `--scope=diff` recomputed from a working tree shared with another
 > session, and 26 of 31 findings were about code the cluster never touched.
-> Do NOT hand-compute the change set or hand-apply the admission rules here:
+> Don't hand-compute the change set or hand-apply the admission rules here:
 > `cycle-cluster-scope.mjs` does that in code, because parsing NUL-delimited
 > git output and applying `isAuditInfraFile` are not things to do in prose.
 

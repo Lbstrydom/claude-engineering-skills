@@ -38,7 +38,7 @@ input is never inferred).
 ## R1 — Load the governing plan
 
 Read `<plan-file>`. Confirm it exists and carries a `Status:` line; run Step 0.5's
-`check-plan-status.mjs --check-deps`. Do NOT invoke `/plan` or `/audit-plan`.
+`check-plan-status.mjs --check-deps`. Do not invoke `/plan` or `/audit-plan`.
 
 If the source report's findings plainly fall **outside** the plan's declared
 scope (they concern a feature the plan never touched), stop and say so — the

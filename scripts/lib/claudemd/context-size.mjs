@@ -12,12 +12,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { makeFenceTracker } from '../markdown-fence-tracker.mjs';
 
 /** The optional `.claude-context-allowlist.json` shape (strict: an unknown key is an error). */
 export const ConfigSchema = z.object({
   allowlist: z.array(z.string().min(1)).optional(),
   maxClaudeMdLines: z.number().int().positive().optional(),
   maxAgentsMdChars: z.number().int().positive().optional(),
+  // The byte budget a host that truncates AGENTS.md (Codex reads 32 KiB) still reads in full.
+  maxKernelBytes: z.number().int().positive().optional(),
+  // H2 headings that must start before the kernel-end marker: without the list a repo passes the
+  // offset check by deleting the marker, or by putting it above the rules it is meant to protect.
+  kernelHeadings: z.array(z.string().min(1)).optional(),
   // Retired 2026-08-01 in favour of maxAgentsMdChars. Kept in the schema ONLY
   // so a config still carrying it gets a rename message instead of `.strict()`'s
   // generic "unrecognized key" — a silently-ignored cap is worse than no cap.
@@ -51,6 +57,46 @@ export const ConfigSchema = z.object({
 // (docs/plans/skill-best-practice-alignment.md): the measured size plus ~3,000
 // headroom, so the shrink is locked in rather than left as slack to regrow into.
 export const DEFAULT_MAX_AGENTS_MD_CHARS = 79000;
+
+// Hosts that truncate AGENTS.md drop its tail silently: Codex reads `project_doc_max_bytes` = 32 KiB by
+// default (docs: developers.openai.com/codex); Devin reads 16 KiB per file, which this check does NOT
+// enforce (the safety sections are ordered first so they fall inside it, but that is ordering, not a gate).
+// Everything before the kernel-end marker must fit the Codex budget, so the rules whose loss is a safety failure are the part
+// such a host is sure to read. 30720 = 32 KiB minus 2 KiB of headroom: Codex adds a global
+// ~/.codex AGENTS.md and a separator to the same budget, and this check sees only this one file.
+export const DEFAULT_MAX_KERNEL_BYTES = 30720;
+
+/** HTML comments are stripped by Claude Code before injection, so the marker costs no context. */
+export const KERNEL_END_MARKER = '<!-- agents-md:kernel-end -->';
+
+/**
+ * UTF-8 bytes of AGENTS.md before the kernel-end marker (the unit a byte-budget host measures),
+ * or null when there is no marker.
+ * @param {string} text
+ * @returns {number|null}
+ */
+export function kernelByteOffset(text) {
+  return findKernelMarker(text)?.byteOffset ?? null;
+}
+
+/**
+ * The real kernel-end marker: a line that is the marker and nothing else, outside any fenced code block. An example
+ * of the marker in prose, inline code or a fence is documentation, and measuring against it would pass a kernel that
+ * is far over budget.
+ * @param {string} text
+ * @returns {{charIndex: number, byteOffset: number}|null}
+ */
+export function findKernelMarker(text) {
+  const isFenced = makeFenceTracker();
+  let pos = 0;
+  for (const line of text.split('\n')) {
+    if (!isFenced(line) && line.trim() === KERNEL_END_MARKER) {
+      return { charIndex: pos, byteOffset: Buffer.byteLength(text.slice(0, pos), 'utf8') };
+    }
+    pos += line.length + 1;
+  }
+  return null;
+}
 
 /**
  * AGENTS.md size in CHARACTERS of the decoded text — never bytes (`statSync` would

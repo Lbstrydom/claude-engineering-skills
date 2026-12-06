@@ -112,3 +112,89 @@ describe('parity with check-context-drift.mjs (one oracle, not a copy)', () => {
     });
   }
 });
+
+describe('kernel byte budget (ctx/agents-md-kernel-*)', () => {
+  const MARK = '<!-- agents-md:kernel-end -->';
+  const ruleIds = (dir) => runDriftCheck(dir).findings.map((f) => f.ruleId);
+
+  test('kernelByteOffset counts UTF-8 bytes before the marker, null without one', async () => {
+    const { kernelByteOffset } = await import('../scripts/lib/claudemd/context-size.mjs');
+    assert.equal(kernelByteOffset('abc'), null);
+    assert.equal(kernelByteOffset('é—\n' + MARK), 6); // 2 + 3 bytes + the newline
+  });
+
+  test('over budget fails: marker one byte past the budget', () => {
+    withRepo('# A\n' + 'x'.repeat(30716) + '\n' + MARK + '\n', undefined, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
+    });
+  });
+
+  test('exactly at budget passes', () => {
+    withRepo('# A\n' + 'x'.repeat(30715) + '\n' + MARK + '\n', undefined, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
+    });
+  });
+
+  test('no marker and a big file is advisory only (info), never a warn', () => {
+    withRepo('# A\n' + 'x'.repeat(40000) + '\n', undefined, (dir) => {
+      const f = runDriftCheck(dir).findings.filter((x) => x.ruleId.startsWith('ctx/agents-md-kernel'));
+      assert.deepEqual(f.map((x) => [x.ruleId, x.severity]), [['ctx/agents-md-kernel-unmarked', 'info']]);
+    });
+  });
+
+  test('kernelHeadings: heading after the marker, a missing heading, and a removed marker all fail', () => {
+    const cfg = JSON.stringify({ kernelHeadings: ['## Rules'] });
+    withRepo('# A\n## Rules\nx\n' + MARK + '\n## Tail\n', cfg, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'heading before marker passes');
+    });
+    withRepo('# A\n' + MARK + '\n## Rules\nx\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'heading after marker fails');
+    });
+    withRepo('# A\n## Other\n' + MARK + '\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'absent heading fails');
+    });
+    withRepo('# A\n## Rules\nx\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'removed marker fails');
+    });
+  });
+
+  test('maxKernelBytes config overrides the default', () => {
+    withRepo('# A\n' + 'x'.repeat(200) + '\n' + MARK + '\n', JSON.stringify({ maxKernelBytes: 100 }), (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
+    });
+  });
+
+  test('a configured heading with the marker INSIDE its section fails (rules below the marker)', () => {
+    const cfg = JSON.stringify({ kernelHeadings: ['## Safety'] });
+    withRepo('# A\n## Safety\n' + MARK + '\nthe rules live down here\n## Tail\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'));
+    });
+    // positive control: the marker sits after the whole section, only a comment before the next H2
+    withRepo('# A\n## Safety\nthe rules\n' + MARK + '\n<!-- note -->\n## Tail\n', cfg, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'));
+    });
+  });
+
+  test('a heading inside a fenced code block or an HTML comment is not a section', () => {
+    const cfg = JSON.stringify({ kernelHeadings: ['## Safety'] });
+    withRepo('# A\n```md\n## Safety\n```\n' + MARK + '\n## Safety\nreal one, below the marker\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'the fenced example must not satisfy the check');
+    });
+    withRepo('# A\n<!--\n## Safety\n-->\n' + MARK + '\n## Safety\nbelow\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'the commented example must not satisfy the check');
+    });
+  });
+
+  test('an example of the marker in prose, inline code or a fence is not the marker', () => {
+    const cfg = JSON.stringify({ maxKernelBytes: 100 });
+    // the only marker is the real one, far past the budget; the early examples must not be measured instead
+    const FENCE = '```';
+    const early = 'Put ' + MARK + ' after the rules.\n' + FENCE + '\n' + MARK + '\n' + FENCE + '\n';
+    withRepo('# A\n' + early + 'x'.repeat(300) + '\n' + MARK + '\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'), 'measured the example, not the real marker');
+    });
+    withRepo('# A\nsee ' + MARK + ' in the docs\n' + 'x'.repeat(300) + '\n', cfg, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'), 'inline mention treated as a marker');
+    });
+  });
+});

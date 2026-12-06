@@ -50,7 +50,7 @@ top of the plan output:
 ## Phase 1 — Persona test history
 
 After
-the 20260507 RLS hardening this MUST go through `cross-skill.mjs` (which
+the 20260507 RLS hardening this goes through `cross-skill.mjs` (which
 uses the service-role key) — anon reads are now blocked at the policy
 boundary.
 

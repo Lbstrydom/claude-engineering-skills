@@ -386,7 +386,7 @@
       "reason": "The 2026-08-14 incident callout: a note written in a deleted worktree is lost silently. Describes a past failure, claims no enforcement. Reworded 2026-09-07 because both steps now resolve the path in code rather than quoting a recipe."
     },
     {
-      "line": "naming the resolution it attempted, and NEVER as \"gate silent\":",
+      "line": "naming the resolution it attempted, and never as \"gate silent\":",
       "reason": "The second half of the claim contracted at persona-gate-unmeasured-is-not-silent, split across two lines by the 80-column wrap. `stated` is a single-line span, so the continuation needs its own disposition; the claim, its enforcing code and its tests are named in that gate's reason."
     },
     {

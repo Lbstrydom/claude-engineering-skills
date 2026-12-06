@@ -125,8 +125,8 @@ For each finding, record three orthogonal judgements:
 
 ### Triage rules
 
-- `validity=invalid` → action MUST be `dismiss` or `rebut`
-- `validity=uncertain` → action MUST be `rebut` (GPT deliberation)
+- `validity=invalid` → action is `dismiss` or `rebut`
+- `validity=uncertain` → action is `rebut` (GPT deliberation)
 - `validity=valid` + `scope=in-scope` + HIGH/MEDIUM → `fix-now`
 - `validity=valid` + `scope=out-of-scope` + **load-bearing** → `fix-now` (fold into the plan)
 - `validity=valid` + `scope=out-of-scope` + **independent** → `defer` to "Out of Scope (Future)" plan section

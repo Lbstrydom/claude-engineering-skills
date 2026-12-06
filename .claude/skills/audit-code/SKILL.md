@@ -199,8 +199,8 @@ orthogonal judgements:
 
 ### Triage rules
 
-- `validity=invalid` → action MUST be `dismiss` or `rebut`
-- `validity=uncertain` → action MUST be `rebut` (GPT deliberation)
+- `validity=invalid` → action is `dismiss` or `rebut`
+- `validity=uncertain` → action is `rebut` (GPT deliberation)
 - `validity=valid` + `scope=in-scope` + HIGH/MEDIUM → `fix-now` (unless accepted-permanent debt)
 - `validity=valid` + `scope=out-of-scope` + **load-bearing** → `fix-now` (treat as in-scope — see impact test below)
 - `validity=valid` + `scope=out-of-scope` + **independent** → `defer` eligible (pre-existing debt)
@@ -528,7 +528,7 @@ node scripts/build-dashboard.mjs telemetry 2>&1 || true
 
 **Source-repo-gated** — run ONLY when `package.json.name === "claude-engineering-skills"`
 (skip silently in consumers). Fire it **in the background, non-blocking** (it takes
-minutes; it must NEVER delay or gate the audit result). It self-gates on the
+minutes; it must not delay or gate the audit result). It self-gates on the
 `arm-eval` shadow toggle and is incremental, so firing it unconditionally is safe;
 a failure is logged and ignored.
 

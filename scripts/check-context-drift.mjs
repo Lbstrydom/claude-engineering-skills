@@ -36,7 +36,9 @@ import crypto from 'node:crypto';
 import { scanInstructionFiles } from './lib/claudemd/file-scanner.mjs';
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
 import { makeFenceTracker } from './lib/markdown-fence-tracker.mjs';
-import { readContextConfig, DEFAULT_MAX_AGENTS_MD_CHARS, agentsMdCharCount } from './lib/claudemd/context-size.mjs';
+import {
+  readContextConfig, DEFAULT_MAX_AGENTS_MD_CHARS, DEFAULT_MAX_KERNEL_BYTES, agentsMdCharCount, kernelByteOffset, findKernelMarker,
+} from './lib/claudemd/context-size.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
 // Config schema + the AGENTS.md cap live in lib/claudemd/context-size.mjs (shared with the dashboard).
@@ -68,6 +70,8 @@ function loadConfig(repoRoot, { strict = false } = {}) {
     allowlist: DEFAULT_ALLOWLIST,
     maxClaudeMdLines: DEFAULT_MAX_CLAUDE_MD_LINES,
     maxAgentsMdChars: DEFAULT_MAX_AGENTS_MD_CHARS,
+    maxKernelBytes: DEFAULT_MAX_KERNEL_BYTES,
+    kernelHeadings: [],
   };
   const cfg = readContextConfig(repoRoot);
   if (!cfg.present) return defaults;
@@ -92,6 +96,8 @@ function loadConfig(repoRoot, { strict = false } = {}) {
     allowlist: cfg.data.allowlist ?? DEFAULT_ALLOWLIST,
     maxClaudeMdLines: cfg.data.maxClaudeMdLines ?? DEFAULT_MAX_CLAUDE_MD_LINES,
     maxAgentsMdChars: cfg.data.maxAgentsMdChars ?? DEFAULT_MAX_AGENTS_MD_CHARS,
+    maxKernelBytes: cfg.data.maxKernelBytes ?? DEFAULT_MAX_KERNEL_BYTES,
+    kernelHeadings: cfg.data.kernelHeadings ?? [],
   };
 }
 
@@ -278,6 +284,97 @@ function checkAgentsSize(agentsPath, agentsContent, config) {
   return [];
 }
 
+/**
+ * Start offset of the section whose H2 line equals `heading`, and of the next H2 (-1 at end of file). Only real
+ * headings count: a line inside a fenced code block or an HTML comment is an example, not a section.
+ * @returns {{start: number, next: number}|null}
+ */
+function sectionOffsets(content, heading) {
+  const isFenced = makeFenceTracker();
+  let inComment = false;
+  let pos = 0;
+  let start = -1;
+  for (const line of content.split('\n')) {
+    const fenced = isFenced(line);
+    const wasInComment = inComment;
+    if (!fenced) {
+      if (!inComment && line.includes('<!--') && !line.includes('-->')) inComment = true;
+      else if (inComment && line.includes('-->')) inComment = false;
+    }
+    if (!fenced && !wasInComment && /^## /.test(line)) {
+      if (start !== -1) return { start, next: pos };
+      if (line.trim() === heading.trim()) start = pos;
+    }
+    pos += line.length + 1;
+  }
+  return start === -1 ? null : { start, next: -1 };
+}
+
+/**
+ * The kernel budget: hosts that truncate AGENTS.md (Codex 32 KiB, Devin 16 KiB) read the file head.
+ * Everything before the kernel-end marker must fit the byte budget, and every heading in the
+ * configured `kernelHeadings` list must start before the marker, so the rules whose loss is a
+ * safety failure reach those hosts. No marker and no list: advisory only (info), because a
+ * consumer that has not adopted the marker is not broken, just unmeasured.
+ */
+function checkAgentsKernel(agentsPath, agentsContent, config) {
+  const budget = config.maxKernelBytes;
+  const offset = kernelByteOffset(agentsContent);
+  const headings = config.kernelHeadings ?? [];
+  const findings = [];
+  if (offset === null) {
+    if (headings.length > 0) {
+      findings.push({
+        ruleId: 'ctx/agents-md-kernel-missing-heading', severity: 'warn', file: agentsPath, line: 1,
+        message: 'AGENTS.md has no <!-- agents-md:kernel-end --> marker but kernelHeadings is configured. ' +
+                 'Without the marker nothing proves those sections sit inside the budget a truncating host reads.',
+        semanticId: hashId(agentsPath, 'kernel-no-marker'),
+      });
+    } else {
+      const bytes = Buffer.byteLength(agentsContent, 'utf8');
+      if (bytes > budget) {
+        findings.push({
+          ruleId: 'ctx/agents-md-kernel-unmarked', severity: 'info', file: agentsPath, line: 1,
+          message: `AGENTS.md is ${bytes} bytes and has no kernel-end marker. A host that reads only ${budget} bytes (Codex default 32 KiB) ` +
+                   'drops the tail silently. Put the rules that must always be read first and add <!-- agents-md:kernel-end --> after them.',
+          semanticId: hashId(agentsPath, 'kernel-unmarked'),
+        });
+      }
+    }
+    return findings;
+  }
+  const markerChar = findKernelMarker(agentsContent).charIndex;
+  const markerLine = agentsContent.slice(0, markerChar).split('\n').length;
+  if (offset > budget) {
+    findings.push({
+      ruleId: 'ctx/agents-md-kernel-over-budget', severity: 'warn', file: agentsPath, line: markerLine,
+      message: `The kernel (everything before the kernel-end marker) is ${offset} bytes, over the ${budget}-byte budget a truncating host reads. ` +
+               'Move detail after the marker or into docs/, or shorten the kernel; raise maxKernelBytes only if the host budget was raised.',
+      semanticId: hashId(agentsPath, 'kernel-over'),
+    });
+  }
+  for (const h of headings) {
+    const sec = sectionOffsets(agentsContent, h);
+    const idx = sec ? sec.start : -1;
+    // The section must END above the marker too: a heading kept above it with its rules below is the failure this
+    // check exists for. Only blank lines and HTML comments may sit between the marker and the next H2.
+    let split = false;
+    if (sec && sec.start < markerChar && (sec.next === -1 || sec.next > markerChar)) {
+      const after = agentsContent.slice(markerChar, sec.next === -1 ? undefined : sec.next);
+      split = after.replace(/<!--[\s\S]*?-->/g, '').trim() !== '';
+    }
+    if (idx === -1 || idx >= markerChar || split) {
+      findings.push({
+        ruleId: 'ctx/agents-md-kernel-missing-heading', severity: 'warn', file: agentsPath, line: markerLine,
+        message: `kernelHeadings lists "${h}", which is ${idx === -1 ? 'not a heading of AGENTS.md' : idx >= markerChar ? 'after the kernel-end marker' : 'split by the kernel-end marker (its rules are below it)'}. ` +
+                 'Rename it in kernelHeadings together with the heading, or move the section above the marker.',
+        semanticId: hashId(agentsPath, 'kernel-heading:' + h),
+      });
+    }
+  }
+  return findings;
+}
+
 /** A section is condensable when it is large AND its depth already has a home. */
 const AGENTS_MD_ADVISORY_RATIO = 0.9;
 // A section worth suggesting. Scaled from the previous 30-line floor at this
@@ -377,6 +474,7 @@ export function runDriftCheck(repoRoot, opts = {}) {
     // exists — a single-file repo pays the same per-session context cost.
     if (pair.agents) {
       findings.push(...checkAgentsSize(pair.agents.path, pair.agents.content, config));
+      findings.push(...checkAgentsKernel(pair.agents.path, pair.agents.content, config));
     }
     // A CLAUDE.md alone has no drift to detect — single-file repo is fine.
   }

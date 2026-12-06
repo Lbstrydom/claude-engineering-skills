@@ -40,7 +40,7 @@ around.** `/ship-checked`'s own Steps 2–5 write `status.md`, sometimes CLAUDE.
 the plan's Implementation Log *after* the audit and *before* the commit — so
 even a zero-finding, converged, otherwise-untouched audit moves the tree and
 lands on `converged`. Measured over this repo's history when `converged` was
-added: 647 `not-run`, 86 `waived`, 2 `passed`. Do NOT hand-write
+added: 647 `not-run`, 86 `waived`, 2 `passed`. Don't hand-write
 `.audit/last-audit-run.json`, re-run a review purely to populate the column,
 or reorder your ship to chase `passed`. **The value worth investigating is a
 `passed` that should not be there.**

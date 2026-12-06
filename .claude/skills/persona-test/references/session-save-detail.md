@@ -10,7 +10,7 @@ history behind them.
 
 ## Session id — why the CLI mints it
 
-**Do NOT build a session ID yourself.** Omit `sessionId` and the CLI mints a
+**Let the CLI mint the session ID.** Omit `sessionId` and the CLI mints a
 collision-resistant one (`buildPersonaSessionId` — unix seconds + a
 `crypto.randomUUID()` suffix) and returns it as `sessionKey`. The old hand-built
 `persona-test-<unix timestamp>` shape collided across repos in the same second
@@ -24,7 +24,7 @@ Across the Plan → **Act** → Reflect loop, accumulate **one entry per Act ste
 path the persona actually reached, which `/nav-audit --bootstrap` seeds its contract
 from.
 
-- **NEVER include typed input values.** `targetText` is the control's *visible
+- **Do not include typed input values.** `targetText` is the control's *visible
   label* (e.g. "Add bottle", "Cellar"), never what you typed. The store rejects any
   entry carrying a `value`/`input` key and sanitizes the URL + redacts `targetText`
   server-side — but don't send secrets in the first place.

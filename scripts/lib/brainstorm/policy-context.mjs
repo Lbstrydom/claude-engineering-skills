@@ -41,9 +41,9 @@ import { estimateTokens } from './provider-limits.mjs';
  * reports via `missingSections` rather than swallowing.
  */
 export const POLICY_SECTIONS = Object.freeze([
-  '## Do NOT',
+  ['## Use these instead', '## Do NOT'],
   '## Accepted Technical Debt',
-  '## Dependencies (CRITICAL — check versions before flagging issues)',
+  ['## Dependencies (check versions before flagging issues)', '## Dependencies (CRITICAL — check versions before flagging issues)'],
   '## Code Style',
   '## Scope discipline — pre-existing uncommitted changes',
 ]);
@@ -110,8 +110,16 @@ export function loadPolicyPack({
 
   // ── 2. Named AGENTS.md sections ──
   let spent = estimateTokens(parts.join('\n\n'));
-  for (const heading of sections) {
-    const res = loadSection({ heading, baseDir });
+  for (const entry of sections) {
+    // An entry is a heading, or an alias group tried in order: a consumer synced to this reader may still
+    // carry the old AGENTS.md heading, and one on the new text must resolve too.
+    const aliases = Array.isArray(entry) ? entry : [entry];
+    let heading = aliases[0];
+    let res = { state: 'missing', text: '' };
+    for (const alias of aliases) {
+      const r = loadSection({ heading: alias, baseDir });
+      if (r.state === 'ok' && r.text) { heading = alias; res = r; break; }
+    }
     if (res.state !== 'ok' || !res.text) {
       missingSections.push(heading);
       continue;

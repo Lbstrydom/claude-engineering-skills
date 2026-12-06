@@ -43,9 +43,8 @@ npm test
 
 ## Forbidden patterns
 
-- Do NOT use \`fs.readFile\` synchronously in request handlers.
-- Do NOT add new dependencies without updating both `package.json` and the
-  Dependencies table below.
+- Use async file APIs in request handlers; a synchronous `fs.readFile` blocks the event loop.
+- When you add a dependency, update both `package.json` and the Dependencies table below.
 
 ## Dependencies
 
