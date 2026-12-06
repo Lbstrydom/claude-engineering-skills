@@ -32,6 +32,18 @@ describe('globMatch - a doublestar-slash segment matches zero or more directorie
     [`${DS}/x.test.js`, 'x.test.jsx', false],
     [`scripts/${DS}/*.mjs`, 'scripts/a.cjs', false],
     [`scripts/${DS}/*.mjs`, 'tests/scripts/a.mjs', false],     // anchored
+    // an EMBEDDED doublestar is not a whole segment: the slash stays literal (only a WHOLE segment collapses)
+    [`src/test${DS}/*.js`, 'src/test-helper.js', false],
+    [`src/test${DS}/*.js`, 'src/test-dir/x.js', true],
+    [`tests/secret${DS}/x.js`, 'tests/secretx.js', false],
+    [`src/foo${DS}/bar.js`, 'src/foobar.js', false],
+    [`src/foo${DS}/bar.js`, 'src/foo/bar.js', true],
+    [`a/${DS}/${DS}/b`, 'a/b', true],                           // consecutive whole segments collapse
+    [`a/${DS}/${DS}/b`, 'a/x/y/b', true],
+    // a control character in a glob is a literal (no sentinel characters are used)
+    ['\x01', '\x01', true],
+    ['\x01', '', false],
+    ['\x00a', '\x00a', true],
     // unchanged semantics
     [`tests/${DS}`, 'tests/a/b.js', true],                     // a bare trailing doublestar still matches anything
     [`${DS}`, 'a/b/c', true],
@@ -47,7 +59,8 @@ describe('globMatch - a doublestar-slash segment matches zero or more directorie
   }
 
   it('agrees with audit/glob-match.mjs (the other matcher the repo ships) on every doublestar-slash case above', () => {
-    for (const [glob, p] of cases) if (glob.includes(`${DS}/`) && !glob.includes('\\')) assert.equal(globMatch(glob, p), auditGlobMatch(glob, p), `${glob} vs ${p}`);
+    const wholeSegmentOnly = (glob) => glob.includes(`${DS}/`) && !/[^/]\*\*\//.test(glob) && !/[\\?\x00\x01]/.test(glob);
+    for (const [glob, p] of cases) if (wholeSegmentOnly(glob)) assert.equal(globMatch(glob, p), auditGlobMatch(glob, p), `${glob} vs ${p}`);
   });
 
   it('never LOSES a match: every pattern/path the old matcher accepted is still accepted', () => {
