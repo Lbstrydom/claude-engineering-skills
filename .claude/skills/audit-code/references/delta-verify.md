@@ -23,7 +23,7 @@ incomplete) · 5 FAIL (a HIGH or MEDIUM finding). Only 0 is a pass; a refusal ne
 | `DELTA_NOT_ANCESTOR`, `DELTA_HAS_MERGE` | history rewritten, or a merge commit in the range: code the delta diff does not show |
 | `DELTA_OVER_SIZE` | over 3 files, 60 changed lines or 200,000 patch bytes, or a binary file (unknown size). No option lifts it |
 | `DELTA_CUMULATIVE_OVER`, `DELTA_CHAIN_TOO_LONG` | over 150 lines across deltas, or a third delta on one audit: a big change cannot ride in small steps |
-| `DELTA_OUT_OF_SCOPE` | a file outside the original audit scope (the PR diff at `<from>`, from the base the parent audit's own result recorded; with no such result on disk pass `--base`, never a guess), unless `--allow-new-files "<reason, 15+ chars>"`; it still counts toward every size cap |
+| `DELTA_OUT_OF_SCOPE` | a file outside the original audit scope (the PR diff at `<from>`, from the base the parent audit's own result recorded; with no such result on disk pass `--base`: it is resolved to a commit, diffed from its merge-base with `<from>`, and recorded as `scope.source: caller-base`, an attestation the record says it is), unless `--allow-new-files "<reason, 15+ chars>"`; it still counts toward every size cap |
 | `DELTA_GOVERNANCE_PATH` | the audit and its imports, gates, hooks, CI, baselines, any lockfile or package manifest, migrations, CODEOWNERS or the merge path: never overridable |
 | `DELTA_SENSITIVE_PATH` | any sensitive path: never overridable |
 | `DELTA_EMPTY` | nothing to audit |

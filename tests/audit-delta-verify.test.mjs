@@ -75,7 +75,7 @@ describe('evaluateDelta — what it must NEVER let through', () => {
     }
   });
   test('every lockfile and nested manifest is governance, in scope or not', () => {
-    for (const p of ['yarn.lock', 'pnpm-lock.yaml', 'packages/a/package.json', 'apps/web/package-lock.json', 'Cargo.lock', 'scripts/lib/cli-io.mjs']) {
+    for (const p of ['yarn.lock', 'uv.lock', 'Pipfile.lock', 'docs/CODEOWNERS', '.github/CODEOWNERS', 'pnpm-lock.yaml', 'packages/a/package.json', 'apps/web/package-lock.json', 'Cargo.lock', 'scripts/lib/cli-io.mjs']) {
       assert.ok(codes(ev({ auditedFiles: [p] }, { files: [{ path: p, added: 1, deleted: 0 }] })).includes('DELTA_GOVERNANCE_PATH'), p);
     }
   });
@@ -117,11 +117,17 @@ describe('evaluateDelta — what it must NEVER let through', () => {
 describe('deltaVerdict — an unmeasured delta is never a pass', () => {
   const HT = 'c'.repeat(40);
   const expect_ = { headSha: HEAD, headTree: HT };
-  const good = (o = {}) => ({ verdict: 'APPROVED', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: HEAD, _auditedTree: HT, ...o });
+  const good = (o = {}) => ({ verdict: 'PASS', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: HEAD, _auditedTree: HT, ...o });
   const dv = (r) => deltaVerdict(r, expect_);
   test('a complete, covered result for exactly this head, no findings -> PASS (positive control)', () => assert.equal(dv(good()).verdict, 'PASS'));
   test('{} is not a pass (fail closed)', () => assert.equal(dv({}).verdict, 'UNMEASURED'));
   test('an ERROR verdict with an empty findings list is not a pass', () => assert.equal(dv(good({ verdict: 'ERROR', runStatus: 'error' })).verdict, 'UNMEASURED'));
+  test('ERROR verdict with a complete-looking runStatus is not a pass', () => assert.equal(dv(good({ verdict: 'ERROR' })).verdict, 'UNMEASURED'));
+  test('a finding with a missing or unknown severity makes the result uncountable, not clean', () => {
+    assert.equal(dv(good({ findings: [{ severity: 'critical' }] })).verdict, 'UNMEASURED');
+    assert.equal(dv(good({ findings: [{}] })).verdict, 'UNMEASURED');
+    assert.equal(dv(good({ findings: [null] })).verdict, 'UNMEASURED');
+  });
   test('a missing or non-array findings list is not a pass', () => {
     const r = good(); delete r.findings;
     assert.equal(dv(r).verdict, 'UNMEASURED');

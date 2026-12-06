@@ -25,6 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { atomicWriteFileSync } from '../file-io.mjs';
 import { execFileSync } from 'node:child_process';
 import { GATE_EVIDENCE_RELPATH } from './gate-evidence.mjs';
 import { RUN_ID_RE } from '../commit-trailers.mjs';
@@ -97,6 +98,9 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const checkout = () => {
     try { return { sha: git(['rev-parse', 'HEAD']).trim(), dirty: git(['status', '--porcelain']).trim() !== '' }; } catch { return null; }
   };
+  // skip-worktree / assume-unchanged hide edits from `git status`: refuse rather than trust a clean read.
+  const hidden = (() => { try { return lines(git(['ls-files', '-v'])).some((l) => /^[a-zS] /.test(l)); } catch { return true; } })();
+  if (hidden) return err('the index marks files skip-worktree or assume-unchanged: a clean `git status` cannot be trusted, clear them (git update-index --no-skip-worktree / --no-assume-unchanged)');
   const co = checkout();
   if (!co) return err('cannot read the checkout state');
   if (co.sha !== headSha) return err(`--head ${headSha.slice(0, 12)} is not the checked-out HEAD ${co.sha.slice(0, 12)}: the audit reads the working tree, check the head out first`);
@@ -112,21 +116,29 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   }
 
   const auditDir = path.join(root, '.audit');
-  let parent = null;
+  let parent = null; let scopeInfo = null;
   const chain = chainRecord(auditDir, fromSha);
   if (chain) {
     parent = { auditedSha: fromSha, runId: chain.parent.runId, auditedFiles: chain.auditedFiles, depth: chain.depth, cumulativeLines: chain.cumulativeLines };
   } else {
     const ev = readJson(path.join(root, GATE_EVIDENCE_RELPATH));
     const valid = ev && RUN_ID_RE.test(String(ev.runId ?? '')) && Number.isFinite(Date.parse(ev.ts)) && ev.auditedSha === fromSha
-      && typeof ev.auditedTree === 'string' && ev.auditedTree === fromTree;
+      && typeof ev.auditedTree === 'string' && ev.auditedTree === fromTree
+      && Object.hasOwn(ev, 'auditedBranch') && (ev.auditedBranch === null || (typeof ev.auditedBranch === 'string' && ev.auditedBranch.trim() !== ''));
     if (valid) {
       const recorded = parentScopeBase(auditDir, ev.runId);
       if (recorded && base && recorded !== base) return err(`--base ${base} disagrees with the base the parent audit recorded (${recorded.slice(0, 12)})`);
       const scopeBase = recorded ?? base;
       if (!scopeBase) return err('the original audit scope cannot be derived: the parent audit result is not on disk; pass --base <the base that audit diffed against>');
+      // A moving ref is not the audit's base: resolve it to a commit, require it to be an ancestor of the audited sha's
+      // history (via merge-base), and diff from THAT, so later commits to the base cannot widen the scope.
       let scope;
-      try { scope = lines(git(['diff', '--name-only', scopeBase, fromSha])); } catch { return err(`cannot derive the original audit scope from base ${scopeBase}`); }
+      try {
+        const baseSha = git(['rev-parse', '--verify', `${scopeBase}^{commit}`]).trim();
+        const mb = git(['merge-base', baseSha, fromSha]).trim();
+        scope = lines(git(['diff', '--name-only', mb, fromSha]));
+        scopeInfo = { base: mb, source: recorded ? 'parent-result' : 'caller-base' };
+      } catch { return err(`cannot derive the original audit scope from base ${scopeBase}`); }
       parent = { auditedSha: fromSha, runId: ev.runId, auditedFiles: scope, depth: 0, cumulativeLines: 0 };
     }
   }
@@ -153,8 +165,17 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
     const code = verdict.verdict === 'FAIL' ? 'FAIL' : 'UNMEASURED';
     return { code, exitCode: EXIT[code], verdict, summary: evaluation.summary };
   }
-  const record = buildDeltaRecord({ parent, headSha, headTree, evaluation, verdict, nowIso: io.nowIso, sid: dsid });
+  const record = buildDeltaRecord({ parent, headSha, headTree, evaluation, verdict, nowIso: io.nowIso, sid: dsid, scope: scopeInfo });
   const recFile = path.join(auditDir, `delta-${fromSha.slice(0, 12)}-${headSha.slice(0, 12)}.json`);
-  try { fs.writeFileSync(recFile, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-  return { code: 'PASS', exitCode: EXIT.PASS, record, note: formatDeltaNote(record), verdict, summary: evaluation.summary };
+  let final = record;
+  try { atomicWriteFileSync(recFile, `${JSON.stringify(record, null, 2)}\n`, { exclusive: true }); } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    // Immutable: an existing record for this exact parent..head is reported as it is, or the conflict is refused.
+    const prior = readJson(recFile);
+    const same = prior?.kind === 'audit-delta/v1' && prior.headSha === headSha && prior.parent?.auditedSha === fromSha && prior.parent?.runId === record.parent.runId
+      && prior.verdict?.verdict === 'PASS' && prior.allowReason === record.allowReason && prior.changedLines === record.changedLines;
+    if (!same) return err(`${path.relative(root, recFile)} already exists and is unreadable or conflicts with this run; inspect it, do not overwrite`);
+    final = prior;
+  }
+  return { code: 'PASS', exitCode: EXIT.PASS, record: final, note: formatDeltaNote(final), verdict, summary: evaluation.summary };
 }

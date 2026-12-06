@@ -29,7 +29,7 @@ const evidence = (sha, o = {}) => {
 const deltaRecords = () => fs.readdirSync(path.join(root, '.audit')).filter((f) => f.startsWith('delta-'));
 const resultFor = (o = {}) => {
   const sha = git(root, 'rev-parse', 'HEAD');
-  return { verdict: 'APPROVED', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: sha, _auditedTree: treeOf(sha), ...o };
+  return { verdict: 'PASS', findings: [], runStatus: 'complete', _coverage: { status: 'complete', gate: 'pass' }, _auditedSha: sha, _auditedTree: treeOf(sha), ...o };
 };
 const run = (o = {}) => runDelta({
   root, from: audited, head: 'HEAD', planFile: 'plan.md', base: 'main',
@@ -107,6 +107,50 @@ describe('runDelta', () => {
     assert.equal(r.code, 'ERROR');
     assert.match(r.error, /disagrees/);
     assert.equal((await run({ args: { base: null } })).code, 'PASS');
+  });
+
+  test('a base that MOVED after the parent audit does not widen the scope (merge-base, not the ref tip)', async () => {
+    git(root, 'switch', '-q', 'main'); commit('src/new.js', 'on main\n', 'main adds a file after the audit');
+    git(root, 'switch', '-q', 'feat');
+    commit('src/new.js', 'on feat\n', 'the delta adds the same name');
+    const r = await run();
+    assert.equal(r.code, 'REFUSED');
+    assert.ok(r.refusals.some((x) => x.code === 'DELTA_OUT_OF_SCOPE'));
+  });
+
+  test('the recorded scope names its base commit and where it came from', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const r = await run();
+    assert.equal(r.record.scope.source, 'caller-base');
+    assert.match(r.record.scope.base, /^[0-9a-f]{40}$/);
+  });
+
+  test('evidence with no branch disposition is not the writer\'s contract', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    const ev = JSON.parse(fs.readFileSync(path.join(root, '.audit/last-audit-run.json'), 'utf8')); delete ev.auditedBranch;
+    fs.writeFileSync(path.join(root, '.audit/last-audit-run.json'), JSON.stringify(ev));
+    assert.equal((await run()).code, 'REFUSED');
+  });
+
+  test('a skip-worktree file means a clean status cannot be trusted: error, nothing spent', async () => {
+    commit('src/a.js', 'one\nfixed\n', 'fix');
+    git(root, 'update-index', '--skip-worktree', 'src/a.js');
+    const r = await run();
+    assert.equal(r.code, 'ERROR');
+    assert.match(r.error, /skip-worktree/);
+    assert.equal(calls.length, 0);
+  });
+
+  test('an existing identical record is reported as it is; a conflicting or corrupt one is refused, never overwritten', async () => {
+    const head = commit('src/a.js', 'one\nfixed\n', 'fix');
+    assert.equal((await run()).code, 'PASS');
+    const again = await run();
+    assert.equal(again.code, 'PASS');
+    const f = path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json`);
+    fs.writeFileSync(f, '{ torn');
+    const bad = await run();
+    assert.equal(bad.code, 'ERROR');
+    assert.equal(fs.readFileSync(f, 'utf8'), '{ torn');
   });
 
   test('with no recorded parent result and no --base the scope is not guessed', async () => {

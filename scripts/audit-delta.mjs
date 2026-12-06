@@ -32,7 +32,7 @@ function runAudit({ planFile, patchFile, changed, resultFile }) {
   const r = spawnSync(process.execPath, [
     path.join(ROOT, 'scripts', 'openai-audit.mjs'), 'code', planFile, '--round', '1',
     '--diff', patchFile, '--changed', changed.join(','), '--files', changed.join(','), '--out', resultFile,
-  ], { cwd: process.cwd(), stdio: ['ignore', 'inherit', 'inherit'] });
+  ], { cwd: process.cwd(), stdio: ['ignore', process.stderr.fd, 'inherit'] }); // stdout is audit-delta's ONE JSON value
   let result = null;
   try { result = JSON.parse(fs.readFileSync(resultFile, 'utf8')); } catch { /* no result file: UNMEASURED, never a pass */ }
   return { result, status: r.status ?? 1 };

@@ -43,6 +43,10 @@ small change inside what was audited, and did someone look at it?*
 
 ## 4. Honest limits
 
+- The original scope's base comes from the parent audit's own result when it is on disk; otherwise it is the caller's `--base`,
+  an attestation (resolved to a commit, merge-base'd, recorded as `caller-base`). Persisting the audited base in the gate-evidence
+  marker itself is the clean fix and a change to that writer, left out of this PR.
+
 - Local `.audit/` files are provenance, necessary not sufficient (same status as the gate-evidence marker). The cited line
   carries both shas and the parent run id so a coordinator can check them against the PR and the store.
 - No store write: the extension is recorded locally and in the PR note, not as an `audit_runs` row. A store column would be a

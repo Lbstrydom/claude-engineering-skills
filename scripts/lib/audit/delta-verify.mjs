@@ -43,9 +43,10 @@ export const GOVERNANCE_PATTERNS = Object.freeze([
   /^scripts\/lib\/(?:ci-merge|commit-trailers|sensitive-paths|worktree-hydration|cli-io|cli-entry|file-io|vcs|subprocess)\.mjs$/,
   /^\.githooks\//,
   /^\.github\//,
-  /^(?:\.github\/)?CODEOWNERS$/,
+  /(?:^|\/)CODEOWNERS$/,
   /(?:^|\/)(?:package(?:-lock)?|npm-shrinkwrap)\.json$/,
-  /(?:^|\/)(?:yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Gemfile\.lock|composer\.lock|go\.sum)$/,
+  /(?:^|\/)[\w.-]*\.lockb?$/,
+  /(?:^|\/)(?:pnpm-lock\.yaml|Pipfile\.lock|go\.sum|packages\.lock\.json)$/,
   /(?:^|\/)\.[\w.-]*baseline[\w.-]*\.json$/,
   /^\.audit-loop\//,
   /^\.test-tiers\.json$/,
@@ -122,10 +123,12 @@ export function deltaVerdict(result, expect) {
   const unmeasured = (reason, c = {}) => ({ verdict: 'UNMEASURED', high: c.high ?? 0, medium: c.medium ?? 0, low: c.low ?? 0, reason });
   if (!result || typeof result !== 'object') return unmeasured('no audit result');
   if (!Array.isArray(result.findings)) return unmeasured('the result has no findings list');
-  const count = (sev) => result.findings.filter((f) => f?.severity === sev).length;
+  if (result.findings.some((f) => !['HIGH', 'MEDIUM', 'LOW'].includes(f?.severity))) return unmeasured('a finding has a missing or unknown severity: the result cannot be counted');
+  const count = (sev) => result.findings.filter((f) => f.severity === sev).length;
   const c = { high: count('HIGH'), medium: count('MEDIUM'), low: count('LOW') };
   if (c.high + c.medium > 0) return { verdict: 'FAIL', ...c };
-  if (result.verdict === 'INCOMPLETE' || result.runStatus !== 'complete') return unmeasured(`audit not complete (verdict ${result.verdict}, runStatus ${result.runStatus}): its zero counts are not a clean result`, c);
+  // The pipeline's only clean verdict with zero HIGH/MEDIUM is 'PASS' (findings-pipeline); anything else is not evidence.
+  if (result.verdict !== 'PASS' || result.runStatus !== 'complete') return unmeasured(`audit not complete (verdict ${result.verdict}, runStatus ${result.runStatus}): its zero counts are not a clean result`, c);
   if (result._coverage?.status !== 'complete' || result._coverage?.gate !== 'pass') return unmeasured(`coverage ${result._coverage?.status ?? 'absent'}/${result._coverage?.gate ?? 'absent'}: not every changed line was read`, c);
   if (!expect?.headSha || !expect?.headTree) return unmeasured('no expected subject to bind the result to', c);
   if (result._auditedSha !== expect.headSha || result._auditedTree !== expect.headTree) return unmeasured('the audit read a different sha/tree than the head being recorded', c);
@@ -136,7 +139,7 @@ export function deltaVerdict(result, expect) {
  * The durable record. Throws unless the delta was eligible AND passed: a record can only exist for a pass.
  * @returns {object}
  */
-export function buildDeltaRecord({ parent, headSha, headTree, evaluation, verdict, nowIso, sid }) {
+export function buildDeltaRecord({ parent, headSha, headTree, evaluation, verdict, nowIso, sid, scope }) {
   if (!evaluation?.eligible) throw new Error('buildDeltaRecord: delta is not eligible; no record may be written');
   if (verdict?.verdict !== 'PASS') throw new Error(`buildDeltaRecord: only a PASS delta may be recorded (got ${verdict?.verdict})`);
   return {
@@ -150,6 +153,7 @@ export function buildDeltaRecord({ parent, headSha, headTree, evaluation, verdic
     changedLines: evaluation.summary.changedLines,
     allowedNewFiles: evaluation.summary.allowedNewFiles,
     allowReason: evaluation.summary.allowReason ?? null,
+    scope: scope ?? null,
     depth: (parent.depth ?? 0) + 1,
     cumulativeLines: (parent.cumulativeLines ?? 0) + evaluation.summary.changedLines,
     auditedFiles: [...new Set([...(parent.auditedFiles ?? [])])],
