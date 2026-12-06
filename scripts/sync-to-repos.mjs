@@ -1183,7 +1183,7 @@ async function main() {
       // plausibly a real consumer file, or one of ours that was edited in place
       // (itself a governance violation worth seeing). --adopt-orphans still
       // overrides, after checking the reported paths.
-      console.log(`    ${D}no banner and differs from source — inspect before adopting${X}`);
+      console.log(`    ${D}no banner and differs from source — inspect before adopting (prior-upstream history: ${JSON.stringify(priorUpstream.stats)})${X}`);
       console.log(`    ${D}if these are ours, re-run with --adopt-orphans to re-record them${X}`);
       totalErrors++;
       console.log('');
