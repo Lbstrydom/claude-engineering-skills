@@ -110,6 +110,45 @@ describe('formatNotRun', () => {
   });
 });
 
+describe('audit findings (r1)', () => {
+  test('an unrelated package in node_modules is not an install of what is declared', () => {
+    const root = tree({ 'package.json': PKG, 'node_modules/left-pad/index.js': '1', ...BOOT, 'scripts/.claude-skills/a.mjs': '1' });
+    const r = assessHydration(root);
+    assert.equal(r.problems[0].kind, 'node_modules');
+    assert.match(r.problems[0].what, /zod/);
+  });
+  test('an empty local node_modules beside a real ancestor install is hydrated (Node walks up)', () => {
+    const outer = tree({ 'node_modules/zod/index.js': '1' });
+    const root = path.join(outer, 'wt'); fs.mkdirSync(path.join(root, 'node_modules'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'package.json'), PKG);
+    assert.equal(assessHydration(root).ok, true);
+  });
+  test('npm workspaces: a workspace package whose dependency is missing is refused though the root declares none', () => {
+    const root = tree({ 'package.json': JSON.stringify({ name: 'r', workspaces: ['packages/*'] }), 'packages/a/package.json': JSON.stringify({ name: 'a', dependencies: { zod: '1' } }) });
+    const r = assessHydration(root);
+    assert.equal(r.problems[0].kind, 'node_modules');
+    fs.mkdirSync(path.join(root, 'packages/a/node_modules/zod'), { recursive: true });
+    assert.equal(assessHydration(root).ok, true);
+  });
+  test('a package.json that is valid JSON but not an object is a declaration problem, never a skip', () => {
+    for (const body of ['null', '[]', '"x"', '3']) {
+      const r = assessHydration(tree({ 'package.json': body }));
+      assert.equal(r.ok, false, body);
+      assert.equal(r.problems[0].kind, 'declaration');
+    }
+  });
+  test('a required input with an empty path, an empty remedy, the root, or an escaping path is a declaration problem', () => {
+    for (const input of [{ path: '', remedy: 'x' }, { path: 'a', remedy: '' }, { path: '.', remedy: 'x' }, { path: '../x', remedy: 'x' }, { path: 5, remedy: 'x' }, null]) {
+      const r = assessHydration(healthy({ [REQUIRED_INPUTS_FILE]: JSON.stringify({ inputs: [input] }) }));
+      assert.equal(r.ok, false, JSON.stringify(input));
+      assert.equal(r.problems.some((p) => p.kind === 'declaration'), true);
+    }
+  });
+  test('a declaration file that is not an object is a declaration problem', () => {
+    assert.equal(assessHydration(healthy({ [REQUIRED_INPUTS_FILE]: 'null' })).problems[0].kind, 'declaration');
+  });
+});
+
 describe('pre-push wiring', () => {
   test('prepush-check refuses an unhydrated checkout in seconds, NOT RUN, before any sandbox or lease', async () => {
     const { spawnSync } = await import('node:child_process');

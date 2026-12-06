@@ -20,7 +20,7 @@ SKILL.md; the hook never asked.
 
 | kind | detected as | remedy |
 |---|---|---|
-| `node_modules` | package.json declares dependencies AND the nearest `node_modules` (Node's own walk-up, `findNodeModules`) is absent or holds no non-dot entry | `npm ci` |
+| `node_modules` | any dependency/devDependency of package.json (or of an npm workspace) does not RESOLVE as Node resolves it (`node_modules/<name>` here or in an ancestor) | `npm ci` |
 | `tooling` | consumer (tracked `.audit-loop/hydrate-bootstrap.mjs` present) AND `scripts/.claude-skills/` missing or empty | `npm run skills:hydrate` |
 | `input` | a path listed in the tracked `.worktree-required-inputs.json` is absent (each entry carries its own remedy, e.g. `npm run prebuild`) | per entry |
 | `declaration` | package.json or the declaration file unreadable/malformed | fix the file |
@@ -34,6 +34,14 @@ distinct remedy once, and exits 1. Exit 1, not 0: a push that verified nothing m
 - No generic "build outputs" guess: only what the consumer DECLARES. A guessed list is a false refusal in every repo
   that lacks the guessed file; the source repo (no bootstrap) needs no synced tooling and is not refused for it.
 - No escape flag: `git push --no-verify` already exists for the rare deliberate case.
+
+- Declarations are read from the CHECKOUT being pushed from, not the pushed commit. The question is whether THIS worktree is
+  hydrated, which is working-tree state; the gate's own sandbox is built from the commit separately. A dirty declaration file can
+  therefore refuse or pass a push the commit would not: accepted, `--no-verify` exists, and the refusal names what it saw.
+- No default declaration for any consumer: `.worktree-required-inputs.json` is consumer-owned. Wine's `public/index.html` is
+  detected only once wine commits the file (reported to the coordinator as the follow-up that closes the wine half of 26d0993a).
+- `scripts/.claude-skills/` is judged by `non-empty`, matching the reported failure (absent); a partial sync is the hydrate
+  bootstrap's stamp check, not this refusal.
 
 ## 4. Tests (red first — `tests/worktree-hydration.test.mjs`)
 

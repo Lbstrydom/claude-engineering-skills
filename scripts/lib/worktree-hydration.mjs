@@ -8,8 +8,8 @@
  * failure. `git worktree add` copies tracked files only; everything gitignored and generated is absent.
  *
  * **What it checks (each is a different remedy):**
- *  - `node_modules`: the nearest one at or above the root (Node's own resolution, `findNodeModules`) must hold a
- *    real entry, when package.json declares dependencies. Remedy `npm ci`.
+ *  - `node_modules`: every dependency package.json (and each npm workspace) declares must RESOLVE as Node resolves it
+ *    (`node_modules/<name>` here or in an ancestor). One unrelated package in the directory is not an install. Remedy `npm ci`.
  *  - `scripts/.claude-skills/`: must be non-empty, but ONLY in a consumer — the tracked hydrate bootstrap
  *    (`.audit-loop/hydrate-bootstrap.mjs`, written by the sync) is the consumer signal; this repo, the source of
  *    that tree, has none and needs none. Remedy `npm run skills:hydrate`.
@@ -24,7 +24,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { findNodeModules } from './node-modules-resolver.mjs';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 
 /** Tracked declaration of a consumer's generated inputs: `{ "inputs": [{ "path": "...", "remedy": "npm run ..." }] }`. */
@@ -37,6 +36,38 @@ function hasRealEntry(dir) {
   try { return fs.readdirSync(dir).some((n) => !n.startsWith('.')); } catch { return false; }
 }
 
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isText = (v) => typeof v === 'string' && v.trim() !== '';
+
+/** Does `name` resolve the way Node resolves it: `node_modules/<name>` at `fromDir` or any ancestor? */
+function resolvesDep(fromDir, name) {
+  let dir = path.resolve(fromDir);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, 'node_modules', name))) return true;
+    const parent = path.dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
+}
+
+/** Declared dependency names of one manifest directory (dependencies + devDependencies; optional ones may legitimately be absent). */
+function declaredDeps(pkg) {
+  return [...Object.keys(isObj(pkg.dependencies) ? pkg.dependencies : {}), ...Object.keys(isObj(pkg.devDependencies) ? pkg.devDependencies : {})];
+}
+
+/** Workspace directories for the common `workspaces: ["packages/*", "apps/web"]` (or `{packages: [...]}`) forms. */
+function workspaceDirs(rootDir, pkg) {
+  const globs = Array.isArray(pkg.workspaces) ? pkg.workspaces : (isObj(pkg.workspaces) && Array.isArray(pkg.workspaces.packages) ? pkg.workspaces.packages : []);
+  const dirs = [];
+  for (const g of globs.filter(isText)) {
+    if (g.endsWith('/*')) {
+      const base = path.join(rootDir, g.slice(0, -2));
+      try { for (const e of fs.readdirSync(base, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') dirs.push(path.join(base, e.name)); } catch { /* absent glob base: nothing declared there */ }
+    } else dirs.push(path.join(rootDir, g));
+  }
+  return dirs;
+}
+
 /**
  * @param {string} rootDir the checkout (worktree) root
  * @returns {{ok: boolean, problems: Array<{kind: 'node_modules'|'tooling'|'input'|'declaration', what: string, remedy: string}>}}
@@ -46,14 +77,24 @@ export function assessHydration(rootDir) {
   let pkg = null;
   try {
     pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    if (!isObj(pkg)) throw new Error('not a JSON object');
   } catch (err) {
+    pkg = null;
     problems.push({ kind: 'declaration', what: `package.json unreadable (${err.code ?? err.message})`, remedy: 'restore package.json from git' });
   }
 
-  const declares = pkg && (Object.keys(pkg.dependencies ?? {}).length + Object.keys(pkg.devDependencies ?? {}).length) > 0;
-  if (declares) {
-    const nm = findNodeModules(rootDir);
-    if (!nm || !hasRealEntry(nm)) problems.push({ kind: 'node_modules', what: nm ? `${nm} is empty` : 'no node_modules found', remedy: 'npm ci' });
+  if (pkg) {
+    // Every declared dependency must RESOLVE as Node would (here or in an ancestor): a non-empty directory holding one
+    // unrelated package, or an empty local one beside a real ancestor install, are both judged by the packages themselves.
+    const units = [[rootDir, pkg]];
+    for (const dir of workspaceDirs(rootDir, pkg)) {
+      try { const w = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')); if (isObj(w)) units.push([dir, w]); } catch { /* an unreadable workspace manifest is not a declaration of ours */ }
+    }
+    const missing = [...new Set(units.flatMap(([dir, m]) => declaredDeps(m).filter((d) => !resolvesDep(dir, d))))];
+    if (missing.length) {
+      const shown = missing.slice(0, 3).join(', ') + (missing.length > 3 ? `, +${missing.length - 3} more` : '');
+      problems.push({ kind: 'node_modules', what: `${missing.length} declared dependenc${missing.length === 1 ? 'y does' : 'ies do'} not resolve (${shown})`, remedy: 'npm ci' });
+    }
   }
 
   const consumer = fs.existsSync(path.join(rootDir, LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST));
@@ -64,11 +105,15 @@ export function assessHydration(rootDir) {
   const declFile = path.join(rootDir, REQUIRED_INPUTS_FILE);
   if (fs.existsSync(declFile)) {
     try {
-      const inputs = JSON.parse(fs.readFileSync(declFile, 'utf8')).inputs;
+      const decl = JSON.parse(fs.readFileSync(declFile, 'utf8'));
+      const inputs = isObj(decl) ? decl.inputs : undefined;
       if (!Array.isArray(inputs)) throw new Error('"inputs" is not an array');
       for (const i of inputs) {
-        if (typeof i?.path !== 'string' || typeof i?.remedy !== 'string') throw new Error('each input needs a string path and remedy');
-        if (!fs.existsSync(path.join(rootDir, i.path))) problems.push({ kind: 'input', what: i.path, remedy: i.remedy });
+        if (!isObj(i) || !isText(i.path) || !isText(i.remedy)) throw new Error('each input needs a non-empty string path and remedy');
+        const abs = path.resolve(rootDir, i.path);
+        const rel = path.relative(path.resolve(rootDir), abs);
+        if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error(`input path "${i.path}" must be inside the checkout and name a file or directory in it`);
+        if (!fs.existsSync(abs)) problems.push({ kind: 'input', what: i.path, remedy: i.remedy });
       }
     } catch (err) {
       problems.push({ kind: 'declaration', what: `${REQUIRED_INPUTS_FILE} unreadable (${err.message})`, remedy: `fix or delete ${REQUIRED_INPUTS_FILE}` });
