@@ -76,6 +76,7 @@ This is the list to read when asking "what is in flight?".
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
+| [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 
 ## Parked
 

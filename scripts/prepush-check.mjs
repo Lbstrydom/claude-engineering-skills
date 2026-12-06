@@ -63,6 +63,7 @@ import { repoIdentity } from './lib/fleet/lease-identity.mjs';
 import { dependencySetChanged } from './lib/dependency-identity.mjs';
 import { installedTreeStale } from './lib/installed-tree-identity.mjs';
 import { countTopLevelEntries, findNodeModules } from './lib/node-modules-resolver.mjs';
+import { assessHydration, formatNotRun } from './lib/worktree-hydration.mjs';
 // `git worktree add/remove/prune` write the SHARED repo's metadata a concurrent session can hold locked: lib/prepush-snapshot.mjs owns
 // the one lock-retrying runner (and the create/remove order), shared with the consumer hook's audit snapshot.
 import { createSnapshot, removeSnapshot, gitWithLockRetry } from './lib/prepush-snapshot.mjs';
@@ -466,6 +467,11 @@ function removeWorktree(sandbox, repoRoot) {
 async function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); return 0; }
   const repoRoot = git(['rev-parse', '--show-toplevel']);
+  // BEFORE the lease and the sandbox: an unhydrated worktree (26d0993a) must fail in milliseconds with its remedy,
+  // not after waiting for a gate slot and running the gate. NOT RUN is an environment verdict; nothing was verified.
+  const hydration = assessHydration(repoRoot);
+  if (!hydration.ok) { process.stderr.write(`${formatNotRun(hydration, repoRoot)}
+`); return 1; }
   let branch = 'HEAD';
   try { branch = git(['rev-parse', '--abbrev-ref', 'HEAD']); } catch { /* detached or unreadable: named HEAD */ }
   return runPrepushUnderLease({ repo: repoIdentity(repoRoot), branch, log, job: ({ releaseNow }) => runChecks({ releaseNow }) });
