@@ -1,0 +1,22 @@
+{
+  "kernelHeadings": [
+    "## Project Overview",
+    "## Scope discipline — pre-existing uncommitted changes",
+    "## Personal config — keep it out of the public repo",
+    "## Sensitive paths + VCS contract (canonical locations)",
+    "## Do NOT",
+    "## Dependencies (CRITICAL — check versions before flagging issues)",
+    "## Security incident memory — mandatory consultation",
+    "## Architectural Memory — pre-fix consultation (MANDATORY)",
+    "## Model Resolution",
+    "## Code Style",
+    "## Postgres-Parity Store (M1–M4)",
+    "## Anthropic Backend Routing",
+    "## Contracts across the prose↔code seam (no compiler runs here)",
+    "## Verification discipline (cross-skill)",
+    "## Quick-fix detection — two-layer architecture",
+    "## Where enforcement lives — NOT in a `$PATH` wrapper",
+    "## Commit provenance trailers (`AI-*`)",
+    "## Consumer-repo layout (isolation)"
+  ]
+}

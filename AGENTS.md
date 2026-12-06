@@ -5,23 +5,417 @@
 > Claude users — see [CLAUDE.md](./CLAUDE.md) for Claude Code-specific
 > addenda; everything below is shared.
 >
-> **This file holds load-bearing invariants, not dossiers — it's loaded every
-> session, so size is a cost.** Subsystem-grade operational detail (connection
-> recipes, env tables, migration mechanics) belongs in `docs/` with a short
-> *what-it-is / when-you-need-it / pointer* stub here, mirroring the skill
-> `SKILL.md ≤3K + references/` pattern. **Enforced since 2026-07-13**: `npm run context:check` (run by
-> the pre-push hook and `/ship-checked` Step 4) fails on
-> `ctx/oversized-agents-md` above **79000 characters**
-> (`DEFAULT_MAX_AGENTS_MD_CHARS` in `scripts/check-context-drift.mjs`) — condense
-> a dossier section to a stub + `docs/<topic>.md` rather than raising the cap.
+> **Editing this file**: size is enforced — `npm run context:check` (run by
+> the pre-push hook and `/ship-checked` Step 4) fails above **79000 characters**, and the bytes before the
+> `agents-md:kernel-end` marker must fit 30720 (a host that truncates this file, such as Codex at 32 KiB,
+> reads only that head). **28 sentences here are quoted character-for-character by gate contracts**:
+> before editing, open `.claude/rules/agents-md-editing.md` (loaded automatically when you read this file
+> in Claude Code; Copilot reads its twin under `.github/instructions/`; other agents open it by hand).
+
+## Project Overview
+
+18 skills covering the quality lifecycle, planning through code audit to live UX testing and
+shipping. Node.js, ESM only (`"type": "module"`); CLI scripts + skill files invoked by AI
+coding assistants.
+
+## Scope discipline — pre-existing uncommitted changes
+
+Uncommitted, unstaged, untracked or unpushed changes **unrelated to the current
+task** are the user's working set — leave them alone. Scope expansion is the
+failure mode this prevents; repo hygiene is a separate, explicitly requested task.
+
+- **Stage by name only** — never `git add -A`, `git add .` or `git add -u`. Stage
+  exactly the files you modified for the current task.
+- **Never auto-commit** pre-existing state to "clean up" — that bundles unrelated
+  work into your commit and corrupts blame/history.
+- **Never auto-stash** unrelated work — stash conflicts on pop bite worse than
+  the original mess.
+- **Never `git rm --cached`** legacy tracked-but-gitignored files without an
+  explicit user instruction; it ships to every collaborator and `git pull` does
+  not reverse it.
+- **Mention what you saw, once**: *"Heads-up: 3 unrelated unstaged files left
+  untouched (foo.ts, bar.mjs, baz.json)."* Then move on.
+- If the unrelated state genuinely blocks the task (a half-edited file you must
+  also edit), stop and ask before touching it.
+
+## Personal config — keep it out of the public repo
+
+This repo is **public on GitHub**, so the committed `.claude/settings.json` holds
+only project-portable values — above all `permissions.additionalDirectories`,
+whose empty-array placeholder is intentional. Never put a personal folder path
+there. Per-developer overrides go in the gitignored
+**`.claude/settings.local.json`**, merged on top automatically; copy
+`.claude/settings.local.example.json` for the format.
+
+## Sensitive paths + VCS contract (canonical locations)
+
+[`scripts/lib/sensitive-paths.mjs`](scripts/lib/sensitive-paths.mjs) is the
+**single source of truth** for sensitive-path classification (`sensitive` vs
+`generatedNoise`) — four consumers delegate to it; never add a fifth
+implementation. Three invariants that constrain any change here:
+
+- **Skip logging goes through `formatSkipLog`.** Sensitive entries aggregate;
+  `SENSITIVE_PATHS_DEBUG=1` emits `[redacted:<sha256-hex8>].<ext>` — never
+  basenames, never full paths.
+- **Fail closed, always.** `resolveAndClassify` re-checks the realpath, so a
+  symlink named innocently but resolving into `~/.ssh/` is caught; a resolution
+  error or a repo-escaping symlink classifies as `sensitive`, and `redactSecrets`
+  returns `[REDACTED:redaction-failed]` rather than leak a payload it could not
+  process (INC-001 in [security-strategy.md](docs/security-strategy.md)).
+- **Structured results, never bare throws.** [`vcs.mjs`](scripts/lib/vcs.mjs)
+  returns `{ok:true,…}` or `{ok:false, error:{code,…}}` over a closed
+  `VcsErrorCode` enum, of which `EXEC_FAILED` is the **only** retryable code.
+  Likewise `runJsonLinesAsyncStrict` ([subprocess.mjs](scripts/lib/subprocess.mjs))
+  hard-fails on parse errors by default: dropped lines (`.filter(Boolean)`) let a
+  caller read a short list as a complete one.
+
+Category lists, the 12-case diff-state matrix, both error enums and their exit
+codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md).
+
+## Do NOT
+
+- Use `_def.typeName` / `_def.shape()` (Zod 3) or `require()` — see §Dependencies
+- Send `.env` or credential files to external APIs
+- Use `import 'dotenv/config'` — cwd-only; import `lib/load-env.mjs` instead
+- Create new Anthropic/OpenAI client instances per call — reuse the one from `main()`
+- Hand-keep a "which files are code" extension list — derive from `file-taxonomy.mjs` ([contract](docs/reference/file-coverage.md))
+
+## Dependencies (CRITICAL — check versions before flagging issues)
+
+| Package | Version | Notes |
+|---------|---------|-------|
+| `zod` | **4.6.7** | Zod 4 API — NOT Zod 3. `_def.type` is a string (`'object'`, `'array'`, `'enum'`), NOT `_def.typeName` (`'ZodObject'`). `shape` is a direct property on object schemas, NOT `_def.shape()`. `_def.entries` for enums, NOT `_def.values`. |
+| `openai` | **7.8.0** | v7 since 2026-08-09; `responses.parse()` + `zodTextFormat()` unchanged (live-verified 2026-09-03; later zod bumps CI-verified only) |
+| `@google/genai` | ^3.6.1 | 3.x defaults to API `v1`; every client takes `geminiClientOptions()` (pins `v1beta`) |
+| `dotenv` | 17.4.2 | Load via `lib/load-env.mjs`, never `dotenv/config` (cwd-only) |
+
+## Security incident memory — mandatory consultation
+
+**Before security-relevant code outside `/plan`** (auth, payments, input parsing, logs with sensitive data, credentialed calls, uploads, a `docs/security-strategy.md` incident domain), run `node scripts/cross-skill.mjs get-incident-neighbourhood --json` (`targetPaths`, `intentDescription`, `k: 3`). Not for UI tweaks, type-only refactors, fixtures or doc edits. Address any `mitigation-failing` or `manual-verification-required` incident on your paths in the design. No `docs/security-strategy.md`? Run `/security-strategy bootstrap` once.
+
+### Secret pre-write gate + audit trail (back-port from corporate kit)
+
+`npm run security:refresh` REFUSES a high-confidence secret (scrub `docs/security-strategy.md`, re-run) and auto-redacts PII. The final redactor is `lib/secret-patterns.mjs`, deliberately **NOT** `sanitizer.mjs`, which corrupts incident prose. [Kit](docs/plans/security/).
+
+## Architectural Memory — pre-fix consultation (MANDATORY)
+
+[Architectural memory](docs/plans/architectural-memory.md) indexes every symbol with
+embeddings, so near-duplicates are findable before new code is written. `/plan`
+consults it automatically — **but ad-hoc fixes bypass the planning skill entirely**,
+where most architectural drift creeps in.
+
+**Rule** — before writing a new function, class, hook, component, route, method or
+constant as part of a fix or feature request, you MUST run
+`node scripts/cross-skill.mjs get-neighbourhood --json` with `targetPaths` (files
+you intend to touch), `intentDescription` (one line on what you are about to write)
+and `k: 8`.
+
+Then act on the recommendation column. **Three bands, and no absolute cosine
+numbers — the cutoff is `μ + 3σ` over the repo's OWN embedding background**,
+computed at `arch:refresh`:
+
+- **`precedent`** — existing code occupies this space: open the named symbols
+  **before** you write anything, then decide on the code whether to reuse, extend
+  or write a sibling, and say which and why; the band does **not** decide that.
+  `bandReason: above-floor-cluster` is the *strongest* duplication signal.
+- **`review`** — nothing rose above this repo's noise floor; proceed greenfield.
+  **An uncalibrated repo (`bandReason: uncalibrated-repo`) bands `review` only**
+  (honest, not degraded): run `npm run arch:refresh`.
+- **`unscored`** — the symbol has **no embedding**, so nothing was compared. This
+  is *absence of evidence*, not a weak match. Never read it as "checked and
+  rejected".
+
+The old `reuse`/`extend`/`justify-divergence` band names are **retired** — seeing
+them means stale tooling ([history](docs/plans/arch-memory-band-recalibration.md)).
+
+**When NOT to consult**: bug fixes changing only an existing function's body (no
+new symbol); trivial edits (typos, formatting, one-line conditionals); doc-only or
+test-only changes (unless adding test helpers); cloud store offline
+(`{"cloud": false}` — log an `arch:refresh` hint, proceed). `{"cloud": true, "repoRegistered": false}`
+is NOT offline: the store is up and this repo has no row — nothing was compared, so run `arch:refresh`.
+
+**The rule above is host-neutral and mandatory; the hook is Claude-Code-only
+ACCELERATION, not cross-agent enforcement.** A
+`> **Architectural-memory consultation**` callout means
+`.claude/hooks/arch-memory-check.sh` fired — treat it as authoritative.
+**Hosts without the hook get none** (Cursor; Copilot drops its output) — there you run the command above by hand, and so must Claude when the hook didn't fire (a question that
+became a fix mid-conversation). Hook details:
+[enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md) §The two accelerators.
+
+## Model Resolution
+
+All model-reading env vars pass through `resolveModel()` ([model-resolver.mjs](scripts/lib/model-resolver.mjs)). **Use a sentinel (`latest-gpt`, `latest-opus`, `latest-pro`, …), never a concrete id in new code.**
+- Never drop `-preview` from a Gemini 3 id unverified (bare `gemini-3-flash` / `gemini-3.1-pro` 404).
+- Never retry a 4xx except 429 (`classifyLlmError`). Rewrapping an LLM error, keep `err.status` and the provider's `error.message`.
+- **OpenRouter**: always send `provider:{require_parameters,sort}` + `reasoning:{effort}`, or runs fail at random.
+- **A model id carries its ROUTE** (`qwen3.8-max` vs `qwen/qwen3.8-max` bill differently): never normalise `source_model`. For the vendor family call `modelFamily`, never a head-of-string helper; a new vendor needs `VENDOR_ALIASES`.
+
+→ [model-resolution.md](docs/reference/model-resolution.md).
+
+## Code Style
+
+- ESM modules (`import`/`export`, not `require`)
+- `process.stderr.write()` for progress logging (keeps stdout clean for JSON)
+- `--out <file>`: JSON to file, 1-line summary to stdout
+- Zod schemas define structured output contracts for all LLM calls
+- Functions follow the `{result, usage, latencyMs}` return contract
+- Operator docs: real values or PowerShell vars in CLI examples, **never `<angle-brackets>`** (PowerShell reserves `<` — unpasteable); render a `--worksheet`, not raw JSON
+
+## Postgres-Parity Store (M1–M4)
+
+The cloud store talks to **Postgres directly via `pg`** (no supabase-js/PostgREST; Supabase vs self-hosted is
+just a connection string). **Load-bearing invariants**:
+
+- **Never use the dashboard as the routine migration path** — it reintroduces the
+  silent drift the ledger exists to eliminate; make the source migration idempotent
+  and retry `--migrate`.
+- **`audit_runs.commit_sha` is HEAD at audit-capture time, not the commit
+  containing the audited diff** (the parent on a dirty tree, the normal case).
+  Use `audited_sha`/`audited_tree` for target identity; NULL on both means
+  unverifiable, never guess.
+  [Plan](docs/plans/audit-target-identity-commit-sha-correction.md).
+- **Migrations stay schema-portable**: `parity:check-coupling` fails on any `<schema>.`
+  qualification or non-core reference outside the recorded baseline.
+- **`emit({ok:false})` sets a non-zero exit code** ([cli-io.mjs](scripts/lib/cli-io.mjs)).
+  Without the coupling a CLI reports a failure in its envelope and exits 0, which
+  every caller checking `$?` reads as success. Opt out only with
+  `emit(env, {softFail:true, reason})` — the reason is **required** — and
+  `npm run emit:exit:gate` ratchets the opt-out population, failing on growth AND
+  on an unrecorded reduction.
+  [Design](docs/plans/cross-skill-command-registry.md) §2b F4.
+- **Six more tripwires load when you touch store code** (`scripts/lib/db/**`,
+  `scripts/lib/store/**`, `supabase/migrations/**`, the DB suites, durable-write and setup files):
+  Session pooler 5432 never 6543 · through the `serializeWriteParam` write seam pass jsonb
+  raw and `pgArray` a `text[]`, never hand-`JSON.stringify` · every
+  store write through `durableWrite` · a schema error is not an empty result · "disposable"
+  is a loopback ALLOWLIST · bound an RPC at the caller. Text:
+  [`.claude/rules/postgres-store.md`](.claude/rules/postgres-store.md) (Claude Code) =
+  `.github/instructions/postgres-store.instructions.md` (Copilot); other hosts: open it
+  before editing those paths.
+
+→ Design: [`postgres-parity.md`](docs/plans/postgres-parity.md) + [`schema-coupling`](docs/plans/postgres-parity-schema-coupling.md). Operations (setup, drift CLI, break-glass atomic-apply): [`runbooks/postgres-parity.md`](docs/runbooks/postgres-parity.md).
+
+## Anthropic Backend Routing
+
+All Claude API calls go through one seam,
+[`anthropic-client.mjs`](scripts/lib/anthropic-client.mjs); `CLAUDE_BACKEND`
+switches transport for the calls it can serve faithfully (refusal rule below):
+`sdk` (committed default, what an unset var resolves to) bills `ANTHROPIC_API_KEY`;
+`cli` spawns `claude -p` on the Max 20x Agent SDK credit (**local status: `cli`**,
+gitignored `.env`). Call sites use `createAnthropicClient()`, never
+`new Anthropic()` — guarded by
+[anthropic-client-migration.test.mjs](tests/anthropic-client-migration.test.mjs).
+
+> **A BACKEND MUST NOT ACCEPT A CALL IT CANNOT HONOUR — THROW AND PIN.** A param
+> `cli` accepts and then drops or OUTRANKS surfaced as a MODEL failure.
+> `unserviceableCliParams` is the single oracle, decided from the PARAMS, and an
+> **ALLOWLIST**: it serves `model`/`max_tokens`/`messages` and **THROWS** on every
+> other param, named or not, ambient or explicit — never routed to sdk, which would
+> let a param pick the meter; a key it cannot enumerate fails CLOSED. The fix is a
+> declared `{backend:'sdk'}` pin gated on **`isClaudeAvailableFor('sdk')`**, and
+> since the throw cannot fire in CI (which runs the `sdk` default)
+> `npm run anthropic:pin:gate` is the guard. **`cli`'s cost does not depend on your
+> prompt** — a ~164K-token prefix per call, so no prompt change fixes a `cli` cost
+> problem and `--bare` strips the prefix and the OAuth credit together. What `cli`
+> does pass (`--system-prompt` is passed and obeyed), `BILLING PIN`, measurements:
+> [reference](docs/reference/anthropic-backend-routing.md) ·
+> [plan](docs/plans/anthropic-cli-faithfulness-routing.md).
+
+**Load-bearing gotchas**:
+
+- **Forced tool-calling needs `{backend:'sdk'}` explicitly.** `cli` always spawns
+  `claude -p --tools ''`, so a forced `tool_choice` once got a plain `text` block
+  with **no error** (tiered-recall's discovery generator lost a whole shadow
+  window); since 2026-11-15 the seam THROWS, so the pin is the fix, not the intent.
+- **`max_tokens` is UNENFORCED on `cli`** — accepted and ignored, not merely
+  unenforceable, so it is never a bound for cost or for parse safety.
+- **Availability is the backend's own answer, never `process.env.ANTHROPIC_API_KEY`.**
+  A raw env check skips a fully-available backend (4th instance, 2026-11-14:
+  [summarise.mjs](scripts/symbol-index/summarise.mjs) emitted **null summaries for
+  the whole symbol corpus** under `CLAUDE_BACKEND=cli` with no key). Ask
+  `isClaudeAvailable()` where the ambient backend will serve the call, and
+  `isClaudeAvailableFor('sdk')` at a PINNED site — the ambient answer is `true` on
+  a keyless `cli` install, so a pinned site passed its gate then threw
+  `ANTHROPIC_API_KEY required`.
+- **`claude-trace` cannot meter the scripted cli backend** (it corrupts the JSON
+  envelope on stdout). Use the backend's own self-reported `cost_usd`.
+
+→ Backend table, cost telemetry, migration pattern, call sites, `npm run anthropic:ping`: [`docs/reference/anthropic-backend-routing.md`](docs/reference/anthropic-backend-routing.md).
+
+## Contracts across the prose↔code seam (no compiler runs here)
+
+The single-oracle rule's worst case is the seam where the **producer is a
+SKILL.md** (prose a model follows) and the **consumer is code**: nothing
+type-checks it and the failure is silent both ways (a reader matched **0 findings
+in all 7 live sessions**: the SKILL.md said `severity`, every consumer read `code`).
+Incidents: [`testing-doctrine.md`](docs/reference/testing-doctrine.md) §prose↔code seam.
+
+- **Before reading a field out of a model-authored payload**, grep the authoring
+  SKILL.md for the field name. A docstring about "the real production shape" is
+  a claim about mutable state — see verification-discipline §1b.
+- **At least one fixture must be derived from a row actually in the store.** A
+  hand-written factory encodes what the reader expects, the assumption under test.
+- **One exported accessor owns the read.** A duplicate inline predicate in
+  `cross-skill.mjs` let the drift survive: two spellings, nothing to compare them.
+- **Name the mismatch distinctly.** "No P0/P1 findings" and "P0/P1 declared but
+  none parsed" must not share a reason string; the second is a shape bug wearing
+  the first's clothes.
+- **The worse variant: the prompt asks for a field the RESPONSE SCHEMA forbids** —
+  unrepresentable, not mistyped, and uncatchable from either side alone. Ask it of
+  the EMITTED schema (`z.toJSONSchema(...)` → `properties`/`required`), never of
+  the Zod source: **a prompt that names a field is a claim about a contract you
+  have not checked.** A required field must also be filled by every non-LLM
+  constructor, so adding one is never a one-line change.
+- **A hand-written annotated example in a reference doc is the same seam, one hop
+  over** — `contract-and-bootstrap.md`'s JSONC example drifted from
+  `VisualContractSchema` silently until `npm run visual-contract-doc:gate` compared
+  both sides' `z.toJSONSchema(...)` key sets, in both directions, never the doc
+  against the Zod source.
+
+## Verification discipline (cross-skill)
+
+Eight rules, each led by its measurement. Canonical:
+[`verification-discipline.md`](docs/audit/shared-references/verification-discipline.md),
+synced into ten skills' `references/` by `sync-shared-audit-refs.mjs` and
+byte-checked in `npm run check`. **Edit the canonical, never a copy.**
+
+- **Pin a line number to the commit you read it at** — `path:120 (a4ec98da)`.
+  Correct-when-written references decay into wrong-but-**resolving** ones (5 of 9 in one
+  verified document). Cite append-newest-first files
+  (`status.md`) by section header, never by line. `npm run docs:citations -- <doc>`
+  (report-only, not in `check`).
+- **Label figures `measured`/`derived`/`expected` and carry the command.** This
+  file's own test row was *2.3x* and *6.7x* stale, and it is what you reach for
+  when a run looks wrong.
+- **A check is not trustworthy until seen to fail; when one fails, suspect the
+  instrument first.** Red-then-green, one defect at a time; a before/after
+  observation of a pre-existing defect is **not** a negative control. Six
+  consecutive verification-script failures in one session were all instrument
+  defects. `/audit-code` Step 4.5 and `/ux-lock` Step 2.5 own this.
+- **Reproducing a figure is not verifying its attribution.** A 22.5% reduction
+  reproduced perfectly while its stated cause was false;
+  `/investigate` Step 2.5 reports `figure` and `attribution` separately.
+- **Promote a one-off check that mattered** — subject probe + negative control +
+  vacuous-pass guard, with a disposition and a named retirement predicate:
+  [contract-test-scaffold.md](skills/audit-code/examples/contract-test-scaffold.md).
+- **Verify what the consumer receives, not what the producer sent.** `/ship-checked`
+  Step 6.8; `unverified` must name a concrete blocked prerequisite, never a bare
+  "not applicable".
+
+## Quick-fix detection — two-layer architecture
+
+**Philosophy**: nudge, not gate — root cause beats shortcut, explicit acceptance
+beats a silent one.
+
+<!-- host-contract: hook-rule; rule=quickfix-surfaced-before-done; portable=quickfix wave in /audit-code; accelerator=.claude/hooks/quickfix-scan.mjs -->
+
+**The rule is host-neutral; the hook is Claude-Code-only acceleration.** A shortcut signature is surfaced before the change is called done, by either layer: the `quickfix` wave in /audit-code (all hosts, `quickFix == 0`) or `.claude/hooks/quickfix-scan.mjs` (Claude Code, every edit, never blocks). The cadence differs, so on Copilot say so. [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md).
+
+## Where enforcement lives — NOT in a `$PATH` wrapper
+
+**Enforcement goes into the code that performs the action**, host-agnostic and fail-closed (`assertDisposableDbUrl`); a raw-shell gotcha with no repo code in the path stays prose. **A `$PATH` wrapper shadowing `git`/`npm` was REJECTED 2026-11-15**: read the four reasons in [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md) before proposing one.
+
+## Commit provenance trailers (`AI-*`)
+
+`AI-*` trailers are written ONLY by `ship-commit.mjs` / `ship-train.mjs`; **never hand-type them**. `AI-Gate: passed` is rare by design: never hand-write `.audit/last-audit-run.json` or reorder a ship to chase it. [commit-provenance.md](docs/reference/commit-provenance.md).
+
+## Consumer-repo layout (isolation)
+
+This repo's tooling deploys to consumers under **`scripts/.claude-skills/`**, not
+their natural `scripts/`, gitignored via a managed block in their root
+`.gitignore`. Untracked, so a fresh clone of a consumer needs `npm run sync --
+--target <name>` from THIS repo to hydrate it. **The `--` is load-bearing**:
+without it npm swallows `--target` and the sync writes into EVERY consumer
+instead of the named one (verified 2026-07-20).
+
+> **Upstream-owned — never patch the synced copy.** A failure in a consumer's
+> `scripts/.claude-skills/**` file is an **UPSTREAM** bug: fix it HERE + re-sync. A local
+> edit is gitignored (invisible to review), overwritten next sync, and leaves the bug live
+> for every other consumer. Banner, drift backstops and the `.githooks/pre-push.local`
+> recipe for repo-specific push gates (never the managed hook):
+> [consumer-adoption.md](docs/runbooks/consumer-adoption.md).
 >
-> **The test for a line: would an agent that never opens the linked doc still
-> avoid the mistake?** A line that *describes* a subsystem moves; a **tripwire**,
-> one that stops a mistake an agent would make unprompted, stays resident whatever
-> its section's size — shortened, not relocated. **And 28 sentences here are
-> quoted character-for-character by gate contracts** (`statedIn: AGENTS.md`), so
-> `npm run check` fails on any rewording: list them before editing —
-> [gate-honesty.md](docs/reference/gate-honesty.md) §`stated` is a VERBATIM quote.
+> **One repo-specific block in a synced SKILL.md is a block hold, never a whole-file
+> override** — a whole-file hold freezes every upstream fix to that skill. Upstream
+> declares the slot (`<!-- sync-slot:<name> -->`, linted in `skills:check`), the consumer
+> declares the fragment (`blocks` in `.sync-overrides.json`), and the sync splices it or
+> fails loudly. [§Block holds](docs/reference/consumer-repo-layout.md).
+>
+> **Consumers are not all on ONE store**, so **an unasked question must never
+> render as an empty result** — a single-store read is blind to a consumer. Fan out with
+> `npm run upstream:queues` / `stores:drift`; name a store by `storeDescriptor`
+> (fingerprint + consumers, never a hostname — this repo is public). **An EMPTY DSN env
+> var is the AIR-GAP signal** (`airGapDbUrl`) — never "fix" it to fall through to
+> `~/.audit-loop.env`. [Detail](docs/reference/consumer-repo-layout.md)
+>
+> **File the report, don't paste it.** Consumer: `cross-skill.mjs upstream report
+> --affected-path <synced path>`; here: `npm run upstream:issues` →
+> `ack|fix|wont-fix|annotate|history`. **Every body and `--note` goes on stdin** —
+> a backtick in an argv note runs as command substitution and silently elides text
+> the append-only log cannot repair; `annotate` is the only legal repair, never a
+> second `fixed`. [consumer-adoption.md](docs/runbooks/consumer-adoption.md)
+> §Reporting an upstream bug.
+
+> **SEVEN shapes consumers keep reporting — read them before adding a gate or a
+> nudge**, one `###` each with its measurement and predicate in
+> [consumer-repo-layout.md](docs/reference/consumer-repo-layout.md) §Seven shapes:
+> *(1)* a read handing back a key its writer rejects · *(2)* a gate judging files
+> the repo does not own · *(3)* a check verifying one direction only · *(4)* a
+> documented command whose tooling cannot reach a linked worktree
+> (Gate: `npm run worktree:preflight:gate`) · *(5)* synced content naming an
+> `npm run` alias or an out-of-closure `docs/` file — **name synced tooling BY
+> PATH** and the sync rewrites it (`npm run skills:consumer-refs:gate`) · *(6)* a
+> **relative link** in synced markdown, whose href resolves where the file LANDS
+> (`npm run docs:synced-links:gate`) · *(7)* a synced SKILL.md resolving its own
+> subject through the **shell** — document the command BARE and let the CLI's chain
+> end in `measured:false`, never a refusal and never a zero.
+
+> **"Is this file mine to fix?" must be answerable OFFLINE**, and no single signal
+> answers it — git-ignore state, the content banner and the sync manifest each have
+> a hole. The one predicate is `createUpstreamOwnershipOracle`, unioning git-ignore
+> state with the **committed** `scripts/.sync-owned.json`; compare
+> **case-insensitively**. **`skills:hydrate` cannot run in CI by construction** and
+> FAILS there rather than exiting 0 having copied nothing. The three holes, and why
+> `debt:review` never leverage-ranks upstream-owned entries:
+> [consumer-repo-layout.md](docs/reference/consumer-repo-layout.md)
+
+> **Upstream bug, but you're blocked?** Patching upstream-owned *source* stays
+> forbidden; a **runtime/env/DB** unblock is OK if you report it, label it
+> `TEMP — pending upstream fix` and reconcile when the fix lands.
+> [consumer-adoption.md](docs/runbooks/consumer-adoption.md) §Blocked.
+
+> **Sync code carries three path-scoped tripwires** that load when you touch
+> `scripts/sync-*.mjs`, `scripts/lib/sync-*.mjs`, the install code or
+> `.sync-overrides.json`/`.sync-receipt.json`: divergence is DECLARED and never reverted
+> silently (the manifest hash, never HEAD, is the BASE) · the layout's single source of
+> truth is [`sync-path-map.mjs`](scripts/lib/sync-path-map.mjs) · a consumer's package
+> manager is [`package-manager.mjs`](scripts/lib/package-manager.mjs)'s answer, never a
+> hardcoded `npm`. Text: [`.claude/rules/consumer-sync.md`](.claude/rules/consumer-sync.md)
+> (Claude Code) = `.github/instructions/consumer-sync.instructions.md` (Copilot); other
+> hosts: open it before editing the sync.
+
+### CLI smoke contract (`--selfcheck-relocation`)
+
+A CLI in `CLI_SMOKE_SET` implements the `--selfcheck-relocation` handler at the
+head of `main()` (CI fails if one lacks it); library modules get an import-test in
+[`relocation-guard.test.mjs`](tests/relocation-guard.test.mjs) instead. **The entry
+guard itself is `if (isInvokedAsScript(import.meta.url))`**
+([cli-entry.mjs](scripts/lib/cli-entry.mjs)) — never a hand comparison of
+`process.argv[1]` with `import.meta.url`: Node realpaths one side only, so through a
+symlink or junction the hand guard is false and the CLI exits 0 having run nothing (16 of
+26 did, measured 2026-10-13). No smoke run goes through a link, so the census in
+[`cli-entry-guards.test.mjs`](tests/cli-entry-guards.test.mjs) is what enforces it.
+Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-layout.md)
+§CLI smoke contract.
+
+**Adopting these skills in a new consumer repo** — the migration recipe and
+`doctor` (one command over every adoption-friction class, ratcheted by
+`npm run upstream:coverage:gate`): [consumer-adoption.md](docs/runbooks/consumer-adoption.md) §Diagnostics.
+
+<!-- agents-md:kernel-end -->
+<!-- Everything above is what a host that truncates this file still reads. Safety rules go above this line. -->
+
+## Repo-wide tripwires
 
 <!-- arch-map-discoverability:start -->
 > **Architecture map**: [`docs/architecture-map.md`](docs/architecture-map.md)
@@ -192,12 +586,6 @@
 > `.github/instructions/<topic>.instructions.md` (Copilot), kept equal by
 > `tests/path-scoped-instructions-twins.test.mjs`. Edit both, or neither.
 
-## Project Overview
-
-18 skills covering the quality lifecycle, planning through code audit to live UX testing and
-shipping. Node.js, ESM only (`"type": "module"`); CLI scripts + skill files invoked by AI
-coding assistants.
-
 ## Skill Chain
 
 18 skills; 16 run in this order: **plan → audit-plan → *(implement)* → audit-code
@@ -275,99 +663,6 @@ raising it like deleting a test. **(4)** visual-audit's scope firewall: *include
 check only if you can assert it on a computed style without knowing what the page
 is FOR* — signifiers in, affordance judgments out (those are persona-test's).
 
-## Consumer-repo layout (isolation)
-
-This repo's tooling deploys to consumers under **`scripts/.claude-skills/`**, not
-their natural `scripts/`, gitignored via a managed block in their root
-`.gitignore`. Untracked, so a fresh clone of a consumer needs `npm run sync --
---target <name>` from THIS repo to hydrate it. **The `--` is load-bearing**:
-without it npm swallows `--target` and the sync writes into EVERY consumer
-instead of the named one (verified 2026-07-20).
-
-> **Upstream-owned — never patch the synced copy.** A failure in a consumer's
-> `scripts/.claude-skills/**` file is an **UPSTREAM** bug: fix it HERE + re-sync. A local
-> edit is gitignored (invisible to review), overwritten next sync, and leaves the bug live
-> for every other consumer. Banner, drift backstops and the `.githooks/pre-push.local`
-> recipe for repo-specific push gates (never the managed hook):
-> [consumer-adoption.md](docs/runbooks/consumer-adoption.md).
->
-> **One repo-specific block in a synced SKILL.md is a block hold, never a whole-file
-> override** — a whole-file hold freezes every upstream fix to that skill. Upstream
-> declares the slot (`<!-- sync-slot:<name> -->`, linted in `skills:check`), the consumer
-> declares the fragment (`blocks` in `.sync-overrides.json`), and the sync splices it or
-> fails loudly. [§Block holds](docs/reference/consumer-repo-layout.md).
->
-> **Consumers are not all on ONE store**, so **an unasked question must never
-> render as an empty result** — a single-store read is blind to a consumer. Fan out with
-> `npm run upstream:queues` / `stores:drift`; name a store by `storeDescriptor`
-> (fingerprint + consumers, never a hostname — this repo is public). **An EMPTY DSN env
-> var is the AIR-GAP signal** (`airGapDbUrl`) — never "fix" it to fall through to
-> `~/.audit-loop.env`. [Detail](docs/reference/consumer-repo-layout.md)
->
-> **File the report, don't paste it.** Consumer: `cross-skill.mjs upstream report
-> --affected-path <synced path>`; here: `npm run upstream:issues` →
-> `ack|fix|wont-fix|annotate|history`. **Every body and `--note` goes on stdin** —
-> a backtick in an argv note runs as command substitution and silently elides text
-> the append-only log cannot repair; `annotate` is the only legal repair, never a
-> second `fixed`. [consumer-adoption.md](docs/runbooks/consumer-adoption.md)
-> §Reporting an upstream bug.
-
-> **SEVEN shapes consumers keep reporting — read them before adding a gate or a
-> nudge**, one `###` each with its measurement and predicate in
-> [consumer-repo-layout.md](docs/reference/consumer-repo-layout.md) §Seven shapes:
-> *(1)* a read handing back a key its writer rejects · *(2)* a gate judging files
-> the repo does not own · *(3)* a check verifying one direction only · *(4)* a
-> documented command whose tooling cannot reach a linked worktree
-> (Gate: `npm run worktree:preflight:gate`) · *(5)* synced content naming an
-> `npm run` alias or an out-of-closure `docs/` file — **name synced tooling BY
-> PATH** and the sync rewrites it (`npm run skills:consumer-refs:gate`) · *(6)* a
-> **relative link** in synced markdown, whose href resolves where the file LANDS
-> (`npm run docs:synced-links:gate`) · *(7)* a synced SKILL.md resolving its own
-> subject through the **shell** — document the command BARE and let the CLI's chain
-> end in `measured:false`, never a refusal and never a zero.
-
-> **"Is this file mine to fix?" must be answerable OFFLINE**, and no single signal
-> answers it — git-ignore state, the content banner and the sync manifest each have
-> a hole. The one predicate is `createUpstreamOwnershipOracle`, unioning git-ignore
-> state with the **committed** `scripts/.sync-owned.json`; compare
-> **case-insensitively**. **`skills:hydrate` cannot run in CI by construction** and
-> FAILS there rather than exiting 0 having copied nothing. The three holes, and why
-> `debt:review` never leverage-ranks upstream-owned entries:
-> [consumer-repo-layout.md](docs/reference/consumer-repo-layout.md)
-
-> **Upstream bug, but you're blocked?** Patching upstream-owned *source* stays
-> forbidden; a **runtime/env/DB** unblock is OK if you report it, label it
-> `TEMP — pending upstream fix` and reconcile when the fix lands.
-> [consumer-adoption.md](docs/runbooks/consumer-adoption.md) §Blocked.
-
-> **Sync code carries three path-scoped tripwires** that load when you touch
-> `scripts/sync-*.mjs`, `scripts/lib/sync-*.mjs`, the install code or
-> `.sync-overrides.json`/`.sync-receipt.json`: divergence is DECLARED and never reverted
-> silently (the manifest hash, never HEAD, is the BASE) · the layout's single source of
-> truth is [`sync-path-map.mjs`](scripts/lib/sync-path-map.mjs) · a consumer's package
-> manager is [`package-manager.mjs`](scripts/lib/package-manager.mjs)'s answer, never a
-> hardcoded `npm`. Text: [`.claude/rules/consumer-sync.md`](.claude/rules/consumer-sync.md)
-> (Claude Code) = `.github/instructions/consumer-sync.instructions.md` (Copilot); other
-> hosts: open it before editing the sync.
-
-### CLI smoke contract (`--selfcheck-relocation`)
-
-A CLI in `CLI_SMOKE_SET` implements the `--selfcheck-relocation` handler at the
-head of `main()` (CI fails if one lacks it); library modules get an import-test in
-[`relocation-guard.test.mjs`](tests/relocation-guard.test.mjs) instead. **The entry
-guard itself is `if (isInvokedAsScript(import.meta.url))`**
-([cli-entry.mjs](scripts/lib/cli-entry.mjs)) — never a hand comparison of
-`process.argv[1]` with `import.meta.url`: Node realpaths one side only, so through a
-symlink or junction the hand guard is false and the CLI exits 0 having run nothing (16 of
-26 did, measured 2026-10-13). No smoke run goes through a link, so the census in
-[`cli-entry-guards.test.mjs`](tests/cli-entry-guards.test.mjs) is what enforces it.
-Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-layout.md)
-§CLI smoke contract.
-
-**Adopting these skills in a new consumer repo** — the migration recipe and
-`doctor` (one command over every adoption-friction class, ratcheted by
-`npm run upstream:coverage:gate`): [consumer-adoption.md](docs/runbooks/consumer-adoption.md) §Diagnostics.
-
 ## Browser Tool Setup (persona-test)
 
 `/persona-test` drives a real browser through a declared driver contract shared with `/click-test`: the host's built-in browser pane (`mcp__Claude_Browser__*`) is what most sessions use, and **Playwright MCP is the pinned, free, credential-less fallback**. Its first-time setup is `npx playwright install chromium`, or the server crashes silently and no tools appear. Windows override, BrightData: [mcp-tooling.md](docs/runbooks/mcp-tooling.md).
@@ -377,15 +672,6 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 Validate a diagram with `mcp__mermaid__generate_mermaid_diagram` (`outputType: "mermaid"`, no render). `npm run plans:lint` (in `check`) blocks on ERROR `subgraph-as-edge-endpoint`: anchor the edge to a node inside the subgraph. [mcp-tooling.md](docs/runbooks/mcp-tooling.md).
 
 ---
-
-## Dependencies (CRITICAL — check versions before flagging issues)
-
-| Package | Version | Notes |
-|---------|---------|-------|
-| `zod` | **4.6.7** | Zod 4 API — NOT Zod 3. `_def.type` is a string (`'object'`, `'array'`, `'enum'`), NOT `_def.typeName` (`'ZodObject'`). `shape` is a direct property on object schemas, NOT `_def.shape()`. `_def.entries` for enums, NOT `_def.values`. |
-| `openai` | **7.8.0** | v7 since 2026-08-09; `responses.parse()` + `zodTextFormat()` unchanged (live-verified 2026-09-03; later zod bumps CI-verified only) |
-| `@google/genai` | ^3.6.1 | 3.x defaults to API `v1`; every client takes `geminiClientOptions()` (pins `v1beta`) |
-| `dotenv` | 17.4.2 | Load via `lib/load-env.mjs`, never `dotenv/config` (cwd-only) |
 
 ## Architecture
 
@@ -493,16 +779,6 @@ empty/failed capture degrades to `unverified`, never "verified / 0 findings".
 return green without having checked anything?"*
 → [`pre-ship-empirical-verify.md`](docs/runbooks/pre-ship-empirical-verify.md).
 
-## Model Resolution
-
-All model-reading env vars pass through `resolveModel()` ([model-resolver.mjs](scripts/lib/model-resolver.mjs)). **Use a sentinel (`latest-gpt`, `latest-opus`, `latest-pro`, …), never a concrete id in new code.**
-- Never drop `-preview` from a Gemini 3 id unverified (bare `gemini-3-flash` / `gemini-3.1-pro` 404).
-- Never retry a 4xx except 429 (`classifyLlmError`). Rewrapping an LLM error, keep `err.status` and the provider's `error.message`.
-- **OpenRouter**: always send `provider:{require_parameters,sort}` + `reasoning:{effort}`, or runs fail at random.
-- **A model id carries its ROUTE** (`qwen3.8-max` vs `qwen/qwen3.8-max` bill differently): never normalise `source_model`. For the vendor family call `modelFamily`, never a head-of-string helper; a new vendor needs `VENDOR_ALIASES`.
-
-→ [model-resolution.md](docs/reference/model-resolution.md).
-
 ## Memory-Health Gate
 
 [memory-health-gate.md](docs/reference/memory-health-gate.md). **A new wave that emits control state needs a `control_marker_prefixes` sentinel** (matched on the detail-snapshot prefix, never the category), or the gate reads AMBER forever.
@@ -523,87 +799,6 @@ All model-reading env vars pass through `resolveModel()` ([model-resolver.mjs](s
 | `LEARNING_DISABLE` | — | `1` kills **all** adaptive-learning behaviour + telemetry in one variable. |
 | `LEARNING_REPO_NAME` | — | Must be the **`owner/repo` slug** (matches `audit_repos.name`): a bare repo name silently misses the lookup (weekly-review sat broken in every consumer). `install.mjs`/`setup.mjs` derive it; don't hand-type it. |
 | `FINAL_REVIEW_TIMEOUT_MS` | `270000` | **COUPLED** to `FINAL_REVIEW_HARD_DEADLINE_MS`: the watchdog floor is `2x timeout + 60000`, so 270s is the most the default admits — raise both together. Read via `finalReviewTimeoutMs()`; `finalReviewModelSpec()` owns the ONE default for `FINAL_REVIEW_MODEL`. |
-
-## Postgres-Parity Store (M1–M4)
-
-The cloud store talks to **Postgres directly via `pg`** (no supabase-js/PostgREST; Supabase vs self-hosted is
-just a connection string). **Load-bearing invariants**:
-
-- **Never use the dashboard as the routine migration path** — it reintroduces the
-  silent drift the ledger exists to eliminate; make the source migration idempotent
-  and retry `--migrate`.
-- **`audit_runs.commit_sha` is HEAD at audit-capture time, not the commit
-  containing the audited diff** (the parent on a dirty tree, the normal case).
-  Use `audited_sha`/`audited_tree` for target identity; NULL on both means
-  unverifiable, never guess.
-  [Plan](docs/plans/audit-target-identity-commit-sha-correction.md).
-- **Migrations stay schema-portable**: `parity:check-coupling` fails on any `<schema>.`
-  qualification or non-core reference outside the recorded baseline.
-- **`emit({ok:false})` sets a non-zero exit code** ([cli-io.mjs](scripts/lib/cli-io.mjs)).
-  Without the coupling a CLI reports a failure in its envelope and exits 0, which
-  every caller checking `$?` reads as success. Opt out only with
-  `emit(env, {softFail:true, reason})` — the reason is **required** — and
-  `npm run emit:exit:gate` ratchets the opt-out population, failing on growth AND
-  on an unrecorded reduction.
-  [Design](docs/plans/cross-skill-command-registry.md) §2b F4.
-- **Six more tripwires load when you touch store code** (`scripts/lib/db/**`,
-  `scripts/lib/store/**`, `supabase/migrations/**`, the DB suites, durable-write and setup files):
-  Session pooler 5432 never 6543 · through the `serializeWriteParam` write seam pass jsonb
-  raw and `pgArray` a `text[]`, never hand-`JSON.stringify` · every
-  store write through `durableWrite` · a schema error is not an empty result · "disposable"
-  is a loopback ALLOWLIST · bound an RPC at the caller. Text:
-  [`.claude/rules/postgres-store.md`](.claude/rules/postgres-store.md) (Claude Code) =
-  `.github/instructions/postgres-store.instructions.md` (Copilot); other hosts: open it
-  before editing those paths.
-
-→ Design: [`postgres-parity.md`](docs/plans/postgres-parity.md) + [`schema-coupling`](docs/plans/postgres-parity-schema-coupling.md). Operations (setup, drift CLI, break-glass atomic-apply): [`runbooks/postgres-parity.md`](docs/runbooks/postgres-parity.md).
-
-## Anthropic Backend Routing
-
-All Claude API calls go through one seam,
-[`anthropic-client.mjs`](scripts/lib/anthropic-client.mjs); `CLAUDE_BACKEND`
-switches transport for the calls it can serve faithfully (refusal rule below):
-`sdk` (committed default, what an unset var resolves to) bills `ANTHROPIC_API_KEY`;
-`cli` spawns `claude -p` on the Max 20x Agent SDK credit (**local status: `cli`**,
-gitignored `.env`). Call sites use `createAnthropicClient()`, never
-`new Anthropic()` — guarded by
-[anthropic-client-migration.test.mjs](tests/anthropic-client-migration.test.mjs).
-
-> **A BACKEND MUST NOT ACCEPT A CALL IT CANNOT HONOUR — THROW AND PIN.** A param
-> `cli` accepts and then drops or OUTRANKS surfaced as a MODEL failure.
-> `unserviceableCliParams` is the single oracle, decided from the PARAMS, and an
-> **ALLOWLIST**: it serves `model`/`max_tokens`/`messages` and **THROWS** on every
-> other param, named or not, ambient or explicit — never routed to sdk, which would
-> let a param pick the meter; a key it cannot enumerate fails CLOSED. The fix is a
-> declared `{backend:'sdk'}` pin gated on **`isClaudeAvailableFor('sdk')`**, and
-> since the throw cannot fire in CI (which runs the `sdk` default)
-> `npm run anthropic:pin:gate` is the guard. **`cli`'s cost does not depend on your
-> prompt** — a ~164K-token prefix per call, so no prompt change fixes a `cli` cost
-> problem and `--bare` strips the prefix and the OAuth credit together. What `cli`
-> does pass (`--system-prompt` is passed and obeyed), `BILLING PIN`, measurements:
-> [reference](docs/reference/anthropic-backend-routing.md) ·
-> [plan](docs/plans/anthropic-cli-faithfulness-routing.md).
-
-**Load-bearing gotchas**:
-
-- **Forced tool-calling needs `{backend:'sdk'}` explicitly.** `cli` always spawns
-  `claude -p --tools ''`, so a forced `tool_choice` once got a plain `text` block
-  with **no error** (tiered-recall's discovery generator lost a whole shadow
-  window); since 2026-11-15 the seam THROWS, so the pin is the fix, not the intent.
-- **`max_tokens` is UNENFORCED on `cli`** — accepted and ignored, not merely
-  unenforceable, so it is never a bound for cost or for parse safety.
-- **Availability is the backend's own answer, never `process.env.ANTHROPIC_API_KEY`.**
-  A raw env check skips a fully-available backend (4th instance, 2026-11-14:
-  [summarise.mjs](scripts/symbol-index/summarise.mjs) emitted **null summaries for
-  the whole symbol corpus** under `CLAUDE_BACKEND=cli` with no key). Ask
-  `isClaudeAvailable()` where the ambient backend will serve the call, and
-  `isClaudeAvailableFor('sdk')` at a PINNED site — the ambient answer is `true` on
-  a keyless `cli` install, so a pinned site passed its gate then threw
-  `ANTHROPIC_API_KEY required`.
-- **`claude-trace` cannot meter the scripted cli backend** (it corrupts the JSON
-  envelope on stdout). Use the backend's own self-reported `cost_usd`.
-
-→ Backend table, cost telemetry, migration pattern, call sites, `npm run anthropic:ping`: [`docs/reference/anthropic-backend-routing.md`](docs/reference/anthropic-backend-routing.md).
 
 ## Shadow Final-Review A/B — CLOSED 2026-07-28, verdict KEEP
 
@@ -644,72 +839,6 @@ Opt-in 2nd final reviewer (`FINAL_REVIEW_SHADOW`, default unset, never gates). *
 
 `--round >= 2` (with `--ledger`/`--diff`/`--changed`) adds rulings injection and ledger suppression; read [r2-audit-mode.md](docs/reference/r2-audit-mode.md) before changing suppression, a rulings group or the existence gate. A rulings header claims only what its ruling ESTABLISHED, and hard-suppress keys on the CONCERN, never category text, or true positives vanish silently.
 
-## Architectural Memory — pre-fix consultation (MANDATORY)
-
-[Architectural memory](docs/plans/architectural-memory.md) indexes every symbol with
-embeddings, so near-duplicates are findable before new code is written. `/plan`
-consults it automatically — **but ad-hoc fixes bypass the planning skill entirely**,
-where most architectural drift creeps in.
-
-**Rule** — before writing a new function, class, hook, component, route, method or
-constant as part of a fix or feature request, you MUST run
-`node scripts/cross-skill.mjs get-neighbourhood --json` with `targetPaths` (files
-you intend to touch), `intentDescription` (one line on what you are about to write)
-and `k: 8`.
-
-Then act on the recommendation column. **Three bands, and no absolute cosine
-numbers — the cutoff is `μ + 3σ` over the repo's OWN embedding background**,
-computed at `arch:refresh`:
-
-- **`precedent`** — existing code occupies this space: open the named symbols
-  **before** you write anything, then decide on the code whether to reuse, extend
-  or write a sibling, and say which and why; the band does **not** decide that.
-  `bandReason: above-floor-cluster` is the *strongest* duplication signal.
-- **`review`** — nothing rose above this repo's noise floor; proceed greenfield.
-  **An uncalibrated repo (`bandReason: uncalibrated-repo`) bands `review` only**
-  (honest, not degraded): run `npm run arch:refresh`.
-- **`unscored`** — the symbol has **no embedding**, so nothing was compared. This
-  is *absence of evidence*, not a weak match. Never read it as "checked and
-  rejected".
-
-The old `reuse`/`extend`/`justify-divergence` band names are **retired** — seeing
-them means stale tooling ([history](docs/plans/arch-memory-band-recalibration.md)).
-
-**When NOT to consult**: bug fixes changing only an existing function's body (no
-new symbol); trivial edits (typos, formatting, one-line conditionals); doc-only or
-test-only changes (unless adding test helpers); cloud store offline
-(`{"cloud": false}` — log an `arch:refresh` hint, proceed). `{"cloud": true, "repoRegistered": false}`
-is NOT offline: the store is up and this repo has no row — nothing was compared, so run `arch:refresh`.
-
-**The rule above is host-neutral and mandatory; the hook is Claude-Code-only
-ACCELERATION, not cross-agent enforcement.** A
-`> **Architectural-memory consultation**` callout means
-`.claude/hooks/arch-memory-check.sh` fired — treat it as authoritative.
-**Hosts without the hook get none** (Cursor; Copilot drops its output) — there you run the command above by hand, and so must Claude when the hook didn't fire (a question that
-became a fix mid-conversation). Hook details:
-[enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md) §The two accelerators.
-
-## Security incident memory — mandatory consultation
-
-**Before security-relevant code outside `/plan`** (auth, payments, input parsing, logs with sensitive data, credentialed calls, uploads, a `docs/security-strategy.md` incident domain), run `node scripts/cross-skill.mjs get-incident-neighbourhood --json` (`targetPaths`, `intentDescription`, `k: 3`). Not for UI tweaks, type-only refactors, fixtures or doc edits. Address any `mitigation-failing` or `manual-verification-required` incident on your paths in the design. No `docs/security-strategy.md`? Run `/security-strategy bootstrap` once.
-
-### Secret pre-write gate + audit trail (back-port from corporate kit)
-
-`npm run security:refresh` REFUSES a high-confidence secret (scrub `docs/security-strategy.md`, re-run) and auto-redacts PII. The final redactor is `lib/secret-patterns.mjs`, deliberately **NOT** `sanitizer.mjs`, which corrupts incident prose. [Kit](docs/plans/security/).
-
-## Quick-fix detection — two-layer architecture
-
-**Philosophy**: nudge, not gate — root cause beats shortcut, explicit acceptance
-beats a silent one.
-
-<!-- host-contract: hook-rule; rule=quickfix-surfaced-before-done; portable=quickfix wave in /audit-code; accelerator=.claude/hooks/quickfix-scan.mjs -->
-
-**The rule is host-neutral; the hook is Claude-Code-only acceleration.** A shortcut signature is surfaced before the change is called done, by either layer: the `quickfix` wave in /audit-code (all hosts, `quickFix == 0`) or `.claude/hooks/quickfix-scan.mjs` (Claude Code, every edit, never blocks). The cadence differs, so on Copilot say so. [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md).
-
-## Where enforcement lives — NOT in a `$PATH` wrapper
-
-**Enforcement goes into the code that performs the action**, host-agnostic and fail-closed (`assertDisposableDbUrl`); a raw-shell gotcha with no repo code in the path stays prose. **A `$PATH` wrapper shadowing `git`/`npm` was REJECTED 2026-11-15**: read the four reasons in [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md) before proposing one.
-
 ## Requirements Layer — de-facto invariant ledger
 
 The invariants the code already enforces: CLI `scripts/requirements.mjs`; the **committed
@@ -720,141 +849,6 @@ The invariants the code already enforces: CLI `scripts/requirements.mjs`; the **
 **Egress safety (resident)** — `extract --files` is user-supplied: every path is
 repo-root-contained AND symlink-resolved before read; sensitive paths (and
 sensitive symlink targets) are refused; bodies are secret-redacted.
-
-## Personal config — keep it out of the public repo
-
-This repo is **public on GitHub**, so the committed `.claude/settings.json` holds
-only project-portable values — above all `permissions.additionalDirectories`,
-whose empty-array placeholder is intentional. Never put a personal folder path
-there. Per-developer overrides go in the gitignored
-**`.claude/settings.local.json`**, merged on top automatically; copy
-`.claude/settings.local.example.json` for the format.
-
-## Scope discipline — pre-existing uncommitted changes
-
-Uncommitted, unstaged, untracked or unpushed changes **unrelated to the current
-task** are the user's working set — leave them alone. Scope expansion is the
-failure mode this prevents; repo hygiene is a separate, explicitly requested task.
-
-- **Stage by name only** — never `git add -A`, `git add .` or `git add -u`. Stage
-  exactly the files you modified for the current task.
-- **Never auto-commit** pre-existing state to "clean up" — that bundles unrelated
-  work into your commit and corrupts blame/history.
-- **Never auto-stash** unrelated work — stash conflicts on pop bite worse than
-  the original mess.
-- **Never `git rm --cached`** legacy tracked-but-gitignored files without an
-  explicit user instruction; it ships to every collaborator and `git pull` does
-  not reverse it.
-- **Mention what you saw, once**: *"Heads-up: 3 unrelated unstaged files left
-  untouched (foo.ts, bar.mjs, baz.json)."* Then move on.
-- If the unrelated state genuinely blocks the task (a half-edited file you must
-  also edit), stop and ask before touching it.
-
-## Contracts across the prose↔code seam (no compiler runs here)
-
-The single-oracle rule's worst case is the seam where the **producer is a
-SKILL.md** (prose a model follows) and the **consumer is code**: nothing
-type-checks it and the failure is silent both ways (a reader matched **0 findings
-in all 7 live sessions**: the SKILL.md said `severity`, every consumer read `code`).
-Incidents: [`testing-doctrine.md`](docs/reference/testing-doctrine.md) §prose↔code seam.
-
-- **Before reading a field out of a model-authored payload**, grep the authoring
-  SKILL.md for the field name. A docstring about "the real production shape" is
-  a claim about mutable state — see verification-discipline §1b.
-- **At least one fixture must be derived from a row actually in the store.** A
-  hand-written factory encodes what the reader expects, the assumption under test.
-- **One exported accessor owns the read.** A duplicate inline predicate in
-  `cross-skill.mjs` let the drift survive: two spellings, nothing to compare them.
-- **Name the mismatch distinctly.** "No P0/P1 findings" and "P0/P1 declared but
-  none parsed" must not share a reason string; the second is a shape bug wearing
-  the first's clothes.
-- **The worse variant: the prompt asks for a field the RESPONSE SCHEMA forbids** —
-  unrepresentable, not mistyped, and uncatchable from either side alone. Ask it of
-  the EMITTED schema (`z.toJSONSchema(...)` → `properties`/`required`), never of
-  the Zod source: **a prompt that names a field is a claim about a contract you
-  have not checked.** A required field must also be filled by every non-LLM
-  constructor, so adding one is never a one-line change.
-- **A hand-written annotated example in a reference doc is the same seam, one hop
-  over** — `contract-and-bootstrap.md`'s JSONC example drifted from
-  `VisualContractSchema` silently until `npm run visual-contract-doc:gate` compared
-  both sides' `z.toJSONSchema(...)` key sets, in both directions, never the doc
-  against the Zod source.
-
-## Sensitive paths + VCS contract (canonical locations)
-
-[`scripts/lib/sensitive-paths.mjs`](scripts/lib/sensitive-paths.mjs) is the
-**single source of truth** for sensitive-path classification (`sensitive` vs
-`generatedNoise`) — four consumers delegate to it; never add a fifth
-implementation. Three invariants that constrain any change here:
-
-- **Skip logging goes through `formatSkipLog`.** Sensitive entries aggregate;
-  `SENSITIVE_PATHS_DEBUG=1` emits `[redacted:<sha256-hex8>].<ext>` — never
-  basenames, never full paths.
-- **Fail closed, always.** `resolveAndClassify` re-checks the realpath, so a
-  symlink named innocently but resolving into `~/.ssh/` is caught; a resolution
-  error or a repo-escaping symlink classifies as `sensitive`, and `redactSecrets`
-  returns `[REDACTED:redaction-failed]` rather than leak a payload it could not
-  process (INC-001 in [security-strategy.md](docs/security-strategy.md)).
-- **Structured results, never bare throws.** [`vcs.mjs`](scripts/lib/vcs.mjs)
-  returns `{ok:true,…}` or `{ok:false, error:{code,…}}` over a closed
-  `VcsErrorCode` enum, of which `EXEC_FAILED` is the **only** retryable code.
-  Likewise `runJsonLinesAsyncStrict` ([subprocess.mjs](scripts/lib/subprocess.mjs))
-  hard-fails on parse errors by default: dropped lines (`.filter(Boolean)`) let a
-  caller read a short list as a complete one.
-
-Category lists, the 12-case diff-state matrix, both error enums and their exit
-codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md).
-
-## Verification discipline (cross-skill)
-
-Eight rules, each led by its measurement. Canonical:
-[`verification-discipline.md`](docs/audit/shared-references/verification-discipline.md),
-synced into ten skills' `references/` by `sync-shared-audit-refs.mjs` and
-byte-checked in `npm run check`. **Edit the canonical, never a copy.**
-
-- **Pin a line number to the commit you read it at** — `path:120 (a4ec98da)`.
-  Correct-when-written references decay into wrong-but-**resolving** ones (5 of 9 in one
-  verified document). Cite append-newest-first files
-  (`status.md`) by section header, never by line. `npm run docs:citations -- <doc>`
-  (report-only, not in `check`).
-- **Label figures `measured`/`derived`/`expected` and carry the command.** This
-  file's own test row was *2.3x* and *6.7x* stale, and it is what you reach for
-  when a run looks wrong.
-- **A check is not trustworthy until seen to fail; when one fails, suspect the
-  instrument first.** Red-then-green, one defect at a time; a before/after
-  observation of a pre-existing defect is **not** a negative control. Six
-  consecutive verification-script failures in one session were all instrument
-  defects. `/audit-code` Step 4.5 and `/ux-lock` Step 2.5 own this.
-- **Reproducing a figure is not verifying its attribution.** A 22.5% reduction
-  reproduced perfectly while its stated cause was false;
-  `/investigate` Step 2.5 reports `figure` and `attribution` separately.
-- **Promote a one-off check that mattered** — subject probe + negative control +
-  vacuous-pass guard, with a disposition and a named retirement predicate:
-  [contract-test-scaffold.md](skills/audit-code/examples/contract-test-scaffold.md).
-- **Verify what the consumer receives, not what the producer sent.** `/ship-checked`
-  Step 6.8; `unverified` must name a concrete blocked prerequisite, never a bare
-  "not applicable".
-
-## Commit provenance trailers (`AI-*`)
-
-`AI-*` trailers are written ONLY by `ship-commit.mjs` / `ship-train.mjs`; **never hand-type them**. `AI-Gate: passed` is rare by design: never hand-write `.audit/last-audit-run.json` or reorder a ship to chase it. [commit-provenance.md](docs/reference/commit-provenance.md).
-
-## Code Style
-
-- ESM modules (`import`/`export`, not `require`)
-- `process.stderr.write()` for progress logging (keeps stdout clean for JSON)
-- `--out <file>`: JSON to file, 1-line summary to stdout
-- Zod schemas define structured output contracts for all LLM calls
-- Functions follow the `{result, usage, latencyMs}` return contract
-- Operator docs: real values or PowerShell vars in CLI examples, **never `<angle-brackets>`** (PowerShell reserves `<` — unpasteable); render a `--worksheet`, not raw JSON
-
-## Do NOT
-
-- Use `_def.typeName` / `_def.shape()` (Zod 3) or `require()` — see §Dependencies
-- Send `.env` or credential files to external APIs
-- Use `import 'dotenv/config'` — cwd-only; import `lib/load-env.mjs` instead
-- Create new Anthropic/OpenAI client instances per call — reuse the one from `main()`
-- Hand-keep a "which files are code" extension list — derive from `file-taxonomy.mjs` ([contract](docs/reference/file-coverage.md))
 
 ## Accepted Technical Debt
 

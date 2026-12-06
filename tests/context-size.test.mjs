@@ -112,3 +112,55 @@ describe('parity with check-context-drift.mjs (one oracle, not a copy)', () => {
     });
   }
 });
+
+describe('kernel byte budget (ctx/agents-md-kernel-*)', () => {
+  const MARK = '<!-- agents-md:kernel-end -->';
+  const ruleIds = (dir) => runDriftCheck(dir).findings.map((f) => f.ruleId);
+
+  test('kernelByteOffset counts UTF-8 bytes before the marker, null without one', async () => {
+    const { kernelByteOffset } = await import('../scripts/lib/claudemd/context-size.mjs');
+    assert.equal(kernelByteOffset('abc'), null);
+    assert.equal(kernelByteOffset('é—' + MARK), 5); // 2 + 3 bytes
+  });
+
+  test('over budget fails: marker one byte past the budget', () => {
+    withRepo('# A\n' + 'x'.repeat(30717) + MARK + '\n', undefined, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
+    });
+  });
+
+  test('exactly at budget passes', () => {
+    withRepo('# A\n' + 'x'.repeat(30720 - 4) + MARK + '\n', undefined, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
+    });
+  });
+
+  test('no marker and a big file is advisory only (info), never a warn', () => {
+    withRepo('# A\n' + 'x'.repeat(40000) + '\n', undefined, (dir) => {
+      const f = runDriftCheck(dir).findings.filter((x) => x.ruleId.startsWith('ctx/agents-md-kernel'));
+      assert.deepEqual(f.map((x) => [x.ruleId, x.severity]), [['ctx/agents-md-kernel-unmarked', 'info']]);
+    });
+  });
+
+  test('kernelHeadings: heading after the marker, a missing heading, and a removed marker all fail', () => {
+    const cfg = JSON.stringify({ kernelHeadings: ['## Rules'] });
+    withRepo('# A\n## Rules\nx\n' + MARK + '\n## Tail\n', cfg, (dir) => {
+      assert.ok(!ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'heading before marker passes');
+    });
+    withRepo('# A\n' + MARK + '\n## Rules\nx\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'heading after marker fails');
+    });
+    withRepo('# A\n## Other\n' + MARK + '\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'absent heading fails');
+    });
+    withRepo('# A\n## Rules\nx\n', cfg, (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-missing-heading'), 'removed marker fails');
+    });
+  });
+
+  test('maxKernelBytes config overrides the default', () => {
+    withRepo('# A\n' + 'x'.repeat(200) + MARK + '\n', JSON.stringify({ maxKernelBytes: 100 }), (dir) => {
+      assert.ok(ruleIds(dir).includes('ctx/agents-md-kernel-over-budget'));
+    });
+  });
+});
