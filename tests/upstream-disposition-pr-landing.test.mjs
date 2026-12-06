@@ -130,6 +130,32 @@ describe('landDispositionEntry (real git, fake gh)', () => {
     } finally { g(clone, 'remote', 'set-url', 'origin', origin); }
   });
 
+  it('refuses when origin carries no ledger (a consumer repo) rather than creating one there', async () => {
+    const other = path.join(root, 'other.git');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', other]);
+    const c2 = path.join(root, 'consumer');
+    execFileSync('git', ['clone', '-q', other, c2], { stdio: 'ignore' });
+    g(c2, 'config', 'user.email', 't@example.invalid'); g(c2, 'config', 'user.name', 'T'); g(c2, 'config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(c2, 'README'), 'x\n');
+    g(c2, 'checkout', '-q', '-b', 'main'); g(c2, 'add', 'README'); g(c2, 'commit', '-q', '-m', 'r'); g(c2, 'push', '-q', '-u', 'origin', 'main');
+    await assert.rejects(
+      () => landDispositionEntry({ repoRoot: c2, entry: ENTRY, tmpBase: root, stamp: 'T6', run: runWith({ status: 0, stdout: 'https://x/1', stderr: '' }) }),
+      (err) => err.code === 'LANDING_FAILED' && /not the repository that owns the ledger/.test(err.message),
+    );
+    assert.ok(!/chore\//.test(g(other, 'branch', '--list')), 'nothing was pushed to the consumer origin');
+  });
+
+  it('never deletes a pre-existing branch of the same name it did not create', async () => {
+    g(clone, 'branch', 'chore/upstream-disposition-dddddddd-T7', 'HEAD');
+    try {
+      await assert.rejects(() => landDispositionEntry({
+        repoRoot: clone, entry: { ...ENTRY, issueId: 'dddddddd-1111-4222-8333-444444444444' }, tmpBase: root, stamp: 'T7',
+        run: runWith({ status: 0, stdout: 'https://x/1', stderr: '' }),
+      }), (err) => err.code === 'LANDING_FAILED');
+      assert.equal(g(clone, 'branch', '--list', 'chore/upstream-disposition-dddddddd-T7') !== '', true, 'the existing branch survives');
+    } finally { g(clone, 'branch', '-D', 'chore/upstream-disposition-dddddddd-T7'); }
+  });
+
   it('NEGATIVE CONTROL: the legacy behaviour (write into the invoking checkout) violates the invariant', async () => {
     const before = snapshot();
     await upsertDispositionLedgerEntry(clone, { ...ENTRY, issueId: 'cccccccc-1111-4222-8333-444444444444' });
@@ -157,6 +183,11 @@ describe('finalizeLanding', () => {
     assert.equal(finalizeLanding({ repoRoot: '.', landing, storeOk: false, run: r.run }).prState, 'closed');
     assert.deepEqual(r.calls[0].slice(0, 5), ['gh', 'pr', 'close', landing.prUrl, '--delete-branch']);
     assert.equal(finalizeLanding({ repoRoot: '.', landing, storeOk: false, run: rec(1).run }).prState, 'close-failed');
+  });
+  it('ambiguous store outcome: touches nothing (no ready, no close)', () => {
+    const r = rec(0);
+    assert.equal(finalizeLanding({ repoRoot: '.', landing, storeOk: false, ambiguous: true, run: r.run }).prState, 'draft-ambiguous');
+    assert.deepEqual(r.calls, []);
   });
   it('nothing to settle when no PR was opened', () => {
     assert.equal(finalizeLanding({ repoRoot: '.', landing: { outcome: 'already-landed', prUrl: null }, storeOk: true, run: rec(1).run }).prState, 'none');

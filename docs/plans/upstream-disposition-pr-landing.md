@@ -54,7 +54,14 @@ Branch names are `chore/upstream-disposition-<id8>-<ms timestamp>-<pid>`; only t
 created is ever deleted (locally by `branch -D`, remotely by `gh pr close --delete-branch`).
 The PR repository is whatever `origin` and `gh` resolve for the checkout; base is `main`.
 
-**Accepted limits** (independent: none changes what the gate reports). A crash between push and PR
+A THROWN store write is ambiguous (the commit may have landed with its response lost), so the draft is
+neither readied nor closed: the notice says to check `upstream history` and then `gh pr ready` or
+`gh pr close`. A returned `{ok:false}` is definitive and closes the PR. A checkout whose `origin` has no
+ledger (a consumer repo) is refused, so a PR can never create a ledger in the wrong repository. Only a
+branch this call created is deleted.
+
+**Accepted limits** (independent: none changes what the gate reports). A process killed between the store write and `gh pr ready`
+leaves a closed row with a draft PR and no notice; the reconcile gate reports it on every push. A crash between push and PR
 creation leaves a pushed branch; a re-run opens a second PR for the same entry, and whichever merges
 second is a no-op or a trivial rebase. Concurrent closes of the SAME issue are settled by the store
 (terminal states are final), and the loser's PR is closed by the failure path. A PR abandoned open

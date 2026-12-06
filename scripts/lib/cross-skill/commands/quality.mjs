@@ -540,6 +540,13 @@ export function renderDispositionFileNotice(file, idFlag) {
   const tag = '  [upstream]';
   if (file.outcome === 'already-landed') return [];
   const pr = file.prUrl ?? `branch ${file.branch}`;
+  if (file.prState === 'draft-ambiguous') {
+    return [
+      `${tag} The store write threw, so it is UNKNOWN whether the row closed. The disposition PR is left as a DRAFT: ${pr}`,
+      `${tag} Check: node scripts/cross-skill.mjs upstream history --id ${String(idFlag ?? '').trim()} . Closed: gh pr ready ${file.prUrl ?? ''} .`,
+      `${tag} Still open: gh pr close ${file.prUrl ?? ''} --delete-branch , then re-run the command.`,
+    ];
+  }
   if (file.storeTransitioned !== true) {
     return file.prState === 'closed'
       ? [`${tag} The store transition did not succeed (error above), so the disposition PR was closed unmerged: ${pr}`]

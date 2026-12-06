@@ -70,6 +70,11 @@ describe('renderDispositionFileNotice (pure)', () => {
     assert.match(text, /Do NOT merge/);
     assert.match(text, /gh pr close https:\/\/example\.invalid\/pr\/7/);
   });
+  it('a THROWN store write leaves the draft and says how to settle it', () => {
+    const text = renderDispositionFileNotice(file({ storeTransitioned: false, prState: 'draft-ambiguous' }), ID).join('\n');
+    assert.match(text, /UNKNOWN/);
+    assert.match(text, /gh pr ready/);
+  });
   it('silent when origin/main already carries the entry, or nothing was landed', () => {
     assert.deepEqual(renderDispositionFileNotice(file({ outcome: 'already-landed', prUrl: null, branch: null }), ID), []);
     assert.deepEqual(renderDispositionFileNotice(null, ID), []);
@@ -97,8 +102,7 @@ describe('upstreamTransition + the dispatcher (landing is injected)', () => {
     settled.length = 0;
     await close({ transitionFn: async () => ({ ok: true }), landFn: async () => landed });
     await close({ transitionFn: async () => ({ ok: false, error: 'x' }), landFn: async () => landed });
-    await close({ transitionFn: async () => { throw new Error('boom'); }, landFn: async () => landed });
-    assert.deepEqual(settled, [true, false, false]);
+    assert.deepEqual(settled, [true, false]);
   });
 
   it('a ready-failure after the store closed throws LANDING_FAILED (never a silent success)', async () => {
@@ -131,9 +135,11 @@ describe('upstreamTransition + the dispatcher (landing is injected)', () => {
     const res = await close({ transitionFn: async () => ({ ok: false, error: 'store unreachable' }), landFn: async () => landed });
     assert.equal(res.ok, false);
     assert.equal(res.dispositionFile.storeTransitioned, false);
-    const thrown = await close({ transitionFn: async () => { throw new Error('connection reset'); }, landFn: async () => landed });
+    const thrown = await close({ transitionFn: async () => { throw new Error('connection reset'); }, landFn: async () => landed,
+      finalizeFn: ({ ambiguous }) => ({ prState: ambiguous ? 'draft-ambiguous' : 'closed' }) });
     assert.equal(thrown.error, 'connection reset');
     assert.equal(thrown.dispositionFile.storeTransitioned, false);
+    assert.equal(thrown.dispositionFile.prState, 'draft-ambiguous', 'a thrown write is ambiguous: the PR is not closed');
   });
 
   it('`ack` lands nothing and carries no dispositionFile', async () => {

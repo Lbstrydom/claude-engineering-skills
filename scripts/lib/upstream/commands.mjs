@@ -653,13 +653,15 @@ export async function upstreamTransition({
   }) : null;
   // A THROWN store write is the same partial state as a returned failure, so it takes
   // the same path (code-audit R1 M1). The dispatcher already maps both to `EXCEPTION`.
+  let thrown = false;
   const res = await Promise.resolve().then(() => transitionFn({
     id: normId, to, note: safeNote, commit, actor,
     disposition: parsedDisposition ? formatDisposition(safeDispositionValue) : null,
-  })).catch((err) => { if (!dispositionFile) throw err; return { ok: false, error: err?.message ?? String(err) }; });
+  })).catch((err) => { if (!dispositionFile) throw err; thrown = true; return { ok: false, error: err?.message ?? String(err) }; });
   if (!dispositionFile) return res;
-  // The PR opened as a DRAFT: ready it only now the store agrees, or close it. A ready-failure throws LANDING_FAILED.
-  const settled = finalizeFn({ repoRoot, landing: dispositionFile, storeOk: res?.ok === true });
+  // The PR opened as a DRAFT: ready it only now the store agrees, or close it. A THROWN write is ambiguous (the commit may
+  // have succeeded with the response lost), so it is neither readied nor closed. A ready-failure throws LANDING_FAILED.
+  const settled = finalizeFn({ repoRoot, landing: dispositionFile, storeOk: res?.ok === true, ambiguous: thrown });
   return { ...res, dispositionFile: { ...dispositionFile, ...settled, storeTransitioned: res?.ok === true } };
 }
 

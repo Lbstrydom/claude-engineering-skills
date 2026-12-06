@@ -102,15 +102,23 @@ export async function landDispositionEntry({
   const baseLedger = readLedgerEntriesAtRef({ ref: LANDING_BASE_REF, repoRoot });
   const landing = assessDispositionLanding({ entry, baseLedger });
   if (landing.landed === true) return { outcome: 'already-landed', prUrl: null, branch: null, ...base };
+  // Ownership guard: this module opens a PR against whatever `origin` is. A checkout whose origin has no ledger at all (a
+  // consumer repo) would get a PR that CREATES a ledger there, in the wrong repository.
+  if (baseLedger.status === 'absent') {
+    throw landingError('origin/main carries no scripts/upstream-dispositions.json, so this checkout is not the repository that owns the ledger. '
+      + 'Run `upstream fix|wont-fix` from a claude-engineering-skills checkout.');
+  }
   if (landing.landed === null) throw landingError(`cannot tell whether origin/main carries this entry: ${landing.reason}`);
 
   const tmp = fs.mkdtempSync(path.join(tmpBase, 'upstream-disposition-'));
   const wt = path.join(tmp, 'wt');
   const branch = landingBranchName(entry.issueId, stamp);
   let pushed = false;
+  let branchCreated = false; // only a branch THIS call created may be deleted
   try {
     need(git(['worktree', 'add', '--detach', wt, LANDING_BASE_REF], repoRoot), 'git worktree add');
     need(git(['checkout', '-b', branch], wt), `git checkout -b ${branch}`);
+    branchCreated = true;
     // The shared writer, aimed at the throwaway tree: a malformed ledger on origin/main throws LEDGER_MALFORMED here.
     await upsertDispositionLedgerEntry(wt, entry);
     need(git(['add', '--', DISPOSITION_LEDGER_PATH], wt), 'git add');
@@ -137,7 +145,7 @@ export async function landDispositionEntry({
     git(['worktree', 'remove', '--force', wt], repoRoot);
     try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best effort */ }
     git(['worktree', 'prune'], repoRoot);
-    git(['branch', '-D', branch], repoRoot);
+    if (branchCreated) git(['branch', '-D', branch], repoRoot);
   }
 }
 
@@ -146,14 +154,18 @@ export async function landDispositionEntry({
  *
  * - store ok: `gh pr ready` (a draft cannot be merged). A failure THROWS `LANDING_FAILED`: the store row is closed and the
  *   entry sits in a draft nobody was told to merge, which is the defect this module exists to remove.
+ * - store outcome unknown (`ambiguous`, a thrown write): the draft is left alone and the notice says how to settle it.
  * - store failed: `gh pr close --delete-branch`, best effort. A PR for a closure the store refused must never be mergeable
  *   (the reconcile gate would read ledger-ahead-of-store). Reports `closed: false` when it could not.
  *
  * @param {{repoRoot: string, landing: {outcome: string, prUrl: string|null}, storeOk: boolean, run?: typeof spawnRunner}} args
- * @returns {{prState: 'none'|'ready'|'closed'|'close-failed'}}
+ * @returns {{prState: 'none'|'ready'|'closed'|'close-failed'|'draft-ambiguous'}}
  */
-export function finalizeLanding({ repoRoot, landing, storeOk, run = spawnRunner }) {
+export function finalizeLanding({ repoRoot, landing, storeOk, ambiguous = false, run = spawnRunner }) {
   if (landing?.outcome !== 'pr-opened' || !landing.prUrl) return { prState: 'none' };
+  // A THROWN store write is not proof the row did not move (a commit whose response was lost). Closing the only PR that
+  // carries the entry would then leave the store closed with nothing landing. Leave the draft for a human to settle.
+  if (ambiguous) return { prState: 'draft-ambiguous' };
   if (storeOk) {
     const r = run('gh', ['pr', 'ready', landing.prUrl], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
     if (!ok(r)) {

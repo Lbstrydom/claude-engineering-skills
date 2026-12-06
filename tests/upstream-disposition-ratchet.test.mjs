@@ -130,7 +130,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
     assert.equal(ledger.entries[0].disposition.value, 'updated reason');
   });
 
-  it('the ledger STAYS WRITTEN even when the subsequent DB transition fails (round-1 audit M16) — the documented, accepted §2.4 gap, exercised rather than merely asserted in prose', async () => {
+  it('the entry STAYS where the landing double put it when the DB transition fails (round-1 audit M16; the real landing closes or leaves its draft PR, covered in upstream-disposition-landing.test.mjs) — the documented, accepted §2.4 gap, exercised rather than merely asserted in prose', async () => {
     const failingId = 'bbbbbbbb-2222-3333-4444-555555555555';
     // `wont_fix` (not `fixed`) deliberately — `fixed` would first verify
     // `--commit` against real git, which `repo` (a plain temp dir, not a
