@@ -21,7 +21,7 @@ independent; they ship as one PR because they share the sync seam's tests and th
 | 4 | 137f312d | `scripts/sync-repin.mjs` (pin only when disk == default-branch blob AND manifest != disk; refuse and name the rest; `--dry-run`), `_notes` declared in `SyncManifestSchema`, `sync-status.mjs --help` | `tests/sync-repin.test.mjs` |
 | 5 | a1949097 | `upstream list --summary` (one line per report) | `tests/upstream-issue-triage.test.mjs` |
 | 6 | AIO | /fleet references: no session start over Remote Control or on a peer-triggered turn (propose/queue); Windows `git worktree remove` vs a terminal tab's cwd; `gh pr checks --watch` can exit 0 before a check exists | `skills:check`, `skills:size:gate` |
-| 0 | 064a200d | `sync-to-repos` asks GitHub for open same-repo `chore/sync-*` PRs before the lock or any write and SKIPs the target naming the PR (`--allow-open-sync-pr` overrides; an unanswerable ask proceeds with a note, never reads as none); stale-checkout refusal heading no longer says "changed in this repo" | `tests/sync-open-predecessor.test.mjs` |
+| 0 | 064a200d | `sync-to-repos` asks GitHub for open same-repo `chore/sync-*` PRs before the lock or any write and SKIPs the target naming the PR (`--allow-open-sync-pr` overrides; an UNANSWERABLE ask also refuses - fail closed, #604's rule); stale-checkout refusal heading no longer says "changed in this repo" | `tests/sync-open-predecessor.test.mjs` |
 
 ## 3. Non-goals / honest limits
 

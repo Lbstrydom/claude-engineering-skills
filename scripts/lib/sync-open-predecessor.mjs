@@ -11,8 +11,10 @@
  * instead of a silent, permanent strand. `--allow-open-sync-pr` is the deliberate override (the PR is abandoned; follow with
  * `sync-repin.mjs`).
  *
- * Unanswered is NOT clean: if GitHub cannot be asked, the target proceeds (the guard is new; blocking every offline sync would
- * be worse) but the answer is `unknown` and the caller says so.
+ * Fail CLOSED (#604's rule: every unanswered question keeps the refusal): if GitHub cannot be asked (gh down, no auth, rate limit,
+ * an unreadable or full page with no sync PR in it), the answer is `unknown` and the target is REFUSED with the reason - the same
+ * failure that stranded 11 storyline files. `--allow-open-sync-pr` overrides both cases. A consumer whose `origin` is not a
+ * github.com remote cannot have a sync PR (`sync:pr` opens them through gh), so there is nothing to ask: `none`, not `unknown`.
  *
  * @module scripts/lib/sync-open-predecessor
  */
@@ -42,7 +44,7 @@ export function parseOpenSyncPrs(text, { limit = SYNC_PR_OPEN_LIST_LIMIT } = {})
  */
 export function askOpenSyncPrs(repoPath, { run = spawnRunner, repoSlug } = {}) {
   const repo = repoSlug === undefined ? resolveOriginSlug(repoPath) : repoSlug;
-  if (!repo) return { state: 'unknown', prs: [], repo: null, reason: 'origin is not a github.com remote' };
+  if (!repo) return { state: 'none', prs: [], repo: null, reason: 'origin is not a github.com remote: no sync PR can exist' };
   let r;
   try {
     r = createTokenFallbackGh({ run, repoRoot: repoPath })(['pr', 'list', '--repo', `${GITHUB_HOST}/${repo}`, '--state', 'open', '--limit', String(SYNC_PR_OPEN_LIST_LIMIT),
@@ -60,7 +62,14 @@ export function askOpenSyncPrs(repoPath, { run = spawnRunner, repoSlug } = {}) {
  */
 export function describeOpenPredecessor(answer, { name, allow = false, dryRun = false, colors = {} }) {
   const { R = '', Y = '', D = '', X = '' } = colors;
-  if (answer.state === 'unknown') return { stop: false, lines: [`  ${Y}note${X}  ${name}: could not check for an unmerged sync PR (${answer.reason}); proceeding - an open one would strand this sync's paths`] };
+  if (answer.state === 'unknown') {
+    if (allow) return { stop: false, lines: [`  ${Y}note${X}  ${name}: --allow-open-sync-pr - could not check for an unmerged sync PR (${answer.reason}); proceeding unverified`] };
+    return { stop: true, lines: [
+      `  ${dryRun ? `${Y}WOULD SKIP` : `${R}SKIP`}${X}  ${name}: could not check whether an earlier sync PR is still unmerged (${answer.reason})`,
+      `  ${D}An unanswered question keeps the refusal: syncing past an open sync PR strands its paths in the manifest. Fix gh access (gh auth status) and re-run,`,
+      `  or re-run with --allow-open-sync-pr to proceed unverified.${X}`,
+    ] };
+  }
   if (answer.state !== 'open') return { stop: false, lines: [] };
   const list = answer.prs.map((p) => `#${p.number} (${p.branch})${p.url ? ` ${p.url}` : ''}`).join(', ');
   if (allow) return { stop: false, lines: [`  ${Y}note${X}  ${name}: --allow-open-sync-pr - writing while ${list} is unmerged; its paths WILL be refused next sync until it merges (or sync-repin.mjs)`] };

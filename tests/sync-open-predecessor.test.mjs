@@ -49,13 +49,24 @@ describe('the second sync with the first PR still open (the storyline strand)', 
     assert.match(describeOpenPredecessor(ask([pr(1, 'chore/sync-a')]), { name: 's', dryRun: true }).lines[0], /WOULD SKIP/);
   });
 
-  it('an unanswerable question is `unknown` and says so - never "none"', () => {
-    for (const a of [ask([], 1), askOpenSyncPrs('C:/c', { run: runner([]), repoSlug: null })]) {
-      assert.equal(a.state, 'unknown');
+  it('FAIL CLOSED: an unanswerable ask (gh down / unreadable page) STOPS the target with the reason, and --allow-open-sync-pr overrides', () => {
+    const full = JSON.stringify(Array.from({ length: 3 }, (_, i) => pr(i + 1, `feature/${i}`)));
+    const cases = [ask([], 1), askOpenSyncPrs('C:/c', { run: (c, a) => ({ status: 0, stdout: full, stderr: '' }), repoSlug: 'o/r' }), askOpenSyncPrs('C:/c', { run: () => ({ status: 0, stdout: 'garbage', stderr: '' }), repoSlug: 'o/r' })];
+    for (const a of cases.filter((c) => c.state === 'unknown')) {
       const d = describeOpenPredecessor(a, { name: 's' });
-      assert.equal(d.stop, false);
-      assert.match(d.lines[0], /could not check/);
+      assert.equal(d.stop, true);
+      assert.match(d.lines.join(' '), /could not check whether an earlier sync PR is still unmerged (.+)/);
+      assert.match(d.lines.join(' '), /--allow-open-sync-pr/);
+      assert.equal(describeOpenPredecessor(a, { name: 's', allow: true }).stop, false);
+      assert.match(describeOpenPredecessor(a, { name: 's', dryRun: true }).lines[0], /WOULD SKIP/);
     }
+    assert.ok(cases.filter((c) => c.state === 'unknown').length >= 2, 'vacuous-pass guard: gh failure and unreadable output are both unknown');
+  });
+
+  it('an origin that is not a github.com remote cannot have a sync PR: none, not unknown', () => {
+    const a = askOpenSyncPrs('C:/c', { run: runner([]), repoSlug: null });
+    assert.equal(a.state, 'none');
+    assert.equal(describeOpenPredecessor(a, { name: 's' }).stop, false);
   });
 });
 

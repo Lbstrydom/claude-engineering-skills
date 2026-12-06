@@ -59,14 +59,18 @@ function defaultRef(repoRoot) {
 
 /** Would git itself check this path out with CRLF? `core.autocrlf=true`, or an `eol=crlf` attribute: never a hand edit of an LF checkout (audit H1/H3). */
 function gitWritesCrlf(repoRoot, rel) {
-  // Path attributes outrank core.autocrlf in git (final gate G1): eol=lf, -text and binary mean no conversion whatever the config says.
+  // 1. git's OWN text/binary verdict: only a path git indexes as `i/lf` is ever converted (audit R3 H1: a heuristic-binary blob with no NUL is not).
+  const eol = git(repoRoot, ['ls-files', '--eol', '--', rel]);
+  if (eol.status !== 0 || !/^i\/lf\s/.test(eol.stdout.toString('utf8'))) return false;
+  // 2. Path attributes outrank core.autocrlf (final gate G1), and `text` unset/false outranks `eol=crlf` (R3 H5).
   const attr = git(repoRoot, ['check-attr', 'eol', 'text', '--', rel]);
-  const a = attr.status === 0 ? attr.stdout.toString('utf8') : '';
-  if (/: eol: crlf\s/.test(`${a}\n`)) return true;
-  if (/: eol: lf\s/.test(`${a}\n`) || /: text: (unset|false)\s/.test(`${a}\n`)) return false;
-  const cfg = git(repoRoot, ['config', '--get', 'core.autocrlf']);
-  return cfg.status === 0 && cfg.stdout.toString('utf8').trim().toLowerCase() === 'true';
+  const a = `${attr.status === 0 ? attr.stdout.toString('utf8') : ''}\n`;
+  if (/: text: (unset|false)\s/.test(a) || /: eol: lf\s/.test(a)) return false;
+  if (/: eol: crlf\s/.test(a)) return true;
+  autocrlf ??= git(repoRoot, ['config', '--get', 'core.autocrlf']).stdout.toString('utf8').trim().toLowerCase() === 'true'; // once per run (R3 M1)
+  return autocrlf;
 }
+let autocrlf;
 
 /**
  * sha256 of the blob at `ref:rel` in the manifest's hash format, plus the same bytes with LF -> CRLF (what a Windows `core.autocrlf`
@@ -122,11 +126,14 @@ export async function main(argv = process.argv, out = process.stdout, err = proc
     err.write(`sync-repin: cannot read ${MANIFEST_RELATIVE_PATH} in ${repoRoot} (${e.message})\n`);
     return 1;
   }
-  const ref = values('--ref')[0] ?? defaultRef(repoRoot);
-  if (git(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).status !== 0) {
-    err.write(`sync-repin: ref ${ref} does not resolve in ${repoRoot} - fetch it first (git fetch origin)\n`);
+  const refName = values('--ref')[0] ?? defaultRef(repoRoot);
+  const resolved = git(repoRoot, ['rev-parse', '--verify', '--quiet', `${refName}^{commit}`]);
+  if (resolved.status !== 0) {
+    err.write(`sync-repin: ref ${refName} does not resolve in ${repoRoot} - fetch it first (git fetch origin)\n`);
     return 1;
   }
+  // Resolve the mutable name ONCE: every path is judged against the same commit even if a fetch advances the ref mid-run (R3 H4).
+  const ref = resolved.stdout.toString('utf8').trim();
   const plan = planRepin({
     manifestFiles: manifest.files ?? {},
     paths: all ? null : paths,

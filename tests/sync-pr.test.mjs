@@ -940,3 +940,19 @@ describe('supersession CI cancel - truncation and audit statement honesty (audit
     assert.match(t.body, /^no audit: .*carries no audit evidence of its own/m);
   });
 });
+
+describe('supersession CI cancel - hostile branch names and other commits (audit R3 H2/M2/M3)', () => {
+  it('a printed manual command quotes the branch (a git ref may contain $(...))', async () => {
+    const { run } = fakeRunner(supersedeScript({ 'gh run list': { status: 1, stderr: 'boom' } }));
+    const r = await exec(run, { ancestry: olderAncestry });
+    const w = r.supersede.warnings.find((x) => /could not list CI runs/.test(x));
+    assert.match(w, /gh run list --branch 'chore\/sync-aaaa1111'/);
+  });
+  it('a live run on ANOTHER commit is named in a warning, never cancelled and never silent', async () => {
+    const other = { databaseId: 99, status: 'in_progress', headSha: 'e'.repeat(40) };
+    const { run, calls } = fakeRunner(supersedeScript({ 'gh run list': { stdout: JSON.stringify([other]) } }));
+    const r = await exec(run, { ancestry: olderAncestry });
+    assert.ok(r.supersede.warnings.some((x) => /another commit/.test(x) && /99/.test(x)));
+    assert.ok(!calls.some((c) => c.cmd === 'gh' && c.args[1] === 'cancel'));
+  });
+});

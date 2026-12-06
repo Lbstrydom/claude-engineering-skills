@@ -127,3 +127,26 @@ describe('sync-repin CLI', () => {
     }
   });
 });
+
+describe('sync-repin CRLF acceptance follows git, not a guess (audit R3 H1/H5)', () => {
+  const sh2 = (cwd, ...a) => { const r = spawnSync(a[0], a.slice(1), { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const mk = (attrs) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'repin2-'));
+    sh2(dir, 'git', 'init', '-q', '-b', 'main'); sh2(dir, 'git', 'config', 'user.email', 't@t'); sh2(dir, 'git', 'config', 'user.name', 't');
+    sh2(dir, 'git', 'config', 'core.autocrlf', 'true');
+    if (attrs) fs.writeFileSync(path.join(dir, '.gitattributes'), attrs);
+    fs.writeFileSync(path.join(dir, 'a.md'), 'main a\n');
+    sh2(dir, 'git', 'add', '-A'); sh2(dir, 'git', 'commit', '-qm', 'x'); sh2(dir, 'git', 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    fs.writeFileSync(path.join(dir, 'a.md'), 'main a\r\n');
+    fs.mkdirSync(path.join(dir, 'scripts'));
+    fs.writeFileSync(path.join(dir, 'scripts', '.sync-manifest.json'), JSON.stringify({ generatedAt: 'g', repo: 'o/r', branch: 'main', commitSha: null, files: { 'a.md': sha('old\n') } }));
+    return dir;
+  };
+  const go = (dir) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'sync-repin.mjs'), '--repo-root', dir, '--all'], { encoding: 'utf8' });
+  it('autocrlf=true + a plain text file: the CRLF checkout is the ref', () => assert.equal(go(mk('')).status, 0));
+  it('`-text` (even beside eol=crlf) is never converted: a CRLF file is a consumer edit', () => {
+    const r = go(mk('a.md -text eol=crlf\n'));
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /disk-differs-from-ref/);
+  });
+});
