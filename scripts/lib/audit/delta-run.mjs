@@ -180,13 +180,13 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
     const late = settle(); // another invocation may have published while this one waited for the lock
     if (late) return late;
     return await auditAndRecord();
-  } finally { try { fs.rmSync(lockFile, { force: true }); } catch { /* a stale lock is named in the next refusal */ } }
+  } finally { try { fs.rmSync(lockFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); } catch { /* a stale lock is named in the next refusal */ } }
 
   async function auditAndRecord() {
   const dsid = sid ?? `audit-delta-${headSha.slice(0, 8)}-${randomUUID().slice(0, 8)}`;
   const patchFile = path.join(auditDir, `${dsid}-delta.patch`);
   const resultFile = path.join(auditDir, `${dsid}-r1-result.json`);
-  fs.rmSync(resultFile, { force: true }); // a result this invocation did not create can never be read as its own
+  fs.rmSync(resultFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); // a result this invocation did not create can never be read as its own
   fs.writeFileSync(patchFile, `${patch}\n`);
   // The audit CLI overwrites the gate-evidence marker even on a failing run; the parent's marker is the evidence a retry
   // starts from, so it is restored whatever the outcome.
@@ -194,7 +194,7 @@ export async function runDelta({ root, from, head = 'HEAD', planFile, base = nul
   const markerBefore = (() => { try { return fs.readFileSync(markerFile); } catch { return null; } })();
   let audited;
   try { audited = await io.runAudit({ planFile, patchFile, changed: files.map((f) => f.path), sid: dsid, resultFile }); } finally {
-    try { if (markerBefore === null) fs.rmSync(markerFile, { force: true }); else fs.writeFileSync(markerFile, markerBefore); } catch { /* reported by the next read of the marker */ }
+    try { if (markerBefore === null) fs.rmSync(markerFile, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); else fs.writeFileSync(markerFile, markerBefore); } catch { /* reported by the next read of the marker */ }
   }
   const { result, status } = audited;
 

@@ -80,7 +80,7 @@ describe('runDelta', () => {
   });
 
   test('no parent evidence -> refused, nothing spent', async () => {
-    fs.rmSync(path.join(root, '.audit'), { recursive: true });
+    fs.rmSync(path.join(root, '.audit'), { recursive: true, maxRetries: 3, retryDelay: 50 });
     commit('src/a.js', 'one\nfixed\n', 'fix');
     const r = await run();
     assert.equal(r.code, 'REFUSED');
@@ -371,7 +371,7 @@ describe('audit-r4 findings', () => {
     assert.equal(busy.code, 'ERROR');
     assert.match(busy.error, /another delta audit/);
     assert.equal(calls.length, 0);
-    fs.rmSync(lock);
+    fs.rmSync(lock, { recursive: true, maxRetries: 3, retryDelay: 50 });
     assert.equal((await run()).code, 'PASS');
     assert.equal(fs.existsSync(lock), false);
   });
@@ -398,7 +398,7 @@ describe('audit-r5 findings', () => {
     const n = calls.length;
     const rec = path.join(root, `.audit/delta-${audited.slice(0, 12)}-${head.slice(0, 12)}.json`);
     const saved = fs.readFileSync(rec, 'utf8');
-    fs.rmSync(rec);
+    fs.rmSync(rec, { recursive: true, maxRetries: 3, retryDelay: 50 });
     // Simulate A seeing no record, then B publishing before A takes the lock: the first read is empty, the late one is not.
     const realRead = fs.readFileSync; let reads = 0;
     fs.readFileSync = (p, ...a) => { if (String(p) === rec && reads++ === 0) { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; } return realRead(p, ...a); };
@@ -416,7 +416,7 @@ describe('final-review (Gemini) findings', () => {
     const clobber = (result) => () => { fs.writeFileSync(marker(), '{"runId":"delta-run-clobber"}'); return { result, status: 0 }; };
     assert.equal((await run({ audit: clobber(resultFor()) })).code, 'PASS');
     assert.equal(fs.readFileSync(marker(), 'utf8'), before);
-    fs.rmSync(path.join(root, '.audit'), { recursive: true, force: true }); evidence(audited);
+    fs.rmSync(path.join(root, '.audit'), { force: true, recursive: true, maxRetries: 3, retryDelay: 50 }); evidence(audited);
     assert.equal((await run({ audit: clobber(resultFor({ findings: [{ severity: 'HIGH' }] })) })).code, 'FAIL');
     assert.equal(fs.readFileSync(marker(), 'utf8'), before);
     await assert.rejects(run({ audit: () => { fs.writeFileSync(marker(), 'x'); throw new Error('boom'); } }));
