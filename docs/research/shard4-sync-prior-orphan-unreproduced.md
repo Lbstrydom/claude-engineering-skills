@@ -1,3 +1,5 @@
+<!-- population: not-store-derived — a write-up of CI runs, plan hashes and local reproduction attempts; no audit-store figure is claimed -->
+
 # Unexplained CI-only failure: the "UNMANIFESTED orphan" subtest, shard 4 (2026-12-06)
 
 **Status: not reproduced; recorded as debt, not fixed.** Debt-ledger topic `a64c1d9e0b7f` (captured with `scripts/debt-auto-capture.mjs`, run `shard4-sync-prior-2026-12-06`).
@@ -17,6 +19,14 @@
 - Run `47645915216` at `cf0bd2e4`, plan **`0445eabd29e3`** (main had moved: #623, #624): the test ran in **shard 2**, `ok 5` twice. Different plan, different shard: it proves nothing about the failure.
 - The exact merge commit, on Windows and in `node:22` Linux (Docker): alone, three times in a row, six in parallel, with the 36 sync/hook/prepush files of its shard, and as the **full plan-`21820a0d3bd5` shard 4**
   (`run-tests.mjs --shard 4/4`, 347 files, same order, `CI=true`, container-local filesystem). The other failures in that run were environmental (no git remote, no Chromium, a worktree `zod` import, git env) and none was in this test.
+
+## Recurrence (2026-12-06, #625)
+
+The same subtest failed again on #625's CI (run `47653389910`, shard 2, yet another plan), and this time the instrument spoke:
+`prior-upstream history: {"logCalls":0,"batchCalls":0,"blobsRead":0,...}`. `logCalls: 0` means `git log` never ran, so `blobsOf` returned null before logging, or `matches` was never asked.
+That leaves: `historyIsComplete()` false (`git rev-parse --is-shallow-repository` errored or said `true`), an empty disk hash (`consumerHashState` not `present`), or the oracle never consulted (`expected` null: the render threw).
+The stats now separate these: `asked` (0 = never consulted), `nullWhy` (`no-disk-hash` | `history-incomplete` | `log-failed` | `blob-load-failed`), `shallowProbe` (status, stdout, error code, first stderr line of the probe) and `consumerHashState`.
+So the next recurrence names its branch. It is not a shard-4 artifact: it moved shards with the plan, which fits an environment or concurrency cause (a sibling touching the repository's `.git`, or git refusing the source checkout on the runner) better than file co-scheduling.
 
 ## Code path
 

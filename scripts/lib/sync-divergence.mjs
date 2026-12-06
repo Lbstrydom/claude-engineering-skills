@@ -670,7 +670,9 @@ export function createPriorUpstreamResolver({
   const run = git ?? ((args, { input } = {}) => spawnSync('git', ['-C', sourceRoot, ...args], {
     windowsHide: true, maxBuffer: 256 * 1024 * 1024, env: sanitizeGitEnv(sourceRoot), ...(input ? { input } : {}),
   }));
-  const stats = { logCalls: 0, batchCalls: 0, blobsRead: 0, exhausted: false, retainedBytes: 0, renderFailures: 0, slotIncomparable: 0 };
+  const stats = { logCalls: 0, batchCalls: 0, blobsRead: 0, exhausted: false, retainedBytes: 0, renderFailures: 0, slotIncomparable: 0,
+    // Why an answer was null, for the abort block (2026-12-06: logCalls 0 could not say whether the oracle was asked, or what the shallow probe said).
+    asked: 0, nullWhy: null, shallowProbe: null };
   /** @type {Map<string, {body: Buffer|null, binary: boolean}>} blob oid -> its OWN copy of the body (null: binary, over a cap, or never read) */
   const retained = new Map();
   /** @type {Map<string, string[]|null>} blob oid -> [sha256 of the LF bytes, sha256 of the CRLF form], null when unreadable */
@@ -687,6 +689,7 @@ export function createPriorUpstreamResolver({
     if (complete === undefined) {
       const r = run(['rev-parse', '--is-shallow-repository']);
       complete = ok(r) && String(r.stdout).trim() === 'false';
+      stats.shallowProbe = { status: r.status ?? null, stdout: String(r.stdout ?? '').trim().slice(0, 40), error: r.error?.code ?? null, stderr: String(r.stderr ?? '').split('\n')[0].slice(0, 160) };
     }
     return complete;
   }
@@ -771,11 +774,12 @@ export function createPriorUpstreamResolver({
     stats,
     _retained: retained,
     matches(srcRel, diskHash, { render, acceptRaw = true } = {}) {
+      stats.asked++;
       const disk = typeof diskHash === 'string' ? diskHash.replace(/^sha256:/, '') : null;
-      if (!disk) return null;
+      if (!disk) { stats.nullWhy = 'no-disk-hash'; return null; }
       const oids = blobsOf(srcRel);
-      if (!oids) return null;
-      if (!load(oids)) return null;
+      if (!oids) { stats.nullWhy = complete === false ? 'history-incomplete' : 'log-failed'; return null; }
+      if (!load(oids)) { stats.nullWhy = 'blob-load-failed'; return null; }
       let unanswered = !render && !acceptRaw; // nothing was asked of any blob: that is not a negative
       for (const o of oids) {
         const raw = blobHashes.get(o);

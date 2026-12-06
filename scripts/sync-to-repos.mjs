@@ -1126,7 +1126,7 @@ async function main() {
       const verdict = decideUnmanifested({
         srcRel, dstRel, destContent: dest.state === 'present' ? dest.content : null, sourceText: mcpPlan.textFor(srcRel) ?? readSourceOrNull(srcRel),
         rewriteConfig, blocks: blockRun.for(dstRel), bannerMarker: BANNER_MARKER,
-        priorUpstreamMatches: ({ acceptRaw } = {}) => { const h = hashConsumerFile(repo.path, dstRel); return h.state === 'present' ? priorUpstream.matches(srcRel, h.hash.slice('sha256:'.length), { render: priorRenderer(srcRel, dstRel), acceptRaw: acceptRaw !== false }) : null; },
+        priorUpstreamMatches: ({ acceptRaw } = {}) => { const h = hashConsumerFile(repo.path, dstRel); priorUpstream.stats.consumerHashState = h.state; return h.state === 'present' ? priorUpstream.matches(srcRel, h.hash.slice('sha256:'.length), { render: priorRenderer(srcRel, dstRel), acceptRaw: acceptRaw !== false }) : null; },
       });
       if (verdict.disposition === 'owned') contentOwned.push({ dstRel, evidence: verdict.evidence });
       else if (verdict.disposition === 'shared-merge') sharedMerge.push(dstRel);
