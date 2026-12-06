@@ -685,6 +685,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "a1949097-8afc-4d9d-ba6b-b7f32fe4def1",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/upstream-issue-triage.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:59:07.217Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "aa0298f2-4405-4d80-878c-0358731d172c",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -1111,6 +1122,17 @@
         "value": "tests/model-pricing-pool-coverage.test.mjs"
       },
       "recordedAt": "2026-11-09T20:09:47.468Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "fb1cb13e-8e8d-4b93-8aaa-769153f97180",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/sync-pr.test.mjs"
+      },
+      "recordedAt": "2026-12-06T01:58:55.080Z"
     },
     {
       "schemaVersion": 1,

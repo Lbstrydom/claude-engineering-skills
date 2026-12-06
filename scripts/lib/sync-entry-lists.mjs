@@ -100,6 +100,8 @@ export const CORE_ENTRY = [
   // Ships the TOOL only: the declaration is the consumer-owned `.audit-loop/prepush-tests.json` (no sync list names it;
   // absent = exit 2 NOT CONFIGURED). The consumer's .githooks/pre-push.local calls it in place of its full unit suite.
   'scripts/prepush-affected-tests.mjs',
+  // Delta verify (docs/plans/audit-delta-verify.md): /audit-code's cheap, honest verify of a small post-audit commit range.
+  'scripts/audit-delta.mjs',
   'scripts/explain-history.mjs',
   'scripts/skills-help.mjs',
   // Diff-triggered checklist CLI (verification-lessons plan, section 2.5). Ships the TOOL only: the rules live in the

@@ -22,6 +22,7 @@ This is the list to read when asking "what is in flight?".
 | [AGENTS.md kernel shrink, staged (tripwire / pointer / dossier inventory)](./agents-md-kernel-shrink.md) | `In Progress` | stages 1-4 done (the staged shrink pauses here); stage 5 NOT SCHEDULED, pending Louis |
 | [The audit admits extensionless git hook scripts](./audit-admits-extensionless-hook-scripts.md) | `Approved` |  |
 | [The audit brief condenses the instruction file by section, not by head](./audit-brief-section-coverage.md) | `In Progress` |  |
+| [delta verify — an honest, cheap audit of a small commit that lands after a capped audit](./audit-delta-verify.md) | `In Progress` |  |
 | [Out-of-diff audit noise — a pre-existing tag (8a) and changed-chunk scoping (1c)](./audit-out-of-diff-noise.md) | `In Progress` | 8a and the 1c mechanism are built (1c is OFF by default); the recall campaign below has not run, so 1c stays… |
 | [Audit routing on the Azure work profile — env layering, AUDIT_ROUTE, route line, bundle stamp](./audit-routing-azure-profile.md) | `In Progress` |  |
 | [Second-crossing rule for size budgets (census or split, not another raise)](./budget-second-crossing.md) | `Approved` | (Louis, 2026-12-05) — In Progress |
@@ -76,6 +77,7 @@ This is the list to read when asking "what is in flight?".
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
+| [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 
 ## Parked
 
