@@ -495,6 +495,9 @@ export async function upstreamCmd(ctx) {
       // transition — not looked up later, when the ambient DSN may be a
       // different one entirely.
       storeFingerprint: await currentStoreFingerprint(),
+      // Test seam only; undefined falls through to the real PR landing.
+      landFn: ctx.deps.landDispositionEntry,
+      finalizeFn: ctx.deps.finalizeLanding,
       transitionFn: (a) => ctx.deps.transitionUpstreamIssue(a),
     });
     for (const line of renderDispositionFileNotice(res.dispositionFile, ctx.flag('id'))) {
@@ -511,55 +514,55 @@ export async function upstreamCmd(ctx) {
     if (err instanceof CommandError) throw err;
     // A ledger the writer refused to overwrite is a named, operator-fixable state,
     // not a crash, so its code survives (disposition-ledger.mjs readDispositionLedger).
-    throw new CommandError(err?.code === 'LEDGER_MALFORMED' ? 'LEDGER_MALFORMED' : 'EXCEPTION', err.message);
+    throw new CommandError(['LEDGER_MALFORMED', 'LANDING_FAILED'].includes(err?.code) ? err.code : 'EXCEPTION', err.message);
   }
 }
 
 /**
- * The operator notice for the disposition entry `upstream fix|wont-fix` just
- * wrote (docs/plans/upstream-disposition-landing.md §2.3). It is keyed on BOTH
- * outcomes (plan-audit R1 H1):
+ * The operator notice for the disposition entry `upstream fix|wont-fix` just landed
+ * (docs/plans/upstream-disposition-pr-landing.md). The entry reaches origin/main through a
+ * PR opened from a throwaway worktree; nothing is written in the invoking checkout.
  *
- * - store transitioned, entry not yet on the base branch: the entry is an
- *   uncommitted change to a COMMITTED file. Say what it causes until it lands,
- *   and exactly how to land it.
- * - store transition FAILED (returned or thrown): the ledger was written ahead of
- *   it, so the entry must NOT be committed (the gate would block that push as
- *   ledger-ahead-of-store). Never print commit instructions here, and never assume
- *   the failure was transient: terminal states are final, so a re-run of an
- *   illegal transition fails again.
- * - landed already, or nothing written: silent.
+ * - store transitioned, PR opened: it was opened as a DRAFT and is now marked ready. It is never auto-merged here.
+ * - store transitioned, already on origin/main: silent.
+ * - store transition FAILED after the PR opened: the PR is closed unmerged (`prState: 'closed'`); when closing failed
+ *   too, say to close it by hand. Terminal states are final, so a re-run of an illegal transition fails again.
  *
- * PURE, returns lines; the caller writes them. PowerShell-safe: real values, no
- * angle-bracket placeholders. It never commits or pushes, because this CLI runs
- * in shared working trees.
+ * PURE, returns lines; the caller writes them.
  *
- * @param {{path: string, written: boolean, landed: boolean|null, base: string, reason: string|null,
- *   storeTransitioned: boolean}|null|undefined} file
- * @param {string|null} idFlag the `--id` as typed, for the commit message
+ * @param {{path: string, outcome: string, prUrl: string|null, branch: string|null, base: string,
+ *   storeTransitioned: boolean, prState?: string}|null|undefined} file
+ * @param {string|null} idFlag
  * @returns {string[]}
  */
 export function renderDispositionFileNotice(file, idFlag) {
-  if (!file?.written) return [];
+  if (!file) return [];
   const tag = '  [upstream]';
-  if (file.storeTransitioned !== true) {
+  if (file.outcome === 'already-landed') return [];
+  const pr = file.prUrl ?? `branch ${file.branch}`;
+  if (file.prState === 'reused-untouched') {
+    return [`${tag} The store transition did not succeed (error above). The disposition PR ${pr} predates this run, so it was left untouched: check it with the issue history before merging.`];
+  }
+  if (file.prState === 'draft-ambiguous') {
     return [
-      `${tag} ${file.path} was written AHEAD of a store transition that did not succeed (error above). Do NOT commit that change:`,
-      `${tag} the store row did not reach this state, so the reconcile gate would block the push that carries it.`,
-      `${tag} If the failure was transient (store unreachable), re-run the same command; the entry is rewritten in place.`,
-      `${tag} Otherwise (e.g. an illegal transition: fixed and wont_fix are final), remove just that entry from the file.`,
+      `${tag} The store write threw, so it is UNKNOWN whether the row closed. The disposition PR is left as a DRAFT: ${pr}`,
+      `${tag} Check: node scripts/cross-skill.mjs upstream history --id ${String(idFlag ?? '').trim()} . Closed: gh pr ready ${file.prUrl ?? ''} .`,
+      `${tag} Still open: gh pr close ${file.prUrl ?? ''} --delete-branch , then re-run the command.`,
     ];
   }
-  if (file.landed === true) return [];
+  if (file.storeTransitioned !== true) {
+    return file.prState === 'closed'
+      ? [`${tag} The store transition did not succeed (error above), so the disposition PR was closed unmerged: ${pr}`]
+      : [
+        `${tag} The store transition did not succeed (error above), and the disposition PR could NOT be closed: ${pr}`,
+        `${tag} It is a DRAFT. Do NOT merge it: close it (gh pr close ${file.prUrl ?? ''} --delete-branch).`,
+      ];
+  }
   const short = String(idFlag ?? '').trim().slice(0, 8) || 'issue';
   return [
-    `${tag} ${file.path} now carries this closure's disposition, UNCOMMITTED in this checkout.`,
-    `${tag} ${file.landed === null ? `Landing on ${file.base} could not be checked (${file.reason}).` : `It is not on ${file.base} yet.`}`
-      + ' Until it lands, `upstream:reconcile:gate` reports this issue on every push in the repo,',
-    `${tag} and branches still on the pre-attribution gate FAIL their push on it until rebased. Land it now, from this checkout:`,
-    `${tag}   git add -- ${file.path}`,
-    `${tag}   git commit -m "chore(upstream): record ${short} disposition"`,
-    `${tag}   then push it on its own branch and open a PR (or fold it into the PR that carries the fix).`,
+    `${tag} ${short}: disposition entry opened as a PR against ${file.base} and marked ready: ${pr}`,
+    `${tag} Nothing was written in this checkout. Not auto-merged: until the PR is merged, \`upstream:reconcile:gate\``,
+    `${tag} reports this issue as a pending landing on every push in the repo. Merge it (squash).`,
   ];
 }
 

@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { upstreamTransition, DISPOSITION_LEDGER_PATH } from '../scripts/lib/upstream/commands.mjs';
+import { localLand } from './helpers/local-land.mjs';
 
 let repo;
 const ISSUE_ID = 'aaaaaaaa-1111-2222-3333-444444444444';
@@ -102,7 +103,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
       repoRoot: repo, id: ISSUE_ID, to: 'wont_fix', note: 'a reason',
       disposition: 'exempt:no probe or test applies',
       // Required since 2026-09-07 — these three actually reach the ledger write.
-      storeFingerprint: null,
+      storeFingerprint: null, landFn: localLand,
       transitionFn: async (a) => {
         order.push('db-write');
         assert.equal(fs.existsSync(path.join(repo, DISPOSITION_LEDGER_PATH)), true, 'ledger must exist BEFORE the DB write');
@@ -121,7 +122,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
       repoRoot: repo, id: ISSUE_ID, to: 'wont_fix', note: 'a reason',
       disposition: 'exempt:updated reason',
       // Required since 2026-09-07 — these three actually reach the ledger write.
-      storeFingerprint: null,
+      storeFingerprint: null, landFn: localLand,
       transitionFn: async (a) => ({ ok: true, id: a.id }),
     });
     const ledger = JSON.parse(fs.readFileSync(path.join(repo, DISPOSITION_LEDGER_PATH), 'utf-8'));
@@ -129,7 +130,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
     assert.equal(ledger.entries[0].disposition.value, 'updated reason');
   });
 
-  it('the ledger STAYS WRITTEN even when the subsequent DB transition fails (round-1 audit M16) — the documented, accepted §2.4 gap, exercised rather than merely asserted in prose', async () => {
+  it('the entry STAYS where the landing double put it when the DB transition fails (round-1 audit M16; the real landing closes or leaves its draft PR, covered in upstream-disposition-landing.test.mjs) — the documented, accepted §2.4 gap, exercised rather than merely asserted in prose', async () => {
     const failingId = 'bbbbbbbb-2222-3333-4444-555555555555';
     // `wont_fix` (not `fixed`) deliberately — `fixed` would first verify
     // `--commit` against real git, which `repo` (a plain temp dir, not a
@@ -140,7 +141,7 @@ describe('upstreamTransition — the disposition ratchet', () => {
       repoRoot: repo, id: failingId, to: 'wont_fix', note: 'a reason',
       disposition: 'probe:some-probe',
       // Required since 2026-09-07 — these three actually reach the ledger write.
-      storeFingerprint: null,
+      storeFingerprint: null, landFn: localLand,
       transitionFn: async () => ({ ok: false, code: 'CONFLICT', error: 'state changed under us — re-read and retry' }),
     });
     // The function surfaces the failure honestly...

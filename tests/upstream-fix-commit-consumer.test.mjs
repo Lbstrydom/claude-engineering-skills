@@ -12,6 +12,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 import { resolveFixCommit, upstreamTransition } from '../scripts/lib/upstream/commands.mjs';
+import { localLand } from './helpers/local-land.mjs';
 
 const UUID = '3f2a9c1e-5b7d-4e86-9a10-2d4f6b8c0e11';
 let tmp, upstream, consumer, upstreamSha;
@@ -120,7 +121,7 @@ describe('resolveFixCommit - a consumer closing a report fixed upstream', () => 
 describe('upstreamTransition --commit from a consumer', () => {
   const close = (commit, over = {}) => upstreamTransition({
     repoRoot: over.repoRoot ?? consumer, id: UUID, to: 'fixed', commit, note: 'fixed upstream', disposition: 'exempt:synthetic test reason',
-    storeFingerprint: null, resolveUpstreamCommit: lookup, fetchObject: realFetch, transitionFn: over.transitionFn ?? (async (a) => ({ ok: true, stored: a })),
+    storeFingerprint: null, landFn: localLand, resolveUpstreamCommit: lookup, fetchObject: realFetch, transitionFn: over.transitionFn ?? (async (a) => ({ ok: true, stored: a })),
   });
 
   it('stores the FULL oid for an upstream-only short sha', async () => {
