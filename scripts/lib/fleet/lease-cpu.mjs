@@ -208,6 +208,14 @@ export async function sampleTree(pid, { sampleMs = 5_000, read = readProcessTabl
 /** At or above this share of every core busy, the machine is saturated: something heavy is running. */
 export const CPU_SATURATED_PCT = 85;
 
+/** The `FLEET_CPU_BUSY_PCT` pin as a measured CPU part, or null when unset or unusable. */
+export function pinnedCpu(env = process.env, cores = os.cpus().length) {
+  const raw = env.FLEET_CPU_BUSY_PCT;
+  if (raw === undefined || raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? { measured: true, busyPct: Math.round(n), cores, sampleMs: 0, scope: 'host' } : null;
+}
+
 /**
  * How busy the WHOLE machine is, sampled over `sampleMs` (consumer report 2026-11-15, item 6: test runs that took no lease
  * saturated the CPU while `lease status` said the slot was free). `FLEET_CPU_BUSY_PCT` pins the reading (a test seam, like

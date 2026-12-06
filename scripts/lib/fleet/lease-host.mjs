@@ -5,16 +5,16 @@
  *
  * @module scripts/lib/fleet/lease-host
  */
-import { assessHostLoad, hostGateDisabled, hostLimits, measureHostLoad } from '../host-load.mjs';
+import { hostGateDisabled, hostLimits, measureAndAssess } from '../host-load.mjs';
 
 /**
  * The host gate configured by the environment: null when `FLEET_HOST_LOAD=off`, else `({budgetMs, signal}) => assessment`.
  * Throws `HostLoadConfigError` on an unusable variable (a typo never silently picks a default).
  */
-export function hostGateFromEnv(env = process.env, { measure = measureHostLoad } = {}) {
+export function hostGateFromEnv(env = process.env, { measure } = {}) {
   if (hostGateDisabled(env)) return null;
-  const limits = hostLimits(env);
-  return async ({ budgetMs, signal } = {}) => assessHostLoad(await measure({ env, budgetMs, signal }), limits);
+  hostLimits(env); // an unusable variable throws HERE, at configuration
+  return async ({ budgetMs, signal } = {}) => (await measureAndAssess({ env, budgetMs, signal, ...(measure ? { measure } : {}) })).assessment;
 }
 
 /**

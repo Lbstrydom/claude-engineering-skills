@@ -19,8 +19,9 @@ import { ArgvError } from '../cli-io.mjs';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { LEASE_RUN_TOKEN_ENV, exitCodeForSignal, launcherWatch, runUnderLease } from './lease-run.mjs';
 import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
-import { cpuSaturationLine, machineCpu, sampleTree } from './lease-cpu.mjs';
-import { HostLoadConfigError } from '../host-load.mjs';
+import { cpuSaturationLine, machineCpu, pinnedCpu, sampleTree } from './lease-cpu.mjs';
+import { HostLoadConfigError, assessHostLoad, hostGateDisabled, measureAndAssess } from '../host-load.mjs';
+import { heavyStartVerdict } from './lease-verdict.mjs';
 import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
 import { repoIdentity } from './lease-identity.mjs';
 
@@ -258,15 +259,23 @@ export function leaseRunResult(res, { say = () => {}, cmd, timeoutMin, cmdName =
   return done(exitCode, { ...(exitCode !== 0 && child ? { childExit: true } : {}), ...extra });
 }
 
-/** `lease status`'s line for the host gate: what a fresh grant would see now (plan fleet-lease-host-load-aware §2.2). Never throws. */
-async function hostStatusLine(env) {
+/**
+ * `lease status`'s host gate: what a fresh grant would see now (plan fleet-lease-host-load-aware §2.2), from the ONE shared
+ * measurement (`measureAndAssess`, report 60e2ca53) so its CPU figure and verdict are the gate `check`'s. Never throws.
+ * @returns {Promise<{line: string, assessment: object|null, load: object|null}>} assessment null = gate OFF or not measured
+ */
+async function hostStatus(env) {
   try {
-    const gate = hostGateFromEnv(env);
-    if (!gate) return 'host load: gate OFF (FLEET_HOST_LOAD=off) - fresh heavy grants are not held back for host load';
-    const a = await gate();
+    if (hostGateDisabled(env)) return { line: 'host load: gate OFF (FLEET_HOST_LOAD=off) - fresh heavy grants are not held back for host load', assessment: null, load: null, off: true };
+    // No FLEET_CPU_BUSY_PCT overlay here (audit R1 H3): the pin shapes only the machine-CPU DISPLAY; a grant never sees it.
+    const { load, assessment: a, window } = await measureAndAssess({ env });
     const what = { busy: 'BUSY - fresh heavy grants wait', ok: 'ok', unmeasured: 'UNMEASURED - not held back' }[a.verdict];
-    return `host load: ${what} (${a.text})`;
-  } catch (e) { return `host load: not measured (${e.message})`; }
+    return { line: `host load: ${what} (${a.text}; ${window})`, assessment: a, load };
+  } catch (e) {
+    // An unusable host-load variable refuses a fresh grant (acquire reads it as BUSY), so the verdict says no too (audit R1 H2).
+    if (e instanceof HostLoadConfigError) return { line: `host load: BUSY - fresh heavy grants wait (the host-load configuration is unusable: ${e.message})`, assessment: { verdict: 'busy', reasons: [`the host-load configuration is unusable (${e.message})`], text: e.message }, load: null };
+    return { line: `host load: not measured (${e.message})`, assessment: { verdict: 'unmeasured', reasons: [], text: e.message }, load: null };
+  }
 }
 
 /** Is this acquire the live holder renewing with its own token? (A peek: the transaction still decides.) */
@@ -332,20 +341,37 @@ export function cmdLease(ctx, flags, positionals) {
     return ok({ sub, dir, journal: s.journal.slice(-limit), measure: measureSlotWaits(s.journal, ctx.now), text: renderLog(s.journal, { limit }).join('\n') });
   }
 
+  // The host is measured FIRST (it takes the whole sample window), then the lease and the CI markers are read with a clock moved
+  // on by that time, so the verdict never rests on a slot read from before the wait (audit R1 H1/M1). Whole seconds, like acquire.
+  if (sub === 'status' && !ctx.hostMeasured) {
+    const t0 = Date.now();
+    return hostStatus(ctx.env).then(async (host) => {
+      // EVERY slow measurement happens here, before the lease is read (audit R2 H1/H2): the display CPU too, which falls back to
+      // its own sampler when the gate is off or could not measure CPU. FLEET_CPU_BUSY_PCT pins the display only, never the verdict.
+      const cpu = pinnedCpu(ctx.env) ?? (host.load?.cpu?.measured ? host.load.cpu : await machineCpu({ env: ctx.env }));
+      return cmdLease({ ...ctx, now: new Date(ctx.now.getTime() + Math.floor((Date.now() - t0) / 1000) * 1000), hostMeasured: true, hostReading: host, cpuReading: cpu }, flags, positionals);
+    });
+  }
+
   if (sub === 'status') {
+    const host = ctx.hostReading;
     const read = readLease(dir);
     const s = summarise(read, ctx.now, probe);
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
-    return Promise.all([holderTree(s, probe, ctx.env), machineCpu({ env: ctx.env }), hostStatusLine(ctx.env)]).then(([tree, cpu, hostLine]) => {
+    // holderTree samples a HELD slot's process tree after this read; a held slot already says no, so a release during it can only make this conservative.
+    return holderTree(s, probe, ctx.env).then((tree) => {
+      const cpu = ctx.cpuReading; // measured before the lease was read (above)
       const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
       const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
       const warn = cpuSaturationLine(cpu, { slotFree: s.heavy.state === 'free', holder: s.holder?.holder ?? null });
       lines.push(cpu.measured ? `machine CPU: ${cpu.busyPct}% busy across ${cpu.cores} cores${cpu.sampleMs ? ` (sampled over ${cpu.sampleMs} ms)` : ''}` : `machine CPU: not measured (${cpu.reason})`);
       if (warn) lines.push(warn);
-      lines.push(hostLine);
-      return ok({ sub, dir, lease: s, cpu, ...(tree ? { tree } : {}), text: lines.join('\n') });
+      lines.push(host.line);
+      const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment, waiters: s.waiters.filter((w) => w.repoKey !== repo.repoKey), thisRepo: repo.repo });
+      lines.push(verdict.line);
+      return ok({ sub, dir, lease: s, cpu, verdict, ...(tree ? { tree } : {}), text: lines.join('\n') });
     });
   }
 

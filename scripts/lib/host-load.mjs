@@ -251,6 +251,27 @@ export function assessHostLoad(load, limits = HOST_LIMIT_DEFAULTS) {
   return { verdict, reasons, text: `${cpuText(cpu, limits)}; ${memText(mem, limits)}${pin}`, at: load?.at, source: load?.source };
 }
 
+/**
+ * THE one host-load decision (consumer report 60e2ca53): measure over `hostLimits(env).sampleMs` (the ONE window) and assess
+ * against the SAME limits (the ONE threshold). The gate's `check`, the lease's host gate and `lease status` all call this and
+ * nothing else, so one reading yields one verdict: before, `check` sampled 3000 ms and `lease status` 1000 ms, each applied
+ * the 90% limit to its own sample, and they disagreed within the minute. The rule is STATELESS (no hysteresis band: a band
+ * needs the previous verdict and two callers cannot share one); both callers print `windowText(load)` so the window is stated.
+ * @returns {Promise<{load: object, assessment: object, limits: object, window: string}>}
+ */
+export async function measureAndAssess({ env = process.env, measure = measureHostLoad, ...opts } = {}) {
+  const limits = hostLimits(env);
+  const load = await measure({ env, ...opts });
+  return { load, assessment: assessHostLoad(load, limits), limits, window: windowText(load) };
+}
+
+/** The window a reading was taken over, in words ("sampled over 3000 ms", "pinned"), for every printer of it. */
+export function windowText(load) {
+  if (load?.source === 'pin') return 'pinned';
+  const ms = load?.cpu?.measured ? load.cpu.sampleMs : null;
+  return ms ? `sampled over ${ms} ms` : 'not sampled';
+}
+
 // ── Waiting ──────────────────────────────────────────────────────────────────
 
 /**

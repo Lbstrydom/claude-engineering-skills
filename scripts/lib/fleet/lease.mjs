@@ -695,7 +695,7 @@ const inMin = (iso0, now) => { const m = Math.round((ms(iso0) - now.getTime()) /
 const heavyLine = (s, now, mineKey) => {
   const h = s.holder;
   const who = h ? `${h.holder} (${h.repo})${mineKey && h.repoKey === mineKey ? ' [this repo]' : ''}` : '';
-  if (s.heavy.state === 'free') return 'heavy slot: FREE';
+  if (s.heavy.state === 'free') return 'heavy slot: FREE (the lease only - not the go/no-go; see "may start heavy now" below)';
   const noteText = h.note ? ` — ${h.note} (note from ${hhmmOf(new Date(h.noteAt ?? h.startedAt))})` : '';
   const beat = beatText(h, now);
   if (s.heavy.state === 'held') return `heavy slot: HELD by ${who} for ${h.kind} until ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)})${beat}${noteText}`;
