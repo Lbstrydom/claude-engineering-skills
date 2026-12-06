@@ -11,6 +11,10 @@ import './lib/help-guard-run.mjs';
  * Usage:
  *   node scripts/audit-delta.mjs --from <audited-sha> --plan <plan-file> [--head HEAD] [--base <audited-base>]
  *                                [--allow-new-files "<reason>"] [--check-only]
+ *   node scripts/audit-delta.mjs --post-cap --sid <SID> --plan <plan-file> [--check-only] [--allow-new-files "<reason>"]
+ *
+ * `--post-cap` (opt-in per repo: `.audit-loop/post-cap-delta.json`, off by default) takes `<from>` from the capped audit's
+ * own gate-evidence marker, bound to `--sid`'s last round result; it is exclusive with `--from`. See `lib/audit/post-cap-route.mjs`.
  *
  * Exit codes: 0 PASS (or ELIGIBLE with --check-only) · 1 cannot run · 2 REFUSED (full round required) ·
  * 3 UNMEASURED (the delta audit was incomplete) · 5 FAIL (findings). Only 0 is a pass.
@@ -24,6 +28,8 @@ import { fileURLToPath } from 'node:url';
 import { requiredFlagValue, assertKnownFlags, emit, finishAndExit, hasFlag } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { runDelta } from './lib/audit/delta-run.mjs';
+import { GATE_EVIDENCE_RELPATH } from './lib/audit/gate-evidence.mjs';
+import { readPostCapPolicy, resolveRepoRoot, gatherPostCapFacts, decidePostCapRoute, routeEnvelope, mapDeltaOutcome } from './lib/audit/post-cap-route.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -40,18 +46,35 @@ function runAudit({ planFile, patchFile, changed, resultFile }) {
 
 async function main() {
   const argv = process.argv;
-  assertKnownFlags(argv, ['--from', '--head', '--plan', '--base', '--allow-new-files', '--check-only', '--selfcheck-relocation'], { cli: 'audit-delta' });
+  assertKnownFlags(argv, ['--from', '--head', '--plan', '--base', '--allow-new-files', '--check-only', '--post-cap', '--sid', '--selfcheck-relocation'], { cli: 'audit-delta' });
   if (hasFlag('selfcheck-relocation')) { console.log('OK'); return 0; }
-  const from = requiredFlagValue(argv, '--from', 'audit-delta');
-  if (!from) { emit({ ok: false, error: '--from <audited-sha> is required' }); return 1; }
+  let from = requiredFlagValue(argv, '--from', 'audit-delta');
+  const postCap = hasFlag('post-cap');
+  const root = postCap ? resolveRepoRoot(process.cwd()) : process.cwd();
+  if (postCap) {
+    const sid = requiredFlagValue(argv, '--sid', 'audit-delta');
+    if (from || !sid) { emit({ ok: false, error: '--post-cap takes --sid <SID> and is exclusive with --from' }); return 1; }
+    let evidence = null;
+    try { evidence = JSON.parse(fs.readFileSync(path.join(root, GATE_EVIDENCE_RELPATH), 'utf8')); } catch { /* no marker: the decision says so */ }
+    const decision = decidePostCapRoute({ policy: readPostCapPolicy({ root }), evidence, facts: gatherPostCapFacts({ root, sid }) });
+    if (decision.action !== 'delta') {
+      const r = routeEnvelope(decision);
+      emit(r.envelope);
+      for (const l of r.stderr) process.stderr.write(`audit-delta: ${l}
+`);
+      return r.exitCode;
+    }
+    from = decision.from;
+  } else if (!from) { emit({ ok: false, error: '--from <audited-sha> is required' }); return 1; }
   const out = await runDelta({
-    root: process.cwd(), from, head: requiredFlagValue(argv, '--head', 'audit-delta') ?? 'HEAD', planFile: requiredFlagValue(argv, '--plan', 'audit-delta'), base: requiredFlagValue(argv, '--base', 'audit-delta'),
+    root, from, head: requiredFlagValue(argv, '--head', 'audit-delta') ?? 'HEAD', planFile: requiredFlagValue(argv, '--plan', 'audit-delta'), base: requiredFlagValue(argv, '--base', 'audit-delta'),
     allowNewFiles: requiredFlagValue(argv, '--allow-new-files', 'audit-delta'), checkOnly: hasFlag('check-only'), io: { runAudit },
   });
-  emit({ ok: out.code === 'PASS' || out.code === 'ELIGIBLE', ...out });
-  if (out.note) process.stderr.write(`${out.note}\n`);
-  if (out.refusals) for (const x of out.refusals) process.stderr.write(`audit-delta: REFUSED ${x.code}: ${x.detail}${x.paths ? ` [${x.paths.join(', ')}]` : ''}\n`);
-  return out.exitCode;
+  const mapped = mapDeltaOutcome(out);
+  emit(mapped.envelope);
+  for (const l of mapped.stderr) process.stderr.write(`${l}
+`);
+  return mapped.exitCode;
 }
 
 if (isInvokedAsScript(import.meta.url)) {

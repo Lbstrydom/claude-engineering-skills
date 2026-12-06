@@ -67,7 +67,7 @@ const PINNED_EXECUTABLE = {
   // Same shape as the one above: the trigger is files on disk (a ledger, a
   // round result carrying _priorRuling, a triage), so cli-exit builds it outright.
   // `round-caps` (2026-10-25): the GPT round cap is enforced in code (openai-audit exit 4), no longer document-only.
-  'audit-code': ['convergence-threshold', 'tiered-shadow-window-honesty', 'debt-capture-partial-refusal', 'concern-decision-required', 'round-caps'],
+  'audit-code': ['convergence-threshold', 'tiered-shadow-window-honesty', 'debt-capture-partial-refusal', 'concern-decision-required', 'round-caps', 'post-cap-delta-off-by-default'],
   'visual-audit': ['static-gate-refusal', 'empty-capture-unverified', 'gate-unverified-reasons'],
   // gate-contract-authoring.md Phase B exemplar — the two ai-context-management
   // exit-map scenarios (one per outcome, R3-H1).
@@ -266,7 +266,7 @@ describe('gate-honesty — real skills/', () => {
     // 15 -> 16: +1 audit-code (concern-decision-required, /audit-code Step 3.5,
     //   2026-09-22). The stderr match ('no concern decision') is load-bearing --
     //   exit 2 is also this CLI's code for argv and schema errors.
-    assert.equal(totalExecutable, 19); // +1 harness-retro enforce-refuses-unscanned-identity (2026-11-16)
+    assert.equal(totalExecutable, 20); // 19 -> 20: +1 audit-code post-cap-delta-off-by-default (2026-12-06); was +1 harness-retro enforce-refuses-unscanned-identity (2026-11-16)
     // was 18: // +1 ux-lock strict-selectors (Phase C final); +2 round-caps (audit-plan, audit-code; 2026-10-25)
     // 35 → 36: +1 ship (unremediated-acceptances-never-blocks, /ship-checked Step 0.5e, 2026-07-27).
     // 36 → 37: +1 ship (unit-test-lock-refuses-unverifiable-claims, 2026-07-29).

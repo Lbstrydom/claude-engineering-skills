@@ -264,6 +264,20 @@
         "tests/audit-round-cap-cli.test.mjs"
       ],
       "proof": "process"
+    },
+    {
+      "id": "post-cap-delta-off-by-default",
+      "kind": "executable",
+      "oracle": "cli-exit",
+      "scenario": "post-cap-delta-off-by-default",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "post-cap delta: opt-in, off by default",
+      "implementation": "scripts/audit-delta.mjs",
+      "tests": [
+        "tests/audit-delta-post-cap.test.mjs",
+        "tests/post-cap-route.test.mjs"
+      ],
+      "proof": "process"
     }
   ],
   "ignoredCandidates": [

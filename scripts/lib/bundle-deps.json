@@ -164,6 +164,7 @@
         "scripts/.claude-skills/lib/audit/finalization-contract.mjs",
         "scripts/.claude-skills/lib/audit/legacy-production-audit.mjs",
         "scripts/.claude-skills/lib/audit/map-reduce-scheduler.mjs",
+        "scripts/.claude-skills/lib/audit/post-cap-route.mjs",
         "scripts/.claude-skills/lib/audit/review-effort-event.mjs",
         "scripts/.claude-skills/lib/audit/stage1-triage.mjs",
         "scripts/.claude-skills/lib/audit/stage1-triager-resolver.mjs",

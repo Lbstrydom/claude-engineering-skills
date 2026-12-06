@@ -458,6 +458,16 @@ const CLI_EXIT_RECIPES = {
     expectStderrContains: 'is not a candidate of scan',
     envPrereq: null,
   },
+  // /audit-code post-cap routing (scripts/lib/audit/post-cap-route.mjs): a repo with no opt-in file is OFF, so --post-cap
+  // refuses with exit 2 NOT_OPTED_IN before reading any evidence. Files only: a bare `git init` fixture.
+  'post-cap-delta-off-by-default': {
+    args: ['--post-cap', '--sid', 'audit-code-1-2', '--plan', 'plan.md'],
+    env: {},
+    fixture(dir) { spawnSync('git', ['init', '-q'], { cwd: dir, encoding: 'utf-8', windowsHide: true }); },
+    expectExit: 2,
+    expectStderrContains: 'post-cap delta routing is off for this repo',
+    envPrereq: null,
+  },
   'round-cap-code-refusal': {
     args: ['code', 'plan.md', '--round', '7'],
     env: { AUDIT_ALLOW_FOREIGN_CWD: '1', AUDIT_CARD_NO_ARCH: '1', MODEL_CATALOG_REFRESH: 'skip', AUDIT_TOOL_VERSION_CHECK: 'skip' },
