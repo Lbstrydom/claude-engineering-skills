@@ -451,11 +451,37 @@ describe('code audit R1 fixes', () => {
     }, async () => { ran = true; });
     assert.deepEqual([res.ran, res.code, ran], [false, 'host-busy', false]);
   });
-  it('H4: inside a pre-push step the audit decides on ONE reading and never waits', async () => {
-    let calls = 0; let slept = 0;
+  it('H4: inside a pre-push step sustained busy refuses after exactly the confirming readings and never waits', async () => {
+    let calls = 0; let slept = 0; const lines = [];
     const r = await auditHostGate({ env: { AUDIT_HOST_WAIT_MIN: '15', PREPUSH_STEP_DEADLINE_MS: String(Date.now() + 3_600_000) },
-      measure: async () => { calls += 1; return load(cpuOk(97), memOk(50_000)); }, sleep: async (ms) => { slept += ms; }, log: () => {} });
-    assert.deepEqual([r.exitCode, calls, slept], [75, 1, 0]);
+      measure: async () => { calls += 1; return load(cpuOk(97), memOk(50_000)); }, sleep: async (ms) => { slept += ms; }, log: (l) => lines.push(l) });
+    assert.deepEqual([r.exitCode, calls, slept], [75, 3, 0]);
+    const msg = lines.join('\n');
+    assert.match(msg, /NOT RUN - machine busy on 3 of 3 readings:/);
+    assert.match(msg, /AUDIT_HOST_WAIT_MIN is ignored.*FLEET_HOST_CPU_MAX_PCT/, 'names a knob that works under pre-push');
+  });
+  it('35eed332: a one-sample spike then quiet passes under pre-push (negative control: a pin that stays busy still refuses)', async () => {
+    const seq = [97, 91, 40]; let calls = 0;
+    const r = await auditHostGate({ env: { PREPUSH_STEP_DEADLINE_MS: String(Date.now() + 3_600_000) }, measure: async () => load(cpuOk(seq[calls++]), memOk(50_000)), log: () => {} });
+    assert.deepEqual([r, calls], [{ run: true }, 3]);
+    calls = 0;
+    const busy = await auditHostGate({ env: { PREPUSH_STEP_DEADLINE_MS: String(Date.now() + 3_600_000) }, measure: async () => { calls += 1; return load(cpuOk(91), memOk(50_000)); }, log: () => {} });
+    assert.deepEqual([busy.exitCode, calls], [75, 3]);
+  });
+  it('35eed332 M1: busy then an UNMEASURED confirmation still refuses (only a measured reading shows recovery)', async () => {
+    let calls = 0;
+    const r = await auditHostGate({ env: { PREPUSH_STEP_DEADLINE_MS: String(Date.now() + 3_600_000) }, measure: async () => (calls++ === 0 ? load(cpuOk(97), memOk(50_000)) : { v: 1, cpu: { measured: false, reason: 'x' }, memory: { measured: false, reason: 'x' } }), log: () => {} });
+    assert.equal(r.exitCode, 75);
+  });
+  it('35eed332: confirming readings never eat the audit allowance of a tight step budget', async () => {
+    const c = { t: 1_000_000 }; let calls = 0;
+    const env = { PREPUSH_STEP_DEADLINE_MS: String(c.t + 125_000) };
+    const lines = [];
+    const r = await auditHostGate({ env, now: () => c.t, measure: async ({ budgetMs }) => { calls += 1; c.t += Math.min(5000, budgetMs); return load(cpuOk(97), memOk(50_000)); }, log: (l) => lines.push(l) });
+    assert.equal(r.exitCode, 75);
+    assert.equal(calls, 1, 'no room for a confirming reading: one reading decides, as before');
+    assert.match(lines.join('\n'), /busy on 1 of 1 readings \(not confirmed further/);
+    assert.ok(c.t <= 1_000_000 + 125_000 - 120_000 + 5000, 'audit allowance untouched');
   });
   it('M2: an already-stopped measurement starts no PowerShell', async () => {
     const ac = new AbortController(); ac.abort();
