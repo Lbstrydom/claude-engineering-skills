@@ -92,6 +92,12 @@ The gate refuses to report a clean pass when it didn't actually evaluate anythin
   two consecutive samples match, and re-reads it after the capture. A cell that never
   settles, or moved during the read, is a `missingStates` entry (**UNVERIFIED**, exit 2
   under `--gate`) — never a source of findings. `--settle-ms <n>` bounds the barrier.
+- **Known limits of the settle**: late work that starts after the 300ms quiet window (a render
+  scheduled a second out) cannot be seen — the post-read fingerprint only catches movement
+  during the read. Raise `--settle-ms` for such an app, or give its surface a `waitFor` reach
+  step. A declared `reach` surface is not covered by the `--full-dom` sweep (base page only).
+  Provenance lost for up to half of a capture's nodes is warned and named; beyond half the
+  capture is unverified.
 - **Every blocker is printed**: on `--gate` the human report lists ALL blocking findings
   (those that survived scoping and the baseline) in a `BLOCKING` section before the
   advisory list, regardless of severity; the JSON envelope carries `blockingFindings`
@@ -112,12 +118,17 @@ JSON envelope carries `bundle`. Resolution: env `VISUAL_AUDIT_BUNDLE_SHA` → a 
 - uses: actions/checkout@v4
   with: { repository: Lbstrydom/claude-engineering-skills, ref: "<full commit sha or release tag>", path: ces }
 - run: echo "VISUAL_AUDIT_BUNDLE_SHA=$(git -C ces rev-parse HEAD)" >> "$GITHUB_ENV"
-- run: node scripts/visual-audit.mjs --verify "$URL" --gate --require-bundle-sha "<same sha or prefix>"
+# your existing hydrate step: copy ces/scripts/visual-audit.mjs and ces/scripts/lib into scripts/.claude-skills/
+- run: node scripts/.claude-skills/visual-audit.mjs --verify "$URL" --gate --require-bundle-sha "<same sha or prefix>"
 ```
 
 `--require-bundle-sha <sha-prefix>` exits **2** when the running bundle does not match (or is
 `unknown`), so a drifted or unpinned hydrate fails loudly instead of running different gate code.
 Pin to a full commit sha, or to a tag you control; a moving `main` is the failure this prevents.
+Honest limit: the env stamp names the checkout the hydrate step was told about, not the bytes it
+copied — so the same line also prints `content <digest>` (sha256 over `visual-audit.mjs` and every
+module it imports, transitively); compare it across runs. A source checkout with local edits to the bundle reports
+`+dirty` and never satisfies a pin; a malformed `VISUAL_AUDIT_BUNDLE_SHA` resolves to `unknown`.
 
 ### Theme-safety v2 — `--full-dom` (opt-in, advisory, default-off)
 

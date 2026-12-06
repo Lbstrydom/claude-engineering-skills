@@ -54,6 +54,12 @@ test('parity: an `unavailable`-provenance node never yields theme_unmapped_token
   assert.equal(mk({ provenance: 'unavailable' }).length, 0);
   assert.equal(mk({ provenance: 'collected', matched: {} }).length, 1);
   assert.equal(mk({}).length, 1, 'legacy evidence without the field behaves as before');
+  // provenance lost in the OTHER theme only must also suppress (audit r1 #17)
+  const out = runThemeParity({ light: [node('light', { provenance: 'collected', matched: {} })], dark: [node('dark', { provenance: 'unavailable' })] }, {}).filter((f) => f.class === 'theme_unmapped_token');
+  assert.equal(out.length, 0);
+  // order independence: literal in dark, tokened in light must also be suppressed
+  const rev = runThemeParity({ light: [node('light', { provenance: 'collected', matched: {} })], dark: [node('dark', { provenance: 'collected', matched: { color: { usesToken: true } } })] }, {}).filter((f) => f.class === 'theme_unmapped_token');
+  assert.equal(rev.length, 0, 'token in either theme means mapped');
 });
 
 test('reach: a click-opened surface is captured; without reach it is unverifiable', async (t) => {
@@ -84,10 +90,42 @@ test('schema: reach validates a closed step vocabulary; the digest of a contract
   const base = { version: 1, surfaces: [{ id: 'a', selector: '.a' }] };
   const ok = VisualContractSchema.safeParse({ ...base, surfaces: [{ id: 'a', selector: '.a', reach: [{ do: 'click', selector: '#x' }, { do: 'type', selector: '#q', text: 'ab' }, { do: 'press', key: 'Control+K' }, { do: 'waitFor', selector: '.m' }, { do: 'goto', path: '/p?x=1' }] }] });
   assert.ok(ok.success, JSON.stringify(ok.error?.issues));
-  for (const bad of [{ do: 'eval', code: 'x' }, { do: 'click' }, { do: 'goto', path: 'https://evil.example/' }, { do: 'goto', path: '//evil.example/' }, { do: 'click', selector: '#x', extra: 1 }]) {
+  for (const bad of [{ do: 'eval', code: 'x' }, { do: 'click' }, { do: 'goto', path: 'https://evil.example/' }, { do: 'goto', path: '//evil.example/' }, { do: 'goto', path: '/\\evil.example/' }, { do: 'click', selector: '#x', extra: 1 }]) {
     assert.ok(!VisualContractSchema.safeParse({ ...base, surfaces: [{ id: 'a', selector: '.a', reach: [bad] }] }).success, `rejected: ${JSON.stringify(bad)}`);
   }
   assert.equal(VisualContractSchema.parse(base).surfaces[0].reach.length, 0, 'defaults to []');
   assert.equal(computeContractDigest(VisualContractSchema.parse(base)), computeContractDigest({ ...VisualContractSchema.parse(base), surfaces: [{ ...VisualContractSchema.parse(base).surfaces[0], reach: undefined }] }), 'an absent reach and the [] default hash the same');
   assert.notEqual(computeContractDigest(VisualContractSchema.parse(base)), computeContractDigest({ ...VisualContractSchema.parse(base), surfaces: [{ id: 'a', selector: '.a', reach: [{ do: 'click', selector: '#x' }] }] }), 'a declared reach does');
+});
+
+test('reach: a goto that REDIRECTS off the audited origin fails the step (surface unverified)', async (t) => {
+  const other = http.createServer((_q, res) => { res.setHeader('content-type', 'text/html'); res.end('<html><body>other</body></html>'); });
+  await new Promise((r) => other.listen(0, r));
+  const otherUrl = `http://127.0.0.1:${other.address().port}/`;
+  const server = http.createServer((req, res) => {
+    if (req.url.startsWith('/jump')) { res.statusCode = 302; res.setHeader('location', otherUrl); res.end(); return; }
+    res.setHeader('content-type', 'text/html'); res.end(PAGE);
+  });
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const r = await run(`http://127.0.0.1:${server.address().port}/`, [surface({ id: 'main', selector: '.grid' }), surface({ id: 'modal', selector: '.modal', reach: [{ do: 'goto', path: '/jump' }] })]);
+    if (skipIfNoChromium(t, r)) return;
+    assert.deepEqual(r.unverifiableSurfaces, ['modal']);
+    assert.ok(r.warnings.some((w) => /off the audited origin/.test(w)), JSON.stringify(r.warnings));
+  } finally { server.close(); other.close(); }
+});
+
+test('reach: a click that SCHEDULES an off-origin navigation never reaches the other host', async (t) => {
+  let hits = 0;
+  const other = http.createServer((_q, res) => { hits++; res.setHeader('content-type', 'text/html'); res.end('<html><body class="grid"><p>other</p></body></html>'); });
+  await new Promise((r) => other.listen(0, r));
+  const otherUrl = `http://127.0.0.1:${other.address().port}/`;
+  const page = PAGE.replace("onclick=\"", `onclick="setTimeout(()=>{location.href='${otherUrl}'},50);`);
+  const server = http.createServer((_q, res) => { res.setHeader('content-type', 'text/html'); res.end(page); });
+  await new Promise((r) => server.listen(0, r));
+  try {
+    const r = await run(`http://127.0.0.1:${server.address().port}/`, [surface({ id: 'main', selector: '.grid' }), surface({ id: 'modal', selector: '.modal', reach: [{ do: 'click', selector: '#open' }, { do: 'waitFor', selector: '.modal .msg' }] })]);
+    if (skipIfNoChromium(t, r)) return;
+    assert.equal(hits, 0, 'the off-origin host was never contacted');
+  } finally { server.close(); other.close(); }
 });

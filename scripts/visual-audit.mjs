@@ -35,7 +35,7 @@ import { assembleLiveFindings } from './lib/visual/findings.mjs';
 import { partitionFindings, scopeToChanged, divergenceKey, assessCaptureIntegrity, gateUnverifiedReason } from './lib/visual/drift.mjs';
 import { writeObservedEnvelope, writeVerifyResult, readBaseline, writeBaseline } from './lib/visual/store.mjs';
 import { renderHuman, buildJson, buildScorecard } from './lib/visual/render.mjs';
-import { resolveBundleId, satisfiesPin } from './lib/visual/bundle-id.mjs';
+import { resolveBundleId, satisfiesPin, bundleContentDigest } from './lib/visual/bundle-id.mjs';
 
 async function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
@@ -45,12 +45,15 @@ async function main() {
 
   // First log line: which bundle ran (wine 32e707f2). A run must be attributable to the
   // code that produced its verdict; `--require-bundle-sha` makes a CI pin assertable.
-  const bundle = resolveBundleId({ scriptDir: path.dirname(fileURLToPath(import.meta.url)) });
-  process.stderr.write(`  [visual-audit] bundle ${bundle.short} (source: ${bundle.source})
-`);
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+  const bundle = resolveBundleId({ scriptDir });
+  process.stderr.write(`  [visual-audit] bundle ${bundle.short}${bundle.dirty ? '+dirty' : ''} (source: ${bundle.source}; content ${bundleContentDigest(scriptDir)})${bundle.note ? ` - ${bundle.note}` : ''}\n`);
+  if (!Number.isInteger(args.settleMs) || args.settleMs <= 0) {
+    process.stderr.write('  [visual-audit] --settle-ms must be a positive integer (milliseconds).\n');
+    process.exit(2);
+  }
   if (args.requireBundleSha && !satisfiesPin(bundle, args.requireBundleSha)) {
-    process.stderr.write(`  [visual-audit] --require-bundle-sha ${args.requireBundleSha}: running bundle is ${bundle.sha ?? 'unknown'} (${bundle.source}) - refusing (a pinned CI hydrate that drifted must fail, not run different gate code).
-`);
+    process.stderr.write(`  [visual-audit] --require-bundle-sha ${args.requireBundleSha}: running bundle is ${bundle.sha ?? 'unknown'}${bundle.dirty ? ' (+ local modifications)' : ''} (${bundle.source}) - refusing (a pinned CI hydrate that drifted must fail, not run different gate code).\n`);
     process.exit(2);
   }
 

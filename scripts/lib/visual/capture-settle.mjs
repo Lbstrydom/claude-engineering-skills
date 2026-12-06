@@ -14,24 +14,33 @@ export const STABLE_SAMPLES = 2;
 export const SAMPLE_INTERVAL_MS = 60;
 /** Default budget for the whole settle barrier (ms). */
 export const DEFAULT_SETTLE_MS = 4000;
+/** The fingerprint must also hold for at least this long (ms): two samples 60ms apart cannot
+ *  tell a settled page from one between two timers. Late work beyond this quiet window is the
+ *  residual the post-read fingerprint check backstops. */
+export const MIN_STABLE_MS = 300;
 
 /**
- * Feed fingerprints one at a time; `settled` flips true after STABLE_SAMPLES equal in a row.
+ * Feed fingerprints (with a timestamp) one at a time; `settled` flips true after STABLE_SAMPLES
+ * equal in a row spanning at least MIN_STABLE_MS.
  * @param {{stableNeeded?:number}} [opts]
  * @returns {{push:(fp:string)=>boolean, readonly settled:boolean, readonly last:string|null, readonly samples:number}}
  */
-export function createSettleTracker({ stableNeeded = STABLE_SAMPLES } = {}) {
+export function createSettleTracker({ stableNeeded = STABLE_SAMPLES, minStableMs = MIN_STABLE_MS } = {}) {
   let last = null;
   let run = 0;
   let samples = 0;
+  let since = 0;
+  let lastAt = 0;
+  const ok = () => run >= stableNeeded && lastAt - since >= minStableMs;
   return {
-    push(fp) {
+    push(fp, now = 0) {
       samples++;
-      run = (typeof fp === 'string' && fp === last) ? run + 1 : 1;
+      if (typeof fp === 'string' && fp === last) run++; else { run = 1; since = now; }
       last = fp;
-      return run >= stableNeeded;
+      lastAt = now;
+      return ok();
     },
-    get settled() { return run >= stableNeeded; },
+    get settled() { return ok(); },
     get last() { return last; },
     get samples() { return samples; },
   };
@@ -46,7 +55,7 @@ export function createSettleTracker({ stableNeeded = STABLE_SAMPLES } = {}) {
  */
 export function captureVerdict(settle, postFingerprint) {
   if (!settle || !settle.settled) {
-    return { ok: false, reason: `styles/DOM never settled within the settle budget (${settle?.samples ?? 0} samples) - capture marked unverified, no findings emitted from it` };
+    return { ok: false, reason: `${settle?.missingStylesheets?.length ? `stylesheet not applied (${settle.missingStylesheets.join(', ')}); ` : ''}styles/DOM never settled within the settle budget (${settle?.samples ?? 0} samples) - capture marked unverified, no findings emitted from it` };
   }
   if (postFingerprint == null || postFingerprint !== settle.fingerprint) {
     return { ok: false, reason: 'the page changed while styles were being read (fingerprint differs before vs after the capture) - capture marked unverified, no findings emitted from it' };

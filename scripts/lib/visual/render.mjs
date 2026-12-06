@@ -87,7 +87,7 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
 /** Build the JSON envelope (the `--out`/`--format json` payload). */
 export function buildJson({ staticMode, url, findings, diagnostics, scorecard, unverifiableSurfaces, statesCollected, warnings, gateBlockers, blockers, bundle }) {
   return {
-    bundle: bundle ? { sha: bundle.sha, source: bundle.source } : null,
+    bundle: bundle ? { sha: bundle.sha, source: bundle.source, dirty: !!bundle.dirty } : null,
     mode: staticMode ? 'static' : 'verify',
     url: url ?? null,
     statesCollected: statesCollected ?? [],

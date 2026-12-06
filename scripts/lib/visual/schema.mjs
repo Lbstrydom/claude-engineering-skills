@@ -102,7 +102,7 @@ const ReachStepSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('type'), selector: z.string().min(1), text: z.string() }).strict(),
   z.object({ do: z.literal('press'), key: z.string().min(1), selector: z.string().min(1).optional() }).strict(),
   z.object({ do: z.literal('waitFor'), selector: z.string().min(1) }).strict(),
-  z.object({ do: z.literal('goto'), path: z.string().regex(/^\/(?!\/)/, 'goto.path must be a same-origin path starting with a single "/"') }).strict(),
+  z.object({ do: z.literal('goto'), path: z.string().regex(/^\/(?![\/\\])/, 'goto.path must be a same-origin path starting with a single "/"') }).strict(),
 ]);
 
 const SurfaceSchema = z.object({

@@ -67,7 +67,9 @@ const ANIM_FREEZE_INIT = `(()=>{const inject=()=>{const s=document.createElement
  *   text candidates (visit ceiling = 25×); clipping sets `captureStats.truncated`.
  * @returns {Promise<{ok:boolean, code?:string, reason?:string, perState?:object[], unverifiableSurfaces?:string[], warnings?:string[], missingStates?:Array<{device:string,theme:string,reason:string}>, expectedStates?:number}>}
  */
-export async function runExtract({ url, contract, devices, themeNames = null, storageState = null, timeoutMs = 30000, fullDom = false, fullDomNodeBudget = 4000, settleMs = DEFAULT_SETTLE_MS }) {
+export async function runExtract({ url, contract, devices, themeNames = null, storageState = null, timeoutMs = 30000, fullDom = false, fullDomNodeBudget = 4000, settleMs: settleMsArg = DEFAULT_SETTLE_MS }) {
+  // A non-finite or non-positive budget would disable the bound (NaN deadline, 0 = no timeout).
+  const settleMs = Number.isFinite(settleMsArg) && settleMsArg > 0 ? settleMsArg : DEFAULT_SETTLE_MS;
   let chromium;
   try { ({ chromium } = await import('playwright')); }
   catch (err) {
@@ -110,7 +112,22 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
           ...(storageState ? { storageState } : {}),
           ...(isMedia ? { colorScheme: theme.apply.colorScheme } : {}),
         };
+        // A fresh browser context per capture group (base + each reach surface): cookies,
+        // localStorage and sessionStorage written by one surface's steps never reach another.
+        const openCell = async ({ confineOrigin = false } = {}) => {
         const context = await browser.newContext(ctxOpts);
+        // A reach surface may navigate (a click, a redirecting goto). Refuse any top-level
+        // navigation off the audited origin BEFORE its request is made - an after-the-fact
+        // URL check would already have contacted that host and run its page.
+        if (confineOrigin) {
+          const audited = new URL(url).origin;
+          await context.route('**/*', (route) => {
+            const req = route.request();
+            let off = false;
+            try { off = req.isNavigationRequest() && new URL(req.url()).origin !== audited; } catch { off = true; }
+            return off ? route.abort('blockedbyclient') : route.continue();
+          });
+        }
         // Animation freeze + localStorage theme must be set BEFORE app init.
         await context.addInitScript(ANIM_FREEZE_INIT);
         // Pin an attribute/class flip from document-start so an app boot cannot revert it.
@@ -131,7 +148,9 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             catch (err) { window.__vaLocalStorageSetFailed = (err && err.message) ? err.message : String(err); }
           }, { k: theme.apply.key, v: theme.apply.value });
         }
-        const page = await context.newPage();
+        try { return { context, page: await context.newPage() }; } catch (err) { await context.close().catch(() => {}); throw err; }
+        };
+        const { context, page } = await openCell();
         try {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
           const themeApplied = await applyTheme(page, theme.apply);
@@ -163,16 +182,25 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             let cellFailed = false;
             for (let gi = 0; gi < groups.length; gi++) {
               const g = groups[gi];
-              if (gi > 0) {
-                // fresh page for this reach surface
-                await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
-                if ((await applyTheme(page, theme.apply)) === false) {
-                  warnings.push(`${stateLabel}: surface ${g.list[0].id}: theme could not be re-applied for its reach capture - surface marked unverified`);
-                  unverifiable.add(g.list[0].id);
-                  continue;
+              let cell = { context, page };
+              let res;
+              try {
+                if (gi > 0) {
+                  // fresh CONTEXT for this reach surface (storage isolation)
+                  cell = null;
+                  cell = await openCell({ confineOrigin: true });
+                  await cell.page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+                  if ((await applyTheme(cell.page, theme.apply)) === false) {
+                    res = { ok: false, reason: `surface ${g.list[0].id}: theme could not be re-applied for its reach capture - surface marked unverified` };
+                  }
                 }
+                res ||= await captureGroup(cell.page, cell.context, { group: g, theme, timeoutMs, settleMs, url, fullDom: g.reach ? false : fullDom, fullDomNodeBudget });
+              } catch (err) {
+                res = { ok: false, reason: `surface ${g.list[0]?.id ?? 'base'}: ${(err && err.message) ? String(err.message).split('\n')[0] : String(err)}` };
+                if (!g.reach) throw err;
+              } finally {
+                if (gi > 0 && cell) await cell.context.close().catch(() => {});
               }
-              const res = await captureGroup(page, context, { group: g, theme, timeoutMs, settleMs, url, fullDom: g.reach ? false : fullDom, fullDomNodeBudget });
               if (!res.ok) {
                 warnings.push(`${stateLabel}: ${res.reason}`);
                 if (g.reach) { for (const s of g.list) unverifiable.add(s.id); continue; }
@@ -327,7 +355,7 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
   if (group.reach) {
     // Settle FIRST: a click before the app has booted its handlers is flaky by construction.
     const pre = await settleCapture(page, surfaceSels, { settleMs, timeoutMs });
-    if (!pre.settled) return { ok: false, reason: `surface ${surfaces[0].id}: the page never settled before its reach steps ran - surface marked unverified` };
+    if (!pre.settled) return { ok: false, reason: `surface ${surfaces[0].id}: the page never settled before its reach steps ran${pre.missingStylesheets ? ` (stylesheet not applied: ${pre.missingStylesheets.join(', ')})` : ''} - surface marked unverified` };
     const r = await runReach(page, surfaces[0].reach, { url, timeoutMs });
     if (!r.ok) return { ok: false, reason: `surface ${surfaces[0].id}: reach step ${r.index + 1} (${r.step}) failed (${r.reason}) - surface marked unverified, never clean` };
   }
@@ -351,6 +379,11 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
   // CDP forcePseudoState per interactive node (bounded) + provenance for every contracted
   // node. fullDom nodes carry interactive:false/focusable:false and are skipped.
   await capturePseudoStates(context, page, nodes, surfaces);
+  // Provenance honesty at the gate: a capture whose declarations mostly could not be read
+  // (CDP down) cannot claim the token check ran, so it is unverified, not a warning-only pass.
+  const judged = nodes.filter((n) => n.scope !== 'fullDom');
+  const lost = judged.filter((n) => n.provenance === 'unavailable').length;
+  if (judged.length > 0 && lost / judged.length > 0.5) return { ok: false, reason: `matched-declaration provenance unavailable for ${lost}/${judged.length} nodes (CDP) - token checks could not run, capture marked unverified` };
   return { ok: true, nodes, capturedSurfaces, fullDomStats, flip };
 }
 
@@ -360,9 +393,12 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
  * {ok:false, index, step, reason} — a failing step is never swallowed.
  */
 async function runReach(page, steps, { url, timeoutMs }) {
-  const timeout = Math.min(timeoutMs, 8000);
+  // ONE budget for the whole sequence (not per step): slow-but-successful steps cannot stack up.
+  const deadline = Date.now() + timeoutMs;
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i];
+    const timeout = Math.min(8000, deadline - Date.now());
+    if (timeout <= 0) return { ok: false, index: i, step: st.do, reason: `reach budget of ${timeoutMs}ms exhausted` };
     try {
       if (st.do === 'click') await page.click(st.selector, { timeout });
       else if (st.do === 'type') await page.fill(st.selector, st.text, { timeout });
@@ -372,8 +408,10 @@ async function runReach(page, steps, { url, timeoutMs }) {
         const origin = new URL(url).origin;
         const target = new URL(st.path, origin);
         if (target.origin !== origin) return { ok: false, index: i, step: st.do, reason: 'goto must stay on the audited origin' };
-        await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+        await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout });
       } else return { ok: false, index: i, step: String(st.do), reason: 'unknown step' };
+      // Any step (a click that navigates, a redirecting goto) must still be on the audited origin.
+      if (new URL(page.url()).origin !== new URL(url).origin) return { ok: false, index: i, step: st.do, reason: 'navigated off the audited origin' };
     } catch (err) {
       return { ok: false, index: i, step: st.do, reason: String((err && err.message) || err).split('\n')[0].slice(0, 160) };
     }
@@ -387,23 +425,30 @@ async function runReach(page, steps, { url, timeoutMs }) {
  * consecutive samples mean the DOM and the styles stopped moving.
  */
 async function sampleFingerprint(page, surfaceSelectors) {
-  return page.evaluate((sels) => {
-    const props = ['color', 'background-color', 'border-top-color', 'opacity', 'font-size', 'width', 'height', 'display'];
+  return page.evaluate(({ sels, props }) => {
+    // Audited surfaces FIRST, each with its own cap: a large page cannot starve them.
+    const roots = [...sels.map((s) => document.querySelector(s)), document.body, document.documentElement].filter(Boolean);
     const seen = new Set();
-    const roots = [document.documentElement, document.body, ...sels.map((s) => document.querySelector(s))].filter(Boolean);
     const parts = [];
-    let n = 0;
+    let total = 0;
     for (const r of roots) {
-      for (const el of [r, ...r.querySelectorAll('*')]) {
+      let n = 0;
+      // TreeWalker: nothing is materialised up front, and the cap bounds VISITS (already-seen
+      // elements included), so overlapping roots cannot multiply the work.
+      const walker = document.createTreeWalker(r, NodeFilter.SHOW_ELEMENT);
+      for (let el = r; el; el = walker.nextNode()) {
+        if (++n > 3000) break;
         if (seen.has(el)) continue;
         seen.add(el);
-        if (++n > 3000) break;
         const cs = getComputedStyle(el);
-        parts.push(el.tagName + ':' + props.map((p) => cs.getPropertyValue(p)).join('|'));
+        const rect = el.getBoundingClientRect();
+        const own = [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join('');
+        parts.push(el.tagName + '#' + el.id + '.' + el.getAttribute('class') + '@' + (el.getAttribute('data-visual-id') || '') + ':' + props.map((p) => cs.getPropertyValue(p)).join('|') + '/' + Math.round(rect.x) + ',' + Math.round(rect.y) + '/' + own.trim().length);
       }
+      total += n;
     }
-    return `${n}#${parts.join(';')}`;
-  }, surfaceSelectors);
+    return `${total}#${parts.join(';')}`;
+  }, { sels: surfaceSelectors, props: COLLECTED_PROPS });
 }
 
 /**
@@ -417,21 +462,26 @@ async function settleCapture(page, surfaceSelectors, { settleMs, timeoutMs }) {
     await page.waitForLoadState('networkidle', { timeout: Math.min(2000, settleMs) }).catch(() => {});
     await page.evaluate(async (budget) => {
       const within = (p) => Promise.race([p, new Promise((r) => setTimeout(r, budget))]);
-      const links = [...document.querySelectorAll('link[rel~="stylesheet"]')].filter((l) => !l.sheet && !l.disabled);
-      await within(Promise.all(links.map((l) => new Promise((r) => { l.addEventListener('load', r, { once: true }); l.addEventListener('error', r, { once: true }); }))));
+      const real = () => [...document.querySelectorAll('link[rel~="stylesheet"]')].filter((l) => !l.disabled && !/\balternate\b/i.test(l.rel));
+      await within(Promise.all(real().filter((l) => !l.sheet).map((l) => new Promise((r) => { l.addEventListener('load', r, { once: true }); l.addEventListener('error', r, { once: true }); }))));
       if (document.fonts && document.fonts.ready) { try { await within(document.fonts.ready); } catch { /* ignore */ } }
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await within(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       void document.body.offsetWidth;
-    }, Math.max(500, deadline - Date.now()));
+      // A sheet that is STILL missing (slower than the budget, or a 404) means the audit would
+      // read UA-default styles: the capture is not trustworthy, whatever the fingerprint says.
+      return real().filter((l) => !l.sheet).map((l) => l.href || '(inline link)');
+    }, Math.max(500, deadline - Date.now())).then((missing) => {
+      if (missing.length) throw Object.assign(new Error('stylesheet not applied'), { missing });
+    });
     const tracker = createSettleTracker();
     while (true) {
       const fp = await sampleFingerprint(page, surfaceSelectors);
-      if (tracker.push(fp)) return { settled: true, fingerprint: tracker.last, samples: tracker.samples };
+      if (tracker.push(fp, Date.now())) return { settled: true, fingerprint: tracker.last, samples: tracker.samples };
       if (Date.now() >= deadline) return { settled: false, fingerprint: tracker.last, samples: tracker.samples };
       await page.waitForTimeout(SAMPLE_INTERVAL_MS);
     }
-  } catch {
-    return { settled: false, fingerprint: null, samples: 0 };
+  } catch (err) {
+    return { settled: false, fingerprint: null, samples: 0, ...(err && err.missing ? { missingStylesheets: err.missing } : {}) };
   }
 }
 
@@ -753,7 +803,8 @@ async function capturePseudoStates(context, page, nodes, surfaces) {
   const budgetById = new Map(surfaces.map((s) => [s.id, s.interactiveBudget || 120]));
   const remaining = new Map();
   try {
-    const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+    // Document root only: DOM.querySelector resolves by selector without serialising the whole tree.
+    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
     for (const node of contracted) {
       try {
         const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-va-instance="${node.auditInstanceId}"]` });
@@ -763,11 +814,16 @@ async function capturePseudoStates(context, page, nodes, surfaces) {
         if (wantsPseudo && left > 0) {
           remaining.set(node.surfaceId, left - 1);
           node.pseudo = {};
-          for (const [state, pseudo] of [['hover', ['hover']], ['focus', ['focus']], ['focusVisible', ['focus', 'focus-visible']]]) {
-            await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: pseudo });
-            node.pseudo[state] = await readComputed(page, node.auditInstanceId);
+          try {
+            for (const [state, pseudo] of [['hover', ['hover']], ['focus', ['focus']], ['focusVisible', ['focus', 'focus-visible']]]) {
+              await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: pseudo });
+              node.pseudo[state] = await readComputed(page, node.auditInstanceId);
+            }
+          } finally {
+            // Always release the forced state: a failed read must not leave this node
+            // hovered/focused while later nodes' styles and declarations are collected.
+            await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }).catch(() => {});
           }
-          await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
         }
         // Matched declarations for provenance (winning-declaration resolution).
         const decls = await collectDeclarations(cdp, nodeId);

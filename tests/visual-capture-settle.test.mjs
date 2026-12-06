@@ -12,15 +12,21 @@ import { runExtract } from '../scripts/lib/visual/extract.mjs';
 import { renderHuman, buildJson } from '../scripts/lib/visual/render.mjs';
 
 test('settle tracker needs two consecutive equal fingerprints', () => {
-  const t = createSettleTracker();
-  assert.equal(t.push('a'), false);
-  assert.equal(t.push('b'), false);
-  assert.equal(t.push('b'), true);
+  const t = createSettleTracker({ minStableMs: 0 });
+  assert.equal(t.push('a', 0), false);
+  assert.equal(t.push('b', 60), false);
+  assert.equal(t.push('b', 120), true);
   assert.equal(t.settled, true);
-  const u = createSettleTracker();
-  u.push('a'); u.push('a'); // settled
-  u.push('c');
+  const u = createSettleTracker({ minStableMs: 0 });
+  u.push('a', 0); u.push('a', 60); // settled
+  u.push('c', 120);
   assert.equal(u.settled, false, 'a change resets the run');
+  // two equal samples 60ms apart are NOT enough: the fingerprint must hold for the minimum window
+  const w = createSettleTracker({ minStableMs: 300 });
+  w.push('a', 0); w.push('a', 60);
+  assert.equal(w.settled, false, 'equal but too short a quiet window');
+  for (let ms = 120; ms <= 300; ms += 60) w.push('a', ms);
+  assert.equal(w.settled, true, 'held for >= 300ms');
 });
 
 test('captureVerdict: unsettled or moved-during-read is unverified, never ok', () => {
