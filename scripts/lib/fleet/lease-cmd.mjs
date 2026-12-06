@@ -267,14 +267,15 @@ export function leaseRunResult(res, { say = () => {}, cmd, timeoutMin, cmdName =
 async function hostStatus(env) {
   try {
     if (hostGateDisabled(env)) return { line: 'host load: gate OFF (FLEET_HOST_LOAD=off) - fresh heavy grants are not held back for host load', assessment: null, load: null, off: true };
-    const { load: measured, limits, window } = await measureAndAssess({ env });
-    // FLEET_CPU_BUSY_PCT pins the CPU reading (a test seam): applied to the ONE reading, so the verdict and the figure still agree.
-    const pin = pinnedCpu(env);
-    const load = pin ? { ...measured, cpu: pin } : measured;
-    const a = assessHostLoad(load, limits);
+    // No FLEET_CPU_BUSY_PCT overlay here (audit R1 H3): the pin shapes only the machine-CPU DISPLAY; a grant never sees it.
+    const { load, assessment: a, window } = await measureAndAssess({ env });
     const what = { busy: 'BUSY - fresh heavy grants wait', ok: 'ok', unmeasured: 'UNMEASURED - not held back' }[a.verdict];
-    return { line: `host load: ${what} (${a.text}; ${pin ? 'pinned' : window})`, assessment: a, load };
-  } catch (e) { return { line: `host load: not measured (${e.message})`, assessment: { verdict: 'unmeasured', reasons: [], text: e.message }, load: null }; }
+    return { line: `host load: ${what} (${a.text}; ${window})`, assessment: a, load };
+  } catch (e) {
+    // An unusable host-load variable refuses a fresh grant (acquire reads it as BUSY), so the verdict says no too (audit R1 H2).
+    if (e instanceof HostLoadConfigError) return { line: `host load: BUSY - fresh heavy grants wait (the host-load configuration is unusable: ${e.message})`, assessment: { verdict: 'busy', reasons: [`the host-load configuration is unusable (${e.message})`], text: e.message }, load: null };
+    return { line: `host load: not measured (${e.message})`, assessment: { verdict: 'unmeasured', reasons: [], text: e.message }, load: null };
+  }
 }
 
 /** Is this acquire the live holder renewing with its own token? (A peek: the transaction still decides.) */
@@ -340,24 +341,32 @@ export function cmdLease(ctx, flags, positionals) {
     return ok({ sub, dir, journal: s.journal.slice(-limit), measure: measureSlotWaits(s.journal, ctx.now), text: renderLog(s.journal, { limit }).join('\n') });
   }
 
+  // The host is measured FIRST (it takes the whole sample window), then the lease and the CI markers are read with a clock moved
+  // on by that time, so the verdict never rests on a slot read from before the wait (audit R1 H1/M1). Whole seconds, like acquire.
+  if (sub === 'status' && !ctx.hostMeasured) {
+    const t0 = Date.now();
+    return hostStatus(ctx.env).then((host) => cmdLease({ ...ctx, now: new Date(ctx.now.getTime() + Math.floor((Date.now() - t0) / 1000) * 1000), hostMeasured: true, hostReading: host }, flags, positionals));
+  }
+
   if (sub === 'status') {
+    const host = ctx.hostReading;
     const read = readLease(dir);
     const s = summarise(read, ctx.now, probe);
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
-    return Promise.all([holderTree(s, probe, ctx.env), hostStatus(ctx.env)]).then(async ([tree, host]) => {
-      // ONE CPU reading for the whole output: the host gate's (same window, same figure the verdict used); the lease's own
-      // 1000 ms sample only when the gate is off or could not measure CPU.
-      const cpu = host.load?.cpu?.measured ? host.load.cpu : await machineCpu({ env: ctx.env });
-      const hostLine = host.line;
+    return holderTree(s, probe, ctx.env).then(async (tree) => {
+      // ONE CPU reading for the whole output: the host gate's; the lease's own sampler only when the gate is off, CPU was not
+      // measured, or FLEET_CPU_BUSY_PCT pins the display (a test seam that never reaches the verdict).
+      const pinned = pinnedCpu(ctx.env);
+      const cpu = pinned ?? (host.load?.cpu?.measured ? host.load.cpu : await machineCpu({ env: ctx.env }));
       const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
       const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
       const warn = cpuSaturationLine(cpu, { slotFree: s.heavy.state === 'free', holder: s.holder?.holder ?? null });
       lines.push(cpu.measured ? `machine CPU: ${cpu.busyPct}% busy across ${cpu.cores} cores${cpu.sampleMs ? ` (sampled over ${cpu.sampleMs} ms)` : ''}` : `machine CPU: not measured (${cpu.reason})`);
       if (warn) lines.push(warn);
-      lines.push(hostLine);
-      const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment });
+      lines.push(host.line);
+      const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment, waiters: s.waiters.filter((w) => w.repoKey !== repo.repoKey), thisRepo: repo.repo });
       lines.push(verdict.line);
       return ok({ sub, dir, lease: s, cpu, verdict, ...(tree ? { tree } : {}), text: lines.join('\n') });
     });

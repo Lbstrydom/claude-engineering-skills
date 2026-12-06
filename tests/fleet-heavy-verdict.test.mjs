@@ -30,6 +30,11 @@ describe('heavyStartVerdict: one conjunctive answer', () => {
     assert.equal(heavyStartVerdict({ slot: { state: 'held', holder: 'a' }, ciMarkers: clearCi, host: okHost }).mayStart, false);
     assert.equal(heavyStartVerdict({ slot: { state: 'expired' }, ciMarkers: clearCi, host: okHost }).mayStart, false);
   });
+  it('a free slot with another repo queued = no (a fresh acquire does not jump the queue)', () => {
+    const v = heavyStartVerdict({ slot: free, ciMarkers: clearCi, host: okHost, waiters: [{ repo: 'o/other', repoKey: 'k' }], thisRepo: 'o/me' });
+    assert.equal(v.mayStart, false);
+    assert.match(v.line, /1 other repo queued for the slot \(o\/other\)/);
+  });
   it('everything clear = yes; an unmeasured signal fails open and the line says so', () => {
     assert.match(heavyStartVerdict({ slot: free, ciMarkers: clearCi, host: okHost }).line, /^may start heavy now: yes - /);
     const v = heavyStartVerdict({ slot: free, ciMarkers: { measured: false, reason: 'cannot list' }, host: { verdict: 'unmeasured', text: 'no cpu' } });
@@ -57,20 +62,38 @@ describe('lease status carries the verdict', () => {
 
 describe('the gate and the lease share ONE measurement and decision', () => {
   it('a load that swings across the limit gives the gate check and the lease host gate the SAME window and verdict', async () => {
-    // The 1 s window reads busy, the 3 s window reads idle (the 21:33Z/22:18Z reports): any caller that sampled its own window disagreed.
-    const cpusFor = () => { let n = 0; return () => { n += 1; return [{ times: { user: n === 1 ? 0 : 1, nice: 0, sys: 0, idle: n === 1 ? 0 : 1, irq: 0 } }]; }; };
-    let lastWindow = null;
-    const sleepFor = (ms) => { lastWindow = ms; };
-    const measureWith = (o) => H.measureHostLoad({ ...o, cpus: cpusFor(), sleep: async (ms) => sleepFor(ms), platform: 'linux', readFile: (p) => (p === '/proc/meminfo' ? 'MemTotal: 100000000 kB\nMemAvailable: 90000000 kB\n' : 'x') });
+    // The counters depend on the window actually slept: a 1 s window sees a burst (96% busy), the 3 s window the quiet around it
+    // (50%) - the 21:33Z/22:18Z reports. A caller sampling its own window lands on the other side of the 90% limit.
+    const rig = () => {
+      let busy = 0; let idle = 0; const slept = [];
+      const cpus = () => [{ times: { user: busy, nice: 0, sys: 0, idle, irq: 0 } }];
+      const sleep = async (ms) => { slept.push(ms); const pct = ms <= 1000 ? 0.96 : 0.5; busy += pct * ms; idle += (1 - pct) * ms; };
+      const measure = (o) => H.measureHostLoad({ ...o, cpus, sleep, platform: 'linux', readFile: (p) => (p === '/proc/meminfo' ? 'MemTotal: 100000000 kB\nMemAvailable: 90000000 kB\n' : 'x') });
+      return { measure, slept };
+    };
     const env = {};
-    let stderr = '';
-    const code = await gateRun(parseArgs(['check']), { env, measure: measureWith, err: (s) => { stderr += s; } });
-    const gateWindow = lastWindow;
-    const leaseAssess = await hostGateFromEnv(env, { measure: measureWith })();
-    assert.equal(lastWindow, gateWindow, 'one window');
-    assert.equal(gateWindow, H.HOST_LIMIT_DEFAULTS.sampleMs);
-    assert.equal(code === H.HOST_BUSY_EXIT ? 'busy' : 'ok', leaseAssess.verdict === 'busy' ? 'busy' : 'ok', 'one verdict');
+    // The fixture itself separates the windows (the instrument is not blind): 1000 ms is busy, 3000 ms is ok.
+    const probe = rig();
+    assert.equal(H.assessHostLoad(await probe.measure({ env: { FLEET_HOST_SAMPLE_MS: '1000' } })).verdict, 'busy');
+    assert.equal(H.assessHostLoad(await rig().measure({ env })).verdict, 'ok');
+    const g = rig(); let stderr = '';
+    const code = await gateRun(parseArgs(['check']), { env, measure: g.measure, err: (s) => { stderr += s; } });
+    const l = rig();
+    const leaseAssess = await hostGateFromEnv(env, { measure: l.measure })();
+    assert.deepEqual(g.slept, l.slept, 'one window');
+    assert.deepEqual(g.slept, [H.HOST_LIMIT_DEFAULTS.sampleMs]);
+    assert.equal(code === H.HOST_BUSY_EXIT ? 'busy' : 'ok', leaseAssess.verdict, 'one verdict');
     assert.match(stderr, /sampled over 3000 ms/);
+  });
+
+  it('a pinned FLEET_CPU_BUSY_PCT never reaches the verdict; an unusable host-load variable and a queued waiter both say no', () => {
+    const w = world();
+    const calm = { FLEET_HOST_LOAD_PIN: H.IDLE_HOST_PIN };
+    const pinned = JSON.parse(w.runA(['lease', 'status', '--json'], { ...calm, FLEET_CPU_BUSY_PCT: '99' }).stdout);
+    assert.equal(pinned.verdict.mayStart, true, 'the display pin does not make the verdict busy');
+    const bad = JSON.parse(w.runA(['lease', 'status', '--json'], { FLEET_HOST_CPU_MAX_PCT: 'nope', FLEET_HOST_LOAD_PIN: '' }).stdout);
+    assert.equal(bad.verdict.mayStart, false);
+    assert.match(bad.verdict.line, /configuration is unusable/);
   });
 
   it('lease status states the SAME window the gate uses (red before 60e2ca53: it sampled 1000 ms)', () => {
