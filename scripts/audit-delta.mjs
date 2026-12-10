@@ -31,12 +31,21 @@ import { runDelta } from './lib/audit/delta-run.mjs';
 import { GATE_EVIDENCE_RELPATH } from './lib/audit/gate-evidence.mjs';
 import { readEvidenceMarker, readPostCapPolicy, resolveRepoRoot, gatherPostCapFacts, decidePostCapRoute, routeEnvelope, mapDeltaOutcome } from './lib/audit/post-cap-route.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/**
+ * The auditor CLI this module spawns: its SIBLING file, never `<repo>/scripts/openai-audit.mjs`. Here both live in
+ * `scripts/`; in a consumer both land in `scripts/.claude-skills/`, where a repo-root-relative path resolved to
+ * `scripts/scripts/openai-audit.mjs` and refused every delta (upstream report 743d33e8).
+ * @param {string} moduleFile absolute path of this module
+ * @returns {string}
+ */
+export function auditorScriptFor(moduleFile) {
+  return path.join(path.dirname(moduleFile), 'openai-audit.mjs');
+}
 
 /** One scoped audit over the delta diff, as a fresh round-1 subject (the delta is its own subject, size-capped). */
 function runAudit({ planFile, patchFile, changed, resultFile }) {
   const r = spawnSync(process.execPath, [
-    path.join(ROOT, 'scripts', 'openai-audit.mjs'), 'code', planFile, '--round', '1',
+    auditorScriptFor(fileURLToPath(import.meta.url)), 'code', planFile, '--round', '1',
     '--diff', patchFile, '--changed', changed.join(','), '--files', changed.join(','), '--out', resultFile,
   ], { cwd: process.cwd(), stdio: ['ignore', process.stderr.fd, 'inherit'] }); // stdout is audit-delta's ONE JSON value
   let result = null;
