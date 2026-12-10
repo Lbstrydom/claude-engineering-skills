@@ -143,27 +143,32 @@ export function reconcileRows(runsDir, stage) {
 }
 
 /**
- * One campaign process at a time (audit R2 H1/H3): an exclusive lock file holding the owner pid. A lock whose owner is dead
- * is taken over (its dangling attempts are then recovered as lost); a live owner refuses the second run.
+ * One campaign process at a time (audit R2 H1/H3, R3 H1/H3). The lock file is created ATOMICALLY WITH ITS CONTENT: the pid is
+ * written to a private temp file which is then hard-linked to the lock path. `link` fails with EEXIST if the lock exists, so a
+ * contender never sees an empty or half-written lock. A stale lock (dead owner) is taken over by renaming it aside first:
+ * of several contenders only one rename succeeds, and the others loop back to a normal acquire attempt.
  */
 export function acquireCampaignLock(runsDir) {
   fs.mkdirSync(runsDir, { recursive: true });
   const file = path.join(runsDir, '.campaign.lock');
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-  for (let i = 0; i < 2; i++) {
-    try {
-      const fd = fs.openSync(file, 'wx');
-      fs.writeSync(fd, String(process.pid));
-      fs.closeSync(fd);
-      return () => { try { if (fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file, { force: true }); } catch { /* already gone */ } };
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      const owner = Number.parseInt(fs.readFileSync(file, 'utf8'), 10);
-      if (Number.isInteger(owner) && alive(owner)) throw new Error(`another campaign run (pid ${owner}) holds ${file}`);
-      fs.rmSync(file, { force: true }); // stale: the owner is gone
+  const mine = path.join(runsDir, `.campaign.lock.${process.pid}.${Date.now()}.tmp`);
+  fs.writeFileSync(mine, String(process.pid));
+  try {
+    for (let i = 0; i < 4; i++) {
+      try {
+        fs.linkSync(mine, file);
+        return () => { try { if (fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file, { force: true }); } catch { /* already gone */ } };
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        let owner = NaN;
+        try { owner = Number.parseInt(fs.readFileSync(file, 'utf8'), 10); } catch { continue; } // vanished between link and read: retry
+        if (Number.isInteger(owner) && alive(owner)) throw new Error(`another campaign run (pid ${owner}) holds ${file}`);
+        try { fs.renameSync(file, `${file}.stale.${process.pid}.${Date.now()}`); } catch { /* another contender took it over first */ }
+      }
     }
-  }
-  throw new Error(`could not take ${file}`);
+    throw new Error(`could not take ${file}`);
+  } finally { fs.rmSync(mine, { force: true }); }
 }
 
 /** The immutable campaign configuration: set on the first paid run, validated on every later one (audit R2 H2). */

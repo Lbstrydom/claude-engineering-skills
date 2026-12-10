@@ -399,3 +399,14 @@ test('R2 M1/M2: gate fragments come from the pinned commit, not the working tree
   assert.equal(pinned.length, 28);
   assert.ok(/ref: sha/.test(fs.readFileSync(path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'utf8')), 'loadFixture must pass the pinned sha');
 });
+
+test('R3 H1/H3: the lock is published atomically with its pid; racing processes never both win', async () => {
+  const d = mk();
+  const runner = path.join(REPO, 'scripts/lib/agents-md-ablation/runner.mjs').replace(/\\/g, '/');
+  const code = `import { acquireCampaignLock } from 'file:///${runner}'; try { acquireCampaignLock(process.argv[1]); console.log('WON'); await new Promise((r) => setTimeout(r, 1500)); } catch (e) { console.log('LOST'); }`;
+  const { spawn } = await import('node:child_process');
+  const run = () => new Promise((resolve) => { let out = ''; const c = spawn(process.execPath, ['--input-type=module', '-e', code, d.replace(/\\/g, '/')]); c.stdout.on('data', (x) => { out += x; }); c.on('close', () => resolve(out.trim())); });
+  const results = await Promise.all([run(), run(), run()]);
+  assert.equal(results.filter((r) => r === 'WON').length, 1, JSON.stringify(results));
+  assert.equal(results.filter((r) => r === 'LOST').length, 2);
+});

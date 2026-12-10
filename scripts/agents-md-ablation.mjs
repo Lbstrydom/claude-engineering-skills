@@ -70,7 +70,8 @@ async function main() {
   const taskHash = () => sha256(lf(fs.readFileSync(tasksFile, 'utf8')));
   // The frozen contract is every input that decides a score: tasks, variants, and the grader / rule / variant code (audit R2 H4).
   const contractDigest = () => sha256(['tasks/manifest.json', 'variants/manifest.json'].map((f) => lf(fs.readFileSync(path.join(repo, RESEARCH, f), 'utf8')))
-    .concat(['graders.mjs', 'rules.mjs', 'variants.mjs'].map((f) => lf(fs.readFileSync(path.join(repo, 'scripts/lib/agents-md-ablation', f), 'utf8')))).join('\n--\n'));
+    .concat(['graders.mjs', 'rules.mjs', 'variants.mjs', 'runner.mjs'].map((f) => lf(fs.readFileSync(path.join(repo, 'scripts/lib/agents-md-ablation', f), 'utf8'))).concat(lf(fs.readFileSync(new URL(import.meta.url), 'utf8'))))
+    .join('\n--\n'));
   if (cmd === 'freeze') {
     const h = contractDigest();
     const out = arg(argv, '--out', freezeFile);
@@ -85,6 +86,7 @@ async function main() {
     if (!def) throw new Error(`--stage must be one of ${Object.keys(STAGES).join('|')}`);
     const file = path.join(repo, RESEARCH, 'runs', stage, 'runs.jsonl');
     const rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    if (stage !== 'R' && (!fs.existsSync(freezeFile) || fs.readFileSync(freezeFile, 'utf8').trim() !== contractDigest())) throw new Error('report: the tasks, variants or code differ from the frozen contract; these rows are not analysable under the current rules');
     const scored = JSON.parse(fs.readFileSync(tasksFile, 'utf8')).tasks.filter((x) => x.scored).map((x) => x.id);
     const vb = validBlocks(rows, { variants: def.variants, tasks: scored });
     emit({ ok: true, stage, rows: rows.length, validBlocks: vb.blocks, invalidBlocks: vb.invalid, sufficient: vb.sufficient, sighted: stage === 'A' ? instrumentSighted(vb.rows) : undefined });
@@ -131,7 +133,7 @@ async function main() {
     const capUsd = validateCap(arg(argv, '--cap', def.cap));
     if (stage !== 'R') {
       if (!fs.existsSync(freezeFile)) throw new Error('Stage A needs the frozen task manifest: run `freeze` at the end of Stage R');
-      if (fs.readFileSync(freezeFile, 'utf8').trim() !== contractDigest()) throw new Error('the tasks, variants or grader code differ from the frozen digest: a change is a new epoch, not an edit');
+      if (fs.readFileSync(freezeFile, 'utf8').trim() !== contractDigest()) throw new Error('the tasks, variants or code differ from the frozen digest: a change is a new epoch, not an edit');
     }
     const seed = arg(argv, '--seed', 'ablation-1');
     const runsDir = path.join(repo, RESEARCH, 'runs');
@@ -141,6 +143,7 @@ async function main() {
     let done = 0;
     try {
     bindCampaignConfig(runsDir, { seed, model, fixture_sha: fx.sha, variants_manifest_sha256: sha256(lf(fs.readFileSync(manifestFile, 'utf8'))), epoch: ABLATION_CONTRACT_EPOCH });
+    if (stage !== 'R') bindCampaignConfig(path.join(runsDir, 'frozen'), { contract_digest: contractDigest(), epoch: ABLATION_CONTRACT_EPOCH });
     for (const s of Object.keys(STAGES)) { reconcileRows(runsDir, s); recoverLedger(ledgerPath(runsDir, s)); }
     const scored = taskManifest.tasks.filter((t) => t.scored).map((t) => t.id);
     const blocks = planBlocks({ stage, variants: def.variants, tasks: scored, reps: def.reps, seed });
