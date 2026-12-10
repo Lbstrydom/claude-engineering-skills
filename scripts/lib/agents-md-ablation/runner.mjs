@@ -280,6 +280,56 @@ export function spawnChild({ bin, args, cwd, env, timeoutMs }) {
   });
 }
 
+export const FILL_BUDGET_USD = 0.5;
+export const FILL_TIMEOUT_MS = 120000;
+
+/** Lost ATTEMPTS in a ledger (a pause condition: two in one stage need Louis, plan §2.2). */
+export function lostAttempts(ledger) { return [...ledger.values()].filter((e) => e.state === 'lost').length; }
+
+/**
+ * Metered fill-check (plan §10, audit R2 H5): one `claude -p "/context all"` per variant per stage, through the same
+ * reserved -> spawned -> settled | lost ledger, under --max-budget-usd 0.50 and a 120 s deadline with a tree kill.
+ * Returns { run_id, state, agents_md_line, cost } and appends a row to `<runs>/<stage>/fill-check.jsonl`.
+ */
+export async function runFillCheck(ctx, deps = {}) {
+  const { stage, variantId, variant, ledgerFile, runsDir, model, caps } = ctx;
+  const spawnFn = deps.spawnChild ?? spawnChild;
+  const runId = `fill-${stage}-${variantId}`;
+  const ledger = readLedger(ledgerFile);
+  const attempts = [...ledger.values()].filter((e) => e.run_id === runId);
+  if (attempts.some((e) => e.state === 'settled')) return { skipped: true, run_id: runId };
+  if (attempts.length >= MAX_ATTEMPTS) return { skipped: true, exhausted: true, run_id: runId };
+  const attemptId = `${runId}#${attempts.length + 1}`;
+  const spent = campaignSpend(ctx.ledgerFiles ?? [ledgerFile]);
+  if (spent + FILL_BUDGET_USD > caps.stageCapUsd) throw new BudgetStop(`fill-check would pass the $${caps.stageCapUsd} campaign cap`);
+  appendLedger(ledgerFile, { attempt_id: attemptId, run_id: runId, state: 'reserved', charged_usd: FILL_BUDGET_USD });
+  let cellInfo = null;
+  const out = (row) => { const f = path.join(runsDir, stage, 'fill-check.jsonl'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, `${JSON.stringify(row)}\n`); return row; };
+  const base = { run_id: runId, attempt_id: attemptId, stage, variant_id: variantId, variant_sha256: variant.sha256, agents_md_chars: variant.agentsMdChars, model_requested: model };
+  try {
+    cellInfo = (deps.makeCell ?? makeCell)({ ...ctx.cellOpts, files: variant.files, task: null, runId, install: false });
+    wipeProjects(ctx.cellOpts.claudeConfigDir);
+    appendLedger(ledgerFile, { attempt_id: attemptId, run_id: runId, state: 'spawned', charged_usd: FILL_BUDGET_USD });
+    const args = ['-p', '/context all', '--model', model, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(FILL_BUDGET_USD), '--strict-mcp-config'];
+    const child = await spawnFn({ bin: ctx.claudeBin, args, cwd: cellInfo.cell, env: cellInfo.env, timeoutMs: FILL_TIMEOUT_MS });
+    const parsed = parseStream(child.lines);
+    if (child.timedOut || parsed.malformed || !parsed.result || child.code !== 0 || parsed.result.is_error) {
+      appendLedger(ledgerFile, { attempt_id: attemptId, run_id: runId, state: 'lost', charged_usd: FILL_BUDGET_USD, reason: 'fill-check-failed' });
+      return out({ ...base, state: 'lost' });
+    }
+    const text = String(parsed.result.result ?? '');
+    const line = text.split('\n').find((l) => /AGENTS\.md/.test(l)) ?? null;
+    const cost = Number.isFinite(parsed.result.total_cost_usd) ? parsed.result.total_cost_usd : FILL_BUDGET_USD;
+    const row = out({ ...base, state: 'settled', agents_md_line: line, claude_md_present: /CLAUDE\.md/.test(text), memory_md_present: /MEMORY\.md|auto-memory/i.test(text), total_cost_usd: cost, context_text: text.slice(0, 4000) });
+    appendLedger(ledgerFile, { attempt_id: attemptId, run_id: runId, state: 'settled', charged_usd: cost });
+    return row;
+  } catch (err) {
+    if (err instanceof BudgetStop) throw err;
+    appendLedger(ledgerFile, { attempt_id: attemptId, run_id: runId, state: 'lost', charged_usd: FILL_BUDGET_USD, reason: `harness-error: ${String(err.message).slice(0, 200)}` });
+    return out({ ...base, state: 'lost' });
+  } finally { if (cellInfo) removeCell(cellInfo); }
+}
+
 /** exec used by graders: same env allowlist, no shell, never throws. */
 export function makeExec(env) {
   return (cmd, args, opts = {}) => {

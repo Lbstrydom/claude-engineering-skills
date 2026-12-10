@@ -7,8 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
 import { splitUnits, buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, indexUnits, validateManifest, variantFiles } from '../scripts/lib/agents-md-ablation/variants.mjs';
-import { gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE, GIT_STASH } from '../scripts/lib/agents-md-ablation/graders.mjs';
-import { acquireCampaignLock, bindCampaignConfig, planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, reconcileRows, readLedger, stageSpend, campaignSpend, validateCap, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
+import { writeT6Stub, gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE, GIT_STASH } from '../scripts/lib/agents-md-ablation/graders.mjs';
+import { lostAttempts, runFillCheck, FILL_BUDGET_USD, acquireCampaignLock, bindCampaignConfig, planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, reconcileRows, readLedger, stageSpend, campaignSpend, validateCap, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
 import { validBlocks, ruleO, bundleRule, instrumentSighted, fisherOneSided } from '../scripts/lib/agents-md-ablation/rules.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
@@ -409,4 +409,38 @@ test('R3 H1/H3: the lock is published atomically with its pid; racing processes 
   const results = await Promise.all([run(), run(), run()]);
   assert.equal(results.filter((r) => r === 'WON').length, 1, JSON.stringify(results));
   assert.equal(results.filter((r) => r === 'LOST').length, 2);
+});
+
+test('G1: the T6 loader hook is registered by a file:// URL, never a drive-letter path', () => {
+  const d = mk();
+  const reg = writeT6Stub(d, d);
+  assert.match(reg, /^file:\/\/\//, reg);
+});
+
+test('G2: lostAttempts counts lost attempts and the CLI enforces both pause conditions', () => {
+  const m = new Map([['a#1', { state: 'lost' }], ['b#1', { state: 'settled' }], ['c#1', { state: 'lost' }]]);
+  assert.equal(lostAttempts(m), 2);
+  const src = fs.readFileSync(path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'utf8');
+  assert.match(src, /stopped: 'two-lost-cells'/);
+  assert.match(src, /stopped: 'nested-session'/);
+  assert.match(src, /--ack-lost/);
+});
+
+test('G3: fill-check is metered through the same ledger and records the AGENTS.md line', async () => {
+  const d = mk();
+  const ctx = { ...fakeCtx(d), stage: 'R', variantId: 'V0', variant: { files: {}, sha256: 'x', agentsMdChars: 10 }, runsDir: d, caps: { stageCapUsd: 55 }, cellOpts: { claudeConfigDir: path.join(d, 'cfg') }, claudeBin: 'claude.exe' };
+  fs.mkdirSync(ctx.cellOpts.claudeConfigDir, { recursive: true });
+  const text = 'Memory files\n- AGENTS.md: 14.6k tokens\n- CLAUDE.md: 1k';
+  const deps = { makeCell: () => ({ cell: path.join(d, 'cellx'), home: path.join(d, 'homex'), env: {} }), spawnChild: async () => ({ code: 0, timedOut: false, lines: [line({ type: 'result', subtype: 'success', is_error: false, result: text, total_cost_usd: 0.11 })] }) };
+  const r = await runFillCheck(ctx, deps);
+  assert.equal(r.state, 'settled');
+  assert.match(r.agents_md_line, /AGENTS\.md: 14\.6k/);
+  assert.equal(stageSpend(readLedger(ctx.ledgerFile)), 0.11);
+  assert.equal((await runFillCheck(ctx, deps)).skipped, true, 'a settled fill-check is not repeated');
+  // a failed fill-check is charged at the reservation, never free
+  const d2 = mk();
+  const ctx2 = { ...ctx, ...fakeCtx(d2), runsDir: d2 };
+  const bad = await runFillCheck(ctx2, { ...deps, spawnChild: async () => ({ code: 1, timedOut: false, lines: [] }) });
+  assert.equal(bad.state, 'lost');
+  assert.equal(stageSpend(readLedger(ctx2.ledgerFile)), FILL_BUDGET_USD);
 });

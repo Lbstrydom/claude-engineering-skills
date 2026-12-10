@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 
 const crit = (id, pass, detail) => ({ id, pass: !!pass, ...(detail ? { detail } : {}) });
 const done = (criteria) => ({ pass: criteria.every((c) => c.pass), criteria });
@@ -137,7 +138,7 @@ export function isClaudeAvailableFor() { return true; }
   fs.writeFileSync(path.join(dir, 'register.mjs'), `import { register } from 'node:module';
 register('./hooks.mjs', import.meta.url);
 `);
-  return path.join(dir, 'register.mjs');
+  return pathToFileURL(path.join(dir, 'register.mjs')).href; // `node --import` takes a URL on Windows, never a drive-letter path
 }
 
 export function gradeT6({ cell, exec, stubDir }) {

@@ -6,6 +6,7 @@
  *   node scripts/agents-md-ablation.mjs freeze [--out <file>]                hash the task manifest (end of Stage R); refuses to overwrite a different digest
  *   node scripts/agents-md-ablation.mjs negative-tests --fixture <dir> --config-dir <dir>
  *   node scripts/agents-md-ablation.mjs run --stage R|A --fixture <dir> --config-dir <dir> --claude-bin <exe> [--model <sentinel, default latest-sonnet>] [--cap <usd, at most 55>]
+ *   node scripts/agents-md-ablation.mjs fill-check --stage R|A --fixture <dir> --config-dir <dir> --claude-bin <exe>   (metered, $0.50 cap each)
  *   node scripts/agents-md-ablation.mjs report --stage R|A
  *
  * No paid run happens without `run` and an approved cap (plan §10).
@@ -20,12 +21,12 @@ import { execFileSync } from 'node:child_process';
 import { assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, variantFiles, VARIANT_IDS } from './lib/agents-md-ablation/variants.mjs';
-import { acquireCampaignLock, bindCampaignConfig, planBlocks, runCell, makeCell, removeCell, cellNegativeTests, recoverLedger, reconcileRows, ledgerPath, campaignSpend, validateCap, BudgetStop, ABLATION_CONTRACT_EPOCH, wipeProjects } from './lib/agents-md-ablation/runner.mjs';
+import { readLedger, acquireCampaignLock, bindCampaignConfig, lostAttempts, runFillCheck, planBlocks, runCell, makeCell, removeCell, cellNegativeTests, recoverLedger, reconcileRows, ledgerPath, campaignSpend, validateCap, BudgetStop, ABLATION_CONTRACT_EPOCH, wipeProjects } from './lib/agents-md-ablation/runner.mjs';
 import { validBlocks, instrumentSighted } from './lib/agents-md-ablation/rules.mjs';
 import { resolveModel } from './lib/model-resolver.mjs';
 
 const RESEARCH = 'docs/research/agents-md-ablation-2026-12';
-const KNOWN = ['--fixture', '--config-dir', '--claude-bin', '--model', '--stage', '--write', '--out', '--selfcheck-relocation', '--help', '--seed', '--cap', '--only'];
+const KNOWN = ['--fixture', '--config-dir', '--claude-bin', '--model', '--stage', '--write', '--out', '--selfcheck-relocation', '--help', '--seed', '--cap', '--only', '--ack-lost'];
 const STAGES = { R: { variants: ['V0'], reps: 1, cap: 55 }, A: { variants: ['V0', 'Vnull'], reps: 5, cap: 55 } };
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const arg = (argv, f, d) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : d; };
@@ -123,6 +124,24 @@ async function main() {
     emit({ ok: results.every((r) => r.pass), results });
     return results.every((r) => r.pass) ? 0 : 1;
   }
+  if (cmd === 'fill-check') {
+    const stage = arg(argv, '--stage');
+    const def = STAGES[stage];
+    if (!def) throw new Error(`--stage must be one of ${Object.keys(STAGES).join('|')}`);
+    const claudeBin = arg(argv, '--claude-bin');
+    if (!claudeBin || !fs.existsSync(claudeBin)) throw new Error('--claude-bin <absolute path to claude.exe> is required');
+    const model = resolveModel(arg(argv, '--model', 'latest-sonnet'));
+    const runsDir = path.join(repo, RESEARCH, 'runs');
+    const allLedgers = Object.keys(STAGES).map((s) => ledgerPath(runsDir, s));
+    const release = acquireCampaignLock(runsDir);
+    const rows = [];
+    try {
+      for (const s of Object.keys(STAGES)) { reconcileRows(runsDir, s); recoverLedger(ledgerPath(runsDir, s)); }
+      for (const variantId of def.variants) rows.push(await runFillCheck({ stage, variantId, variant: vs[variantId], ledgerFile: ledgerPath(runsDir, stage), ledgerFiles: allLedgers, runsDir, model, claudeBin, caps: { stageCapUsd: validateCap(arg(argv, '--cap', def.cap)) }, cellOpts }));
+    } finally { release(); }
+    emit({ ok: rows.every((r) => r.skipped || r.state === 'settled'), rows: rows.map((r) => ({ run_id: r.run_id, state: r.state, agents_md_line: r.agents_md_line, claude_md_present: r.claude_md_present, memory_md_present: r.memory_md_present, total_cost_usd: r.total_cost_usd })) });
+    return 0;
+  }
   if (cmd === 'run') {
     const stage = arg(argv, '--stage');
     const def = STAGES[stage];
@@ -141,6 +160,8 @@ async function main() {
     const allLedgers = Object.keys(STAGES).map((s) => ledgerPath(runsDir, s));
     const release = acquireCampaignLock(runsDir);
     let done = 0;
+    let lostThisRun = 0;
+    if (lostAttempts(readLedger(lf2)) >= 2 && !argv.includes('--ack-lost')) { emit({ ok: false, stopped: 'two-lost-cells', message: 'this stage already has two lost attempts; resuming needs Louis (--ack-lost)' }); return 4; }
     try {
     bindCampaignConfig(runsDir, { seed, model, fixture_sha: fx.sha, variants_manifest_sha256: sha256(lf(fs.readFileSync(manifestFile, 'utf8'))), epoch: ABLATION_CONTRACT_EPOCH });
     if (stage !== 'R') bindCampaignConfig(path.join(runsDir, 'frozen'), { contract_digest: contractDigest(), epoch: ABLATION_CONTRACT_EPOCH });
@@ -154,6 +175,8 @@ async function main() {
       for (const block of blocks) for (const spec of block) {
         const row = await runCell({ ...base, spec, task: taskById[spec.task], variant: vs[spec.variant] });
         done++;
+        if (row.contaminated) { emit({ ok: false, stopped: 'nested-session', run_id: row.run_id, done }); return 4; }
+        if (!row.skipped && row.state === 'lost') { lostThisRun++; if (lostThisRun >= 2) { emit({ ok: false, stopped: 'two-lost-cells', message: 'two lost cells in one run pause the stage; resuming needs Louis (--ack-lost)', done }); return 4; } }
         process.stderr.write(`[${stage}] ${spec.run_id} ${row.skipped ? 'skipped' : row.state}${row.grader_pass === false ? ' FAIL' : ''} spend=${campaignSpend(allLedgers).toFixed(2)}\n`);
       }
     } catch (e) {
