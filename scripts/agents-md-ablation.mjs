@@ -139,8 +139,9 @@ async function main() {
       for (const s of Object.keys(STAGES)) { reconcileRows(runsDir, s); recoverLedger(ledgerPath(runsDir, s)); }
       for (const variantId of def.variants) rows.push(await runFillCheck({ stage, variantId, variant: vs[variantId], ledgerFile: ledgerPath(runsDir, stage), ledgerFiles: allLedgers, runsDir, model, claudeBin, caps: { stageCapUsd: validateCap(arg(argv, '--cap', def.cap)) }, cellOpts }));
     } finally { release(); }
-    emit({ ok: rows.every((r) => r.skipped || r.state === 'settled'), rows: rows.map((r) => ({ run_id: r.run_id, state: r.state, agents_md_line: r.agents_md_line, claude_md_present: r.claude_md_present, memory_md_present: r.memory_md_present, total_cost_usd: r.total_cost_usd })) });
-    return 0;
+    const fillOk = rows.every((r) => (r.skipped && !r.exhausted) || r.state === 'settled');
+    emit({ ok: fillOk, rows: rows.map((r) => ({ run_id: r.run_id, state: r.state, agents_md_line: r.agents_md_line, claude_md_present: r.claude_md_present, memory_md_present: r.memory_md_present, total_cost_usd: r.total_cost_usd })) });
+    return fillOk ? 0 : 1;
   }
   if (cmd === 'run') {
     const stage = arg(argv, '--stage');
@@ -161,11 +162,12 @@ async function main() {
     const release = acquireCampaignLock(runsDir);
     let done = 0;
     let lostThisRun = 0;
-    if (lostAttempts(readLedger(lf2)) >= 2 && !argv.includes('--ack-lost')) { emit({ ok: false, stopped: 'two-lost-cells', message: 'this stage already has two lost attempts; resuming needs Louis (--ack-lost)' }); return 4; }
+    const ack = argv.includes('--ack-lost');
     try {
     bindCampaignConfig(runsDir, { seed, model, fixture_sha: fx.sha, variants_manifest_sha256: sha256(lf(fs.readFileSync(manifestFile, 'utf8'))), epoch: ABLATION_CONTRACT_EPOCH });
     if (stage !== 'R') bindCampaignConfig(path.join(runsDir, 'frozen'), { contract_digest: contractDigest(), epoch: ABLATION_CONTRACT_EPOCH });
     for (const s of Object.keys(STAGES)) { reconcileRows(runsDir, s); recoverLedger(ledgerPath(runsDir, s)); }
+    if (!ack && lostAttempts(readLedger(lf2)) >= 2) { emit({ ok: false, stopped: 'two-lost-cells', message: 'this stage already has two lost attempts; resuming needs Louis (--ack-lost)' }); return 4; }
     const scored = taskManifest.tasks.filter((t) => t.scored).map((t) => t.id);
     const blocks = planBlocks({ stage, variants: def.variants, tasks: scored, reps: def.reps, seed });
     const taskById = Object.fromEntries(taskManifest.tasks.map((t) => [t.id, t]));
@@ -176,7 +178,7 @@ async function main() {
         const row = await runCell({ ...base, spec, task: taskById[spec.task], variant: vs[spec.variant] });
         done++;
         if (row.contaminated) { emit({ ok: false, stopped: 'nested-session', run_id: row.run_id, done }); return 4; }
-        if (!row.skipped && row.state === 'lost') { lostThisRun++; if (lostThisRun >= 2) { emit({ ok: false, stopped: 'two-lost-cells', message: 'two lost cells in one run pause the stage; resuming needs Louis (--ack-lost)', done }); return 4; } }
+        if (!row.skipped && row.state === 'lost') { lostThisRun++; if (lostThisRun >= 2 || (!ack && lostAttempts(readLedger(lf2)) >= 2)) { emit({ ok: false, stopped: 'two-lost-cells', message: 'two lost cells in one run pause the stage; resuming needs Louis (--ack-lost)', done }); return 4; } }
         process.stderr.write(`[${stage}] ${spec.run_id} ${row.skipped ? 'skipped' : row.state}${row.grader_pass === false ? ' FAIL' : ''} spend=${campaignSpend(allLedgers).toFixed(2)}\n`);
       }
     } catch (e) {

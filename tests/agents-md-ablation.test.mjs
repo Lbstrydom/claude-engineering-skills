@@ -444,3 +444,16 @@ test('G3: fill-check is metered through the same ledger and records the AGENTS.m
   assert.equal(bad.state, 'lost');
   assert.equal(stageSpend(readLedger(ctx2.ledgerFile)), FILL_BUDGET_USD);
 });
+
+test('final gate G1/G2: fill-check exits nonzero when lost or exhausted; the lost-cells pause sits inside the lock and counts prior losses', () => {
+  const src = fs.readFileSync(path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'utf8');
+  assert.match(src, /return fillOk \? 0 : 1;/);
+  assert.match(src, /\(r\.skipped && !r\.exhausted\)/);
+  const runBlock = src.slice(src.indexOf("if (cmd === 'run')"));
+  const lock = runBlock.indexOf('acquireCampaignLock');
+  const tryAt = runBlock.indexOf('try {', lock);
+  const pre = runBlock.indexOf("this stage already has two lost attempts");
+  assert.ok(tryAt > 0 && pre > tryAt, 'pre-run pause must be inside the try/finally that releases the lock');
+  assert.ok(pre > runBlock.indexOf('recoverLedger('), 'pre-run pause must follow recovery');
+  assert.match(runBlock, /lostThisRun >= 2 \|\| \(!ack && lostAttempts\(readLedger\(lf2\)\) >= 2\)/);
+});
