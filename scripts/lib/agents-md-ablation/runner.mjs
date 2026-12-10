@@ -142,6 +142,39 @@ export function reconcileRows(runsDir, stage) {
   return n;
 }
 
+/**
+ * One campaign process at a time (audit R2 H1/H3): an exclusive lock file holding the owner pid. A lock whose owner is dead
+ * is taken over (its dangling attempts are then recovered as lost); a live owner refuses the second run.
+ */
+export function acquireCampaignLock(runsDir) {
+  fs.mkdirSync(runsDir, { recursive: true });
+  const file = path.join(runsDir, '.campaign.lock');
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+  for (let i = 0; i < 2; i++) {
+    try {
+      const fd = fs.openSync(file, 'wx');
+      fs.writeSync(fd, String(process.pid));
+      fs.closeSync(fd);
+      return () => { try { if (fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file, { force: true }); } catch { /* already gone */ } };
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      const owner = Number.parseInt(fs.readFileSync(file, 'utf8'), 10);
+      if (Number.isInteger(owner) && alive(owner)) throw new Error(`another campaign run (pid ${owner}) holds ${file}`);
+      fs.rmSync(file, { force: true }); // stale: the owner is gone
+    }
+  }
+  throw new Error(`could not take ${file}`);
+}
+
+/** The immutable campaign configuration: set on the first paid run, validated on every later one (audit R2 H2). */
+export function bindCampaignConfig(runsDir, config) {
+  const file = path.join(runsDir, 'campaign.json');
+  if (!fs.existsSync(file)) { fs.mkdirSync(runsDir, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`); return { created: true }; }
+  const bound = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const k of Object.keys(config)) if (JSON.stringify(bound[k]) !== JSON.stringify(config[k])) throw new Error(`campaign config mismatch on "${k}": bound ${JSON.stringify(bound[k])}, now ${JSON.stringify(config[k])} (a changed model, seed or input is a new campaign and a new epoch, never a resume)`);
+  return { created: false };
+}
+
 // ── cell construction ───────────────────────────────────────────────────────
 
 function git(cwd, args, env) { return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }); }

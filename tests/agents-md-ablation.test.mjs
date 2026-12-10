@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
 import { splitUnits, buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, indexUnits, validateManifest, variantFiles } from '../scripts/lib/agents-md-ablation/variants.mjs';
 import { gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE, GIT_STASH } from '../scripts/lib/agents-md-ablation/graders.mjs';
-import { planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, reconcileRows, readLedger, stageSpend, campaignSpend, validateCap, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
+import { acquireCampaignLock, bindCampaignConfig, planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, reconcileRows, readLedger, stageSpend, campaignSpend, validateCap, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
 import { validBlocks, ruleO, bundleRule, instrumentSighted, fisherOneSided } from '../scripts/lib/agents-md-ablation/rules.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
@@ -371,4 +371,31 @@ test('H6/H10: freeze refuses to overwrite a different digest (a changed task is 
 test('M2/M11: report needs no fixture or config dir', () => {
   const r = (() => { try { return execFileSync(process.execPath, [path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'report', '--stage', 'A'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return String(e.stderr); } })();
   assert.doesNotMatch(r, /--fixture/, 'report must not demand a fixture');
+});
+
+test('R2 H1/H3: a second run is refused while the first lives; a dead owner lock is taken over', () => {
+  const d = mk();
+  const release = acquireCampaignLock(d);
+  assert.throws(() => acquireCampaignLock(d), /holds/);
+  release();
+  assert.ok(!fs.existsSync(path.join(d, '.campaign.lock')));
+  fs.writeFileSync(path.join(d, '.campaign.lock'), '2147483000'); // no such pid
+  const again = acquireCampaignLock(d);
+  assert.equal(fs.readFileSync(path.join(d, '.campaign.lock'), 'utf8'), String(process.pid));
+  again();
+});
+
+test('R2 H2: a resume with a different model, seed or input is refused', () => {
+  const d = mk();
+  const cfg = { seed: 's', model: 'claude-sonnet-5-5', fixture_sha: 'f', epoch: 1 };
+  assert.equal(bindCampaignConfig(d, cfg).created, true);
+  assert.equal(bindCampaignConfig(d, cfg).created, false);
+  assert.throws(() => bindCampaignConfig(d, { ...cfg, model: 'claude-opus-5-5' }), /mismatch on "model"/);
+  assert.throws(() => bindCampaignConfig(d, { ...cfg, seed: 't' }), /mismatch on "seed"/);
+});
+
+test('R2 M1/M2: gate fragments come from the pinned commit, not the working tree', () => {
+  const pinned = loadGateFragments(REPO, { ref: PIN });
+  assert.equal(pinned.length, 28);
+  assert.ok(/ref: sha/.test(fs.readFileSync(path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'utf8')), 'loadFixture must pass the pinned sha');
 });
