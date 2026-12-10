@@ -19,6 +19,7 @@ This is the list to read when asking "what is in flight?".
 
 | Plan | Status | Notes |
 |---|---|---|
+| [AGENTS.md instruction ablation — which always-loaded rules does the model already follow?](./agents-md-instruction-ablation.md) | `Draft` | audited (GPT 3 rounds + Gemini APPROVE). No paid run before Louis approves the spend (§10). |
 | [AGENTS.md kernel shrink, staged (tripwire / pointer / dossier inventory)](./agents-md-kernel-shrink.md) | `In Progress` | stages 1-4 done (the staged shrink pauses here); stage 5 NOT SCHEDULED, pending Louis |
 | [The audit admits extensionless git hook scripts](./audit-admits-extensionless-hook-scripts.md) | `Approved` |  |
 | [The audit brief condenses the instruction file by section, not by head](./audit-brief-section-coverage.md) | `In Progress` |  |
