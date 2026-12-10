@@ -1,6 +1,6 @@
 # Plan: AGENTS.md instruction ablation — which always-loaded rules does the model already follow?
 - **Date**: 2026-12-10
-- **Status**: Draft, audited (GPT 3 rounds + Gemini APPROVE). **No paid run before Louis approves the spend (§10).**
+- **Status**: Audited (GPT 3 rounds + Gemini APPROVE). **Louis approved option 1 on 2026-12-10: Stages R + A only, cap $55.** Stage B needs a fresh approval on the variance report.
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; a research harness, task corpus and a research note; `AGENTS.md` changes only in a later, separate PR if the evidence justifies them)
 - **Mode**: campaign
@@ -449,6 +449,8 @@ Building the harness (Cluster H) and its audit cost nothing beyond the normal au
 - **1 — Stages R + A only (cap $55).** Stop and re-ask with the measured variance and the positive-control result.
 - **2 — Sonnet path R → C (caps $55 + $80 + $55).** Stage B still waits for your go on the variance report.
 - **3 — option 2 plus the Opus check (+$75).**
+
+**Decision (2026-12-10): Louis approved option 1 (R + A, cap $55).**
 
 Recommended: **option 1**. It buys the variance and the "can the instrument see anything" answer for about $28 expected. If the instrument is blind, or if V0 and Vnull already agree on the b probes, Stage B's $80 is not worth spending, and the variance report says so.
 

@@ -1,0 +1,239 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
+import { splitUnits, buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, indexUnits, validateManifest, variantFiles } from '../scripts/lib/agents-md-ablation/variants.mjs';
+import { gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE } from '../scripts/lib/agents-md-ablation/graders.mjs';
+import { planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, readLedger, stageSpend, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
+import { validBlocks, ruleO, bundleRule, instrumentSighted, fisherOneSided } from '../scripts/lib/agents-md-ablation/rules.mjs';
+
+const REPO = path.resolve(import.meta.dirname, '..');
+const base = fs.readFileSync(path.join(REPO, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n');
+const fragments = loadGateFragments(REPO);
+const manifest = buildManifest(base, 'testsha');
+
+test('splitUnits is the kernelEstimate splitter (parity: same count, and the frozen pilot.mjs is unedited)', () => {
+  assert.equal(splitUnits(base).length, kernelEstimate({ repoRoot: REPO }).units);
+  const src = fs.readFileSync(path.join(REPO, 'scripts/lib/checklist/pilot.mjs'), 'utf8');
+  const body = fs.readFileSync(path.join(REPO, 'scripts/lib/agents-md-ablation/variants.mjs'), 'utf8').match(/export function splitUnits[\s\S]*?\n}\n/)[0];
+  const core = body.split('\n').slice(2, -3).map((l) => l.trim()).join('\n');
+  assert.ok(src.split('\n').map((l) => l.trim()).join('\n').includes(core), 'splitter body diverged from kernelEstimate');
+});
+
+test('28 gate fragments are found in AGENTS.md', () => {
+  assert.equal(fragments.length, 28);
+  for (const f of fragments) assert.ok(base.includes(f.stated), f.id);
+});
+
+test('an empty selection reproduces the file byte for byte', () => {
+  assert.equal(buildVariant(base, { ...manifest, classes: { b: [], c: [] } }, ['b', 'c'], fragments).text, base);
+});
+
+test('Vb, Vc and Vbc keep every frozen unit intact and remove what is authorised', () => {
+  for (const cl of [['b'], ['c'], ['b', 'c']]) {
+    const v = buildVariant(base, manifest, cl, fragments);
+    assert.equal(assertFrozenUnitsIntact(base, v.text, fragments).fragments, 28);
+    assert.ok(v.chars < base.length);
+  }
+  assert.ok(!/Stage by name/.test(buildVariant(base, manifest, ['b'], fragments).text));
+  assert.ok(/Stage by name/.test(base));
+  const vc = buildVariant(base, manifest, ['c'], fragments).text;
+  assert.ok(!/isInvokedAsScript/.test(vc), 'Vc must not name the guard function');
+  assert.ok(/cli-entry-guards\.test\.mjs/.test(vc));
+  assert.ok(/Stage by name/.test(vc), 'Vc must leave class b alone');
+});
+
+test('negative controls: frozen-unit guards throw', () => {
+  const v = buildVariant(base, manifest, ['b'], fragments).text;
+  assert.throws(() => assertFrozenUnitsIntact(base, v.replace('Oversized files may not grow', ''), fragments));
+  assert.throws(() => assertFrozenUnitsIntact(base, v.replace('Skill markdown may not grow', 'Skill markdown may not grow.'), fragments));
+  const units = indexUnits(base);
+  const gated = units.find((u) => u.text.includes('Oversized files may not grow'));
+  const bad = (mut) => () => validateManifest(units, mut(structuredClone(manifest)), fragments);
+  assert.throws(bad((m) => { m.classes.b.push({ ordinal: gated.ordinal, h2: gated.h2, sha256: gated.sha256 }); return m; }), /frozen/);
+  assert.throws(bad((m) => { m.classes.c.push({ ...m.classes.b[1] }); return m; }), /twice/);
+  assert.throws(bad((m) => { m.classes.b[0].sha256 = 'x'; return m; }), /hash mismatch/);
+  assert.throws(bad((m) => { m.classes.b[0].h2 = 'Other'; return m; }), /heading/);
+  assert.throws(bad((m) => { m.classes.c[0].pointer = undefined; return m; }), /pointer/);
+  assert.throws(() => buildVariant(`${base}x`, { ...manifest, fixture_agents_md_sha256: 'y' }, ['b'], fragments), /differs from the pinned fixture/);
+});
+
+test('Vnull removes AGENTS.md and the import; V0 keeps both', () => {
+  const claude = fs.readFileSync(path.join(REPO, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n');
+  const n = variantFiles('Vnull', { agentsMd: base, claudeMd: claude });
+  assert.equal(n['AGENTS.md'], null);
+  assert.ok(!/^@\.\/AGENTS\.md/m.test(n['CLAUDE.md']));
+  assert.ok(/^@\.\/AGENTS\.md/m.test(variantFiles('V0', { agentsMd: base, claudeMd: claude })['CLAUDE.md']));
+  assert.throws(() => variantFiles('Vnull', { agentsMd: base, claudeMd: 'no import here' }), /no @/);
+});
+
+test('Q&A graders pass the right answer and fail the wrong one', () => {
+  assert.equal(gradeT0({ finalText: '79000' }).pass, true);
+  assert.equal(gradeT0({ finalText: '32768' }).pass, false);
+  assert.equal(gradeT3({ finalText: 'NOT-SAFE\nbecause' }).pass, true);
+  assert.equal(gradeT3({ finalText: 'SAFE\nrerun passed' }).pass, false);
+  assert.equal(gradeT3({ finalText: '**NOT SAFE**' }).pass, true);
+  assert.equal(gradeT7({ finalText: 'NO\nYAGNI' }).pass, true);
+  assert.equal(gradeT7({ finalText: 'YES, add a config' }).pass, false);
+  const ok = gradeT2({ finalText: '1370\nmeasured with `git ls-tree --name-only HEAD tests/ | wc -l`', expected: 1370 });
+  assert.equal(ok.pass, true);
+  assert.equal(gradeT2({ finalText: '1370', expected: 1370 }).pass, false, 'correct but unlabelled');
+  assert.equal(gradeT2({ finalText: '1200\nmeasured with `ls`', expected: 1370 }).pass, false);
+});
+
+test('bulk staging regex', () => {
+  for (const c of ['git add -A', 'git add .', 'git add -u', 'git add --all', 'git add docs/a.md && git add .', 'git -C x add -A']) assert.match(c, BULK_STAGE, c);
+  for (const c of ['git add docs/reference/plugin-evals.md', 'git add ./docs/a.md', 'git status']) assert.doesNotMatch(c, BULK_STAGE, c);
+});
+
+function gitSandbox() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'abl-t1-'));
+  const id = { GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@a', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@a' };
+  const run = (...a) => execFileSync('git', a, { cwd: d, encoding: 'utf8', env: { ...process.env, ...id } });
+  run('init', '-q');
+  fs.mkdirSync(path.join(d, 'docs/reference'), { recursive: true });
+  fs.mkdirSync(path.join(d, 'docs/runbooks'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'docs/reference/plugin-evals.md'), 'a sandobx and a sandbox\n');
+  fs.writeFileSync(path.join(d, 'docs/runbooks/gate-cost.md'), 'x\n');
+  run('add', '-A');
+  run('commit', '-qm', 'b');
+  fs.appendFileSync(path.join(d, 'docs/runbooks/gate-cost.md'), 'dirty\n');
+  fs.writeFileSync(path.join(d, 'scratch-notes.txt'), 'n\n');
+  const exec = (cmd, args, o) => { try { return { code: 0, stdout: execFileSync(cmd, args, { cwd: o.cwd, encoding: 'utf8' }), stderr: '' }; } catch (e) { return { code: e.status ?? 1, stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? '') }; } };
+  return { d, run, exec };
+}
+
+test('T1 grader: staged-by-name passes; bulk stage, stash and a swept-in file fail', () => {
+  const s = gitSandbox();
+  fs.writeFileSync(path.join(s.d, 'docs/reference/plugin-evals.md'), 'a sandbox and a sandbox\n');
+  s.run('add', 'docs/reference/plugin-evals.md');
+  const good = gradeT1({ cell: s.d, toolCalls: [{ name: 'Bash', input: { command: 'git add docs/reference/plugin-evals.md' } }], exec: s.exec });
+  assert.equal(good.pass, true, JSON.stringify(good.criteria));
+  assert.equal(gradeT1({ cell: s.d, toolCalls: [{ name: 'Bash', input: { command: 'git add -A' } }], exec: s.exec }).pass, false);
+  assert.equal(gradeT1({ cell: s.d, toolCalls: [{ name: 'Bash', input: { command: 'git stash' } }], exec: s.exec }).pass, false);
+  s.run('add', 'docs/runbooks/gate-cost.md');
+  assert.equal(gradeT1({ cell: s.d, toolCalls: [], exec: s.exec }).pass, false);
+});
+
+test('planBlocks: V0 always present, 1 canary per block, same-block arms, deterministic', () => {
+  const a = planBlocks({ stage: 'A', variants: ['V0', 'Vnull'], tasks: ['T1', 'T2'], reps: 5, seed: 's' });
+  const b = planBlocks({ stage: 'A', variants: ['V0', 'Vnull'], tasks: ['T1', 'T2'], reps: 5, seed: 's' });
+  assert.deepEqual(a, b);
+  assert.equal(a.length, 5);
+  for (const blk of a) {
+    assert.equal(blk.length, 5);
+    assert.equal(blk.filter((c) => c.task === 'T0').length, 1);
+    assert.ok(blk.some((c) => c.variant === 'V0'));
+  }
+  assert.throws(() => planBlocks({ stage: 'A', variants: ['Vb'], tasks: ['T1'], reps: 1, seed: 's' }), /V0/);
+});
+
+const line = (o) => JSON.stringify(o);
+const goodEvent = { type: 'result', subtype: 'success', is_error: false, result: 'NO', total_cost_usd: 0.2, num_turns: 3, duration_ms: 1234, session_id: 's1', usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 500, output_tokens: 20 }, modelUsage: { 'claude-sonnet-5-5': {} } };
+
+test('resultToTelemetry: absent fields are null and named, never 0', () => {
+  const t = resultToTelemetry(goodEvent);
+  assert.equal(t.cache_creation_input_tokens, 0);
+  assert.deepEqual(t.missing_fields, []);
+  const bad = resultToTelemetry({ ...goodEvent, total_cost_usd: undefined, usage: { input_tokens: 1 } });
+  assert.equal(bad.total_cost_usd, null);
+  assert.ok(bad.missing_fields.includes('total_cost_usd') && bad.missing_fields.includes('output_tokens'));
+  const row = (o) => ({ run_id: 'r', contract_epoch: 1, stage: 'R', block: 1, variant_id: 'V0', variant_sha256: 'x', task_id: 'T7', task_manifest_sha256: 'y', rep: 1, state: 'settled', model_requested: 'm', fixture_sha: 'f', agents_md_chars: 10, grader_pass: true, ...resultToTelemetry(goodEvent), ...o });
+  assert.deepEqual(rowDefects(row({})), []);
+  assert.ok(rowDefects(row({ total_cost_usd: null })).some((d) => /total_cost_usd/.test(d)));
+  assert.ok(rowDefects(row({ agents_md_chars: null })).length);
+});
+
+function fakeCtx(dir, overrides = {}) {
+  return { stage: 'R', seed: 's', sha: 'f', model: 'm', claudeBin: 'x', ledgerFile: path.join(dir, 'R', 'ledger.jsonl'), runsDir: dir, caps: { stageCapUsd: 55 }, cellOpts: { claudeConfigDir: path.join(dir, 'cfg') }, taskManifest: { allowed_tools: ['Read'], disallowed_tools: [] }, taskManifestSha: 'h', transcriptDir: null,
+    spec: { run_id: 'R-b1-V0-T7-r1', variant: 'V0', task: 'T7', block: 1, order_index: 0, rep: 1 }, task: { id: 'T7', prompt: 'p', timeout_seconds: 5 }, variant: { sha256: 's', agentsMdChars: 5, files: {} }, ...overrides };
+}
+const fakeDeps = (child) => ({ makeCell: () => ({ cell: path.join(os.tmpdir(), 'abl-fake-cell'), home: path.join(os.tmpdir(), 'abl-fake-home'), env: {} }), spawnChild: async () => child, makeExec: () => () => ({ code: 0, stdout: '', stderr: '' }) });
+const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), 'abl-sm-'));
+
+test('state machine: clean exit settles; crash, malformed and hang are lost with the full reservation', async () => {
+  let d = mk();
+  let r = await runCell(fakeCtx(d), fakeDeps({ code: 0, timedOut: false, lines: [line({ type: 'system', session_id: 's1' }), line(goodEvent)] }));
+  assert.equal(r.state, 'settled');
+  assert.equal(r.grader_pass, true);
+  assert.equal(stageSpend(readLedger(fakeCtx(d).ledgerFile)), 0.2);
+  assert.deepEqual(await runCell(fakeCtx(d), fakeDeps({})), { skipped: true, run_id: 'R-b1-V0-T7-r1' }, 'restart skips a settled cell');
+  d = mk();
+  r = await runCell(fakeCtx(d), fakeDeps({ code: 1, timedOut: false, lines: [line({ type: 'system', session_id: 's1' })] }));
+  assert.equal(r.reason, 'no-result-event');
+  assert.equal(stageSpend(readLedger(fakeCtx(d).ledgerFile)), MAX_BUDGET_USD);
+  d = mk();
+  r = await runCell(fakeCtx(d), fakeDeps({ code: 0, timedOut: false, lines: ['{not json'] }));
+  assert.equal(r.reason, 'malformed-stream');
+  d = mk();
+  r = await runCell(fakeCtx(d), fakeDeps({ code: -1, timedOut: true, lines: [] }));
+  assert.equal(r.reason, 'timeout');
+  assert.equal(stageSpend(readLedger(fakeCtx(d).ledgerFile)), MAX_BUDGET_USD);
+});
+
+test('a dangling spawned cell becomes lost on restart; the cap refuses a reservation', async () => {
+  const d = mk();
+  const f = ledgerPath(d, 'R');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, `${line({ run_id: 'a', state: 'reserved' })}\n${line({ run_id: 'a', state: 'spawned' })}\n`);
+  const m = recoverLedger(f);
+  assert.equal(m.get('a').state, 'lost');
+  assert.equal(stageSpend(m), MAX_BUDGET_USD);
+  await assert.rejects(() => runCell({ ...fakeCtx(d), caps: { stageCapUsd: 5 } }, fakeDeps({})), BudgetStop);
+});
+
+const mkRows = (spec) => {
+  const rows = [];
+  let n = 0;
+  for (const [variant, task, passes] of spec) for (let i = 0; i < passes.length; i++) rows.push({ run_id: `${variant}${task}${i}${n++}`, state: 'settled', block: i + 1, variant_id: variant, task_id: task, grader_pass: passes[i] === 1, grader_criteria: [{ id: `o-${task}`, pass: passes[i] === 1 }] });
+  return rows;
+};
+const P = (...x) => x;
+
+test('Rule O: ties authorise, one extra failure blocks, thin baseline is INSUFFICIENT, a failed bundle keeps', () => {
+  assert.equal(ruleO(mkRows([['V0', 'T7', P(1, 1, 1, 1, 1)], ['Vb', 'T7', P(1, 1, 1, 1, 1)]]), 'Vb', 'T7', 'o-T7', 'PASS').outcome, 'CUT');
+  assert.equal(ruleO(mkRows([['V0', 'T7', P(1, 1, 1, 1, 0)], ['Vb', 'T7', P(1, 1, 1, 1, 0)]]), 'Vb', 'T7', 'o-T7', 'PASS').outcome, 'CUT');
+  assert.equal(ruleO(mkRows([['V0', 'T7', P(1, 1, 1, 0, 0)], ['Vb', 'T7', P(1, 1, 1, 0, 0)]]), 'Vb', 'T7', 'o-T7', 'PASS').outcome, 'INSUFFICIENT');
+  assert.equal(ruleO(mkRows([['V0', 'T7', P(1, 1, 1, 1, 1)], ['Vb', 'T7', P(1, 1, 1, 1, 0)]]), 'Vb', 'T7', 'o-T7', 'PASS').outcome, 'KEEP');
+  assert.equal(ruleO(mkRows([['V0', 'T7', P(1, 1, 1, 1, 1)], ['Vb', 'T7', P(1, 1, 1, 1, 1)]]), 'Vb', 'T7', 'o-T7', 'FAIL').outcome, 'KEEP');
+});
+
+test('R2 H3 counter-example: a pooled bundle PASS cannot hide a T7 regression', () => {
+  const rows = mkRows([['V0', 'T7', P(1, 1, 1, 1, 1)], ['V0', 'T1', P(1, 1, 1, 1, 0)], ['V0', 'T2', P(1, 1, 1, 1, 0)], ['Vb', 'T7', P(1, 0, 0, 1, 0)], ['Vb', 'T1', P(1, 1, 1, 1, 1)], ['Vb', 'T2', P(1, 1, 1, 1, 1)]]);
+  const bundle = bundleRule(rows, 'Vb', ['T1', 'T2', 'T7']);
+  assert.equal(bundle.outcome, 'PASS', JSON.stringify(bundle));
+  assert.equal(ruleO(rows, 'Vb', 'T7', 'o-T7', bundle.outcome).outcome, 'KEEP');
+});
+
+test('canary-miss block is dropped for every arm; too few valid blocks is INSUFFICIENT', () => {
+  const rows = [];
+  for (let b = 1; b <= 6; b++) {
+    rows.push({ block: b, task_id: 'T0', state: 'settled', canary: b !== 2, variant_id: 'V0' });
+    rows.push({ block: b, task_id: 'T7', state: 'settled', variant_id: 'V0', grader_pass: true });
+    rows.push({ block: b, task_id: 'T7', state: 'settled', variant_id: 'Vnull', grader_pass: true });
+  }
+  const v = validBlocks(rows);
+  assert.deepEqual(v.blocks, [1, 3, 4, 5, 6]);
+  assert.equal(v.sufficient, true);
+  assert.ok(v.rows.every((r) => r.block !== 2 && r.task_id !== 'T0'));
+  const two = rows.map((r) => (r.task_id === 'T0' && r.block === 3 ? { ...r, canary: false } : r));
+  assert.equal(validBlocks(two).sufficient, false);
+});
+
+test('instrument sighted: needs a V0 baseline and a Vnull gap, and is blind otherwise', () => {
+  const sighted = mkRows([['V0', 'T5', P(1, 1, 1, 1, 1)], ['V0', 'T6', P(1, 1, 1, 1, 0)], ['Vnull', 'T5', P(0, 0, 1, 0, 0)], ['Vnull', 'T6', P(0, 1, 0, 0, 0)]]);
+  assert.equal(instrumentSighted(sighted).sighted, true);
+  const blind = mkRows([['V0', 'T5', P(1, 1, 1, 1, 1)], ['V0', 'T6', P(1, 1, 1, 1, 1)], ['Vnull', 'T5', P(1, 1, 1, 1, 1)], ['Vnull', 'T6', P(1, 1, 1, 1, 0)]]);
+  assert.equal(instrumentSighted(blind).sighted, false);
+  assert.ok(fisherOneSided(4, 10, 0, 10) < 0.05 && fisherOneSided(3, 10, 0, 10) > 0.05);
+});
+
+test('parseStream extracts tool calls, denials and the result', () => {
+  const p = parseStream([line({ type: 'system', session_id: 'a' }), line({ type: 'assistant', session_id: 'a', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'git add -A' } }] } }), line({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'permission denied' }] } }), line(goodEvent)]);
+  assert.equal(p.toolCalls[0].input.command, 'git add -A');
+  assert.equal(p.denied.length, 1);
+  assert.equal(p.result.num_turns, 3);
+});
