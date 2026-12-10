@@ -1210,6 +1210,72 @@
         "value": "tests/unlocked-fixes-mode.test.mjs"
       },
       "recordedAt": "2026-09-06T11:13:31.233Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "1f91afb9-d115-4f52-bcfd-9242249532e4",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-capture-settle.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:44.699Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "32e707f2-d260-4d8d-b5eb-d966f073f4f2",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-bundle-id.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:49.964Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "380d6064-2fb3-44e4-975f-f366c4b52181",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:47.796Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "50ad0f9a-e4c4-4c9c-8855-ba18f5e3e1ee",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:46.802Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "65edfb56-fb5f-4e6f-aec1-0c1555d75ed6",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:45.797Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "c8a81b23-fe68-45c5-9d5d-4f563d604f14",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:48.914Z"
     }
   ]
 }
