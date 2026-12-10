@@ -146,6 +146,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "1f91afb9-d115-4f52-bcfd-9242249532e4",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-capture-settle.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:44.699Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "1fb43574-6da6-4301-851b-a2f40b823a88",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -234,6 +245,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "32e707f2-d260-4d8d-b5eb-d966f073f4f2",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-bundle-id.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:49.964Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "35eed332-7ab8-4a3f-ab79-8ac4748b93c3",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -253,6 +275,17 @@
         "value": "tests/worktree-preflight-gate.test.mjs"
       },
       "recordedAt": "2026-08-29T17:12:05.482Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "380d6064-2fb3-44e4-975f-f366c4b52181",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:47.796Z"
     },
     {
       "schemaVersion": 1,
@@ -319,6 +352,17 @@
         "value": "skill-prose ordering change across Steps 2 and 6.8; the contract is which FILE a note is written to and when it is consumed, with no CLI exit code or importable seam a test in the closed oracle registry can assert"
       },
       "recordedAt": "2026-08-30T06:03:24.891Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "50ad0f9a-e4c4-4c9c-8855-ba18f5e3e1ee",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:46.802Z"
     },
     {
       "schemaVersion": 1,
@@ -498,6 +542,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "65edfb56-fb5f-4e6f-aec1-0c1555d75ed6",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:45.797Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "65f9fe89-e766-4580-8a41-c0390fb7231e",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -528,6 +583,17 @@
         "value": "skill-prose prompting fix (browser-tool-detection.md Step 0 + ux-lock scope-and-limitations.md) — no CLI/exit-code seam exists for whether the agent checks a target repo for a CDP mechanism before concluding blocked; same document-only class as this repo's existing gate-honesty entries"
       },
       "recordedAt": "2026-09-09T06:52:31.690Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "743d33e8-bd64-423d-818d-84615528f8b4",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/audit-delta-auditor-path.test.mjs"
+      },
+      "recordedAt": "2026-12-10T18:27:07.038Z"
     },
     {
       "schemaVersion": 1,
@@ -927,6 +993,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "c8a81b23-fe68-45c5-9d5d-4f563d604f14",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-reach-provenance.test.mjs"
+      },
+      "recordedAt": "2026-12-10T15:44:48.914Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "c9ebd9f9-5aa4-4de4-aaff-f7b5b5f9e809",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -1210,72 +1287,6 @@
         "value": "tests/unlocked-fixes-mode.test.mjs"
       },
       "recordedAt": "2026-09-06T11:13:31.233Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "1f91afb9-d115-4f52-bcfd-9242249532e4",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/visual-capture-settle.test.mjs"
-      },
-      "recordedAt": "2026-12-10T15:44:44.699Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "32e707f2-d260-4d8d-b5eb-d966f073f4f2",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/visual-bundle-id.test.mjs"
-      },
-      "recordedAt": "2026-12-10T15:44:49.964Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "380d6064-2fb3-44e4-975f-f366c4b52181",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/visual-reach-provenance.test.mjs"
-      },
-      "recordedAt": "2026-12-10T15:44:47.796Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "50ad0f9a-e4c4-4c9c-8855-ba18f5e3e1ee",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/visual-reach-provenance.test.mjs"
-      },
-      "recordedAt": "2026-12-10T15:44:46.802Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "65edfb56-fb5f-4e6f-aec1-0c1555d75ed6",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/visual-reach-provenance.test.mjs"
-      },
-      "recordedAt": "2026-12-10T15:44:45.797Z"
-    },
-    {
-      "schemaVersion": 1,
-      "issueId": "c8a81b23-fe68-45c5-9d5d-4f563d604f14",
-      "storeFingerprint": "d5a9d07b91225a93",
-      "state": "fixed",
-      "disposition": {
-        "kind": "test",
-        "value": "tests/visual-reach-provenance.test.mjs"
-      },
-      "recordedAt": "2026-12-10T15:44:48.914Z"
     }
   ]
 }
