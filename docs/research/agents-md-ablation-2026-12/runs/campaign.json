@@ -1,0 +1,7 @@
+{
+  "seed": "ablation-1",
+  "model": "claude-sonnet-5-5",
+  "fixture_sha": "8d471c68f6f1a18bf82aa3871eb9120979fefc2a",
+  "variants_manifest_sha256": "7dce4726d6eb0784b6a165277f0239c1ca16c44adb35c0b99647556a9ad31da8",
+  "epoch": 1
+}
