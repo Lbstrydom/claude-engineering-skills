@@ -71,9 +71,10 @@ further spend is authorised (total spent $11.77 of $55, measured).
   this model does not produce the contract; that is the one measured instance of the file earning its tokens.
 - **Nothing is cut.** Class b ties on T1/T7 and T2 is void; class a is untested (T5 saturated) or weak (T6). Absence of a
   measured gap on an unsighted instrument is not evidence the rules are removable.
-- **`runs/frozen/campaign.json` is committed**: 106 bytes, a deterministic function of the committed contract files
-  (`freeze` regenerates it byte-identically), and `report` refuses a stage ≠ R without it. It is category B in
-  `docs/reference/gitignore-policy.md` terms, not volatile state.
+- **`runs/frozen/campaign.json` is committed as a run-evidence record, not a generated artifact.** `run` writes it (`bindCampaignConfig`) to bind
+  the campaign to its contract digest, like `runs.jsonl`; it is outside the generated-artifact A/B categories, which cover
+  files a command regenerates. Its content is the digest plus epoch, and a test (`committed contract record`) fails `npm test`
+  if it or `tasks/manifest.sha256` drifts from the regenerated digest. Re-froze once (deviation 6).
 
 ### What a rerun needs (epoch 2)
 

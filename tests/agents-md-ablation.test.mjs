@@ -457,3 +457,13 @@ test('final gate G1/G2: fill-check exits nonzero when lost or exhausted; the los
   assert.ok(pre > runBlock.indexOf('recoverLedger('), 'pre-run pause must follow recovery');
   assert.match(runBlock, /lostThisRun >= 2 \|\| \(!ack && lostAttempts\(readLedger\(lf2\)\) >= 2\)/);
 });
+
+test('committed contract record: manifest.sha256 and runs/frozen/campaign.json equal the regenerated digest', () => {
+  const R = path.join(REPO, 'docs/research/agents-md-ablation-2026-12');
+  const out = path.join(mk(), 'regen.sha256');
+  execFileSync(process.execPath, [path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'freeze', '--out', out], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const regen = fs.readFileSync(out, 'utf8').trim();
+  assert.match(regen, /^[0-9a-f]{64}$/, 'vacuous-pass guard: freeze must emit a real digest');
+  assert.equal(fs.readFileSync(path.join(R, 'tasks/manifest.sha256'), 'utf8').trim(), regen, 'tasks/manifest.sha256 is stale: a changed contract file is a new epoch');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(R, 'runs/frozen/campaign.json'), 'utf8')).contract_digest, regen, 'runs/frozen/campaign.json records a different digest than the contract');
+});
