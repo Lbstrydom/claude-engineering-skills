@@ -41,7 +41,7 @@ the ~24k-token AGENTS.md load (fill-check, measured) on every run. T4 is the onl
    weak (T6). Rule O needs a sighted instrument before it may authorise a cut, so the hypothesis "only general advice is
    removable" is **neither supported nor refuted**.
 
-## Recommended approach
+## Recommended approach (as proposed before the decision)
 
 1. **Do not run Stage B as designed** (expected ~$20 for Vb, Vc, Vbc). It would run on an instrument that cannot adjudicate
    class a, and its class b result rests on a void T2.
@@ -61,3 +61,31 @@ the ~24k-token AGENTS.md load (fill-check, measured) on every run. T4 is the onl
 ## Not verified
 
 T2 grader strictness; whether T6's sentinel failures are model drift or AGENTS.md wording; any Stage B arm (not run).
+
+## Close-out (decided by Louis, 2026-12-10)
+
+**Verdict: instrument not sighted; no cut justified. Campaign closed at Stage A.** Stage B and epoch 2 are not run and no
+further spend is authorised (total spent $11.77 of $55, measured).
+
+- **Keep the class-c tripwire.** T4 (CLI smoke contract + stdout drain): V0 5/5 vs Vnull 0/5 (measured). Without AGENTS.md
+  this model does not produce the contract; that is the one measured instance of the file earning its tokens.
+- **Nothing is cut.** Class b ties on T1/T7 and T2 is void; class a is untested (T5 saturated) or weak (T6). Absence of a
+  measured gap on an unsighted instrument is not evidence the rules are removable.
+- **`runs/frozen/campaign.json` is committed**: 106 bytes, a deterministic function of the committed contract files
+  (`freeze` regenerates it byte-identically), and `report` refuses a stage ≠ R without it. It is category B in
+  `docs/reference/gitignore-policy.md` terms, not volatile state.
+
+### What a rerun needs (epoch 2)
+
+1. A **T5 replacement** the model fails unaided (check at 5 Vnull runs first; T5 is saturated, 5/5 both arms).
+2. A **T2 grader check**: read the 10 final texts and decide whether the literal `measured` requirement is too lexical, then
+   re-baseline on Vnull.
+3. **T6 hardening** so V0 reaches at least 4/5 (it fails `model-sentinel-not-concrete-id` in 3 of 5 runs, possibly a real
+   AGENTS.md compliance gap).
+4. Re-freeze (new digest, epoch bump), rerun Stage R for V0, then Stage A, then ask Louis for fresh Stage B approval.
+   Procedure: `docs/runbooks/agents-md-ablation-rerun.md`.
+
+### Trigger for a rerun
+
+**AGENTS.md approaching its 79,000-character cap** (`npm run context:check`), or a new model generation, whichever comes
+first. Until then, trim by the kernel-shrink plan's gate-enforced pointers, not by this campaign.

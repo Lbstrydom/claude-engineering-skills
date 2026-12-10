@@ -1,6 +1,6 @@
 # Plan: AGENTS.md instruction ablation — which always-loaded rules does the model already follow?
 - **Date**: 2026-12-10
-- **Status**: Audited (GPT 3 rounds + Gemini APPROVE). **Louis approved option 1 on 2026-12-10: Stages R + A only, cap $55.** Stage B needs a fresh approval on the variance report.
+- **Status**: **CLOSED 2026-12-10, no cut justified (Stage A instrument not sighted; Louis decided, Stage B and epoch 2 not run).** Earlier: Audited (GPT 3 rounds + Gemini APPROVE). **Louis approved option 1 on 2026-12-10: Stages R + A only, cap $55.** Stage B needs a fresh approval on the variance report.
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; a research harness, task corpus and a research note; `AGENTS.md` changes only in a later, separate PR if the evidence justifies them)
 - **Mode**: campaign
@@ -460,3 +460,5 @@ Recommended: **option 1**. It buys the variance and the "can the instrument see 
 
 - **/audit-plan** session `audit-plan-1796886857586-85600` (2026-12-10). GPT rounds: R1 H:8 M:2 → R2 H:5 → R3 H:4. **All 19 accepted and fixed (acceptance 100% every round)**. Rulings are in the ledger; the main R1 finding was that a linked fixture worktree lets `load-env` reach the main checkout's `.env`. Stopped at the 3-round default cap with findings narrowing from experiment design to mechanics.
 - **Final gate** (Gemini, `gemini-4-neon`): R1 CONCERNS, gate blocked. G1 (blocking): arm asymmetry and instruction recovery from git history, fixed by history-free cell repos. G2 (debt): `fixture:create --install` so the npm cache is warm, fixed. **R2 APPROVE**, gate `approve` (blocking 0, debt 0).
+
+- **Close-out (2026-12-10)**: Stages R and A ran ($11.77 of the $55 cap, measured). Stage A: V0 7/10 on T5/T6, gap 2, `sighted:false`, so Rule O could not authorise a cut. Louis closed the campaign as "no cut justified"; Stage B and epoch 2 were not run and no further spend is authorised. Evidence for keeping the class-c tripwire: T4 V0 5/5 vs Vnull 0/5. Rerun needs and trigger: [variance-report.md](../research/agents-md-ablation-2026-12/variance-report.md) §Close-out.
