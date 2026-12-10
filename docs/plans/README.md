@@ -77,6 +77,7 @@ This is the list to read when asking "what is in flight?".
 | [make `npm test` hang-proof (a per-test stall limit and an idle watchdog)](./test-runner-hang-guard.md) | `In Progress` | implemented and audited on branch claude/wonderful-vaughan-7cdb0c; PR open, merge pending |
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
+| [visual-audit — fix the six wine-cellar-app upstream reports (determinism, gate output, provenance, reach, pinning)](./visual-audit-wine-reports-2026-12.md) | `Draft` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
 | [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 

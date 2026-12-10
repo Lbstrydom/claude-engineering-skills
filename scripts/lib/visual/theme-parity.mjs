@@ -73,8 +73,10 @@ export function runThemeParity(nodesByTheme, contract) {
       if (av == null || bv == null) continue;
       if (av !== bv) continue; // it DID change across themes → fine
       if (av === '0,0,0,0') continue; // transparent — nothing to adapt
-      const prov = a.matched?.[prop] ?? (Array.isArray(a.declarations) ? resolveProvenance(a.declarations, prop) : null);
-      if (prov?.usesToken) continue; // tokened + same value across themes is a deliberate theme-agnostic token
+      if (a.provenance === 'unavailable' || b.provenance === 'unavailable') continue; // declarations never collected: unverified, NOT a false literal (wine 50ad0f9a)
+      const provOf = (x) => x.matched?.[prop] ?? (Array.isArray(x.declarations) ? resolveProvenance(x.declarations, prop) : null);
+      // Token-mapped in EITHER theme means the colour is deliberately mapped (order-independent).
+      if (provOf(a)?.usesToken || provOf(b)?.usesToken) continue; // tokened + same value across themes is a deliberate theme-agnostic token
       out.push(mk('theme_unmapped_token', a, prop, 'value should adapt across themes (token-mapped)', `literal ${av} identical in ${tA} & ${tB}`, [tA, tB]));
     }
   }
