@@ -19,7 +19,6 @@ This is the list to read when asking "what is in flight?".
 
 | Plan | Status | Notes |
 |---|---|---|
-| [AGENTS.md instruction ablation — which always-loaded rules does the model already follow?](./agents-md-instruction-ablation.md) | `Draft` | audited (GPT 3 rounds + Gemini APPROVE). No paid run before Louis approves the spend (§10). |
 | [AGENTS.md kernel shrink, staged (tripwire / pointer / dossier inventory)](./agents-md-kernel-shrink.md) | `In Progress` | stages 1-4 done (the staged shrink pauses here); stage 5 NOT SCHEDULED, pending Louis |
 | [The audit admits extensionless git hook scripts](./audit-admits-extensionless-hook-scripts.md) | `Approved` |  |
 | [The audit brief condenses the instruction file by section, not by head](./audit-brief-section-coverage.md) | `In Progress` |  |
@@ -125,6 +124,7 @@ source comments that no docs linter sees — stays valid.
 | [Adoption fit check — doctor measures, then recommends fleet + gate settings](./adoption-fit-check.md) | `Complete` |  |
 | [The five aged-out acceptances that are real, still live, and no longer surfaced](./aged-out-acceptance-remainder.md) | `Complete` | §3 (`b091a8ab`) and §4 (`e3da8d42`) shipped 2026-09-14, each had a concrete fix shape already and went… |
 | [Agent-context prompting best practice + lean always-loaded context](./agent-context-prompting-best-practice.md) | `Complete` |  |
+| [AGENTS.md instruction ablation — which always-loaded rules does the model already follow?](./agents-md-instruction-ablation.md) | `Complete` | closed 2026-12-10, no cut justified… |
 | [AI Context Sync — Reconcile Drift, Detect Drift, Copilot Slash-Command Parity](./ai-context-sync.md) | `Complete` | all 6 phases shipped 2026-04-26 / 2026-04-27 |
 | [allowTiered — per-call execution gate for tiered pipeline / shadow](./allow-tiered-callsite-gate.md) | `Complete` | audited (`/audit-code`, 1 GPT round + Gemini APPROVE, 0 new findings), shipped, verified via direct repro +… |
 | [Anthropic Backend Routing (Agent SDK credit prep)](./anthropic-backend-routing.md) | `Complete` | implemented + audited (R1→R3 + Gemini) |

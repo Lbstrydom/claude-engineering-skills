@@ -1,6 +1,6 @@
 # Plan: AGENTS.md instruction ablation — which always-loaded rules does the model already follow?
 - **Date**: 2026-12-10
-- **Status**: **CLOSED 2026-12-10, no cut justified (Stage A instrument not sighted; Louis decided, Stage B and epoch 2 not run).** Earlier: Audited (GPT 3 rounds + Gemini APPROVE). **Louis approved option 1 on 2026-12-10: Stages R + A only, cap $55.** Stage B needs a fresh approval on the variance report.
+- **Status**: Complete — closed 2026-12-10, no cut justified (Stage A instrument not sighted; Louis decided, Stage B and epoch 2 not run). Earlier: Audited (GPT 3 rounds + Gemini APPROVE). **Louis approved option 1 on 2026-12-10: Stages R + A only, cap $55.** Stage B needs a fresh approval on the variance report.
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; a research harness, task corpus and a research note; `AGENTS.md` changes only in a later, separate PR if the evidence justifies them)
 - **Mode**: campaign
@@ -57,7 +57,7 @@ graph LR
   R --> G
   G --> L
   M["createMeter<br/>(budget ledger)"] --- R
-  L --> REP["report: variance-report.md,<br/>verdict.md"]
+  L --> REP["report: variance-report.md (incl. verdict)"]
 ```
 
 **Per-cell sequence (serial, concurrency 1). Each cell gets a fresh, disposable, independent workspace.** It is never the linked fixture worktree itself (audit R1 H4/H5).
@@ -303,7 +303,7 @@ Let `F(arm, tasks)` be the number of failed **scored** runs, pooled over the lis
 | `docs/research/agents-md-ablation-2026-12/tasks/manifest.json` | create | The T0-T7 prompts, seed edits, allowlist, `timeout_seconds`, grader id; T6's stub loader path; sha256 at freeze | Frozen corpus (§C2) |
 | `docs/research/agents-md-ablation-2026-12/variants/manifest.json` | create | `fixture_sha`, then per class the `{ordinal, h2, sha256}` entries and the pointer text, plus the obligation map (§3.6) | Variants are data, not code (#4) |
 | `tests/agents-md-ablation.test.mjs` | create | See §9 | Graders and guards must be seen to fail (verification discipline §3) |
-| `docs/research/agents-md-ablation-2026-12/rehearsal.md`, `variance-report.md`, `verdict.md`, `deviations.md`, `runs/<stage>/runs.jsonl` | create (Phase 2) | Evidence and write-up | §C11 |
+| `docs/research/agents-md-ablation-2026-12/rehearsal.md`, `variance-report.md` (carries the verdict), `deviations.md`, `runs/<stage>/runs.jsonl` | create (Phase 2) | Evidence and write-up | §C11 |
 | `AGENTS.md`, `docs/reference/agents-md-dossiers.md`, `skills/plan/SKILL.md`, `skills/audit-plan/SKILL.md`, `skills/audit-code/SKILL.md` | modify (Phase 2 PR, **only if a rule passes**) | Move or shorten the passing units. Repoint the three citations if their units move | Separate PR, never merged by this session |
 
 No new `npm run` alias (every alias is a public surface that other gates census). The CLI runs as `node scripts/agents-md-ablation.mjs …`.
@@ -318,7 +318,7 @@ No new `npm run` alias (every alias is a public surface that other gates census)
 
 **Phase 4 — Paid stages (after approval)**: R, A, then (Louis) B, C, and optionally opt. Files: `docs/research/agents-md-ablation-2026-12/rehearsal.md` (create), `docs/research/agents-md-ablation-2026-12/variance-report.md` (create), `docs/research/agents-md-ablation-2026-12/deviations.md` (create).
 
-**Phase 5 — Verdict + cut PR**: Files: `docs/research/agents-md-ablation-2026-12/verdict.md` (create), `AGENTS.md` (modify, conditional), `docs/reference/agents-md-dossiers.md` (modify, conditional).
+**Phase 5 — Verdict + cut PR**: Files: `docs/research/agents-md-ablation-2026-12/variance-report.md` (create), `AGENTS.md` (modify, conditional), `docs/reference/agents-md-dossiers.md` (modify, conditional).
 
 **Close-out (not a phase)**: `npm run context:check`, `npm run gates:check`, `npm run skills:check`, `npm run checklist:gen:check`, `npm run docs:refs:gate`, `npm run help:readonly:gate`, `npm run stdout:flush:gate`, the targeted test file plus the 155 test files that name AGENTS.md, `npm run guards:preflight`, then push `--no-verify` (CES feature branch rule).
 
@@ -411,10 +411,10 @@ No new `npm run` alias (every alias is a public surface that other gates census)
 - **ledger**: `docs/research/agents-md-ablation-2026-12/deviations.md`. Anything off-contract goes to Louis before the PR opens.
 
 ### C11 — Done means artifact
-- **done-evidence**: docs/research/agents-md-ablation-2026-12/verdict.md, docs/research/agents-md-ablation-2026-12/variance-report.md, docs/research/agents-md-ablation-2026-12/rehearsal.md, docs/research/agents-md-ablation-2026-12/tasks/manifest.json, docs/research/agents-md-ablation-2026-12/variants/manifest.json
+- **done-evidence**: docs/research/agents-md-ablation-2026-12/variance-report.md, docs/research/agents-md-ablation-2026-12/rehearsal.md, docs/research/agents-md-ablation-2026-12/tasks/manifest.json, docs/research/agents-md-ablation-2026-12/variants/manifest.json
 
 ### C12 — Close-out claims check
-- **claims-check**: `docs/research/agents-md-ablation-2026-12/verdict.md` and the Phase-2 PR body. Every figure traces to a `runs.jsonl` row or a command and carries measured / derived / expected.
+- **claims-check**: `docs/research/agents-md-ablation-2026-12/variance-report.md` and the Phase-2 PR body. Every figure traces to a `runs.jsonl` row or a command and carries measured / derived / expected.
 
 ---
 

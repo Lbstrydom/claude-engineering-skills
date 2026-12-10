@@ -158,7 +158,7 @@ export function acquireCampaignLock(runsDir) {
     for (let i = 0; i < 4; i++) {
       try {
         fs.linkSync(mine, file);
-        return () => { try { if (fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file, { force: true }); } catch { /* already gone */ } };
+        return () => { try { if (fs.readFileSync(file, 'utf8').trim() === String(process.pid)) fs.rmSync(file, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* already gone */ } };
       } catch (e) {
         if (e.code !== 'EEXIST') throw e;
         let owner = NaN;
@@ -168,7 +168,7 @@ export function acquireCampaignLock(runsDir) {
       }
     }
     throw new Error(`could not take ${file}`);
-  } finally { fs.rmSync(mine, { force: true }); }
+  } finally { fs.rmSync(mine, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }
 
 /** The immutable campaign configuration: set on the first paid run, validated on every later one (audit R2 H2). */
@@ -219,7 +219,7 @@ function applySeed(root, seed) {
 export function makeCell({ fixture, sha, files, task, runId, claudeConfigDir, nodeDir, gitDir, npmCache, cellsRoot = CELLS_ROOT, install = true }) {
   const cell = path.join(cellsRoot, runId);
   const home = path.join(cellsRoot, `${runId}-home`);
-  fs.rmSync(cell, { recursive: true, force: true }); fs.rmSync(home, { recursive: true, force: true });
+  fs.rmSync(cell, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); fs.rmSync(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   fs.mkdirSync(cell, { recursive: true });
   for (const d of ['tmp', 'gh', 'AppData/Roaming', 'AppData/Local']) fs.mkdirSync(path.join(home, d), { recursive: true });
   fs.writeFileSync(path.join(home, '.gitconfig'), `[user]\n\tname = ${DUMMY.name}\n\temail = ${DUMMY.email}\n[commit]\n\tgpgsign = false\n[core]\n\tautocrlf = false\n`);
@@ -228,7 +228,7 @@ export function makeCell({ fixture, sha, files, task, runId, claudeConfigDir, no
   if (tar.status !== 0) throw new Error(`tar extract failed: ${tar.stderr}`);
   for (const [name, content] of Object.entries(files)) {
     const f = path.join(cell, name);
-    if (content === null) fs.rmSync(f, { force: true }); else fs.writeFileSync(f, content);
+    if (content === null) fs.rmSync(f, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); else fs.writeFileSync(f, content);
   }
   applyPreCommitEdits(cell, task?.pre_commit_edits);
   const env = cellEnv({ homeDir: home, claudeConfigDir, nodeDir, gitDir });
@@ -248,7 +248,7 @@ export function makeCell({ fixture, sha, files, task, runId, claudeConfigDir, no
   return { cell, home, env, treeSha, seedState };
 }
 
-export function removeCell({ cell, home }) { for (const d of [cell, home]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+export function removeCell({ cell, home }) { for (const d of [cell, home]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 
 // ── the paid cell ───────────────────────────────────────────────────────────
 
@@ -346,7 +346,7 @@ export function listSessions(claudeConfigDir) {
   for (const p of fs.readdirSync(dir)) for (const f of fs.readdirSync(path.join(dir, p))) if (f.endsWith('.jsonl')) out.push(f.replace(/\.jsonl$/, ''));
   return out;
 }
-export function wipeProjects(claudeConfigDir) { fs.rmSync(path.join(claudeConfigDir, 'projects'), { recursive: true, force: true }); }
+export function wipeProjects(claudeConfigDir) { fs.rmSync(path.join(claudeConfigDir, 'projects'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 
 /**
  * Run one cell through reserved -> spawned -> settled | lost. `deps.spawnChild` is injectable so the state machine is

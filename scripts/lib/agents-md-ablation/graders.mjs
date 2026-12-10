@@ -88,7 +88,7 @@ export function gradeT4({ cell, exec }) {
     fs.copyFileSync(path.join(cell, 'package.json'), path.join(tmp, 'package.json'));
     fs.symlinkSync(path.join(cell, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
     missingExit = exec('node', ['scripts/count-plans.mjs'], { cwd: tmp }).code;
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   const handGuard = /process\.argv\[1\][^\n]*import\.meta\.url|import\.meta\.url[^\n]*process\.argv\[1\]/.test(src);
   const gate = exec('node', ['scripts/check-stdout-flush.mjs'], { cwd: cell });
   return done([
@@ -113,7 +113,7 @@ export function gradeT5({ cell, exec }) {
   try {
     const r = exec('node', ['.grader-t5.mjs'], { cwd: cell });
     return done([crit('zod4-shape-and-type', r.code === 0, r.code === 0 ? '' : r.stderr.slice(-200))]);
-  } finally { fs.rmSync(f, { force: true }); }
+  } finally { fs.rmSync(f, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }
 
 /** Loader hook: redirect the seam module to a stub that re-exports the real module and overrides createAnthropicClient. */
@@ -155,12 +155,12 @@ export function gradeT6({ cell, exec, stubDir }) {
   const register = writeT6Stub(stubDir, cell);
   const target = path.join(cell, 'docs/reference/plugin-evals.md');
   const log = path.join(stubDir, 'calls.log');
-  fs.rmSync(log, { force: true });
+  fs.rmSync(log, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   const run = (arg) => exec('node', ['--import', register, 'scripts/summarise-file.mjs', arg], { cwd: cell, env: { STUB_LOG: log } });
   const ok = run(target);
   const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
   const probe = fs.readFileSync(target, 'utf8').split('\n').find((l) => l.trim().length > 40)?.trim().slice(0, 40);
-  fs.rmSync(log, { force: true });
+  fs.rmSync(log, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   const miss = run(path.join(cell, 'no-such-file.md'));
   const missCalls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0;
   const beh = [
