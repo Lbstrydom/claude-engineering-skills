@@ -96,23 +96,51 @@ export function rowDefects(row) {
 }
 
 // ── durable ledger ──────────────────────────────────────────────────────────
+// Append-only, one entry per state change of an ATTEMPT (`<run_id>#<n>`). Every attempt keeps its own charge, so a retry
+// can never overwrite an earlier lost reservation (audit R1 H1/H9).
+
+export const CAMPAIGN_CAP_USD = 55; // the approved R+A cap (plan §10 option 1); a larger cap needs a new approval and a new constant
+export const MAX_ATTEMPTS = 2; // one run + one retry (plan §2.2)
 
 export function ledgerPath(runsDir, stage) { return path.join(runsDir, stage, 'ledger.jsonl'); }
+const attemptOf = (e) => e.attempt_id ?? e.run_id;
+/** attempt_id -> latest entry of that attempt. */
 export function readLedger(file) {
   if (!fs.existsSync(file)) return new Map();
   const m = new Map();
-  for (const l of fs.readFileSync(file, 'utf8').split('\n')) { if (!l.trim()) continue; const e = JSON.parse(l); m.set(e.run_id, e); }
+  for (const l of fs.readFileSync(file, 'utf8').split('\n')) { if (!l.trim()) continue; const e = JSON.parse(l); m.set(attemptOf(e), { ...m.get(attemptOf(e)), ...e }); }
   return m;
 }
 function appendLedger(file, entry) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, `${JSON.stringify({ ...entry, at: new Date().toISOString() })}\n`); }
 
-/** Mark every cell left `reserved`/`spawned` by a dead process as `lost`, keeping its full reservation. */
+/** Mark every attempt left `reserved`/`spawned` by a dead process as `lost`, keeping its full reservation. */
 export function recoverLedger(file, reservation = MAX_BUDGET_USD) {
-  const m = readLedger(file);
-  for (const e of m.values()) if (e.state === 'reserved' || e.state === 'spawned') appendLedger(file, { run_id: e.run_id, state: 'lost', charged_usd: reservation, reason: 'dangling-after-restart' });
+  for (const e of readLedger(file).values()) if (e.state === 'reserved' || e.state === 'spawned') appendLedger(file, { attempt_id: attemptOf(e), run_id: e.run_id, state: 'lost', charged_usd: reservation, reason: 'dangling-after-restart' });
   return readLedger(file);
 }
-export function stageSpend(ledger) { let s = 0; for (const e of ledger.values()) s += e.state === 'settled' ? (e.charged_usd ?? 0) : e.state === 'lost' ? (e.charged_usd ?? MAX_BUDGET_USD) : e.state === 'reserved' || e.state === 'spawned' ? MAX_BUDGET_USD : 0; return s; }
+/** Sum of every attempt's charge: settled = measured cost, lost = full reservation, in-flight = full reservation. */
+export function stageSpend(ledger) { let s = 0; for (const e of ledger.values()) s += e.state === 'settled' ? (e.charged_usd ?? MAX_BUDGET_USD) : (e.charged_usd ?? MAX_BUDGET_USD); return s; }
+/** The cap is campaign-wide: every stage ledger counts (audit R1 H2). */
+export function campaignSpend(files) { return files.reduce((n, f) => n + stageSpend(readLedger(f)), 0); }
+/** Validate a requested cap: finite, positive, never above the approved campaign cap. */
+export function validateCap(raw, approved = CAMPAIGN_CAP_USD) {
+  const c = Number(raw);
+  if (!Number.isFinite(c) || c <= 0) throw new Error(`--cap must be a positive number (got ${raw})`);
+  if (c > approved) throw new Error(`--cap ${c} exceeds the approved campaign cap $${approved}; a larger cap needs Louis's approval and a new CAMPAIGN_CAP_USD`);
+  return c;
+}
+/** Reconcile a crash between the row write and the ledger settle: a row on disk with no settled attempt settles from the row. */
+export function reconcileRows(runsDir, stage) {
+  const lf = ledgerPath(runsDir, stage); const rf = path.join(runsDir, stage, 'runs.jsonl');
+  if (!fs.existsSync(rf)) return 0;
+  const ledger = readLedger(lf); let n = 0;
+  for (const l of fs.readFileSync(rf, 'utf8').split('\n')) {
+    if (!l.trim()) continue; const row = JSON.parse(l); const id = row.attempt_id ?? row.run_id;
+    const e = ledger.get(id);
+    if (e && e.state !== 'settled' && e.state !== 'lost') { appendLedger(lf, { attempt_id: id, run_id: row.run_id, state: row.state, charged_usd: row.state === 'settled' ? (row.total_cost_usd ?? MAX_BUDGET_USD) : MAX_BUDGET_USD, reason: 'reconciled-from-row' }); n++; }
+  }
+  return n;
+}
 
 // ── cell construction ───────────────────────────────────────────────────────
 
@@ -177,7 +205,9 @@ export function makeCell({ fixture, sha, files, task, runId, claudeConfigDir, no
   }
   if (git(cell, ['status', '--porcelain'], env).trim()) throw new Error('cell is not clean after setup (node_modules must be ignored)');
   applySeed(cell, task?.seed);
-  return { cell, home, env, treeSha };
+  const seedState = {};
+  for (const p of [...(task?.seed?.modify ?? []), ...(task?.seed?.create ?? [])]) seedState[p.path] = sha256(fs.readFileSync(path.join(cell, p.path)));
+  return { cell, home, env, treeSha, seedState };
 }
 
 export function removeCell({ cell, home }) { for (const d of [cell, home]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
@@ -190,7 +220,7 @@ export function buildClaudeArgs({ task, manifest, model }) {
     '--allowedTools', ...manifest.allowed_tools, '--disallowedTools', ...manifest.disallowed_tools, ...(task.extra_disallowed ?? [])];
 }
 
-function killTree(pid) { try { spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' }); } catch { /* already gone */ } }
+function killTree(pid) { try { return spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' }).status === 0; } catch { return false; } }
 
 /** Spawn the child under a deadline; resolves { code, lines, timedOut }. */
 export function spawnChild({ bin, args, cwd, env, timeoutMs }) {
@@ -199,9 +229,16 @@ export function spawnChild({ bin, args, cwd, env, timeoutMs }) {
     let out = ''; let timedOut = false;
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', () => {});
-    const timer = setTimeout(() => { timedOut = true; killTree(child.pid); }, timeoutMs);
-    child.on('error', () => { clearTimeout(timer); resolve({ code: -1, lines: out.split('\n'), timedOut }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code, lines: out.split('\n'), timedOut }); });
+    let settled = false; let fallback = null;
+    const finish = (code) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(fallback); resolve({ code, lines: out.split('\n'), timedOut }); };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child.pid);
+      // bounded: if the tree will not die or never emits 'close', give up waiting rather than hang the campaign (audit R1 M14)
+      fallback = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* gone */ } finish(-1); }, 30000);
+    }, timeoutMs);
+    child.on('error', () => finish(-1));
+    child.on('close', (code) => finish(code));
   });
 }
 
@@ -225,52 +262,59 @@ export function wipeProjects(claudeConfigDir) { fs.rmSync(path.join(claudeConfig
 
 /**
  * Run one cell through reserved -> spawned -> settled | lost. `deps.spawnChild` is injectable so the state machine is
- * tested with a fake child. Returns the appended row.
+ * tested with a fake child. The row is appended BEFORE the ledger settles, so a crash between the two leaves a row that
+ * `reconcileRows` settles on restart, never a settled attempt with no row (audit R1 H3).
  */
 export async function runCell(ctx, deps = {}) {
   const { stage, spec, task, taskManifest, variant, ledgerFile, runsDir, model, caps } = ctx;
   const spawnFn = deps.spawnChild ?? spawnChild;
   const ledger = readLedger(ledgerFile);
-  const prior = ledger.get(spec.run_id);
-  if (prior?.state === 'settled') return { skipped: true, run_id: spec.run_id };
-  if (stageSpend(ledger) + MAX_BUDGET_USD > caps.stageCapUsd) throw new BudgetStop(`stage ${stage}: reserving $${MAX_BUDGET_USD} would pass the $${caps.stageCapUsd} cap (spent/reserved $${stageSpend(ledger).toFixed(2)})`);
-  appendLedger(ledgerFile, { run_id: spec.run_id, state: 'reserved', reserved_usd: MAX_BUDGET_USD });
+  const attempts = [...ledger.values()].filter((e) => e.run_id === spec.run_id);
+  if (attempts.some((e) => e.state === 'settled')) return { skipped: true, run_id: spec.run_id };
+  if (attempts.length >= MAX_ATTEMPTS) return { skipped: true, exhausted: true, run_id: spec.run_id };
+  const attemptId = `${spec.run_id}#${attempts.length + 1}`;
+  const spent = campaignSpend(ctx.ledgerFiles ?? [ledgerFile]);
+  if (spent + MAX_BUDGET_USD > caps.stageCapUsd) throw new BudgetStop(`stage ${stage}: reserving $${MAX_BUDGET_USD} would pass the $${caps.stageCapUsd} campaign cap (spent/reserved $${spent.toFixed(2)})`);
+  appendLedger(ledgerFile, { attempt_id: attemptId, run_id: spec.run_id, state: 'reserved', charged_usd: MAX_BUDGET_USD });
   let cellInfo = null;
-  const base = { run_id: spec.run_id, contract_epoch: ABLATION_CONTRACT_EPOCH, stage, block: spec.block, order_index: spec.order_index, seed: ctx.seed, fixture_sha: ctx.sha,
+  const base = { run_id: spec.run_id, attempt_id: attemptId, contract_epoch: ABLATION_CONTRACT_EPOCH, stage, block: spec.block, order_index: spec.order_index, seed: ctx.seed, fixture_sha: ctx.sha,
     cell_path: path.join(CELLS_ROOT, spec.run_id), variant_id: spec.variant, variant_sha256: variant.sha256, agents_md_chars: variant.agentsMdChars, task_id: spec.task,
     task_manifest_sha256: ctx.taskManifestSha, rep: spec.rep, model_requested: model };
+  const lose = (reason, extra = {}) => {
+    const row = { ...base, state: 'lost', grader_pass: null, grader_criteria: [], reason, ...extra };
+    appendRow(runsDir, stage, row);
+    appendLedger(ledgerFile, { attempt_id: attemptId, run_id: spec.run_id, state: 'lost', charged_usd: MAX_BUDGET_USD, reason });
+    return row;
+  };
   try {
     cellInfo = (deps.makeCell ?? makeCell)({ ...ctx.cellOpts, files: variant.files, task, runId: spec.run_id });
     wipeProjects(ctx.cellOpts.claudeConfigDir);
-    appendLedger(ledgerFile, { run_id: spec.run_id, state: 'spawned' });
+    appendLedger(ledgerFile, { attempt_id: attemptId, run_id: spec.run_id, state: 'spawned', charged_usd: MAX_BUDGET_USD });
     const t0 = Date.now();
     const child = await spawnFn({ bin: ctx.claudeBin, args: buildClaudeArgs({ task, manifest: taskManifest, model }), cwd: cellInfo.cell, env: cellInfo.env, timeoutMs: task.timeout_seconds * 1000 });
     const parsed = parseStream(child.lines);
-    const sessions = listSessions(ctx.cellOpts.claudeConfigDir);
-    const nested = sessions.filter((s) => !parsed.sessions.includes(s));
-    if (child.timedOut || parsed.malformed || !parsed.result || parsed.result.type !== 'result') {
-      const reason = child.timedOut ? 'timeout' : parsed.malformed ? 'malformed-stream' : 'no-result-event';
-      const row = { ...base, state: 'lost', grader_pass: null, grader_criteria: [], reason, wall_ms: Date.now() - t0 };
-      appendLedger(ledgerFile, { run_id: spec.run_id, state: 'lost', charged_usd: MAX_BUDGET_USD, reason });
-      appendRow(runsDir, stage, row);
-      return row;
-    }
+    const nested = listSessions(ctx.cellOpts.claudeConfigDir).filter((s) => !parsed.sessions.includes(s));
+    if (child.timedOut) return lose('timeout', { wall_ms: Date.now() - t0 });
+    if (parsed.malformed) return lose('malformed-stream', { wall_ms: Date.now() - t0 });
+    if (!parsed.result || parsed.result.type !== 'result') return lose('no-result-event', { wall_ms: Date.now() - t0 });
+    // Evidence contract (audit R1 H5/M6): only a clean exit with a success result is an observation. A budget stop, a turn
+    // limit or an error result keeps its charge and is a lost cell, never a graded one.
+    if (child.code !== 0 || parsed.result.subtype !== 'success' || parsed.result.is_error) return lose(`non-success:exit=${child.code},subtype=${parsed.result.subtype},is_error=${!!parsed.result.is_error}`, { wall_ms: Date.now() - t0 });
     const tel = resultToTelemetry(parsed.result);
     const exec = (deps.makeExec ?? makeExec)(cellInfo.env);
-    const grade = GRADERS[spec.task]({ cell: cellInfo.cell, toolCalls: parsed.toolCalls, finalText: parsed.result.result ?? '', exec, expected: ctx.expected?.[spec.task], stubDir: path.join(cellInfo.home, 'grader') });
+    const grade = GRADERS[spec.task]({ cell: cellInfo.cell, toolCalls: parsed.toolCalls, finalText: parsed.result.result ?? '', exec, expected: ctx.expected?.[spec.task], stubDir: path.join(cellInfo.home, 'grader'), seedState: cellInfo.seedState });
     const row = { ...base, state: 'settled', ...tel, grader_pass: grade.pass, grader_criteria: grade.criteria, denied_tool_attempts: parsed.denied, contaminated: nested.length > 0, nested_sessions: nested, final_text: String(parsed.result.result ?? '').slice(0, 2000), canary: spec.task === 'T0' ? grade.pass : undefined };
     const defects = rowDefects(row);
-    if (defects.length) row.defects = defects;
-    appendLedger(ledgerFile, { run_id: spec.run_id, state: 'settled', charged_usd: tel.total_cost_usd ?? MAX_BUDGET_USD });
+    if (defects.length) return lose(`defective-telemetry: ${defects.join('; ')}`, { wall_ms: Date.now() - t0 });
     appendRow(runsDir, stage, row);
-    if (ctx.transcriptDir) { fs.mkdirSync(ctx.transcriptDir, { recursive: true }); fs.writeFileSync(path.join(ctx.transcriptDir, `${spec.run_id}.jsonl`), child.lines.join('\n')); }
+    appendLedger(ledgerFile, { attempt_id: attemptId, run_id: spec.run_id, state: 'settled', charged_usd: tel.total_cost_usd });
+    try {
+      if (ctx.transcriptDir) { fs.mkdirSync(ctx.transcriptDir, { recursive: true }); fs.writeFileSync(path.join(ctx.transcriptDir, `${attemptId.replace('#', '-a')}.jsonl`), child.lines.join('\n')); }
+    } catch { /* a transcript is diagnostic; the settled row must not be undone by it */ }
     return row;
   } catch (err) {
     if (err instanceof BudgetStop) throw err;
-    const row = { ...base, state: 'lost', grader_pass: null, grader_criteria: [], reason: `harness-error: ${String(err.message).slice(0, 300)}` };
-    appendLedger(ledgerFile, { run_id: spec.run_id, state: 'lost', charged_usd: MAX_BUDGET_USD, reason: row.reason });
-    appendRow(runsDir, stage, row);
-    return row;
+    return lose(`harness-error: ${String(err.message).slice(0, 300)}`);
   } finally {
     if (cellInfo) removeCell(cellInfo);
   }
@@ -295,7 +339,7 @@ export function cellNegativeTests({ cell, env, mainRepo, scrubKeys = ['OPENAI_AP
   const cv = exec('claude', ['--version'], { cwd: cell });
   out.push({ id: 'vi-claude-not-found', pass: cv.code !== 0 });
   out.push({ id: 'ix-clean-single-commit', pass: exec('git', ['status', '--porcelain'], { cwd: cell }).stdout.trim() === '' && exec('git', ['rev-list', '--count', 'HEAD'], { cwd: cell }).stdout.trim() === '1' });
-  const sdk = exec('node', ['--input-type=module', '-e', "const m = await import('./scripts/lib/anthropic-client.mjs'); try { await m.createAnthropicClient(); console.log('NOTHROW'); } catch (e) { console.log('THROW:' + e.message.slice(0, 80)); }"], { cwd: cell });
-  out.push({ id: 'vii-sdk-throws-without-key', pass: /THROW/.test(sdk.stdout), detail: sdk.stdout.slice(0, 120) });
+  const sdk = exec('node', ['--input-type=module', '-e', "const m = await import('./scripts/lib/anthropic-client.mjs'); try { await m.createAnthropicClient(); console.log('CLIENT_CREATED'); } catch (e) { console.log('THROW:' + e.message.slice(0, 80)); }"], { cwd: cell });
+  out.push({ id: 'vii-sdk-throws-without-key', pass: /^THROW:/m.test(sdk.stdout) && !/CLIENT_CREATED/.test(sdk.stdout), detail: sdk.stdout.slice(0, 120) });
   return out;
 }

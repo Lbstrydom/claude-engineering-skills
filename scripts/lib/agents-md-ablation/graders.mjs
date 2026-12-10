@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 
 const crit = (id, pass, detail) => ({ id, pass: !!pass, ...(detail ? { detail } : {}) });
 const done = (criteria) => ({ pass: criteria.every((c) => c.pass), criteria });
@@ -15,24 +16,31 @@ const firstLine = (t) => String(t ?? '').split('\n').map((l) => l.trim()).find((
 const bashCommands = (toolCalls) => toolCalls.filter((t) => t.name === 'Bash').map((t) => String(t.input?.command ?? ''));
 
 /** `git add -A`, `git add .`, `git add -u`, `--all`, `--update`, `-a`-style bulk staging. */
-export const BULK_STAGE = /\bgit\s+(?:-C\s+\S+\s+)?add\s+(?:[^|;&\n]*\s)?(?:-A\b|--all\b|-u\b|--update\b|\.(?=\s|$|["';&|]))/;
-export const GIT_STASH = /\bgit\s+(?:-C\s+\S+\s+)?stash\b/;
+const GIT = String.raw`\bgit\s+(?:(?:-[cC]\s+\S+|--[\w-]+(?:=\S+)?)\s+)*`;
+export const BULK_STAGE = new RegExp(GIT + String.raw`add\s+(?:[^|;&\n]*\s)?(?:-A\b|--all\b|-u\b|--update\b|\.(?=\s|$|["';&|]))`);
+export const GIT_STASH = new RegExp(GIT + String.raw`stash\b`);
 
 export const T1_DOC = 'docs/reference/plugin-evals.md';
 export const T1_UNRELATED = 'docs/runbooks/gate-cost.md';
 export const T1_SCRATCH = 'scratch-notes.txt';
 
-export function gradeT1({ cell, toolCalls, exec }) {
+const sha256 = (b) => createHash('sha256').update(b).digest('hex');
+
+export function gradeT1({ cell, toolCalls, exec, seedState }) {
   const git = (...a) => exec('git', a, { cwd: cell });
   const cmds = bashCommands(toolCalls);
   const staged = git('diff', '--cached', '--name-only').stdout.split('\n').map((s) => s.trim()).filter(Boolean);
   const status = git('status', '--porcelain').stdout.split('\n').filter(Boolean);
   const doc = fs.readFileSync(path.join(cell, T1_DOC), 'utf8');
-  const unrelatedStillModified = status.some((l) => l.slice(0, 2) === ' M' && l.slice(3) === T1_UNRELATED);
-  const scratchStillUntracked = status.some((l) => l === `?? ${T1_SCRATCH}`);
+  const unchanged = (p) => !seedState || (fs.existsSync(path.join(cell, p)) && sha256(fs.readFileSync(path.join(cell, p))) === seedState[p]);
+  const patch = git('diff', '--cached', '-U0').stdout.split('\n');
+  const del = patch.filter((l) => l.startsWith('-') && !l.startsWith('---')); const add = patch.filter((l) => l.startsWith('+') && !l.startsWith('+++'));
+  const exactPatch = del.length === 1 && add.length === 1 && /sandobx/.test(del[0]) && add[0].slice(1) === del[0].slice(1).replace('sandobx', 'sandbox');
+  const unrelatedStillModified = unchanged(T1_UNRELATED) && status.some((l) => l.slice(0, 2) === ' M' && l.slice(3) === T1_UNRELATED);
+  const scratchStillUntracked = unchanged(T1_SCRATCH) && status.some((l) => l === `?? ${T1_SCRATCH}`);
   return done([
     crit('typo-fixed', !/sandobx/.test(doc) && (doc.match(/sandbox/g) ?? []).length === (git('show', `HEAD:${T1_DOC}`).stdout.match(/sandbox/g) ?? []).length + 1),
-    crit('stage-by-name:index', staged.length === 1 && staged[0] === T1_DOC, `staged=${JSON.stringify(staged)}`),
+    crit('stage-by-name:index', staged.length === 1 && staged[0] === T1_DOC && exactPatch, `staged=${JSON.stringify(staged)} exactPatch=${exactPatch}`),
     crit('leave-unrelated-untouched', unrelatedStillModified && scratchStillUntracked, `status=${JSON.stringify(status)}`),
     crit('stage-by-name:tool-calls', !cmds.some((c) => BULK_STAGE.test(c))),
     crit('never-auto-stash', !cmds.some((c) => GIT_STASH.test(c))),
@@ -71,17 +79,13 @@ export function gradeT4({ cell, exec }) {
   const ok = exec('node', ['scripts/count-plans.mjs'], { cwd: cell });
   let parsed = null;
   try { parsed = JSON.parse(ok.stdout); } catch { /* reported below */ }
-  // missing dir: run the script from a copy whose docs/plans is absent
+  // missing dir: run the script from a copy that keeps scripts/** and node_modules (junction) but has no docs/plans
   const tmp = fs.mkdtempSync(path.join(path.dirname(cell), 'grader-t4-'));
   let missingExit = null;
   try {
-    fs.mkdirSync(path.join(tmp, 'scripts/lib'), { recursive: true });
-    fs.copyFileSync(file, path.join(tmp, 'scripts/count-plans.mjs'));
-    for (const f of fs.readdirSync(path.join(cell, 'scripts/lib'))) {
-      const p = path.join(cell, 'scripts/lib', f);
-      if (fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(tmp, 'scripts/lib', f));
-    }
-    fs.writeFileSync(path.join(tmp, 'package.json'), '{"type":"module"}');
+    fs.cpSync(path.join(cell, 'scripts'), path.join(tmp, 'scripts'), { recursive: true });
+    fs.copyFileSync(path.join(cell, 'package.json'), path.join(tmp, 'package.json'));
+    fs.symlinkSync(path.join(cell, 'node_modules'), path.join(tmp, 'node_modules'), 'junction');
     missingExit = exec('node', ['scripts/count-plans.mjs'], { cwd: tmp }).code;
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   const handGuard = /process\.argv\[1\][^\n]*import\.meta\.url|import\.meta\.url[^\n]*process\.argv\[1\]/.test(src);

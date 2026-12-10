@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 /**
  * Unit splitter: a byte-for-byte copy of the one inside `kernelEstimate` (scripts/lib/checklist/pilot.mjs), which is a
@@ -36,20 +37,30 @@ export const VARIANT_IDS = Object.freeze(['V0', 'Vnull', 'Vb', 'Vc', 'Vbc']);
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 const lf = (s) => s.replace(/\r\n/g, '\n');
 
-/** Every `stated` fragment with `statedIn: "AGENTS.md"` in the gate contracts (28 at 8d471c68). */
-export function loadGateFragments(repoRoot) {
-  const files = [];
-  const gdir = path.join(repoRoot, 'scripts', 'gate-contracts');
-  for (const f of fs.readdirSync(gdir)) if (f.endsWith('.json') && f !== '_exemptions.json') files.push(path.join(gdir, f));
-  const sdir = path.join(repoRoot, 'skills');
-  for (const d of fs.readdirSync(sdir)) {
-    const f = path.join(sdir, d, 'gate-contract.json');
-    if (fs.existsSync(f)) files.push(f);
+/**
+ * Every `stated` fragment with `statedIn: "AGENTS.md"` in the gate contracts (28 at 8d471c68). With `ref`, contracts are read
+ * from that commit (`git show`), never the working tree, so a test or run cannot drift with later edits (audit R1 M12).
+ */
+export function loadGateFragments(repoRoot, { ref } = {}) {
+  const entries = []; // [relative path, json text]
+  if (ref) {
+    const git = (...a) => execFileSync('git', ['-C', repoRoot, ...a], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    const names = git('ls-tree', '-r', '--name-only', ref, 'scripts/gate-contracts', 'skills').split('\n').filter(Boolean)
+      .filter((n) => (/^scripts\/gate-contracts\/[^/]+\.json$/.test(n) && !n.endsWith('/_exemptions.json')) || /^skills\/[^/]+\/gate-contract\.json$/.test(n));
+    for (const n of names) entries.push([n, git('show', `${ref}:${n}`)]);
+  } else {
+    const gdir = path.join(repoRoot, 'scripts', 'gate-contracts');
+    for (const f of fs.readdirSync(gdir)) if (f.endsWith('.json') && f !== '_exemptions.json') entries.push([`scripts/gate-contracts/${f}`, fs.readFileSync(path.join(gdir, f), 'utf8')]);
+    const sdir = path.join(repoRoot, 'skills');
+    for (const d of fs.readdirSync(sdir)) {
+      const f = path.join(sdir, d, 'gate-contract.json');
+      if (fs.existsSync(f)) entries.push([`skills/${d}/gate-contract.json`, fs.readFileSync(f, 'utf8')]);
+    }
   }
   const out = [];
-  for (const f of files) {
-    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-    for (const g of j.gates ?? []) if (g.statedIn === 'AGENTS.md' && typeof g.stated === 'string') out.push({ file: path.relative(repoRoot, f).replace(/\\/g, '/'), id: g.id, stated: g.stated });
+  for (const [file, text] of entries) {
+    const j = JSON.parse(text);
+    for (const g of j.gates ?? []) if (g.statedIn === 'AGENTS.md' && typeof g.stated === 'string') out.push({ file, id: g.id, stated: g.stated });
   }
   return out;
 }

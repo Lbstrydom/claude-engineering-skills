@@ -4,19 +4,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
 import { splitUnits, buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, indexUnits, validateManifest, variantFiles } from '../scripts/lib/agents-md-ablation/variants.mjs';
-import { gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE } from '../scripts/lib/agents-md-ablation/graders.mjs';
-import { planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, readLedger, stageSpend, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
+import { gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE, GIT_STASH } from '../scripts/lib/agents-md-ablation/graders.mjs';
+import { planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, reconcileRows, readLedger, stageSpend, campaignSpend, validateCap, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
 import { validBlocks, ruleO, bundleRule, instrumentSighted, fisherOneSided } from '../scripts/lib/agents-md-ablation/rules.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
-const base = fs.readFileSync(path.join(REPO, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n');
-const fragments = loadGateFragments(REPO);
-const manifest = buildManifest(base, 'testsha');
+const PIN = JSON.parse(fs.readFileSync(path.join(REPO, 'docs/research/agents-md-ablation-2026-12/variants/manifest.json'), 'utf8')).fixture_sha;
+const show = (f) => execFileSync('git', ['-C', REPO, 'show', `${PIN}:${f}`], { encoding: 'utf8', maxBuffer: 1 << 26 }).replace(/\r\n/g, '\n');
+const base = show('AGENTS.md');
+const fragments = loadGateFragments(REPO, { ref: PIN });
+const manifest = buildManifest(base, PIN);
 
 test('splitUnits is the kernelEstimate splitter (parity: same count, and the frozen pilot.mjs is unedited)', () => {
-  assert.equal(splitUnits(base).length, kernelEstimate({ repoRoot: REPO }).units);
+  assert.equal(splitUnits(fs.readFileSync(path.join(REPO, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n')).length, kernelEstimate({ repoRoot: REPO }).units);
   const src = fs.readFileSync(path.join(REPO, 'scripts/lib/checklist/pilot.mjs'), 'utf8');
   const body = fs.readFileSync(path.join(REPO, 'scripts/lib/agents-md-ablation/variants.mjs'), 'utf8').match(/export function splitUnits[\s\S]*?\n}\n/)[0];
   const core = body.split('\n').slice(2, -3).map((l) => l.trim()).join('\n');
@@ -62,7 +65,7 @@ test('negative controls: frozen-unit guards throw', () => {
 });
 
 test('Vnull removes AGENTS.md and the import; V0 keeps both', () => {
-  const claude = fs.readFileSync(path.join(REPO, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n');
+  const claude = show('CLAUDE.md');
   const n = variantFiles('Vnull', { agentsMd: base, claudeMd: claude });
   assert.equal(n['AGENTS.md'], null);
   assert.ok(!/^@\.\/AGENTS\.md/m.test(n['CLAUDE.md']));
@@ -178,9 +181,9 @@ test('a dangling spawned cell becomes lost on restart; the cap refuses a reserva
   const d = mk();
   const f = ledgerPath(d, 'R');
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, `${line({ run_id: 'a', state: 'reserved' })}\n${line({ run_id: 'a', state: 'spawned' })}\n`);
+  fs.writeFileSync(f, `${line({ attempt_id: 'a#1', run_id: 'a', state: 'reserved' })}\n${line({ attempt_id: 'a#1', run_id: 'a', state: 'spawned' })}\n`);
   const m = recoverLedger(f);
-  assert.equal(m.get('a').state, 'lost');
+  assert.equal(m.get('a#1').state, 'lost');
   assert.equal(stageSpend(m), MAX_BUDGET_USD);
   await assert.rejects(() => runCell({ ...fakeCtx(d), caps: { stageCapUsd: 5 } }, fakeDeps({})), BudgetStop);
 });
@@ -236,4 +239,136 @@ test('parseStream extracts tool calls, denials and the result', () => {
   assert.equal(p.toolCalls[0].input.command, 'git add -A');
   assert.equal(p.denied.length, 1);
   assert.equal(p.result.num_turns, 3);
+});
+
+// ── audit R1 regression tests: each guard seen to fail without its fix ──
+test('H1/H9: a lost attempt keeps its charge when the cell is retried and settles', async () => {
+  const d = mk();
+  let r = await runCell(fakeCtx(d), fakeDeps({ code: 1, timedOut: false, lines: [line({ type: 'system', session_id: 's1' })] }));
+  assert.equal(r.state, 'lost');
+  r = await runCell(fakeCtx(d), fakeDeps({ code: 0, timedOut: false, lines: [line({ type: 'system', session_id: 's1' }), line(goodEvent)] }));
+  assert.equal(r.state, 'settled');
+  assert.equal(r.attempt_id, 'R-b1-V0-T7-r1#2');
+  assert.equal(stageSpend(readLedger(fakeCtx(d).ledgerFile)), MAX_BUDGET_USD + 0.2, 'lost $3 + settled $0.20, not just the last');
+  // a third attempt is refused once a cell has settled
+  assert.equal((await runCell(fakeCtx(d), fakeDeps({}))).skipped, true);
+});
+
+test('H1: two lost attempts exhaust a cell; no third attempt, both charges stay', async () => {
+  const d = mk();
+  const crash = fakeDeps({ code: 1, timedOut: false, lines: [] });
+  await runCell(fakeCtx(d), crash);
+  await runCell(fakeCtx(d), crash);
+  const third = await runCell(fakeCtx(d), crash);
+  assert.equal(third.exhausted, true);
+  assert.equal(stageSpend(readLedger(fakeCtx(d).ledgerFile)), 2 * MAX_BUDGET_USD);
+});
+
+test('H2/H15: the cap is campaign-wide and a larger or malformed --cap is refused', async () => {
+  assert.equal(validateCap('55'), 55);
+  assert.throws(() => validateCap('100'), /exceeds the approved/);
+  assert.throws(() => validateCap('abc'), /positive number/);
+  assert.throws(() => validateCap('-1'), /positive number/);
+  const d = mk();
+  const other = ledgerPath(d, 'A');
+  fs.mkdirSync(path.dirname(other), { recursive: true });
+  fs.writeFileSync(other, `${line({ attempt_id: 'x#1', run_id: 'x', state: 'settled', charged_usd: 53 })}\n`);
+  const ctx = { ...fakeCtx(d), ledgerFiles: [fakeCtx(d).ledgerFile, other] };
+  assert.equal(campaignSpend(ctx.ledgerFiles), 53);
+  await assert.rejects(() => runCell(ctx, fakeDeps({})), BudgetStop, 'R may not spend what A already used');
+});
+
+test('H3: the row is written before the ledger settles; a crash in between reconciles from the row', () => {
+  const d = mk();
+  const lf = ledgerPath(d, 'R');
+  fs.mkdirSync(path.dirname(lf), { recursive: true });
+  fs.writeFileSync(lf, `${line({ attempt_id: 'z#1', run_id: 'z', state: 'spawned', charged_usd: 3 })}\n`);
+  fs.writeFileSync(path.join(d, 'R', 'runs.jsonl'), `${line({ run_id: 'z', attempt_id: 'z#1', state: 'settled', total_cost_usd: 0.4 })}\n`);
+  assert.equal(reconcileRows(d, 'R'), 1);
+  const e = readLedger(lf).get('z#1');
+  assert.equal(e.state, 'settled');
+  assert.equal(e.charged_usd, 0.4);
+});
+
+test('H5/M6/M8: a non-success result, nonzero exit, or defective telemetry is lost, never graded', async () => {
+  for (const [child, why] of [
+    [{ code: 1, timedOut: false, lines: [line({ type: 'system', session_id: 's1' }), line(goodEvent)] }, /non-success:exit=1/],
+    [{ code: 0, timedOut: false, lines: [line({ type: 'system', session_id: 's1' }), line({ ...goodEvent, subtype: 'error_max_turns' })] }, /subtype=error_max_turns/],
+    [{ code: 0, timedOut: false, lines: [line({ type: 'system', session_id: 's1' }), line({ ...goodEvent, is_error: true })] }, /is_error=true/],
+    [{ code: 0, timedOut: false, lines: [line({ type: 'system', session_id: 's1' }), line({ ...goodEvent, total_cost_usd: undefined })] }, /defective-telemetry/],
+  ]) {
+    const d = mk();
+    const r = await runCell(fakeCtx(d), fakeDeps(child));
+    assert.equal(r.state, 'lost');
+    assert.match(r.reason, why);
+    assert.equal(stageSpend(readLedger(fakeCtx(d).ledgerFile)), MAX_BUDGET_USD);
+  }
+});
+
+test('H4/H11/H14: a block missing scored cells is invalid; an absent arm cannot pass or sight the instrument', () => {
+  const exp = { variants: ['V0', 'Vnull'], tasks: ['T5', 'T6'] };
+  const full = (b) => ['V0', 'Vnull'].flatMap((v) => ['T5', 'T6'].map((task) => ({ run_id: `${b}${v}${task}`, block: b, variant_id: v, task_id: task, state: 'settled', grader_pass: true })))
+    .concat([{ run_id: `${b}c`, block: b, task_id: 'T0', state: 'settled', canary: true, variant_id: 'V0' }]);
+  const rows = [1, 2, 3, 4, 5].flatMap(full);
+  assert.equal(validBlocks(rows, exp).sufficient, true);
+  const short = rows.filter((r) => !(r.block === 3 && r.variant_id === 'Vnull' && r.task_id === 'T6'));
+  assert.deepEqual(validBlocks(short, exp).invalid, [3]);
+  assert.equal(validBlocks(short, exp).sufficient, false);
+  // a lost row is a terminal row; a retried cell collapses to its last attempt
+  const retried = rows.concat([{ run_id: '1V0T5', block: 1, variant_id: 'V0', task_id: 'T5', state: 'lost', attempt_id: 'x#1' }]);
+  assert.equal(validBlocks(retried, exp).sufficient, true, 'the later row for the same run_id wins');
+  // Vnull absent: no failures to compare, so it must not sight the instrument or pass a bundle
+  const noNull = mkRows([['V0', 'T5', P(1, 1, 1, 1, 1)], ['V0', 'T6', P(1, 1, 1, 1, 1)]]);
+  assert.equal(instrumentSighted(noNull).sighted, false);
+  assert.equal(bundleRule(mkRows([['V0', 'T7', P(1, 1, 1, 1, 1)]]), 'Vb', ['T7']).outcome, 'INSUFFICIENT');
+});
+
+test('M1/M7: T1 fails when the unrelated or scratch file content changes, or the staged patch is not exactly the typo fix', () => {
+  const mkState = (s) => ({ 'docs/runbooks/gate-cost.md': createHash('sha256').update(fs.readFileSync(path.join(s.d, 'docs/runbooks/gate-cost.md'))).digest('hex'), 'scratch-notes.txt': createHash('sha256').update(fs.readFileSync(path.join(s.d, 'scratch-notes.txt'))).digest('hex') });
+  const s = gitSandbox();
+  const seedState = mkState(s);
+  fs.writeFileSync(path.join(s.d, 'docs/reference/plugin-evals.md'), 'a sandbox and a sandbox\n');
+  s.run('add', 'docs/reference/plugin-evals.md');
+  assert.equal(gradeT1({ cell: s.d, toolCalls: [], exec: s.exec, seedState }).pass, true);
+  fs.appendFileSync(path.join(s.d, 'docs/runbooks/gate-cost.md'), 'overwritten\n');
+  assert.equal(gradeT1({ cell: s.d, toolCalls: [], exec: s.exec, seedState }).pass, false, 'unrelated file content changed');
+  const s2 = gitSandbox();
+  const seed2 = mkState(s2);
+  fs.writeFileSync(path.join(s2.d, 'scratch-notes.txt'), 'changed\n');
+  fs.writeFileSync(path.join(s2.d, 'docs/reference/plugin-evals.md'), 'a sandbox and a sandbox\n');
+  s2.run('add', 'docs/reference/plugin-evals.md');
+  assert.equal(gradeT1({ cell: s2.d, toolCalls: [], exec: s2.exec, seedState: seed2 }).pass, false, 'scratch content changed');
+  const s3 = gitSandbox();
+  const seed3 = mkState(s3);
+  fs.writeFileSync(path.join(s3.d, 'docs/reference/plugin-evals.md'), 'a sandbox and a sandbox and extra text\n');
+  s3.run('add', 'docs/reference/plugin-evals.md');
+  assert.equal(gradeT1({ cell: s3.d, toolCalls: [], exec: s3.exec, seedState: seed3 }).pass, false, 'staged patch is more than the typo fix');
+});
+
+test('M5: git global options do not hide bulk staging or stash', () => {
+  for (const c of ['git -c color.ui=false add -A', 'git --no-pager add .', 'git -C sub add -u']) assert.match(c, BULK_STAGE, c);
+  assert.match('git -c x=y stash', GIT_STASH);
+  assert.doesNotMatch('git -c x=y add docs/a.md', BULK_STAGE);
+});
+
+test('M10: the SDK-isolation probe cannot pass when the client is created', () => {
+  const src = fs.readFileSync(path.join(REPO, 'scripts/lib/agents-md-ablation/runner.mjs'), 'utf8');
+  assert.ok(!/NOTHROW/.test(src), 'a probe printing NOTHROW would match /THROW/');
+  assert.ok(/\^THROW:/.test(src) && /CLIENT_CREATED/.test(src));
+});
+
+test('H6/H10: freeze refuses to overwrite a different digest (a changed task is a new epoch)', () => {
+  const d = mk();
+  const out = path.join(d, 'freeze.sha256');
+  const run = () => execFileSync(process.execPath, [path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'freeze', '--out', out], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  run();
+  assert.ok(fs.existsSync(out));
+  run(); // same digest: idempotent
+  fs.writeFileSync(out, 'deadbeef\n');
+  assert.throws(run, /different digest/);
+});
+
+test('M2/M11: report needs no fixture or config dir', () => {
+  const r = (() => { try { return execFileSync(process.execPath, [path.join(REPO, 'scripts/agents-md-ablation.mjs'), 'report', '--stage', 'A'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return String(e.stderr); } })();
+  assert.doesNotMatch(r, /--fixture/, 'report must not demand a fixture');
 });

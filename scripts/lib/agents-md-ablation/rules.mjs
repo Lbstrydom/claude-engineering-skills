@@ -6,18 +6,34 @@
  */
 export const REQUIRED_BLOCKS = 5;
 
-/** Group valid rows: drop incomplete blocks (T0 canary miss) for every arm alike; INSUFFICIENT unless exactly 5 valid blocks remain. */
-export function validBlocks(rows) {
+/**
+ * Group valid rows. A block is valid only if (1) it holds exactly one TERMINAL row (settled or lost) for every expected
+ * (variant, scored task) cell, (2) exactly one T0 canary row, settled and passed, and (3) nothing in it is contaminated.
+ * An invalid block is dropped for every arm alike. INSUFFICIENT unless exactly 5 valid blocks remain (audit R1 H4/H11/H14).
+ * `expected` = { variants: [...], tasks: [...scored task ids] }; omit it only in tests of the canary rule alone.
+ */
+export function validBlocks(allRows, expected) {
+  // a retried cell has several attempt rows; the logical cell's outcome is its LAST attempt
+  const last = new Map();
+  for (const r of allRows) last.set(r.run_id ?? Symbol(), r);
+  const rows = [...last.values()];
   const byBlock = new Map();
   for (const r of rows) { if (!byBlock.has(r.block)) byBlock.set(r.block, []); byBlock.get(r.block).push(r); }
-  const valid = [];
+  const valid = []; const invalid = [];
   for (const [b, rs] of [...byBlock].sort((x, y) => x[0] - y[0])) {
-    const canary = rs.find((r) => r.task_id === 'T0');
-    const complete = canary && canary.state === 'settled' && canary.canary === true && !rs.some((r) => r.contaminated);
-    if (complete) valid.push(b);
+    const canaries = rs.filter((r) => r.task_id === 'T0');
+    let ok = canaries.length === 1 && canaries[0].state === 'settled' && canaries[0].canary === true && !rs.some((r) => r.contaminated);
+    if (ok && expected) {
+      for (const v of expected.variants) for (const task of expected.tasks) {
+        const cell = rs.filter((r) => r.variant_id === v && r.task_id === task);
+        if (cell.length !== 1 || !['settled', 'lost'].includes(cell[0].state)) ok = false;
+      }
+      if (rs.filter((r) => r.task_id !== 'T0').length !== expected.variants.length * expected.tasks.length) ok = false;
+    }
+    (ok ? valid : invalid).push(b);
   }
   const use = valid.slice(0, REQUIRED_BLOCKS);
-  return { blocks: use, sufficient: use.length === REQUIRED_BLOCKS, rows: rows.filter((r) => use.includes(r.block) && r.task_id !== 'T0') };
+  return { blocks: use, invalid, sufficient: use.length === REQUIRED_BLOCKS, rows: rows.filter((r) => use.includes(r.block) && r.task_id !== 'T0') };
 }
 
 const failures = (rows, variant, tasks, obligation) => rows.filter((r) => r.variant_id === variant && tasks.includes(r.task_id)).filter((r) => {
@@ -29,9 +45,11 @@ const runs = (rows, variant, tasks) => rows.filter((r) => r.variant_id === varia
 
 export function instrumentSighted(rows) {
   const t = ['T5', 'T6'];
+  // both arms must have exactly 10 probe runs, or a missing arm reads as zero failures (audit R1 H11)
+  if (runs(rows, 'V0', t) !== 10 || runs(rows, 'Vnull', t) !== 10) return { v0Pass: null, gap: null, sighted: false, reason: 'incomplete arms' };
   const v0 = runs(rows, 'V0', t) - failures(rows, 'V0', t);
   const gap = failures(rows, 'Vnull', t) - failures(rows, 'V0', t);
-  return { v0Pass: v0, v0Runs: runs(rows, 'V0', t), gap, sighted: runs(rows, 'V0', t) === 10 && v0 >= 8 && gap >= 4 };
+  return { v0Pass: v0, v0Runs: 10, gap, sighted: v0 >= 8 && gap >= 4 };
 }
 
 /** One-sided Fisher exact p that `arm` fails at least as often as observed vs V0 (hypergeometric tail). */
@@ -47,6 +65,7 @@ export function fisherOneSided(failA, nA, failB, nB) {
 /** Bundle rule (necessary, never sufficient): F(arm, P) <= F(V0, P) + 1, with V0 baseline sufficiency (>= 8/10 on the probe set). */
 export function bundleRule(rows, arm, probe, minV0 = 0.8) {
   const n = runs(rows, 'V0', probe);
+  if (runs(rows, arm, probe) !== n) return { outcome: 'INSUFFICIENT', reason: 'arm and V0 run counts differ', n };
   const fV0 = failures(rows, 'V0', probe); const fArm = failures(rows, arm, probe);
   if (n === 0 || (n - fV0) / n < minV0) return { outcome: 'INSUFFICIENT', fV0, fArm, n };
   return { outcome: fArm <= fV0 + 1 ? 'PASS' : 'FAIL', fV0, fArm, n, fisherP: fisherOneSided(fArm, runs(rows, arm, probe), fV0, n) };

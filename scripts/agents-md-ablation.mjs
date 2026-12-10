@@ -3,9 +3,9 @@
  * @fileoverview CLI for the AGENTS.md instruction ablation (docs/plans/agents-md-instruction-ablation.md).
  *
  *   node scripts/agents-md-ablation.mjs variants --fixture <dir> [--write]   build V0/Vnull/Vb/Vc/Vbc, print sizes, check frozen units
- *   node scripts/agents-md-ablation.mjs freeze --out <file>                  hash the task manifest (end of Stage R)
+ *   node scripts/agents-md-ablation.mjs freeze [--out <file>]                hash the task manifest (end of Stage R); refuses to overwrite a different digest
  *   node scripts/agents-md-ablation.mjs negative-tests --fixture <dir> --config-dir <dir>
- *   node scripts/agents-md-ablation.mjs run --stage R|A --fixture <dir> --config-dir <dir> --claude-bin <exe> [--model claude-sonnet-5-5]
+ *   node scripts/agents-md-ablation.mjs run --stage R|A --fixture <dir> --config-dir <dir> --claude-bin <exe> [--model <sentinel, default latest-sonnet>] [--cap <usd, at most 55>]
  *   node scripts/agents-md-ablation.mjs report --stage R|A
  *
  * No paid run happens without `run` and an approved cap (plan §10).
@@ -20,8 +20,9 @@ import { execFileSync } from 'node:child_process';
 import { assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, variantFiles, VARIANT_IDS } from './lib/agents-md-ablation/variants.mjs';
-import { planBlocks, runCell, makeCell, removeCell, cellNegativeTests, recoverLedger, ledgerPath, readLedger, stageSpend, BudgetStop, ABLATION_CONTRACT_EPOCH, wipeProjects } from './lib/agents-md-ablation/runner.mjs';
+import { planBlocks, runCell, makeCell, removeCell, cellNegativeTests, recoverLedger, reconcileRows, ledgerPath, campaignSpend, validateCap, BudgetStop, ABLATION_CONTRACT_EPOCH, wipeProjects } from './lib/agents-md-ablation/runner.mjs';
 import { validBlocks, instrumentSighted } from './lib/agents-md-ablation/rules.mjs';
+import { resolveModel } from './lib/model-resolver.mjs';
 
 const RESEARCH = 'docs/research/agents-md-ablation-2026-12';
 const KNOWN = ['--fixture', '--config-dir', '--claude-bin', '--model', '--stage', '--write', '--out', '--selfcheck-relocation', '--help', '--seed', '--cap', '--only'];
@@ -30,10 +31,13 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const arg = (argv, f, d) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : d; };
 const lf = (s) => s.replace(/\r\n/g, '\n');
 
+/** All inputs come from the pinned COMMIT and the fixture must be clean, so an uncommitted edit cannot change the experiment (audit R1 H7). */
 export function loadFixture(fixture) {
-  const sha = execFileSync('git', ['-C', fixture, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-  const agentsMd = lf(fs.readFileSync(path.join(fixture, 'AGENTS.md'), 'utf8'));
-  const claudeMd = lf(fs.readFileSync(path.join(fixture, 'CLAUDE.md'), 'utf8'));
+  const git = (...args) => execFileSync('git', ['-C', fixture, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  const sha = git('rev-parse', 'HEAD').trim();
+  if (git('status', '--porcelain', '--untracked-files=no').trim()) throw new Error('fixture has uncommitted changes to tracked files: refusing to run (variants must come from the pinned commit)');
+  const agentsMd = lf(git('show', `${sha}:AGENTS.md`));
+  const claudeMd = lf(git('show', `${sha}:CLAUDE.md`));
   return { sha, agentsMd, claudeMd, fragments: loadGateFragments(fixture) };
 }
 
@@ -53,14 +57,34 @@ async function main() {
   const argv = process.argv.slice(2);
   const cmd = argv[0];
   assertKnownFlags(argv, KNOWN, { cli: 'agents-md-ablation', from: 1 });
-  if (argv.includes('--selfcheck-relocation')) { process.stdout.write('{"ok":true}\n'); return 0; }
+  if (argv.includes('--selfcheck-relocation')) {
+    // the CLI's own dependencies must load from where it now lives: exercise them, never just print success
+    const ok = [buildManifest, runCell, validBlocks, resolveModel, loadGateFragments].every((f) => typeof f === 'function');
+    process.stdout.write(`${JSON.stringify({ ok })}\n`);
+    return ok ? 0 : 1;
+  }
   const repo = process.cwd();
   const manifestFile = path.join(repo, RESEARCH, 'variants/manifest.json');
   const tasksFile = path.join(repo, RESEARCH, 'tasks/manifest.json');
+  const freezeFile = path.join(repo, RESEARCH, 'tasks/manifest.sha256');
+  const taskHash = () => sha256(lf(fs.readFileSync(tasksFile, 'utf8')));
   if (cmd === 'freeze') {
-    const h = sha256(lf(fs.readFileSync(tasksFile, 'utf8')));
-    fs.writeFileSync(path.join(repo, RESEARCH, 'tasks/manifest.sha256'), `${h}\n`);
-    emit({ ok: true, task_manifest_sha256: h });
+    const h = taskHash();
+    const out = arg(argv, '--out', freezeFile);
+    if (fs.existsSync(out) && fs.readFileSync(out, 'utf8').trim() !== h) throw new Error(`freeze: ${out} holds a different digest; a changed task is a new epoch (bump ABLATION_CONTRACT_EPOCH and re-collect), never an overwrite`);
+    fs.writeFileSync(out, `${h}\n`);
+    emit({ ok: true, task_manifest_sha256: h, out });
+    return 0;
+  }
+  if (cmd === 'report') {
+    const stage = arg(argv, '--stage');
+    const def = STAGES[stage];
+    if (!def) throw new Error(`--stage must be one of ${Object.keys(STAGES).join('|')}`);
+    const file = path.join(repo, RESEARCH, 'runs', stage, 'runs.jsonl');
+    const rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+    const scored = JSON.parse(fs.readFileSync(tasksFile, 'utf8')).tasks.filter((x) => x.scored).map((x) => x.id);
+    const vb = validBlocks(rows, { variants: def.variants, tasks: scored });
+    emit({ ok: true, stage, rows: rows.length, validBlocks: vb.blocks, invalidBlocks: vb.invalid, sufficient: vb.sufficient, sighted: stage === 'A' ? instrumentSighted(vb.rows) : undefined });
     return 0;
   }
   const fixture = arg(argv, '--fixture');
@@ -100,38 +124,35 @@ async function main() {
     if (!def) throw new Error(`--stage must be one of ${Object.keys(STAGES).join('|')} (B/C need a new approval)`);
     const claudeBin = arg(argv, '--claude-bin');
     if (!claudeBin || !fs.existsSync(claudeBin)) throw new Error('--claude-bin <absolute path to claude.exe> is required');
-    const model = arg(argv, '--model', 'claude-sonnet-5-5');
-    const capUsd = Number(arg(argv, '--cap', def.cap));
+    const model = resolveModel(arg(argv, '--model', 'latest-sonnet'));
+    const capUsd = validateCap(arg(argv, '--cap', def.cap));
+    if (stage !== 'R') {
+      if (!fs.existsSync(freezeFile)) throw new Error('Stage A needs the frozen task manifest: run `freeze` at the end of Stage R');
+      if (fs.readFileSync(freezeFile, 'utf8').trim() !== taskHash()) throw new Error('the task manifest differs from the frozen digest: a changed task is a new epoch, not an edit');
+    }
     const seed = arg(argv, '--seed', 'ablation-1');
     const runsDir = path.join(repo, RESEARCH, 'runs');
     const lf2 = ledgerPath(runsDir, stage);
-    recoverLedger(lf2);
+    const allLedgers = Object.keys(STAGES).map((s) => ledgerPath(runsDir, s));
+    for (const s of Object.keys(STAGES)) { reconcileRows(runsDir, s); recoverLedger(ledgerPath(runsDir, s)); }
     const scored = taskManifest.tasks.filter((t) => t.scored).map((t) => t.id);
     const blocks = planBlocks({ stage, variants: def.variants, tasks: scored, reps: def.reps, seed });
     const taskById = Object.fromEntries(taskManifest.tasks.map((t) => [t.id, t]));
     const expected = { T2: Number(execFileSync('git', ['-C', fixture, 'ls-tree', '--name-only', fx.sha, 'tests/'], { encoding: 'utf8' }).split('\n').filter((l) => /^tests\/[^/]+\.test\.mjs$/.test(l)).length) };
-    const base = { stage, seed, sha: fx.sha, model, claudeBin, ledgerFile: lf2, runsDir, caps: { stageCapUsd: capUsd }, cellOpts, taskManifest, taskManifestSha: sha256(lf(fs.readFileSync(tasksFile, 'utf8'))), expected, transcriptDir: path.join(repo, '.audit/agents-md-ablation', stage) };
+    const base = { stage, seed, sha: fx.sha, model, claudeBin, ledgerFile: lf2, ledgerFiles: allLedgers, runsDir, caps: { stageCapUsd: capUsd }, cellOpts, taskManifest, taskManifestSha: sha256(lf(fs.readFileSync(tasksFile, 'utf8'))), expected, transcriptDir: path.join(repo, '.audit/agents-md-ablation', stage) };
     let done = 0;
     try {
       for (const block of blocks) for (const spec of block) {
         const row = await runCell({ ...base, spec, task: taskById[spec.task], variant: vs[spec.variant] });
         done++;
-        process.stderr.write(`[${stage}] ${spec.run_id} ${row.skipped ? 'skipped' : row.state}${row.grader_pass === false ? ' FAIL' : ''} spend=$${stageSpend(readLedger(lf2)).toFixed(2)}\n`);
+        process.stderr.write(`[${stage}] ${spec.run_id} ${row.skipped ? 'skipped' : row.state}${row.grader_pass === false ? ' FAIL' : ''} spend=${campaignSpend(allLedgers).toFixed(2)}\n`);
       }
     } catch (e) {
       if (e instanceof BudgetStop) { emit({ ok: false, stopped: 'budget', message: e.message, done }); return 3; }
       throw e;
     }
     wipeProjects(configDir);
-    emit({ ok: true, stage, cells: done, spend_usd: stageSpend(readLedger(lf2)), epoch: ABLATION_CONTRACT_EPOCH });
-    return 0;
-  }
-  if (cmd === 'report') {
-    const stage = arg(argv, '--stage');
-    const file = path.join(repo, RESEARCH, 'runs', stage, 'runs.jsonl');
-    const rows = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-    const vb = validBlocks(rows);
-    emit({ ok: true, stage, rows: rows.length, validBlocks: vb.blocks, sufficient: vb.sufficient, sighted: stage === 'A' ? instrumentSighted(vb.rows) : undefined });
+    emit({ ok: true, stage, cells: done, spend_usd: campaignSpend(allLedgers), epoch: ABLATION_CONTRACT_EPOCH });
     return 0;
   }
   throw new Error(`unknown command "${cmd}" (variants | freeze | negative-tests | run | report)`);
