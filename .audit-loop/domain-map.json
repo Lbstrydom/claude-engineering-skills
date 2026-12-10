@@ -488,6 +488,10 @@
       "domain": "shared-lib"
     },
     {
+      "pattern": "scripts/lib/agents-md-ablation/**",
+      "domain": "shared-lib"
+    },
+    {
       "pattern": "scripts/lib/**",
       "domain": "shared-lib"
     },

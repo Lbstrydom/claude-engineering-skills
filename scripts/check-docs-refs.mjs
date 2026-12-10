@@ -432,7 +432,7 @@ const baselineKey = f => `${f.file}→${f.target}`;
 // explicit decision here rather than a silent skip.
 const TEXT_EXT = new Set([
   '.md', '.mjs', '.js', '.cjs', '.jsx', '.ts', '.tsx', '.json', '.sql', '.sh',
-  '.yml', '.yaml', '.html', '.css', '.txt', '.py', '.toml', '.example',
+  '.yml', '.yaml', '.html', '.css', '.txt', '.py', '.toml', '.example', '.sha256',
   // .cs / .out — C# fixtures and captured tool output (MSBuild logs are stored as .out because *.log is gitignored)
   '.cs', '.out',
   // .diff — text, and classified TEXT for the same reason as .sarif below: the

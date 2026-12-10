@@ -124,6 +124,7 @@ source comments that no docs linter sees — stays valid.
 | [Adoption fit check — doctor measures, then recommends fleet + gate settings](./adoption-fit-check.md) | `Complete` |  |
 | [The five aged-out acceptances that are real, still live, and no longer surfaced](./aged-out-acceptance-remainder.md) | `Complete` | §3 (`b091a8ab`) and §4 (`e3da8d42`) shipped 2026-09-14, each had a concrete fix shape already and went… |
 | [Agent-context prompting best practice + lean always-loaded context](./agent-context-prompting-best-practice.md) | `Complete` |  |
+| [AGENTS.md instruction ablation — which always-loaded rules does the model already follow?](./agents-md-instruction-ablation.md) | `Complete` | closed 2026-12-10, no cut justified… |
 | [AI Context Sync — Reconcile Drift, Detect Drift, Copilot Slash-Command Parity](./ai-context-sync.md) | `Complete` | all 6 phases shipped 2026-04-26 / 2026-04-27 |
 | [allowTiered — per-call execution gate for tiered pipeline / shadow](./allow-tiered-callsite-gate.md) | `Complete` | audited (`/audit-code`, 1 GPT round + Gemini APPROVE, 0 new findings), shipped, verified via direct repro +… |
 | [Anthropic Backend Routing (Agent SDK credit prep)](./anthropic-backend-routing.md) | `Complete` | implemented + audited (R1→R3 + Gemini) |

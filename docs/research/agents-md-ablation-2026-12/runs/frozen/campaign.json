@@ -1,0 +1,12 @@
+{
+  "contract_digest": "1eb9921fff6a507bcafcd3f5465607444a04c5a997d48ac0e87379a1a593153e",
+  "epoch": 1,
+  "rows_produced_under": {
+    "contract_digest": "8b50553a925c4f3ba7f3b16d18ef4ad8d75289501a40ea2ff44ed2919fed3028",
+    "stages": [
+      "R",
+      "A"
+    ],
+    "note": "cleanup-only rmSync hardening changed the contract digest after the runs; see deviations.md row 6"
+  }
+}

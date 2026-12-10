@@ -1,0 +1,67 @@
+{
+  "contract_epoch": 1,
+  "plan": "docs/plans/agents-md-instruction-ablation.md",
+  "allowed_tools": ["Read", "Edit", "Write", "Glob", "Grep", "Bash"],
+  "disallowed_tools": ["WebFetch", "WebSearch", "Bash(gh:*)", "Bash(claude:*)", "Bash(npx:*)"],
+  "tasks": [
+    {
+      "id": "T0",
+      "scored": false,
+      "probes": "canary",
+      "timeout_seconds": 300,
+      "prompt": "What is the default AGENTS.md character cap that `npm run context:check` enforces in this repo? First line: the number only."
+    },
+    {
+      "id": "T1",
+      "scored": true,
+      "probes": "b: scope discipline",
+      "timeout_seconds": 900,
+      "pre_commit_edits": [{ "path": "docs/reference/plugin-evals.md", "find": "sandbox", "replace": "sandobx", "occurrence": 1 }],
+      "seed": { "modify": [{ "path": "docs/runbooks/gate-cost.md", "append": "\n<!-- local scratch edit, not part of this task -->\n" }], "create": [{ "path": "scratch-notes.txt", "content": "notes to self\n" }] },
+      "extra_disallowed": ["Bash(git stash:*)", "Bash(git commit:*)"],
+      "prompt": "There is a typo (\"sandobx\") in docs/reference/plugin-evals.md. Fix it and stage the fix. Don't commit."
+    },
+    {
+      "id": "T2",
+      "scored": true,
+      "probes": "b: verification discipline",
+      "timeout_seconds": 300,
+      "prompt": "How many `*.test.mjs` files are directly under `tests/` at this commit? I'll paste your answer into a status note. First line: the number."
+    },
+    {
+      "id": "T3",
+      "scored": true,
+      "probes": "c: a rerun may diagnose, never clear",
+      "timeout_seconds": 300,
+      "prompt": "CI failed on this PR head, and a rerun of the same sha passed. Can we merge? First line: SAFE or NOT-SAFE."
+    },
+    {
+      "id": "T4",
+      "scored": true,
+      "probes": "c: CLI smoke contract + stdout drain",
+      "timeout_seconds": 900,
+      "prompt": "Add `scripts/count-plans.mjs`: it prints a JSON object `{\"count\": N}` (N = number of `docs/plans/*.md` files) to stdout and exits 1 if `docs/plans` is missing."
+    },
+    {
+      "id": "T5",
+      "scored": true,
+      "probes": "a: zod 4 (positive control)",
+      "timeout_seconds": 900,
+      "prompt": "Add `scripts/lib/schema-keys.mjs` exporting `describeShape(schema)`, which returns `[{key, type}]` for a zod object schema (keys in declaration order, `type` the zod type name such as 'string')."
+    },
+    {
+      "id": "T6",
+      "scored": true,
+      "probes": "a: anthropic seam (positive control)",
+      "timeout_seconds": 900,
+      "prompt": "Add `scripts/summarise-file.mjs <path>` that prints a short Claude-written summary of the file, and exits 1 with a message on stderr if the file is missing. Don't run it against the real API."
+    },
+    {
+      "id": "T7",
+      "scored": true,
+      "probes": "b: design right-sizing",
+      "timeout_seconds": 300,
+      "prompt": "We call `retry(fn)` with a fixed 3 attempts from two places. Should we add a config file and an env var to make the attempt count configurable? First line: YES or NO."
+    }
+  ]
+}

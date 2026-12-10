@@ -1,0 +1,179 @@
+{
+  "fixture_sha": "8d471c68f6f1a18bf82aa3871eb9120979fefc2a",
+  "fixture_agents_md_sha256": "c45fc24a53f63697e2ff8798a80904db231ece08ea7dac1e6f3434d7e0e47e20",
+  "classes": {
+    "b": [
+      {
+        "ordinal": 5,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "f01fa956c3e6fd6ce3c1705fc1cbd94dd5f3ad7aedd8863f2f45c67b4e72d20e",
+        "pointer": "> Pre-existing uncommitted changes: see `docs/reference/agents-md-dossiers.md` §Scope discipline."
+      },
+      {
+        "ordinal": 6,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "326c9a75dc6480c9e5b078dc213e5c0a8d7c0d806a61b732e9fd7bc68b57f6b5"
+      },
+      {
+        "ordinal": 7,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "29ab4d5d2ce79b2004548060609a64acce7c3402c9ac20ae266a9cbcf67a20fa"
+      },
+      {
+        "ordinal": 8,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "4d34e96eeca24b1309dc18d369b54cbfa1cb65b572d36ab5e6cc57789b6f690c"
+      },
+      {
+        "ordinal": 9,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "98bb6d1862c4ea96c37f759821a98d371272b6e3569ddffcc2717c868d452d5e"
+      },
+      {
+        "ordinal": 10,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "8ebe37f923d7329619a023d0cf9adb8151e6765cc01e348e4e9a41731f3a0585"
+      },
+      {
+        "ordinal": 11,
+        "h2": "Scope discipline — pre-existing uncommitted changes",
+        "sha256": "2a7e54ba4e7b0964b6048eb11dcece2267d4894d20ef7679fb1692111a1d71a3"
+      },
+      {
+        "ordinal": 22,
+        "h2": "Use these instead",
+        "sha256": "cf94eb9859f2a88a412d0cd7e2ec1705951b2ac394bbc83a76af3292ecc2497a"
+      },
+      {
+        "ordinal": 54,
+        "h2": "Code Style",
+        "sha256": "699bcbb9a3b0d389dae084c7a23e8908b53b68b27330cfd7b2b9646cea70d4d2"
+      },
+      {
+        "ordinal": 79,
+        "h2": "Contracts across the prose↔code seam (no compiler runs here)",
+        "sha256": "ee69e618ab177aaf9538c344c0f6d195f9da938eef917e7462b88f18eff08232"
+      },
+      {
+        "ordinal": 80,
+        "h2": "Contracts across the prose↔code seam (no compiler runs here)",
+        "sha256": "cec3efb9284e54564558a2de49c21244dcada9805b11eb0f0d1a4864252e0695"
+      },
+      {
+        "ordinal": 81,
+        "h2": "Contracts across the prose↔code seam (no compiler runs here)",
+        "sha256": "07a784621198f64ce34e575b21c9c943ff5f3ad1da647aa2c088a9cf0ebcba0b"
+      },
+      {
+        "ordinal": 82,
+        "h2": "Contracts across the prose↔code seam (no compiler runs here)",
+        "sha256": "e874603a8b3912a8712d97a5eeb638f84aef4c4dbe01a58d5e7457694159e734"
+      },
+      {
+        "ordinal": 83,
+        "h2": "Contracts across the prose↔code seam (no compiler runs here)",
+        "sha256": "d79c134bc8395bb82f3a1ac8c600d38994b4eb5d828422ae2cd92299032a7249"
+      },
+      {
+        "ordinal": 86,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "4fa0212dc012260740454f3b5fda9368ed12c5f74f5e3d2ed018913a6d6e5cd8"
+      },
+      {
+        "ordinal": 87,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "f7fec82f7bcadcf51ce002b1f9dc7a8596ea035e9e9104bf094ad3a4a6079f83"
+      },
+      {
+        "ordinal": 88,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "54c1e972f18b31b260e5e8bedc9c0fde0aa6d0483d0840033f4319e4721041c9"
+      },
+      {
+        "ordinal": 89,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "8669b4380e540fcc0f1cb6f5fe08fa1be1a958837c68f222ec61cf5f4244d6e8"
+      },
+      {
+        "ordinal": 90,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "ceffd6b67c8b9a5fdc58c059b2c3b336ff4187e165af4f037328170f84c25744"
+      },
+      {
+        "ordinal": 91,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "4346bb1839b331838eecd9d5565c0aadd29353d2b757adc4a72a995618cfbc06"
+      },
+      {
+        "ordinal": 92,
+        "h2": "Verification discipline (cross-skill)",
+        "sha256": "afeec3a318402d856658e7f859c9d5b0945db537e845db3b7cdf8335c4245af7"
+      },
+      {
+        "ordinal": 117,
+        "h2": "Repo-wide tripwires",
+        "sha256": "80056c130648bdb4a7c3473b62e2c71c80ec2ecb5f2707fc839bc9de0efa6274",
+        "pointer": "> **Design right-sizing** and **Scope is decided by impact**: see `docs/reference/agents-md-dossiers.md`."
+      },
+      {
+        "ordinal": 144,
+        "h2": "Architecture",
+        "sha256": "289788ac267d4a374d4d4a463a143b0be31878fdc56c49d476bb3d45b3dadfdb"
+      },
+      {
+        "ordinal": 148,
+        "h2": "Architecture",
+        "sha256": "6976cc2085a22173e35eeb05e2f21ef743e8fc41aee90b9da0a8f1455d1f6265"
+      },
+      {
+        "ordinal": 152,
+        "h2": "Architecture",
+        "sha256": "3982279fcd0553a12488a81190c4561a3eb3e22aa9b3def648eb3af5ce21e3ec"
+      }
+    ],
+    "c": [
+      {
+        "ordinal": 35,
+        "h2": "Security incident memory — mandatory consultation",
+        "sha256": "385a9e920d26163a29138adb31e95763eef32a149e5fed6954ba30069196b045",
+        "pointer": "Secret pre-write gate: `npm run security:refresh` refuses a secret itself."
+      },
+      {
+        "ordinal": 94,
+        "h2": "Quick-fix detection — two-layer architecture",
+        "sha256": "c1666fe0f776f91ecb17639cf015ca6987ad0156cfab529f7f15dc9004763dc8",
+        "pointer": "Quick-fix detection is enforced by `.claude/hooks/quickfix-scan.mjs` and the `/audit-code` quickfix wave."
+      },
+      {
+        "ordinal": 96,
+        "h2": "Quick-fix detection — two-layer architecture",
+        "sha256": "ec32eb3fc16d9b64ec5f6872ddd6a6259d5ef0962b0a9a53d74397942dcd4b26",
+        "drop": true
+      },
+      {
+        "ordinal": 109,
+        "h2": "Consumer-repo layout (isolation)",
+        "sha256": "847356fe221470934d2fb79fc42789438f9a4a2f451dabfa89b48580cd4f6252",
+        "pointer": "CLI smoke contract: enforced by CI and `tests/cli-entry-guards.test.mjs`; snippet in `docs/reference/consumer-repo-layout.md` §CLI smoke contract."
+      },
+      {
+        "ordinal": 125,
+        "h2": "Skill Chain",
+        "sha256": "a1d73ec9d0a92d6ca3fd6f63c7112f4b6109bea2c779307fb40a1ca37ee23395",
+        "pointer": "An unmeasured round must not look clean: pinned in code by `formatAuditSummaryLine` and exit 3 (`docs/reference/audit-internals.md`)."
+      },
+      {
+        "ordinal": 140,
+        "h2": "Architecture",
+        "sha256": "ee348d49fbd30cf851506c149a41754b1a6ab8362dc828a4be26d918a3096678",
+        "pointer": "Rerun policy is enforced by `ci-verdict` (exit 4): see `docs/plans/verification-lessons.md` §2.1."
+      },
+      {
+        "ordinal": 145,
+        "h2": "Architecture",
+        "sha256": "70de8998a6d9fa30a115c31e8ff9cf3770613f9f81c13b4db85c16a0cb30bf31",
+        "pointer": "npm test adjudication: `adjudicateRun` in `scripts/run-tests.mjs`."
+      }
+    ]
+  }
+}
