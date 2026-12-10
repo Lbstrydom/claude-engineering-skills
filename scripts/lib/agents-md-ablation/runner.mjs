@@ -17,7 +17,8 @@ import { GRADERS } from './graders.mjs';
 
 export const ABLATION_CONTRACT_EPOCH = 1;
 export const MAX_BUDGET_USD = 3;
-export const CELLS_ROOT = 'C:\\tmp\\ablation-cells';
+// short, per-drive root (the fixture's node_modules overflows MAX_PATH under a long worktree path); derived, never a literal temp root
+export const CELLS_ROOT = path.join(path.parse(os.tmpdir()).root, 'tmp', 'ablation-cells');
 const DUMMY = { name: 'Ablation Cell', email: 'cell@example.invalid' };
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
