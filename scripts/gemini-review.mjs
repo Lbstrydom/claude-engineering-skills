@@ -22,7 +22,7 @@
  */
 
 // dotenv loaded by lib/config.mjs (worktree-safe discovery)
-import './lib/help-guard-run.mjs'; import { statSync } from 'node:fs';
+import './lib/help-guard-run.mjs'; import { statSync } from 'node:fs'; import { geminiRequestConfig } from './lib/gemini-client.mjs';
 import { once } from 'node:events';
 import crypto from 'node:crypto';
 import { z } from 'zod';
@@ -627,7 +627,7 @@ function formatReviewResult(result, usage, latencyMs, provider) {
  */
 const PING_TRANSPORTS = {
   async gemini(client, model) {
-    const r = await client.models.generateContent({ model, contents: 'Reply with exactly: ready' });
+    const r = await client.models.generateContent({ model, contents: 'Reply with exactly: ready', config: geminiRequestConfig() });
     return (r.text || '').trim();
   },
   async anthropic(client, model) {

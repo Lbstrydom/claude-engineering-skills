@@ -25,7 +25,7 @@
  */
 
 import './lib/help-guard-run.mjs'; import './lib/load-env.mjs';
-import { geminiClientOptions } from './lib/gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from './lib/gemini-client.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { computePassEffectiveness, FalsePositiveTracker } from './lib/findings.mjs';
@@ -327,12 +327,12 @@ export async function runLLMAssessment(metrics, samples, fpPatterns) {
     const response = await ai.models.generateContent({
       model,
       contents: userPrompt,
-      config: {
+      config: geminiRequestConfig({
         systemInstruction: ASSESSMENT_SYSTEM,
         responseMimeType: 'application/json',
         responseSchema: jsonSchema,
         maxOutputTokens: 4000,
-      },
+      }),
     });
 
     let result = JSON.parse(response.text);

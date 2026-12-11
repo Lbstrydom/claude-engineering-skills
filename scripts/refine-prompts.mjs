@@ -8,7 +8,7 @@
 
 // dotenv loaded by lib/config.mjs (worktree-safe discovery)
 import './lib/help-guard-run.mjs'; import { loadOutcomes, computePassEffectiveness, computePassEWR } from './lib/findings.mjs';
-import { geminiClientOptions } from './lib/gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from './lib/gemini-client.mjs';
 import { sanitizeOutcomes } from './lib/sanitizer.mjs';
 import { reservoirSample } from './lib/rng.mjs';
 import { PASS_NAMES, learningConfig, briefConfig } from './lib/config.mjs';
@@ -202,7 +202,7 @@ async function suggestRefinements(passName, outcomesPath) {
       const response = await ai.models.generateContent({
         model: briefConfig.geminiModel,
         contents: `Outcome data:\n\n${statsBlock}${exampleBlock}\n\nSuggest prompt refinements to reduce false positives.`,
-        config: { systemInstruction: REFINEMENT_SYSTEM, maxOutputTokens: 2000 }
+        config: geminiRequestConfig({ systemInstruction: REFINEMENT_SYSTEM, maxOutputTokens: 2000 })
       });
       suggestion = response.text;
     } catch (err) {

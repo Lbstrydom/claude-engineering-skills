@@ -5,7 +5,7 @@
  * @module scripts/lib/context
  */
 
-import { geminiClientOptions } from './gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from './gemini-client.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -403,11 +403,11 @@ async function _llmCondense(condensed) {
           ai.models.generateContent({
             model,
             contents: userContent,
-            config: {
+            config: geminiRequestConfig({
               systemInstruction: BRIEF_SYSTEM_PROMPT,
               maxOutputTokens: 4000,
               abortSignal: controller.signal,
-            }
+            })
           }),
           budget,
           model,

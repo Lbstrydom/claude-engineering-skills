@@ -5,7 +5,7 @@
  * @module scripts/lib/llm-wrappers
  */
 
-import { geminiClientOptions } from './gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from './gemini-client.mjs';
 import { z } from 'zod';
 import { zodTextFormat } from 'openai/helpers/zod';
 import { openaiConfig, briefConfig } from './config.mjs';
@@ -81,12 +81,12 @@ export async function callGemini(ai, systemPrompt, userPrompt, jsonSchema, optio
     const request = {
       model,
       contents: userPrompt,
-      config: {
+      config: geminiRequestConfig({
         systemInstruction: systemPrompt,
         maxOutputTokens,
         responseMimeType: 'application/json',
         responseSchema: jsonSchema
-      }
+      })
     };
     const response = await withBudget(
       { seam: 'llm-wrappers.callGemini', provider: 'google', model, body: request, outputCap: maxOutputTokens },

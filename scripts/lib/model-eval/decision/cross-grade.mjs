@@ -18,6 +18,7 @@
  */
 
 import { gradeOnce, DEFAULT_JUDGE_REASONING } from './judge.mjs';
+import { geminiRequestConfig } from '../../gemini-client.mjs';
 import { scoreGrade } from './analysis.mjs';
 import { BudgetStop, UnpricedModelError } from './meter.mjs';
 import { normalizeGeminiUsage } from '../../gemini-usage.mjs';
@@ -44,13 +45,13 @@ export function makeGeminiInvoker({ genai, toGeminiSchema }) {
   const buildRequest = (params, schema) => ({
     model: params.model,
     contents: params.input,
-    config: {
+    config: geminiRequestConfig({
       systemInstruction: params.instructions,
       responseMimeType: 'application/json',
       responseSchema: toGeminiSchema(schema),
       maxOutputTokens: params.max_output_tokens,
       thinkingConfig: { thinkingBudget: GEMINI_THINKING_BUDGET },
-    },
+    }),
   });
   const invoke = async (params, { schema }) => {
     const resp = await genai.models.generateContent(buildRequest(params, schema));

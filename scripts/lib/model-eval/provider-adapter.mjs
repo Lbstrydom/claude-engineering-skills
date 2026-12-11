@@ -20,7 +20,7 @@
  * @module scripts/lib/model-eval/provider-adapter
  */
 
-import { geminiClientOptions } from '../gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from '../gemini-client.mjs';
 import { z } from 'zod';
 import { createOpenAIClient } from '../openai-client.mjs';
 import { createAnthropicClient } from '../anthropic-client.mjs';
@@ -267,7 +267,7 @@ async function invokeNativeGemini({ route, messages, schema, signal, dials }) {
   const resp = await client.models.generateContent({
     model: route.resolvedModel,
     contents: userText,
-    config,
+    config: geminiRequestConfig(config),
   });
   const data = schema.parse(JSON.parse(resp.text));
   // Round-12 audit H5/M1 fix — Gemini's SDK reports usage as

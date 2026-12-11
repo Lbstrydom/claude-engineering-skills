@@ -29,6 +29,7 @@
  * @module scripts/lib/final-review/transport
  */
 import { sanitizeSchemaName, isResponseFormatUnsupported } from '../oss-structured-output.mjs';
+import { geminiRequestConfig } from '../gemini-client.mjs';
 import { normalizeGeminiUsage } from '../gemini-usage.mjs';
 import { geminiConfig, finalReviewConfig } from '../config.mjs';
 import { azureThrottle } from '../azure-throttle.mjs';
@@ -135,14 +136,14 @@ export const REVIEW_TRANSPORTS = {
     const stream = await client.models.generateContentStream({
       model,
       contents: userPrompt,
-      config: {
+      config: geminiRequestConfig({
         systemInstruction: systemPrompt,
         responseMimeType: 'application/json',
         responseSchema: jsonSchema,
         maxOutputTokens: maxTokens,
         thinkingConfig: { thinkingBudget: GEMINI_THINKING_BUDGET_BY_EFFORT[finalReviewConfig.reasoningEffort] },
         abortSignal: signal,
-      },
+      }),
     });
     const textParts = [];
     let usageMetadata = null;
