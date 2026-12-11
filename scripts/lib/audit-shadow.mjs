@@ -29,7 +29,7 @@
  * @module scripts/lib/audit-shadow
  */
 
-import { geminiClientOptions } from './gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from './gemini-client.mjs';
 import { z } from 'zod';
 import { ProducerFindingSchema } from './schemas.mjs';
 import { PASS_PROMPTS } from './prompt-seeds.mjs';
@@ -698,7 +698,7 @@ async function callGeminiDefault({ collectedFindings, redactedContext, planConte
   const resp = await ai.models.generateContent({
     model,
     contents: prompt,
-    config: { responseMimeType: 'application/json', responseSchema: zodToGeminiSchema(ShadowPassSchema) },
+    config: geminiRequestConfig({ responseMimeType: 'application/json', responseSchema: zodToGeminiSchema(ShadowPassSchema) }),
   });
   let parsed = null;
   try { parsed = JSON.parse(resp.text); } catch { /* conformance miss */ }

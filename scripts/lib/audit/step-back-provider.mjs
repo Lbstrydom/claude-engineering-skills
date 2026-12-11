@@ -20,6 +20,7 @@
  * @module scripts/lib/audit/step-back-provider
  */
 import { resolveModel, modelFamily } from '../model-resolver.mjs';
+import { geminiRequestConfig } from '../gemini-client.mjs';
 import { normalizeGeminiUsage, isCount } from '../gemini-usage.mjs';
 import { claudeAvailability, createAnthropicClient } from '../anthropic-client.mjs';
 import { priceFor } from '../model-pricing.mjs';
@@ -115,10 +116,10 @@ export function createStepBackProvider(arm = 'same', { client = null, resolve = 
       const ai = client || await (await import('../llm-wrappers.mjs')).getGeminiClient();
       if (!ai) throw new Error('no Gemini route (GEMINI_API_KEY unset)');
       markSent();
-      const req = { model, contents: user, config: {
+      const req = { model, contents: user, config: geminiRequestConfig({
         systemInstruction: system, maxOutputTokens: STEP_BACK_GEMINI_MAX_OUTPUT_TOKENS, responseMimeType: 'application/json', abortSignal: signal(),
         thinkingConfig: { thinkingBudget: STEP_BACK_GEMINI_THINKING_BUDGET, includeThoughts: false },
-      } };
+      }) };
       // The reserved output cap includes the thinking budget (reasoning counts as output).
       const r = await withBudget({ seam: 'step-back-provider.generateContent', provider: 'google', model, body: { model, contents: user, system }, outputCap: STEP_BACK_GEMINI_MAX_OUTPUT_TOKENS + STEP_BACK_GEMINI_THINKING_BUDGET },
         () => ai.models.generateContent(req), (x) => { const u = normalizeGeminiUsage(x?.usageMetadata); return { usage: { input_tokens: u.input_tokens, output_tokens: u.output_tokens, usageMissing: u.usageMissing }, modelServed: model }; });

@@ -1,4 +1,4 @@
-import { geminiClientOptions } from '../gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from '../gemini-client.mjs';
 import { GoogleGenAI } from '@google/genai';
 import { BRAINSTORM_SYSTEM_PROMPT } from './prompt.mjs';
 import { estimateCostUsd } from './pricing.mjs';
@@ -27,12 +27,15 @@ export async function callGemini({ topic, model, maxTokens, timeoutMs = 60000, s
       {
         model,
         contents: topic,
-        config: {
+        // The SDK's generateContent takes ONE argument and reads cancellation
+        // from config.abortSignal; a second-argument { signal } was ignored, so
+        // the timeout above never cancelled a stalled request.
+        config: geminiRequestConfig({
           systemInstruction: systemPrompt,
           maxOutputTokens: maxTokens,
-        },
+          abortSignal: controller.signal,
+        }),
       },
-      { signal: controller.signal },
     );
     clearTimeout(timer);
     const latencyMs = Date.now() - startMs;

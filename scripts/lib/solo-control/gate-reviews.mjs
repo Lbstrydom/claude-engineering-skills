@@ -5,7 +5,7 @@
  * the CLI that already holds that dependency hands it in instead.
  * @module scripts/lib/solo-control/gate-reviews
  */
-import { geminiClientOptions } from '../gemini-client.mjs';
+import { geminiClientOptions, geminiRequestConfig } from '../gemini-client.mjs';
 import { buildToolUseRequest } from '../anthropic-tool-choice.mjs';
 import { PASS_PROMPTS } from '../prompt-seeds.mjs';
 import { assertEgressSafe } from '../sensitive-egress-gate.mjs';
@@ -42,7 +42,7 @@ export function createGateReviews({ ShadowPassSchema }) {
     assertEgressSafe(prompt, { label: 'apparatus:gemini' });
     const resp = await ai.models.generateContent({
       model: geminiModel, contents: prompt,
-      config: { responseMimeType: 'application/json', responseSchema: zodToGeminiSchema(ShadowPassSchema) },
+      config: geminiRequestConfig({ responseMimeType: 'application/json', responseSchema: zodToGeminiSchema(ShadowPassSchema) }),
     });
     return { ...geminiFindingsOrMiss(resp.text, ShadowPassSchema), usage: geminiUsageOrNull(resp) };
   }
@@ -146,7 +146,7 @@ export function createGateReviews({ ShadowPassSchema }) {
     assertEgressSafe(prompt, { label: `gemini-solo:${passName}` });
     const resp = await ai.models.generateContent({
       model: geminiModel, contents: prompt,
-      config: { responseMimeType: 'application/json', responseSchema: zodToGeminiSchema(ShadowPassSchema) },
+      config: geminiRequestConfig({ responseMimeType: 'application/json', responseSchema: zodToGeminiSchema(ShadowPassSchema) }),
     });
     return { ...geminiFindingsOrMiss(resp.text, ShadowPassSchema), usage: geminiUsageOrNull(resp) };
   }

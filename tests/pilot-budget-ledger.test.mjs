@@ -363,7 +363,7 @@ describe('seams: inert when AUDIT_BUDGET_LEDGER is unset, metered when set', () 
     const seen = [];
     const ai = { models: { generateContent: async (req) => { seen.push(req); return geminiResponse; } } };
     const r = await callGemini(ai, 'SYS', 'USER', { type: 'OBJECT' }, { model: 'gemini-3-flash-preview', maxOutputTokens: 123 });
-    assert.deepEqual(seen, [{ model: 'gemini-3-flash-preview', contents: 'USER', config: { systemInstruction: 'SYS', maxOutputTokens: 123, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT' } } }]);
+    assert.deepEqual(seen, [{ model: 'gemini-3-flash-preview', contents: 'USER', config: { systemInstruction: 'SYS', maxOutputTokens: 123, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT' }, httpOptions: { extraBody: { cacheControl: { mode: 'OFF' } } } } }]);
     assert.deepEqual(r.result, { ok: true });
     assert.equal(r.usage.input_tokens, 100);
     assert.equal(fs.existsSync(file), false);
