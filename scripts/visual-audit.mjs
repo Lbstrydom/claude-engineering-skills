@@ -29,7 +29,7 @@ import { extractAllowedSet } from './lib/visual/tokens.mjs';
 import { runSourceCoherence } from './lib/visual/source-coherence.mjs';
 import { lintInteractiveColor } from './lib/visual/interactive-color-lint.mjs';
 import { assessColorCoverage } from './lib/visual/unadapted-color.mjs';
-import { assessParityCoverage, assessParityKeyAmbiguity, assessThemePairResolution } from './lib/visual/theme-parity.mjs';
+import { assessParityCoverage, assessParityKeyAmbiguity, assessThemePairResolution, assessGeometryComparability } from './lib/visual/theme-parity.mjs';
 import { runExtract } from './lib/visual/extract.mjs';
 import { assembleLiveFindings } from './lib/visual/findings.mjs';
 import { partitionFindings, scopeToChanged, divergenceKey, assessCaptureIntegrity, gateUnverifiedReason } from './lib/visual/drift.mjs';
@@ -211,6 +211,11 @@ async function main() {
         // Two themes declared but only one captured for this device (a cell
         // failed) — parity for this device compared nothing (B-R1-H1).
         warn(`theme-parity: ${device}: only [${res.capturedThemes.join(', ')}] captured of declared [${res.declaredThemes.join(', ')}] — theme parity UNVERIFIED for that device (partial capture, not a clean pass)`);
+      }
+      const cmp = assessGeometryComparability(m.contracted, contract);
+      if (cmp.skipped > 0) {
+        for (const id of cmp.surfaces) if (!ext.unverifiableSurfaces.includes(id)) ext.unverifiableSurfaces.push(id);
+        warn(`theme-parity: ${device}: a custom element was still un-upgraded in one theme only on the page (surfaces [${cmp.surfaces.join(', ')}] (capture raced the app)) - theme geometry parity for them is UNVERIFIED, not a clean pass`);
       }
       const amb = assessParityKeyAmbiguity(m.contracted);
       if (amb.ambiguousKeys > 0) {
