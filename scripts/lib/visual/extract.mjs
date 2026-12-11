@@ -212,6 +212,8 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
               // Capture honesty: a declared surface that never produced content is unverifiable.
               for (const s of g.list) if (!res.capturedSurfaces.has(s.id)) unverifiable.add(s.id);
               allNodes.push(...res.nodes);
+              // each capture group carries ITS OWN upgrade state: a reach group is a different page state
+              for (const n of res.nodes) n.undefinedElements = res.undefinedElements;
               if (!g.reach) baseFullDomStats = res.fullDomStats;
             }
             if (!cellFailed) {
@@ -367,7 +369,11 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
   };
   const { nodes, capturedSurfaces, fullDomStats } = await collectState(page, { surfaces, props: COLLECTED_PROPS, timeoutMs, fullDom, fullDomNodeBudget, onSettled, idPrefix: group.prefix });
   // Determinism gate (wine 1f91afb9): the page must have stopped moving before the style
-  // read AND still be in the same state after it. Otherwise the capture is UNVERIFIED.
+  // read AND still be in the same state after it. Otherwise the capture is UNVERIFIED. The
+  // upgrade state is read BEFORE the closing fingerprint, which counts `:not(:defined)` elements,
+  // so a component registering in between fails the verdict instead of being recorded as upgraded.
+  const undefinedElements = await readUndefinedElements(page).catch(() => null);
+  if (!undefinedElements) return { ok: false, reason: 'could not read custom-element upgrade state - capture marked unverified' };
   const verdict = captureVerdict(settle, await sampleFingerprint(page, surfaceSels).catch(() => null));
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
   // Re-read AFTER the style collection: the flip must still be live at capture time, and
@@ -384,7 +390,7 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
   const judged = nodes.filter((n) => n.scope !== 'fullDom');
   const lost = judged.filter((n) => n.provenance === 'unavailable').length;
   if (judged.length > 0 && lost / judged.length > 0.5) return { ok: false, reason: `matched-declaration provenance unavailable for ${lost}/${judged.length} nodes (CDP) - token checks could not run, capture marked unverified` };
-  return { ok: true, nodes, capturedSurfaces, fullDomStats, flip };
+  return { ok: true, nodes, capturedSurfaces, fullDomStats, flip, undefinedElements };
 }
 
 /**
@@ -443,12 +449,22 @@ async function sampleFingerprint(page, surfaceSelectors) {
         const cs = getComputedStyle(el);
         const rect = el.getBoundingClientRect();
         const own = [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.data).join('');
-        parts.push(el.tagName + '#' + el.id + '.' + el.getAttribute('class') + '@' + (el.getAttribute('data-visual-id') || '') + ':' + props.map((p) => cs.getPropertyValue(p)).join('|') + '/' + Math.round(rect.x) + ',' + Math.round(rect.y) + '/' + own.trim().length);
+        parts.push(el.tagName + '#' + el.id + '.' + el.getAttribute('class') + '@' + (el.getAttribute('data-visual-id') || '') + ':' + props.map((p) => cs.getPropertyValue(p)).join('|') + '/' + Math.round(rect.x) + ',' + Math.round(rect.y) + ',' + Math.round(rect.width) + 'x' + Math.round(rect.height) + '/' + own.trim().length);
       }
       total += n;
     }
-    return `${total}#${parts.join(';')}`;
+    return `${total}#${[...new Set([...document.querySelectorAll(':not(:defined)')].map((e) => e.getAttribute('is') || e.localName))].sort().join(',')}#${parts.join(';')}`;
   }, { sels: surfaceSelectors, props: COLLECTED_PROPS });
+}
+
+/**
+ * Custom-element tags in the document that are still NOT upgraded right now (`:not(:defined)`, which
+ * unlike a hyphen test never matches native SVG/MathML names such as `font-face`). Document-wide:
+ * an element outside an audited surface can still reflow it when it upgrades.
+ * @returns {Promise<string[]>} sorted, de-duplicated
+ */
+async function readUndefinedElements(page) {
+  return page.evaluate(() => [...new Set([...document.querySelectorAll(':not(:defined)')].map((e) => e.getAttribute('is') || e.localName))].sort());
 }
 
 /**
@@ -460,17 +476,33 @@ async function settleCapture(page, surfaceSelectors, { settleMs, timeoutMs }) {
   const deadline = Date.now() + Math.min(settleMs, timeoutMs);
   try {
     await page.waitForLoadState('networkidle', { timeout: Math.min(2000, settleMs) }).catch(() => {});
-    await page.evaluate(async (budget) => {
+    await page.evaluate(async ({ budget }) => {
       const within = (p) => Promise.race([p, new Promise((r) => setTimeout(r, budget))]);
       const real = () => [...document.querySelectorAll('link[rel~="stylesheet"]')].filter((l) => !l.disabled && !/\balternate\b/i.test(l.rel));
       await within(Promise.all(real().filter((l) => !l.sheet).map((l) => new Promise((r) => { l.addEventListener('load', r, { once: true }); l.addEventListener('error', r, { once: true }); }))));
       if (document.fonts && document.fonts.ready) { try { await within(document.fonts.ready); } catch { /* ignore */ } }
+      // A custom element whose class is not defined yet renders as an empty inline box (0x0), and
+      // its upgrade reflows the siblings around it; a lazily-loaded component that registers late
+      // would be read un-upgraded and the fingerprint cannot tell (an idle page is stable). Wait,
+      // bounded and document-wide (an element outside the audited surface can still move it), for
+      // every `:not(:defined)` element, re-scanning because a registering parent can insert more
+      // (upstream 7757c712; shadow roots are not traversed - documented residual). What is still undefined afterwards is recorded on every captured node
+      // (`undefinedElements`) and theme parity refuses to compare geometry across a differing state.
+      const until = Date.now() + budget / 2; // never starve the fingerprint barrier that follows
+      const awaited = new Set(); // a name is awaited ONCE: whenDefined settles at once for a failed/mismatched element, which would otherwise spin this loop
+      while (Date.now() < until) {
+        const fresh = [...new Set([...document.querySelectorAll(':not(:defined)')].map((e) => e.getAttribute('is') || e.localName))].filter((n) => !awaited.has(n));
+        if (!fresh.length) break;
+        for (const n of fresh) awaited.add(n);
+        await Promise.race([Promise.all(fresh.map((n) => customElements.whenDefined(n).catch(() => {}))), new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())))]);
+        await new Promise((r) => setTimeout(r, 0)); // let a registering parent insert its children before the re-scan
+      }
       await within(new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       void document.body.offsetWidth;
       // A sheet that is STILL missing (slower than the budget, or a 404) means the audit would
       // read UA-default styles: the capture is not trustworthy, whatever the fingerprint says.
       return real().filter((l) => !l.sheet).map((l) => l.href || '(inline link)');
-    }, Math.max(500, deadline - Date.now())).then((missing) => {
+    }, { budget: Math.max(500, deadline - Date.now()) }).then((missing) => {
       if (missing.length) throw Object.assign(new Error('stylesheet not applied'), { missing });
     });
     const tracker = createSettleTracker();

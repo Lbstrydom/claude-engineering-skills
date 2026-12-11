@@ -48,8 +48,10 @@ export function runThemeParity(nodesByTheme, contract) {
     if (!b) continue;
     const bothDisplayed = a.displayed !== false && b.displayed !== false;
 
-    // MUST-MATCH geometry — only when rendered in both themes (Gemini-G2-3).
-    if (bothDisplayed) {
+    // MUST-MATCH geometry — only when rendered in both themes (Gemini-G2-3), and only when the two
+    // captures saw the same component upgrade state: a custom element still undefined in ONE theme
+    // is a capture that raced the app (it also reflows its neighbours), not a theme difference.
+    if (bothDisplayed && !isRacingPair(a, b)) {
       for (const prop of expandGeometry(geomProps)) {
         const av = normalizeLength((a.computed || {})[prop]);
         const bv = normalizeLength((b.computed || {})[prop]);
@@ -105,6 +107,43 @@ export function runContrast(nodes, contract) {
     }
   }
   return out;
+}
+
+/**
+ * True when the two captures of a node disagree on which custom elements in its surface were still
+ * un-upgraded at read time. Evidence-based: a settled zero-area box is compared normally.
+ */
+export function isRacingPair(a, b) {
+  const set = (n) => (Array.isArray(n?.undefinedElements) ? n.undefinedElements.join(',') : '');
+  return set(a) !== set(b);
+}
+
+/**
+ * Surfaces whose theme-pair geometry cannot be trusted because the two captures saw different
+ * upgrade states, so the CLI can mark them unverified (structured, gate-visible) instead of letting
+ * the skip read as a clean pass. Judged per surface from the states each theme recorded, NOT from
+ * matched node pairs: an upgrade can change a node's key or visibility and leave no pair to compare.
+ * @returns {{surfaces:string[], skipped:number}}
+ */
+export function assessGeometryComparability(nodesByTheme, contract) {
+  const resolution = assessThemePairResolution(nodesByTheme, contract);
+  if (resolution.status !== 'ok') return { surfaces: [], skipped: 0 };
+  const [tA, tB] = resolution.pair;
+  const states = (nodes) => {
+    const m = new Map();
+    for (const n of nodes || []) { const id = n.surfaceId ?? ''; (m.get(id) || m.set(id, new Set()).get(id)).add(Array.isArray(n.undefinedElements) ? n.undefinedElements.join(',') : ''); }
+    return m;
+  };
+  const sa = states(nodesByTheme[tA]);
+  const sb = states(nodesByTheme[tB]);
+  const surfaces = [];
+  for (const id of new Set([...sa.keys(), ...sb.keys()])) {
+    const x = [...(sa.get(id) || [])].sort().join('|');
+    const y = [...(sb.get(id) || [])].sort().join('|');
+    if (x !== y) surfaces.push(id);
+  }
+  const skipped = (nodesByTheme[tA] || []).filter((n) => surfaces.includes(n.surfaceId ?? '')).length;
+  return { surfaces: surfaces.filter(Boolean), skipped };
 }
 
 function indexByKey(nodes) {
