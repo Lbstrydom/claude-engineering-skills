@@ -9,6 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { retrySync } from './retry-transient-fs.mjs';
 
 // ── Atomic File Writes ──────────────────────────────────────────────────────
@@ -41,12 +42,15 @@ export function atomicWriteFileSyncImpl(filePath, data, {
   } catch { /* target doesn't exist yet — first write — no symlink to follow */ }
   const dir = path.dirname(absPath);
   fs.mkdirSync(dir, { recursive: true });
-  const tmpPath = path.join(dir, `.tmp-${process.pid}-${Date.now()}`);
+  // Collision-resistant AND created exclusively (`wx`): a temp name left behind (a failed post-link cleanup) is still a hard link to
+  // a published file, and re-opening a predictable name would truncate that file through the link.
+  const tmpPath = path.join(dir, `.tmp-${process.pid}-${Date.now()}-${randomBytes(6).toString('hex')}`);
   // Forward mode to fs.writeFileSync so the temp file is created with the
   // requested permission bits AT OPEN — secure-mode-at-create for secrets
   // files (plan: docs/plans/shared-cloud-config.md Gemini-G4). Default
   // (mode undefined) preserves Node's prior open-with-umask behaviour.
-  const writeOpts = mode !== undefined ? { encoding: 'utf-8', mode } : 'utf-8';
+  const writeOpts = mode !== undefined ? { encoding: 'utf-8', mode, flag: 'wx' } : { encoding: 'utf-8', flag: 'wx' };
+  let published = false;   // the exclusive link succeeded: the destination EXISTS, so a later cleanup failure must not read as a failed write
   try {
     fs.writeFileSync(tmpPath, data, writeOpts);
     if (exclusive) {
@@ -58,11 +62,16 @@ export function atomicWriteFileSyncImpl(filePath, data, {
       // enforced while being advisory. `link` keeps both properties: the
       // content is complete before it is ever visible under the final name.
       retrySync(() => linkFn(tmpPath, absPath));
+      published = true;
       unlinkFn(tmpPath);      // the link is the file now; drop the temp name
     } else {
       retrySync(() => renameFn(tmpPath, absPath));
     }
   } catch (err) {
+    if (published) {   // committed: report the stray temp name, never the write as failed
+      process.stderr.write(`  [atomic-write] ${absPath} was written; its temp name ${tmpPath} could not be removed: ${err.message}\n`);
+      return;
+    }
     try { unlinkFn(tmpPath); } catch (cleanupErr) {
       process.stderr.write(`  [atomic-write] Temp file cleanup failed: ${cleanupErr.message}\n`);
     }
@@ -175,12 +184,13 @@ export function readFileOrDie(filePath) {
  * @param {string} outPath
  * @param {string} summaryLine
  */
-export function writeOutput(data, outPath, summaryLine) {
+export function writeOutput(data, outPath, summaryLine, { noClobber = false } = {}) {
   const json = JSON.stringify(data, null, 2);
   if (outPath) {
     const abs = path.resolve(outPath);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, json, 'utf-8');
+    if (noClobber) atomicWriteFileSync(abs, json, { exclusive: true });   // complete content or nothing, and an existing target fails EEXIST
+    else fs.writeFileSync(abs, json, 'utf-8');
     process.stderr.write(`  [out] Results written to ${abs}\n`);
     console.log(summaryLine);
   } else {
