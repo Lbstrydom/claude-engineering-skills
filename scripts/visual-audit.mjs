@@ -215,7 +215,7 @@ async function main() {
       const cmp = assessGeometryComparability(m.contracted, contract);
       if (cmp.skipped > 0) {
         for (const id of cmp.surfaces) if (!ext.unverifiableSurfaces.includes(id)) ext.unverifiableSurfaces.push(id);
-        warn(`theme-parity: ${device}: a custom element was still un-upgraded in one theme only on the page (surfaces [${cmp.surfaces.join(', ')}] (capture raced the app)) - theme geometry parity for them is UNVERIFIED, not a clean pass`);
+        warn(`theme-parity: ${device}: in one theme only, a custom element was still un-upgraded (capture raced the app) or the captured DOM differs (surfaces [${cmp.surfaces.join(', ')}]) - theme geometry parity for them is UNVERIFIED, not a clean pass`);
       }
       const amb = assessParityKeyAmbiguity(m.contracted);
       if (amb.ambiguousKeys > 0) {

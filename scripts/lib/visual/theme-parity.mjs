@@ -39,6 +39,7 @@ export function runThemeParity(nodesByTheme, contract) {
   const [tA, tB] = resolution.pair;
   const aByKey = indexByKey(nodesByTheme[tA]);
   const bByKey = indexByKey(nodesByTheme[tB]);
+  const structural = structuralMismatchSurfaces(nodesByTheme[tA], nodesByTheme[tB]);   // different DOM, not different CSS: no geometry verdict
   const geomProps = contract?.propertyPolicy?.mustMatchGeometry ?? ['width', 'height', 'padding', 'margin'];
   const tol = contract?.tolerances?.geometryPx ?? 1;
   const out = [];
@@ -51,7 +52,7 @@ export function runThemeParity(nodesByTheme, contract) {
     // MUST-MATCH geometry — only when rendered in both themes (Gemini-G2-3), and only when the two
     // captures saw the same component upgrade state: a custom element still undefined in ONE theme
     // is a capture that raced the app (it also reflows its neighbours), not a theme difference.
-    if (bothDisplayed && !isRacingPair(a, b)) {
+    if (bothDisplayed && !isRacingPair(a, b) && !structural.has(a.surfaceId ?? '')) {
       for (const prop of expandGeometry(geomProps)) {
         const av = normalizeLength((a.computed || {})[prop]);
         const bv = normalizeLength((b.computed || {})[prop]);
@@ -119,10 +120,43 @@ export function isRacingPair(a, b) {
 }
 
 /**
+ * Surfaces whose captured node-key SETS differ between two themes: the captures hold different DOM, so their matched pairs are
+ * not the same component tree (upstream cae22af7). Pure; one rule shared by the join (which must not emit geometry drift on them)
+ * and the comparability assessor (which marks them unverified).
+ * @returns {Set<string>} surface ids
+ */
+export function structuralMismatchSurfaces(nodesA, nodesB) {
+  // Key MULTIPLICITIES, not distinct keys: a duplicate key is a supported capture shape (indexByKey drops it as ambiguous), and an
+  // extra duplicate is an extra node that can reflow its neighbours just as a missing one does.
+  const keyCounts = (nodes) => {
+    const m = new Map();
+    for (const n of nodes || []) {
+      if (n?.nodeKey == null) continue;
+      const id = n.surfaceId ?? '';
+      const c = m.get(id) || m.set(id, new Map()).get(id);
+      c.set(n.nodeKey, (c.get(n.nodeKey) || 0) + 1);
+    }
+    return m;
+  };
+  const ka = keyCounts(nodesA); const kb = keyCounts(nodesB);
+  const out = new Set();
+  for (const id of new Set([...ka.keys(), ...kb.keys()])) {
+    const x = ka.get(id) || new Map(); const y = kb.get(id) || new Map();
+    if (x.size !== y.size || [...x].some(([k, n]) => y.get(k) !== n)) out.add(id);
+  }
+  return out;
+}
+
+/**
  * Surfaces whose theme-pair geometry cannot be trusted because the two captures saw different
  * upgrade states, so the CLI can mark them unverified (structured, gate-visible) instead of letting
  * the skip read as a clean pass. Judged per surface from the states each theme recorded, NOT from
  * matched node pairs: an upgrade can change a node's key or visibility and leave no pair to compare.
+ * A surface whose captured node-key SETS differ between the two themes holds different DOM, not different CSS
+ * (upstream cae22af7): its matched pairs are not the same component tree, so it is unverifiable too.
+ * KNOWN LIMIT (accepted, plan docs/plans/drift-backlog-burndown.md §8): the degrade is per SURFACE, so a real width regression on a
+ * matched node of such a surface is not gated while the trees differ. It is never silent: the surface is reported in
+ * `unverifiableSurfaces` and warned about by the CLI. Per-node trust would need the capture to record what a missing element reflows.
  * @returns {{surfaces:string[], skipped:number}}
  */
 export function assessGeometryComparability(nodesByTheme, contract) {
@@ -134,15 +168,20 @@ export function assessGeometryComparability(nodesByTheme, contract) {
     for (const n of nodes || []) { const id = n.surfaceId ?? ''; (m.get(id) || m.set(id, new Set()).get(id)).add(Array.isArray(n.undefinedElements) ? n.undefinedElements.join(',') : ''); }
     return m;
   };
+  const mismatched = structuralMismatchSurfaces(nodesByTheme[tA], nodesByTheme[tB]);
   const sa = states(nodesByTheme[tA]);
   const sb = states(nodesByTheme[tB]);
   const surfaces = [];
   for (const id of new Set([...sa.keys(), ...sb.keys()])) {
     const x = [...(sa.get(id) || [])].sort().join('|');
     const y = [...(sb.get(id) || [])].sort().join('|');
-    if (x !== y) surfaces.push(id);
+    if (x !== y || mismatched.has(id)) surfaces.push(id);
   }
-  const skipped = (nodesByTheme[tA] || []).filter((n) => surfaces.includes(n.surfaceId ?? '')).length;
+  const unsettled = new Set(surfaces);
+  // Counted in BOTH themes (the larger): a surface captured in only one theme still reports, whichever theme that was, because the CLI
+  // keys its warning and its unverifiable list on `skipped > 0`.
+  const inUnsettled = (nodes) => (nodes || []).filter((n) => unsettled.has(n.surfaceId ?? '')).length;
+  const skipped = Math.max(inUnsettled(nodesByTheme[tA]), inUnsettled(nodesByTheme[tB]));
   return { surfaces: surfaces.filter(Boolean), skipped };
 }
 

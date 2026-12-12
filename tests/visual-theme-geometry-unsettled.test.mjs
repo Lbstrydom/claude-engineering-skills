@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { runThemeParity, assessGeometryComparability, isRacingPair } from '../scripts/lib/visual/theme-parity.mjs';
+import { runThemeParity, assessGeometryComparability, isRacingPair, structuralMismatchSurfaces } from '../scripts/lib/visual/theme-parity.mjs';
 import { runExtract } from '../scripts/lib/visual/extract.mjs';
 
 const pc = { propertyPolicy: { mustMatchGeometry: ['width', 'height'] }, tolerances: { geometryPx: 1 }, themes: [{ name: 'light' }, { name: 'dark' }] };
@@ -30,6 +30,45 @@ test('the check is not disarmed: same upgrade state still drifts, including a se
   assert.equal(drifts({ light: [node('light', 'a', 203)], dark: [node('dark', 'a', 0)] }), 1, 'a settled collapse is a real regression');
   assert.equal(drifts({ light: [node('light', 'a', 203, ['x-y'])], dark: [node('dark', 'a', 160, ['x-y'])] }), 1, 'same unresolved tag in both themes is consistent, compared normally');
   assert.equal(assessGeometryComparability({ light: [node('light', 'a', 203)], dark: [node('dark', 'a', 160)] }, pc).skipped, 0);
+});
+
+// upstream cae22af7: light and dark captures that hold DIFFERENT DOM are not a CSS difference.
+test('a surface whose node-key sets differ between themes is unverifiable and emits no geometry drift', () => {
+  const nodes = {
+    light: [node('light', 'a', 203), node('light', 'b', 100)],
+    dark: [node('dark', 'a', 160)],          // key 'b' absent in dark: a different tree, so 'a' moved for a different reason
+  };
+  assert.equal(drifts(nodes), 0, 'no theme_geometry_drift on a structurally different surface');
+  assert.deepEqual(assessGeometryComparability(nodes, pc), { surfaces: ['s'], skipped: 2 });
+  assert.deepEqual([...structuralMismatchSurfaces(nodes.light, nodes.dark)], ['s']);
+});
+
+test('control: identical key sets with a real width difference still drift; a display-only difference is not structural', () => {
+  assert.equal(drifts({ light: [node('light', 'a', 203), node('light', 'b', 100)], dark: [node('dark', 'a', 160), node('dark', 'b', 100)] }), 1);
+  const hidden = { ...node('dark', 'b', 0), displayed: false };
+  const nodes = { light: [node('light', 'a', 203), node('light', 'b', 100)], dark: [node('dark', 'a', 160), hidden] };
+  assert.deepEqual(assessGeometryComparability(nodes, pc), { surfaces: [], skipped: 0 });
+  assert.equal(drifts(nodes), 1, 'same keys: a theme-conditional display:none does not disarm the check');
+});
+
+test('a surface captured in the SECOND theme only is still reported (skipped is not a first-theme count)', () => {
+  const nodes = { light: [{ ...node('light', 'a', 10), surfaceId: 'A' }], dark: [{ ...node('dark', 'a', 10), surfaceId: 'A' }, { ...node('dark', 'b', 10), surfaceId: 'B' }] };
+  assert.deepEqual(assessGeometryComparability(nodes, pc), { surfaces: ['B'], skipped: 1 });
+  const mirror = { light: nodes.dark, dark: nodes.light };
+  assert.deepEqual(assessGeometryComparability(mirror, pc), { surfaces: ['B'], skipped: 1 });
+});
+
+test('duplicate keys count: [a, b, b] vs [a, b] is structural, in both directions; equal multiplicities are not', () => {
+  const L = [node('light', 'a', 1), node('light', 'b', 1), node('light', 'b', 1)];
+  const D = [node('dark', 'a', 1), node('dark', 'b', 1)];
+  assert.deepEqual([...structuralMismatchSurfaces(L, D)], ['s']);
+  assert.deepEqual([...structuralMismatchSurfaces(D, L)], ['s']);
+  assert.deepEqual([...structuralMismatchSurfaces(L, [...D, node('dark', 'b', 1)])], []);
+});
+
+test('nodes without a nodeKey and a surface present in one theme only are handled', () => {
+  assert.deepEqual([...structuralMismatchSurfaces([{ surfaceId: 's' }], [])], []);
+  assert.deepEqual([...structuralMismatchSurfaces([node('light', 'a', 1)], [])], ['s']);
 });
 
 // The component registers 1.2s after load, in DARK only: nothing else on the page changes, so the
