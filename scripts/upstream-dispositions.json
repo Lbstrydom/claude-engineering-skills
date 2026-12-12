@@ -355,6 +355,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "4e854531-6977-4dbf-9363-557e05fb3a88",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/audit-delta-auditor-path.test.mjs"
+      },
+      "recordedAt": "2026-12-12T19:43:27.984Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "50ad0f9a-e4c4-4c9c-8855-ba18f5e3e1ee",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
