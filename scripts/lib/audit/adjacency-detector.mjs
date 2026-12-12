@@ -45,7 +45,7 @@ import { gitNumstatWithWorkingTree, gitUnifiedDiffWithWorkingTree, isSafeGitRevi
 import { parseAllDiffSections, parseHunkHeader } from './evidence-triage.mjs';
 import { resolveAndClassify } from '../sensitive-paths.mjs';
 import { scanEgressPayload } from '../sensitive-egress-gate.mjs';
-import { INCOMPLETENESS_KINDS, incompleteness } from './adjacency-state.mjs';
+import { INCOMPLETENESS_KINDS, incompleteness, boundOf } from './adjacency-state.mjs';
 import { bundleStorePathspecs } from '../bundle-generated-stores.mjs';
 
 // @babel/traverse ships CJS; under ESM the callable lands on .default (and on
@@ -625,13 +625,15 @@ export async function runAdjacencyAnalysis({ repoRoot, auditBaseCommit, bounds, 
       // count (less any bundle-generated stores, named in the note); without the ref, that command can't be formed.
       inc.push(incompleteness(INCOMPLETENESS_KINDS.INPUT_BOUND, 'diff',
         `${ns.files.length} changed files exceeds maxChangedFiles=${bounds.maxChangedFiles} since ` +
-        `${auditBaseCommit}${generatedStoreNote(a, repoRoot, auditBaseCommit)} — adjacency not enumerated (run \`git diff --stat ${auditBaseCommit}\` to see them)`));
+        `${auditBaseCommit}${generatedStoreNote(a, repoRoot, auditBaseCommit)} — adjacency not enumerated (run \`git diff --stat ${auditBaseCommit}\` to see them)`,
+        boundOf('maxChangedFiles', bounds.maxChangedFiles)));
       return done();
     }
     if (ns.totalChangedLines > bounds.maxChangedLines) {
       inc.push(incompleteness(INCOMPLETENESS_KINDS.INPUT_BOUND, 'diff',
         `${ns.totalChangedLines} changed lines exceeds maxChangedLines=${bounds.maxChangedLines} since ` +
-        `${auditBaseCommit}${generatedStoreNote(a, repoRoot, auditBaseCommit)} — adjacency not enumerated (run \`git diff --stat ${auditBaseCommit}\` to see them)`));
+        `${auditBaseCommit}${generatedStoreNote(a, repoRoot, auditBaseCommit)} — adjacency not enumerated (run \`git diff --stat ${auditBaseCommit}\` to see them)`,
+        boundOf('maxChangedLines', bounds.maxChangedLines)));
       return done();
     }
 
@@ -668,7 +670,8 @@ export async function runAdjacencyAnalysis({ repoRoot, auditBaseCommit, bounds, 
         const more = skipped.length > MAX_SKIPPED_NAMES ? ` (+${skipped.length - MAX_SKIPPED_NAMES} more)` : '';
         // The record's subject is the first NAMEABLE skipped file - target.newPath itself may be sensitive, and must not leave through this field either.
         inc.push(incompleteness(INCOMPLETENESS_KINDS.ENUMERATION_BOUND, skipped[0] ?? 'diff',
-          `maxContainers=${maxContainers} reached — remaining files not enumerated${skipped.length ? `: ${shown}${more}` : ''}`));
+          `maxContainers=${maxContainers} reached — remaining files not enumerated${skipped.length ? `: ${shown}${more}` : ''}`,
+          boundOf('maxContainers', maxContainers)));
         break;
       }
 
@@ -677,16 +680,25 @@ export async function runAdjacencyAnalysis({ repoRoot, auditBaseCommit, bounds, 
 
       const abs = path.join(repoRoot, target.newPath);
       let size = 0;
-      try { size = a.statSize(abs); } catch { continue; } // vanished/untracked — nothing to analyse
+      try { size = a.statSize(abs); } catch (err) {
+        // A file that vanished or is untracked has nothing to analyse; any OTHER failure (EACCES, EIO) means a changed file could not
+        // be inspected, which must be said, never read as a clean pass.
+        if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') inc.push(incompleteness(INCOMPLETENESS_KINDS.INPUT_BOUND, target.newPath, `could not stat the file (${err?.code ?? 'error'}) — not analysed`));
+        continue;
+      }
       if (size > bounds.maxSourceFileBytes) {
         inc.push(incompleteness(INCOMPLETENESS_KINDS.INPUT_BOUND, target.newPath,
-          `file ${size}B exceeds maxSourceFileBytes=${bounds.maxSourceFileBytes} — not parsed`));
+          `file ${size}B exceeds maxSourceFileBytes=${bounds.maxSourceFileBytes} — not parsed`,
+          boundOf('maxSourceFileBytes', bounds.maxSourceFileBytes)));
         continue;
       }
 
       // ── ONE read. Reused for parse AND excerpt, so the two can never disagree. ──
       let text;
-      try { text = a.readFile(abs); } catch { continue; }
+      try { text = a.readFile(abs); } catch (err) {
+        if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') inc.push(incompleteness(INCOMPLETENESS_KINDS.INPUT_BOUND, target.newPath, `could not read the file (${err?.code ?? 'error'}) — not analysed`));
+        continue;
+      }
 
       const { ast, error, recoveredErrors } = parseSource(text);
       if (!ast) {
@@ -722,7 +734,8 @@ export async function runAdjacencyAnalysis({ repoRoot, auditBaseCommit, bounds, 
         if (statements.length > bounds.maxStatementsPerContainer) {
           inc.push(incompleteness(INCOMPLETENESS_KINDS.ENUMERATION_BOUND, target.newPath,
             `container at ${target.newPath}:${loc.start.line} has ${statements.length} statements, ` +
-            `exceeds maxStatementsPerContainer=${bounds.maxStatementsPerContainer} — not judged`));
+            `exceeds maxStatementsPerContainer=${bounds.maxStatementsPerContainer} — not judged`,
+            boundOf('maxStatementsPerContainer', bounds.maxStatementsPerContainer)));
           continue;
         }
 
@@ -732,7 +745,8 @@ export async function runAdjacencyAnalysis({ repoRoot, auditBaseCommit, bounds, 
           if (dependence !== 'independent') continue;
           if (candidates.length >= bounds.maxCandidates) {
             inc.push(incompleteness(INCOMPLETENESS_KINDS.ENUMERATION_BOUND, target.newPath,
-              `maxCandidates=${bounds.maxCandidates} reached — further candidates not reported`));
+              `maxCandidates=${bounds.maxCandidates} reached — further candidates not reported`,
+              boundOf('maxCandidates', bounds.maxCandidates)));
             break;
           }
 

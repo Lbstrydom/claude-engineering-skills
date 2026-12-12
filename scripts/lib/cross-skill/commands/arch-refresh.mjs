@@ -192,7 +192,12 @@ export async function setActiveEmbeddingModelCmd(ctx) {
   const p = ctx.payload();
   if (!p.repoId || !p.model || !p.dim) throw new CommandError('BAD_INPUT', 'repoId, model, dim required');
   return passthroughErrors(async () => {
-    await ctx.deps.setActiveEmbeddingModel({ repoId: p.repoId, model: p.model, dim: p.dim });
-    return { ok: true, cloud: true };
+    const r = await ctx.deps.setActiveEmbeddingModel({ repoId: p.repoId, model: p.model, dim: p.dim });
+    // Report what was written, from an EXPLICIT receipt: a store that returns nothing (or something malformed) is not a confirmed write.
+    // Cloud off is local-only mode, a successful no-op; an enabled-cloud update that matched no repo (or gave no receipt) is a failure.
+    const written = r?.written === true;
+    const cloudOff = r?.cloud === false;
+    const reason = r?.reason ?? (r && typeof r === 'object' && typeof r.written === 'boolean' ? undefined : 'no-write-receipt');
+    return { ok: written || cloudOff, cloud: !cloudOff, written, ...(reason && !written && !cloudOff ? { reason } : {}) };
   });
 }

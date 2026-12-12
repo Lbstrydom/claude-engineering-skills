@@ -178,6 +178,7 @@ export async function assembleFindings(data) {
     const status = !ran ? 'skipped' : (noResult || result?.failed || mrReason) ? 'failed' : 'succeeded';
     return {
       name,
+      ran,   // kept: the per-pass callCount fallback reads it, and a mapped entry without it read 0 for every pass
       status,
       findings: result?.result?.findings ?? [],
       contributesTo: 'findings',

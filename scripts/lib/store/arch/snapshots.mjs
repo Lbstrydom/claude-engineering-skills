@@ -143,14 +143,22 @@ export async function getActiveSnapshot(repoId) {
  */
 export async function setActiveEmbeddingModel({ repoId, model, dim }) {
   if (!model || !dim) throw new Error('model and dim are both required');
+  if (!await isCloudEnabled()) return { written: false, cloud: false };
+  let updated;
   try {
-    await updateWhere('audit_repos',
+    updated = await updateWhere('audit_repos',
       { active_embedding_model: model, active_embedding_dim: dim },
       { id: repoId }
     );
   } catch (err) {
     throw new Error(`setActiveEmbeddingModel failed: ${err.message}`);
   }
+  // updateWhere's receipt is `{rowCount}` (db/query.mjs): written only on a confirmed positive count; zero is a missing repo, and a
+  // receipt without a count is neither (the update may have been filtered), so it is reported as unconfirmed.
+  const rows = Number.isInteger(updated?.rowCount) ? updated.rowCount : null;
+  if (rows === null) return { written: false, cloud: true, reason: 'no-write-receipt' };
+  if (rows === 0) return { written: false, cloud: true, reason: 'repo-not-found' };
+  return { written: true, cloud: true };
 }
 
 export async function getActiveEmbeddingModel(repoId) {

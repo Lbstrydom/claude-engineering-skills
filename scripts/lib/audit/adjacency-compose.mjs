@@ -23,7 +23,7 @@
  * @module scripts/lib/audit/adjacency-compose
  */
 
-import { buildAdjacencyState, assertCleanIsEarned } from './adjacency-state.mjs';
+import { buildAdjacencyState, assertCleanIsEarned, isBoundHit } from './adjacency-state.mjs';
 import {
   mapDecisionsToFindings,
   deriveFindingsFromAdjacencyReport,
@@ -116,11 +116,26 @@ function deriveFindings(result, analysis, bouncer, mapped) {
       : deriveFindingsFromAdjacencyReport(evidence, bouncer?.includedIds)));
   }
 
-  // EVERY incompleteness record emits its own control finding — this is what
-  // makes "partial coverage" impossible to mistake for a pass.
+  // EVERY incompleteness record emits its own convergence-blocking control finding (REQ-safety-01c256d4, REQ-safety-38b1baaa) — this
+  // is what makes "partial coverage" impossible to mistake for a pass. A reached configured LIMIT is the same finding with the setting
+  // that raises it named (buildAdjacencyIncompleteFinding), and ALSO an UNMEASURED coverage notice (`unmeasuredBounds`) on the round's
+  // ledger and summary line. Demoting a limit to non-blocking was proposed (upstream AIO-5) and refused here: it contradicts the
+  // recorded invariant, so it is a decision for the owner, not a side effect of a fix.
   for (const record of result.incompleteness ?? []) {
     findings.push(buildAdjacencyIncompleteFinding(record));
   }
 
   return findings;
+}
+
+/**
+ * The configured limits a result reached, one record per distinct bound: `{name, limit, setting}`. Empty when the control measured
+ * everything it was asked to. The one reader of the `bound` tag the detector writes.
+ * @param {{incompleteness?: object[]}} result a composed adjacency result
+ * @returns {Array<{name: string, limit: number, setting: string|null}>}
+ */
+export function unmeasuredBounds(result) {
+  const seen = new Map();
+  for (const r of result?.incompleteness ?? []) if (isBoundHit(r) && !seen.has(r.bound.name)) seen.set(r.bound.name, r.bound);
+  return [...seen.values()];
 }

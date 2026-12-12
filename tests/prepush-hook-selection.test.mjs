@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { _internals } from '../scripts/install-prepush-hook.mjs';
-const { HOOK_BODY, HOOK_VERSION_MARKER, isManagedHook, installInRepo } = _internals;
+const { HOOK_BODY, HOOK_VERSION_MARKER, isManagedHook, installInRepo, renderHook } = _internals;
 
 describe('prepush hook — Status-aware selection', () => {
   it('selects via check-plan-status --select, NOT `ls -t | head -1`', () => {
@@ -78,7 +78,7 @@ describe('prepush hook — install / upgrade path', () => {
   });
 
   it('is idempotent — a current body is a noop', () => {
-    fs.writeFileSync(hookPath, HOOK_BODY);
+    fs.writeFileSync(hookPath, renderHook(repo));   // what an install writes: the consumer's alias is stamped into the reinstall hint
     assert.equal(installInRepo(repo).action, 'noop');
   });
 });

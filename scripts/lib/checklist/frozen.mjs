@@ -41,7 +41,7 @@ export function seenPrsIn(prs) {
 
 const sha = (abs) => createHash('sha256').update(fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
 
-/** @returns {{ok: boolean, frozenOn: string, mismatches: Array<{name: string, path: string, expected: string, actual: string|null}>}} */
+/** @returns {{ok: boolean, frozenOn: string, mismatches: Array<{name: string, path: string, default: string, expected: string, actual: string|null}>}} */
 export function verifyFrozen(repoRoot, { checklistFile } = {}) {
   const mismatches = [];
   for (const [name, { path: rel, sha256 }] of Object.entries(FROZEN.files)) {
@@ -49,7 +49,7 @@ export function verifyFrozen(repoRoot, { checklistFile } = {}) {
     // The checklist a run is actually GIVEN (`--checklist`) is the one that must be frozen, not merely the committed file.
     const readPath = name === 'checklist' && checklistFile ? checklistFile : rel;
     try { actual = sha(path.resolve(repoRoot, readPath)); } catch { /* absent: a mismatch */ }
-    if (actual !== sha256) mismatches.push({ name, path: rel, expected: sha256, actual });
+    if (actual !== sha256) mismatches.push({ name, path: readPath, default: rel, expected: sha256, actual });
   }
   return { ok: mismatches.length === 0, frozenOn: FROZEN.frozenOn, mismatches };
 }

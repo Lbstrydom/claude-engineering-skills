@@ -77,7 +77,9 @@ export async function recordFinalReviewCall({ runId, repoId = null, model, provi
     await import('../audit-store-writers.mjs');   // registers the writers (side-effecting import)
     const { durableWrite } = await import('../durable-write.mjs');
     const out = await durableWrite('audit.llmCalls', { ...log, run_id: runId });
-    return out.outcome === 'written' || out.outcome === 'skipped' ? 'recorded' : 'failed';
+    // A write durableWrite DECLINED is not a recorded one: reporting it 'recorded' hid a dropped row behind a success word.
+    if (out.outcome !== 'written') process.stderr.write(`  [final-review-call] provenance write ${out.outcome === 'skipped' ? 'declined' : 'did not complete'} (${out.outcome ?? 'no outcome'}); the row may be absent from the store\n`);
+    return out.outcome === 'written' ? 'recorded' : out.outcome === 'skipped' ? 'skipped' : 'failed';
   } catch (err) {
     process.stderr.write(`  [llm-calls] final-review provenance not recorded: ${err?.message ?? err}\n`);
     return 'failed';

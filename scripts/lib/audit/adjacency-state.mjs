@@ -56,7 +56,17 @@ export const ADJACENCY_STATES = Object.freeze({
  * @param {string} detail
  * @returns {{kind: string, scope: string, detail: string}}
  */
-export const incompleteness = (kind, scope, detail) => ({ kind, scope, detail });
+export const incompleteness = (kind, scope, detail, bound = undefined) => (bound ? { kind, scope, detail, bound } : { kind, scope, detail });
+
+/** The env var that raises each adjacency bound; the one place a bound's name is tied to its setting. */
+export const ADJACENCY_BOUND_SETTINGS = Object.freeze({
+  maxChangedFiles: 'ADJACENCY_MAX_CHANGED_FILES', maxChangedLines: 'ADJACENCY_MAX_CHANGED_LINES', maxSourceFileBytes: 'ADJACENCY_MAX_SOURCE_FILE_BYTES',
+  maxContainers: 'ADJACENCY_MAX_CONTAINERS', maxStatementsPerContainer: 'ADJACENCY_MAX_STATEMENTS', maxCandidates: 'ADJACENCY_MAX_CANDIDATES',
+});
+
+/** A record that says a configured LIMIT was reached (the control is partial by its own configuration, not broken), tagged by the detector. */
+export const boundOf = (name, limit) => ({ name, limit, setting: ADJACENCY_BOUND_SETTINGS[name] ?? null });
+export const isBoundHit = (rec) => Boolean(rec?.bound?.name);
 
 /** Every incompleteness kind. Each one emits its own convergence-blocking
  *  control finding — adding a kind without a finding to carry it is not
