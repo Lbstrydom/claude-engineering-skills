@@ -90,7 +90,7 @@ async function main() {
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE n.nspname = 'public'
-         AND c.relkind = 'r'
+         AND c.relkind IN ('r','p')  -- 'p': partitioned tables carry RLS too
        ORDER BY c.relrowsecurity ASC, c.relname ASC
     `);
 

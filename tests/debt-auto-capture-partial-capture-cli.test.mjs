@@ -32,7 +32,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 import { PersistedDebtEntrySchema } from '../scripts/lib/schemas.mjs';
-import { writeRoundLedger } from './helpers/fixtures.mjs';
+import { writeRoundLedger, rmrfBestEffort } from './helpers/fixtures.mjs';
 import { makeRunCli } from './helpers/run-cli.mjs';
 import { readDebtLedger } from '../scripts/lib/debt-ledger.mjs';
 
@@ -84,7 +84,7 @@ beforeEach(() => {
   fs.mkdirSync(auditDir, { recursive: true });
 });
 afterEach(() => {
-  try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* ignore */ }
+  rmrfBestEffort(tmpDir);
 });
 
 describe('PersistedDebtEntrySchema.deferredRationale — cap accommodates its producer', () => {

@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { classifyGateDiff, needsAuthorization, GATE_DIFF_CONTRACT_VERSION } from './classify.mjs';
 import { buildSnapshot, loadSide, computeProtected, runGate } from './snapshot.mjs';
+import { isSafeGitRevision } from '../vcs.mjs';
 import { evaluateLoosening, fetchPrFacts } from './authorize.mjs';
 import { escapeData as E, neutralizeLeadingCommand } from './actions-escape.mjs';
 
@@ -23,6 +24,7 @@ import { escapeData as E, neutralizeLeadingCommand } from './actions-escape.mjs'
  * not the PR's (audit R6 M1). A merge base that cannot be computed throws (the caller reports unmeasured).
  */
 export function changedBetween(repoRoot, base, head, run = execFileSync) {
+  for (const r of [base, head]) if (!isSafeGitRevision(r)) throw new Error(`unsafe revision: ${JSON.stringify(r)}`);
   const opts = { cwd: repoRoot, encoding: 'utf8', env: sanitizeGitEnv(repoRoot), maxBuffer: 256 * 1024 * 1024 };
   const fork = String(run('git', ['merge-base', base, head], opts)).trim();
   const out = run('git', ['diff', '--name-only', '--no-renames', '-z', fork, head], opts);

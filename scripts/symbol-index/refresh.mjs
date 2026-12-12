@@ -276,8 +276,8 @@ async function main() {
   const eligibility = checkRefreshPublishEligibility({ repoRoot, allowBranchPublish: args.allowBranchPublish });
   if (!eligibility.publish) {
     logOk(`NOT publishing: ${eligibility.detail} (${eligibility.reason}). The active index must come from `
-      + `the default branch, because later incremental refreshes anchor on it. Skipping this refresh; pass `
-      + `--allow-branch-publish or set ${ALLOW_BRANCH_PUBLISH_ENV}=1 to publish anyway.`);
+      + `the default branch, because later incremental refreshes anchor on it. Skipped: re-run arch:refresh `
+      + `on the default branch in the main checkout. --allow-branch-publish (${ALLOW_BRANCH_PUBLISH_ENV}=1) is only for a deliberate branch baseline.`);
     process.stdout.write(JSON.stringify({
       ok: true, cloud: true, skipped: true, reason: skipReasonFor(eligibility),
       publishGuard: eligibility.reason, branch: eligibility.branch, head: eligibility.head,

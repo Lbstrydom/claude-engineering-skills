@@ -2,15 +2,20 @@
  * Red-repro for upstream report 26d0993a: an unhydrated linked worktree must be refused UP FRONT with the exact
  * remedy, never discovered minutes into a gate run. Every case builds a real temp tree and asks the real assessor.
  */
-import { test, describe } from 'node:test';
+import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { rmrfBestEffort } from './helpers/fixtures.mjs';
 import { assessHydration, formatNotRun, REQUIRED_INPUTS_FILE } from '../scripts/lib/worktree-hydration.mjs';
+
+const ROOTS = [];
+after(() => ROOTS.forEach(rmrfBestEffort));
 
 function tree(files) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-hydr-'));
+  ROOTS.push(root);
   for (const [rel, body] of Object.entries(files)) {
     const p = path.join(root, rel);
     fs.mkdirSync(path.dirname(p), { recursive: true });

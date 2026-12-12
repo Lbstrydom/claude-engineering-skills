@@ -77,7 +77,7 @@ export async function appendOrphanMetric(record, repoPath = process.cwd()) {
     process.stderr.write(`  [orphan-metrics] append failed: ${err.message}\n`);
   } finally {
     if (release) {
-      try { await release(); } catch { /* lock auto-stales */ }
+      try { await release(); } catch (e) { process.stderr.write(`  [orphan-metrics] lock release failed (it auto-stales): ${e.message}\n`); }
     }
   }
 }
@@ -184,7 +184,7 @@ export async function emitOrphanRunMetrics({
     process.stderr.write(`  [orphan-metrics] batch append failed: ${err.message}\n`);
   } finally {
     if (release) {
-      try { await release(); } catch { /* lock auto-stales */ }
+      try { await release(); } catch (e) { process.stderr.write(`  [orphan-metrics] lock release failed (it auto-stales): ${e.message}\n`); }
     }
   }
 }

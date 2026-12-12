@@ -23,7 +23,7 @@ import {
   parseEnvelopeFrame, writeEnvelope as writeEnvelopeToDir, drainEnvelopes,
 } from '../outbox-envelope.mjs';
 import { redactSecrets } from '../secret-patterns.mjs';
-import { sourceRelToDestRel } from '../sync-path-map.mjs';
+import { sourceRelToDestRel, LAYOUT_CONSTANTS } from '../sync-path-map.mjs';
 import {
   parseDisposition, formatDisposition, computeLedgerReconciliation,
   classifyMissingCause, MISSING_CAUSE,
@@ -92,7 +92,7 @@ export const MAX_BODY_BYTES = 65536;
  * @returns {{commitSha: string|null, generatedAt: string|null, sourceDirty: boolean|null, files: Record<string,string>}|null}
  */
 export function readBundleStamp(repoRoot) {
-  const manifestPath = path.join(repoRoot, 'scripts', '.sync-manifest.json');
+  const manifestPath = path.join(repoRoot, LAYOUT_CONSTANTS.MANIFEST_PATH);
   try {
     const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
     if (!parsed || typeof parsed !== 'object') return null;
@@ -450,7 +450,7 @@ export async function upstreamReport({
   const warnings = [];
   if (!manifest) {
     warnings.push(
-      `no bundle stamp: scripts/.sync-manifest.json is absent or unreadable under ${repoRoot}, `
+      `no bundle stamp: ${LAYOUT_CONSTANTS.MANIFEST_PATH} is absent or unreadable under ${repoRoot}, `
       + 'so this report is filed as "version unknown" and its affected path cannot be checked '
       + 'for upstream ownership. In a linked worktree run `npm run skills:hydrate` (it carries '
       + 'the manifest as well as the tooling tree); in a main checkout, re-sync.');

@@ -13,11 +13,12 @@
  *
  * The census iterates BOTH directories, so a twin missing on either side fails.
  */
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { rmrfBestEffort } from './helpers/fixtures.mjs';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
@@ -98,8 +99,12 @@ function twinProblems(root) {
   return problems;
 }
 
+const TMP_DIRS = [];
+after(() => TMP_DIRS.forEach(rmrfBestEffort));
+
 function fixture(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'twins-'));
+  TMP_DIRS.push(dir);
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
     fs.writeFileSync(path.join(dir, rel), body);
