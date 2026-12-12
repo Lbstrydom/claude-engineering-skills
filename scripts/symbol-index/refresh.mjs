@@ -65,7 +65,6 @@ import {
   copyForwardUntouchedFiles,
   listSnapshotFilePaths,
   getActiveSnapshot,
-  recordBandCalibration,
   sampleSnapshotEmbeddings,
   heartbeatRefreshRun,
   abortRefreshRun,
@@ -728,6 +727,17 @@ async function main() {
         const { COMPOSE_VERSION } = await import('../lib/symbol-index.mjs');
         const { NORMALIZE_PROMPT_VERSION } = await import('../lib/arch-memory/normalize-intent.mjs');
 
+        // Written through durableWrite: a transient store failure spills and the drain replays it, ordered by `computedAt` so an older
+        // replay cannot overwrite a newer floor. A declined or spilled result is reported, never read as written.
+        await import('../lib/audit-store-writers.mjs');
+        const { durableWrite } = await import('../lib/durable-write.mjs');
+        const computedAt = new Date().toISOString();
+        const writeCalibration = async (calibration) => {
+          const w = await durableWrite('arch.bandCalibration', { repoId, calibration, computedAt });
+          const landed = w.outcome === 'written';
+          if (!landed) logOk(`band calibration NOT written (${w.outcome}${w.error ? `: ${w.error}` : ''}) — the stored calibration is unchanged or pending replay`);
+          return { ...w, landed };
+        };
         const sample = await sampleSnapshotEmbeddings(repoId, refreshId, DEFAULT_SAMPLE_SIZE);
         const stats = computeBackgroundStats(sample);
         const floor = floorFromStats(stats, DEFAULT_K);
@@ -736,11 +746,11 @@ async function main() {
           // Too small / too sparse to characterise. Clear any stale record
           // rather than leave a floor derived from a corpus that no longer
           // exists — a stale floor is worse than none.
-          await recordBandCalibration(repoId, null);
-          logOk(`band calibration: insufficient sample (${sample.length} vectors) — repo left UNCALIBRATED (bands `
+          const cleared = await writeCalibration(null);
+          if (cleared.landed) logOk(`band calibration: insufficient sample (${sample.length} vectors) — repo left UNCALIBRATED (bands `
             + `\`review\` only)`);
         } else {
-          await recordBandCalibration(repoId, {
+          const stored = await writeCalibration({
             floor,
             k: DEFAULT_K,
             // Reported, not gated — see CLIFF_REPORTING_THRESHOLD. Stored so a
@@ -755,9 +765,9 @@ async function main() {
               normalizerId: symbolIndexConfig.summariseModel,
               refreshId,
             },
-            calibratedAt: new Date().toISOString(),
+            calibratedAt: computedAt,
           });
-          logOk(`band calibration: floor=${floor.toFixed(4)} (mu=${stats.mean.toFixed(4)} `
+          if (stored.landed) logOk(`band calibration: floor=${floor.toFixed(4)} (mu=${stats.mean.toFixed(4)} `
             + `sigma=${stats.sd.toFixed(4)} k=${DEFAULT_K}, ${stats.pairs} pairs from ${stats.n} symbols)`);
         }
       } catch (err) {

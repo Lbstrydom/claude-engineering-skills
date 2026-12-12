@@ -533,6 +533,7 @@ export function planWriteActions(findingsBatch, verdicts, checkedAtCommit) {
       findingId: row.audit_finding_id,
       outcome: v.verdict,
       checkedAtCommit,
+      readCheckedCommit: row.remediation_last_checked_commit ?? null,
       rationale: v.rationale,
     });
   }
@@ -545,6 +546,7 @@ export function mechanicalResolvedAction(row, checkedAtCommit) {
     findingId: row.audit_finding_id,
     outcome: 'resolved',
     checkedAtCommit,
+    readCheckedCommit: row.remediation_last_checked_commit ?? null,
     rationale: 'primary_file no longer exists in the working tree (mechanical — no LLM call)',
   };
 }

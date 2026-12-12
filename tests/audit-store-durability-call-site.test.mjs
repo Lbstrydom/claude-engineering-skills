@@ -152,7 +152,6 @@ const NOT_A_DURABLE_WRITE = {
   recordDuplicateJustifications: 'arch:refresh pipeline; re-derived from source pragmas on every refresh.',
   recordSummaryOutcomes: 'arch:refresh pipeline, and it THROWS — the failure is already representable to its caller.',
   recordGraphCoverage: 'arch:refresh pipeline; returns {recorded, reason} and the reader treats an absent envelope as `unknown`, never as clean coverage.',
-  recordBandCalibration: 'arch:refresh pipeline; returns a discriminated result, and an uncalibrated repo bands `review` only — an honest degraded state, not a silent one.',
   upsertDomainSummary: 'arch:refresh pipeline; LLM-authored summaries regenerated per refresh.',
   deleteRefreshRuns: 'symbol-index prune CLI, not the orchestrator. NOTE: it swallows a failed DELETE to 0, which is indistinguishable from "nothing matched" — real, out of §2b F2 scope (F2 is scoped to cross-skill writers), and carried as declared debt rather than hidden by this exemption.',
   setActiveEmbeddingModel: 'arch:refresh pipeline (cross-skill.mjs set-active-embedding-model, and arch-refresh.mjs). Operator/pipeline-initiated and awaited by its command handler; the active-model row is re-asserted by the next refresh, and a deployment/resource switch already forces a full re-embed rather than trusting a stale marker.',
@@ -727,10 +726,12 @@ describe('final gate (A+B+C union diff)', () => {
     const src = read('scripts/lib/store/runs-findings.mjs');
     assert.ok(!/finding_fingerprint: f\._hash \|\| 'unknown'/.test(src),
       'the shared unknown literal collapses every hashless finding onto one row');
-    assert.match(src, /function fingerprintOf\(f\)/);
+    // The oracle moved to the sibling (runs-findings.mjs may not grow); runs-findings imports it, so the call sites stay in this file.
+    assert.match(read('scripts/lib/store/runs-findings-results.mjs'), /export function fingerprintOf\(f\)/);
+    assert.match(src, /import \{ fingerprintOf \} from '\.\/runs-findings-results\.mjs'/);
     // One oracle, not three: the dedup key, the written column and the
     // embedding lookup must all be the same expression.
-    const uses = [...src.matchAll(/fingerprintOf\(/g)];
+    const uses = [...(src + read('scripts/lib/store/runs-findings-results.mjs')).matchAll(/fingerprintOf\(/g)];
     assert.ok(uses.length >= 5, `every fingerprint site must route through the oracle (found ${uses.length})`);
   });
 

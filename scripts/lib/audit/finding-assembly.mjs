@@ -563,12 +563,13 @@ export async function assembleFindings(data) {
       // for BOTH "already consistent" and "the sweep threw" — so a self-heal
       // that never ran was indistinguishable from one with nothing to heal.
       // It now reports `ok`, and a failure is said out loud: the ledger on disk
-      // stays the durable copy, so this is recoverable on the next round, but
-      // "recoverable" is only true if somebody knows it happened.
+      // stays the durable copy, so this is recoverable on the next round, but only if somebody knows it happened.
       if (cloudRepoId) {
         const sweep = await reconcileRemediationProjection(cloudRepoId, mergedLedger);
         if (!sweep.ok) {
-          process.stderr.write(`  [lifecycle] self-heal sweep FAILED (${sweep.reason}) — store may still diverge from the ledger; next round retries\n`);
+          process.stderr.write(sweep.reason === 'partial'
+            ? `  [lifecycle] self-heal PARTIAL: ${sweep.reconciled}/${sweep.attempted} projection(s) landed; the rest retry next round\n`
+            : `  [lifecycle] self-heal sweep FAILED (${sweep.reason}) — store may still diverge from the ledger; next round retries\n`);
         } else if (sweep.reconciled > 0) {
           process.stderr.write(`  [lifecycle] self-heal reconciled ${sweep.reconciled}/${sweep.attempted} divergent projection(s)\n`);
         }

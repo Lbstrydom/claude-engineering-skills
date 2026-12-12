@@ -14,7 +14,7 @@
  * @module scripts/lib/store/arch/snapshots
  */
 
-import { one, many, updateWhere } from '../../db/query.mjs';
+import { one, many, updateWhere, query, withTx } from '../../db/query.mjs';
 import { isCloudEnabled } from '../repo.mjs';
 import { describeSchemaFault } from '../../db/errors.mjs';
 
@@ -191,19 +191,46 @@ export async function getActiveEmbeddingModel(repoId) {
  * `serializeWriteParam` JSON-serialises plain objects/arrays bound to write
  * params; hand-stringifying here would double-encode.
  *
+ * ORDERING (a spilled write is replayed later by the drain): when `computedAt` is given, the UPDATE only lands over a calibration that is
+ * not newer, comparing against the `calibratedAt` stored inside the jsonb, so an older calibration replayed after a newer one changes
+ * nothing and reports `superseded` (an applied outcome, never re-spilled). Known limit: a CLEAR (null) stores no timestamp, so an older
+ * calibration replayed after a newer clear is not refused. A dedicated column would close that and needs a migration on every store,
+ * which this fix does not take.
+ *
+ * RECEIPT: `applied` comes from the rows the database returned, never from what was requested. Zero rows with no explanation is an
+ * `error`, which takes durableWrite's failure path, not a decline.
+ *
  * @param {string} repoId
  * @param {object|null} calibration - null clears it (back to uncalibrated)
+ * @param {{computedAt?: string}} [opts]
  */
-export async function recordBandCalibration(repoId, calibration) {
-  if (!await isCloudEnabled()) return { ok: false, cloud: false };
-  if (!repoId) return { ok: false, reason: 'no-repo-id' };
-  // Adjudicate the write rather than assume it. An unconditional {ok:true} for
-  // an update that matched no row reports success for a repo that does not
-  // exist — the caller then records a calibration nothing is using.
-  const updated = await updateWhere('audit_repos', { band_calibration: calibration }, { id: repoId });
-  const rows = typeof updated === 'number' ? updated : (updated?.rowCount ?? updated?.length ?? null);
-  if (rows === 0) return { ok: false, cloud: true, reason: 'repo-not-found' };
-  return { ok: true, cloud: true };
+export async function recordBandCalibration(repoId, calibration, { computedAt } = {}) {
+  if (!await isCloudEnabled()) return { ok: false, applied: false, cloud: false, reason: 'cloud-off' };
+  if (!repoId) return { ok: false, applied: false, reason: 'no-repo-identity' };
+  // Every mutation is ordered: a caller that supplies no stamp gets one NOW, so no write bypasses the guard and a legacy clear cannot be
+  // resurrected by an older replay. The stored stamp is always `computedAt`, never the caller's own `calibratedAt`.
+  computedAt = computedAt ?? new Date().toISOString();
+  if (Number.isNaN(Date.parse(computedAt))) return { ok: false, applied: false, cloud: true, reason: 'bad-computed-at', error: new Error(`recordBandCalibration: computedAt is not a timestamp (${computedAt})`) };
+  {
+    // A CLEAR stores a tombstone, not NULL, so it carries its own ordering stamp: an older spilled calibration replayed after a newer clear
+    // is then refused like any other stale write. `getBandCalibration` reads a tombstone as 'no calibration'.
+    const stored = { ...(calibration ?? { cleared: true }), calibratedAt: computedAt };
+    return withTx(async () => {
+      const rows = await many(
+        `UPDATE audit_repos SET band_calibration = $2
+          WHERE id = $1
+            AND (band_calibration IS NULL OR band_calibration->>'calibratedAt' IS NULL
+                 OR (band_calibration->>'calibratedAt')::timestamptz <= $3::timestamptz)
+        RETURNING id`, [repoId, stored, computedAt]);
+      if (rows.length === 1) return { ok: true, applied: true, cloud: true, rows: 1 };
+      // Compared in PostgreSQL, at timestamptz precision: a JS Date would round two sub-millisecond-apart stamps equal. An EQUAL stamp is admitted
+      // (last writer wins): equal means the same refresh replayed, or two writes with no order to tell apart, and dropping a clear for it is the worse error.
+      const cur = await one(`SELECT (band_calibration->>'calibratedAt') IS NOT NULL AS has_at, (band_calibration->>'calibratedAt')::timestamptz > $2::timestamptz AS not_older FROM audit_repos WHERE id = $1 FOR UPDATE`, [repoId, computedAt]);
+      if (cur && cur.has_at && cur.not_older) return { ok: true, applied: true, superseded: true, cloud: true, rows: 0 };
+      const why = cur ? 'zero rows updated although the row exists and is not newer' : 'repo not found';
+      return { ok: false, applied: false, cloud: true, reason: cur ? 'zero-row-unexplained' : 'repo-not-found', error: new Error(`recordBandCalibration(${repoId}): ${why}`) };
+    });
+  }
 }
 
 /**
@@ -219,7 +246,8 @@ export async function getBandCalibration(repoId) {
   if (!await isCloudEnabled()) return null;
   if (!repoId) return null;
   const row = await one(`SELECT band_calibration FROM audit_repos WHERE id = $1 LIMIT 1`, [repoId]);
-  return row?.band_calibration ?? null;
+  const c = row?.band_calibration ?? null;
+  return c?.cleared === true ? null : c;   // a clear's tombstone (see recordBandCalibration) means 'no calibration'
 }
 
 /**

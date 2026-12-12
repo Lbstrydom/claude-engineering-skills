@@ -469,6 +469,7 @@ export function buildFinalReviewPersistPayload({ result, diff, primaryModel, sha
   const shadowFindings = ran ? diff.shadow : [];
   return {
     primary: primaryFindings,
+    primaryRan: true,   // this builder runs only after the primary review completed
     shadow: shadowFindings,
     // `ran` already means exactly this: did the shadow reviewer actually
     // execute this round (final-review-credit-projection.md Seam 3). Forwarded

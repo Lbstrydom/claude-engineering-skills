@@ -19,8 +19,34 @@ export function providerFor(resolved) {
   return 'gpt';                                        // gpt-*/o* → OpenAI Responses
 }
 
-/** @param {{model:string, system:string, userPrompt:string, maxTokens?:number}} args */
-export async function callModelFreeText({ model, system, userPrompt, maxTokens = 16000 }) {
+/**
+ * Free-text completion, with the spend guard around the ONE call that spends (reserve before, reconcile after).
+ * @param {{model:string, system:string, userPrompt:string, maxTokens?:number, budgetGuard?:object}} args
+ */
+export async function callModelFreeText({ budgetGuard = null, reservationId: preReserved = null, ...args }) {
+  if (!budgetGuard) return dispatchFreeText(args);
+  const { resolveModel } = await import('../../model-resolver.mjs');
+  const { BudgetStop, estimateInputTokens } = await import('../budget-guard.mjs');
+  const maxTokens = args.maxTokens ?? 16000;
+  if (providerFor(resolveModel(args.model, { silent: true })) === 'gemini') {
+    // Gemini bills thinking tokens ON TOP of maxOutputTokens and no verified thinking bound is set here, so no reservation could be an upper bound.
+    throw new BudgetStop('budget-unenforceable', 'a Gemini call has no verified output bound (thinking tokens are billed beyond maxOutputTokens)');
+  }
+  // A caller that reserved a BATCH up front (both brainstorm legs) hands each call its reservation id instead of reserving again.
+  const res = preReserved ? { ok: true, reservationId: preReserved } : budgetGuard.reserve({ model: resolveModel(args.model, { silent: true }), inputTokens: estimateInputTokens(args.system, args.userPrompt), maxTokens });
+  if (!res.ok) throw new BudgetStop(res.state, res.reason);
+  try {
+    const out = await dispatchFreeText({ ...args, maxTokens, noRetry: true });   // a hidden SDK retry would bill an attempt the reservation never saw
+    budgetGuard.reconcile(res.reservationId, out?.usage ?? null);
+    return out;
+  } catch (err) {
+    budgetGuard.reconcile(res.reservationId, null);   // the cost of a failed call is unknown: keep the reservation charged
+    throw err;
+  }
+}
+
+async function dispatchFreeText({ model, system, userPrompt, maxTokens = 16000, noRetry = false }) {
+  const reqOpts = noRetry ? { maxRetries: 0 } : undefined;
   const start = Date.now();
   const { resolveModel } = await import('../../model-resolver.mjs');
   const resolved = resolveModel(model, { silent: true });
@@ -36,7 +62,7 @@ export async function callModelFreeText({ model, system, userPrompt, maxTokens =
   if (provider === 'oss') {                            // OSS via OpenRouter
     const { createOpenRouterClient } = await import('../../openai-client.mjs');
     const client = await createOpenRouterClient();
-    const resp = await client.chat.completions.create({ model: resolved, messages: [{ role: 'system', content: system }, { role: 'user', content: userPrompt }], max_tokens: maxTokens });
+    const resp = await client.chat.completions.create({ model: resolved, messages: [{ role: 'system', content: system }, { role: 'user', content: userPrompt }], max_tokens: maxTokens }, reqOpts);
     // usageMissing on EVERY branch, not only Gemini (audit M3). The `?? 0`
     // defaults turn absent telemetry into a measured zero; leaving two sibling
     // branches doing that while the third is honest is worse than uniform
@@ -59,7 +85,7 @@ export async function callModelFreeText({ model, system, userPrompt, maxTokens =
   }
   const { createOpenAIClient } = await import('../../openai-client.mjs');   // GPT via Responses
   const client = await createOpenAIClient({ purpose: 'gpt' });
-  const resp = await client.responses.create({ model: resolved, input: [{ role: 'system', content: system }, { role: 'user', content: userPrompt }], max_output_tokens: maxTokens });
+  const resp = await client.responses.create({ model: resolved, input: [{ role: 'system', content: system }, { role: 'user', content: userPrompt }], max_output_tokens: maxTokens }, reqOpts);
   const text = resp?.output_text ?? (resp?.output || []).map((o) => (o?.content || []).map((c) => c.text || '').join('')).join('');
   const gptMissing = !resp.usage
     || typeof resp.usage.input_tokens !== 'number'

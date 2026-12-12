@@ -563,7 +563,7 @@ scope.
 ═══════════════════════════════════════
 ```
 
-The `Audit-code:` line carries the round's coverage suffix verbatim, including an `UNMEASURED:` wave (a limit was reached); never drop it.
+The `Audit-code:` line carries the round's coverage suffix as written, including an `UNMEASURED:` wave when a limit was reached.
 
 **The `Ship:` line is BLOCKED unless the user already ran `/ship-checked` themselves in
 this same turn** — Step 7 can never invoke it (see Step 7's note), so

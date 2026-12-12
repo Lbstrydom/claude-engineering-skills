@@ -28,6 +28,8 @@ const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 
 describe('recordFinalReviewFindings — replay preserves rulings (integration)', { skip }, () => {
   let mod, q, repoId, repoName;
+  // Every call here ran its primary review; `primaryRan` defaults to SKIP in the store, so say so unless a test overrides it.
+  const rec = (id, o) => mod.recordFinalReviewFindings(id, { primaryRan: true, ...o });
 
   before(async () => {
     const { assertDisposableDbUrl, _resetForTest } = await import('../scripts/lib/db/client.mjs');
@@ -83,7 +85,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
     // 'final-review-shadow', but nothing covered it for 'final-review').
     // fp-x is added specifically to be that case: unruled in round 1, absent
     // from round 2's snapshot, and asserted pruned below.
-    await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, {
       primary: [finding('fp-a'), finding('fp-b'), finding('fp-x')], shadow: [], shadowRan: false,
     });
     let rows = await rowsFor(runId, 'final-review');
@@ -98,7 +100,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
 
     // Round 2: fp-a (ruled) and fp-x (unruled) both drop out of the new
     // snapshot; fp-c is new. fp-b repeats.
-    await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, {
       primary: [finding('fp-b'), finding('fp-c')], shadow: [], shadowRan: false,
     });
     rows = await rowsFor(runId, 'final-review');
@@ -110,7 +112,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
     assert.equal(a.remediation_state, 'fixed');
 
     // Round 3: identical to round 2 — idempotent, no row-count change, fp-a still intact.
-    await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, {
       primary: [finding('fp-b'), finding('fp-c')], shadow: [], shadowRan: false,
     });
     rows = await rowsFor(runId, 'final-review');
@@ -129,7 +131,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
       [runId]
     );
     // New snapshot keeps ONLY the 'both'-bucket variant.
-    await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, {
       primary: [], shadow: [finding('fp-multi', { _bucket: 'both' })], shadowRan: true,
     });
     const rows = await rowsFor(runId, 'final-review-shadow');
@@ -137,8 +139,8 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
       'a fingerprint-only prune (ignoring bucket) would have wrongly kept BOTH rows, since the fingerprint IS in keptKeys');
 
     // NULL-bucket round-trip: a primary finding with no bucket, kept across two rounds.
-    await mod.recordFinalReviewFindings(runId, { primary: [finding('fp-null', { _bucket: null })], shadow: [], shadowRan: false });
-    await mod.recordFinalReviewFindings(runId, { primary: [finding('fp-null', { _bucket: null })], shadow: [], shadowRan: false });
+    await rec(runId, { primary: [finding('fp-null', { _bucket: null })], shadow: [], shadowRan: false });
+    await rec(runId, { primary: [finding('fp-null', { _bucket: null })], shadow: [], shadowRan: false });
     const primaryRows = await rowsFor(runId, 'final-review');
     assert.deepEqual(primaryRows.map((r) => [r.fp, r.bucket]), [['fp-null', null]]);
   });
@@ -151,14 +153,14 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
        VALUES ($1, 'fp-shared', 'merged', 'MEDIUM', 'test')`,
       [runId]
     );
-    await mod.recordFinalReviewFindings(runId, { primary: [], shadow: [], shadowRan: true });
+    await rec(runId, { primary: [], shadow: [], shadowRan: true });
     const merged = await rowsFor(runId, 'merged');
     assert.deepEqual(merged.map((r) => r.fp), ['fp-shared'], 'an empty final-review snapshot must not prune a different pass_name');
   });
 
   it('shadowRan:false leaves PRIOR shadow rows untouched; shadowRan:true with shadow:[] prunes only the unruled ones', async () => {
     const runId = await freshRun();
-    await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, {
       primary: [], shadow: [finding('fp-s1'), finding('fp-s2', { _bucket: 'shadow-only' })], shadowRan: true,
     });
     await q.query(
@@ -168,19 +170,19 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
     );
 
     // A round where the shadow did NOT run — both prior rows must survive untouched.
-    await mod.recordFinalReviewFindings(runId, { primary: [], shadow: [], shadowRan: false });
+    await rec(runId, { primary: [], shadow: [], shadowRan: false });
     let rows = await rowsFor(runId, 'final-review-shadow');
     assert.deepEqual(rows.map((r) => r.fp).sort(), ['fp-s1', 'fp-s2'], 'shadowRan:false must not prune — the shadow was not measured this round');
 
     // A round where the shadow DID run and found nothing — the unruled one is pruned, the dismissed one survives.
-    await mod.recordFinalReviewFindings(runId, { primary: [], shadow: [], shadowRan: true });
+    await rec(runId, { primary: [], shadow: [], shadowRan: true });
     rows = await rowsFor(runId, 'final-review-shadow');
     assert.deepEqual(rows.map((r) => r.fp), ['fp-s2'], 'shadowRan:true with an empty shadow must prune the unruled absentee and keep the dismissed one');
   });
 
   it('a shadow-side write failure leaves the primary transaction committed (Gemini G1/G2, still true under upsert+prune)', async () => {
     const runId = await freshRun();
-    const res = await mod.recordFinalReviewFindings(runId, {
+    const res = await rec(runId, {
       primary: [finding('fp-p1')],
       // An out-of-domain source_kind (chk_source_kind) — a genuine constraint
       // violation, not a fabricated failure injection.
@@ -203,8 +205,8 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
     const setA = [finding('fp-conc-a1'), finding('fp-conc-a2')];
     const setB = [finding('fp-conc-b1'), finding('fp-conc-b2')];
     await Promise.all([
-      mod.recordFinalReviewFindings(runId, { primary: setA, shadow: [], shadowRan: false }),
-      mod.recordFinalReviewFindings(runId, { primary: setB, shadow: [], shadowRan: false }),
+      rec(runId, { primary: setA, shadow: [], shadowRan: false }),
+      rec(runId, { primary: setB, shadow: [], shadowRan: false }),
     ]);
     const rows = await rowsFor(runId, 'final-review');
     const fps = rows.map((r) => r.fp).sort();
@@ -223,7 +225,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
     // NOT throw. Before this fix, control fell through to the metadata write
     // and persisted `gemini_verdict` for a run with zero recorded findings —
     // the same orphan-verdict shape the tx1-failure path already prevented.
-    const res = await mod.recordFinalReviewFindings(runId, {
+    const res = await rec(runId, {
       primary: [finding('fp-h16-a', { severity: null }), finding('fp-h16-b', { severity: null })],
       shadow: [], shadowRan: false, verdict: 'APPROVE',
     });
@@ -241,7 +243,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
 
   it('Phase 10: a primary write that FAILS persists no verdict — the run metadata is written only after tx1 commits', async () => {
     const runId = await freshRun();
-    const res = await mod.recordFinalReviewFindings(runId, {
+    const res = await rec(runId, {
       // chk_source_kind — a genuine constraint violation inside tx1.
       primary: [{ ...finding('fp-p10-bad'), classification: { sourceKind: 'NOT-A-REAL-KIND' } }],
       shadow: [], shadowRan: false, verdict: 'APPROVE', models: { primaryModel: 'gpt-test' },
@@ -253,8 +255,8 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
 
   it('round-3 H4: a MIXED batch (some findings dropped) skips the prune and names the drop count', async () => {
     const runId = await freshRun();
-    await mod.recordFinalReviewFindings(runId, { primary: [finding('fp-mix-1'), finding('fp-mix-2')], shadow: [], shadowRan: false });
-    const res = await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, { primary: [finding('fp-mix-1'), finding('fp-mix-2')], shadow: [], shadowRan: false });
+    const res = await rec(runId, {
       primary: [finding('fp-mix-1'), finding('fp-mix-bad', { severity: null })], shadow: [], shadowRan: false, verdict: 'APPROVE',
     });
     assert.deepEqual(res, { findingsRecorded: true, verdictPersisted: true, primaryDroppedCount: 1, shadowDroppedCount: 0, shadowWriteFailed: false });
@@ -265,7 +267,7 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
 
   it('Phase 3: one batch carrying the same fingerprint in two buckets persists BOTH rows (dedup keys on the full identity)', async () => {
     const runId = await freshRun();
-    await mod.recordFinalReviewFindings(runId, {
+    await rec(runId, {
       primary: [], shadowRan: true,
       shadow: [finding('fp-twobkt', { _bucket: 'both' }), finding('fp-twobkt', { _bucket: 'shadow-only' })],
     });
@@ -276,11 +278,20 @@ describe('recordFinalReviewFindings — replay preserves rulings (integration)',
 
   it('a genuinely EMPTY primary (nothing raised this round) still persists its verdict — not the same case as H16', async () => {
     const runId = await freshRun();
-    const res = await mod.recordFinalReviewFindings(runId, {
+    const res = await rec(runId, {
       primary: [], shadow: [], shadowRan: false, verdict: 'APPROVE',
     });
     assert.deepEqual(res, { findingsRecorded: true, verdictPersisted: true, primaryDroppedCount: 0, shadowDroppedCount: 0, shadowWriteFailed: false });
     const run = await q.one(`SELECT gemini_verdict FROM audit_runs WHERE id = $1`, [runId]);
     assert.equal(run.gemini_verdict, 'APPROVE', 'an empty round is a legitimate clean result — its verdict is not an orphan');
+  });
+
+  it('primaryRan omitted (a primary that did not run): the final-review rows are neither replaced nor pruned', async () => {
+    const runId = await freshRun();
+    await rec(runId, { primary: [finding('fp-keep')], shadow: [], shadowRan: false });
+    const res = await mod.recordFinalReviewFindings(runId, { primary: [], shadow: [], shadowRan: false });
+    assert.equal(res.primary, 'skipped');
+    const rows = await rowsFor(runId, 'final-review');
+    assert.equal(rows.length, 1, 'the earlier primary row survives a call that claimed no primary');
   });
 });

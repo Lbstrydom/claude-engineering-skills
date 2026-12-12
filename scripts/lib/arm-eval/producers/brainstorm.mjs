@@ -19,6 +19,9 @@ const SYNTH_SYSTEM = 'You are synthesizing two independent takes into ONE sharpe
  * Produce one arm's synthesized brainstorm take for a topic.
  * @param {{ topic:string, arm:object, deps?:{callModel?:Function} }} input
  */
+/** One output cap per brainstorm leg: the dispatch sends it and the batch reservation counts it. */
+const BRAINSTORM_MAX_TOKENS = 8000;
+
 export async function produceBrainstorm({ topic, arm, deps = {} }) {
   if (typeof topic !== 'string' || !topic.trim()) throw new Error('produceBrainstorm: topic must be a non-empty string');
   if (!arm || !Array.isArray(arm.models) || arm.models.length < 2) throw new Error('produceBrainstorm: a brainstorm arm needs ≥2 models (a combination)');
@@ -28,14 +31,34 @@ export async function produceBrainstorm({ topic, arm, deps = {} }) {
   const { assertEgressSafe } = await import('../../sensitive-egress-gate.mjs');
   assertEgressSafe([BRAINSTORM_SYSTEM, topic], { label: `arm-eval:brainstorm:${arm.id}` });
 
+  // Preflight BOTH legs before either spends: a leg the guard will refuse must not leave its sibling's paid call discarded.
+  let legRes = [null, null];
+  if (d.budgetGuard) {
+    const { resolveModel } = await import('../../model-resolver.mjs');
+    const { providerFor } = await import('./model-call.mjs');
+    const { BudgetStop, estimateInputTokens } = await import('../budget-guard.mjs');
+    for (const m of [m1, m2]) {
+      if (providerFor(resolveModel(m, { silent: true })) === 'gemini') throw new BudgetStop('budget-unenforceable', `${m}: a Gemini call has no verified output bound (thinking tokens are billed beyond maxOutputTokens)`);
+    }
+    // Both legs reserved together or neither: a cap that fits one leg stops the arm BEFORE the first paid call, not after it.
+    const batch = d.budgetGuard.reserveBatch([m1, m2].map((m) => ({ model: resolveModel(m, { silent: true }), inputTokens: estimateInputTokens(BRAINSTORM_SYSTEM, `## Topic\n${topic}`), maxTokens: BRAINSTORM_MAX_TOKENS })));
+    if (!batch.ok) throw new BudgetStop(batch.state, batch.reason);
+    legRes = batch.reservations.map((r) => r.reservationId);
+  }
+
   let takes;
   try {
-    takes = await Promise.all([
-      d.callModel({ model: m1, system: BRAINSTORM_SYSTEM, userPrompt: `## Topic\n${topic}` }),
-      d.callModel({ model: m2, system: BRAINSTORM_SYSTEM, userPrompt: `## Topic\n${topic}` }),
+    // allSettled, never Promise.all: a refused or failed leg must not return while the other is still in flight, or its reservation would
+    // reconcile after the session reported its spend.
+    const settled = await Promise.allSettled([
+      d.callModel({ model: m1, system: BRAINSTORM_SYSTEM, userPrompt: `## Topic\n${topic}`, budgetGuard: d.budgetGuard, reservationId: legRes[0], maxTokens: BRAINSTORM_MAX_TOKENS }),
+      d.callModel({ model: m2, system: BRAINSTORM_SYSTEM, userPrompt: `## Topic\n${topic}`, budgetGuard: d.budgetGuard, reservationId: legRes[1], maxTokens: BRAINSTORM_MAX_TOKENS }),
     ]);
+    const failed = settled.filter((s) => s.status === 'rejected');
+    if (failed.length) throw (failed.find((s) => s.reason?.budgetStop) ?? failed[0]).reason;
+    takes = settled.map((s) => s.value);
   } catch (err) {
-    if (err && typeof err.message === 'string' && err.message.includes('[egress-gate]')) throw err;
+    if (err?.budgetStop || (typeof err?.message === 'string' && err.message.includes('[egress-gate]'))) throw err;   // a stop is not a model failure
     return { output: null, outputHash: null, conformant: false, resolvedModels: [m1, m2], usage: null, error: err.message };
   }
   const [t1, t2] = takes.map((t) => t?.text ?? '');
@@ -50,9 +73,9 @@ export async function produceBrainstorm({ topic, arm, deps = {} }) {
   const synthPrompt = `## Topic\n${topic}\n\n## Take A\n${t1}\n\n## Take B\n${t2}\n\nSynthesize into one combined take.`;
   assertEgressSafe([SYNTH_SYSTEM, synthPrompt], { label: `arm-eval:brainstorm:${arm.id}:synth` });
   let synth;
-  try { synth = await d.callModel({ model: m1, system: SYNTH_SYSTEM, userPrompt: synthPrompt }); }
+  try { synth = await d.callModel({ model: m1, system: SYNTH_SYSTEM, userPrompt: synthPrompt, budgetGuard: d.budgetGuard }); }
   catch (err) {
-    if (err && typeof err.message === 'string' && err.message.includes('[egress-gate]')) throw err;
+    if (err?.budgetStop || (typeof err?.message === 'string' && err.message.includes('[egress-gate]'))) throw err;
     return { output: null, outputHash: null, conformant: false, resolvedModels: [m1, m2], usage: null, error: `synthesis failed: ${err.message}` };
   }
   const text = synth?.text ?? '';
@@ -72,5 +95,5 @@ export async function produceBrainstorm({ topic, arm, deps = {} }) {
 /** Default model dispatch — shared free-text path (with brainstorm's token cap). */
 async function callModelDefault(args) {
   const { callModelFreeText } = await import('./model-call.mjs');
-  return callModelFreeText({ ...args, maxTokens: 8000 });
+  return callModelFreeText({ ...args, maxTokens: BRAINSTORM_MAX_TOKENS });
 }
