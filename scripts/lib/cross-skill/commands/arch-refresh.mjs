@@ -137,7 +137,9 @@ export async function recordSymbolDefinitionsCmd(ctx) {
         + 'refusing to report a write it cannot confirm',
         { cloud: true, requested: p.definitions.length }, 1);
     }
-    return { ok: true, cloud: true, definitionMap: map };
+    // The map is keyed by definition, so duplicate requests legitimately collapse; a SHORTER map is reported, never read as complete.
+    const shortfall = mapped !== null && mapped < p.definitions.length;
+    return { ok: true, cloud: true, definitionMap: map, requested: p.definitions.length, mapped, ...(shortfall ? { partial: true } : {}) };
   });
 }
 
