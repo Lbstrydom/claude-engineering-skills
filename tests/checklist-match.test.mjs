@@ -13,11 +13,10 @@ import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { parseUnifiedDiff, matchEntries, matchChecklist, recordFires, renderChecklistBlock } from '../scripts/lib/checklist/match.mjs';
 import { ChecklistFileSchema, loadChecklist } from '../scripts/lib/checklist/schema.mjs';
 import { getChecklistContext, withChecklistBlock } from '../scripts/lib/checklist/context.mjs';
+import { useTempDirs } from './helpers/fixtures.mjs';
 
 // Every temp dir this file makes is removed when it finishes.
-const TMP_DIRS = [];
-function mkTmp(prefix) { const d = fs.mkdtempSync(prefix); TMP_DIRS.push(d); return d; }
-after(() => { for (const d of TMP_DIRS) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
+const mkTmp = useTempDirs(after);
 
 
 const INJECT = { AUDIT_CHECKLIST_INJECT: '1' };

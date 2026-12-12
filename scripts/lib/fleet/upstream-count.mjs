@@ -21,6 +21,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '../file-io.mjs';
+import { toMs, iso, ageText } from './format.mjs';
 
 export const UPSTREAM_CACHE_FILE = 'upstream-count.json';
 export const UPSTREAM_CACHE_SCHEMA_VERSION = 1;
@@ -42,8 +43,6 @@ const CacheSchema = z.object({
   lastMeasured: History.nullable(),
 }).strict();
 
-const toMs = (now) => (now instanceof Date ? now.getTime() : typeof now === 'number' ? now : Date.now());
-const iso = (now) => new Date(toMs(now)).toISOString();
 
 /** The reader's script in the MAIN checkout (a linked worktree has no private registry), or null when this is not the source repo. */
 export function upstreamScript(fleetDir) {
@@ -146,7 +145,6 @@ export function refreshUpstreamCache({ fleetDir, now, run = runUpstreamQueues })
   } catch (e) { return { applicable: true, record, written: false, warning: `upstream-count cache not written (${e.message})` }; }
 }
 
-const ageText = (ms) => (ms < 90 * 60 * 1000 ? `${Math.max(1, Math.round(ms / 60000))}m` : `${Math.round(ms / 3600000)}h`);
 
 /**
  * The ONE line `status` and `next` print. `read` is `readUpstreamCache`'s result (or `{state:'ok', record}`).

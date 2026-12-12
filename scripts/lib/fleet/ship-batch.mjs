@@ -31,6 +31,7 @@ import { askCiOracle, decideCiAdmission, describeEvidence } from './required-che
 import { readShipBatchGrant, GRANT_VERSION } from './coordinator-grant.mjs';
 import { approveSerial, readSerial, resumeSerial } from './serial.mjs';
 import { summariseRun } from './member-outcome.mjs';
+import { short } from './format.mjs';
 
 export const SHIP_BATCH_SCHEMA = 2;
 export const CHILD_SCHEMA = 'shipped-head/v1';
@@ -41,7 +42,6 @@ const Oid = z.string().regex(OID_RE);
 
 const shipBatchDir = (dir) => path.join(dir, 'shipbatch');
 export const shipBatchPath = (dir, trainId) => assertManaged(dir, path.join(shipBatchDir(dir), `${trainId}.json`));
-const short = (o) => String(o ?? '?').slice(0, 12);
 
 // ---- the build record: write-once, strict (R1-M7) ---------------------------------------------------------------------------
 

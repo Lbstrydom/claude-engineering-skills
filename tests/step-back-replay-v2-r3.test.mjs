@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +12,8 @@ import { createStepBackProvider } from '../scripts/lib/audit/step-back-provider.
 import { main } from '../scripts/step-back-replay.mjs';
 
 const at = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
-const SHA = (c) => c.repeat(40);
+import { SHA, useTempDirs } from './helpers/fixtures.mjs';
+const mkTmp = useTempDirs(after);
 const GOOD = '{"action":"structural","files":["src/a.mjs"]}';
 const U = { input_tokens: 10, output_tokens: 10 };
 
@@ -24,7 +25,7 @@ function world() {
   const inputs = { exportSha256: sha('EXPORT-BYTES'), specPath: 'spec.json', specSha256: sha('SPEC-BYTES') };
   const { dataset, scoring } = freezeFromExport({ exp, exportPath: 'x.json', inputs, spec: { prs: [
     { pr: 1, label: 'bad', branch: 'bb', runIds: ['r1', 'r2', 'r3'] }, { pr: 2, label: 'bad', branch: 'cc', runIds: ['r4', 'r5', 'r6'] }] } });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-v2r3-'));
+  const dir = mkTmp(path.join(os.tmpdir(), 'sb-v2r3-'));
   const dsPath = path.join(dir, 'dataset.json');
   fs.writeFileSync(dsPath, JSON.stringify(dataset));
   fs.mkdirSync(path.join(dir, 'scoring'));

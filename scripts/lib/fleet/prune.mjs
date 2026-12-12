@@ -60,6 +60,7 @@ import { renderOrphans, scanOrphanDirs } from './prune-orphans.mjs';
 import { invalidatePruneCache, summarisePrune, writePruneCache } from './prune-summary.mjs';
 import { unregisteredCacheDir } from './unregistered.mjs';
 import { applyDetached, emptyDetached, planDetached, renderDetached, renderDetachedApplied } from './prune-detached.mjs';
+import { plural } from './format.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -291,7 +292,6 @@ export function upstreamGoneBranches(cwd, { git = runGit } = {}) {
   return String(r.stdout).split('\n').map((l) => l.split('\0')).filter(([n, t]) => n && /\bgone\b/.test(t ?? '')).map(([n]) => n);
 }
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** One review branch's headline: what it is, then what its committed content says. */
 function reviewHeadline(i, cls) {

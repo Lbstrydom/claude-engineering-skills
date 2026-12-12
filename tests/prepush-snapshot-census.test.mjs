@@ -22,9 +22,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSnapshot, removeSnapshot, snapshotPath, CONSUMER_SNAPSHOT_PREFIX } from '../scripts/lib/prepush-snapshot.mjs';
 import { resolveRepoIdentity } from '../scripts/lib/repo-identity.mjs';
 import { git } from './lib/hook-test-helpers.mjs';
+import { rmrf } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 
 /**
  * D2's census table, as data: every cwd-relative input the audit may read, and its policy in the snapshot. A path matches an entry

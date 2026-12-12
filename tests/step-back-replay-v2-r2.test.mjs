@@ -13,7 +13,7 @@ import { isCount } from '../scripts/lib/gemini-usage.mjs';
 import { main, EXIT_BUDGET_STOP } from '../scripts/step-back-replay.mjs';
 
 const at = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
-const SHA = (c) => c.repeat(40);
+import { SHA } from './helpers/fixtures.mjs';
 const GOOD = '{"action":"structural","files":["src/a.mjs"]}';
 
 function world() {

@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { withFileLockSync } from '../file-lock.mjs';
+import { toMs, iso, ageText } from './format.mjs';
 
 export const RECORD_CACHE_FILE = 'record-count.json';
 export const RECORD_CACHE_SCHEMA_VERSION = 1;
@@ -49,8 +50,6 @@ const CacheSchema = z.object({
   if (r.state === 'measured' && r.unknown !== 0) ctx.addIssue({ code: 'custom', message: 'measured means nothing undeterminable' });
 });
 
-const toMs = (now) => (now instanceof Date ? now.getTime() : typeof now === 'number' ? now : Date.now());
-const iso = (now) => new Date(toMs(now)).toISOString();
 
 /** The sibling CLI: `<this tree>/ship-record.mjs` (lib/fleet/ is two levels below it in both layouts). */
 export function recordScript(here = path.dirname(fileURLToPath(import.meta.url))) {
@@ -153,7 +152,6 @@ export function refreshRecordCache({ cacheDir, cwd, now, run = runRecordStatus, 
   } catch (e) { return { record: nextRecordCache(measurement, null, startedAt), written: false, warning: `record-count cache not written (${e.message})` }; }
 }
 
-const ageText = (ms) => (ms < 90 * 60 * 1000 ? `${Math.max(1, Math.round(ms / 60000))}m` : `${Math.round(ms / 3600000)}h`);
 
 /** The ONE line `status`, `next` and the checkpoint footer print. `read` is readRecordCache's result (or `{state:'ok', record}`). */
 export function renderRecordLine(read, now, cmd = 'fleet') {

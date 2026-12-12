@@ -16,11 +16,11 @@ import { spawnSync } from 'node:child_process';
 import { _internals } from '../scripts/install-prepush-hook.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
 import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
 const { HOOK_BODY, HOOK_VERSION_MARKER } = _internals;
 const HAS_BASH = hasBash();
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+const tmpDir = mkdtemp;
 const KEEP = '.audit/prepush';
 
 /** Stub source repo. `stepMode` swaps the step runner for one that lies about a capability or about the no-code line. */

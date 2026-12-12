@@ -22,6 +22,7 @@ import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
 import { buildOwnedSidecar } from '../scripts/lib/sync-owned-sidecar.mjs';
 import { buildReceiptEntry } from '../scripts/lib/sync-receipt.mjs';
 import { _internals as gitignoreInternals } from '../scripts/lib/sync-gitignore.mjs';
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
 const BLOCK = `${gitignoreInternals.BEGIN}
 scripts/.claude-skills/
@@ -32,8 +33,7 @@ const { HOOK_BODY, HOOK_VERSION_MARKER } = _internals;
 const HAS_BASH = hasBash();
 const ZERO = '0'.repeat(40);
 const BUNDLE = 'b'.repeat(40);
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+const tmpDir = mkdtemp;
 const GHP = `ghp_${'a1B2'.repeat(9)}`;
 
 /** A stub source repo: the REAL step runner and archive lane, a stub plan selector and a stub audit that leaves a marker. */

@@ -24,11 +24,11 @@ import { _internals } from '../scripts/install-prepush-hook.mjs';
 import { CONSUMER_SNAPSHOT_PREFIX } from '../scripts/lib/prepush-snapshot.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
 import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
 const { HOOK_BODY } = _internals;
 const HAS_BASH = hasBash();
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+const tmpDir = mkdtemp;
 // An OpenAI-shaped key the gentle redactor recognises, assembled so this file carries no key-shaped literal.
 const FAKE_KEY = ['sk', 'proj', 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4J3i2'].join('-');
 

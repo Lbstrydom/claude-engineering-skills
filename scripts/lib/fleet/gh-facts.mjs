@@ -17,6 +17,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { runGit, headOf } from './git-facts.mjs';
+import { nowIso } from './format.mjs';
 
 /** Fields `listPullRequests` requests from `gh pr list`. */
 export const PR_LIST_FIELDS = Object.freeze([
@@ -42,7 +43,6 @@ export const PR_VIEW_FIELDS = Object.freeze([
 
 export const GH_TIMEOUT_MS = 30_000;
 
-function nowIso() { return new Date().toISOString(); }
 
 /**
  * Classify a failed `gh` run into a short reason. Prose-shaped on purpose and
