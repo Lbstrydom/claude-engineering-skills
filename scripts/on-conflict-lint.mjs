@@ -61,8 +61,9 @@ function computeDriftFindings(findings, baseArg) {
   // `git diff` omits UNTRACKED files, so a brand-new store writer would never
   // gate (audit R2-M1). Append each untracked store file as a /dev/null→file
   // diff so it counts as wholly-changed — exactly the R2+ audit convention.
-  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', 'scripts/lib/store'], opts)
-    .split('\n').map((s) => s.trim()).filter(Boolean);
+  // -z: without it git C-quotes non-ASCII paths, which then name no file.
+  const untracked = execFileSync('git', ['ls-files', '-z', '--others', '--exclude-standard', '--', 'scripts/lib/store'], opts)
+    .split('\0').filter(Boolean);
   for (const f of untracked) {
     try { execFileSync('git', ['diff', '--no-index', '--no-color', '--', '/dev/null', f], opts); }
     catch (e) { diffText += (e.stdout || ''); } // --no-index exits 1 when files differ; the diff is on stdout
@@ -108,7 +109,7 @@ function main() {
   }
 
   if (json) {
-    process.stdout.write(JSON.stringify({ mode: all ? 'all' : 'drift', base, rangeSource, rangeTrusted, gating, allFindings, suppressed, diagnostics, filesScanned }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ mode: (all || driftFellBack) ? 'all' : 'drift', driftFellBack, base, rangeSource, rangeTrusted, gating, allFindings, suppressed, diagnostics, filesScanned }, null, 2) + '\n');
   } else {
     for (const f of gating) {
       process.stdout.write(`  ✖ [${f.rule}] ${f.file}:${f.line} — table "${f.table}", column "${f.column}"\n      ${f.message}\n`);

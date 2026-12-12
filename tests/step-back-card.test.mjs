@@ -68,10 +68,10 @@ test('missing round result for the checkpoint is unmeasured, never quiet', async
 test('default providers use sentinels and an injected client (never a live call here)', async () => {
   assert.deepEqual(STEP_BACK_ARM_MODELS, { same: 'latest-gpt', different: 'latest-pro', higher: 'latest-opus' });
   let seen;
-  const p = createStepBackProvider('same', { resolve: (m) => `resolved:${m}`, client: { responses: { create: async (a) => { seen = a; return { output_text: 'x', usage: { input_tokens: 3, output_tokens: 2 } }; } } } });
+  const p = createStepBackProvider('same', { resolve: (m) => `resolved:${m}`, client: { responses: { create: async (a) => { seen = a; return { status: 'completed', output_text: 'x', usage: { input_tokens: 3, output_tokens: 2 } }; } } } });
   assert.equal(p.model, 'resolved:latest-gpt');
   const r = await p.call({ system: 's', user: 'u' });
-  assert.equal(seen.model, 'resolved:latest-gpt'); assert.equal(r.usage.input_tokens, 3);
+  assert.equal(seen.model, 'resolved:latest-gpt'); assert.equal(r.usage.input_tokens, 3); assert.equal(r.failure, null);
   assert.throws(() => createStepBackProvider('nope'));
 });
 
@@ -85,5 +85,5 @@ test('CLI: --selfcheck-relocation and an unknown --step-back-arm', () => {
 test('R3-M6: the suggested --step-back command carries the current --dir and --plan', async () => {
   const s = await buildCheckpointSection({ ...base, round: 4, auditDir: '/tmp/my audit', planFile: 'docs/plans/x.md' });
   const line = s.lines.find((l) => l.startsWith('A signal fired'));
-  assert.match(line, /--dir "\/tmp\/my audit" --plan "docs\/plans\/x\.md" --step-back/);
+  assert.match(line, /--sid '[^']+' --mode code .*--dir '\/tmp\/my audit' --plan 'docs\/plans\/x\.md' --step-back/);
 });

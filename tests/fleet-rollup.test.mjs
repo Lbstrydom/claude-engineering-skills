@@ -663,7 +663,7 @@ describe('audit round 5: a MERGED superseded PR is never a clean close, whatever
     const b2 = build(f, w);
     w.allPrs.find((p) => p.number === oldPr).state = 'MERGED';
     const r = approve(f, w, { trainId: b2.trainId });
-    assert.match(r.text, new RegExp());
+    assert.match(r.text, /MERGED at the admitted head outside this run/);
     assert.equal(w.closes.length, 0);
     assert.equal(readTrain(f.dir, b1.trainId).train.rollup.closures.at(-1).status, 'skipped-head-moved');
   });

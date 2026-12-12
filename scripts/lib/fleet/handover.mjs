@@ -88,7 +88,7 @@ export function safeRelSegments(rel) {
 /** First symlink/junction among EXISTING components strictly below `rootReal` on the way to `target`. */
 function linkBelow(rootReal, target) {
   const rel = path.relative(rootReal, target);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return target; // outside the root: refuse
+  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return target; // outside the root: refuse
   let cur = rootReal;
   for (const seg of rel.split(path.sep)) {
     cur = path.join(cur, seg);

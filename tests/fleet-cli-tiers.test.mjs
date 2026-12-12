@@ -120,7 +120,7 @@ describe('tiers', () => {
           cwd: s.fx.repo, config: s.config(), deps: defaultDeps({ log: () => {}, hooks: { afterTier: () => { throw new Error('kill'); } } }),
           sources: [{ id: 'feat-a', gen: sess.gen, rev: sess.rev, oid: sess.ready.oid, kind: 'branch', pr: null }],
         });
-      } catch { /* the simulated kill */ }
+      } catch (e) { if (!/kill/.test(String(e?.message))) throw e; } // only the simulated kill is expected
       // The train THIS call built, found by difference. `trains.at(-1)` is wrong when two trains are built inside the same
       // second: ids end in a random suffix, so the later one can sort first (a 50% flake on a fast runner, 2026-10-14).
       const all = listTrains(fleetDirOf(s.fx)).trains;

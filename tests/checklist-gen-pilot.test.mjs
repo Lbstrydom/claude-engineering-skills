@@ -103,7 +103,7 @@ test('kernelEstimate anchors every entry in AGENTS.md and the range is ordered',
   };
   assert.deepEqual([...k.unanchored].sort(), Object.keys(MOVED).sort());
   const rulesDir = path.join(REPO, '.claude', 'rules');
-  const rules = fs.readdirSync(rulesDir).filter((f) => f.endsWith('.md'))
+  const rules = fs.readdirSync(rulesDir, { recursive: true }).filter((f) => f.endsWith('.md'))
     .map((f) => fs.readFileSync(path.join(rulesDir, f), 'utf8')).join('\n');
   const agents = fs.readFileSync(path.join(REPO, 'AGENTS.md'), 'utf8');
   for (const [id, anchor] of Object.entries(MOVED)) {

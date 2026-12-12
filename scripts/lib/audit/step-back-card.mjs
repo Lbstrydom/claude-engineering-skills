@@ -23,6 +23,7 @@ import { initialStepBackRecord, buildStepBackPack, runStepBack } from './step-ba
 import { discoverRoundResults, readRoundResult } from './transcript.mjs';
 import { readLedgerEntries } from './cap-productivity.mjs';
 import { classifyPath } from '../sensitive-paths.mjs';
+import { shellQuoteSingle } from '../shell-quote.mjs';
 
 const execFileP = promisify(execFile);
 
@@ -99,7 +100,7 @@ export async function buildCheckpointSection({ sid, mode, round, planFile = null
       if (record.reason) lines.push(`  unavailable: ${record.reason}`);
     }
   } else if (record.state === 'signals-fired') {
-    lines.push(`A signal fired: run  node scripts/audit-structural-card.mjs --sid ${sid} --mode code --round ${round} --dir ${JSON.stringify(auditDir)}${planFile ? ` --plan ${JSON.stringify(planFile)}` : ''} --step-back  (no round is admitted on the strength of a fired trigger alone).`);
+    lines.push(`A signal fired: run  node scripts/audit-structural-card.mjs --sid ${shellQuoteSingle(sid)} --mode code --round ${round} --dir ${shellQuoteSingle(auditDir)}${planFile ? ` --plan ${shellQuoteSingle(planFile)}` : ''} --step-back  (no round is admitted on the strength of a fired trigger alone).`);
   }
   if (post) lines.push(post);
   return { checkpoint, signals, record, pack, usage, lines };

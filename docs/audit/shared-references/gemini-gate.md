@@ -16,9 +16,9 @@ by role**: report `_gate.label` from the result — `final gate (<provider> /
 `_gate.independenceNote` when present.
 
 **Provider ladder (don't just skip).** Each rung asks whether a ROUTE exists,
-not whether one public variable is set: the Azure rung was missing until
-2026-08-27, so an Azure-only tenant was sent to rung 3 while `gemini-review.mjs`
-used Foundry Claude (the env-var-instead-of-route class).
+not whether one public variable is set. The rungs paraphrase `selectProvider`
+(the final-review provider module), which decides; it also honours
+`AUDIT_ROUTE` and an explicit `FINAL_REVIEW_PROVIDER`.
 1. `GEMINI_API_KEY` set → Gemini (preferred).
 2. else the **Azure profile is active** (`AZURE_OPENAI_ENDPOINT`) → Foundry
    Claude, via `azureConfig.claudeRoute`. This is the work profile's **policy

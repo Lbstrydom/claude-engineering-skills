@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { buildChecklistText } from './lib/checklist/gen.mjs';
 import { CHECKLIST_PATH } from './lib/checklist/schema.mjs';
 
@@ -43,7 +44,7 @@ async function main() {
     await finishAndExit(0);
     return;
   }
-  fs.writeFileSync(file, want);
+  atomicWriteFileSync(file, want);
   process.stdout.write(`checklist-gen: wrote ${CHECKLIST_PATH}\n`);
   await finishAndExit(0);
 }

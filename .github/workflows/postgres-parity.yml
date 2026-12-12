@@ -94,6 +94,8 @@ on:
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
+      # The ship-nudge keyset suite is enrolled in the run step below; its name matches no glob above.
+      - 'tests/ship-nudge-keyset-db.test.mjs'
       - 'scripts/ux-lock-run.mjs'
       - 'tests/fixtures/expected-schema.json'
       # triage-independence-test-and-write-boundary-fixes.md round-1 code-audit
@@ -168,6 +170,8 @@ on:
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
+      # The ship-nudge keyset suite is enrolled in the run step below; its name matches no glob above.
+      - 'tests/ship-nudge-keyset-db.test.mjs'
       - 'scripts/ux-lock-run.mjs'
       - 'tests/fixtures/expected-schema.json'
       # See the matching pull_request comment above (round-1 code-audit M4).

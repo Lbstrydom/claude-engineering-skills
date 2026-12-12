@@ -138,7 +138,7 @@ export function assessHydration(rootDir, { mainRoot = null } = {}) {
     // packages themselves. A workspace manifest we cannot read is a declaration problem, never a silent skip.
     const units = [[rootDir, pkg, 'package.json']];
     const ws = workspaceDirs(rootDir, pkg);
-    for (const k of ws.bad) problems.push({ kind: 'declaration', what: /s/.test(k) ? k : `package.json "${k}" is malformed`, remedy: 'fix package.json' });
+    for (const k of ws.bad) problems.push({ kind: 'declaration', what: /\s/.test(k) ? k : `package.json "${k}" is malformed`, remedy: 'fix package.json' });
     for (const dir of ws.dirs) {
       const rel = path.relative(rootDir, dir).split(path.sep).join('/');
       try {
