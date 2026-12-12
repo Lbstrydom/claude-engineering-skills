@@ -106,7 +106,7 @@ describe('--no-clobber: running the suggested rerun leaves the original --out in
         writeOutput({ a: 3 }, f, 'x');
         assert.match(fs.readFileSync(f, 'utf8'), /"a": 3/);
       } finally { process.stderr.write = se; console.log = so; }
-    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 
@@ -122,7 +122,7 @@ describe('exclusive atomic write: the link is the commit point', () => {
       assert.match(err.join(''), /was written; its temp name .* could not be removed/);
       assert.throws(() => atomicWriteFileSyncImpl(f, 'OTHER', { exclusive: true }), /EEXIST/);
       assert.equal(fs.readFileSync(f, 'utf8'), 'DATA');
-    } finally { process.stderr.write = se; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+    } finally { process.stderr.write = se; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
   test('a failed write before the link leaves no destination file and no temp file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'excl-'));
@@ -130,7 +130,7 @@ describe('exclusive atomic write: the link is the commit point', () => {
       const f = path.join(dir, 'out.json');
       assert.throws(() => atomicWriteFileSyncImpl(f, 'DATA', { exclusive: true, linkFn: () => { throw Object.assign(new Error('boom'), { code: 'EIO' }); } }), /boom/);
       assert.deepEqual(fs.readdirSync(dir), []);
-    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
   test('writeOutput noClobber never leaves a truncated file at the final path', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'excl-'));
@@ -140,7 +140,7 @@ describe('exclusive atomic write: the link is the commit point', () => {
       const circular = {}; circular.self = circular;   // JSON.stringify throws BEFORE anything is created
       assert.throws(() => writeOutput(circular, path.join(dir, 'x.json'), 's', { noClobber: true }));
       assert.deepEqual(fs.readdirSync(dir), []);
-    } finally { process.stderr.write = se; console.log = so; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+    } finally { process.stderr.write = se; console.log = so; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 
@@ -179,7 +179,7 @@ describe('CLI integration (fixture provider): the suggested rerun never replaces
       assert.deepEqual(fs.readFileSync(orig), before);
       const overwrite = run(['scripts/gemini-review.mjs', 'review', path.join(dir, 'plan.md'), path.join(dir, 'transcript.json'), '--provider', 'fixture', '--out', orig]);
       assert.equal(overwrite.status, 0, 'without the flag, overwrite-on-retry is unchanged');
-    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 
@@ -194,6 +194,6 @@ describe('a leftover temp name cannot corrupt a later exclusive write (hard-link
       atomicWriteFileSyncImpl(b, 'SECOND', { exclusive: true });
       assert.equal(fs.readFileSync(a, 'utf8'), 'FIRST', 'the published file was not truncated through a stray hard link');
       assert.equal(fs.readFileSync(b, 'utf8'), 'SECOND');
-    } finally { Date.now = realNow; process.stderr.write = se; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+    } finally { Date.now = realNow; process.stderr.write = se; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });

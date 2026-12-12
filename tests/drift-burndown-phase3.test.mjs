@@ -38,7 +38,7 @@ describe('abbe309b: a frozen mismatch names the file that was hashed', () => {
       assert.equal(m.path, 'custom-checklist.json');
       assert.equal(m.default, FROZEN.files.checklist.path);
       assert.equal(verifyFrozen(tmp).ok, true, 'control: the committed default verifies');
-    } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); }
+    } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 
