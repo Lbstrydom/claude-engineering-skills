@@ -31,6 +31,7 @@
  */
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import path from 'node:path';
+import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 
 const DOCS_DIR = path.resolve('docs');
 
@@ -59,9 +60,31 @@ const HINT = [
   ['docs/personal/', 'not project documentation'],
 ];
 
+/** Refuses a flag or `--format` value it would otherwise ignore. Returns whether JSON was asked for. */
+function parseArgs(argv) {
+  assertKnownFlags(argv, ['--format', '--help'], { cli: 'check-docs-placement' });
+  let json = false;
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--help') continue;
+    const [flag, inline] = argv[i].split(/=(.*)/s);
+    if (flag !== '--format') throw new ArgvError(`check-docs-placement: unexpected argument "${argv[i]}"`);
+    const value = inline ?? argv[++i];
+    if (value !== 'json') throw new ArgvError(`check-docs-placement: --format takes "json", got "${value ?? ''}"`);
+    json = true;
+  }
+  return json;
+}
+
 function main() {
-  const jsonOut = process.argv.includes('--format') &&
-    process.argv[process.argv.indexOf('--format') + 1] === 'json';
+  let jsonOut;
+  try {
+    jsonOut = parseArgs(process.argv);
+  } catch (err) {
+    if (!(err instanceof ArgvError)) throw err;
+    console.error(err.message);
+    process.exitCode = 2;
+    return;
+  }
 
   if (!fs.existsSync(DOCS_DIR)) {
     if (jsonOut) console.log(JSON.stringify({ ok: false, error: 'docs/ not found' }));

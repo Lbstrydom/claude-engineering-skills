@@ -23,7 +23,8 @@
  * Usage:
  *   node scripts/check-gitignore-policy.mjs                  # gate
  *   node scripts/check-gitignore-policy.mjs --report         # exit 0
- *   node scripts/check-gitignore-policy.mjs --update-baseline
+ *   node scripts/check-gitignore-policy.mjs --update-baseline          # shrink only
+ *   node scripts/check-gitignore-policy.mjs --update-baseline --init   # the FIRST baseline of a repo
  *
  * @module scripts/check-gitignore-policy
  */
@@ -31,6 +32,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
@@ -145,10 +148,51 @@ export function analyse(text) {
   return { groups, findings };
 }
 
+/**
+ * The keys `--update-baseline` may write. With no baseline yet, every finding; with one, only keys it already holds
+ * ("this list should only ever shrink"), so a new or changed rule is `refused` and nothing is written.
+ *
+ * @param {Array<{key: string}>} findings
+ * @param {Set<string>|null} previous  null when there is no baseline file
+ * @returns {{keys: string[], refused: Array<{key: string}>}}
+ */
+export function nextBaseline(findings, previous) {
+  const refused = previous ? findings.filter((f) => !previous.has(f.key)) : [];
+  return { keys: [...new Set(findings.map((f) => f.key))].sort(), refused };
+}
+
+/** @returns {Set<string>|null} null = no file. A file that exists and does not parse THROWS: it is not "no baseline". */
+function readBaseline(file) {
+  let text;
+  // Only ENOENT is "no baseline": a file that exists and cannot be read must not look like a first run.
+  try { text = fs.readFileSync(file, 'utf-8'); } catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
+  const keys = JSON.parse(text).keys;
+  if (!Array.isArray(keys)) throw new Error('no `keys` array');
+  return new Set(keys);
+}
+
+/**
+ * May `--init` create this file as the repo's first baseline? Returns why not, or null. A path outside the repo has no
+ * history to contradict it; inside, only a full clone whose history git can read, and does not hold the path, qualifies.
+ *
+ * @param {string} file
+ * @param {(args: string[]) => {status: number|null, stdout?: string}} [git]
+ * @returns {string|null}
+ */
+export function initRefusal(file, git = (args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf-8', windowsHide: true, env: sanitizeGitEnv(REPO) })) {
+  const rel = path.relative(REPO, file);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
+  const shallow = git(['rev-parse', '--is-shallow-repository']);
+  if (shallow.status !== 0 || shallow.stdout.trim() !== 'false') return 'this is not a full clone git can read, so its history cannot show this is a first baseline';
+  const log = git(['log', '--all', '-1', '--format=%H', '--', rel]);
+  if (log.status !== 0) return 'git could not read its history';
+  return log.stdout.trim() === '' ? null : 'it is in git history, so this is not a first baseline — restore it';
+}
+
 function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
   try {
-    assertKnownFlags(process.argv, ['--report', '--update-baseline', '--baseline', '--help', '-h', '--selfcheck-relocation'], { cli: 'check-gitignore-policy' });
+    assertKnownFlags(process.argv, ['--report', '--update-baseline', '--init', '--baseline', '--help', '-h', '--selfcheck-relocation'], { cli: 'check-gitignore-policy' });
   } catch (err) {
     if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); process.exit(2); }
     throw err;
@@ -161,21 +205,43 @@ function main() {
   const text = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf-8');
   const { groups, findings } = analyse(text);
 
+  let baseline;
+  try {
+    baseline = readBaseline(baselinePath);
+  } catch (err) {
+    process.stderr.write(`gitignore-policy: unreadable baseline ${path.relative(REPO, baselinePath)} (${err.message}) — restore it from git.\n`);
+    process.exit(2);
+  }
+
   if (update) {
+    // A missing file is not a licence to accept everything: deleting the baseline would otherwise launder new drift.
+    if (baseline === null && !process.argv.includes('--init')) {
+      process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)}. Restore it from git; only a repo's first baseline takes --init.\n`);
+      process.exit(2);
+    }
+    const refusal = baseline === null ? initRefusal(baselinePath) : null;
+    if (refusal) {
+      process.stderr.write(`gitignore-policy: not creating ${path.relative(REPO, baselinePath)}: ${refusal}.\n`);
+      process.exit(2);
+    }
+    const next = nextBaseline(findings, baseline);
+    if (next.refused.length) {
+      process.stderr.write(`gitignore-policy: refusing to grow the baseline — declare these instead:\n`);
+      for (const f of next.refused) process.stderr.write(`  .gitignore:${f.line}  ${f.patterns.join(', ')}\n      ${f.problem}\n`);
+      process.exit(1);
+    }
     fs.writeFileSync(baselinePath, `${JSON.stringify({
       _description: 'Accepted undeclared .gitignore rule groups. Drift-only: a NEW or CHANGED '
         + 'rule must declare its category (see docs/reference/gitignore-policy.md). '
         + 'This list should only ever shrink.',
-      keys: [...new Set(findings.map((f) => f.key))].sort(),
+      keys: next.keys,
     }, null, 2)}\n`, 'utf-8');
-    process.stdout.write(`gitignore-policy: baseline updated — ${new Set(findings.map((f) => f.key)).size} undeclared group(s) accepted.\n`);
+    process.stdout.write(`gitignore-policy: baseline updated — ${next.keys.length} undeclared group(s) accepted.\n`);
     process.exit(0);
   }
 
-  let baseline;
-  try { baseline = new Set(JSON.parse(fs.readFileSync(baselinePath, 'utf-8')).keys || []); } catch { baseline = null; }
   if (baseline === null) {
-    process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — run --update-baseline.\n`);
+    process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — restore it from git (a repo's first one: --update-baseline --init).\n`);
     process.exit(reportOnly ? 0 : 2);
   }
 
