@@ -7,6 +7,7 @@
  * happy path asserts the entry is the one a ledger capture of the same finding
  * would produce (same schema, same topicId derivation).
  */
+import { rmrfBestEffort } from './helpers/fixtures.mjs';
 import { test, describe, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,7 +31,7 @@ const GOOD = [
 ];
 
 beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'debt-add-')); fs.mkdirSync(path.join(tmpDir, '.audit'), { recursive: true }); });
-afterEach(() => { try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* ignore */ } });
+afterEach(() => { rmrfBestEffort(tmpDir); });
 
 describe('manualToLedgerEntries (pure validation)', () => {
   const base = { severity: 'high', category: 'c', file: './a\\b.mjs', detail: 'a long enough detail', rationale: 'a rationale that is long enough to count' };
