@@ -13,7 +13,6 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { readLf } from './helpers/fixtures.mjs';
 
 const CANONICAL = 'skills/cycle/SKILL.md';

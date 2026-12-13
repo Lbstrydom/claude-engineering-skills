@@ -11,7 +11,6 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import net from 'node:net';
 import {
   envelopeNamesUnreachableStore, stdoutNamesUnreachableStore, classifyReaderResult,
 } from '../scripts/lib/store/backlog-gather.mjs';

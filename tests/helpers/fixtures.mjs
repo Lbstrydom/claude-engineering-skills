@@ -498,8 +498,8 @@ export function sarifResultAt(uri, line = 1, over = {}) {
 // Small per-file helper copies consolidated by the test-helper drift cleanup
 // (docs/plans/test-helper-consolidation.md). A genuine behavioural variant is
 // NOT merged: it keeps its own name here (pidAlive vs pidAliveOrDenied, rmRetry
-// vs rmrf above, the two `read` flavours). `npm run test-helpers:dup:gate`
-// fails a new local copy of any helper below.
+// vs rmrf above, the two `read` flavours). tests/test-helper-dup-ratchet.test.mjs
+// (in `npm test`) fails a new local copy of any helper below.
 // ---------------------------------------------------------------------------
 
 /** Strip ANSI SGR colour codes from any value (coerced to string). */

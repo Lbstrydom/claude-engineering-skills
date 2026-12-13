@@ -7,7 +7,6 @@
 import { describe, it, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { ev, requiredEvidence } from './helpers/fleet-ci-evidence-fx.mjs';
