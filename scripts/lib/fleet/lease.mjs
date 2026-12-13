@@ -593,6 +593,13 @@ export function decideTurnConfig(lease, req) {
   return { ok: true, lease: { ...lease, turnMin: m } };
 }
 
+/** `lease slots`: how many heavy runs this machine may carry. 2 switches slot 2 and reclaim on; lowering never preempts. */
+export function decideSlotsConfig(lease, req) {
+  if (req.clear) { const { heavySlots, ...rest } = lease; return { ok: true, lease: rest }; }
+  if (req.count !== 1 && req.count !== 2) return refuse('bad-request', '--count must be 1 or 2');
+  return { ok: true, lease: { ...lease, heavySlots: req.count } };
+}
+
 /**
  * Slot-wait time from the journal, for doctor's fit check. Episodes pair a `waiting` with its `wait-ended` by id; an
  * episode still open is `open`, one whose `waiting` fell off the ring is `truncated` (never paired with an unrelated

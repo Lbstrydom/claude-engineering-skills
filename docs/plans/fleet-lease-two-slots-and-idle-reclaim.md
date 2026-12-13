@@ -403,6 +403,7 @@ Pure decisions over an injected clock and probe, as every lease suite does; neve
 ## 11. Execution Clustering
 
 - **Cluster A** — Phases 1-3 — fix-gate: yes
+  - Additional files: `scripts/lib/fleet/lease-beat.mjs` (create), `scripts/lib/fleet/lease-grant.mjs` (create), `scripts/lib/fleet/operating-evidence.mjs` (modify), `scripts/lib/fleet/consumer-hold.mjs` (modify), `tests/helpers/fleet-slots-world.mjs` (create)
   - Coupling: slot-2 admission and reclaim are both stages of the one `decideAcquire`, share the capacity count (live records +
     awake dormant) and rely on the slot helpers and `normalizeSlots`; the audit must see the seam between them.
 - **Cluster B** — Phases 4-5 — fix-gate: final
