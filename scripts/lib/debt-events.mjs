@@ -131,7 +131,8 @@ export function readDebtEventsLocal(eventsPath = DEFAULT_DEBT_EVENTS_PATH) {
 export function deriveMetricsFromEvents(events) {
   const metrics = new Map();
   // Sort by timestamp to handle out-of-order cloud reads:
-  const sorted = [...events].sort((a, b) => (Date.parse(a.ts) || 0) - (Date.parse(b.ts) || 0));
+  // Date.parse stops at milliseconds, so a tie falls back to the spelling, which orders the finer digits.
+  const sorted = [...events].sort((a, b) => ((Date.parse(a.ts) || 0) - (Date.parse(b.ts) || 0)) || String(a.ts).localeCompare(String(b.ts)));
   for (const evt of sorted) {
     if (evt.event === 'reconciled') continue;
     if (!evt.topicId) continue;

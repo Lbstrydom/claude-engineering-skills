@@ -29,6 +29,12 @@ describe('debt event log', () => {
     const m = deriveMetricsFromEvents([at('2026-12-13T10:00:00.100Z', 'later'), at('2026-12-13T10:00:00Z', 'earlier')]);
     assert.equal(m.get('t1').lastSurfacedRun, 'later');
   });
+
+  it('orders two instants inside one millisecond', () => {
+    const at = (ts, runId) => ({ ...event, ts, runId });
+    const m = deriveMetricsFromEvents([at('2026-12-13T10:00:00.0002Z', 'later'), at('2026-12-13T10:00:00.0001Z', 'earlier')]);
+    assert.equal(m.get('t1').lastSurfacedRun, 'later');
+  });
 });
 
 describe('debt capture', () => {
