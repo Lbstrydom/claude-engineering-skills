@@ -56,6 +56,7 @@ import {
   classifyMerged, isTerminal, summariseRun, validatePolicyRun, verdictOf,
 } from './member-outcome.mjs';
 import { short } from './format.mjs';
+import { classifyBehind } from './behind-class.mjs';
 
 /** The restack remedy, rendered shell-safe (a branch name is data, never shell syntax). */
 const restackCmd = (id) => renderCommand(['fleet', 'restack', id]);
@@ -436,6 +437,18 @@ function policyMerge(st, i, h) {
 }
 
 /**
+ * A BEHIND member under a policy is never updated (G2); what differs is WHY it is behind (docs/plans/coordinator-aggregate-ship.md 2.4):
+ * only by this batch's own recorded squash commits (`behind-own-batch`: a strict repo lands one member per build, rebuild or roll up),
+ * or by anything else, or unmeasured (`behind-base`, the conservative default).
+ */
+function behindFault(st, s, h) {
+  const { deps, cwd, run } = st;
+  const c = classifyBehind({ deps, cwd, run, s, h, tip: baseTip({ deps, cwd, run }) });
+  if (c.kind === 'own-batch') return fault('behind-own-batch', `behind-own-batch: PR #${s.prNumber} is behind ${run.base} only by this batch's own merges (${c.reason}); a policy run never updates a branch on the remote, and a repo that requires up-to-date branches lands one member per build — rebuild the train or land a rollup`);
+  return fault('behind', `behind-base: PR #${s.prNumber} is behind ${run.base} (${c.kind}: ${c.reason}); a policy run never updates a branch on the remote — restack, re-ship, or /ship-checked`);
+}
+
+/**
  * One pass over member `i`. Returns `NEXT` (decided or merged), `AGAIN` (re-verify from the top) or `fault(...)`. It cannot stop
  * the run: the loop alone holds `stop`, and maps every fault through `FAULTS` (§2.2).
  */
@@ -489,7 +502,7 @@ function stepMember(st, i) {
   }
   const ms = upper(d.mergeStateStatus);
   if (ms === 'DIRTY') return fault('conflict', `PR #${s.prNumber} now conflicts with ${run.base} — run \`${restackCmd(s.id)}\` and push, then --resume`);
-  if (ms === 'BEHIND' && policy) return fault('behind', `behind-base: PR #${s.prNumber} is behind ${run.base}; a policy run never updates a branch on the remote — restack, re-ship, or /ship-checked`);
+  if (ms === 'BEHIND' && policy) return behindFault(st, s, h);
   if (ms === 'BEHIND') {
     if (s.updates >= MAX_UPDATES_PER_PR) return fault('update-churn', `PR #${s.prNumber} fell behind ${run.base} ${s.updates} times; the base is moving too fast — resume later`);
     st.setStep(i, { step: 'update', priorHead: h, head: h });
