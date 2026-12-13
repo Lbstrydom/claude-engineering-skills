@@ -46,7 +46,11 @@ describe('the closure walk — red-then-green on the dropped subtree', () => {
     const r = spawnSync('git', ['show', '8ce88fc2:scripts/sync-to-repos.mjs'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.error) throw r.error;
     if (r.status !== 0) {
-      if (/bad object|unknown revision|invalid object name|not a valid object|bad revision/i.test(r.stderr)) { t.skip('base commit absent (shallow clone)'); return; }
+      if (/bad object|unknown revision|invalid object name|not a valid object|bad revision/i.test(r.stderr)) {
+        // In CI a skip would read as verified: the full suite checks out with full history for this.
+        assert.ok(!process.env.CI, 'base commit 8ce88fc2 is absent in CI - fetch full history');
+        t.skip('base commit absent (shallow clone)'); return;
+      }
       assert.fail(`git show failed: ${r.stderr}`);
     }
     // The statement the replay below reproduces: every read error collapses to null.

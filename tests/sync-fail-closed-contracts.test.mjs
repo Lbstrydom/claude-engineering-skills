@@ -7,6 +7,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+import { updateManagedBlock, classifyGitignoreTransition } from '../scripts/lib/sync-gitignore.mjs';
+import { stampNamesCommit } from '../scripts/skills-hydrate.mjs';
 
 import { createBlockRun } from '../scripts/lib/sync-block-run.mjs';
 import { adoptionState } from '../scripts/lib/sync-divergence.mjs';
@@ -101,5 +105,46 @@ describe('the fast-forward restore', () => {
       assert.match(r.lines.join('\n'), /changed after being classified/);
       assert.equal(fs.readFileSync(file, 'utf8'), 'the user typed this\n');
     } finally { rmrf(dir); }
+  });
+});
+
+describe('the .gitignore ownership question', () => {
+  const file = (body, lead = '') => `${lead}node_modules/\n${updateManagedBlock('', [body]).content.trim()}\n`;
+
+  it('a changed block alone is block-only; blank lines added beside it are not', () => {
+    const head = file('a/');
+    const work = updateManagedBlock(head, ['b/']).content;
+    assert.equal(classifyGitignoreTransition(head, work), 'block-only');
+    assert.equal(classifyGitignoreTransition(head, `\n\n${work}`), 'mixed');
+  });
+
+  it('replacing a block keeps a lone blank line above it', () => {
+    const head = updateManagedBlock('x\n', ['a/']).content.replace(/^x\n/, '');
+    assert.equal(head.startsWith('\n'), true, 'fixture: one blank line, then the block');
+    const work = updateManagedBlock(head, ['b/']).content;
+    assert.equal(work.startsWith('\n'), true);
+    assert.equal(classifyGitignoreTransition(head, work), 'block-only');
+  });
+});
+
+describe('a stamp the bootstrap refuses is not a stamp to the planner', () => {
+  it('needs the files map and provenance, not only a commit', () => {
+    const dir = mkdtemp('stamp-');
+    try {
+      const f = path.join(dir, 's.json');
+      const full = { generatedAt: 't', repo: 'r', branch: 'b', commitSha: 'abcdef1', files: { a: `sha256:${'a'.repeat(64)}` } };
+      fs.writeFileSync(f, JSON.stringify(full));
+      assert.equal(stampNamesCommit(f), true);
+      fs.writeFileSync(f, JSON.stringify({ commitSha: full.commitSha }));
+      assert.equal(stampNamesCommit(f), false);
+    } finally { rmrf(dir); }
+  });
+});
+
+describe('sync-refresh refuses a repeated flag', () => {
+  it('names the flag', () => {
+    const r = spawnSync(process.execPath, ['scripts/sync-refresh.mjs', '--target', '--target', 'x'], { encoding: 'utf8' });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /--target given more than once/);
   });
 });

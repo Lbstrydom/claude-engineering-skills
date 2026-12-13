@@ -1765,7 +1765,9 @@ async function main() {
     }
     const depDecl = reportDeclaredBundleDeps(repo.path, path.join(SOURCE_ROOT, 'scripts'), { Y, D, X });
     console.log(depDecl.lines.join('\n'));
-    if (depDecl.summary) undeclaredDeps.push(`${repo.name}: ${depDecl.summary}`); const hyd = circularHydrateEntry(repo.name, repo.path); if (hyd) circularHydrate.push(hyd);
+    if (depDecl.summary) undeclaredDeps.push(`${repo.name}: ${depDecl.summary}`);
+    const hyd = circularHydrateEntry(repo.name, repo.path);
+    if (hyd) circularHydrate.push(hyd);
 
     // Post-sync setup check — skip in dry-run (nothing was written)
     if (!DRY_RUN) {

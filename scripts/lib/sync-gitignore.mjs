@@ -139,9 +139,7 @@ export function updateManagedBlock(existingContent, ignorePatterns) {
 
   // beginIndices.length === 1 && endIndices.length === 1 && orderValid
   const lines = String(existingContent).split(/\r?\n/);
-  const before = lines.slice(0, beginIndices[0]).join(eol);
-  const after = lines.slice(endIndices[0] + 1).join(eol);
-  const next = `${before}${before ? eol : ''}${blockText}${after ? eol + after : ''}`;
+  const next = [...lines.slice(0, beginIndices[0]), blockText, ...lines.slice(endIndices[0] + 1)].join(eol);
   // Preserve trailing newline if original had one.
   const final = existingContent.endsWith(eol) && !next.endsWith(eol) ? next + eol : next;
 
@@ -194,15 +192,18 @@ export function classifyGitignoreTransition(headText, workText) {
       return ls.slice(a, b);
     };
     return blockSpan
-      ? { hasBlock: true, block: lines.slice(blockSpan.beginLine, blockSpan.endLine + 1), before: trim(lines.slice(0, blockSpan.beginLine)), after: trim(lines.slice(blockSpan.endLine + 1)) }
-      : { hasBlock: false, before: trim(lines), after: [] };
+      ? { hasBlock: true, block: lines.slice(blockSpan.beginLine, blockSpan.endLine + 1), before: lines.slice(0, blockSpan.beginLine), after: lines.slice(blockSpan.endLine + 1), trim }
+      : { hasBlock: false, before: lines, after: [], trim };
   };
   const work = split(workText);
   const head = headText === null ? { hasBlock: false, before: [], after: [] } : split(headText);
   if (!work || !head) return 'invalid';
   if (!work.hasBlock) return 'mixed';
   const same = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
-  if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
+  // With a block on both sides the sync replaces it in place, so the surroundings are exact. Only a first insertion adds a
+  // separator blank line of its own, which is why that case alone ignores exterior blank lines.
+  const outside = head.hasBlock ? (ls) => ls : work.trim;
+  if (!same(outside(head.before), outside(work.before)) || !same(outside(head.after), outside(work.after))) return 'mixed';
   // Same surroundings AND the same block, yet the texts differ (we already ruled out line endings): only blank lines moved - a hand edit, and
   // nothing the sync wrote. Reporting it block-only would commit a change that is not the block's (final review G1).
   if (head.hasBlock && same(head.block, work.block)) return 'mixed';

@@ -36,6 +36,23 @@ import { isCoOwnedJsonDest } from './sync-path-map.mjs';
 import { spliceBlocks } from './sync-slots.mjs';
 
 /**
+ * A merged MCP server must not keep the consumer's OTHER transport: our `command` beside their `url` (or the reverse) is a
+ * definition the host cannot read one way. Only the servers upstream ships are touched; their other keys survive.
+ */
+function dropOtherTransport(merged, src) {
+  for (const root of ['mcpServers', 'servers']) {
+    for (const [name, ours] of Object.entries(src?.[root] ?? {})) {
+      const server = merged?.[root]?.[name];
+      if (!server || typeof server !== 'object') continue;
+      const stale = ours?.command ? ['url', 'headers'] : ours?.url ? ['command', 'args'] : [];
+      if (ours?.command && !ours.type && server.type !== 'stdio') stale.push('type');
+      for (const key of stale) if (ours[key] === undefined) delete server[key];
+    }
+  }
+  return merged;
+}
+
+/**
  * Render the bytes the sync writes to `dstRel`. PURE. THROWS on a JSON that does not
  * parse or a pin downgrade (the caller reports it as that file's error).
  *
@@ -62,7 +79,7 @@ export function renderOutbound({ srcRel, dstRel, srcContent, existingContent = n
     // alone (a first sync used to write the raw bytes and every later one the expanded form).
     const src = JSON.parse(srcContent);
     const existingJson = isCoOwnedJsonDest(srcRel) && existingContent !== null ? JSON.parse(existingContent) : null;
-    const merged = existingJson ? deepMerge(existingJson, src) : src;
+    const merged = existingJson ? dropOtherTransport(deepMerge(existingJson, src), src) : src;
     // Supply-chain invariant: a merge may never move a server launcher from a pinned local path to an unpinned network
     // fetch (report 5b1a121e). Guard, then an INDEPENDENT post-condition on the final value.
     const guarded = guardPinDowngrades(existingJson, merged);
