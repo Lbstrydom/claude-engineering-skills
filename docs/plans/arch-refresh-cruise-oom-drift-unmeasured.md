@@ -19,7 +19,7 @@ Audit trail: sid audit-plan-1797193903170-68236; R1 7 findings (6 accepted), R2 
 - Ownership (ignored AND untracked) was already computed, but applied to edges only **after** the cruise had parsed every file (`scripts/symbol-index/extract.mjs:811`, 1d364d28).
 
 ## Decision Log
-- D1 — exclude disowned paths **inside** dependency-cruiser via `exclude`, built from the ownership set extract already holds. Rejected: more heap (not a fix; 8 GB also failed); adding `sessions` to a directory-name list (next vendored tree repeats it); passing an explicit file list instead of directory targets (changes which files are cruised and the coverage ratio).
+- D1 — exclude disowned paths **inside** dependency-cruiser (via `doNotFollow`, see D10), built from the ownership set extract already holds. Rejected: more heap (not a fix; 8 GB also failed); adding `sessions` to a directory-name list (next vendored tree repeats it); passing an explicit file list instead of directory targets (changes which files are cruised and the coverage ratio).
 - D2 — drift with a stale, off-branch or unprovable index, or a failed latest refresh, computes **no score** and exits 3 (`UNMEASURED`), the repo's existing unmeasured code (`scripts/maintenance-checks.mjs`, capture canary). Rejected: printing the score with a warning (the reported defect); exit 2 (infra error: cannot tell "re-run refresh" from "store broken"; both are non-green, and the status string is what a reader acts on).
 - D3 — one **authoritative tip** is chosen first, then the index is compared with it: the local `<default>` tip when it strictly contains `origin/<default>` (unpushed commits on main, which the publish guard allows publishing), else `origin/<default>`, else (no remote ref) the local one. Compared against the default branch, not `HEAD`: only the default branch can publish. So an index still at origin while local main is ahead reads `index-behind`.
 - D4 — a `running` latest run counts as failed only when `classifyHolderLiveness` (`scripts/symbol-index/refresh-lock.mjs`, `HEARTBEAT_STALE_AFTER_MS` = 20 heartbeat intervals) calls it `stale`: the same verdict the lock uses to reclaim it. A live refresh leaves the active index valid.
@@ -28,6 +28,7 @@ Audit trail: sid audit-plan-1797193903170-68236; R1 7 findings (6 accepted), R2 
 - D7 — no re-read after scoring: `drift_score` takes the checked `refreshId`, and a published snapshot's rows are not rewritten, so the figure describes the snapshot that was judged. A publish during the report makes it at most as old as the run itself.
 - D8 — code audit: the cruise is refused when cwd is inside a disowned tree (the pattern would be empty-alternative); `.git` is detected with `lstat` up the parents, so a dangling link or a nested checkout still counts; a failed or diverged-and-shallow ancestry probe reads unknown.
 - D9 — deferred: `arch:drift --json --out` writes markdown (recorded as debt). Dismissed: regex matching cost (measured 0.0001 ms/path at 20,000 disowned roots).
+- D10 — CI on the merged head failed: `exclude` also erased the owned→ignored edge, so the `disowned` bucket read 0. The pattern moved to `doNotFollow`, which skips the same files at gathering and keeps that edge to be counted. Imports between ignored files are never parsed, so are not counted.
 
 ## Outcomes & Retrospective
 2026-12-13: both phases implemented. Measured in ai-organiser (fe26731e, 4 GB heap, the 124-file incremental set, new extract run from a mirror resolving its node_modules): exit 0 in 24 s, 1696/1702 eligible files cruised, 5708 edges (before: heap out). `arch:drift` on this repo with the index 1 commit behind: `UNMEASURED reason=index-behind`, exit 3.
@@ -99,14 +100,13 @@ Assumes dependency-cruiser keeps reporting sources relative to its cwd and accep
 - `.file-size-baseline.json` (modify, shrink), `docs/plans/README.md` (regenerate).
 
 ## 8. Risk & Trade-off Register
-- A JS edge from owned code into an ignored file no longer increments the `disowned` edge bucket (dependency-cruiser drops it). Accepted: it was never persisted.
 - Drift is unmeasured on a repo whose default branch cannot be resolved (same repos the publish guard already refuses).
 - A commit that only touches docs makes the index "behind". Accepted: proving irrelevance needs a diff policy; the remedy is one incremental refresh.
 - Large tracked generated files are still parsed by the cruise. Not this report; unchanged.
 
 ## 9. Testing Strategy
 Proof plan:
-- Cruise: a temp git repo with an ignored, untracked file under `scripts/`; run the **real** `cruise` with the built options; pass = the ignored file is absent from `modules`, a tracked file is present; red before the change (module missing ⇒ assert first against the current fixed options to see the ignored module listed). Unit: collapse, escaping, tracked-but-ignored kept, null disowned; degraded ownership in a checkout skips the cruise, outside one does not.
+- Cruise: a temp git repo with an ignored, untracked file under `scripts/`; run the **real** `cruise` with the built options; pass = the ignored file is not parsed, a tracked file is present; red before the change (module missing ⇒ assert first against the current fixed options to see the ignored module listed). Unit: collapse, escaping, tracked-but-ignored kept, null disowned; degraded ownership in a checkout skips the cruise, outside one does not.
 - Heap: rerun extract on ai-organiser at fe26731e at 4 GB (read-only, run from this worktree with cwd there); pass = exit 0; report peak figures.
 - Drift: the decision table row by row (including null/malformed heartbeat); each freshness case; entry-point tests through `main(deps)` for text, `--json` and `--out`: exit 3, streams carry no score figure, `computeDriftScore` never called.
 - Stress: 20,000 interleaved owned/disowned paths build and drive the real `cruise`; report time and heap.

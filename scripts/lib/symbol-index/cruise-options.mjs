@@ -7,7 +7,9 @@
  * under a target was still read and held: 945 MB of session bundles under
  * `scripts/` ran extract out of heap at 4 GB and at 8 GB, on a run that had
  * 124 touched files. The ownership set extract already computes becomes part of
- * `exclude`, which dependency-cruiser applies before reading.
+ * `doNotFollow`: dependency-cruiser applies it when gathering files and again
+ * before following an import, so a disowned file is never read. Not `exclude`,
+ * which also erases the owned -> disowned edge that extract counts.
  *
  * @module scripts/lib/symbol-index/cruise-options
  */
@@ -105,8 +107,8 @@ export async function buildCruiseOptions({
   }
   const pattern = disownedPattern({ disowned, ownedFiles, repoRoot, cwd });
   const options = {
-    doNotFollow: { path: 'node_modules' },
-    exclude: { path: pattern ? [BASE_EXCLUDE, pattern] : BASE_EXCLUDE },
+    doNotFollow: { path: pattern ? ['node_modules', pattern] : 'node_modules' },
+    exclude: { path: BASE_EXCLUDE },
   };
   const ruleSet = await loadRuleSet(repoRoot, log);
   if (ruleSet) options.ruleSet = ruleSet;
