@@ -38,8 +38,8 @@ skipped(reason) | failed(reason)`; JSON includes `repair` (the exact `fleet rele
 the release the caller asked for happened and its follow-on is bounded and repairable; skipped items alone are ok.
 
 ### D1 — a turn ends when the work it served is gone
-`endTurnWorkGone(lease, repoKey, now, {clearCi}, by)` (pure, `lease-turns.mjs`). It does nothing when `repoKey` holds the
-slot or has a waiter (its job or a sibling job exists). Otherwise two INDEPENDENT effects: if the turn is `repoKey`'s it
+`endTurnWorkGone(lease, repoKey, now, {clearCi}, by)` (pure, `lease-turns.mjs`). It ends nothing while `repoKey` holds the
+slot (see the amendment below) or has a waiter (its job or a sibling job exists). Otherwise two INDEPENDENT effects: if the turn is `repoKey`'s it
 ends it (`turn-ended`, reason `work-gone`); and, only when `clearCi` is set, it clears `repoKey`'s own running
 `kind:'ci'` windows (`window-cleared`, `ownRepo:true`, `reason:'work-gone'` — existing journal kinds) whether or not
 the turn still exists (a turn that already expired must not strand the window). Neither effect applies to another
@@ -67,6 +67,12 @@ repo's turn or windows. Nothing to do returns the SAME object, and the result sa
 batching policy and "own CI counts as its time" are deliberate; the defect is only that the work is GONE.
 *Over-built considered:* make the lease read the session registry from `settleQueue` (couples a machine-wide store to
 per-repo ones), or a persisted work-gone intent (above).
+
+**Amendment 2026-12-13 (debt a07cf3086bd5).** While `repoKey` holds the slot the fact is no longer dropped: when a turn
+or CI window of the repo stands, `lease.workGone` records `{repoKey, at, clearCi}` and `settleQueue` applies it once the
+slot is freed with no waiter (so the plain `lease release` ends the turn, and with merged evidence clears the CI windows
+that were already running at `at`). A new job of the repo cancels it: any `acquire` not from its running job, or a turn
+started after `at`. An older checkout preserves the field and does not apply it.
 
 ### D2 — broad claims are named, and a verified directive can ask to narrow one
 `broadClaimPatterns(paths)` (pure, `overlap.mjs`, over the existing validated claim grammar — patterns are already

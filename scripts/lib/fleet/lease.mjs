@@ -32,7 +32,7 @@ import { ciRunningReason } from './lease-ci-marker.mjs';
 import { treeIdleMs } from './lease-beat.mjs';
 import { pickSlot, reclaimFrom } from './lease-grant.mjs';
 import { findByToken, holdsSlot, isAwake, normalizeSlots, reclaimableIdleMin, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
-import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
+import { cancelWorkGone, ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
 export {
@@ -48,6 +48,15 @@ export { decideHeartbeat, treeIdleMs } from './lease-beat.mjs';
  * @returns {{ok: true, lease: object, heavy: object, renewed: boolean, rotated: boolean, event?: object} | {ok: false, code: string, reason: string}}
  */
 export function decideAcquire(lease, req, now, probe = defaultProbe()) {
+  const running = !badIdentity(req) && slotOf(lease, req.identity);
+  const r = admitAcquire(lease, req, now, probe);
+  // A new job of the repo cancels a recorded work-gone - once it is granted or queued, never for a request merely turned away,
+  // and never for the running job renewing its own slot.
+  if (running || !(r.ok || r.queued) || !r.lease) return r;
+  return { ...r, lease: cancelWorkGone(r.lease, req.identity.repoKey) };
+}
+
+function admitAcquire(lease, req, now, probe) {
   const bad = validateAcquireRequest(req);
   if (bad) return bad;
   const kind = req.kind ?? 'gate';
