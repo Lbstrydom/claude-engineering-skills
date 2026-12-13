@@ -25,6 +25,9 @@
  * @module scripts/lib/sync-base-lag
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { isManagedBlockFile } from './sync-path-map.mjs';
 
 /** @typedef {(cmd: string, args: string[], opts?: {cwd?: string, input?: string, timeoutMs?: number, env?: Record<string, string>}) => {status: number|null, stdout: string, stderr: string, error?: Error}} Runner */
@@ -342,7 +345,10 @@ function enforceBaseLagCore({ repoRoot, run, classify, dryRun = false, allowStal
   }
   const lag = classifyBaseLag(facts);
   let classified = null;
+  // Read BEFORE classification, so an edit landing at any point after this is seen before the restore.
+  let seen = new Map();
   if (lag === 'behind' && !allowStale) {
+    seen = dirtyState(git, repoRoot);
     try { classified = classify(repoRoot); } catch (e) { classified = { ok: false, error: e?.message || 'classification threw' }; }
   }
   const managedBlockTransition = managedBlockReader
@@ -355,11 +361,11 @@ function enforceBaseLagCore({ repoRoot, run, classify, dryRun = false, allowStal
   const plan = planBaseLag({ repoRoot, baseBranch: facts.baseBranch, lag, behindCount: facts.behindCount, aheadCount: facts.aheadCount, classified, allowStale, managedBlockTransition, ffChanges });
   // `onBase` (additive): `current` also covers `off-base`, and a caller proving "anything merged on origin is in HEAD" (the
   // sync-PR oracle, lib/sync-divergence.mjs) needs the checkout ON the base branch, not merely not-behind something else.
-  return { ...executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }), plan, onBase: facts.currentBranch === facts.baseBranch };
+  return { ...executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }), plan, onBase: facts.currentBranch === facts.baseBranch };
 }
 
 /** The real run's (and dry run's) action on a `planBaseLag` result. Split out so `enforceBaseLag` can hand the plan to `realRunVerdictOf`. */
-function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }) {
+function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }) {
   switch (plan.action) {
     case 'proceed': return { ok: true, measured: true, outcome: 'current', lines: [] };
     case 'unchecked': return { ok: true, measured: false, outcome: 'unchecked', lines: [`base lag NOT CHECKED (${plan.detail})`] };
@@ -411,12 +417,49 @@ function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }) {
     const snap = git(['stash', 'create']);
     if (snap.error || snap.status !== 0) return refusedFastForward(repoRoot, target, `could not snapshot the sync-written files before restoring them (${firstLine(snap)}); nothing was changed`);
     snapshot = snap.stdout.trim() || null;
+    const now = dirtyState(git, repoRoot);
+    const edited = plan.discard.filter((p) => !seen.has(p) || seen.get(p) !== now.get(p) || seen.get(p).includes(UNREADABLE));
+    if (edited.length > 0) return refusedFastForward(repoRoot, target, `${list(edited)} changed after being classified as sync output; nothing was changed`);
     const restored = git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...plan.discard.map(lit)]);
     if (restored.error || restored.status !== 0) return failedAfterRestore(git, repoRoot, target, snapshot, plan.discard, `could not restore the sync-written files (${firstLine(restored)})`);
   }
   const merged = git(['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', facts.baseSha]);
   if (merged.error || merged.status !== 0) return failedAfterRestore(git, repoRoot, target, snapshot, plan.discard, firstLine(merged));
   return { ok: true, measured: true, outcome: 'fast-forwarded', lines: [`fast-forwarded ${plan.behindCount} commit(s) to ${target} ${facts.baseSha.slice(0, 8)}${plan.discard.length > 0 ? ` (restored ${plan.discard.length} sync-written file(s) first; this sync rewrites them${snapshot ? `; snapshot ${snapshot.slice(0, 8)} kept until git gc` : ''}${keptNote ? `; ${keptNote}` : ''})` : keptNote ? ` (${keptNote})` : ''}`] };
+}
+
+const UNREADABLE = 'unreadable';
+
+/** What git would see at `file`, without following a link: a symlink is its target string, not the bytes behind it. */
+export function contentId(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink()) return `link:${fs.readlinkSync(file)}`;
+    return st.isFile() ? createHash('sha256').update(fs.readFileSync(file)).digest('hex') : UNREADABLE;
+  } catch (err) { return err.code === 'ENOENT' ? 'absent' : UNREADABLE; }
+}
+
+/**
+ * Every tracked dirty path with everything a restore would overwrite: its porcelain v2 record (status, modes, HEAD and index
+ * blobs) and its working-tree bytes. A deleted file is a state of its own; any other read failure is never equal to a proof.
+ */
+function dirtyState(git, repoRoot) {
+  const state = new Map();
+  const r = git(['status', '--porcelain=v2', '-z', '--untracked-files=no']);
+  if (!ok(r)) return state;
+  const records = r.stdout.split('\0');
+  for (let i = 0; i < records.length; i += 1) {
+    const rec = records[i];
+    const skip = { 1: 8, 2: 9, u: 10 }[rec[0]];
+    if (!skip) continue;
+    const meta = rec.split(' ').slice(0, skip).join(' ');
+    const paths = [rec.split(' ').slice(skip).join(' ')];
+    if (rec[0] === '2') paths.push(records[++i]);
+    for (const rel of paths) {
+      state.set(rel, `${meta} ${contentId(path.join(repoRoot, rel))}`);
+    }
+  }
+  return state;
 }
 
 const firstLine = (r) => (r.error?.message || `${r.stderr || ''}${r.stdout || ''}`.trim() || `exit ${r.status}`).split('\n')[0];

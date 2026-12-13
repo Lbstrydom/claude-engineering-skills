@@ -661,7 +661,7 @@ describe('stampNamesCommit — the planner reads a stamp the way the bootstrap r
       assert.equal(stampNamesCommit(f), false, 'unparseable');
       fs.writeFileSync(f, JSON.stringify({ commitSha: null }));
       assert.equal(stampNamesCommit(f), false, 'no sha');
-      fs.writeFileSync(f, JSON.stringify({ commitSha: 'a'.repeat(40) }));
+      fs.writeFileSync(f, JSON.stringify({ generatedAt: 't', repo: 'o/r', branch: 'main', commitSha: 'a'.repeat(40), files: { x: 'y' } }));
       assert.equal(stampNamesCommit(f), true, 'control');
     } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });

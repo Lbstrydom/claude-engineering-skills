@@ -138,12 +138,9 @@ export function updateManagedBlock(existingContent, ignorePatterns) {
   }
 
   // beginIndices.length === 1 && endIndices.length === 1 && orderValid
-  const lines = String(existingContent).split(/\r?\n/);
-  const before = lines.slice(0, beginIndices[0]).join(eol);
-  const after = lines.slice(endIndices[0] + 1).join(eol);
-  const next = `${before}${before ? eol : ''}${blockText}${after ? eol + after : ''}`;
-  // Preserve trailing newline if original had one.
-  const final = existingContent.endsWith(eol) && !next.endsWith(eol) ? next + eol : next;
+  // Split WITH the line endings, so everything outside the block keeps its own bytes (a mixed-ending file included).
+  const parts = String(existingContent).split(/(\r?\n)/);
+  const final = parts.slice(0, beginIndices[0] * 2).join('') + blockText + parts.slice(endIndices[0] * 2 + 1).join('');
 
   if (final === existingContent) return { content: existingContent, action: 'noop' };
   return { content: final, action: 'replace' };
@@ -186,23 +183,26 @@ export function classifyGitignoreTransition(headText, workText) {
       || (beginIndices.length === 1 && endIndices.length === 1 && orderValid && blockSpan);
     if (!wellFormed) return null;
     const lines = text.split(/\r?\n/);
-    const trim = (ls) => {
-      let a = 0;
-      let b = ls.length;
-      while (a < b && ls[a].trim() === '') a++;
-      while (b > a && ls[b - 1].trim() === '') b--;
-      return ls.slice(a, b);
-    };
     return blockSpan
-      ? { hasBlock: true, block: lines.slice(blockSpan.beginLine, blockSpan.endLine + 1), before: trim(lines.slice(0, blockSpan.beginLine)), after: trim(lines.slice(blockSpan.endLine + 1)) }
-      : { hasBlock: false, before: trim(lines), after: [] };
+      ? { hasBlock: true, block: lines.slice(blockSpan.beginLine, blockSpan.endLine + 1), before: lines.slice(0, blockSpan.beginLine), after: lines.slice(blockSpan.endLine + 1) }
+      : { hasBlock: false, before: lines, after: [] };
   };
   const work = split(workText);
   const head = headText === null ? { hasBlock: false, before: [], after: [] } : split(headText);
   if (!work || !head) return 'invalid';
   if (!work.hasBlock) return 'mixed';
   const same = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
-  if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
+  if (head.hasBlock) {
+    // The sync replaces a block in place, so the surroundings are exact.
+    if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
+  } else {
+    // A first insertion is what the writer produces from the old text (ask it, rather than describe it), or the block
+    // appended with no separator line at all: either way nothing the consumer wrote has changed.
+    const old = headText === null ? '' : lf(headText);
+    const inserted = updateManagedBlock(headText === null ? null : old, work.block.slice(1, -1));
+    const bare = `${old === '' || old.endsWith('\n') ? old : `${old}\n`}${work.block.join('\n')}\n`;
+    if (lf(workText) !== inserted.content && lf(workText) !== bare) return 'mixed';
+  }
   // Same surroundings AND the same block, yet the texts differ (we already ruled out line endings): only blank lines moved - a hand edit, and
   // nothing the sync wrote. Reporting it block-only would commit a change that is not the block's (final review G1).
   if (head.hasBlock && same(head.block, work.block)) return 'mixed';

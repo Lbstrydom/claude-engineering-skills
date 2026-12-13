@@ -1437,10 +1437,10 @@ async function main() {
     }
     // A probe that could not answer (refused / unreadable) skips GC for the WHOLE target: nothing is deleted on a guess.
     const gcSkipped = gcPlan.probeFailed.length > 0;
-    const gcRun = gcSkipped ? [] : [...gcPlan.deletions, ...(OVERWRITE_DIVERGED ? gcPlan.divergedHeld : [])];
+    const gcRun = gcSkipped ? [] : [...gcPlan.deletions, ...gcPlan.alreadyAbsent, ...(OVERWRITE_DIVERGED ? gcPlan.divergedHeld : [])]; // absent ones: prune their folders
     let gcResult = { deleted: [], absent: [], held: [], failed: [] };
     if (gcRun.length && DRY_RUN) {
-      console.log(`  ${D}gc dry-run: ${gcRun.length} file(s) would be deleted${X}`);
+      console.log(`  ${D}gc dry-run: ${gcRun.length - gcPlan.alreadyAbsent.length} file(s) would be deleted${X}`);
     } else if (gcRun.length) {
       gcResult = executeGarbageCollection({ root: repo.path, deletions: gcRun, expectHash: Object.fromEntries(gcRun.map((rel) => [rel, gcPlan.probedHash[rel]])), pruneEmptyDirsUnder: [LAYOUT_CONSTANTS.SKILLS_DEST_PREFIX] });
       repoGcDeletions = gcResult.deleted.length;
@@ -1513,7 +1513,7 @@ async function main() {
           mayStillExist: (rel) => mayStillExist(path.join(repo.path, rel)),
         });
         if (keepJournalNow) keepJournal = true;
-        Object.assign(consumerFileMap, carriedForFailedDeletions([...gcResult.failed,
+        Object.assign(consumerFileMap, carriedForFailedDeletions([...gcResult.failed, ...(gcResult.pruneFailed ?? []).map((f) => ({ path: f.file, retry: true })),
           ...(gcSkipped ? [...gcPlan.deletions, ...gcPlan.divergedHeld, ...gcPlan.declaredHeld, ...gcPlan.unknownBaseHeld, ...gcPlan.probeFailed.map((f) => f.path)] : retiredHeld).map((p) => ({ path: p }))], priorFiles,
           (rel) => mayStillExist(path.join(repo.path, rel))));
         // Field-ownership contract (which fields describe the consumer vs the
@@ -1765,7 +1765,9 @@ async function main() {
     }
     const depDecl = reportDeclaredBundleDeps(repo.path, path.join(SOURCE_ROOT, 'scripts'), { Y, D, X });
     console.log(depDecl.lines.join('\n'));
-    if (depDecl.summary) undeclaredDeps.push(`${repo.name}: ${depDecl.summary}`); const hyd = circularHydrateEntry(repo.name, repo.path); if (hyd) circularHydrate.push(hyd);
+    if (depDecl.summary) undeclaredDeps.push(`${repo.name}: ${depDecl.summary}`);
+    const hyd = circularHydrateEntry(repo.name, repo.path);
+    if (hyd) circularHydrate.push(hyd);
 
     // Post-sync setup check — skip in dry-run (nothing was written)
     if (!DRY_RUN) {

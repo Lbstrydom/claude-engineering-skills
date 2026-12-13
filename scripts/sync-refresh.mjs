@@ -39,7 +39,10 @@ async function main() {
   // Every token must be a known flag or the value right after --target: a stray word, or anything after a `--` terminator (where a
   // mistyped option hides from the flag check), is refused BEFORE anything runs.
   const ti0 = argv.indexOf('--target');
-  const stray = argv.filter((a, i) => !['--target', '--no-pull', '--dry-run'].includes(a) && i !== ti0 + 1);
+  const known = ['--target', '--no-pull', '--dry-run'];
+  const repeated = known.find((f) => argv.indexOf(f) !== argv.lastIndexOf(f));
+  if (repeated) throw new ArgvError(`sync-refresh: ${repeated} given more than once`);
+  const stray = argv.filter((a, i) => !known.includes(a) && i !== ti0 + 1);
   if (stray.length) throw new ArgvError(`sync-refresh: unexpected argument ${JSON.stringify(stray[0])} (accepted: --target <alias> as two words, --no-pull, --dry-run)`);
   const dryRun = argv.includes('--dry-run');
   const ti = argv.indexOf('--target');

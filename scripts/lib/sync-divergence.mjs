@@ -873,14 +873,26 @@ export function adoptionToken(bytes) {
  * @returns {'pending'|'adopted'|'none'}
  */
 export function adoptionState(entries, p, { hasBlocks, hasOverride }) {
+  const last = lastHoldRecord(entries, p);
+  if (last === 'held') return hasBlocks && !hasOverride ? 'pending' : 'none';
+  return last === 'blocks' ? 'adopted' : 'none';
+}
+
+/** Is the newest record of this path still a whole-file hold? */
+export function holdOutstanding(entries, p) {
+  return lastHoldRecord(entries, p) === 'held';
+}
+
+/** `'held'`, `'blocks'`, or null when the newest record hands the file back to the sync or there is none. */
+function lastHoldRecord(entries, p) {
   const named = (list) => (list || []).some((x) => (typeof x === 'string' ? x : x?.path) === p);
   for (const e of entries || []) {
-    if (named(e?.overridesHeld)) return hasBlocks && !hasOverride ? 'pending' : 'none';
-    if (named(e?.blocksApplied)) return 'adopted';
-    // A later ordinary write SUPERSEDES an older hold: the file is the sync's again, so there is nothing to adopt.
-    if (named(e?.created) || named(e?.updated) || named(e?.divergedOverwritten)) return 'none';
+    if (named(e?.overridesHeld)) return 'held';
+    if (named(e?.blocksApplied)) return 'blocks';
+    // A later ordinary write, or an unchanged file released, SUPERSEDES an older hold: there is nothing to adopt.
+    if (named(e?.created) || named(e?.updated) || named(e?.divergedOverwritten) || named(e?.released)) return null;
   }
-  return 'none';
+  return null;
 }
 
 /**

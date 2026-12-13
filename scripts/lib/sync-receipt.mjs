@@ -136,7 +136,7 @@ const NOTE = 'Written by the claude-engineering-skills sync. Committed on purpos
  */
 export function buildReceiptEntry({
   syncedAt, source, created = [], updated = [], gcDeleted = [],
-  overridesHeld = [], divergedOverwritten = [], divergenceRefused = [], legacyRetired = [], retiredHeld = [], blocksApplied = [], blockErrors = [], unchanged = 0,
+  overridesHeld = [], divergedOverwritten = [], divergenceRefused = [], legacyRetired = [], retiredHeld = [], blocksApplied = [], blockErrors = [], released = [], unchanged = 0,
 }) {
   const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   return {
@@ -183,6 +183,8 @@ export function buildReceiptEntry({
     blocksApplied: [...blocksApplied].sort(bySlot),
     // Every slot or declaration error, so a consumer CI check can fail on the committed record alone.
     blockErrors: [...blockErrors].sort(bySlot),
+    // Paths once held whole and now confirmed equal to upstream: they supersede the older overridesHeld record.
+    released: [...released].sort(),
   };
 }
 
@@ -399,7 +401,8 @@ export function detectSourceRollback(priorEntry, incomingSha, ancestry) {
 export function receiptShouldWrite(prevEntry, nextEntry) {
   const c = nextEntry.counts || {};
   const propagated = (c.created || 0) + (c.updated || 0)
-    + (c.gcDeleted || 0) + (c.divergedOverwritten || 0) + (c.legacyRetired || 0);
+    + (c.gcDeleted || 0) + (c.divergedOverwritten || 0) + (c.legacyRetired || 0)
+    + (nextEntry.released?.length || 0);
   if (propagated > 0) return true;
   if (!prevEntry || typeof prevEntry !== 'object') return true;
   const strip = (r) => JSON.stringify({
