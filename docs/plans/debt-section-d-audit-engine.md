@@ -9,20 +9,23 @@
 ## Progress
 
 - [x] (2026-12-13) All 39 open ledger entries on the two files verified against `02509088`; 19 closed (3 fixed, 4 obsolete, 12 duplicate).
-- [ ] Phase 1 — split the legacy audit
-- [ ] Phase 2 — legacy failure honesty
-- [ ] Phase 3 — split solo-control
-- [ ] Phase 4 — solo-control rename egress
-- [ ] Phase 5 — solo-control spend and unit identity
-- [ ] Phase 6 — solo-control human work, resume, usage
-- [ ] Phase 7 — strict input parsing leftovers
+- [x] (2026-12-13) Phase 1 — split the legacy audit
+- [x] (2026-12-13) Phase 2 — legacy failure honesty
+- [x] (2026-12-13) Phase 3 — split solo-control
+- [x] (2026-12-13) Phase 4 — solo-control rename egress
+- [x] (2026-12-13) Phase 5 — solo-control spend and unit identity
+- [x] (2026-12-13) Phase 6 — solo-control human work, resume, usage
+- [x] (2026-12-13) Phase 7 — strict input parsing leftovers
 
-**Stopping point**: plan written; next: implement Phase 1.
+**Stopping point**: all phases committed; next: union code audit, final review, full suite, PR.
 
 ## Surprises & Discoveries
 
 - `buildAuditRunContext` still degrades an unreadable `--diff` to `null` (`scripts/lib/audit/legacy-production-audit.mjs:1645-1660` (02509088)); the tiered path (`scripts/openai-audit.mjs:479`, `:528`) never reaches the legacy read that throws.
 - Solo-control is live: `/audit-code` Step 6.5b runs `run`. Its three retro subcommands (`apparatus-bc`, `sonnet-gemini-retro`, `solo-pass-retro`) look like finished one-off follow-ups. Deletion is Louis's.
+- A failed `recordRunStart` or repository lookup records no lost write, so the run can read `complete` with no cloud row (pre-existing; raised by the Cluster A audit). Fixing it needs a structured result from `scripts/lib/store/`, which another session owns: follow-up.
+- The split modules tripped the layering test: `lib/solo-control/**` may import only shared libraries, so the six command modules are tagged with the script's own domain.
+- A re-merge now refuses any sheet its map cannot vouch for, including one merged before this change (override: `--overwrite-labeled`).
 
 ## Decision Log
 
@@ -30,6 +33,7 @@
 - D2 — importers follow the moved code. Rejected: re-exporting it from the old module, which keeps the god module as a hub.
 - D3 — retro subcommands are moved, not deleted.
 - D4 — call ids gain an optional unit part, omitted when absent, so ids already on disk do not change.
+- D6 — Cluster A's audit fixes are verified by one union audit over all clusters (round 2): a per-cluster round 2 refuses once later clusters have edited other files.
 - D5 — no `upsert-plan` registration: it starts a paid arm-eval capture.
 
 ## Outcomes & Retrospective
