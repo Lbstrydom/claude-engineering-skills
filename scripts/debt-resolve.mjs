@@ -37,7 +37,7 @@
 // Load .env without the banner (keeps CLI stdout clean for JSON output)
 import './lib/load-env.mjs';
 import { initLearningStore, isCloudEnabled, resolveRepoForStore, readDebtEntriesCloud } from './learning-store.mjs';
-import { selectEventSource, removeDebt, appendEvents, persistDebtEntries, pickDebtEntry, debtRemovalSucceeded } from './lib/debt-memory.mjs';
+import { selectEventSource, removeDebt, appendEvents, persistDebtEntries, pickDebtEntry, acceptanceBaseRow, debtRemovalSucceeded } from './lib/debt-memory.mjs';
 import { readDebtLedger, readPersistedDebtEntries, DEFAULT_DEBT_LEDGER_PATH } from './lib/debt-ledger.mjs';
 import { DEFAULT_DEBT_EVENTS_PATH } from './lib/debt-events.mjs';
 import { generateRepoProfile } from './lib/context.mjs';
@@ -114,7 +114,7 @@ function buildAcceptedPermanentEntry(raw, { rationale, approver }, now) {
   };
 }
 
-async function acceptPermanent(ctx, opts, entry) {
+async function acceptPermanent(ctx, opts, entry, where) {
   if (!opts.approver || opts.approver.trim().length === 0) {
     console.error('Error: --accept-permanent requires --approver "<who>"');
     process.exit(1);
@@ -130,7 +130,8 @@ async function acceptPermanent(ctx, opts, entry) {
   // The persisted row, not readDebtLedger's view: persisting a derived view
   // would write recurrence metrics back into the ledger. Through the ledger's
   // own reader — it is per-entry files now, not one parseable file.
-  const raw = readPersistedDebtEntries(opts.ledgerPath).find((e) => e.topicId === entry.topicId);
+  const raw = acceptanceBaseRow(where, entry, where === 'store' ? [] : readPersistedDebtEntries(opts.ledgerPath));
+  if (!raw) { console.error(`Error: no persisted row for ${opts.topicId} in ${opts.ledgerPath}`); process.exit(1); }
   const updated = buildAcceptedPermanentEntry(raw, opts, new Date().toISOString());
 
   process.stderr.write(`  [debt-resolve] Accepting ${opts.topicId} as permanent (${raw.deferredReason} -> accepted-permanent): ${entry.category || 'unknown category'}\n`);
@@ -145,7 +146,7 @@ async function acceptPermanent(ctx, opts, entry) {
     console.error(`Error: entry rejected by schema: ${result.rejected[0].reason}`);
     process.exit(1);
   }
-  if (result.updated !== 1) {
+  if (result.updated + result.inserted !== 1) {
     console.error(`Error: entry ${opts.topicId} not updated in local ledger`);
     process.exit(1);
   }
@@ -209,13 +210,8 @@ async function main() {
     process.exit(2);
   }
 
-  if (opts.acceptPermanent && where === 'store') {
-    // acceptPermanent rewrites the PERSISTED local row; a store-only entry has none to rewrite. Refuse, never invent one.
-    console.error(`Error: ${opts.topicId} exists only in the store; --accept-permanent needs it in the local cache (run node scripts/debt-reconcile.mjs first)`);
-    process.exit(2);
-  }
   if (opts.acceptPermanent) {
-    await acceptPermanent(ctx, opts, entry);
+    await acceptPermanent(ctx, opts, entry, where);
     return;
   }
 

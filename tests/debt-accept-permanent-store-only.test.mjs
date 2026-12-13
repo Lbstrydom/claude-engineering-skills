@@ -1,0 +1,48 @@
+/**
+ * `debt-resolve --accept-permanent` refused every entry the store held but the local cache did not (exit 2, "needs it in the
+ * local cache"), though the store reader hands those topicIds out: 14 deliberate acceptances could not be recorded
+ * (2026-12-13). A store-only entry is now upserted from the store's own row with the acceptance applied.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { acceptanceBaseRow, persistDebtEntries, selectEventSource } from '../scripts/lib/debt-memory.mjs';
+import { readDebtLedger, readPersistedDebtEntries } from '../scripts/lib/debt-ledger.mjs';
+
+// The shape readDebtEntriesCloud returns: a persisted row plus the reader's `source` tag.
+const storeRow = {
+  source: 'debt', topicId: 'storeonly0001', semanticHash: 'sha256:abc', severity: 'HIGH', category: 'lock',
+  section: 'maintenance', detailSnapshot: 'the lock is relocated by an env override', affectedFiles: ['scripts/maintenance-checks.mjs'],
+  affectedPrinciples: [], pass: 'backend', classification: null, classificationUnavailableReason: 'not classified',
+  deferredReason: 'out-of-scope', deferredAt: '2026-11-01T00:00:00.000Z', deferredRun: 'r1', deferredRationale: 'prior text',
+  contentAliases: [], sensitive: false,
+};
+
+test('a store-only entry yields its store row whole, keeping the source discriminant; a cached one yields its persisted row', () => {
+  const fromStore = acceptanceBaseRow('store', storeRow, []);
+  assert.equal(fromStore.topicId, 'storeonly0001');
+  assert.equal(fromStore.source, 'debt');
+  const persisted = { topicId: 'a', deferredReason: 'x' };
+  assert.equal(acceptanceBaseRow('local', { topicId: 'a', derived: 1 }, [persisted]), persisted);
+  assert.equal(acceptanceBaseRow('local', { topicId: 'a' }, []), null, 'a cached entry with no persisted row stays an error');
+});
+
+test('end to end: a store-only row accepted as permanent lands in the ledger, approver and prior rationale kept', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'debt-acc-'));
+  const ledgerPath = path.join(dir, 'tech-debt.json');
+  try {
+    const raw = acceptanceBaseRow('store', storeRow, []);
+    const updated = { ...raw, deferredReason: 'accepted-permanent', approver: 'Louis Strydom', approvedAt: '2026-12-13T00:00:00.000Z', deferredRationale: 'deliberate\n--\nPrior deferral (out-of-scope): prior text' };
+    const ctx = selectEventSource({ repoId: null, cloudEnabled: false });
+    const res = await persistDebtEntries(ctx, [updated], { ledgerPath });
+    assert.deepEqual(res.rejected, []);
+    assert.equal(res.inserted + res.updated, 1);
+    const row = readPersistedDebtEntries(ledgerPath).find((e) => e.topicId === 'storeonly0001');
+    assert.equal(row.deferredReason, 'accepted-permanent');
+    assert.equal(row.approver, 'Louis Strydom');
+    assert.match(row.deferredRationale, /Prior deferral/);
+    assert.equal(readDebtLedger({ ledgerPath, events: [] }).entries.some((e) => e.topicId === 'storeonly0001'), true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
