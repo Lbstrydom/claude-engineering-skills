@@ -41,6 +41,13 @@ function wireModel(model) {
  *   when null. A model that rejects the param (400) is retried once without.
  * @returns {Promise<ProviderResult>}
  */
+/** Does this 400 say the model does not take `reasoning_effort` at all? A populated `param` is authoritative. */
+function rejectsReasoningEffort(err, msg) {
+  if (err?.param && err.param !== 'reasoning_effort') return false;
+  if (err?.code === 'unsupported_parameter' || err?.code === 'unknown_parameter') return err.param === 'reasoning_effort';
+  return /(unsupported|unrecognized|unknown) (parameter|request argument)[^.]*reasoning[_.]?effort/i.test(msg);
+}
+
 export async function callOpenAI({ topic, model, maxTokens, timeoutMs = 60000, reasoningEffort = null, systemPrompt = BRAINSTORM_SYSTEM_PROMPT, truncationRemedy = null }) {
   const startMs = Date.now();
   const controller = new AbortController();
@@ -62,10 +69,12 @@ export async function callOpenAI({ topic, model, maxTokens, timeoutMs = 60000, r
     try {
       response = await oai.chat.completions.create(payload, { signal: controller.signal });
     } catch (err) {
-      // Non-reasoning models reject reasoning_effort with a 400 — retry once
-      // without it rather than failing the whole leg on an optional hint.
+      // Non-reasoning models reject reasoning_effort with a 400 — resend once
+      // without it rather than failing the whole leg on an optional hint. A
+      // different request, not a retry, so only a 400 saying the PARAMETER is not
+      // accepted: a rejected value, or any other 400, is final.
       const msg = String(err?.message || '');
-      if (payload.reasoning_effort && (err?.status === 400) && /reasoning[_.]?effort|unsupported|unrecognized/i.test(msg)) {
+      if (payload.reasoning_effort && (err?.status === 400) && rejectsReasoningEffort(err, msg)) {
         const { reasoning_effort: _dropped, ...bare } = payload;
         response = await oai.chat.completions.create(bare, { signal: controller.signal });
       } else {

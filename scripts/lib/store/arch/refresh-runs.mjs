@@ -1,10 +1,10 @@
 /**
  * @fileoverview refresh_runs lifecycle + retention helpers.
  *
- * Owns 10 exports from the original arch-memory.mjs:
+ * Owns the refresh_runs exports of the original arch-memory.mjs:
  *   openRefreshRun, publishRefreshRun, abortRefreshRun, heartbeatRefreshRun,
  *   getRefreshRun, findStaleRunningRefresh, listPrunableRefreshRuns,
- *   deleteRefreshRuns, demoteRefreshRuns, listRollbacksForRepo
+ *   deleteRefreshRuns, demoteRefreshRuns, listRollbacksForRepo, getLatestRefreshRun
  *
  * GET_REFRESH_RUN_COLUMNS stays file-private (Gemini-r2-G1).
  *
@@ -246,6 +246,33 @@ export async function findStaleRunningRefresh(repoId) {
     const note = describeSchemaFault(err, 'findStaleRunningRefresh');
     if (note) process.stderr.write(note);
     return null;
+  }
+}
+
+/**
+ * The repo's most recently STARTED refresh run, whatever became of it — how a
+ * reader learns that a refresh failed after the snapshot it is about to report.
+ * A query that could not run is `ok: false`, never `run: null`.
+ *
+ * @param {string} repoId
+ * @returns {Promise<{ok: true, run: object|null} | {ok: false, error: string}>}
+ */
+export async function getLatestRefreshRun(repoId) {
+  if (!repoId || !await isCloudEnabled()) return { ok: false, error: 'no store or repo id' };
+  try {
+    const run = await one(
+      `SELECT id, status, error, started_at, last_heartbeat_at
+         FROM refresh_runs
+        WHERE repo_id = $1
+        ORDER BY started_at DESC, id DESC
+        LIMIT 1`,
+      [repoId]
+    );
+    return { ok: true, run: run ?? null };
+  } catch (err) {
+    const note = describeSchemaFault(err, 'getLatestRefreshRun');
+    if (note) process.stderr.write(note);
+    return { ok: false, error: err.message };
   }
 }
 

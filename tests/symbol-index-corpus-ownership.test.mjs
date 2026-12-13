@@ -74,13 +74,16 @@ before(() => {
   writeFile(repo, 'scripts/.claude-skills/dep.mjs', 'export function dep() { return 2; }\n');
   // Owned code in the same target dir — the graph must keep these.
   writeFile(repo, 'scripts/owned-script.mjs', "import { helper } from '../src/helper.mjs';\nexport function script() { return helper(); }\n");
+  // Owned code importing into an ignored tree: the one disowned edge the cruise
+  // still sees. The ignored tree's own imports are never parsed.
+  writeFile(repo, 'src/uses-vendored.mjs', "import { vendoredOnly } from '../vendored/blob.mjs';\nexport const used = () => vendoredOnly();\n");
   writeFile(repo, 'vendored/blob.mjs', 'export function vendoredOnly() { return 4; }\n');
   // Ignored by pattern but TRACKED anyway: the repo owns it, and the filter
   // must not take it. This is the direction a check-ignore-only predicate
   // gets wrong.
   writeFile(repo, 'vendored/kept.mjs', 'export function deliberatelyTracked() { return 3; }\n');
 
-  git(['add', '.gitignore', 'src/owned.mjs', 'src/helper.mjs', 'scripts/owned-script.mjs']);
+  git(['add', '.gitignore', 'src/owned.mjs', 'src/helper.mjs', 'src/uses-vendored.mjs', 'scripts/owned-script.mjs']);
   git(['add', '-f', 'vendored/kept.mjs']);
   git(['commit', '-q', '-m', 'initial']);
 });
@@ -244,8 +247,8 @@ describe('extract.mjs end-to-end — a gitignored tree reaches neither index nor
 
     const coverage = records.find((r) => r.type === 'coverage');
     assert.ok(coverage, 'a full run must emit a coverage record');
-    assert.ok(coverage.extraction.edges.disowned > 0,
-      'dropped edges must be COUNTED, not silently discarded');
+    assert.equal(coverage.extraction.edges.disowned, 1,
+      'the owned -> ignored edge must be COUNTED, not silently discarded');
     assert.equal(coverage.extraction.parser.known, true);
   });
 });

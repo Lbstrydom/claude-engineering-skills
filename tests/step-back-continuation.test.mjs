@@ -323,3 +323,15 @@ describe('decideMetaPilot — every row of §2.3', () => {
     assert.equal(scoreMetaRuns({ runs: [{ ...runs[0], findings: [{ key: 'z', severity: 'HIGH' }] }], hidden: new Map(), labels: new Map() }).blocked[0].reason, 'no-novelty-judgment');
   });
 });
+
+test('freezeMetaPilot: a recorded plan_file is trimmed, and a blank one is not a plan', () => {
+  const freeze = (planFile) => {
+    const exp = makeExport(bigSpec());
+    for (const r of exp.runs) r.plan_file = planFile;
+    return freezeMetaPilot({ exp, repos: REPOS, seed: 's1', verifyRepo: () => ({ ok: true }) });
+  };
+  const trimmed = freeze('  docs/plans/p.md \n').dataset.points.filter((p) => p.status === 'recoverable');
+  assert.ok(trimmed.length > 0, 'control: something is recoverable');
+  assert.ok(trimmed.every((p) => p.planFile === 'docs/plans/p.md'));
+  assert.equal(freeze('   ').dataset.points.filter((p) => p.status === 'recoverable').length, 0);
+});

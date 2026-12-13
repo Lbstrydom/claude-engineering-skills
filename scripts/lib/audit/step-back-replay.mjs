@@ -236,7 +236,6 @@ function costOf(mine, { earlyStops, falseStops }) {
   const made = mine.filter((c) => c.status !== 'skipped-budget');
   const totalUsd = mine.reduce((s, c) => s + (c.costUsd || 0), 0);
   const valid = mine.filter((c) => c.status === 'ok').length;
-  // Token totals cover ONLY calls whose usage was reported; a call with missing usage is never counted as 0 tokens.
   const metered = made.filter((c) => c.spendSource === 'usage');
   const bound = made.filter((c) => c.spendSource !== 'usage');
   const measuredUsd = metered.reduce((s, c) => s + (c.costUsd || 0), 0);
@@ -245,7 +244,8 @@ function costOf(mine, { earlyStops, falseStops }) {
     totalUsd, measuredUsd, estimatedUsd, callsWithMissingUsage: bound.length,
     basis: !made.length ? 'none' : bound.length === 0 ? 'measured' : metered.length === 0 ? 'bound' : `mixed (${bound.length} bound)`,
     calls: made.length, valid,
-    inputTokens: metered.reduce((s, c) => s + (c.inputTokens || 0), 0), outputTokens: metered.reduce((s, c) => s + (c.outputTokens || 0), 0),
+    // Tokens are what providers reported, priced or not; an unreported count is null and adds nothing.
+    inputTokens: made.reduce((s, c) => s + (c.inputTokens || 0), 0), outputTokens: made.reduce((s, c) => s + (c.outputTokens || 0), 0),
     costPerEarlyStop: ratio(totalUsd, earlyStops), costPerFalseStop: ratio(totalUsd, falseStops), costPerValidDecision: ratio(totalUsd, valid),
     perCheckpoint: made.map((c) => ({ pr: c.pr, checkpoint: c.checkpoint, action: c.action ?? null, status: c.status, costUsd: c.costUsd || 0, costBasis: c.spendSource === 'usage' ? 'measured' : 'bound', inputTokens: c.inputTokens ?? null, outputTokens: c.outputTokens ?? null })),
   };
