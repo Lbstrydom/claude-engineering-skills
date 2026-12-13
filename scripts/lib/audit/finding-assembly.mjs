@@ -273,7 +273,7 @@ export async function assembleFindings(data) {
   let dedupCount = 0;
   const sevOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
-  function addFindings(findings, prefix, sourceModel = null) {
+  function addFindings(findings, prefix, sourceModel = null, origin = {}) {
     // Sort by severity (HIGH first) before adding
     const sorted = [...(findings ?? [])].sort((a, b) => (sevOrder[a.severity] ?? 2) - (sevOrder[b.severity] ?? 2));
     // The model that raised these findings (Decision 3). Null for mechanical passes and unresolved sentinels:
@@ -285,7 +285,7 @@ export async function assembleFindings(data) {
       // category it invents is demoted to `Coupling concern` BEFORE the
       // identity hash is computed — otherwise 15 invented labels for one
       // concept each fingerprint differently and never dedup (2026-07-20).
-      const f = normalizeArchCategory(rawF);
+      const f = normalizeArchCategory(rawF, origin);
       const hash = semanticId(f);
 
       // Exact dedup by content hash
@@ -366,7 +366,7 @@ export async function assembleFindings(data) {
   // architecture, and quickfix are mechanical/low-cost passes, no
   // different in kind from the LLM quality passes here).
   for (const entry of passRegistry) {
-    addFindings(entry.findings, entry._displayPrefix, stampableSourceModel(entry._model));
+    addFindings(entry.findings, entry._displayPrefix, stampableSourceModel(entry._model), { fromArchitecturePass: entry.name === 'architecture' });
   }
   // Stage recall (model-eval/stage-recall.mjs): the `raw` stage = the passes' findings after cross-pass dedup, before
   // suppression and verification. No-op unless AUDIT_STAGE_CAPTURE_DIR is set.

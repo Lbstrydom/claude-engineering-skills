@@ -132,8 +132,10 @@ export async function recordSuppressionEvents(runId, suppressionResult, { repoId
   }
 }
 
-/** True only when the finding is repo-owned AND its stored checked commit differs from the one a verdict was read at. */
-export async function commitMoved(findingId, repoId, readCheckedCommit) {
-  const cur = await many(`SELECT remediation_last_checked_commit AS c FROM audit_findings f WHERE f.id = $1 AND EXISTS (SELECT 1 FROM audit_runs r WHERE r.id = f.run_id AND r.repo_id = $2)`, [findingId, repoId]);
-  return cur.length > 0 && (cur[0].c ?? null) !== (readCheckedCommit ?? null);
+/** True only when the finding is repo-owned AND its stored check (commit, or time when read) differs from the one a verdict was read at. */
+export async function commitMoved(findingId, repoId, readCheckedCommit, readCheckedAt) {
+  const cur = await many(`SELECT remediation_last_checked_commit AS c, ${readCheckedAt === undefined ? 'NULL' : 'remediation_last_checked_at'} AS t FROM audit_findings f WHERE f.id = $1 AND EXISTS (SELECT 1 FROM audit_runs r WHERE r.id = f.run_id AND r.repo_id = $2)`, [findingId, repoId]);
+  if (cur.length === 0) return false;
+  const ms = (v) => (v == null ? null : new Date(v).getTime());
+  return (cur[0].c ?? null) !== (readCheckedCommit ?? null) || (readCheckedAt !== undefined && ms(cur[0].t) !== ms(readCheckedAt));
 }

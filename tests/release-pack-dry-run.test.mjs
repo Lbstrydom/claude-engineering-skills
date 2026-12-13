@@ -37,12 +37,18 @@ function tarCommand(text) {
 
 /** The shell body of the "Determine tag" step, dedented. */
 function tagStepScript(text) {
-  const m = /- name: Determine tag[\s\S]*?run: \|\r?\n([\s\S]*?)\r?\n\r?\n\s+- name:/.exec(text);
+  const m = /- name: Determine tag[\s\S]*?run: \|\r?\n([\s\S]*?)\r?\n\r?\n\s+- (?:name|uses):/.exec(text);
   return m ? m[1].replace(/^ {10}/gm, '') : null;
 }
 
 const scratchDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'release-dry-run-'));
 const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+
+/** Step "Create skills bundle tarball", which runs before the checksums so the archive is in their file map. */
+function pack(dir) {
+  const [tar, ...args] = tarCommand(WORKFLOW);
+  return spawnSync(tar, args, { cwd: dir, encoding: 'utf8' });
+}
 
 /** Mirror only what the workflow's steps read. */
 function stageCheckout(dir) {
@@ -76,6 +82,8 @@ test('dry run: the workflow\'s checksum script and tar command succeed in a scra
   const dir = scratchDir();
   try {
     stageCheckout(dir);
+    const packed = pack(dir);
+    assert.equal(packed.status, 0, `tar failed (a missing input exits non-zero): ${packed.stderr || packed.error}`);
     const ran = runChecksums(dir);
     assert.equal(ran.status, 0, `the workflow's checksum script failed: ${ran.stderr}`);
     const sums = JSON.parse(fs.readFileSync(path.join(dir, 'checksums.json'), 'utf8'));
@@ -85,20 +93,34 @@ test('dry run: the workflow\'s checksum script and tar command succeed in a scra
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'skills.manifest.json'), 'utf8'));
     const expected = {};
     for (const meta of Object.values(manifest.skills)) expected[meta.path] = sha(meta.path);
-    for (const rel of ['scripts/install-skills.mjs', 'scripts/build-manifest.mjs', 'skills.manifest.json']) expected[rel] = sha(rel);
+    for (const rel of ['scripts/install-skills.mjs', 'scripts/build-manifest.mjs', 'skills.manifest.json', 'skills-bundle.tar.gz']) expected[rel] = sha(rel);
     assert.ok(Object.keys(manifest.skills).length >= 10, 'the manifest must list the skills, or this comparison is vacuous');
-    assert.equal(Object.keys(expected).length, Object.keys(manifest.skills).length + 3, 'one entry per skill plus the three required files');
+    assert.equal(Object.keys(expected).length, Object.keys(manifest.skills).length + 4, 'one entry per skill plus the four required files');
     assert.deepEqual(sums.files, expected, 'checksums.json must equal the independently computed digests of every required input');
     assert.equal(sums.bundleVersion, manifest.bundleVersion);
 
-    const [tar, ...args] = tarCommand(WORKFLOW);
-    const packed = spawnSync(tar, args, { cwd: dir, encoding: 'utf8' });
-    assert.equal(packed.status, 0, `tar failed (a missing input exits non-zero): ${packed.stderr || packed.error}`);
     const listing = spawnSync('tar', ['-tzf', 'skills-bundle.tar.gz'], { cwd: dir, encoding: 'utf8' });
     assert.equal(listing.status, 0, listing.stderr);
     assert.ok(listing.stdout.includes('skills.manifest.json'), 'the tarball lacks the manifest');
     assert.ok(listing.stdout.includes('scripts/install-skills.mjs'), 'the tarball lacks the installer');
   } finally { cleanup(dir); }
+});
+
+test('a published release asset cannot skip the checksum map', () => {
+  const dir = scratchDir();
+  try {
+    stageCheckout(dir);
+    const ran = runChecksums(dir); // no tarball built
+    assert.notEqual(ran.status, 0, 'the archive is a required input of the signed map');
+    assert.match(ran.stderr, /skills-bundle\.tar\.gz/);
+  } finally { cleanup(dir); }
+});
+
+test('the checkout is of the requested tag, determined before it', () => {
+  const tagAt = WORKFLOW.indexOf('- name: Determine tag');
+  const checkoutAt = WORKFLOW.indexOf('uses: actions/checkout@');
+  assert.ok(tagAt >= 0 && checkoutAt > tagAt, 'the tag step must run before the checkout');
+  assert.match(WORKFLOW.slice(checkoutAt, WORKFLOW.indexOf('setup-node')), /ref: refs\/tags\/\$\{\{ steps\.tag\.outputs\.tag \}\}/);
 });
 
 test('the checksum script FAILS CLOSED: a required input that is missing produces no checksums.json', () => {
@@ -151,6 +173,8 @@ test('the tag step treats a dispatch input as DATA: a command substitution never
   const good = runTagStep({ EVENT_NAME: 'workflow_dispatch', INPUT_TAG: 'v1.2.3' });
   assert.equal(good.status, 0, good.stderr);
   assert.equal(good.tag, 'v1.2.3');
+
+  for (const tag of ['v1.2.3-rc-1', 'v1.2.3+build.1']) assert.equal(runTagStep({ EVENT_NAME: 'push', GITHUB_REF: `refs/tags/${tag}` }).tag, tag);
 
   const pushed = runTagStep({ EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v2.0.0-rc.1' });
   assert.equal(pushed.status, 0, pushed.stderr);

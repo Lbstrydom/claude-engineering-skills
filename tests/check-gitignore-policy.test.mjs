@@ -17,7 +17,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseGroups, validateGroup, keyFor, analyse } from '../scripts/check-gitignore-policy.mjs';
+import { parseGroups, validateGroup, keyFor, analyse, nextBaseline, initRefusal, DEFAULT_BASELINE } from '../scripts/check-gitignore-policy.mjs';
 
 describe('parseGroups — comment blocks bind downward', () => {
   test('one comment block covers the contiguous rules beneath it', () => {
@@ -151,3 +151,57 @@ describe('analyse — over the real .gitignore', () => {
 // Gate contract: scripts/gate-contracts/gitignore-policy-gate.json declares the
 // executable gate `gitignore-policy-rejects-undeclared-rules`, whose poison pill
 // empties the accepted baseline so every undeclared rule must surface.
+
+describe('nextBaseline — --update-baseline can only shrink an existing baseline', () => {
+  const findings = analyse('# old\nfoo/\n\n# new\nbar/\n').findings;
+  const [oldKey] = findings.map((x) => x.key);
+
+  test('a new undeclared group is refused', () => {
+    const next = nextBaseline(findings, new Set([oldKey]));
+    assert.deepEqual(next.refused.map((x) => x.patterns), [['bar/']]);
+  });
+
+  test('a fixed group drops out and nothing is refused', () => {
+    const next = nextBaseline(findings.slice(0, 1), new Set([oldKey, 'gone/|-|-|-|-']));
+    assert.deepEqual(next, { keys: [oldKey], refused: [] });
+  });
+
+  test('with no baseline yet the first one records everything', () => {
+    assert.equal(nextBaseline(findings, null).keys.length, 2);
+  });
+});
+
+describe('--update-baseline without a baseline file', () => {
+  test('is refused unless --init says this is the first one', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const { spawnSync } = await import('node:child_process'); const { fileURLToPath } = await import('node:url');
+    const script = fileURLToPath(new URL('../scripts/check-gitignore-policy.mjs', import.meta.url));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitignore-init-'));
+    try {
+      const baseline = path.join(dir, 'b.json');
+      const run = (...a) => spawnSync(process.execPath, [script, '--baseline', baseline, ...a], { encoding: 'utf8' });
+      assert.equal(run('--update-baseline').status, 2);
+      assert.equal(fs.existsSync(baseline), false);
+      assert.equal(run('--update-baseline', '--init').status, 0);
+      assert.equal(fs.existsSync(baseline), true);
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+});
+
+describe('initRefusal — --init needs history that positively shows a first baseline', () => {
+  const inRepo = new URL(`../${DEFAULT_BASELINE}`, import.meta.url);
+  const git = (shallow, log) => (args) => (args[0] === 'rev-parse' ? shallow : log);
+  const ok = (stdout) => ({ status: 0, stdout });
+
+  test('git failing, a shallow clone and recorded history are each refused', async () => {
+    const { fileURLToPath } = await import('node:url');
+    const file = fileURLToPath(inRepo);
+    assert.match(initRefusal(file, git({ status: null }, ok(''))), /full clone/);
+    assert.match(initRefusal(file, git(ok('true\n'), ok(''))), /full clone/);
+    assert.match(initRefusal(file, git(ok('false\n'), { status: 128, stdout: '' })), /could not read/);
+    assert.match(initRefusal(file, git(ok('false\n'), ok('abc\n'))), /in git history/);
+    assert.equal(initRefusal(file, git(ok('false\n'), ok(''))), null, 'control');
+    const dotted = fileURLToPath(new URL('../..policy.json', import.meta.url));
+    assert.match(initRefusal(dotted, git(ok('false\n'), ok('abc\n'))), /in git history/, 'a name that starts with two dots is still inside the repo');
+  });
+});

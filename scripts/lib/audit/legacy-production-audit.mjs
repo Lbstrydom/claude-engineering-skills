@@ -50,6 +50,7 @@ import {
   classifyFiles,
   auditSubjectFileGuard,
 } from '../file-io.mjs';
+import { collectAuditSubjectFiles } from '../audit-scope.mjs';
 import { startCoverage, makeCoverageInput } from './file-coverage.mjs';
 import { readFilesAsAnnotatedContextDetailed } from '../diff-annotation.mjs';
 import { withChecklistBlock } from '../checklist/context.mjs';
@@ -396,10 +397,10 @@ async function runLegacyProductionAuditImpl(ctx) {
   const effectiveServices = fileFilter ? scopedBackendServices : backendServices;
   const effectiveBackend = fileFilter ? scopedBackend : backend;
   const effectiveFrontend = fileFilter ? scopedFrontend : frontend;
-  const subjectFiles = new Set([
-    ...effectiveBackend, ...effectiveFrontend,
-    ...(splitBackend ? [...effectiveRoutes, ...effectiveServices] : []),
-  ]);
+  const subjectFiles = collectAuditSubjectFiles({
+    backend: effectiveBackend, frontend: effectiveFrontend, shared: inScope(shared),
+    routes: splitBackend ? effectiveRoutes : [], services: splitBackend ? effectiveServices : [],
+  });
 
   // Refuse an empty subject before any audit pass can send a prompt.
   {

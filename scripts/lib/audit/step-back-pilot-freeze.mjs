@@ -125,9 +125,10 @@ export function freezeMetaPilot({ exp, repos, seed, targets = DEFAULT_TARGETS, a
       if (!next.audited_sha) { points.push({ ...base, status: 'unrecoverable', reason: `run ${N + 1} has no audited_sha (the tree the next round audits)` }); continue; }
       const snap = buildExportSnapshot({ exp, runIds: s.runs.map((r) => r.id), checkpoint: N });
       if (!snap.ok) { points.push({ ...base, status: 'unrecoverable', reason: snap.reason }); continue; }
-      if (!(next.plan_file || snap.snapshot.planFile)) { points.push({ ...base, status: 'unrecoverable', reason: `${s.mode} audit with no recorded plan_file (the invocation cannot be re-issued)` }); continue; }
+      // A blank recorded path is no path: it must not shadow the snapshot's, nor reach git with stray whitespace.
+      const planFile = String(next.plan_file ?? '').trim() || String(snap.snapshot.planFile ?? '').trim() || null;
+      if (!planFile) { points.push({ ...base, status: 'unrecoverable', reason: `${s.mode} audit with no recorded plan_file (the invocation cannot be re-issued)` }); continue; }
       // Runtime prerequisites are checked at FREEZE (cheap git lookups, no checkout), so a frozen set is runnable: a point that fails is unrecoverable, never silently shrunk later.
-      const planFile = next.plan_file || snap.snapshot.planFile || null;
       const pre = precheck ? precheck({ repo, point: { ...base, treeSha: next.audited_sha, planFile, firstSha: s.runs[0].audited_sha ?? null } }) : { ok: true };
       if (!pre.ok) { points.push({ ...base, status: 'unrecoverable', reason: pre.reason }); continue; }
       const sealed = { rounds: snap.snapshot.rounds, ledgerEntries: snap.snapshot.ledgerEntries };
@@ -135,7 +136,7 @@ export function freezeMetaPilot({ exp, repos, seed, targets = DEFAULT_TARGETS, a
       snapshots[pointId] = { ...sealed, digest };
       points.push({
         ...base, status: 'recoverable', checkpointSha: snap.snapshot.auditedSha, treeSha: next.audited_sha, firstSha: s.runs[0].audited_sha ?? null,
-        planFile: next.plan_file || snap.snapshot.planFile || null, runIds: s.runs.slice(0, N + 1).map((r) => r.id), snapshotDigest: digest,
+        planFile, runIds: s.runs.slice(0, N + 1).map((r) => r.id), snapshotDigest: digest,
         rounds: N, findingsAtCheckpoint: sealed.rounds.reduce((n, r) => n + r.findings.length, 0), ledgerEntries: sealed.ledgerEntries.length,
       });
       mine.push(pointId);

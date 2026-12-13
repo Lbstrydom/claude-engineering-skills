@@ -36,6 +36,14 @@ test('decompose: gate marginal value = acceptance rate of gate-raised findings',
   assert.equal(d.gateMarginalValue.acceptanceRate, 0.333);
 });
 
+test('decompose: a pending gate finding does not depress the acceptance rate', async () => {
+  const gate = (adjudication_outcome) => ({ round_raised: 1, stage: 'gemini', severity: 'HIGH', adjudication_outcome });
+  const rows = [gate('accepted'), gate('dismissed'), gate(null), gate('needs_triage')];
+  const d = await decompose({}, { query: fakeQuery(rows) });
+  assert.deepEqual(d.gateMarginalValue, { raised: 4, adjudicated: 2, accepted: 1, acceptanceRate: 0.5 });
+  assert.match(renderMarkdown(d), /2 of 4 raised still pending/);
+});
+
 test('decompose: empty ledger → totals zero, null share (no divide-by-zero)', async () => {
   const d = await decompose({}, { query: fakeQuery([]) });
   assert.equal(d.total, 0);

@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { emit, hasFlag, assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { stripComments } from './lib/strip-comments.mjs';
 
 const KNOWN_FLAGS = ['--json', '--update', '--selfcheck-relocation', '--help'];
 
@@ -158,20 +159,20 @@ export function scanOptOuts(repoRoot = REPO) {
     // growth it exists to catch. A false positive is a loud DRIFT message
     // someone corrects in a minute, so the union is the right trade.
     const raw = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
-    const seen = new Map();
-    for (const src of [stripStringsFirst(raw), stripCommentsFirst(raw)]) {
+    // Per LINE, the pass that found the most wins: the passes agree on line numbers but not on columns (one leaves a space
+    // where a comment was), so a union by column would count one opt-out twice.
+    const byLine = new Map();
+    for (const src of [stripStringsFirst(raw), stripCommentsFirst(raw), stripStringsFirst(stripComments(raw))]) {
+      const found = new Map();
       for (const m of src.matchAll(OPT_OUT_RE)) {
         const line = src.slice(0, m.index).split('\n').length;
-        // Keyed on line + COLUMN, not line alone. Two opt-outs on one line is
-        // pathological, but the failure direction is what decides it: keying
-        // on the line collapses them to one, and a ratchet that UNDER-counts
-        // silently admits the growth it exists to refuse.
+        // Line AND column: two opt-outs on one line are two, and a ratchet that under-counts admits the growth it refuses.
         const col = m.index - (src.lastIndexOf('\n', m.index) + 1);
-        const key = `${line}:${col}`;
-        if (!seen.has(key)) seen.set(key, { file: rel, line, col });
+        found.set(line, [...(found.get(line) ?? []), { file: rel, line, col }]);
       }
+      for (const [line, list] of found) if (list.length > (byLine.get(line)?.length ?? 0)) byLine.set(line, list);
     }
-    hits.push(...seen.values());
+    hits.push(...[...byLine.values()].flat());
   }
   return hits.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file.localeCompare(b.file)));
 }

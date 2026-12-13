@@ -932,7 +932,7 @@ async function main() {
     const { result, usage, latencyMs, transcriptContent: usedTranscript = transcriptContent } = batchPlan
       ? await reviewBatches(batchPlan, reviewOne, { provider, stamp: (res) => stampGateDisposition(res, round) })
       : await reviewOne(transcriptContent);
-    const gateSummary = stampGateDisposition(result, round);
+    const gateSummary = stampGateDisposition(result, round);  if (reviewedTree) result._reviewedTree = reviewedTree;   // the marker refuses evidence naming another tree
     if (!batchPlan) attachRerunHint(result, { args });   // a PARTIAL unbatched review carries its own --batch rerun (stderr + result._rerun)
     // Primary reviewer's resolved concrete model id (for source_model attribution)
     // — the descriptor's own, so every provider is named, not just three.
