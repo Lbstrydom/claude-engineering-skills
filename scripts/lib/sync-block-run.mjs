@@ -26,8 +26,8 @@
 
 import fs from 'node:fs';
 
-import { loadBlockFragments, checkFragmentSources, reconcileBlockDestinations, OVERRIDES_PATH } from './sync-overrides.mjs';
-import { adoptionState, assessBlockMigration, describeAdoptionFailure, BASE_STATE } from './sync-divergence.mjs';
+import { loadBlockFragments, checkFragmentSources, reconcileBlockDestinations, matchOverride, OVERRIDES_PATH } from './sync-overrides.mjs';
+import { adoptionState, holdOutstanding, assessBlockMigration, describeAdoptionFailure, BASE_STATE } from './sync-divergence.mjs';
 
 /**
  * @param {object} a
@@ -43,6 +43,7 @@ export function createBlockRun({ repoRoot, overridesDoc, receiptEntries, read })
   const rendered = new Set();
   const applied = [];
   const blockErrors = [];
+  const released = [];
 
   /** The newest receipt record of this (path, slot), or null. */
   function priorAnchor(p, slot) {
@@ -117,6 +118,8 @@ export function createBlockRun({ repoRoot, overridesDoc, receiptEntries, read })
     landed(dstRel, blocksApplied) {
       const frags = byDest.get(dstRel) ?? [];
       const warnings = [];
+      // Equal to upstream and no longer declared held: the file is the sync's again, which only this record says.
+      if (!frags.length && holdOutstanding(receiptEntries, dstRel) && !matchOverride(dstRel, overridesDoc.overrides || [])) released.push(dstRel);
       for (const b of blocksApplied || []) {
         const prev = priorAnchor(dstRel, b.slot);
         const anchorMoved = !!prev && (prev.anchorHeading ?? null) !== (b.anchorHeading ?? null);
@@ -139,7 +142,7 @@ export function createBlockRun({ repoRoot, overridesDoc, receiptEntries, read })
       return out;
     },
 
-    /** The receipt's two block lists. */
-    receipt: () => ({ blocksApplied: applied, blockErrors }),
+    /** The receipt's two block lists, and the holds this run released. */
+    receipt: () => ({ blocksApplied: applied, blockErrors, released }),
   };
 }

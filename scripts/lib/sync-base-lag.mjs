@@ -25,6 +25,9 @@
  * @module scripts/lib/sync-base-lag
  */
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { isManagedBlockFile } from './sync-path-map.mjs';
 
 /** @typedef {(cmd: string, args: string[], opts?: {cwd?: string, input?: string, timeoutMs?: number, env?: Record<string, string>}) => {status: number|null, stdout: string, stderr: string, error?: Error}} Runner */
@@ -345,6 +348,10 @@ function enforceBaseLagCore({ repoRoot, run, classify, dryRun = false, allowStal
   if (lag === 'behind' && !allowStale) {
     try { classified = classify(repoRoot); } catch (e) { classified = { ok: false, error: e?.message || 'classification threw' }; }
   }
+  // The bytes as classified: the restore re-reads them, because an edit made since is not what was proved to be sync output.
+  const seen = classified?.ok
+    ? new Map([...classified.syncOwned, ...classified.needsReview, ...classified.other].map((e) => [e.path, fileHash(repoRoot, e.path)]))
+    : new Map();
   const managedBlockTransition = managedBlockReader
     ? managedBlockReader({ run, repoRoot, baseSha: facts.baseSha })
     : undefined;
@@ -355,11 +362,11 @@ function enforceBaseLagCore({ repoRoot, run, classify, dryRun = false, allowStal
   const plan = planBaseLag({ repoRoot, baseBranch: facts.baseBranch, lag, behindCount: facts.behindCount, aheadCount: facts.aheadCount, classified, allowStale, managedBlockTransition, ffChanges });
   // `onBase` (additive): `current` also covers `off-base`, and a caller proving "anything merged on origin is in HEAD" (the
   // sync-PR oracle, lib/sync-divergence.mjs) needs the checkout ON the base branch, not merely not-behind something else.
-  return { ...executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }), plan, onBase: facts.currentBranch === facts.baseBranch };
+  return { ...executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }), plan, onBase: facts.currentBranch === facts.baseBranch };
 }
 
 /** The real run's (and dry run's) action on a `planBaseLag` result. Split out so `enforceBaseLag` can hand the plan to `realRunVerdictOf`. */
-function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }) {
+function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }) {
   switch (plan.action) {
     case 'proceed': return { ok: true, measured: true, outcome: 'current', lines: [] };
     case 'unchecked': return { ok: true, measured: false, outcome: 'unchecked', lines: [`base lag NOT CHECKED (${plan.detail})`] };
@@ -411,12 +418,20 @@ function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun }) {
     const snap = git(['stash', 'create']);
     if (snap.error || snap.status !== 0) return refusedFastForward(repoRoot, target, `could not snapshot the sync-written files before restoring them (${firstLine(snap)}); nothing was changed`);
     snapshot = snap.stdout.trim() || null;
+    const edited = plan.discard.filter((p) => seen.has(p) && seen.get(p) !== fileHash(repoRoot, p));
+    if (edited.length > 0) return refusedFastForward(repoRoot, target, `${list(edited)} changed after being classified as sync output; nothing was changed`);
     const restored = git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...plan.discard.map(lit)]);
     if (restored.error || restored.status !== 0) return failedAfterRestore(git, repoRoot, target, snapshot, plan.discard, `could not restore the sync-written files (${firstLine(restored)})`);
   }
   const merged = git(['merge', '--ff-only', '--no-overwrite-ignore', '--quiet', facts.baseSha]);
   if (merged.error || merged.status !== 0) return failedAfterRestore(git, repoRoot, target, snapshot, plan.discard, firstLine(merged));
   return { ok: true, measured: true, outcome: 'fast-forwarded', lines: [`fast-forwarded ${plan.behindCount} commit(s) to ${target} ${facts.baseSha.slice(0, 8)}${plan.discard.length > 0 ? ` (restored ${plan.discard.length} sync-written file(s) first; this sync rewrites them${snapshot ? `; snapshot ${snapshot.slice(0, 8)} kept until git gc` : ''}${keptNote ? `; ${keptNote}` : ''})` : keptNote ? ` (${keptNote})` : ''}`] };
+}
+
+/** Content identity of a working-tree file; a path that cannot be read is named by why. */
+function fileHash(repoRoot, rel) {
+  try { return createHash('sha256').update(fs.readFileSync(path.join(repoRoot, rel))).digest('hex'); }
+  catch (err) { return `unread:${err.code}`; }
 }
 
 const firstLine = (r) => (r.error?.message || `${r.stderr || ''}${r.stdout || ''}`.trim() || `exit ${r.status}`).split('\n')[0];
