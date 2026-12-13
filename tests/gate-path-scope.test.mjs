@@ -306,13 +306,14 @@ describe('db-suites-gate CLI under the scoped env (real git range, no docker nee
 
 describe('acknowledged computed imports keep their targets current', () => {
   // The fingerprint covers only lines carrying `import(`, so a retargeted `sourceOnly(...)` argument would pass it.
-  it('every module population-ambient.mjs names by relative literal is a declared, followed target', () => {
+  it('the modules population-ambient.mjs loads by computed call are the ones that were reviewed', () => {
     const rel = 'scripts/lib/store/population-ambient.mjs';
     const src = fs.readFileSync(path.join(REPO_DIR, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const named = [...src.matchAll(/['"`](\.\.\/[^'"`\n]+\.mjs)['"`]/g)].map((m) => path.posix.join('scripts/lib/store', m[1]));
     const own = [...src.matchAll(/^import [^;]*from ['"](\.\.?\/[^'"]+)['"]/gm)].map((m) => path.posix.join('scripts/lib/store', m[1]));
     const computed = [...new Set(named.filter((p) => !own.includes(p)))].sort();
-    assert.ok(computed.length >= 3, 'the probe must see the sourceOnly targets or this is vacuous');
-    assert.deepEqual([...POISON_ACKS[rel].targets].sort(), computed);
+    // Changing this list means re-judging the acknowledgement: can a new target change what a pill proves?
+    assert.ok(Object.hasOwn(POISON_ACKS, rel), 'the acknowledgement this pins still exists');
+    assert.deepEqual(computed, ['scripts/lib/consumer-repos.mjs', 'scripts/lib/doctor/store-reachability.mjs', 'scripts/lib/upstream/store-discovery.mjs']);
   });
 });
