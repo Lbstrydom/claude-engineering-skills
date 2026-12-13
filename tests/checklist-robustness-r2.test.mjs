@@ -7,7 +7,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
@@ -17,13 +16,13 @@ import { validateCliGateContract } from '../scripts/lib/gate-honesty/schema.mjs'
 import { getSyncClosure } from '../scripts/lib/sync-inventory.mjs';
 import { sourceRelToDestRel } from '../scripts/lib/sync-path-map.mjs';
 import { findNodeModules } from '../scripts/lib/node-modules-resolver.mjs';
+import { checklistEntry as E, gitSanitized as git, trackedMkdtemp } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const PILOT = path.join(REPO, 'scripts', 'checklist-pilot.mjs');
 const TMP = [];
-const mk = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); TMP.push(d); return d; };
+const mk = trackedMkdtemp(TMP);
 after(() => { for (const d of TMP) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
 function repo(files = { 'a.mjs': 'x\n' }) {
   const dir = mk('checklist-r2-');
   git(dir, 'init', '-q', '-b', 'main'); git(dir, 'config', 'user.email', 't@x.test'); git(dir, 'config', 'user.name', 't'); git(dir, 'config', 'core.autocrlf', 'false');
@@ -31,7 +30,6 @@ function repo(files = { 'a.mjs': 'x\n' }) {
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'base (#1)');
   return dir;
 }
-const E = (id, trigger) => ({ id, trigger, check: `check ${id}`, incident: 'i', control: { path: 'x', text: 'y' } });
 
 // ── item 1: rename paths decode like headers; supplementary Unicode ─────────
 test('rename from / rename to decode git quoting exactly as the header does', () => {

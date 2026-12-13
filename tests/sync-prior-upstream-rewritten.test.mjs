@@ -23,12 +23,11 @@ import { createPriorUpstreamResolver } from '../scripts/lib/sync-divergence.mjs'
 import { decideUnmanifested, renderOutbound } from '../scripts/lib/sync-outbound.mjs';
 import { buildOwnedSourceTailsFromConsumerManifest } from '../scripts/lib/sync-rewriter.mjs';
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
+import { rmRetry as rm, stripAnsi } from './helpers/fixtures.mjs';
 import { shallowReport } from './helpers/shallow-diagnostics.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
-const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 
 // ───────────────────────── 1. the resolver, deterministic ─────────────────────────
 describe('createPriorUpstreamResolver - rendered earlier versions (rewritten destinations)', () => {

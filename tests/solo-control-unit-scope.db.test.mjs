@@ -8,10 +8,10 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { EXTERNAL_FINDINGS_SQL } from '../scripts/lib/solo-control/store-queries.mjs';
+import { oidOf as hex } from './helpers/fixtures.mjs';
 
 const TEST_URL = process.env.AUDIT_DB_TEST_URL;
 const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
-const hex = (c) => c.repeat(40);
 
 describe('unit identity on model_ab_finding_scores (DB integration)', { skip }, () => {
   let q, repoId, savedUrl;

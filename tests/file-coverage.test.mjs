@@ -6,10 +6,6 @@ import {
   worstToolState, CoverageSchema, TOOL_STATE_PRECEDENCE, COVERAGE_OUTCOMES,
 } from '../scripts/lib/audit/file-coverage.mjs';
 
-const stats = (o = {}) => ({
-  requested: 0, full: [], headTruncated: [], budgetOmitted: [], unreadable: [], sensitiveExcluded: [],
-  redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o,
-});
 const rec = (passes) => {
   const r = createCoverageRecorder();
   for (const [name, { completed, stats: st }] of Object.entries(passes)) {
@@ -305,6 +301,7 @@ import { buildHunkMap, makeCoverageInput } from '../scripts/lib/audit/file-cover
 import { evaluateConvergenceWithDetectors, COVERAGE_CONVERGENCE_REASONS } from '../scripts/lib/audit/convergence.mjs';
 import { changedLinesUnreadTotal, unreviewedUnrecognisedFiles } from '../scripts/lib/coverage-format.mjs';
 import { formatAuditSummaryLine } from '../scripts/lib/audit/findings-pipeline.mjs';
+import { coverageStats as stats } from './helpers/fixtures.mjs';
 
 const text400 = Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join('\n');
 const cut = (ranges, o = {}) => ({ path: 'big.js', charsOnDisk: text400.length, charsRendered: 1000, ranges, windowed: true, ...o });

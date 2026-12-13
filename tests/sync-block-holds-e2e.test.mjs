@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
+import { stripAnsi } from './helpers/fixtures.mjs';
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
@@ -41,7 +42,6 @@ const END = '<!-- sync-slot:target-adapter:end -->';
 
 let tmp;
 let consumer;
-const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 const abs = (rel) => path.join(consumer, rel);
 const read = (rel) => fs.readFileSync(abs(rel), 'utf-8');
 const write = (rel, body) => { fs.mkdirSync(path.dirname(abs(rel)), { recursive: true }); fs.writeFileSync(abs(rel), body, 'utf-8'); };

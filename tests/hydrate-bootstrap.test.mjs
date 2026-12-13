@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { gitFixtureEnv } from './helpers/fixtures.mjs';
+import { gitFixtureEnv, dirLink as link } from './helpers/fixtures.mjs';
 import { LAYOUT_CONSTANTS, sourceRelToDestRel } from '../scripts/lib/sync-path-map.mjs';
 import { SyncManifestSchema, buildConsumerManifest, MANIFEST_RELATIVE_PATH } from '../scripts/lib/sync-manifest.mjs';
 import { rewriteCommandSurface } from '../scripts/lib/sync-rewriter.mjs';
@@ -69,7 +69,6 @@ const run = (fx, args = [], extraEnv = {}) => spawnSync(process.execPath, [BOOTS
   { cwd: fx.wt, env: { ...fx.env, ...extraEnv }, encoding: 'utf8' });
 const runRetired = (fx) => spawnSync(process.execPath, ['-e', RETIRED.body.match(/^node -e "([\s\S]*)"$/)[1]],
   { cwd: fx.wt, env: fx.env, encoding: 'utf8' });
-const link = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
 const exists = (...p) => fs.existsSync(path.join(...p));
 
 describe('hydrate-bootstrap — the file itself', () => {

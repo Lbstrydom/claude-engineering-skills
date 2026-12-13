@@ -16,10 +16,10 @@ import {
 } from '../scripts/lib/fleet/gh-facts.mjs';
 import { renderStatus, incompleteSources } from '../scripts/lib/fleet/render.mjs';
 import { installFakeGh, prRow, scrubbedEnv, tmpRoot, cleanupFleetRoots } from './helpers/fleet-repo.mjs';
+import { OID_A as OID } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
-const OID = 'a'.repeat(40);
 function setup(rows, extra = {}) {
   const root = tmpRoot('fleet-ghf-');
   const gh = installFakeGh(root);

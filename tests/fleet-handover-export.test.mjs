@@ -16,11 +16,11 @@ import path from 'node:path';
 import { cleanupFleetRoots, makeFleetRepo, runFleet, scrubbedEnv, tmpRoot } from './helpers/fleet-repo.mjs';
 import { HandoverManifestSchema, leaseState, prepareHandover } from '../scripts/lib/fleet/handover.mjs';
 import { joinTaskRecords, parseSchedulerSnapshot, stageTaskExports, verifyTaskExports } from '../scripts/lib/fleet/handover-tasks.mjs';
+import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
-const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 const envFor = (cfg, extra = {}) => scrubbedEnv({ FLEET_TELEMETRY: 'off', CLAUDE_CONFIG_DIR: cfg, CLAUDE_AUDIT_LOOP_DIR: '', ...extra });
 
 /** A config root with scheduled tasks (and a little memory, so prepare has something to read). */

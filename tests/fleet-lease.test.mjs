@@ -13,9 +13,10 @@ import {
   decideRelease, emptyLease, formatPeakRange, leasePaths, machineDir, nextLines, parsePeakHours, peakState, readLease, recoverUnreadable,
   renderStatus, repoKeyOf, repoLabel, summarise, transactLease, writeLease, LeaseSchema,
 } from '../scripts/lib/fleet/lease.mjs';
+import { minutesAfter } from './helpers/fixtures.mjs';
 
 const NOW = new Date('2026-10-13T20:00:00.000Z');
-const at = (min) => new Date(NOW.getTime() + min * 60_000);
+const at = minutesAfter(NOW);
 const A = { repoKey: 'aaaaaaaaaaaa', holder: 'main' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'main' }; // same holder name, different repo
 const SCOPE = 'win32:box';

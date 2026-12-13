@@ -8,8 +8,8 @@ import {
   ROLLUP_BRANCH_RE, bodyOfMessage, overlapHolds, parseRollupManifest, renderRollupManifest, rollupBranchName, rollupMessage, sha256Body, verifyRollupProvenance,
 } from '../scripts/lib/fleet/rollup.mjs';
 import { AI_TRAILER_KEYS, parseMessageTrailers } from '../scripts/lib/commit-trailers.mjs';
+import { oidOf as o } from './helpers/fixtures.mjs';
 
-const o = (c) => c.repeat(40);
 const members = [
   { id: 'a', branch: 'a', head: o('1'), tree: o('2'), runId: 'run-a', gate: 'passed', finalReview: 'approve' },
   { id: 'b', branch: 'b', head: o('3'), tree: o('4'), runId: 'run-b', gate: 'converged', finalReview: 'approve' },

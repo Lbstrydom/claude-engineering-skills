@@ -1,0 +1,4 @@
+{
+  "_comment": "Tolerated local copies of consolidated test helpers, as 'file:localName'. Drift-only: a copy not listed fails, a listed entry that no longer exists fails. Empty = every copy was consolidated.",
+  "tolerated": []
+}

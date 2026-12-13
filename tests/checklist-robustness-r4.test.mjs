@@ -8,15 +8,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { matchEntries } from '../scripts/lib/checklist/match.mjs';
 import { replayWindow, controlRows } from '../scripts/lib/checklist/pilot.mjs';
+import { gitSanitized as git, trackedMkdtemp } from './helpers/fixtures.mjs';
 
 const TMP = [];
-const mk = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); TMP.push(d); return d; };
+const mk = trackedMkdtemp(TMP);
 after(() => { for (const d of TMP) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
 
 // ── G1 ─────────────────────────────────────────────────────────────────────
 test('an empty replay window has explicit null statistics, never NaN or -Infinity', () => {
