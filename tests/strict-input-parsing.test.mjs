@@ -15,6 +15,10 @@ describe('domain map and intent doc', () => {
     assert.throws(() => extractDomainMapDomains('{"rules":{}}'), /not an array/);
     assert.equal(extractDomainMapDomains('{"rules":[]}').size, 0);
   });
+  it('keeps a fence open past a marker followed by text', () => {
+    const doc = ['## Domains', '```', '```not-a-close', '### `fake`', '```', '### `real`'].join('\n');
+    assert.deepEqual([...extractDocDomains(doc)], ['real']);
+  });
   it('ignores headings inside fenced code', () => {
     const doc = ['```md', '## Domains', '### `fake`', '```', '## Domains', '### `real`', '```', '## Next', '```', '### `also-real`', '## Other'].join('\n');
     assert.deepEqual([...extractDocDomains(doc)], ['real', 'also-real']);
@@ -32,6 +36,7 @@ describe('command arguments', () => {
     assert.equal(parseDays([]), 30);
     assert.equal(parseDays(['--days', '7']), 7);
     for (const bad of [['--days'], ['--days', '0'], ['--days', '7d'], ['--days', '-3']]) assert.throws(() => parseDays(bad), /positive integer/);
+    assert.throws(() => parseDays(['--days', '999999999']), /at most/);
   });
   it('device presets refuses a flag with no value', () => {
     const r = spawnSync(process.execPath, ['scripts/lib/device-presets.mjs', 'prep-matrix', '--device'], { encoding: 'utf8' });

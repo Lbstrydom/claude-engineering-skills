@@ -146,7 +146,7 @@ export function assertResumableProvenance(prior, planned, force, { required = fa
   if (!was && required) throw new Error('this arm file records no model or settings, so a resume cannot show it matches this run — re-run with --force to start the arm over, or use its own --label.');
   if (!was) return;
   const diffs = Object.keys(planned)
-    .filter((k) => was[k] !== undefined && JSON.stringify(was[k]) !== JSON.stringify(planned[k] ?? null))
+    .filter((k) => (required || was[k] !== undefined) && JSON.stringify(was[k]) !== JSON.stringify(planned[k] ?? null))
     .map((k) => `${k}: ${JSON.stringify(was[k])} → ${JSON.stringify(planned[k] ?? null)}`);
   if (diffs.length === 0) return;
   throw new Error(`this arm file was produced with a different measurement configuration (${diffs.join('; ')}) — `
@@ -204,8 +204,8 @@ export function sheetHumanWork([header = [], ...rows], map) {
   for (const row of rows) {
     const made = map?.[cell(row, 'blind_id')];
     const typed = ['label', 'proof', 'pattern'].some((n) => cell(row, n));
-    if (typeof made?.cluster !== 'string') { if (typed) worked++; else unverifiable = true; continue; }
-    if (typed || cell(row, 'cluster') !== made.cluster.trim() || cell(row, 'matches') !== (made.matches ?? '').trim()) worked++;
+    if (typeof made?.cluster !== 'string' || typeof made.matches !== 'string') { if (typed) worked++; else unverifiable = true; continue; }
+    if (typed || cell(row, 'cluster') !== made.cluster.trim() || cell(row, 'matches') !== made.matches.trim()) worked++;
   }
   return { worked, unverifiable };
 }

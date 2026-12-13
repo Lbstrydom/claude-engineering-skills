@@ -23,9 +23,10 @@ export const CELL_STATES = Object.freeze(['ok', 'conformance-miss', 'provider-er
  *   `expectedCellCount` = passes × chunks × repeats for THIS commit — the
  *   runner knows it (diff-size-dependent); this function cannot compute it.
  *   A function `(unit) => number|null` when the units of a commit differ.
+ *   `units` names the audited units the commit was planned as: one with no row was never attempted.
  * @returns {'complete'|'partial'|'excluded'}
  */
-export function commitArmCompletion(rows, { arm, commit, expectedCellCount }) {
+export function commitArmCompletion(rows, { arm, commit, expectedCellCount, units = [] }) {
   const countFor = typeof expectedCellCount === 'function' ? expectedCellCount : () => expectedCellCount;
   const assertCount = (n) => {
     if (!Number.isInteger(n) || n < 1) throw new Error(`commitArmCompletion: expectedCellCount must be a positive integer, got ${JSON.stringify(n)}`);
@@ -53,6 +54,8 @@ export function commitArmCompletion(rows, { arm, commit, expectedCellCount }) {
     if (cells.some((c) => c.state === 'provider-error')) return 'partial'; // a real failure occurred on at least one cell
     return 'complete'; // every expected cell landed on ok or conformance-miss (a real, countable outcome of the model, not a gap)
   });
+  // Only where this arm records units at all: an arm of unit-less rows cannot be held to a unit roster.
+  if (unitRows.length && units.some((u) => !groups.has(u))) states.push('partial');
   return ['partial', 'excluded', 'complete'].find((s) => states.includes(s));
 }
 
@@ -73,14 +76,14 @@ export function commitArmCompletion(rows, { arm, commit, expectedCellCount }) {
  *   that pair, which is treated as partial: completeness cannot be derived
  *   against an unknown total, and guessing one would be asserting it.
  */
-export function commitsCompleteForAllArms(rows, arms, commits, expectedCellCountFor) {
+export function commitsCompleteForAllArms(rows, arms, commits, expectedCellCountFor, unitsFor = () => []) {
   const kept = [];
   const dropped = [];
   for (const commit of commits) {
     const states = arms.map((arm) => {
       const expected = expectedCellCountFor(commit, arm);
       if (expected == null) return { arm, state: 'partial', reason: 'no-expected-cell-count' };
-      return { arm, state: commitArmCompletion(rows, { arm, commit, expectedCellCount: expected }) };
+      return { arm, state: commitArmCompletion(rows, { arm, commit, expectedCellCount: expected, units: unitsFor(commit) }) };
     });
     const bad = states.filter((s) => s.state === 'partial');
     if (bad.length > 0) dropped.push({ commit, causes: bad });

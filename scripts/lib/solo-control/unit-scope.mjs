@@ -30,7 +30,11 @@ function newestPerCanonical(rows) {
 /** Commit shas are not unique across repositories (forks, shared history), and one store holds many. */
 function sameRepoRows(allRows, targetFor, logs) {
   const byCommit = new Map();
-  for (const r of allRows) byCommit.set(r.commit_sha, [...(byCommit.get(r.commit_sha) ?? []), r]);
+  for (const r of allRows) {
+    const group = byCommit.get(r.commit_sha);
+    if (group) group.push(r);
+    else byCommit.set(r.commit_sha, [r]);
+  }
   const rows = [];
   let unmatched = false;
   let foreign = 0;
@@ -59,7 +63,10 @@ export function scopeExternalToUnits(allRows, soloRuns, { allowConflation = fals
   const unitsByCommit = new Map(); // only discovered units (key `sha:tree`); a bare-sha key is a manual commit
   const wholeCommit = new Set(); // commits some solo run reviewed as a commit diff, not as a unit
   for (const run of soloRuns) for (const c of run.perCommit || []) {
-    if (c.state && c.state !== 'ran' && !c.findings?.length) continue; // reviewed nothing: covers no unit and no commit
+    // A partial unit keeps its findings in the run-level list; its perCommit entry holds only their count.
+    const kept = c.findings?.length || c.findings > 0
+      || (run.findings || []).some((f) => f.commit === c.sha && (f.unitKey ?? f.commit) === (c.unitKey ?? c.sha));
+    if (c.state && c.state !== 'ran' && !kept) continue; // reviewed nothing: covers no unit and no commit
     if (!c.unitKey || !String(c.unitKey).includes(':')) { wholeCommit.add(c.sha); continue; }
     if (!unitsByCommit.has(c.sha)) unitsByCommit.set(c.sha, new Set());
     unitsByCommit.get(c.sha).add(c.unitKey);

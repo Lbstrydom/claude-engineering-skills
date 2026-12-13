@@ -54,7 +54,8 @@ function findSyncedMarkdownFiles(consumerRoot) {
     return { ok: false, error: `manifest parse failed: ${err.message}` };
   }
   // No file list means nothing would be scanned, which would read as "no script targets missing".
-  if (Object.keys(manifest.files || {}).length === 0) return { ok: false, error: `manifest lists no files: ${manifestPath}` };
+  const isFileMap = manifest.files && typeof manifest.files === 'object' && !Array.isArray(manifest.files);
+  if (!isFileMap || Object.keys(manifest.files).length === 0) return { ok: false, error: `manifest lists no files: ${manifestPath}` };
   const mdKeys = Object.keys(manifest.files).filter((k) => k.endsWith('.md'));
   return { ok: true, mdKeys, manifest };
 }
@@ -95,7 +96,7 @@ function main() {
     refs: [...allRefs].sort(),
     failures,
   }, null, 2) + '\n');
-  process.exit(failures.length ? 2 : 0);
+  process.exitCode = failures.length ? 2 : 0; // no exit(): a piped report must drain
 }
 
 const isCli = isInvokedAsScript(import.meta.url);

@@ -1,7 +1,7 @@
 {
   "_description": "Reachable `process.exit()` sites preceded by a stdout write, per scripts/check-stdout-flush.mjs. Drift-only ratchet: a net-new site fails, and so does an unrecorded shrink. Shrink this list; never grow it. Re-baseline deliberately with --update. The fix for an entry is `await finishAndExit(code)` from scripts/lib/cli-io.mjs.",
-  "total": 205,
-  "envelope": 97,
+  "total": 203,
+  "envelope": 96,
   "files": {
     "scripts/audit-full.mjs": 4,
     "scripts/audit-loop.mjs": 2,
@@ -63,7 +63,6 @@
     "scripts/lib/audit/detector.mjs": 1,
     "scripts/lib/device-presets.mjs": 1,
     "scripts/lib/learning/quickfix-stats.mjs": 1,
-    "scripts/lib/npm-script-enumerator.mjs": 1,
     "scripts/lib/plan-paths.mjs": 1,
     "scripts/lib/remove-legacy-synced.mjs": 4,
     "scripts/lib/sync-isolation-verify.mjs": 3,
@@ -238,7 +237,6 @@
     "scripts/lib/audit/detector.mjs::<module>[if>then]::process.stdout.write->exit(dynamic)#1",
     "scripts/lib/device-presets.mjs::<module>[if>then/try>catch]::process.stdout.write->exit(2)#1",
     "scripts/lib/learning/quickfix-stats.mjs::cliMain[if>then/if>then]::process.stdout.write->exit(1)#1",
-    "scripts/lib/npm-script-enumerator.mjs::main::process.stdout.write->exit(dynamic)#1",
     "scripts/lib/plan-paths.mjs::<module>[if>then]::process.stdout.write->exit(0)#1",
     "scripts/lib/remove-legacy-synced.mjs::main[if>then]::console.log->exit(0)#1",
     "scripts/lib/remove-legacy-synced.mjs::main[if>then]::process.stdout.write->exit(2)#1",

@@ -57,7 +57,8 @@ export function extractDocDomains(docMarkdown) {
   const lines = docMarkdown.split(/\r?\n/).map((line) => {
     const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
     if (fence) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+      // A closing fence carries nothing after its marker.
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) fence = null;
       return '';
     }
     if (marker) { fence = marker; return ''; }

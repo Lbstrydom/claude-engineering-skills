@@ -591,7 +591,10 @@ export async function cmdScore() {
     const arms = decisionArms(result.arms, armMeta); // every arm in the merged sheet, including a completed arm that found nothing
     const expectedCellsFor = (commit, arm) => (unit) => armFiles[arm]?.perCommit
       ?.findLast((c) => c.sha === commit && c.state === 'ran' && (!unit || c.unitKey === unit))?.expectedCells ?? null;
-    const { kept, dropped } = commitsCompleteForAllArms(rows, arms, commits, expectedCellsFor);
+    // Every audited unit any arm recorded for the commit (discovered units only, `sha:tree`): all arms owe each one.
+    const unitsFor = (commit) => [...new Set(Object.values(armFiles).flatMap((f) => f.perCommit || [])
+      .filter((c) => c.sha === commit && String(c.unitKey || '').includes(':')).map((c) => c.unitKey))];
+    const { kept, dropped } = commitsCompleteForAllArms(rows, arms, commits, expectedCellsFor, unitsFor);
     const keptSet = new Set(kept);
     const rowsKept = rows.filter((r) => keptSet.has(r.commit));
     const scoredKept = kept.length > 0
