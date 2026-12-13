@@ -328,3 +328,12 @@ test('the auditor and the final reviewer are protected by declaration and import
     assert.ok(prot.has(f), `${f} left the protected set`);
   }
 });
+
+test('a script path split across several join arguments is a spawned helper', () => {
+  const files = new Set(['scripts/g.mjs', 'scripts/lib/a.mjs', 'scripts/b.mjs']);
+  const src = "import { spawnSync } from 'node:child_process';\n"
+    + "spawnSync(process.execPath, [join(root, 'scripts', 'lib', 'a.mjs')]);\n"
+    + "spawnSync(process.execPath, [join(root, 'scripts', 'b.mjs'), 'x.mjs']);\n";
+  const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
+  assert.deepEqual(c.helpers, ['scripts/b.mjs', 'scripts/lib/a.mjs']);
+});

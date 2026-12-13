@@ -61,6 +61,12 @@ describe('importClosure', () => {
     assert.equal(r.files.has('scripts/prose-only.mjs'), false, 'a library module that only mentions a path is not an edge');
     assert.deepEqual(r.uncertain, []);
   });
+  it('a library that SPAWNS a script is an edge; a mention in its comments is not', () => {
+    const lib = "import { spawnSync } from 'node:child_process';\n// see 'scripts/prose-only.mjs'\nspawnSync('node', [path.join(root, 'scripts', 'spawned.mjs')]);\n";
+    const r = importClosure({ roots: ['scripts/lib/s.mjs'], tree: mk({ 'scripts/lib/s.mjs': lib }) });
+    assert.equal(r.files.has('scripts/spawned.mjs'), true, 'a change confined to the spawned script must reach the gate');
+    assert.equal(r.files.has('scripts/prose-only.mjs'), false);
+  });
   it('without literalFrom the driver script\'s spawned CLI is not reached (so the option is load-bearing)', () => {
     assert.equal(importClosure({ roots: ['scripts/root.mjs'], tree: mk() }).files.has('scripts/spawned.mjs'), false);
   });

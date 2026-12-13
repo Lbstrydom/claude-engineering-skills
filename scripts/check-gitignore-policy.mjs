@@ -145,6 +145,27 @@ export function analyse(text) {
   return { groups, findings };
 }
 
+/**
+ * The keys `--update-baseline` may write. With no baseline yet, every finding; with one, only keys it already holds
+ * ("this list should only ever shrink"), so a new or changed rule is `refused` and nothing is written.
+ *
+ * @param {Array<{key: string}>} findings
+ * @param {Set<string>|null} previous  null when there is no baseline file
+ * @returns {{keys: string[], refused: Array<{key: string}>}}
+ */
+export function nextBaseline(findings, previous) {
+  const refused = previous ? findings.filter((f) => !previous.has(f.key)) : [];
+  return { keys: [...new Set(findings.map((f) => f.key))].sort(), refused };
+}
+
+/** @returns {Set<string>|null} null = no file. A file that exists and does not parse THROWS: it is not "no baseline". */
+function readBaseline(file) {
+  if (!fs.existsSync(file)) return null;
+  const keys = JSON.parse(fs.readFileSync(file, 'utf-8')).keys;
+  if (!Array.isArray(keys)) throw new Error('no `keys` array');
+  return new Set(keys);
+}
+
 function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
   try {
@@ -161,19 +182,31 @@ function main() {
   const text = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf-8');
   const { groups, findings } = analyse(text);
 
+  let baseline;
+  try {
+    baseline = readBaseline(baselinePath);
+  } catch (err) {
+    process.stderr.write(`gitignore-policy: unreadable baseline ${path.relative(REPO, baselinePath)} (${err.message}) — restore it from git.\n`);
+    process.exit(2);
+  }
+
   if (update) {
+    const next = nextBaseline(findings, baseline);
+    if (next.refused.length) {
+      process.stderr.write(`gitignore-policy: refusing to grow the baseline — declare these instead:\n`);
+      for (const f of next.refused) process.stderr.write(`  .gitignore:${f.line}  ${f.patterns.join(', ')}\n      ${f.problem}\n`);
+      process.exit(1);
+    }
     fs.writeFileSync(baselinePath, `${JSON.stringify({
       _description: 'Accepted undeclared .gitignore rule groups. Drift-only: a NEW or CHANGED '
         + 'rule must declare its category (see docs/reference/gitignore-policy.md). '
         + 'This list should only ever shrink.',
-      keys: [...new Set(findings.map((f) => f.key))].sort(),
+      keys: next.keys,
     }, null, 2)}\n`, 'utf-8');
-    process.stdout.write(`gitignore-policy: baseline updated — ${new Set(findings.map((f) => f.key)).size} undeclared group(s) accepted.\n`);
+    process.stdout.write(`gitignore-policy: baseline updated — ${next.keys.length} undeclared group(s) accepted.\n`);
     process.exit(0);
   }
 
-  let baseline;
-  try { baseline = new Set(JSON.parse(fs.readFileSync(baselinePath, 'utf-8')).keys || []); } catch { baseline = null; }
   if (baseline === null) {
     process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — run --update-baseline.\n`);
     process.exit(reportOnly ? 0 : 2);

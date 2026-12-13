@@ -17,7 +17,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseGroups, validateGroup, keyFor, analyse } from '../scripts/check-gitignore-policy.mjs';
+import { parseGroups, validateGroup, keyFor, analyse, nextBaseline } from '../scripts/check-gitignore-policy.mjs';
 
 describe('parseGroups — comment blocks bind downward', () => {
   test('one comment block covers the contiguous rules beneath it', () => {
@@ -151,3 +151,22 @@ describe('analyse — over the real .gitignore', () => {
 // Gate contract: scripts/gate-contracts/gitignore-policy-gate.json declares the
 // executable gate `gitignore-policy-rejects-undeclared-rules`, whose poison pill
 // empties the accepted baseline so every undeclared rule must surface.
+
+describe('nextBaseline — --update-baseline can only shrink an existing baseline', () => {
+  const findings = analyse('# old\nfoo/\n\n# new\nbar/\n').findings;
+  const [oldKey] = findings.map((x) => x.key);
+
+  test('a new undeclared group is refused', () => {
+    const next = nextBaseline(findings, new Set([oldKey]));
+    assert.deepEqual(next.refused.map((x) => x.patterns), [['bar/']]);
+  });
+
+  test('a fixed group drops out and nothing is refused', () => {
+    const next = nextBaseline(findings.slice(0, 1), new Set([oldKey, 'gone/|-|-|-|-']));
+    assert.deepEqual(next, { keys: [oldKey], refused: [] });
+  });
+
+  test('with no baseline yet the first one records everything', () => {
+    assert.equal(nextBaseline(findings, null).keys.length, 2);
+  });
+});
