@@ -112,7 +112,7 @@ async function acceptPermanent(ctx, opts, entry, where) {
   const raw = acceptanceBaseRow(where, entry, where === 'store' ? [] : readPersistedDebtEntries(opts.ledgerPath));
   if (!raw) { console.error(`Error: no persisted row for ${opts.topicId} in ${opts.ledgerPath}`); process.exit(1); }
   const updated = buildAcceptedPermanentEntry(raw, opts, new Date().toISOString(), MAX_RATIONALE);
-  if (`${opts.rationale}`.length + (raw.deferredRationale?.length ?? 0) > MAX_RATIONALE) process.stderr.write(`  [debt-resolve] WARNING: the prior deferral rationale was truncated to fit ${MAX_RATIONALE} chars (the new rationale is kept whole)\n`);
+  if (buildAcceptedPermanentEntry(raw, opts, '', Infinity).deferredRationale.length > MAX_RATIONALE) process.stderr.write(`  [debt-resolve] WARNING: the prior deferral rationale was truncated to fit ${MAX_RATIONALE} chars (the new rationale is kept whole)\n`);
 
   process.stderr.write(`  [debt-resolve] Accepting ${opts.topicId} as permanent (${raw.deferredReason} -> accepted-permanent): ${entry.category || 'unknown category'}\n`);
   let result;
