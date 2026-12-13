@@ -23,6 +23,15 @@ test('normalizePostgresError reads the code through a rethrow cause', () => {
   assert.equal(n.retryable, true);
 });
 
+test('a recognised code deep in the chain outranks a wrapper code, and a cycle ends', () => {
+  let cur = Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+  for (let i = 0; i < 7; i += 1) cur = Object.assign(new Error(`wrap ${i}`, { cause: cur }), { code: 'ERR_STORE_WRITE' });
+  assert.equal(normalizePostgresError(cur).nativeCode, 'ECONNRESET');
+  const loop = new Error('self');
+  loop.cause = loop;
+  assert.doesNotThrow(() => normalizePostgresError(loop));
+});
+
 test('a replay read failure propagates instead of reading as an empty sample', async () => {
   const store = {
     isCloudEnabled: async () => true,
@@ -37,7 +46,7 @@ test('mixed orphaned and live migrations name the live ones too', () => {
   });
   assert.equal(r.advisesMigrate, false);
   assert.match(r.advice, /Do NOT run `migrate-now`/);
-  assert.match(r.advice, /new\.sql\), once the stale file\(s\) are gone, run: migrate-now|new\.sql\); once the stale file\(s\) are gone, run: migrate-now/);
+  assert.match(r.advice, /not listed as retired by the last sync \(new\.sql\).*run: migrate-now/);
 });
 
 test('an INVALID index is altered, with a drop-and-recreate repair', () => {
@@ -74,6 +83,9 @@ test('a corrupt finalized marker appends nothing rather than double-counting', a
     const r = await writeLocalOutcomesOnce([finding], { key: 'k' });
     assert.deepEqual(r, { appended: 0, skipped: true });
     assert.equal(fs.existsSync('.audit/outcomes.jsonl'), false);
+    // An array of the wrong shape is as unreadable as broken JSON.
+    fs.writeFileSync('.audit/.outcomes-finalized', '[{"key":"k"}]');
+    assert.deepEqual(await writeLocalOutcomesOnce([finding], { key: 'k' }), { appended: 0, skipped: true });
     // Control: the same call with a readable marker appends.
     fs.writeFileSync('.audit/.outcomes-finalized', '[]');
     assert.equal((await writeLocalOutcomesOnce([finding], { key: 'k' })).appended, 1);

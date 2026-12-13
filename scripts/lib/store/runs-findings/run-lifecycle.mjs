@@ -114,6 +114,17 @@ export async function recordRunStart(repoId, planFile, mode, { scopeMode, commit
  * Update a completed run with final stats + cost / cache telemetry.
  * Best-effort.
  */
+/**
+ * Whether the stored row already holds a LATER completion than a drained one. `rounds` defaults to 1 on a run that never
+ * completed, so `total_duration_ms` (written only by completion) says one landed. Equal rounds still apply (the same
+ * completion is re-written with a fuller tally), except that an `incomplete` row is never turned back into a clean one.
+ */
+function spillIsSuperseded(cur, stats) {
+  if (cur.total_duration_ms == null) return false;
+  const rounds = Number.isInteger(stats.rounds) ? stats.rounds : 0;
+  return cur.rounds > rounds || (cur.rounds === rounds && cur.run_status === 'incomplete' && stats.runStatus !== 'incomplete');
+}
+
 // `fromSpill`: a drained artifact is an EARLIER completion; it must not overwrite one that landed since.
 export async function recordRunComplete(runId, stats, { repoId, fromSpill = false } = {}) {
   if (!runId) return { applied: false, rows: 0, reason: 'no-run-id' };
@@ -186,11 +197,10 @@ export async function recordRunComplete(runId, stats, { repoId, fromSpill = fals
   }
   try {
     if (!await runOwnedBy(runId, repoId)) return { applied: false, rows: 0, reason: 'foreign-run', error: new Error(`recordRunComplete: audit_runs ${runId} belongs to another repo`) };
-    // Rounds only grow, so a row already at this round or past it holds a newer completion.
     const write = async () => {
-      if (fromSpill && stats.rounds > 0) {
-        const cur = await one('SELECT rounds FROM audit_runs WHERE id = $1 FOR UPDATE', [runId]);
-        if (cur && cur.rounds >= stats.rounds) return null;
+      if (fromSpill) {
+        const cur = await one('SELECT * FROM audit_runs WHERE id = $1 FOR UPDATE', [runId]);
+        if (cur && spillIsSuperseded(cur, stats)) return null;
       }
       return updateWhere('audit_runs', update, { id: runId });
     };

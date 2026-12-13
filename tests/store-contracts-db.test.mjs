@@ -87,14 +87,25 @@ describe('store write contracts (integration)', { skip }, () => {
 
   it('a drained earlier completion does not overwrite a later one', async () => {
     const run = await newRun();
-    const stats = (rounds, totalFindings) => ({ rounds, totalFindings, accepted: 0, dismissed: 0, fixed: 0 });
+    const stats = (rounds, totalFindings, more = {}) => ({ rounds, totalFindings, accepted: 0, dismissed: 0, fixed: 0, durationMs: 1, ...more });
     await mod.recordRunComplete(run, stats(2, 9));
     const drained = await mod.recordRunComplete(run, stats(1, 3), { fromSpill: true });
     assert.equal(drained.reason, 'superseded');
     assert.equal(drained.applied, true);
     assert.equal((await q.one('SELECT total_findings AS n FROM audit_runs WHERE id = $1', [run])).n, 9);
+    const zero = await mod.recordRunComplete(run, stats(0, 1), { fromSpill: true });
+    assert.equal(zero.reason, 'superseded');
     const newer = await mod.recordRunComplete(run, stats(3, 11), { fromSpill: true });
     assert.equal(newer.rows, 1);
+  });
+
+  it('a drained completion still lands on a run that never completed, and never clears `incomplete`', async () => {
+    const run = await newRun();
+    const stats = (runStatus) => ({ rounds: 1, totalFindings: 4, accepted: 0, dismissed: 0, fixed: 0, durationMs: 1, runStatus });
+    // `rounds` defaults to 1 on a started run: that alone is not a completion.
+    assert.equal((await mod.recordRunComplete(run, stats('incomplete'), { fromSpill: true })).rows, 1);
+    assert.equal((await mod.recordRunComplete(run, stats('complete'), { fromSpill: true })).reason, 'superseded');
+    assert.equal((await q.one('SELECT run_status AS s FROM audit_runs WHERE id = $1', [run])).s, 'incomplete');
   });
 
   it('a failing shadow half rolls back alone; the primary commits', async () => {

@@ -34,11 +34,11 @@ function readFinalizedKeys() {
   const file = path.resolve(FINALIZED_MARKER);
   try {
     const arr = JSON.parse(fs.readFileSync(file, 'utf-8'));
-    if (Array.isArray(arr)) return new Set(arr);
-    process.stderr.write(`  [outcome-sync] ${file} is not a JSON array — outcomes NOT appended; fix or delete it\n`);
+    if (Array.isArray(arr) && arr.every((k) => typeof k === 'string')) return new Set(arr);
+    process.stderr.write(`  [outcome-sync] ${file} is not a JSON array of keys — outcomes NOT appended; repair it (deleting it re-appends finalized rounds)\n`);
   } catch (err) {
     if (err.code === 'ENOENT') return new Set();
-    process.stderr.write(`  [outcome-sync] ${file} unreadable (${err.message}) — outcomes NOT appended; fix or delete it\n`);
+    process.stderr.write(`  [outcome-sync] ${file} unreadable (${err.message}) — outcomes NOT appended; repair it (deleting it re-appends finalized rounds)\n`);
   }
   return null;
 }
