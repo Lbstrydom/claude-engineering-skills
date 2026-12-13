@@ -25,7 +25,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const SRC = fs.readFileSync('scripts/lib/store/runs-findings.mjs', 'utf8');
+const SRC = ['record-findings', 'final-review']
+  .map((m) => fs.readFileSync(`scripts/lib/store/runs-findings/${m}.mjs`, 'utf8'))
+  .join('\n');
 
 // Read the marker from source rather than importing it: the module is re-exported
 // by `scripts/learning-store.mjs` via `export *`, and that barrel's surface is

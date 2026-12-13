@@ -100,39 +100,26 @@ describe('recordAdjudicationEvent — remediation_state reaches audit_findings (
       'the event row and audit_findings must not disagree — divergence IS the defect');
   });
 
-  test('an event omitting remediationState is REFUSED, leaving both axes untouched', async () => {
-    // The pure sibling asserts that `buildFindingAdjudicationPatch` omits the
-    // key when the event carries no remediationState, so a later event "cannot
-    // null an existing state". Against a real schema that path is unreachable:
-    // `finding_adjudication_events.remediation_state` is NOT NULL, so the INSERT
-    // fails before the UPDATE runs and `withTx` rolls the whole thing back.
-    //
-    // The end state is SAFER than the pure test describes — neither axis moves,
-    // not just the remediation one — but it is reached by a different mechanism,
-    // and only a live schema can show that. Recording it here so the next reader
-    // does not conclude from the patch-builder test that a partial adjudication
-    // is a supported call shape. It is not; the store fails closed on it.
+  test('an event omitting remediationState follows the finding\'s current state on both sides', async () => {
+    // `finding_adjudication_events.remediation_state` is NOT NULL. Until
+    // debt-cluster f676dbd398ca the omitted value rolled the whole ruling back,
+    // while the finding patch treated it as "keep". Only a live schema shows that.
     await store.recordAdjudicationEvent(runId, FP, {
       adjudicationOutcome: 'dismissed', ruling: 'overrule', round: 1, adjudicatorKind: 'pipeline', dismissReasonClass: 'other',
     });
 
     const row = await readFinding();
-    assert.equal(row.remediation_state, 'fixed',
-      'the recorded remediation state must survive a refused event');
-    assert.equal(row.adjudication_outcome, 'accepted',
-      'the refused event must not move the adjudication axis either — the tx rolls back whole');
+    assert.equal(row.remediation_state, 'fixed', 'an omitted state must not move the remediation axis');
+    assert.equal(row.adjudication_outcome, 'dismissed', 'the ruling itself must land');
   });
 
-  test('the prior successful event is still the only one on record', async () => {
-    // Guards the rollback claim above from the other side: a partial write that
-    // deleted the old event and then failed to insert would leave zero rows and
-    // still satisfy the assertions above.
+  test('exactly one event row remains, carrying the finding\'s state', async () => {
     const row = await readFinding();
     const evs = await q.many(
       `SELECT adjudication_outcome, remediation_state FROM finding_adjudication_events WHERE finding_id = $1`,
       [row.id]);
-    assert.equal(evs.length, 1, 'exactly one event row must remain — the refused one must not have deleted it');
-    assert.equal(evs[0].adjudication_outcome, 'accepted');
+    assert.equal(evs.length, 1);
+    assert.equal(evs[0].adjudication_outcome, 'dismissed');
     assert.equal(evs[0].remediation_state, 'fixed');
   });
 });

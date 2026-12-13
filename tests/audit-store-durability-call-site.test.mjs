@@ -374,12 +374,12 @@ describe('writer-set oracle — derived from the store modules, not enumerated',
     // SAME expression (an ON CONFLICT target must match an expression index
     // byte-for-byte to resolve against it).
     assert.match(
-      read('scripts/lib/store/runs-findings.mjs'),
+      read('scripts/lib/store/runs-findings/record-findings.mjs'),
       /ON CONFLICT \(\$\{conflictTarget\}\) DO UPDATE SET/,
       'recordFindings must upsert on the declared key via conflictTarget, or a replayed batch aborts on rows the first attempt committed',
     );
     assert.match(
-      read('scripts/lib/store/runs-findings.mjs'),
+      read('scripts/lib/store/runs-findings/record-findings.mjs'),
       /`run_id, finding_fingerprint, pass_name, \(COALESCE\(bucket, ''\)\)`/,
       'the hasBucket branch of conflictTarget must match the live index expression exactly',
     );
@@ -683,7 +683,7 @@ describe('final gate (A+B+C union diff)', () => {
     // un-completable payload that outlives the run it describes. Carrying an
     // error makes it artifact-scoped; a plain Error classifies retryable:false
     // (measured), so it quarantines on the first failure.
-    const src = read('scripts/lib/store/runs-findings.mjs');
+    const src = read('scripts/lib/store/runs-findings/final-review.mjs') + read('scripts/lib/store/runs-findings/record-findings.mjs') + read('scripts/lib/store/runs-findings/run-lifecycle.mjs') + read('scripts/lib/store/runs-findings/pass-stats.mjs') + read('scripts/lib/store/runs-findings/remediation.mjs');
     const block = src.slice(src.indexOf("reason: 'run-row-absent'") - 800, src.indexOf("reason: 'run-row-absent'") + 300);
     assert.match(block, /error: new Error\(/,
       'run-row-absent must carry an error, or a keyed writer retries it for ever');
@@ -693,12 +693,12 @@ describe('final gate (A+B+C union diff)', () => {
     // `finding_fingerprint` is NOT NULL (verified against the live schema), so
     // the shared 'unknown' literal made every hashless finding the same row
     // under the unique index. A derived digest keeps distinct findings distinct.
-    const src = read('scripts/lib/store/runs-findings.mjs');
+    const src = read('scripts/lib/store/runs-findings/record-findings.mjs');
     assert.ok(!/finding_fingerprint: f\._hash \|\| 'unknown'/.test(src),
       'the shared unknown literal collapses every hashless finding onto one row');
-    // The oracle moved to the sibling (runs-findings.mjs may not grow); runs-findings imports it, so the call sites stay in this file.
+    // The oracle moved to the sibling ; record-findings imports it, so the call sites stay in that module.
     assert.match(read('scripts/lib/store/runs-findings-results.mjs'), /export function fingerprintOf\(f\)/);
-    assert.match(src, /import \{ fingerprintOf(, commitMoved)? \} from '\.\/runs-findings-results\.mjs'/);
+    assert.match(src, /import \{[^}]*\bfingerprintOf\b[^}]*\} from '\.\.\/runs-findings-results\.mjs'/);
     // One oracle, not three: the dedup key, the written column and the
     // embedding lookup must all be the same expression.
     const uses = [...(src + read('scripts/lib/store/runs-findings-results.mjs')).matchAll(/fingerprintOf\(/g)];

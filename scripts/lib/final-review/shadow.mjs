@@ -61,6 +61,7 @@ import { getActiveEvalRunId } from '../store/model-eval.mjs';
 import { resolveCandidateRoute } from '../model-eval/route-catalog.mjs';
 import { appendModelEvalShadowObservation } from '../model-eval/finalize-shadow-eval.mjs';
 import { recordFinalReviewFindings } from '../../learning-store.mjs';
+import { resolveScopeRepoId } from '../store/run-repo-id.mjs';
 
 /**
  * Resolve the shadow reviewer config into a concrete plan, or a skip reason.
@@ -558,7 +559,7 @@ export function resolveShadowEnvelopeScope({ envelopeScopeCli = null, campaignDi
  *   (`modelEvalOverride` with `shadow.state !== 'ready'`) never reach the
  *   code path that calls it, so they may omit it.
  */
-export async function runShadowAndPersist(result, primaryModel, runId, { planContent, transcriptContent, projectContext, auditMode }, { modelEvalOverride = null, envelopeScopeCli = null, campaignDigest = null, persistFn = recordFinalReviewFindings, reviewRound = null, reviewerEventsFn = recordReviewerEvents, runReviewWithRetry, appendModelEvalShadowObservationFn = appendModelEvalShadowObservation, buildShadowClientFn = buildShadowClient } = {}) {
+export async function runShadowAndPersist(result, primaryModel, runId, { planContent, transcriptContent, projectContext, auditMode }, { modelEvalOverride = null, envelopeScopeCli = null, campaignDigest = null, persistFn = recordFinalReviewFindings, reviewRound = null, reviewerEventsFn = recordReviewerEvents, resolveRepoIdFn = resolveScopeRepoId, runReviewWithRetry, appendModelEvalShadowObservationFn = appendModelEvalShadowObservation, buildShadowClientFn = buildShadowClient } = {}) {
   // `persistFn` is a test seam ONLY, same shape as `modelEvalOverride` above —
   // production always takes the default (the real store writer). Lets the
   // producer→store contract test capture the payload this function builds
@@ -676,7 +677,18 @@ export async function runShadowAndPersist(result, primaryModel, runId, { planCon
   // Cloud persistence — primary always (when cloud+runId); shadow only when ran.
   if (!runId) return;
   const persistPayload = buildFinalReviewPersistPayload({ result, diff, primaryModel, shadow });
-  const persistResult = await persistFn(runId, persistPayload);
+  // The run must be this repo's; an unresolved identity is warned about and unguarded.
+  const persistResult = await persistFn(runId, { ...persistPayload, repoId: await resolveRepoIdFn() });
+  if (persistResult?.reason === 'foreign-run') {
+    process.stderr.write(`  [shadow-review] WARNING: run ${runId} belongs to another repo — the final review was NOT persisted\n`);
+  }
+  // `primary: 'skipped'` is the deliberate no-write (no primary ran), already reported by the writer.
+  if (persistResult?.findingsRecorded === false && !persistResult.reason && persistResult.primary !== 'skipped') {
+    process.stderr.write(`  [shadow-review] WARNING: run ${runId} — the final review was NOT recorded (findings or their transaction failed)\n`);
+  }
+  if (persistResult?.metaSkippedFields?.length) {
+    process.stderr.write(`  [shadow-review] WARNING: run ${runId} — review metadata is INCOMPLETE, skipped: ${persistResult.metaSkippedFields.join(', ')}\n`);
+  }
   // PRIMARY reviewer only: the shadow stays observation-only. Reversals become `reviewer` events on the source rows
   // (audit-telemetry-capture Decision 4); never throws, so a store failure cannot cost the review its result.
   // Wrapped: the lazy imports inside the production wiring can reject too, and telemetry must not cost the review its result.

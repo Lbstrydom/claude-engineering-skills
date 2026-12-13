@@ -107,6 +107,7 @@ export async function finalReviewAdjudicateCmd(ctx) {
   const res = await ctx.deps.adjudicateFinalReviewFinding(runId, fingerprint, action, {
     ...bucketOpt(ctx),
     ...(note ? { rationale: note } : {}),
+    repoId: await ctx.deps.resolveScopeRepoId?.(),
   });
   if (!res.ok) {
     const hint = bucketHint(res, 'no-match-in-bucket',
@@ -141,6 +142,7 @@ export async function finalReviewRecordFixCmd(ctx) {
     commitSha: ctx.flag('commit'),
     ...(state ? { state } : {}),
     ...bucketOpt(ctx),
+    repoId: await ctx.deps.resolveScopeRepoId?.(),
   };
   const res = await ctx.deps.recordFinalReviewFix(runId, fingerprint, opts);
   if (!res.ok) {
