@@ -26,7 +26,7 @@ export const DISCOVER_COMMITS_SQL = `SELECT DISTINCT ON (ar.id) ar.id, ar.commit
  * keys leaves which re-audit's row survives to the planner.
  */
 export const EXTERNAL_FINDINGS_SQL = `SELECT DISTINCT ON (v.commit_sha, v.audited_sha, v.audited_tree, v.arm, v.canonical_id)
-            v.commit_sha, v.audited_sha, v.audited_tree, v.run_id, ar.created_at AS run_created_at, v.arm, v.severity, v.outcome, v.canonical_id, v.finding_fingerprint,
+            v.commit_sha, v.audited_sha, v.audited_tree, v.run_id, (extract(epoch FROM ar.created_at) * 1000000)::bigint AS run_created_us, v.arm, v.severity, v.outcome, v.canonical_id, v.finding_fingerprint,
             af.category, af.primary_file, af.detail_snapshot AS detail
        FROM model_ab_finding_scores v
        JOIN audit_runs ar ON ar.id = v.run_id

@@ -58,8 +58,8 @@ test('the external query selects and de-duplicates by unit identity', () => {
 
 test('pass-through commits keep one row per (commit, arm, canonical): the newest audit run, as before units', () => {
   const rows = [
-    { ...ext('m', 'a1', 't1'), run_created_at: '2026-01-01T00:00:00Z', run_id: 'r1' },
-    { ...ext('m', 'a2', 't2'), run_created_at: '2026-01-02T00:00:00Z', run_id: 'r2' },
+    { ...ext('m', 'a1', 't1'), run_created_us: '1767225600000100', run_id: 'r1' },
+    { ...ext('m', 'a2', 't2'), run_created_us: '1767225600000900', run_id: 'r2' },
   ];
   const manual = scopeExternalToUnits(rows, [run([{ sha: 'm' }])]);
   assert.deepEqual(manual.rows.map((x) => x.run_id), ['r2']);
@@ -74,6 +74,15 @@ test('a commit reviewed both as a unit and as a whole commit diff is scoped AND 
 });
 
 test('the external query selects the run order columns the de-duplication needs', () => {
-  assert.match(EXTERNAL_FINDINGS_SQL, /ar\.created_at AS run_created_at/);
+  assert.match(EXTERNAL_FINDINGS_SQL, /AS run_created_us/);
   assert.match(EXTERNAL_FINDINGS_SQL, /v\.run_id/);
+});
+
+test('a unit whose review never ran and left no findings neither conflates nor scopes', () => {
+  const rows = [ext('h', 'a1', 't1', 'k1'), ext('h', 'a2', 't2', 'k2')];
+  const r = scopeExternalToUnits(rows, [run([{ sha: 'h', unitKey: 'a1:t1', state: 'ran' }, { sha: 'h', unitKey: 'a2:t2', state: 'diff-error' }])]);
+  assert.equal(r.refuse, false);
+  assert.deepEqual(r.rows.map((x) => x.canonical_id), ['k1']);
+  const partial = scopeExternalToUnits(rows, [run([{ sha: 'h', unitKey: 'a1:t1', state: 'ran' }, { sha: 'h', unitKey: 'a2:t2', state: 'provider-error', findings: [{}] }])]);
+  assert.equal(partial.refuse, true);
 });

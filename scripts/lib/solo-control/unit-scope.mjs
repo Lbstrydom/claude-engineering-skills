@@ -17,7 +17,7 @@ export function unitKeyOf(row) {
  * apart, so a commit passed through unscoped would otherwise count one defect once per round.
  */
 function newestPerCanonical(rows) {
-  const when = (r) => new Date(r.run_created_at ?? 0).getTime();
+  const when = (r) => Number(r.run_created_us ?? 0); // microseconds: a JS Date would drop them and let run_id decide
   const rank = (a, b) => when(b) - when(a) || String(b.run_id).localeCompare(String(a.run_id), 'en') || String(a.finding_fingerprint).localeCompare(String(b.finding_fingerprint), 'en');
   const best = new Map();
   for (const r of rows) {
@@ -37,7 +37,8 @@ export function scopeExternalToUnits(extRows, soloRuns, { allowConflation = fals
   const unitsByCommit = new Map(); // only discovered units (key `sha:tree`); a bare-sha key is a manual commit
   const wholeCommit = new Set(); // commits some solo run reviewed as a commit diff, not as a unit
   for (const run of soloRuns) for (const c of run.perCommit || []) {
-    if (!c.unitKey || !String(c.unitKey).includes(':')) { if (!c.state || c.state === 'ran') wholeCommit.add(c.sha); continue; }
+    if (c.state && c.state !== 'ran' && !c.findings?.length) continue; // reviewed nothing: covers no unit and no commit
+    if (!c.unitKey || !String(c.unitKey).includes(':')) { wholeCommit.add(c.sha); continue; }
     if (!unitsByCommit.has(c.sha)) unitsByCommit.set(c.sha, new Set());
     unitsByCommit.get(c.sha).add(c.unitKey);
   }
