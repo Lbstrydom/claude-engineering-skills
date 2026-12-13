@@ -38,7 +38,7 @@ describe('unit identity on model_ab_finding_scores (DB integration)', { skip }, 
         [id, repoId, STAGE, HEAD, tree ? hex('9') : null, tree, String(10 - i)]);
       await q.query(
         `INSERT INTO audit_findings (run_id, finding_fingerprint, pass_name, severity, category)
-         VALUES ($1, $2, 'structure', 'HIGH', 'test')`, [id, `fp-${id}`]);
+         VALUES ($1, $2, 'structure', 'HIGH', 'test')`, [id, `fp-${HEAD}`]); // ONE fingerprint, so one canonical_id: only the unit identity keeps the rounds apart
     }
   });
 

@@ -13,6 +13,21 @@ export function unitKeyOf(row) {
 }
 
 /**
+ * One row per (commit, arm, canonical_id): the newest audit run, then run id, then fingerprint. The query keeps units
+ * apart, so a commit passed through unscoped would otherwise count one defect once per round.
+ */
+function newestPerCanonical(rows) {
+  const when = (r) => new Date(r.run_created_at ?? 0).getTime();
+  const rank = (a, b) => when(b) - when(a) || String(b.run_id).localeCompare(String(a.run_id), 'en') || String(a.finding_fingerprint).localeCompare(String(b.finding_fingerprint), 'en');
+  const best = new Map();
+  for (const r of rows) {
+    const key = JSON.stringify([r.commit_sha, r.arm, r.canonical_id]);
+    if (!best.has(key) || rank(r, best.get(key)) < 0) best.set(key, r);
+  }
+  return [...best.values()];
+}
+
+/**
  * @param {object[]} extRows rows from `fetchExternalFindings` (carry commit_sha, audited_sha, audited_tree)
  * @param {{perCommit?: {sha: string, unitKey?: string}[]}[]} soloRuns
  * @param {{allowConflation?: boolean}} [opts]
@@ -20,8 +35,9 @@ export function unitKeyOf(row) {
  */
 export function scopeExternalToUnits(extRows, soloRuns, { allowConflation = false } = {}) {
   const unitsByCommit = new Map(); // only discovered units (key `sha:tree`); a bare-sha key is a manual commit
+  const wholeCommit = new Set(); // commits some solo run reviewed as a commit diff, not as a unit
   for (const run of soloRuns) for (const c of run.perCommit || []) {
-    if (!c.unitKey || !String(c.unitKey).includes(':')) continue;
+    if (!c.unitKey || !String(c.unitKey).includes(':')) { if (!c.state || c.state === 'ran') wholeCommit.add(c.sha); continue; }
     if (!unitsByCommit.has(c.sha)) unitsByCommit.set(c.sha, new Set());
     unitsByCommit.get(c.sha).add(c.unitKey);
   }
@@ -38,6 +54,7 @@ export function scopeExternalToUnits(extRows, soloRuns, { allowConflation = fals
     dropped++;
     return false;
   });
+  for (const commit of [...unitsByCommit.keys()].filter((k) => wholeCommit.has(k))) logs.push(`⚠ commit ${commit.slice(0, 12)} was also reviewed as a whole commit diff, not as its audited unit; external rows are scoped to the unit.`);
   if (dropped) logs.push(`  ${dropped} external row(s) dropped: not from the audited unit of their commit (other tree, or no identity).`);
-  return { rows, dropped, refuse, conflated, logs };
+  return { rows: newestPerCanonical(rows), dropped, refuse, conflated, logs };
 }

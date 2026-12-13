@@ -19,12 +19,14 @@ export const DISCOVER_COMMITS_SQL = `SELECT DISTINCT ON (ar.id) ar.id, ar.commit
       ORDER BY ar.id`;
 
 /**
- * External-arm (A/B/C) findings for a commit set, one row per (commit, arm, canonical_id). The pick among re-audits is
- * DETERMINISTIC and per audit UNIT (audited_sha, audited_tree), so two rounds on one HEAD stay apart: newest audit run first, then run id and fingerprint as a total order — an ORDER BY of only the DISTINCT ON
+ * External-arm (A/B/C) findings for a commit set, one row per (commit, unit, arm, canonical_id) (`scopeExternalToUnits` then
+ * narrows to one per commit). The pick among re-audits is
+ * DETERMINISTIC and per audit UNIT (audited_sha, audited_tree), so two rounds on one HEAD stay apart: newest audit run
+ * first, then run id and fingerprint as a total order — an ORDER BY of only the DISTINCT ON
  * keys leaves which re-audit's row survives to the planner.
  */
 export const EXTERNAL_FINDINGS_SQL = `SELECT DISTINCT ON (v.commit_sha, v.audited_sha, v.audited_tree, v.arm, v.canonical_id)
-            v.commit_sha, v.audited_sha, v.audited_tree, v.arm, v.severity, v.outcome, v.canonical_id, v.finding_fingerprint,
+            v.commit_sha, v.audited_sha, v.audited_tree, v.run_id, ar.created_at AS run_created_at, v.arm, v.severity, v.outcome, v.canonical_id, v.finding_fingerprint,
             af.category, af.primary_file, af.detail_snapshot AS detail
        FROM model_ab_finding_scores v
        JOIN audit_runs ar ON ar.id = v.run_id

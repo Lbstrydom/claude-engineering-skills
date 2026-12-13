@@ -20,8 +20,8 @@ test('two units on one HEAD refuse, naming both', () => {
   assert.match(r.logs.join('\n'), /a1:t1[\s\S]*a2:t2[\s\S]*--allow-unit-conflation/);
 });
 
-test('allowConflation passes rows through untouched and warns', () => {
-  const rows = [ext('h', 'a1', 't1'), ext('h', 'a2', 't2')];
+test('allowConflation passes every unit\'s rows through and warns', () => {
+  const rows = [ext('h', 'a1', 't1', 'k1'), ext('h', 'a2', 't2', 'k2')];
   const r = scopeExternalToUnits(rows, [run([{ sha: 'h', unitKey: 'a1:t1' }, { sha: 'h', unitKey: 'a2:t2' }])], { allowConflation: true });
   assert.equal(r.refuse, false);
   assert.deepEqual(r.rows, rows);
@@ -54,4 +54,26 @@ test('the external query selects and de-duplicates by unit identity', () => {
   assert.match(EXTERNAL_FINDINGS_SQL, /v\.audited_sha/);
   assert.match(EXTERNAL_FINDINGS_SQL, /v\.audited_tree/);
   assert.match(EXTERNAL_FINDINGS_SQL, /DISTINCT ON \(v\.commit_sha, v\.audited_sha, v\.audited_tree, v\.arm, v\.canonical_id\)/);
+});
+
+test('pass-through commits keep one row per (commit, arm, canonical): the newest audit run, as before units', () => {
+  const rows = [
+    { ...ext('m', 'a1', 't1'), run_created_at: '2026-01-01T00:00:00Z', run_id: 'r1' },
+    { ...ext('m', 'a2', 't2'), run_created_at: '2026-01-02T00:00:00Z', run_id: 'r2' },
+  ];
+  const manual = scopeExternalToUnits(rows, [run([{ sha: 'm' }])]);
+  assert.deepEqual(manual.rows.map((x) => x.run_id), ['r2']);
+  const allowed = scopeExternalToUnits(rows, [run([{ sha: 'm', unitKey: 'a1:t1' }, { sha: 'm', unitKey: 'a2:t2' }])], { allowConflation: true });
+  assert.deepEqual(allowed.rows.map((x) => x.run_id), ['r2']);
+});
+
+test('a commit reviewed both as a unit and as a whole commit diff is scoped AND warned about', () => {
+  const r = scopeExternalToUnits([ext('h', 'a1', 't1')], [run([{ sha: 'h', unitKey: 'a1:t1' }]), { armLabel: 'A', perCommit: [{ sha: 'h', state: 'ran' }] }]);
+  assert.equal(r.refuse, false);
+  assert.match(r.logs.join('\n'), /whole commit diff/);
+});
+
+test('the external query selects the run order columns the de-duplication needs', () => {
+  assert.match(EXTERNAL_FINDINGS_SQL, /ar\.created_at AS run_created_at/);
+  assert.match(EXTERNAL_FINDINGS_SQL, /v\.run_id/);
 });
