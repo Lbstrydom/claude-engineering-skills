@@ -430,6 +430,15 @@ function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }) {
 
 const UNREADABLE = 'unreadable';
 
+/** What git would see at `file`, without following a link: a symlink is its target string, not the bytes behind it. */
+export function contentId(file) {
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink()) return `link:${fs.readlinkSync(file)}`;
+    return st.isFile() ? createHash('sha256').update(fs.readFileSync(file)).digest('hex') : UNREADABLE;
+  } catch (err) { return err.code === 'ENOENT' ? 'absent' : UNREADABLE; }
+}
+
 /**
  * Every tracked dirty path with everything a restore would overwrite: its porcelain v2 record (status, modes, HEAD and index
  * blobs) and its working-tree bytes. A deleted file is a state of its own; any other read failure is never equal to a proof.
@@ -447,10 +456,7 @@ function dirtyState(git, repoRoot) {
     const paths = [rec.split(' ').slice(skip).join(' ')];
     if (rec[0] === '2') paths.push(records[++i]);
     for (const rel of paths) {
-      let bytes;
-      try { bytes = createHash('sha256').update(fs.readFileSync(path.join(repoRoot, rel))).digest('hex'); }
-      catch (err) { bytes = err.code === 'ENOENT' ? 'absent' : UNREADABLE; }
-      state.set(rel, `${meta} ${bytes}`);
+      state.set(rel, `${meta} ${contentId(path.join(repoRoot, rel))}`);
     }
   }
   return state;

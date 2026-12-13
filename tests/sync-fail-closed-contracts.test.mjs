@@ -16,7 +16,7 @@ import { createBlockRun } from '../scripts/lib/sync-block-run.mjs';
 import { adoptionState } from '../scripts/lib/sync-divergence.mjs';
 import { buildReceiptEntry, receiptShouldWrite } from '../scripts/lib/sync-receipt.mjs';
 import { executeGarbageCollection, carriedForFailedDeletions, planGarbageCollection } from '../scripts/lib/sync-gc.mjs';
-import { enforceBaseLag, spawnRunner } from '../scripts/lib/sync-base-lag.mjs';
+import { enforceBaseLag, spawnRunner, contentId } from '../scripts/lib/sync-base-lag.mjs';
 import { git } from './lib/hook-test-helpers.mjs';
 import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
@@ -168,5 +168,21 @@ describe('sync-refresh refuses a repeated flag', () => {
     const r = spawnSync(process.execPath, ['scripts/sync-refresh.mjs', '--target', '--target', 'x'], { encoding: 'utf8' });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /--target given more than once/);
+  });
+});
+
+describe('the content identity of a symlink', () => {
+  it('is its target, not the bytes behind it', (tc) => {
+    const dir = mkdtemp('link-id-');
+    try {
+      fs.writeFileSync(path.join(dir, 'a'), 'same');
+      fs.writeFileSync(path.join(dir, 'b'), 'same');
+      try { fs.symlinkSync('a', path.join(dir, 'l'), 'file'); } catch (e) { tc.skip(`no symlink permission: ${e.code}`); return; }
+      const before = contentId(path.join(dir, 'l'));
+      fs.unlinkSync(path.join(dir, 'l'));
+      fs.symlinkSync('b', path.join(dir, 'l'), 'file');
+      assert.notEqual(contentId(path.join(dir, 'l')), before);
+      assert.equal(contentId(path.join(dir, 'a')), contentId(path.join(dir, 'b')), 'control: equal files are equal');
+    } finally { rmrf(dir); }
   });
 });
