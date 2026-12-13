@@ -371,3 +371,14 @@ describe('two slots through the CLI', () => {
     assert.match(none.stdout, /no reclaimed run/);
   });
 });
+
+describe('a second-slot run after the count goes back to one', () => {
+  it('still stops the verdict from saying yes', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0);
+    const lease = w.read();
+    fs.writeFileSync(w.leaseFile, JSON.stringify({ ...lease, heavy: null, heavy2: lease.heavy, heavySlots: 1 }));
+    const out = w.runB(['lease', 'status', '--json'], { FLEET_HOST_LOAD_PIN: '{"cpuBusyPct":5,"memFreeMb":65536}' }).json;
+    assert.equal(out.verdict.mayStart, false, out.verdict.line);
+  });
+});

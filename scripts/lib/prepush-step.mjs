@@ -47,6 +47,7 @@ export function describeLeaseHolder({ env = process.env, now = new Date(), read 
       ? `held by ${h.holder} (${h.repo}) for ${h.kind} until ${hhmm(h.expiresAt)}`
       : `expired slot of ${h.holder} (${h.repo}) (${heavy.verdict})`);
     const held = [[s.holder, s.heavy], [s.holder2, s.heavy2]].filter(([h, heavy]) => h && heavy.state !== 'free').map(([h, heavy]) => line(h, heavy));
+    for (const d of s.dormant.filter((x) => x.awake)) held.push(`reclaimed run of ${d.holder} (${d.repo}) still working`);
     return held.length ? `machine lease: ${held.join('; ')}` : 'machine lease: free';
   } catch (e) {
     return `machine lease unknown (${e.message})`;

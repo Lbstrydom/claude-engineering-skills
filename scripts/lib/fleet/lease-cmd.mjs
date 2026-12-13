@@ -363,8 +363,9 @@ export function cmdLease(ctx, flags, positionals) {
     // holderTree samples a HELD slot's process tree after this read; a held slot already says no, so a release during it can only make this conservative.
     const second = s.holder2 ? holderTree({ ...s, holder: s.holder2, heavy: s.heavy2 }, probe, ctx.env) : Promise.resolve(null);
     // A dry run of the real decision (nothing is written): may THIS repo start a run beside the ones going?
-    const slots = s.heavySlots === 2 && !host.off
-      ? decideAcquire(read.lease, { identity: { repoKey: repo.repoKey, holder: '-status' }, repo: repo.repo, kind: 'gate', forMin: 30 }, ctx.now, withHost(probe, host.assessment, ctx.now))
+    // Also with the count back at one: a run still in the second slot, or a woken reclaimed one, keeps counting.
+    const slots = s.heavySlots === 2 || s.holder2 || s.dormant.length
+      ? decideAcquire(read.lease, { identity: { repoKey: repo.repoKey, holder: '-status' }, repo: repo.repo, kind: 'gate', forMin: 30 }, ctx.now, host.off ? probe : withHost(probe, host.assessment, ctx.now))
       : null;
     return Promise.all([holderTree(s, probe, ctx.env), second]).then(([tree, tree2]) => {
       const cpu = ctx.cpuReading; // measured before the lease was read (above)
@@ -377,7 +378,7 @@ export function cmdLease(ctx, flags, positionals) {
       lines.push(host.line);
       const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment, waiters: s.waiters.filter((w) => w.repoKey !== repo.repoKey), thisRepo: repo.repo, slots: slots && { ok: slots.ok, slot: slots.slot, reason: slots.reason } });
       lines.push(verdict.line);
-      return ok({ sub, dir, lease: s, cpu, verdict, ...(tree ? { tree } : {}), text: lines.join('\n') });
+      return ok({ sub, dir, lease: s, cpu, verdict, ...(tree ? { tree } : {}), ...(tree2 ? { tree2 } : {}), text: lines.join('\n') });
     });
   }
 
