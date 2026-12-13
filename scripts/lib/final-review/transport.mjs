@@ -184,7 +184,7 @@ export const REVIEW_TRANSPORTS = {
     };
   },
 
-  async anthropic(client, { model, maxTokens, systemPrompt, userPrompt, toolSchema, signal }) {
+  async anthropic(client, { model, maxTokens, systemPrompt, userPrompt, toolSchema, signal, forceToolChoice = false }) {
     // FORCED TOOL-USE, not a prompt instruction (2026-07-26). Gemini gets a real
     // `responseSchema`; this transport used to get only "Output strictly valid
     // JSON", which enforces nothing. Opus duly returned a review whose finding
@@ -262,7 +262,10 @@ export const REVIEW_TRANSPORTS = {
       // input_schema on any call it makes. The case `auto` reopens is the model
       // answering in prose instead, and that is already a loud throw below
       // (retried by runReviewWithRetry), never a malformed write.
-      req.tool_choice = { type: 'auto' };
+      //
+      // `forceToolChoice` is the LAST-attempt escape (runReviewWithRetry): when `auto` has already answered in prose once, a forced call
+      // trades the reasoning budget for a review that exists. Never the first attempt (see the measurement above).
+      req.tool_choice = forceToolChoice ? { type: 'tool', name: ANTHROPIC_REVIEW_TOOL_NAME } : { type: 'auto' };
     }
     // Stream — non-streaming create() throws above the SDK's max_tokens ceiling.
     const r = await streamAnthropicMessage(client, req, { signal });
@@ -297,10 +300,9 @@ export const REVIEW_TRANSPORTS = {
         // the tiered discovery generator's error).
         throw Object.assign(new Error(
           `anthropic response contained no ${ANTHROPIC_REVIEW_TOOL_NAME} tool call `
-          + `(stop_reason: ${r.stop_reason ?? 'unknown'}). Under CLAUDE_BACKEND=cli the `
-          + 'tools/tool_choice params are silently dropped — this transport needs the sdk backend. '
-          + `Otherwise the model answered in prose under tool_choice:'auto' instead of calling the tool.`
-        ), { usage }); // the response was billed even though it is unusable
+          + `(stop_reason: ${r.stop_reason ?? 'unknown'}). The model answered in prose under tool_choice:${forceToolChoice ? "'tool'" : "'auto'"} instead of calling the tool. `
+          + 'This is not a backend fault: the cli backend THROWS on tools/tool_choice rather than dropping them (anthropic-cli-faithfulness), and every final-review client is pinned to sdk.'
+        ), { usage, noToolCall: true }); // the response was billed even though it is unusable
       }
       // Re-serialize so the shared downstream path (parse → truncate → Zod) is
       // byte-identical across transports; parseReviewJson handles clean JSON first.
@@ -407,7 +409,7 @@ export const REVIEW_TRANSPORTS = {
  *   module.
  * @returns {Promise<{result: object, usage: object, latencyMs: number}>}
  */
-export async function callReviewer(client, { transportKind, model, systemPrompt, userPrompt, zodSchema, jsonSchema, toolSchema, passName, requestExtras, openAiJsonSchema, onController }) {
+export async function callReviewer(client, { transportKind, model, systemPrompt, userPrompt, zodSchema, jsonSchema, toolSchema, passName, requestExtras, openAiJsonSchema, onController, forceToolChoice }) {
   const startMs = Date.now();
   const label = passName || 'final-review';
   const adapter = REVIEW_TRANSPORTS[transportKind];
@@ -442,7 +444,7 @@ export async function callReviewer(client, { transportKind, model, systemPrompt,
         // A reservation that stalled past the deadline and then succeeded must not START the request: nothing was sent.
         if (controller.signal.aborted) throw Object.assign(new Error(`Timeout after ${(TIMEOUT_MS / 1000).toFixed(0)}s (before the request was sent)`), { budgetNotSent: true });
         return Promise.race([
-        adapter(client, { model, maxTokens: MAX_OUTPUT_TOKENS, systemPrompt, userPrompt, jsonSchema, toolSchema, signal: controller.signal, requestExtras, openAiJsonSchema }),
+        adapter(client, { model, maxTokens: MAX_OUTPUT_TOKENS, systemPrompt, userPrompt, jsonSchema, toolSchema, signal: controller.signal, requestExtras, openAiJsonSchema, forceToolChoice }),
         timeoutPromise,
       ]);
       },
@@ -522,6 +524,7 @@ export async function callReviewer(client, { transportKind, model, systemPrompt,
     if (err.status) wrapped.status = err.status; // preserve for classifyLlmError (404 → non-retryable)
     if (err.usage) wrapped.usage = err.usage; // billed-but-unusable response (see runReviewWithRetry)
     if (err.truncated) wrapped.truncated = true; // structured, so the retry never matches on prose
+    if (err.noToolCall) wrapped.noToolCall = true; // same: the forced-tool retry keys on this, never on the message
     // A timeout must stay classifiable AFTER the wrap. `classifyLlmError` reads
     // `name`/`code` to reach its `timeout` branch, and both are lost here — the
     // wrapped error carries only a message, so every abort was classified
@@ -645,4 +648,14 @@ export async function streamAnthropicMessage(client, params, { signal } = {}) {
   // `|| '{}'` fallback, and an empty block would mask a dropped tool call.
   if (text) content.push({ type: 'text', text });
   return { content, usage, stop_reason: stopReason };
+}
+
+/**
+ * The options for the next attempt after a prose-only answer (AIO-3), or null when the error is not that. The model answered under
+ * tool_choice:'auto' without calling submit_review; one retry forces the call, trading the reasoning budget for a review that exists.
+ */
+export function forcedToolOptions(err, options = {}, attempt = 1) {
+  if (err?.noToolCall !== true || options.forceToolChoice) return null;
+  process.stderr.write(`  [final-review] no submit_review tool call on attempt ${attempt} — retrying with the tool call forced...\n`);
+  return { ...options, forceToolChoice: true };
 }

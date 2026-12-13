@@ -151,8 +151,7 @@ import {
   callReviewer,
   streamAnthropicMessage,
   REVIEW_TRANSPORTS,
-  GEMINI_THINKING_BUDGET_BY_EFFORT,
-} from './lib/final-review/transport.mjs';
+  GEMINI_THINKING_BUDGET_BY_EFFORT, forcedToolOptions } from './lib/final-review/transport.mjs';
 
 // ── Provider descriptor catalog (relocated to lib/final-review/providers.mjs) ──
 // Pure relocation (Phase 2). selectProvider / applyProviderSetting /
@@ -258,7 +257,7 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
   // byte-identical to the pre-extraction behaviour (plan KD-1: threaded as a
   // parameter, NOT as a second module-global — `_roleAddendum` already has a
   // documented non-reentrancy caveat and adding a consumer would compound it).
-  const { envelopeScope = 'full', primaryResult = null, roundBlock = '', allowInfraScope = false } = options;
+  const { envelopeScope = 'full', primaryResult = null, roundBlock = '', allowInfraScope = false, forceToolChoice = false } = options;
   const reduced = isReducedScope(envelopeScope);
 
   // Parse transcript to extract code file paths for direct code inclusion
@@ -517,7 +516,7 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
     // `_activeReviewController` is owned HERE (the watchdog that reads it
     // stays in this file) — `callReviewer` (now in transport.mjs) no longer
     // writes it directly, per the plan's Symbol/Dependency Matrix.
-    onController: (c) => { _activeReviewController = c; },
+    onController: (c) => { _activeReviewController = c; }, forceToolChoice,
   });
   // Stamped on the RESULT, not just returned, so it survives every downstream
   // path unchanged — the primary's `--out` JSON spreads `{...result}`, and the
@@ -696,15 +695,16 @@ function isJsonTruncationError(err) {
 export async function runReviewWithRetry(provider, client, planContent, transcriptContent, projectContext, auditMode, modelOverride = null, options = {}) {
   const MAX_ATTEMPTS = 2;
   let txContent = transcriptContent;
-  let billed = null; // usage of failed-but-answered attempts: each was billed, so each is summed in
+  let billed = null, attemptOptions = options; // billed: usage of failed-but-answered attempts, each billed so each is summed in
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      const r = await runFinalReview(provider, client, planContent, txContent, projectContext, auditMode, modelOverride, options);
+      const r = await runFinalReview(provider, client, planContent, txContent, projectContext, auditMode, modelOverride, attemptOptions);
       return { ...r, usage: billed ? sumUsage(billed, r.usage) : r.usage, transcriptContent: txContent };
     } catch (err) {
       billed = sumUsage(billed, err.usage ?? null);
       if (billed) err.usage = billed;
-      if (!isJsonTruncationError(err) || attempt >= MAX_ATTEMPTS) throw err;
+      const forced = attempt < MAX_ATTEMPTS && forcedToolOptions(err, options, attempt); // AIO-3: prose answer, retry with the tool call forced
+      if (forced) { attemptOptions = forced; continue; } if (!isJsonTruncationError(err) || attempt >= MAX_ATTEMPTS) throw err;
       process.stderr.write(`  [final-review] JSON truncation on attempt ${attempt} — retrying with conciseness instruction...\n`);
       txContent = JSON.stringify({
         ...JSON.parse(txContent),
