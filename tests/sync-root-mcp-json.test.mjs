@@ -95,6 +95,12 @@ describe('renderOutbound(.mcp.json) — merge semantics', () => {
     assert.equal(p.extra, true);
   });
 
+  it('a url server over a consumer stdio one does not inherit `type: stdio`', () => {
+    const url = JSON.stringify({ mcpServers: { s: { url: 'https://x.example/mcp' } } });
+    const theirs = JSON.stringify({ mcpServers: { s: { type: 'stdio', command: 'node', args: ['a.js'] } } });
+    assert.deepEqual(JSON.parse(render(url, theirs).content).mcpServers.s, { url: 'https://x.example/mcp' });
+  });
+
   it('malformed consumer JSON is a collision: the sync does not claim the file', () => {
     const bad = decideUnmanifested({
       srcRel: '.mcp.json', dstRel: '.mcp.json', destContent: '{ not json', sourceText: SRC, rewriteConfig: cfg, bannerMarker: 'x',

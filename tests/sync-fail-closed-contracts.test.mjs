@@ -74,7 +74,14 @@ describe('a folder whose prune failed', () => {
 });
 
 describe('the fast-forward restore', () => {
-  it('refuses when a classified file is edited before it is restored', () => {
+  for (const [name, edit] of [
+    ['edited before the restore', (file) => fs.writeFileSync(file, 'the user typed this\n')],
+    ['staged differently while the bytes stay put', (file, consumer) => {
+      fs.writeFileSync(file, 'a staged version\n');
+      git(['add', 'synced.md'], consumer);
+      fs.writeFileSync(file, 'sync wrote this\n');
+    }],
+  ]) it(`refuses when a classified file is ${name}`, () => {
     const dir = mkdtemp('ff-recheck-');
     try {
       const origin = path.join(dir, 'origin.git');
@@ -96,14 +103,14 @@ describe('the fast-forward restore', () => {
       const real = spawnRunner;
       const racing = (cmd, args, opts) => {
         // The user's edit lands between the classification and the restore.
-        if (args.includes('stash')) fs.writeFileSync(file, 'the user typed this\n');
+        if (args.includes('stash')) edit(file, consumer);
         return real(cmd, args, opts);
       };
       const classify = () => ({ ok: true, clean: false, syncOwned: [{ status: ' M', path: 'synced.md', origPath: null }], needsReview: [], other: [], degraded: false });
       const r = enforceBaseLag({ repoRoot: consumer, run: racing, classify });
       assert.equal(r.ok, false, r.lines.join('\n'));
       assert.match(r.lines.join('\n'), /changed after being classified/);
-      assert.equal(fs.readFileSync(file, 'utf8'), 'the user typed this\n');
+      assert.equal(git(['rev-list', '--count', 'HEAD'], consumer).trim(), '1', 'nothing was fast-forwarded');
     } finally { rmrf(dir); }
   });
 });
@@ -116,6 +123,21 @@ describe('the .gitignore ownership question', () => {
     const work = updateManagedBlock(head, ['b/']).content;
     assert.equal(classifyGitignoreTransition(head, work), 'block-only');
     assert.equal(classifyGitignoreTransition(head, `\n\n${work}`), 'mixed');
+  });
+
+  it('a first insertion is block-only with its one separator, mixed with any further blank line', () => {
+    const work = updateManagedBlock('a\n', ['x/']).content;
+    assert.equal(classifyGitignoreTransition('a\n', work), 'block-only');
+    assert.equal(classifyGitignoreTransition('a\n', `\n${work}`), 'mixed');
+    assert.equal(classifyGitignoreTransition('a\n', `${work}\n`), 'mixed');
+    assert.equal(classifyGitignoreTransition('a\n', work.replace('a\n\n', 'a\n\n\n')), 'mixed');
+  });
+
+  it('replacing a block leaves mixed line endings outside it untouched', () => {
+    const head = `a\r\nb\n${updateManagedBlock('', ['x/']).content.trim()}\nc\r\n`;
+    const out = updateManagedBlock(head, ['y/']).content;
+    assert.equal(out.startsWith('a\r\nb\n'), true);
+    assert.equal(out.endsWith('\nc\r\n'), true);
   });
 
   it('replacing a block keeps a lone blank line above it', () => {

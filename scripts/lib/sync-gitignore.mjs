@@ -138,10 +138,9 @@ export function updateManagedBlock(existingContent, ignorePatterns) {
   }
 
   // beginIndices.length === 1 && endIndices.length === 1 && orderValid
-  const lines = String(existingContent).split(/\r?\n/);
-  const next = [...lines.slice(0, beginIndices[0]), blockText, ...lines.slice(endIndices[0] + 1)].join(eol);
-  // Preserve trailing newline if original had one.
-  const final = existingContent.endsWith(eol) && !next.endsWith(eol) ? next + eol : next;
+  // Split WITH the line endings, so everything outside the block keeps its own bytes (a mixed-ending file included).
+  const parts = String(existingContent).split(/(\r?\n)/);
+  const final = parts.slice(0, beginIndices[0] * 2).join('') + blockText + parts.slice(endIndices[0] * 2 + 1).join('');
 
   if (final === existingContent) return { content: existingContent, action: 'noop' };
   return { content: final, action: 'replace' };
@@ -184,26 +183,28 @@ export function classifyGitignoreTransition(headText, workText) {
       || (beginIndices.length === 1 && endIndices.length === 1 && orderValid && blockSpan);
     if (!wellFormed) return null;
     const lines = text.split(/\r?\n/);
-    const trim = (ls) => {
-      let a = 0;
-      let b = ls.length;
-      while (a < b && ls[a].trim() === '') a++;
-      while (b > a && ls[b - 1].trim() === '') b--;
-      return ls.slice(a, b);
-    };
     return blockSpan
-      ? { hasBlock: true, block: lines.slice(blockSpan.beginLine, blockSpan.endLine + 1), before: lines.slice(0, blockSpan.beginLine), after: lines.slice(blockSpan.endLine + 1), trim }
-      : { hasBlock: false, before: lines, after: [], trim };
+      ? { hasBlock: true, block: lines.slice(blockSpan.beginLine, blockSpan.endLine + 1), before: lines.slice(0, blockSpan.beginLine), after: lines.slice(blockSpan.endLine + 1) }
+      : { hasBlock: false, before: lines, after: [] };
   };
   const work = split(workText);
   const head = headText === null ? { hasBlock: false, before: [], after: [] } : split(headText);
   if (!work || !head) return 'invalid';
   if (!work.hasBlock) return 'mixed';
   const same = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
-  // With a block on both sides the sync replaces it in place, so the surroundings are exact. Only a first insertion adds a
-  // separator blank line of its own, which is why that case alone ignores exterior blank lines.
-  const outside = head.hasBlock ? (ls) => ls : work.trim;
-  if (!same(outside(head.before), outside(work.before)) || !same(outside(head.after), outside(work.after))) return 'mixed';
+  if (head.hasBlock) {
+    // The sync replaces a block in place, so the surroundings are exact.
+    if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
+  } else {
+    // A first insertion appends: the old lines, at most the one separator blank line, the block, the final newline.
+    const old = [...head.before];
+    while (old.length > 0 && old.at(-1) === '') old.pop();
+    const added = work.before.slice(old.length);
+    const kept = same(old, work.before.slice(0, old.length));
+    const headEndsBlank = head.before.length - old.length > 1;
+    const allowed = headEndsBlank ? head.before.length - old.length - 1 : 1;
+    if (!kept || added.length > allowed || added.some((l) => l !== '') || !same(work.after, [''])) return 'mixed';
+  }
   // Same surroundings AND the same block, yet the texts differ (we already ruled out line endings): only blank lines moved - a hand edit, and
   // nothing the sync wrote. Reporting it block-only would commit a change that is not the block's (final review G1).
   if (head.hasBlock && same(head.block, work.block)) return 'mixed';

@@ -45,7 +45,8 @@ function dropOtherTransport(merged, src) {
       const server = merged?.[root]?.[name];
       if (!server || typeof server !== 'object') continue;
       const stale = ours?.command ? ['url', 'headers'] : ours?.url ? ['command', 'args'] : [];
-      if (ours?.command && !ours.type && server.type !== 'stdio') stale.push('type');
+      // An inherited discriminator that names the other transport goes too.
+      if (!ours?.type && server.type !== undefined && (ours?.command ? server.type !== 'stdio' : ours?.url && server.type === 'stdio')) stale.push('type');
       for (const key of stale) if (ours[key] === undefined) delete server[key];
     }
   }

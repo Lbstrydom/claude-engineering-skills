@@ -345,13 +345,12 @@ function enforceBaseLagCore({ repoRoot, run, classify, dryRun = false, allowStal
   }
   const lag = classifyBaseLag(facts);
   let classified = null;
+  // Read BEFORE classification, so an edit landing at any point after this is seen before the restore.
+  let seen = new Map();
   if (lag === 'behind' && !allowStale) {
+    seen = dirtyState(git, repoRoot);
     try { classified = classify(repoRoot); } catch (e) { classified = { ok: false, error: e?.message || 'classification threw' }; }
   }
-  // The bytes as classified: the restore re-reads them, because an edit made since is not what was proved to be sync output.
-  const seen = classified?.ok
-    ? new Map([...classified.syncOwned, ...classified.needsReview, ...classified.other].map((e) => [e.path, fileHash(repoRoot, e.path)]))
-    : new Map();
   const managedBlockTransition = managedBlockReader
     ? managedBlockReader({ run, repoRoot, baseSha: facts.baseSha })
     : undefined;
@@ -418,7 +417,8 @@ function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }) {
     const snap = git(['stash', 'create']);
     if (snap.error || snap.status !== 0) return refusedFastForward(repoRoot, target, `could not snapshot the sync-written files before restoring them (${firstLine(snap)}); nothing was changed`);
     snapshot = snap.stdout.trim() || null;
-    const edited = plan.discard.filter((p) => seen.has(p) && seen.get(p) !== fileHash(repoRoot, p));
+    const now = dirtyState(git, repoRoot);
+    const edited = plan.discard.filter((p) => !seen.has(p) || seen.get(p) !== now.get(p) || seen.get(p).includes(UNREADABLE));
     if (edited.length > 0) return refusedFastForward(repoRoot, target, `${list(edited)} changed after being classified as sync output; nothing was changed`);
     const restored = git(['restore', '--source=HEAD', '--staged', '--worktree', '--', ...plan.discard.map(lit)]);
     if (restored.error || restored.status !== 0) return failedAfterRestore(git, repoRoot, target, snapshot, plan.discard, `could not restore the sync-written files (${firstLine(restored)})`);
@@ -428,10 +428,32 @@ function executeBaseLagPlan({ plan, facts, git, repoRoot, dryRun, seen }) {
   return { ok: true, measured: true, outcome: 'fast-forwarded', lines: [`fast-forwarded ${plan.behindCount} commit(s) to ${target} ${facts.baseSha.slice(0, 8)}${plan.discard.length > 0 ? ` (restored ${plan.discard.length} sync-written file(s) first; this sync rewrites them${snapshot ? `; snapshot ${snapshot.slice(0, 8)} kept until git gc` : ''}${keptNote ? `; ${keptNote}` : ''})` : keptNote ? ` (${keptNote})` : ''}`] };
 }
 
-/** Content identity of a working-tree file; a path that cannot be read is named by why. */
-function fileHash(repoRoot, rel) {
-  try { return createHash('sha256').update(fs.readFileSync(path.join(repoRoot, rel))).digest('hex'); }
-  catch (err) { return `unread:${err.code}`; }
+const UNREADABLE = 'unreadable';
+
+/**
+ * Every tracked dirty path with everything a restore would overwrite: its porcelain v2 record (status, modes, HEAD and index
+ * blobs) and its working-tree bytes. A deleted file is a state of its own; any other read failure is never equal to a proof.
+ */
+function dirtyState(git, repoRoot) {
+  const state = new Map();
+  const r = git(['status', '--porcelain=v2', '-z', '--untracked-files=no']);
+  if (!ok(r)) return state;
+  const records = r.stdout.split('\0');
+  for (let i = 0; i < records.length; i += 1) {
+    const rec = records[i];
+    const skip = { 1: 8, 2: 9, u: 10 }[rec[0]];
+    if (!skip) continue;
+    const meta = rec.split(' ').slice(0, skip).join(' ');
+    const paths = [rec.split(' ').slice(skip).join(' ')];
+    if (rec[0] === '2') paths.push(records[++i]);
+    for (const rel of paths) {
+      let bytes;
+      try { bytes = createHash('sha256').update(fs.readFileSync(path.join(repoRoot, rel))).digest('hex'); }
+      catch (err) { bytes = err.code === 'ENOENT' ? 'absent' : UNREADABLE; }
+      state.set(rel, `${meta} ${bytes}`);
+    }
+  }
+  return state;
 }
 
 const firstLine = (r) => (r.error?.message || `${r.stderr || ''}${r.stdout || ''}`.trim() || `exit ${r.status}`).split('\n')[0];
