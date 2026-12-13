@@ -9,7 +9,7 @@
     "scripts/lib/audit/legacy-production-audit.mjs": 1699,
     "scripts/lib/config.mjs": 1005,
     "scripts/lib/install/transaction.mjs": 1060,
-    "scripts/lib/ledger.mjs": 1266,
+    "scripts/lib/ledger.mjs": 1236,
     "scripts/lib/model-resolver.mjs": 1109,
     "scripts/lib/schemas.mjs": 1685,
     "scripts/lib/store/campaign.mjs": 1804,

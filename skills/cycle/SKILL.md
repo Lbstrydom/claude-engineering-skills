@@ -127,7 +127,7 @@ Optional flags:
 - `--persona-url <url>` — explicit persona-test target. Use this for a repo that
   only sets `PERSONA_TEST_APP_URL` for CI/PR-preview but runs a normal local dev
   server otherwise (Step 5 would silently skip without it — see Step 5).
-- `--no-uxlock` / `--no-ship` / `--max-rounds N` — as in Usage
+- `--no-uxlock` / `--no-ship` / `--max-rounds N` — see Usage
 - `--autonomous` (alias `--implement`) — **opt-in**: autonomously implement + audit each §11 cluster, or the whole plan as one unit when it has no §11 block (Step 3 table). Step 7 stays the human's `/ship-checked`.
 - `--ship` — with `--autonomous`: Step 7 may push + open ONE PR, never merge. Absent, nothing is pushed or published.
 - `--cluster <ID>` — implement/audit a single declared cluster (human resume path).

@@ -104,3 +104,32 @@ one ledger PER CLUSTER (each cluster's own `/audit-code` invocation writes its
 own `.audit/$CLUSTER_SID-ledger.json`); passing only one silently drops every
 other cluster's resolutions from the `claude_resolutions` trail the reviewer
 sees.
+
+## Living record at cluster boundaries
+
+The plan file is the record a fresh session resumes from; `.audit/` state belongs to one
+worktree. A commit cannot carry its own sha, so the record is written in **separate boundary
+commits** that touch only the plan file:
+
+A plan with no §11 block is one unit: call it Cluster `1`, and end with `next: close-out`.
+
+1. **Before Cluster 1** run `node scripts/plan-record.mjs scaffold --plan "$PLAN"` and commit
+   the plan as `plan: scaffold living record` (tick a Progress item if the sections already
+   exist, so there is something to commit) with
+   `**Stopping point**: started; next: Cluster <first>`. Capture `clusterStartRef` after it.
+2. **After each cluster's gate clears** (step 4.5), with the cluster's work committed at
+   `CLUSTER_SHA`: edit only the plan (tick Progress; write
+   `**Stopping point**: Cluster <ID> gate-clear at <CLUSTER_SHA>; next: Cluster <next>`, or
+   `next: close-out` after the last; append
+   the cluster's Surprises, Decisions and an Outcomes line) and commit it as
+   `plan: checkpoint cluster <ID>`. The next `clusterStartRef` is captured after it, so the
+   plan edit lies in no cluster's audit range.
+3. **Resume** (`--cluster`, `--authorize-stale-reaudit`): run
+   `node scripts/plan-record.mjs resume --plan "$PLAN"` first and read Progress and the Decision
+   Log. Cluster state in `.audit/` wins where it exists. Without it, `nextBaselineRef` is the
+   `--baseline-ref`: the last verified boundary commit, so everything after it is un-gated and
+   is audited again, including a cluster that cleared but never got its checkpoint. A
+   checkpoint is a claim, not proof: without `.audit/` state, run one gate over
+   `scaffoldRef`..HEAD (every earlier cluster's work) before building further. A non-zero
+   exit (a boundary commit that fails verification) stops the run: print both records, never
+   guess a baseline.

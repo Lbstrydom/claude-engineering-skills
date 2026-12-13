@@ -45,6 +45,31 @@ reasoning, every round.
 instruction that is true. An overstated header suppresses true positives — which
 is the failure mode that costs most, because it is silent.
 
+## A ruling is re-checked against today's code before it suppresses (2026-12-13)
+
+`lib/audit/ruling-recheck.mjs` decides each suppressible ruling once per round,
+before any prompt is built, from the files the auditor itself reads. Anchors are
+the backticked names, calls, paths and identifiers in the ruling's reason.
+
+| Verdict | Means | Effect |
+|---|---|---|
+| `yes` | every anchor is still in a cited file (`anchors-present`, not "the ruling is right") | suppressed, labelled |
+| `uncertain` | moved, partly present, no anchor, unreadable, or budget spent | suppressed, labelled |
+| `no` | the ruling's subject is gone from the whole repo | finding **kept** (`_rulingStale`), ruling dropped from the DISMISSED group |
+
+Invariants: hard-suppress is never vetoed (only labelled), the `fixed`/`verified`
+mechanical reopen is unchanged, and `AUDIT_RULING_RECHECK=off` restores the old
+behaviour. It is deterministic and bounded (one read per file; caps on anchors,
+files, bytes and scan work), with no model call.
+
+Two known limits, both failing towards SHOWING the finding: a reason that states
+an absence ("there is no `x`") reads as `no`, and code renamed with its file
+name changed reads as gone.
+
+**Open question (D2).** `uncertain` suppresses today. After at least 200 uncertain
+suppressions, sample 30 from clean-tree runs; if 4 or more were wrong, propose
+keeping `uncertain` findings instead (Louis decides).
+
 ## The existence gate runs on BOTH reviewer paths (2026-08-14)
 
 `verifyExistenceFindings`

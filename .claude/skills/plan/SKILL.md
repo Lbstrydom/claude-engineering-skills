@@ -350,6 +350,9 @@ Structure ONE consolidated output document. Section presence depends on scope:
 
 ### Always
 
+#### 0. Living record
+The five sections (Progress, Surprises & Discoveries, Decision Log, Outcomes & Retrospective, Idempotence and Recovery) → `references/living-record.md` — read before writing them.
+
 #### 1. Context Summary
 - Detected scope + stack + Python framework (one line)
 - What exists today (Phase 1)
@@ -607,14 +610,10 @@ too (→ `references/authoring-rationale.md` §Phase 7.5 — read when asked how
 
 - **Detect scope first** — Phase 0 is load-bearing; the rest of the flow keys off it
 - **Explore before proposing** — codebase is ground truth, not assumptions; §1's **Code Trace** is the artifact that proves you did (required on non-trivial plans)
-- **Name the principles** — every design choice cites which principle(s) it serves (#N)
 - **One document, one audit** — no merging child plans, no archive cruft
 - **Section 10 acceptance criteria are what `/ux-lock verify` grades** for frontend/full-stack — a **report, not a gate**: verify exits 0 even when criteria fail, and `/ship-checked` does not read `plan_satisfaction`. Write them to be gradeable, not because they block a ship (they don't)
 - **Phase the work only when it's large** — §7b/§11 are conditional (Gate 1: ≥6 files / ≥2 subsystems / dep-chain; Gate 2: ≥2 clusters). Never emit a lone "Phase 1"; cluster coupled phases so the audit sees the seam
 - **A measurement is a campaign** — an eval, labelled test set or experiment takes `--campaign`: `- **Mode**: campaign`, the C1–C12 `## Campaign Contract`, a dress rehearsal before the real run (`references/campaign.md`)
-- **Show every state** — Empty/Loading/Error/Success for any component you design
-- **Wireframe before code** — ASCII layouts prevent expensive rework
-- **Accessibility is not optional** — baseline, not nice-to-have
 
 ---
 
@@ -638,6 +637,7 @@ in Phase 0 tells you which ones).
 | `references/context-callouts.md` | Render templates for the plan's context callouts — incident table, freshness and bootstrap warnings, persona issues. | Phase 0.5c returned records, a `freshnessWarning` or a `hint`, OR Phase 1 persona rows matched the feature. |
 | `references/authoring-rationale.md` | Why /plan's authoring rules exist — Code Trace, repo-relative paths, Mermaid checks, payload file, Depends on. | A rule is questioned, fewer than 5 plan paths resolve, OR a change repeats across ≥~5 similar sites. |
 | `references/budget-steering.md` | Phase 0.5d — steer new modules into a feature folder when a target domain is near its size ceiling. | Phase 0.5d printed a NEAR CEILING or SECOND CROSSING line. |
+| `references/living-record.md` | A plan's living record — the five sections, their field rules, and the bar that a fresh session resumes from the file. | Phase 6 §0 — writing the living record. |
 | `references/campaign.md` | Campaign mode — the C1-C12 contract an evaluation or test campaign plan must carry, and the dress-rehearsal gate. | `--campaign` was passed, OR the plan's output is a measurement (eval, test set, experiment). |
 | `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
 

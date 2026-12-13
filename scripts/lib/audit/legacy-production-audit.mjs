@@ -65,6 +65,7 @@ import {
 import { semanticId, formatFindings, appendOutcome, loadOutcomes, FalsePositiveTracker } from '../findings.mjs';
 import { estimateStablePrefixTokens } from './prompt-builder.mjs';
 import { listRepoFiles } from '../repo-inventory.mjs';
+import { prepareAuditRecheck } from './ruling-recheck.mjs';
 import { verifyExistenceFindings, effectiveSeverity, countsTowardVerdict, isRefuted } from './finding-verification.mjs';
 import { getRepoContext } from '../repo-context.mjs';
 import { evaluateConvergence, evaluateConvergenceWithDetectors, resolveDetectorResultForRound } from './convergence.mjs';
@@ -742,6 +743,9 @@ async function runLegacyProductionAuditImpl(ctx) {
     process.stderr.write(`  [R2+] Impact: ${impactSet.length} files (${changedFiles.length} changed + ${impactSet.length - changedFiles.length} dependents)\n`);
   }
 
+  // One verdict per ruling, from one snapshot, for both the prompts and suppression.
+  const { recheck: rulingRecheck, staleTopicIds } = prepareAuditRecheck(ledger, debtLedger.entries);
+
   // Phase 6: Register prompt variants as bandit arms using revision IDs
   // Build context for contextual bandit selection
   const banditContext = repoProfile ? buildContext(repoProfile) : null;
@@ -813,7 +817,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   requirementsRubric = withChecklistBlock(requirementsRubric, { targetPaths: reqTargets, diffFile, baseDir: process.cwd() }, ctx); // verification-lessons Phase 5: same matcher as scripts/checklist.mjs
   // Wrapper: thread the requirements rubric into every pass prompt, and (AUDIT_CANARY=1 only) plant the known-answer canary.
   const roundCanary = createRoundCanary(process.env, { seed: `${round || 1}:${Date.now()}` });
-  const passPrompt = (opts) => roundCanary.plant(buildCachePrompt({ ...opts, requirementsRubric }), opts);
+  const passPrompt = (opts) => roundCanary.plant(buildCachePrompt({ ...opts, requirementsRubric, staleTopicIds }), opts);
 
   // When --files is specified, scope quality passes to those files + their shared deps
   // This enables delta-only auditing on Round 2+
@@ -1468,7 +1472,7 @@ async function runLegacyProductionAuditImpl(ctx) {
     totalLatency, diffLinesChanged, diffFilesChanged, sessionCacheHit, mapReducePasses,
     ledgerFile, noLedger, ledger, ledgerStats, ledgerInvalidEntryCount, suppressionUnavailable,
     fpTracker, cloudFpPolicy, cloudRunId, cloudRepoId, noCloudRecording, learningWritesAllowed,
-    bandit, debtLedger, debtContext, debtEventsPath, newlyEscalated, debtRunId,
+    bandit, debtLedger, debtContext, debtEventsPath, newlyEscalated, debtRunId, rulingRecheck,
     toolFindings, toolCapability, allPaths, found, missing, subjectFiles,
     runStructure, structureResult, runWiring, wiringResult, backendPassNames, backendResults,
     frontendWillRun, frontendResult, runSustainability, sustainResult, runQuickfix, quickfixResult,

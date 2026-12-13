@@ -151,6 +151,7 @@ when its condition holds:**
 - **Test-premise lint** — "tests already cover X" with no executed command + result
   attached is a build-time spike, not evidence: flag it. Naming a source/field must
   also prove its semantics match the contract.
+- **Living record** — `node scripts/plan-record.mjs check --plan "$PLAN_FILE"`; a non-empty `missing` = one LOW finding naming them; any other failure means the check did not run.
 - **Campaign** (plan header has `- **Mode**: campaign`) — run `node scripts/campaign-contract-check.mjs "$PLAN_FILE"`;
   each problem it prints is HIGH; exit 2 = it did not run, never read as complete.
   It proves presence only: judge each control's adequacy yourself.

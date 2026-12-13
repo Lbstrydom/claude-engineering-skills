@@ -120,9 +120,7 @@ const CLI_SMOKE_SET = [
   'sync-status.mjs',
   // /harness-retro CLI — declared in sync-entry-lists.mjs CORE_ENTRY (verified
   // before adding: this set asserts CONSUMER PRESENCE).
-  'harness-retro.mjs',
-  // Plan running record CLI — declared in sync-entry-lists.mjs CORE_ENTRY (verified before adding).
-  'plan-record.mjs',
+  'harness-retro.mjs', 'plan-record.mjs',
   // NOTE: `verify-anchor-contract.mjs` is deliberately NOT here. Its plan
   // (evidence-anchor-path-contract §9a) originally demanded membership by
   // reflex and was CORRECTED: this set asserts CONSUMER PRESENCE, so an entry

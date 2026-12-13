@@ -98,10 +98,10 @@ export function getPassPrompt(passName) {
  * @param {string} [args.requirementsRubric] - optional requirements-rubric block
  * @returns {{ system: string, messages: Array<{role:'user',content:string}> }}
  */
-export function buildCachePrompt({ rubric, focusBlock, passName, planContent, ledgerFile, impactSet, isR2Plus, code, codeHeader = '## Code', fileListContext = '', requirementsRubric = '', historyBlock = '', unitLabel = '' }) {
+export function buildCachePrompt({ rubric, focusBlock, passName, planContent, ledgerFile, impactSet, staleTopicIds, isR2Plus, code, codeHeader = '## Code', fileListContext = '', requirementsRubric = '', historyBlock = '', unitLabel = '' }) {
   // Combine pre-existing CLI --history block (rare) with R2+ ledger rulings.
   // Both are round-varying; both belong in msg #2 for cache stability.
-  const rulings = (isR2Plus && ledgerFile) ? buildRulingsBlock(ledgerFile, passName, impactSet) : null;
+  const rulings = (isR2Plus && ledgerFile) ? buildRulingsBlock(ledgerFile, passName, impactSet, { staleTopicIds }) : null;
   const history = [historyBlock, rulings].filter(Boolean).join('\n\n') || null;
   return buildAuditPassPrompt({
     systemRubric: rubric + (focusBlock || ''),
