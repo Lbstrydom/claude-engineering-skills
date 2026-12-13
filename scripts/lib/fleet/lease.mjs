@@ -30,7 +30,7 @@ import {
 import { ciRunningReason } from './lease-ci-marker.mjs';
 import { treeIdleMs } from './lease-beat.mjs';
 import { pickSlot, reclaimFrom } from './lease-grant.mjs';
-import { findByToken, holdsSlot, normalizeSlots, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
+import { findByToken, holdsSlot, isAwake, normalizeSlots, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
 import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
@@ -81,6 +81,7 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
     if (cls.verdict === 'pid-alive') return keep(refuse('expired-pid-alive', `this session's previous lease expired at ${cur.expiresAt}, but ${cls.reason}; it cannot be granted`));
     if (cls.verdict === 'unverifiable') return keep(refuse('unverifiable', `this session's previous lease expired at ${cur.expiresAt} but ${cls.reason}; if a person has confirmed the job is gone: release --force --reason "<why>"`));
   }
+  if (req.exclusive && !mineSlot && (base.dormant ?? []).some((d) => sameIdentity(d, req.identity))) return keep(refuse('held', `this session (${req.identity.holder}) still has a reclaimed run in progress`));
   const mine = Boolean(mineSlot) && !req.exclusive;
   // D12 (finding 8182): identity is (repo, holder), so two sessions of one checkout that share the derived name are the SAME identity.
   // A token-less acquire of a LIVE slot the identity holds would "rotate" the first session's token and hand it the other's job
@@ -340,7 +341,8 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const turnKept = sameRepoWaiter ? { reason: 'same-repo-waiting', since: sameRepoWaiter.since } : undefined;
   if (req.force && req.dormant !== undefined) return forceDormant(base, req, now);
   // This run's slot was reclaimed while it was idle: releasing drops the record kept for it. Never a failed release.
-  const parked = !slot && !req.force ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity) && (req.token === undefined || d.token === req.token)) : undefined;
+  const parked = !slot && !req.force ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity)) : undefined;
+  if (parked && req.token !== undefined && parked.token !== req.token) return keep(refuse('stale-token', 'the supplied token is not the one of the reclaimed run (a stale fence)'));
   if (parked) {
     const entry = jentry(now, 'released', req, { forced: false, job: { kind: parked.kind, until: parked.expiresAt }, reclaimed: true });
     return { ok: true, lease: settleQueue(appendJournal(removeDormant(base, req.identity, parked.token), entry), now, probe), released: parked, reclaimed: true };
@@ -458,15 +460,16 @@ export function decideAnnounce(lease, req, now, probe = defaultProbe()) {
   // must refuse a window over a slot. An expired slot whose job may still run (pid alive or unverifiable) still counts, with
   // no end. `--over-held` records a window that is ALREADY running (a dispatched CI cannot be un-dispatched), acknowledged.
   let overHeld;
-  for (const { rec: h } of slotRecords(pruned)) {
+  const running = [...slotRecords(pruned).map((r) => ({ h: r.rec, parked: false })), ...(pruned.dormant ?? []).filter((d) => isAwake(d, now)).map((h) => ({ h, parked: true }))];
+  for (const { h, parked } of running) {
     if (overHeld || h.repoKey === req.identity.repoKey) continue;
     const cls = classifyHeavy(h, now, probe);
-    const open = cls.state === 'expired' && cls.verdict !== 'pid-dead';
+    const open = parked || (cls.state === 'expired' && cls.verdict !== 'pid-dead');
     if (cls.state === 'held' || open) {
       const slotEnd = open ? Infinity : ms(h.expiresAt);
       if (from.getTime() < slotEnd && until.getTime() > ms(h.startedAt)) {
         if (!req.overHeld) {
-          const ends = open ? `expired at ${hhmmOf(new Date(h.expiresAt))} but its job may still run (${cls.reason})` : `until ${hhmmOf(new Date(h.expiresAt))}`;
+          const ends = parked ? 'its slot was reclaimed but its job is running' : open ? `expired at ${hhmmOf(new Date(h.expiresAt))} but its job may still run (${cls.reason})` : `until ${hhmmOf(new Date(h.expiresAt))}`;
           return refusedWith('held', `the heavy slot is held by ${h.holder} (${h.repo}) for ${h.kind} ${ends}; announce --from ${h.expiresAt} to start after it, or pass --over-held to record a window that is already running over it`);
         }
         overHeld = { holder: h.holder, repoKey: h.repoKey, repo: h.repo, until: h.expiresAt };

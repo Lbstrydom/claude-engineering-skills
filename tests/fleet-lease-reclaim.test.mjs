@@ -4,6 +4,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { endTurnWorkGone } from '../scripts/lib/fleet/lease-turns.mjs';
 import { LIMITS, decideAcquire, decideHeartbeat, decideRelease, settleQueue } from '../scripts/lib/fleet/lease.mjs';
 import { A, B, C, NOW, at, idleBeat, lease, probeAt, record, req, room } from './helpers/fleet-slots-world.mjs';
 
@@ -57,7 +58,7 @@ describe('the reclaimed run', () => {
   it('counts again once it moves, so nobody is added beside two runs', () => {
     const woke = beat(full(), 9000, at(1));
     assert.equal(woke.lease.dormant[0].awakeAt, at(1).toISOString());
-    const c = decideAcquire(woke.lease, req(C), at(1), probeAt(room(at(1))));
+    const c = decideAcquire(woke.lease, req({ repoKey: 'dddddddddddd', holder: 'chip-d' }), at(1), probeAt(room(at(1))));
     assert.equal(c.ok, false, 'two holders and an awake reclaimed run: nobody else');
   });
 
@@ -109,5 +110,25 @@ describe('a reclaimed run whose sampling fails', () => {
     for (let m = 1; m <= 5; m += 1) l = decideHeartbeat(l, { identity: A, token: '1111111111111111' }, at(m), { ceilingAt: at(600) }).lease;
     const c = decideAcquire(l, req(C), at(5), probeAt(room(at(5))));
     assert.equal(c.ok, false, c.reason);
+  });
+});
+
+describe('a reclaimed run is still a run', () => {
+  const reclaimed = () => decideAcquire(idleHolder(), req(B), NOW, probeAt()).lease;
+
+  it('its identity cannot start a second exclusive run', () => {
+    const d = decideAcquire(reclaimed(), req(A, { exclusive: true }), at(1), probeAt());
+    assert.equal(d.ok, false);
+    assert.match(d.reason, /reclaimed run/);
+  });
+
+  it('a release with a wrong token is refused, not reported done', () => {
+    const d = decideRelease(reclaimed(), { identity: A, repo: 'o/a', token: '9999999999999999' }, at(1), probeAt());
+    assert.equal(d.code, 'stale-token');
+  });
+
+  it('its repo\'s turn and work are not treated as gone', () => {
+    const l = { ...reclaimed(), turn: { repoKey: A.repoKey, repo: 'o/a', startedAt: at(-1).toISOString(), endsAt: at(50).toISOString() } };
+    assert.equal(endTurnWorkGone(l, A.repoKey, at(1)).turnEnded, false);
   });
 });

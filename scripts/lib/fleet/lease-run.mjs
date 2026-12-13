@@ -411,7 +411,7 @@ async function runUnderLeaseOnce(opts, job) {
       if (out.decision.dormant && !reclaimSaid) {
         reclaimSaid = true;
         const h = out.decision.heavy;
-        log(`the slot was RECLAIMED by ${h.reclaimedBy} after ${h.idleMin} min with no CPU in this job's process tree; the job keeps running and is still counted - it takes a slot back as soon as one is free`);
+        log(`the slot was RECLAIMED by ${h.reclaimedBy} after ${h.idleMin} min with no CPU in this job's process tree; the job keeps running, is counted again as soon as it uses CPU, and takes a slot back when one is free`);
       }
       if (out.decision.resumed) { reclaimSaid = false; log('this job is running again and has taken a slot back'); }
       if (!out.decision.renewing && !stoppedSaid) { stoppedSaid = true; log(`the job's process tree has used no CPU for ${Math.round(LIMITS.treeIdleMs / 60_000)} minutes: the lease is no longer renewed and will expire (it may be blocked on I/O or a lock); the job keeps running`); }

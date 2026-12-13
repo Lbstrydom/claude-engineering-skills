@@ -64,7 +64,7 @@ export function endTurn(lease, reason, now, by = 'settle') {
  */
 export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, by = 'work-gone') {
   const none = { lease, turnEnded: false, windowsCleared: 0, windowsKept: 0 };
-  if (holdsSlot(lease, repoKey)) return none;
+  if (holdsSlot(lease, repoKey) || (lease.dormant ?? []).some((d) => d.repoKey === repoKey)) return none;
   if ((lease.waiters ?? []).some((w) => w.repoKey === repoKey)) return none;
   let next = lease;
   let windowsCleared = 0;
