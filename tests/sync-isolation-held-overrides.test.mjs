@@ -27,7 +27,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 
 import { _internals } from '../scripts/lib/sync-isolation-verify.mjs';
 import { writeFile } from './helpers/fixtures.mjs';
