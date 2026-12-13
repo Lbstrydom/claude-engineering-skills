@@ -288,7 +288,9 @@ export async function runTelemetry(data, assembled, mergedResult, telemetryServi
         choice: { chose: 'continue' }, // telemetry-only in v1: never stop
         outcome: null,
       });
-    } catch { /* validation failure — best-effort telemetry */ }
+    } catch (err) {
+      process.stderr.write(`  [learning] decision telemetry failed (non-blocking): ${err?.message || err}\n`);
+    }
   }
 
   // model-tier-observation (docs/plans/model-tier-observation.md) — author_tier
@@ -320,7 +322,9 @@ export async function runTelemetry(data, assembled, mergedResult, telemetryServi
         authorTierHint: process.env.AUDIT_AUTHOR_TIER_HINT || null,
         repoId: cloudRepoId,
       }));
-    } catch { /* validation/record failure — best-effort telemetry */ }
+    } catch (err) {
+      process.stderr.write(`  [learning] author-tier telemetry failed (non-blocking): ${err?.message || err}\n`);
+    }
   }
 
   // Persist cache metrics to a stable append-only log (.audit/cache-metrics.jsonl)

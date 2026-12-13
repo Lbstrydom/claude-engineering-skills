@@ -27,25 +27,56 @@ function newestPerCanonical(rows) {
   return [...best.values()];
 }
 
+/** Commit shas are not unique across repositories (forks, shared history), and one store holds many. */
+function sameRepoRows(allRows, targetFor, logs) {
+  const byCommit = new Map();
+  for (const r of allRows) {
+    const group = byCommit.get(r.commit_sha);
+    if (group) group.push(r);
+    else byCommit.set(r.commit_sha, [r]);
+  }
+  const rows = [];
+  let unmatched = false;
+  let foreign = 0;
+  for (const [commit, mine] of byCommit) {
+    const target = targetFor(commit)?.toLowerCase();
+    const kept = target ? mine.filter((r) => String(r.repo_name ?? '').toLowerCase() === target) : [];
+    if (kept.length === 0) {
+      unmatched = true;
+      logs.push(`REFUSING: commit ${String(commit).slice(0, 12)} ${target ? `has external rows only from other repositories than ${target}` : 'cannot be tied to a repository (no local clone with an origin remote)'}.`);
+    }
+    foreign += mine.length - kept.length;
+    rows.push(...kept);
+  }
+  if (foreign) logs.push(`  ${foreign} external row(s) dropped: from another repository.`);
+  return { rows, unmatched };
+}
+
 /**
  * @param {object[]} extRows rows from `fetchExternalFindings` (carry commit_sha, audited_sha, audited_tree)
  * @param {{perCommit?: {sha: string, unitKey?: string}[]}[]} soloRuns
- * @param {{allowConflation?: boolean}} [opts]
+ * @param {{allowConflation?: boolean, targetFor?: (commit: string) => string|null}} [opts] `targetFor` names the repository a
+ *   commit belongs to (`owner/repo`); rows of another repository are dropped, and a commit left with none refuses
  * @returns {{rows: object[], dropped: number, refuse: boolean, conflated: {commit: string, units: string[]}[], logs: string[]}}
  */
-export function scopeExternalToUnits(extRows, soloRuns, { allowConflation = false } = {}) {
+export function scopeExternalToUnits(allRows, soloRuns, { allowConflation = false, targetFor = null } = {}) {
   const unitsByCommit = new Map(); // only discovered units (key `sha:tree`); a bare-sha key is a manual commit
   const wholeCommit = new Set(); // commits some solo run reviewed as a commit diff, not as a unit
   for (const run of soloRuns) for (const c of run.perCommit || []) {
-    if (c.state && c.state !== 'ran' && !c.findings?.length) continue; // reviewed nothing: covers no unit and no commit
+    // A partial unit keeps its findings in the run-level list; its perCommit entry holds only their count.
+    const kept = c.findings?.length || c.findings > 0
+      || (run.findings || []).some((f) => f.commit === c.sha && (f.unitKey ?? f.commit) === (c.unitKey ?? c.sha));
+    if (c.state && c.state !== 'ran' && !kept) continue; // reviewed nothing: covers no unit and no commit
     if (!c.unitKey || !String(c.unitKey).includes(':')) { wholeCommit.add(c.sha); continue; }
     if (!unitsByCommit.has(c.sha)) unitsByCommit.set(c.sha, new Set());
     unitsByCommit.get(c.sha).add(c.unitKey);
   }
   const conflated = [...unitsByCommit].filter(([, u]) => u.size > 1).map(([commit, u]) => ({ commit, units: [...u].sort() }));
   const logs = [];
+  const { rows: extRows, unmatched } = targetFor ? sameRepoRows(allRows, targetFor, logs) : { rows: allRows, unmatched: false };
   for (const c of conflated) logs.push(`${allowConflation ? '⚠' : 'REFUSING:'} commit ${c.commit.slice(0, 12)} stands for ${c.units.length} audit units (${c.units.join(', ')}) but merge is commit-keyed, so their findings would be conflated${allowConflation ? ' (--allow-unit-conflation: proceeding unscoped)' : '; pass --allow-unit-conflation to accept that'}.`);
-  const refuse = conflated.length > 0 && !allowConflation;
+  // No override for a repository mismatch: dropping every row of a commit would read as "found nothing".
+  const refuse = unmatched || (conflated.length > 0 && !allowConflation);
   const conflatedSet = new Set(conflated.map((c) => c.commit));
   let dropped = 0;
   const rows = extRows.filter((r) => {

@@ -23,13 +23,13 @@ import { atomicWriteFileSync } from '../file-io.mjs';
  * repeat, model) produces the SAME id, and a shared apparatus pass computed
  * once for two configurations (A and A+) is recognisably one call under two
  * `sharedBy` labels rather than two rows that happen to agree by luck. */
-export function computeCallId({ commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel }) {
+export function computeCallId({ commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, unit = null }) {
   for (const [k, v] of Object.entries({ commit, purpose, pass, resolvedModel })) {
     if (typeof v !== 'string' || v.length === 0) throw new Error(`computeCallId: "${k}" must be a non-empty string, got ${JSON.stringify(v)}`);
   }
   if (!Number.isInteger(chunkIndex) || chunkIndex < 0) throw new Error(`computeCallId: chunkIndex must be a non-negative integer, got ${JSON.stringify(chunkIndex)}`);
   if (!Number.isInteger(repeatIndex) || repeatIndex < 0) throw new Error(`computeCallId: repeatIndex must be a non-negative integer, got ${JSON.stringify(repeatIndex)}`);
-  return createHash('sha256').update([commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel].join('|')).digest('hex');
+  return createHash('sha256').update([commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, ...(unit ? [unit] : [])].join('|')).digest('hex');
 }
 
 /** One id per PAID call (callId + a fresh nonce). callId is the cell's identity and is shared by design (a re-run or a
@@ -50,6 +50,8 @@ export const LedgerRowSchema = z.object({
   arm: z.string(),
   sharedBy: z.array(z.string()).nullable().default(null),
   commit: z.string(),
+  // The audited unit (`auditedSha:auditedTree`) of a discovered run: two rounds on one HEAD share `commit`, not this.
+  unit: z.string().nullable().default(null),
   repeat: z.number().int().min(0),
   chunk: z.number().int().min(0),
   pass: z.string(),
@@ -132,11 +134,13 @@ export function aggregateCostForArm(rows, arm) {
  * @param {{commit:string, baseArm:string, label:string}} target
  * @returns {Array<object>} rows to append, in ledger order
  */
-export function sharedPassCreditRows(rows, { commit, baseArm, label }) {
+export function sharedPassCreditRows(rows, { commit, baseArm, label, spendIds = null }) {
   if (label === baseArm) return [];
   const latest = new Map();
   for (const r of rows) {
     if (r.commit !== commit || r.purpose !== 'pass') continue;
+    // The artifact names the calls that produced it: a later regeneration's rows are not what this gate reads.
+    if (spendIds && !spendIds.includes(r.spendId)) continue;
     if (r.arm === baseArm || (r.sharedBy || []).includes(baseArm)) latest.set(r.callId, r);
   }
   return [...latest.values()].map((r) => ({ ...r, arm: label, sharedBy: [...new Set([...(r.sharedBy || [r.arm]), label])] }));

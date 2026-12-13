@@ -397,6 +397,7 @@ describe('orchestrator call sites', () => {
   // this suite exists to police, reading clean because it never looked.
   const ORCH_FILES = [
     'scripts/lib/audit/legacy-production-audit.mjs',
+    'scripts/lib/audit/run-setup.mjs',
     'scripts/lib/audit/run-telemetry.mjs',
     'scripts/lib/audit/run-persistence.mjs',
     'scripts/lib/audit/run-finalization.mjs',
@@ -516,45 +517,13 @@ describe('orchestrator call sites', () => {
 
   test('a lost write makes the run incomplete — in the result AND in the persisted row', () => {
     const src = readOrch();
-    // Two writers of one verdict (the returned object and the column) is exactly
-    // the shape that drifts, so both are pinned to the same expression.
-    // SPILLED counts as incomplete too (Cluster B audit M16): at the moment the
-    // row is written, a spilled write's data is not in the store.
-    // Asserted as an IDENTITY over however many sites exist, not as a fixed
-    // count of 2. A third site landed 2026-08-13 (`reconcileCompletionRow`,
-    // which re-writes the completion row after the telemetry tail so the
-    // persisted tally cannot lag the returned one), and a hard-coded count made
-    // a correct addition fail while saying nothing about the property that
-    // actually matters. What must hold is that every site derives the verdict
-    // the SAME way — a second spelling is how the returned result and the
-    // column drift apart.
-    const EXPR = /writeOutcomes\.lost > 0 \|\| writeOutcomes\.spilled > 0 \? 'incomplete' : 'complete'/g;
-    const occurrences = [...src.matchAll(EXPR)];
-    assert.ok(occurrences.length >= 2,
-      `runStatus must be derived for BOTH the returned result and audit_runs.run_status; found ${occurrences.length} site(s)`);
-    assert.equal(new Set(occurrences.map((m) => m[0])).size, 1,
-      'every runStatus derivation must be byte-identical — two spellings is how the result and the column drift');
+    // Two writers of one verdict (the returned object and the column) is exactly the shape that drifts, so the rule is
+    // ONE function (`deriveRunStatus`, whose behaviour tests/audit-failure-honesty.test.mjs pins) and every site calls it.
+    const sites = [...src.matchAll(/runStatus(?::| =) deriveRunStatus\(writeOutcomes, (?:_ledgerWriteError|mergedResult\._ledgerWriteError)\)/g)];
+    assert.ok(sites.length >= 3, `the result, the completion row and its rewrite must all derive runStatus; found ${sites.length}`);
+    assert.equal([...src.matchAll(/\? 'incomplete' : 'complete'/g)].length, 1, 'no site may spell the rule again');
     assert.ok(!/mergedResult\.runStatus = 'complete';/.test(src),
       'an unconditional complete is the false zero this plan exists to remove');
-
-    // 68583a69: a failed LOCAL ledger write (`batchWriteLedger`, stashed as
-    // `_ledgerWriteError`) is folded into the SAME verdict at all three sites
-    // — the pinned inner expression above is now always reached through this
-    // outer ternary, never bare, so this must ALSO be uniform for the same
-    // reason: a ledger failure that flips one site's runStatus to
-    // `incomplete` but not another's is the result-and-column drift this
-    // whole test exists to catch, one condition further out. Compared with
-    // whitespace collapsed (each site sits at a different object-literal
-    // nesting depth, so indentation legitimately differs) — the STRUCTURE
-    // must be identical, not the incidental formatting.
-    const LEDGER_EXPR = /typeof _ledgerWriteError !== 'undefined'\s*\? 'incomplete'\s*: \(writeOutcomes\.lost > 0 \|\| writeOutcomes\.spilled > 0 \? 'incomplete' : 'complete'\)/g;
-    const ledgerOccurrences = [...src.matchAll(LEDGER_EXPR)];
-    assert.equal(ledgerOccurrences.length, occurrences.length,
-      'every runStatus derivation must ALSO fold in the ledger-write-failure override — a site with the bare durability '
-      + 'expression but not the ledger wrapper would report `complete` on a run whose suppression state silently failed to persist');
-    const normalized = ledgerOccurrences.map((m) => m[0].replace(/\s+/g, ' '));
-    assert.equal(new Set(normalized).size, 1,
-      'the ledger-failure override must be structurally identical across sites too, for the same reason as the inner expression');
   });
 
   test('a4bf14de: writeGateEvidence\'s return value is captured, not discarded', () => {

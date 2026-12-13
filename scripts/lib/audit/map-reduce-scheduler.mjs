@@ -30,6 +30,7 @@ import {
 } from '../robustness.mjs';
 import { semanticId } from '../findings.mjs';
 import { openaiConfig, auditRuntimeConfig } from '../config.mjs';
+import { READ_BUDGETS, MAP_SIZE_PROBE_CHARS, MAP_UNIT_TOKENS } from './read-budgets.mjs';
 
 // ── Code-audit-orchestration-specific thresholds (moved from openai-audit.mjs
 // alongside shouldMapReduce/shouldMapReduceHighReasoning below — only this
@@ -59,7 +60,7 @@ export const PassFindingsSchema = z.object({
 /** Check if a file set should use map-reduce (by count OR total size). */
 export function shouldMapReduce(files) {
   if (files.length > MAP_REDUCE_THRESHOLD) return true;
-  const totalChars = measureContextChars(files, 10000);
+  const totalChars = measureContextChars(files, MAP_SIZE_PROBE_CHARS);
   return totalChars > MAP_REDUCE_TOKEN_THRESHOLD;
 }
 
@@ -70,7 +71,7 @@ export function shouldMapReduce(files) {
  */
 export function shouldMapReduceHighReasoning(files) {
   if (files.length > HIGH_REASONING_MAP_REDUCE_THRESHOLD) return true;
-  const totalChars = measureContextChars(files, 10000);
+  const totalChars = measureContextChars(files, MAP_SIZE_PROBE_CHARS);
   return totalChars > HIGH_REASONING_MAP_REDUCE_TOKEN_THRESHOLD;
 }
 
@@ -273,9 +274,9 @@ export async function runOneMapUnit(openai, unit, i, totalUnits, passName, build
       context = renderChunkContext(unit.files[0], unit.chunk);
       coverage?.coverageRecorder?.recordRead(passName, chunkUnitReadStats(unit));
     } else if (typeof coverage?.renderFor === 'function') {
-      context = coverage.renderFor(passName, unit.files, { maxPerFile: 10000, maxTotal: 80000 });
+      context = coverage.renderFor(passName, unit.files, READ_BUDGETS['map-unit']);
     } else {
-      context = readFilesAsContext(unit.files, { maxPerFile: 10000, maxTotal: 80000 });
+      context = readFilesAsContext(unit.files, READ_BUDGETS['map-unit']);
     }
 
     const limits = computePassLimits(context.length, 'high');
@@ -303,7 +304,7 @@ export async function runOneMapUnit(openai, unit, i, totalUnits, passName, build
 export async function runMapReducePass(openai, files, passName, buildPromptForUnit, maxFilesPerUnit = Infinity, { changedFileSet = null, renderFor = null, coverageRecorder = null } = {}) {
   // 1c: with AUDIT_CHUNK_SCOPE set, an oversized changed file sends only the chunks the diff touches (code-analysis.mjs).
   const scopeHunkMap = coverageRecorder?.getHunkMap?.();
-  const units = buildAuditUnits(files, 30000, maxFilesPerUnit, { mode: chunkScopeMode(), hunksFor: scopeHunkMap?.applicable ? scopeHunkMap.hunksFor : null });
+  const units = buildAuditUnits(files, MAP_UNIT_TOKENS, maxFilesPerUnit, { mode: chunkScopeMode(), hunksFor: scopeHunkMap?.applicable ? scopeHunkMap.hunksFor : null });
   // Unit reads go through the measured seam when the orchestrator supplies it (see runOneMapUnit).
   const coverage = renderFor || coverageRecorder ? { renderFor, coverageRecorder } : null;
 

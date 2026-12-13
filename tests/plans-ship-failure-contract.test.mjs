@@ -160,7 +160,7 @@ describe('all three callers were migrated together', () => {
     // pattern admits the `ctx.deps.` prefix. This census CAUGHT that move —
     // which is the point of deriving the set rather than listing it.
     'scripts/lib/cross-skill/commands/plans.mjs': /const res = await ctx\.deps\.upsertPlan\(/,
-    'scripts/lib/audit/legacy-production-audit.mjs': /const planRes = await upsertPlan\(/,
+    'scripts/lib/audit/run-setup.mjs': /const planRes = await upsertPlan\(/,
     'scripts/lib/audit/plan-audit-cloud.mjs': /const planRes = await upsertPlan\(/,
   };
 

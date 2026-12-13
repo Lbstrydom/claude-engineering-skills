@@ -40,6 +40,14 @@ export function parseDiffFile(diffPath) {
     return new Map();
   }
 
+  return parseDiffContent(content, path.basename(absPath));
+}
+
+/**
+ * {@link parseDiffText} with the operator's report: how much parsed, and a warning when a real patch parsed to nothing.
+ * For a caller that already holds the patch text, so it parses the same snapshot it counted.
+ */
+export function parseDiffContent(content, label) {
   const diffMap = parseDiffText(content);
   const hunkCount = [...diffMap.values()].reduce((s, d) => s + d.hunks.length, 0);
   process.stderr.write(`  [diff] Parsed ${diffMap.size} files, ${hunkCount} hunks\n`);
@@ -47,7 +55,7 @@ export function parseDiffFile(diffPath) {
     // A non-empty patch that yields nothing is a failed parse, not an empty
     // change set — say so, rather than letting R2+ silently lose its line focus.
     process.stderr.write(
-      `  [diff] WARNING: ${path.basename(absPath)} contains unified-diff headers but parsed to 0 hunks — `
+      `  [diff] WARNING: ${label} contains unified-diff headers but parsed to 0 hunks — `
       + 'CHANGED/UNCHANGED annotations are OFF for this round. Regenerate it with '
       + '`git diff --output=<file> <base> -- .` (git writes the bytes itself; no shell re-encoding).\n',
     );

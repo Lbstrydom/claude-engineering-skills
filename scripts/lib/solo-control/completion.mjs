@@ -22,25 +22,41 @@ export const CELL_STATES = Object.freeze(['ok', 'conformance-miss', 'provider-er
  * @param {{arm:string, commit:string, expectedCellCount:number}} target
  *   `expectedCellCount` = passes × chunks × repeats for THIS commit — the
  *   runner knows it (diff-size-dependent); this function cannot compute it.
+ *   A function `(unit) => number|null` when the units of a commit differ.
+ *   `units` names the audited units the commit was planned as: one with no row was never attempted.
  * @returns {'complete'|'partial'|'excluded'}
  */
-export function commitArmCompletion(rows, { arm, commit, expectedCellCount }) {
-  if (!Number.isInteger(expectedCellCount) || expectedCellCount < 1) {
-    throw new Error(`commitArmCompletion: expectedCellCount must be a positive integer, got ${JSON.stringify(expectedCellCount)}`);
-  }
+export function commitArmCompletion(rows, { arm, commit, expectedCellCount, units = [] }) {
+  const countFor = typeof expectedCellCount === 'function' ? expectedCellCount : () => expectedCellCount;
+  const assertCount = (n) => {
+    if (!Number.isInteger(n) || n < 1) throw new Error(`commitArmCompletion: expectedCellCount must be a positive integer, got ${JSON.stringify(n)}`);
+  };
+  if (typeof expectedCellCount !== 'function') assertCount(expectedCellCount);
   const mine = rows.filter((r) => r.commit === commit && (r.arm === arm || (r.sharedBy || []).includes(arm)));
-  // Last row wins per callId — a retry's outcome supersedes its own earlier
-  // attempt at the identical cell, but two DIFFERENT cells never collapse
-  // (their callIds differ by chunk/repeat/pass).
-  const byCallId = new Map();
-  for (const r of mine) byCallId.set(r.callId, r);
-  const cells = [...byCallId.values()];
-
-  if (cells.length === 0) return 'partial'; // nothing attempted yet — not complete by vacuous absence
-  if (cells.some((c) => c.state === 'excluded')) return 'excluded'; // transport not allowed for this repo — never attempted, distinct from a failure
-  if (cells.length < expectedCellCount) return 'partial'; // fewer cells recorded than the run should have attempted
-  if (cells.some((c) => c.state === 'provider-error')) return 'partial'; // a real failure occurred on at least one cell
-  return 'complete'; // every expected cell landed on ok or conformance-miss (a real, countable outcome of the model, not a gap)
+  // Cells are counted per audited unit: two units of one HEAD, each half run, must not add up to one complete commit.
+  // Rows with no unit predate units when any row of the commit has one, so they cannot be assigned and do not count.
+  const unitRows = mine.filter((r) => r.unit);
+  const groups = new Map();
+  for (const r of unitRows.length ? unitRows : mine) {
+    const key = r.unit ?? null;
+    if (!groups.has(key)) groups.set(key, new Map());
+    // Last row wins per callId — a retry's outcome supersedes its own earlier attempt at the identical cell.
+    groups.get(key).set(r.callId, r);
+  }
+  if (groups.size === 0) return 'partial'; // nothing attempted yet — not complete by vacuous absence
+  const states = [...groups].map(([unit, byCallId]) => {
+    const cells = [...byCallId.values()];
+    if (cells.some((c) => c.state === 'excluded')) return 'excluded'; // transport not allowed for this repo — never attempted, distinct from a failure
+    const expected = countFor(unit);
+    if (expected == null) return 'partial';
+    assertCount(expected);
+    if (cells.length < expected) return 'partial'; // fewer cells recorded than the run should have attempted
+    if (cells.some((c) => c.state === 'provider-error')) return 'partial'; // a real failure occurred on at least one cell
+    return 'complete'; // every expected cell landed on ok or conformance-miss (a real, countable outcome of the model, not a gap)
+  });
+  // Only where this arm records units at all: an arm of unit-less rows cannot be held to a unit roster.
+  if (unitRows.length && units.some((u) => !groups.has(u))) states.push('partial');
+  return ['partial', 'excluded', 'complete'].find((s) => states.includes(s));
 }
 
 /**
@@ -60,14 +76,14 @@ export function commitArmCompletion(rows, { arm, commit, expectedCellCount }) {
  *   that pair, which is treated as partial: completeness cannot be derived
  *   against an unknown total, and guessing one would be asserting it.
  */
-export function commitsCompleteForAllArms(rows, arms, commits, expectedCellCountFor) {
+export function commitsCompleteForAllArms(rows, arms, commits, expectedCellCountFor, unitsFor = () => []) {
   const kept = [];
   const dropped = [];
   for (const commit of commits) {
     const states = arms.map((arm) => {
       const expected = expectedCellCountFor(commit, arm);
       if (expected == null) return { arm, state: 'partial', reason: 'no-expected-cell-count' };
-      return { arm, state: commitArmCompletion(rows, { arm, commit, expectedCellCount: expected }) };
+      return { arm, state: commitArmCompletion(rows, { arm, commit, expectedCellCount: expected, units: unitsFor(commit) }) };
     });
     const bad = states.filter((s) => s.state === 'partial');
     if (bad.length > 0) dropped.push({ commit, causes: bad });
@@ -180,16 +196,20 @@ export function assertResumableBackend(prior, backend, force) {
 }
 
 /**
- * The output object a resumed run appends to. `fresh` under --force or with no
- * prior file; otherwise a copy of the prior file minus the findings of the
- * commits about to be re-run (an unmeasured commit kept its upstream findings,
- * and re-running it would otherwise append them a second time). perCommit
- * history is kept: the re-run's entry is appended and wins as the latest.
+ * The output object a resumed run appends to. `fresh` under --force or with no prior file; otherwise a copy of the prior
+ * file minus the findings of the units about to be re-run (an unmeasured unit kept its upstream findings, and re-running
+ * it would append them a second time). perCommit history is kept: the re-run's entry is appended and wins as the latest.
+ *
+ * `rerun` entries are commit shas (a manual unit, whose key is the sha) or `{sha, unitKey}`. A finding of a re-run commit with
+ * no `unitKey` cannot be assigned to a unit, so the re-run supersedes it, as completion does.
  */
 export function resumeArmFile(prior, { force, rerun, fresh }) {
   if (!prior || force) return fresh;
-  const again = new Set(rerun);
-  return { ...prior, findings: prior.findings.filter((f) => !again.has(f.commit)), perCommit: [...prior.perCommit] };
+  const units = rerun.map((r) => (typeof r === 'string' ? { sha: r, unitKey: r } : r));
+  const shas = new Set(units.map((u) => u.sha));
+  const keys = new Set(units.map((u) => u.unitKey));
+  const replaced = (sha, unitKey) => (unitKey ? keys.has(unitKey) : shas.has(sha));
+  return { ...prior, findings: prior.findings.filter((f) => !replaced(f.commit, f.unitKey)), perCommit: [...prior.perCommit] };
 }
 
 /**

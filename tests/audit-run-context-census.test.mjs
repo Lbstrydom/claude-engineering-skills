@@ -12,7 +12,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildAuditRunContext } from '../scripts/lib/audit/legacy-production-audit.mjs';
+import { buildAuditRunContext } from '../scripts/lib/audit/audit-run-context.mjs';
 
 /** Keys the impl reads that `buildAuditRunContext` deliberately never sets: key -> who sets it instead. */
 const EXEMPT = Object.freeze({

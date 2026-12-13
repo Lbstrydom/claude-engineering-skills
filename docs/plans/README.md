@@ -32,6 +32,7 @@ This is the list to read when asking "what is in flight?".
 | [consumer-reported fixes, batch of 2026-12-06](./consumer-reports-2026-12-06.md) | `In Progress` | one PR, seven clusters |
 | [Coordinator-owned aggregate ship (one ship action per batch)](./coordinator-aggregate-ship.md) | `In Progress` |  |
 | [Debt cluster — run/finding store writers and arch snapshots](./debt-cluster-runs-findings-snapshots.md) | `In Progress` |  |
+| [Debt section D — legacy production audit and solo-control](./debt-section-d-audit-engine.md) | `In Progress` |  |
 | [Drift section A — duplicated test helpers](./drift-a-test-helper-dedup.md) | `In Progress` |  |
 | [Drift and Backlog Burndown, 2026-12](./drift-backlog-burndown.md) | `Draft` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |

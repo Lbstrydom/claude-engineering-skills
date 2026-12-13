@@ -37,104 +37,58 @@
  */
 
 // dotenv loaded by lib/config.mjs (worktree-safe discovery)
-import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { z } from 'zod';
-import { ProducerFindingSchema, WiringIssueSchema, LedgerEntrySchema, BatchLedgerEntrySchema, buildExecutionMeta } from '../schemas.mjs';
-import { classifyProviderReadiness } from './provider-readiness.mjs';
+import { ProducerFindingSchema, WiringIssueSchema } from '../schemas.mjs';
 import {
-  safeInt, readFileOrDie, renderedNoFileBodies, readFilesAsContextDetailed,
-  writeOutput, normalizePath, parseDiffFile, extractPlanPaths, mergeScopeFiles, classifyFiles,
-  isAuditInfraFile, auditSubjectFileGuard, formatScopeAccountingLine, formatFileScopeLine, atomicWriteFileSync
+  renderedNoFileBodies,
+  readFilesAsContextDetailed,
+  normalizePath,
+  parseDiffContent,
+  extractPlanPaths,
+  mergeScopeFiles,
+  classifyFiles,
+  auditSubjectFileGuard,
 } from '../file-io.mjs';
-import { readFilesAsAnnotatedContextDetailed } from '../diff-annotation.mjs';
 import { startCoverage, makeCoverageInput } from './file-coverage.mjs';
+import { readFilesAsAnnotatedContextDetailed } from '../diff-annotation.mjs';
+import { withChecklistBlock } from '../checklist/context.mjs';
 import { admittedRequiredPaths, widenScopeWithRequired } from './required-subjects.mjs';
 import { createRoundCanary } from './canary.mjs';
-import {
-  generateTopicId, populateFindingMetadata, jaccardSimilarity,
-  suppressReRaises, buildRulingsBlock, R2_ROUND_MODIFIER, buildR2SystemPrompt,
-  computeImpactSet, batchWriteLedger, classifyLedgerEntry,
-  computeFixLifecycleUpdates, applyLifecycleUpdates
-} from '../ledger.mjs';
-import {
-  estimateTokens, chunkLargeFile, extractExportsOnly,
-  buildDependencyGraph, setChunkingObserver
-} from '../code-analysis.mjs';
-import { semanticId, formatFindings, appendOutcome, loadOutcomes, FalsePositiveTracker } from '../findings.mjs';
-import { estimateStablePrefixTokens } from './prompt-builder.mjs';
-import { listRepoFiles } from '../repo-inventory.mjs';
+import { setChunkingObserver } from '../code-analysis.mjs';
 import { prepareAuditRecheck } from './ruling-recheck.mjs';
-import { verifyExistenceFindings, effectiveSeverity, countsTowardVerdict, isRefuted } from './finding-verification.mjs';
-import { getRepoContext } from '../repo-context.mjs';
-import { evaluateConvergence, evaluateConvergenceWithDetectors, resolveDetectorResultForRound } from './convergence.mjs';
-import { checkDetectors } from './detector.mjs';
-import { getRequirementsContext } from '../requirements/context.mjs';
-import { withChecklistBlock } from '../checklist/context.mjs';
-import { computeAuditVerdict, normalizeArchCategory } from './findings-pipeline.mjs';
-import { PlanFpTracker } from '../plan-fp-tracker.mjs';
-import {
-  generateRepoProfile, initAuditBrief, readProjectContext, readProjectContextForPass,
-  extractPlanForPass, buildHistoryContext, loadSessionCache, saveSessionCache
-} from '../context.mjs';
+import { readProjectContextForPass, extractPlanForPass } from '../context.mjs';
 import { buildLanguageContext } from '../language-profiles.mjs';
 import { executeAllTools, coverageToolsFrom, normalizeToolResults, formatLintSummary } from '../linter.mjs';
-import {
-  selectEventSource, loadDebtLedger, appendEvents, reconcileLocalToCloud, mergeLedgers as mergeLedgersForSuppression
-} from '../debt-memory.mjs';
-import { isCloudEnabled, resolveRepoForStore, upsertPlan, recordRunStart, loadFalsePositivePatterns, backfillLearningOutcome, insertLearningDecision } from '../../learning-store.mjs';
-// Durable audit-store writes (docs/plans/audit-store-write-durability.md).
-// `audit-store-writers.mjs` is imported for its REGISTRATIONS — importing it is
-// the registry's bootstrap, and `durableWrite` throws for an unregistered id, so
-// dropping this import would fail loudly rather than silently.
-import { durableWrite, drainSpill, spillSummary } from '../durable-write.mjs';
-import '../audit-store-writers.mjs';
-import { buildCloudFpPolicy, runSuppressionPasses } from '../suppression-policy.mjs';
 import { finalizePriorRoundOutcomes } from '../finalize-outcomes.mjs';
-import { recordDecision as _learningRecordDecision, flush as _learningFlush, installLifecycleHooks as _learningInstallHooks, buildDecisionKey as _learningBuildKey, reconcileOutbox as _learningReconcileOutbox, allPassesPropensity } from '../learning/decision-logger.mjs';
-import { deriveSignals as _deriveTierSignals, buildAuthorTierObservation as _buildAuthorTierObservation } from '../learning/author-tier-observation.mjs';
-import { loadDomainRules as _loadDomainRules, computeTargetDomains as _computeTargetDomains } from '../symbol-index/domain-tagger.mjs';
-import { PromptBandit, computeReward, buildContext } from '../../bandit.mjs';
-import { openaiConfig, PASS_NAMES, modelPricing, azureConfig, tieredAuditConfig, auditRuntimeConfig } from '../config.mjs';
-import { supportsReasoningEffort, refreshModelCatalog, resolveModel, pricingKey } from '../model-resolver.mjs';
-import { costFromUsage } from '../model-pricing.mjs';
-import { createOpenRouterClient } from '../openai-client.mjs';
-import { createAnthropicClient } from '../anthropic-client.mjs';
-import { ossStructuredCall } from '../oss-structured-output.mjs';
-import { createGeminiReviewSubprocessAdapters } from './final-adjudication.mjs';
-import { MODEL, getPassPrompt, buildCachePrompt, callGPT, safeCallGPT, wireModel } from './llm-helpers.mjs';
+import { buildContext } from '../../bandit.mjs';
+import { openaiConfig, PASS_NAMES } from '../config.mjs';
+import { MODEL, getPassPrompt, buildCachePrompt, safeCallGPT } from './llm-helpers.mjs';
+import { writeLearningState, computePassLimits } from '../robustness.mjs';
+import { initResultCache, cachePassResult, cacheWaveResults, cleanupCache } from './pass-result-cache.mjs';
 import {
-  classifyLlmError, writeLearningState, tallyWriteOutcomes,
-  resolveLedgerPath, RETRY_MAX_ATTEMPTS,
-  RETRY_BASE_DELAY_MS, RETRY_429_MAX_DELAY_MS, SEV_ORDER,
-  tryRepairJson, computePassLimits,
-} from '../robustness.mjs';
-import {
-  initResultCache, cachePassResult, cacheWaveResults, cleanupCache, collectReducePassStatuses,
-} from './pass-result-cache.mjs';
-import {
-  shouldMapReduce, shouldMapReduceHighReasoning, decideSeed, throwIfConfigError, runOneMapUnit,
-  runMapReducePass, resetSeedTelemetry, getSeedTelemetry, PassFindingsSchema,
+  shouldMapReduce,
+  shouldMapReduceHighReasoning,
+  runMapReducePass,
+  resetSeedTelemetry,
+  PassFindingsSchema,
 } from './map-reduce-scheduler.mjs';
-import { runArchitecturePass } from './architecture-pass.mjs';
-import { runOrphanIntroducedPass, resolveOrphanScopeRefs } from './orphan-pass.mjs';
-import { runEventWiringSymmetryPass } from './event-wiring-pass.mjs';
-import { runDuplicationPass } from './duplication-pass.mjs';
-import { runAdjacencyPass } from './adjacency-pass.mjs';
-import { validateLedgerForR2 } from './run-persistence.mjs';
 import { finalizeRun } from './run-finalization.mjs';
-// `buildSuppressionStats`'s backwards-compat re-export (plan: legacy-
-// production-audit-decomposition, Phase 4c line-ownership table) was REMOVED
-// at Phase 5 close-out: a grep on the final tree confirmed zero external
-// consumers importing it from this module (only run-persistence.mjs, its
-// real owner, and this decomposition's own tests reference it now).
+import { readDiffFile } from './diff-input.mjs';
+import { READ_BUDGETS } from './read-budgets.mjs';
 import {
-  PASS_BACKEND_RUBRIC, PASS_FRONTEND_RUBRIC, PASS_SUSTAINABILITY_RUBRIC, buildClassificationRubric, LINE_ANCHOR_BLOCK, RENDER_MARKER_BLOCK,
+  PASS_BACKEND_RUBRIC,
+  PASS_FRONTEND_RUBRIC,
+  PASS_SUSTAINABILITY_RUBRIC,
+  buildClassificationRubric,
+  LINE_ANCHOR_BLOCK,
+  RENDER_MARKER_BLOCK,
 } from '../prompt-seeds.mjs';
-import { getActiveRevisionId } from '../prompt-registry.mjs'; import { runStartIdentity } from './audit-identity.mjs';
-import { incrementRunCounter } from '../llm-auditor.mjs';
-
+import { getActiveRevisionId } from '../prompt-registry.mjs';
+import '../audit-store-writers.mjs';
+import { setUpAuditRun } from './run-setup.mjs';
+import { prepareRoundContext, buildPromptContext } from './round-context.mjs';
+import { runGraphWaves, runDiffWaves } from './mechanical-waves.mjs';
 // ── Code Audit Pass Schemas (moved from openai-audit.mjs — tiered-recall
 // pipeline Phase 11: used exclusively by this file's orchestration loop) ──
 
@@ -327,26 +281,13 @@ async function runLegacyProductionAuditImpl(ctx) {
   // Count diff lines for metadata (lines starting with + or - but not +++ / ---)
   let diffLinesChanged = null;
   let diffFilesChanged = null;
+  // One snapshot of the patch: the counts here and the hunk map below must describe the same text.
+  // `ctx.diffText` is the context builder's; a caller that builds its own ctx has none.
+  const diffContent = diffFile ? ctx.diffText ?? readDiffFile(diffFile) : null;
   if (diffFile) {
-    try {
-      const diffContent = fs.readFileSync(diffFile, 'utf-8');
-      const lines = diffContent.split('\n');
-      diffLinesChanged = lines.filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---')).length;
-      diffFilesChanged = (diffContent.match(/^diff --git/mg) || []).length || changedFiles.length;
-    } catch (err) {
-      // --diff was EXPLICITLY passed but is unreadable. Don't warn-and-proceed (Gemini
-      // gate): silently degrading a targeted R2+ audit to no-annotation — or, for the
-      // `base..HEAD` range-misuse, auditing the wrong scope — is the quasi-silent
-      // failure A1 exists to kill. The user signalled intent by passing --diff; fail
-      // fast so they fix the invocation (a unified-diff FILE, not a git range).
-      const looksLikeRange = /\.\.|^[0-9a-f]{7,40}$/i.test(String(diffFile));
-      throw new Error(
-        `--diff "${diffFile}" is not a readable file (${err.code || err.message}). ` +
-        (looksLikeRange
-          ? `It looks like a git RANGE — --diff expects a unified-diff FILE: \`git diff base..HEAD > d.patch\` then \`--diff d.patch --changed <files>\`.`
-          : `Pass a readable unified-diff file, or omit --diff.`)
-      );
-    }
+    const lines = diffContent.split('\n');
+    diffLinesChanged = lines.filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---')).length;
+    diffFilesChanged = (diffContent.match(/^diff --git/mg) || []).length || changedFiles.length;
   }
   if (diffFilesChanged == null && changedFiles.length > 0) diffFilesChanged = changedFiles.length;
 
@@ -394,354 +335,28 @@ async function runLegacyProductionAuditImpl(ctx) {
   }
   const { backend, frontend, shared } = classifyFiles(found);
 
-  // Record audit start in cloud store (fire-and-forget). noCloudRecording
-  // (set by the tiered-shadow-compare harness when this function runs as
-  // the tiered pipeline's internal required-generator-failure fallback,
-  // concurrently with the REAL, gating legacy audit for the same commit) —
-  // this branch is invisible/observation-only by design and must never
-  // write audit_runs/audit_findings/etc.; it previously tried to avoid
-  // colliding with the real run's row via a `<runId>-shadow` id, which
-  // isn't a valid uuid and just failed loudly on every reuse-probe/insert.
-  let cloudRunId = null;
-  let cloudRepoId = null;
-  // Durable-write tally for this run (plan decision 3). Declared here so it
-  // exists on EVERY exit path, including the ones that never reach the cloud
-  // block — an absent tally and an all-zero tally must not be the same thing.
-  const writeOutcomes = { written: 0, spilled: 0, lost: 0, skipped: 0, telemetryLost: 0, byWriter: {} };
-  if (!noCloudRecording && (await isCloudEnabled()) && repoProfile) {
-    // Cluster A (§2.1): resolve the STABLE audit_repos.id via repo_uuid identity
-    // (not the volatile content fingerprint that fragmented B1). The returned
-    // repoRowId is what every child table's repo_id FK stores.
-    const repoRef = await resolveRepoForStore({ profile: repoProfile }).catch(() => null);
-    cloudRepoId = repoRef?.repoRowId ?? null;
-    if (cloudRepoId) {
-      // Best-effort commit + branch capture — anchors the audit run to a code state.
-      let commitSha = null;
-      let branch = null;
-      try {
-        const { execFileSync } = await import('node:child_process');
-        commitSha = execFileSync('git', ['rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
-        branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
-      } catch { /* not a git repo, or git not on PATH */ }
-
-      // If we have a plan file path, register it so audit_runs.plan_id links back.
-      let planId = null;
-      if (planFile) {
-        // Discriminated result since 2026-08-12 (durability plan decision 6).
-        // The `.catch(() => null)` this replaces collapsed a store failure into
-        // the same null a plan-less run produces, so the audit recorded
-        // `plan_id: null` — indistinguishable from a deliberate ad-hoc audit.
-        const planRes = await upsertPlan(cloudRepoId, {
-          path: planFile,
-          skill: 'plan',
-          status: 'in_progress',
-          commitSha,
-        }).catch((err) => ({ ok: false, reason: 'write-failed', message: err?.message ?? String(err) }));
-        if (planRes.ok) {
-          planId = planRes.planId;
-        } else if (planRes.reason === 'write-failed') {
-          // Degrade to a local-only run AND count it, so the audit reports the
-          // lost linkage instead of proceeding as if no plan existed. Not a
-          // registered durable writer — there is no envelope and nothing to
-          // replay — so it is tallied under its own id, which is why `byWriter`
-          // exists rather than a bare total.
-          process.stderr.write(`  [learning] plan linkage lost: ${planRes.message}\n`);
-          tallyWriteOutcomes(writeOutcomes, [{ outcome: 'lost', writerId: 'audit.planLink', error: planRes.message }]);
-        } else {
-          // cloud-off / invalid-input: today's silence, one line of why.
-          process.stderr.write(`  [learning] no plan linkage (${planRes.reason}): ${planRes.message}\n`);
-        }
-      }
-
-      // R2-H2: no `.catch(() => null)`. `recordRunStart` never throws — every
-      // failure path logs `[learning] recordRunStart failed: …` and returns
-      // null itself — so the catch was DEAD CODE that advertised a swallow
-      // which was not happening, and would have masked a genuine future throw.
-      // Same removal, same reasoning, as the `recordDiffComplexity` call below.
-      cloudRunId = await recordRunStart(cloudRepoId, planFile || 'ad-hoc', 'code', {
-        scopeMode, commitSha, branch, planId, runId, ...runStartIdentity(auditIdentity),
-      });
-      (await import('./bind-call-log.mjs')).bindAuditCallLog({ runId: cloudRunId, repoId: cloudRepoId, branch: ctx?.auditedBranch ?? branch, auditedTree: ctx?.auditedTree ?? null, auditBaseCommit });
-      // Phase 1 — adaptive-learning-v1 telemetry.  Compute diff_complexity
-      // (file count, LOC, scope mode) and record pass_selection decision
-      // pre-wave with outcome=null; the outcome is backfilled at audit-end.
-      // Plan: docs/plans/adaptive-learning-phase-1-foundation.md §2 data flow
-      if (cloudRunId) {
-        const diffComplexity = {
-          fileCount: Array.isArray(changedFiles) ? changedFiles.length : null,
-          diffLines: diffLinesChanged,
-          diffFiles: diffFilesChanged,
-          scopeMode: scopeMode || null,
-        };
-        // 656f6586: gated on learningWritesAllowed (previously unconditional
-        // — a shadow/observation-only run would still record diff-complexity
-        // telemetry). The function returns { ok, error? } — never throws —
-        // so `.catch()` was dead code masking nothing; check the result and
-        // log a failure instead of silently discarding it.
-        // Permission WRAPS durability — the composition already used at the
-        // bandit/fp-pattern sites. `writeLearningState` answers "may this run
-        // persist?" and reports nothing; `durableWrite` answers "did it land?".
-        // Logging the failure (what this did before) is not the same as
-        // REPRESENTING it: a logged failure leaves `writeOutcomes` untouched and
-        // the run still reports complete.
-        await writeLearningState(learningWritesAllowed, async () => {
-          tallyWriteOutcomes(writeOutcomes, [await durableWrite('audit.diffComplexity', {
-            runId: cloudRunId, complexity: diffComplexity, run_id: cloudRunId,
-          })]);
-        });
-
-        // Record pass_selection decision (telemetry-only in v1; choice always
-        // 'all' until Phase 3 promotes pass-selector to live).
-        try {
-          _learningRecordDecision({
-            decisionType: 'pass_selection',
-            repoId: cloudRepoId,
-            auditRunId: cloudRunId,
-            round: round || 1,
-            sequence: 0,
-            context: {
-              scopeMode: scopeMode || null,
-              fileCount: diffComplexity.fileCount,
-              diffLines: diffComplexity.diffLines,
-            },
-            choice: { chose: 'all' },
-            outcome: null, ...allPassesPropensity(PASS_NAMES.length, ctx?.auditedTree),
-          });
-          _learningInstallHooks({ insertLearningDecision, backfillLearningOutcome, isCloudEnabled });
-        } catch { /* validation failure — best-effort telemetry */ }
-      }
-    }
-  }
-
-  // ── Drain the write-spill queue (plan Phase 3) ────────────────────────────
-  // At run START, not at the end: the store has just been shown to be reachable
-  // (the run row above was written through it), and anything spilled by a
-  // previous run should land before this run starts adding to the queue.
-  //
-  // Gated on `cloudRunId` because a drain replays into the store — with cloud
-  // off `drainSpill` refuses anyway (`state: 'unavailable'`), and this avoids
-  // taking the lock to be told so. Never fails the audit: a drain is
-  // housekeeping, and the artifacts stay on disk for the next attempt.
-  //
-  // `unavailable` is REPORTED, not swallowed. It is not `drained: 0` — that is
-  // the vacuous-pass distinction the shared core exists to preserve, and a
-  // silent one here would hide exactly the backlog this feature accumulates.
-  if (cloudRunId && !noCloudRecording) {
-    try {
-      // No `repoRoot`: it defaults to `process.cwd()`, which is what every other
-      // root-taking call in this orchestrator passes explicitly (`runArchitecturePass`,
-      // the duplication and adjacency analyses). Passing the default back in would
-      // just be a second spelling of the same resolution.
-      const drained = await drainSpill({ isCloudEnabled });
-      if (drained.state === 'drained') {
-        process.stderr.write(`  [durable-write] drained ${drained.drained} spilled write(s) (${drained.rejected} quarantined, ${drained.failed} retained)\n`);
-      } else if (drained.state === 'unavailable') {
-        process.stderr.write(`  [durable-write] spill drain unavailable: ${drained.reason}\n`);
-      }
-    } catch (err) {
-      process.stderr.write(`  [durable-write] spill drain error: ${err?.message || err}\n`);
-    }
-  }
-
-  // ── Cloud FP-pattern policy (Layer 3 input) ──────────────────────────────
-  // Read the cross-repo/cross-machine FP patterns once per run and resolve them
-  // into a cloud-only policy. cloudRepoId == null (cloud off, or the repo never
-  // resolved) → policy stays null → the Layer-3 pass below is a no-op and the
-  // run is byte-identical to a pre-cloud-FP audit.
-  //
-  // The lifecycle state is logged explicitly because "no patterns yet" and "the
-  // read blew up" must be distinguishable: with rows only accumulating from
-  // 2026-07-17 this layer is legitimately inert for a while, and a silent inert
-  // layer is indistinguishable from a broken one.
-  let cloudFpPolicy = null;
-  if (!cloudRepoId) {
-    // cloudRepoId is null for TWO different reasons and they must not read the
-    // same: cloud genuinely off (expected, silent) vs cloud on but the repo
-    // never resolved (a real failure that would otherwise make this layer
-    // silently absent — the exact inert-vs-broken conflation this feature's
-    // lifecycle logging exists to prevent).
-    if (!noCloudRecording && repoProfile && await isCloudEnabled()) {
-      process.stderr.write(`  [cloud-fp] repo unresolved — falling back to local-only\n`);
-    }
-  } else {
-    try {
-      const envelope = await loadFalsePositivePatterns(cloudRepoId);
-      const built = buildCloudFpPolicy(envelope);
-      cloudFpPolicy = built.policy;
-      if (built.lifecycleState === 'loaded-active') {
-        process.stderr.write(
-          `  [cloud-fp] policy active: ${built.counts.repo} repo + ${built.counts.global} global patterns\n`
-        );
-      } else if (built.lifecycleState === 'loaded-zero') {
-        process.stderr.write(`  [cloud-fp] no patterns yet (repo=0 global=0) — layer inert\n`);
-      } else if (built.lifecycleState === 'degraded-global-dropped') {
-        process.stderr.write(`  [cloud-fp] global scope unusable (${built.reason}) — repo patterns only\n`);
-      } else {
-        process.stderr.write(`  [cloud-fp] load failed (${built.reason}) — falling back to local-only\n`);
-      }
-    } catch (err) {
-      // The loader is internally fail-open; this catches a synchronous throw and
-      // gives it its OWN named state rather than laundering it into "no data".
-      // err.name only — err.message can carry a DSN fragment.
-      process.stderr.write(`  [cloud-fp] load failed (${err.name}) — falling back to local-only\n`);
-      cloudFpPolicy = null;
-    }
-  }
-
-  // ── Phase D: Debt Memory ─────────────────────────────────────────────────
-  // Load persistent debt ledger so normal audits don't resurface known debt.
-  // Runs every round (not just R2+) — debt is persistent across audit runs.
-  const debtContext = selectEventSource({
-    noDebtLedger,
-    // R2-H3: `readOnly` now carries the observation-only capability too, not
-    // just the `--read-only-debt` flag. `cloudEnabled` below already blocked
-    // the CLOUD debt writes for such a run, but `selectEventSource` degrades to
-    // a LOCAL source with `canWrite: !readOnly` — so a shadow run still wrote
-    // local debt events and escalations, against a mode documented as "the
-    // concurrent real audit is the only writer".
-    //
-    // Production behaviour is UNCHANGED: both callers that set
-    // `noCloudRecording` (tiered-shadow-compare, verify-anchor-contract) also
-    // set `noDebtLedger` + `readOnlyDebt` already, and a test pins that the
-    // five flags travel together. That is exactly why this is worth closing —
-    // the guarantee rested on callers remembering, which is the "convention,
-    // not a capability boundary" shape `writeLearningState` exists to replace.
-    readOnly: readOnlyDebt || !learningWritesAllowed,
-    repoId: cloudRepoId,
-    // cloudRepoId is only set inside the `await isCloudEnabled()` block above,
-    // so a non-null value proves cloud is on and the repo resolved.
-    // 9d9d478a: also require learningWritesAllowed — previously a shadow/
-    // observation-only run still wrote debt events to the SHARED cloud
-    // store; selectEventSource degrades gracefully to the local event log
-    // when cloudEnabled is false (matching the pattern the other 5 already-
-    // migrated write sites use — a downgrade, not a hard block), so this is
-    // additive, not a new failure mode.
-    cloudEnabled: cloudRepoId != null && learningWritesAllowed,
+  // Cloud run row, spill drain, cloud FP policy and debt memory (run-setup.mjs).
+  const {
+    cloudRunId, cloudRepoId, cloudFpPolicy, debtContext, debtLedger, debtRunId, newlyEscalated, writeOutcomes,
+  } = await setUpAuditRun({
+    ctx, repoProfile, noCloudRecording, learningWritesAllowed, planFile, scopeMode, runId, auditIdentity,
+    changedFiles, diffLinesChanged, diffFilesChanged, round, auditBaseCommit, noDebtLedger, readOnlyDebt,
+    debtLedgerPath, debtEventsPath, escalateRecurring,
   });
-  // Opportunistic local→cloud reconciliation when we're online (fix R3-H3)
-  if (debtContext.source === 'cloud') {
-    await reconcileLocalToCloud(debtContext, { eventsPath: debtEventsPath }).catch(e => {
-      process.stderr.write(`  [debt] reconcile skipped: ${e.message}\n`);
-    });
-  }
-  const debtLedger = await loadDebtLedger(debtContext, {
-    ledgerPath: debtLedgerPath,
-    eventsPath: debtEventsPath,
-  });
-  if (debtLedger.entries.length > 0) {
-    const alreadyEscalated = debtLedger.entries.filter(e => e.escalated).length;
-    process.stderr.write(`  [debt] ${debtLedger.entries.length} debt entries loaded (${alreadyEscalated} escalated)\n`);
-  }
-  // Audit session ID for event-log attribution. `Date.now()` alone is not
-  // collision-safe (0342d9cc): two audits started in the same process, or on
-  // the same machine in the same millisecond, would share one debt-event
-  // session id and one round-1 manifest filename. `process.pid` distinguishes
-  // concurrent processes; the random suffix distinguishes concurrent calls
-  // within one process (this session id is a log-attribution key, not a
-  // security token, so Math.random() is sufficient entropy here).
-  const debtRunId = `audit-${Date.now()}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-
-  // Phase D.3 escalation gate: flip escalated=true on entries with
-  // distinctRunCount >= threshold so they bypass suppression this round.
-  // Emits one 'escalated' event per entry newly escalated.
-  const newlyEscalated = [];
-  if (escalateRecurring && Number.isFinite(escalateRecurring) && escalateRecurring > 0 && debtContext.canWrite) {
-    const nowIso = new Date().toISOString();
-    for (const entry of debtLedger.entries) {
-      const runs = entry.distinctRunCount ?? entry.occurrences ?? 0;
-      if (runs >= escalateRecurring && !entry.escalated) {
-        entry.escalated = true;           // in-memory flag bypasses suppression
-        entry.escalatedAt = nowIso;
-        newlyEscalated.push({
-          ts: nowIso,
-          runId: debtRunId,
-          topicId: entry.topicId,
-          event: 'escalated',
-        });
-      }
-    }
-    if (newlyEscalated.length > 0) {
-      const r = await appendEvents(debtContext, newlyEscalated, { eventsPath: debtEventsPath });
-      if (r.written === newlyEscalated.length) {
-        process.stderr.write(`  [debt] escalated ${r.written} recurring entries (distinctRunCount >= ${escalateRecurring}) to ${r.source}\n`);
-      } else {
-        process.stderr.write(`  [debt] escalation write incomplete: ${r.written}/${newlyEscalated.length} event(s) written to ${r.source} (distinctRunCount >= ${escalateRecurring})\n`);
-      }
-    }
-  }
 
   // Split backend into routes vs services for manageable chunk sizes
   const backendRoutes = backend.filter(f => f.includes('/routes/'));
   const backendServices = backend.filter(f => !f.includes('/routes/'));
   const splitBackend = backend.length > BACKEND_SPLIT_THRESHOLD;
 
-  // ── R2+ initialization ──────────────────────────────────────────────────────
-  const isR2Plus = round >= 2;
-  let ledger = null, impactSet = [];
   // A supplied --diff is the hunk evidence in EVERY round: R1 renders its windows (plain reader, R1 rubric — no
   // suppression); R2+ alone also annotates with it. Keyed on the declared diff, never the round (audit-hunk-window-coverage D7).
-  const diffMap = diffFile ? parseDiffFile(diffFile) : null;
+  const diffMap = diffFile ? parseDiffContent(diffContent, path.basename(diffFile)) : null;
   // Every pass's reads are measured here (`_coverage`); `renderFor` is byte-identical to the readers it replaces.
   const { recorder: coverageRecorder, renderFor } = startCoverage({ getDiffMap: () => diffMap, plain: readFilesAsContextDetailed, annotated: readFilesAsAnnotatedContextDetailed, setChunkingObserver, coverageChanged, changedFiles, fileFilter });
-  let suppressionUnavailable = false;
-  // Entries validateLedgerForR2 drops as malformed. Travels into _executionMeta
-  // alongside suppressionUnavailable (see the merged-result assembly below):
-  // the stderr line it used to be reported on exclusively is not a channel the
-  // convergence verdict, the result JSON, or an operator reading either can see.
-  let ledgerInvalidEntryCount = 0;
-  // Ruling-set provenance for `audit_runs.suppression_stats` — see
-  // `buildSuppressionStats`. Stays null on R1, where suppression never runs.
-  let ledgerStats = null;
-
-  if (isR2Plus) {
-    process.stderr.write(`\n═══ R${round} MODE ═══\n`);
-
-    // Preflight: validate ledger before relying on it for suppression.
-    // Phase 2 (audit-orchestrator-hardening): validateLedgerForR2 now also
-    // per-entry schema-validates the ledger and returns `validEntries` —
-    // the ONLY consumer of the ledger file's contents from here on. We no
-    // longer separately re-read + re-parse the file (the pre-Phase-2
-    // behavior called validateLedgerForR2 for its boolean/logging side
-    // effect only, then re-read the SAME file independently for actual use
-    // — silently accepting a structurally-present-but-per-entry-malformed
-    // `entries` array as "valid," never a suppression-logic merge).
-    const ledgerValidation = validateLedgerForR2(ledgerFile, round);
-    if (!ledgerValidation.valid) suppressionUnavailable = true;
-    ledgerInvalidEntryCount = ledgerValidation.invalidEntryCount ?? 0;
-    ledgerStats = ledgerValidation.valid
-      ? {
-        entryCount: ledgerValidation.entryCount ?? 0,
-        // The denominator: how many RULINGS suppression had to match against.
-        adjudicated: ledgerValidation.validEntries?.length ?? 0,
-        pending: ledgerValidation.pendingEntryCount ?? 0,
-        invalid: ledgerInvalidEntryCount,
-      }
-      : { unavailable: true };
-
-    if (ledgerValidation.valid && ledgerFile) {
-      // Re-wrap as {version:1, entries: validEntries} (Gemini gate fix G2,
-      // round 2 of that gate) — applyLedgerSuppression/suppressReRaises's
-      // existing contract is `if (!ledger || !Array.isArray(ledger.entries))
-      // return {kept: findings, dropped: []}`; it expects an OBJECT with an
-      // `.entries` array property, not a bare array. Passing `validEntries`
-      // directly would make `ledger.entries` `undefined` on every call,
-      // silently disabling suppression entirely — the exact opposite of
-      // this phase's purpose.
-      ledger = { version: 1, entries: ledgerValidation.validEntries };
-    } else if (ledgerFile) {
-      // Ledger file present but validation failed (missing/corrupt/malformed
-      // top-level shape) — validateLedgerForR2 already logged the specific
-      // reason; degrade to no suppression.
-      ledger = { version: 1, entries: [] };
-    } else {
-      process.stderr.write(`  [ledger] No --ledger provided; R2+ suppression disabled\n`);
-      ledger = { version: 1, entries: [] };
-    }
-
-    // Compute impact set
-    impactSet = computeImpactSet(changedFiles, found);
-    process.stderr.write(`  [R2+] Impact: ${impactSet.length} files (${changedFiles.length} changed + ${impactSet.length - changedFiles.length} dependents)\n`);
-  }
+  const {
+    isR2Plus, ledger, impactSet, suppressionUnavailable, ledgerInvalidEntryCount, ledgerStats,
+  } = prepareRoundContext({ round, ledgerFile, changedFiles, found });
 
   // One verdict per ruling, from one snapshot, for both the prompts and suppression.
   const { recheck: rulingRecheck, staleTopicIds } = prepareAuditRecheck(ledger, debtLedger.entries);
@@ -761,59 +376,9 @@ async function runLegacyProductionAuditImpl(ctx) {
   process.stderr.write(`  Frontend: ${frontend.length} files + ${shared.length} shared\n`);
   if (splitBackend) process.stderr.write(`  Backend split: YES (>${BACKEND_SPLIT_THRESHOLD} files → separate route + service passes)\n`);
 
-  // History context for round 2+ (prevents re-raising resolved findings)
-  const historyBlock = historyContext ? `\n${historyContext}\n` : '';
-
-  // Heading names both sources: conflating "the plan referenced this" with
-  // "this changed and is in scope" is what let a changed file look reviewed.
-  let fileListContext = `## Files In Scope (${planFound.length} referenced by the plan, ${missing.length} missing`
-    + (addedFromScope.length ? `, ${addedFromScope.length} changed but not plan-referenced` : '') + `)\n\n`
-    + (missing.length ? `**Missing:** ${missing.join(', ')}\n\n` : '')
-    + `**Found:** ${found.join(', ')}\n`
-    + (addedFromScope.length
-      ? `\n**Changed but NOT referenced by the plan** (in scope because they changed; the plan may need updating): ${addedFromScope.join(', ')}\n`
-      : '');
-
-  // Adaptive repo-context block (Phase 3 — adaptive-context-blast-radius):
-  // give the auditor the file inventory + import adjacency so it cannot
-  // hallucinate "missing module" for unchanged-but-imported files. Lives
-  // in the cacheable stable prefix. T1 for diff scope, T3 for full.
-  try {
-    const tier = scopeMode === 'full' ? 'T3' : 'T1';
-    const rc = getRepoContext({
-      tier, scope: scopeMode || 'diff',
-      targetPaths: changedFiles || [], baseDir: process.cwd(),
-    });
-    if (rc.block) {
-      fileListContext += `\n\n## Repository Context (tier ${rc.resolvedTier})\n${rc.block}\n`;
-      process.stderr.write(`  [repo-context] tier ${rc.requestedTier}→${rc.resolvedTier} (~${rc.tokensEst} tok)${rc.degraded ? ` [degraded: ${rc.fallbackReason}]` : ''}\n`);
-      // Without this line the operator has no signal that the model is being
-      // handed a partial file list — which is precisely how the silent
-      // truncation went unnoticed for 1214 commits.
-      if (rc.truncated) {
-        const dropped = (rc.coverage?.sections || [])
-          .filter((x) => x.state !== 'full')
-          .map((x) => `${x.id}=${x.state}(${x.shown}/${x.total})`).join(' ');
-        process.stderr.write(`  [repo-context] TRUNCATED ${dropped || '(unitemised)'}\n`);
-      }
-    }
-  } catch (err) {
-    process.stderr.write(`  [repo-context] skipped (non-blocking) — ${err.message}\n`);
-  }
-
-  // Requirements rubric (Plan-Phase B — requirements-layer): the de-facto-requirements ledger as an audit rubric, so a pass can
-  // flag a diff that violates a repo invariant. Static across rounds → cacheable msg #1. Non-blocking: absent / unreadable → ''.
-  let requirementsRubric = '';
-  const reqTargets = (changedFiles && changedFiles.length) ? changedFiles : found;
-  try {
-    const rq = getRequirementsContext({ targetPaths: reqTargets, baseDir: process.cwd() });
-    if (rq.block) {
-      requirementsRubric = rq.block;
-      process.stderr.write(`  [requirements] rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rq.stale ? ' [stale]' : ''}${rq.uncoveredTargets.length ? ` [${rq.uncoveredTargets.length} uncovered]` : ''}\n`);
-    }
-  } catch (err) {
-    process.stderr.write(`  [requirements] skipped (non-blocking) — ${err.message}\n`);
-  }
+  let { historyBlock, fileListContext, requirementsRubric, reqTargets } = buildPromptContext({
+    historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles,
+  });
   requirementsRubric = withChecklistBlock(requirementsRubric, { targetPaths: reqTargets, diffFile, baseDir: process.cwd() }, ctx); // verification-lessons Phase 5: same matcher as scripts/checklist.mjs
   // Wrapper: thread the requirements rubric into every pass prompt, and (AUDIT_CANARY=1 only) plant the known-answer canary.
   const roundCanary = createRoundCanary(process.env, { seed: `${round || 1}:${Date.now()}` });
@@ -845,7 +410,7 @@ async function runLegacyProductionAuditImpl(ctx) {
     if (guardMsg) throw new Error(guardMsg);
     if ((scopeMode !== 'full' || fileFilter) && subjectFiles.size > 0) {
       // The string cannot show an empty render (footers for omitted/sensitive files are non-empty); the stats can.
-      const { context: probe, stats: probeStats } = readFilesAsContextDetailed([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
+      const { context: probe, stats: probeStats } = readFilesAsContextDetailed([...subjectFiles], READ_BUDGETS['subject-probe']);
       if (!probe || !probe.trim() || renderedNoFileBodies(probeStats)) {
         throw new Error(`audit aborted — ${subjectFiles.size} file(s) resolved but assembled to EMPTY implementation context (unreadable / sensitive-filtered / oversized); refusing to emit a verdict over an empty prompt.`);
       }
@@ -908,7 +473,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   const lineFocusBlock = focusBlock + LINE_ANCHOR_BLOCK + RENDER_MARKER_BLOCK; // ProducerFindingSchema passes only (+ render markers, audit-render-cut-markers D3); architecture/duplication/adjacency keep focusBlock
 
   // Read shared files ONCE — reuse across passes that need them
-  const sharedContext = shared.length > 0 ? renderFor('shared-context', shared, { maxPerFile: 6000, maxTotal: 20000 }, false) : '';
+  const sharedContext = shared.length > 0 ? renderFor('shared-context', shared, READ_BUDGETS['shared-context'], false) : '';
 
   // Estimate base context size (targeted context per pass, not full CLAUDE.md)
   const baseContextChars = 2000 + fileListContext.length + historyBlock.length; // ~2000 for targeted CLAUDE.md
@@ -922,7 +487,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   // (which has a stderr side effect on the repo-profile-skip branch).
   const runStructure = shouldRunPass('structure');
   if (runStructure) {
-    const structureFiles = renderFor('structure', found, { maxPerFile: 2000, maxTotal: 30000 }, false);
+    const structureFiles = renderFor('structure', found, READ_BUDGETS.structure, false);
     const structureContextChars = baseContextChars + structureFiles.length;   // sized by what is sent (hunk-window plan D11)
     const structureLimits = computePassLimits(structureContextChars, 'low');
     process.stderr.write(`\n── Wave 1: Structure + Wiring (parallel, reasoning: low) ──\n`);
@@ -956,7 +521,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   const runWiring = shouldRunPass('wiring');
   if (runWiring) {
     const wiringFiles = found.filter(f => f.includes('/api/') || f.includes('/routes/'));
-    const wiringCode = `${renderFor('wiring', wiringFiles, { maxPerFile: 8000, maxTotal: 60000 }, false)}\n\n## Shared Files\n${sharedContext}`;
+    const wiringCode = `${renderFor('wiring', wiringFiles, READ_BUDGETS.wiring, false)}\n\n## Shared Files\n${sharedContext}`;
     const wiringContextChars = baseContextChars + wiringCode.length;
     const wiringLimits = computePassLimits(wiringContextChars, 'low');
     wave1Promises.push(
@@ -989,104 +554,12 @@ async function runLegacyProductionAuditImpl(ctx) {
   const [structureResult, wiringResult] = await Promise.all(wave1Promises);
   cacheWaveResults(['structure', 'wiring'], [structureResult, wiringResult]);
 
-  // ── Wave 1.5: Architecture Intent (NEW, PR-A 2026-05-11) ─────────────────
-  // Opt-in: only runs when docs/architecture-intent.md AND
-  // .audit-loop/domain-map.json both exist.
-  let archResult = {
-    result: { pass_name: 'architecture', findings: [], summary: 'pass not run' },
-    usage: { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 },
-    latencyMs: 0,
-  };
-  let archState = 'SKIPPED_NO_ARCH_INTENT_DOC';
-  let archReportForOrphan = null;
-  if (shouldRunPass('architecture')) {
-    const archOut = await runArchitecturePass({
-      openai, repoRoot: process.cwd(), focusBlock, planContent, historyBlock,
-      ledgerFile, impactSet, isR2Plus,
-    });
-    archState = archOut.state;
-    archResult = archOut.result;
-    archReportForOrphan = archOut.archReport;
-  } else {
-    archState = 'SKIPPED_PASS_FILTER';
-  }
-  process.stderr.write(`  [architecture] ${archState}\n`);
-  archResult._state = archState;
-  cachePassResult('architecture', archResult);
-
-  // ── Wave 1.5b: Orphan-Introduced check (dead-code phase 1, 2026-05-12) ────
-  // Deterministic mechanical pass — no LLM cost. Reuses the HEAD import graph
-  // from the architecture pass (shared dep-cruiser invocation).
-  // Plan: docs/plans/dead-code-phase-1-orphan-introduced.md
-  let orphanResult = {
-    result: { pass_name: 'orphan-introduced', findings: [], summary: 'pass not run' },
-    usage: { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 },
-    latencyMs: 0,
-  };
-  let orphanState = 'SKIPPED_NO_GRAPH';
-  if (shouldRunPass('orphan-introduced')) {
-    // audit-orchestrator-hardening H1 (hardening-implementation audit round
-    // 2): this used to do its OWN independent raw JSON.parse of ledgerFile,
-    // completely bypassing Phase 2's `validateLedgerForR2` schema
-    // validation — a malformed entry that Phase 2 would reject/skip could
-    // still reach orphan analysis through this parallel path. Reuse the
-    // SAME validated `ledger` (declared above, reassigned to
-    // `{version:1, entries: validEntries}` in R2+ mode) rather than
-    // re-reading the file — one validated ledger object, one consumer path.
-    const ledgerForOrphan = isR2Plus ? ledger : null;
-    // Scope this wave to the SAME range the rest of the audit uses: a clean tree
-    // means "audit my last commit" (base..HEAD); a dirty tree means "audit my
-    // uncommitted work", which routes through the resolver's working-tree mode
-    // (Gemini-R3/H3 — tracked diff vs HEAD + untracked files). This used to be
-    // two hard-coded literals below a comment describing the mode it never
-    // selected. resolveOrphanScopeRefs owns the decision and says why the clean
-    // arm must NOT be `null`.
-    const orphanScope = resolveOrphanScopeRefs({ auditBaseCommit, workingTreeDirty });
-    const orphanOut = await runOrphanIntroducedPass({
-      archReport: archReportForOrphan,
-      repoRoot: process.cwd(),
-      baseRef: orphanScope.baseRef,
-      headRef: orphanScope.headRef,
-      runId: debtRunId,
-      planContent,
-      ledger: ledgerForOrphan,
-      learningWritesAllowed,
-    });
-    orphanState = orphanOut.state;
-    orphanResult = orphanOut.result;
-  } else {
-    orphanState = 'SKIPPED_PASS_FILTER';
-  }
-  process.stderr.write(`  [orphan-introduced] ${orphanState} — ${orphanResult.result.findings.length} findings\n`);
-  orphanResult._state = orphanState;
-  cachePassResult('orphan-introduced', orphanResult);
-
-  // ── Wave 1.5c: event-wiring-symmetry check (docs/plans/event-wiring-symmetry.md) ──
-  // Deterministic mechanical pass — no LLM cost. Committed-range-only (see
-  // runEventWiringSymmetryPass's docstring for why it does not follow
-  // orphan's dirty-tree branch).
-  let eventWiringResult = {
-    result: { pass_name: 'event-wiring-symmetry', findings: [], summary: 'pass not run' },
-    usage: { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 },
-    latencyMs: 0,
-  };
-  let eventWiringState = 'SKIPPED_PASS_FILTER';
-  if (shouldRunPass('event-wiring-symmetry')) {
-    const ledgerForEventWiring = isR2Plus ? ledger : null;
-    const eventWiringOut = await runEventWiringSymmetryPass({
-      repoRoot: process.cwd(),
-      auditBaseCommit,
-      runId: debtRunId,
-      ledger: ledgerForEventWiring,
-      planContent,
-      learningWritesAllowed,
-    });
-    eventWiringState = eventWiringOut.state;
-    eventWiringResult = eventWiringOut.result;
-  }
-  process.stderr.write(`  [event-wiring-symmetry] ${eventWiringState} — ${eventWiringResult.result.findings.length} findings\n`);
-  eventWiringResult._state = eventWiringState;
-  cachePassResult('event-wiring-symmetry', eventWiringResult);
+  const {
+    archState, archResult, orphanState, orphanResult, eventWiringState, eventWiringResult,
+  } = await runGraphWaves({
+    openai, shouldRunPass, focusBlock, planContent, historyBlock, ledgerFile, ledger, impactSet, isR2Plus,
+    auditBaseCommit, workingTreeDirty, debtRunId, learningWritesAllowed,
+  });
 
   // 3. Wave 2: Backend + Frontend quality (deep, reasoning: high)
   process.stderr.write('\n── Wave 2: Quality passes (parallel, reasoning: high) ──\n');
@@ -1120,7 +593,7 @@ async function runLegacyProductionAuditImpl(ctx) {
             }), openaiConfig.backendMaxFilesPerUnit, { renderFor, coverageRecorder })
           );
         } else {
-          const beRoutesCode = `${renderFor('be-routes', effectiveRoutes, { maxPerFile: 8000, maxTotal: 60000 }, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
+          const beRoutesCode = `${renderFor('be-routes', effectiveRoutes, READ_BUDGETS['be-routes'], !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
           const limits = computePassLimits(baseContextChars + beRoutesCode.length, 'high');
           process.stderr.write(`  be-routes: ${effectiveRoutes.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
           wave2Promises.push(
@@ -1167,7 +640,7 @@ async function runLegacyProductionAuditImpl(ctx) {
             }), openaiConfig.backendMaxFilesPerUnit, { renderFor, coverageRecorder })
           );
         } else {
-          const beServicesCode = renderFor('be-services', effectiveServices, { maxPerFile: 8000, maxTotal: 80000 }, !!(isR2Plus && diffMap));
+          const beServicesCode = renderFor('be-services', effectiveServices, READ_BUDGETS['be-services'], !!(isR2Plus && diffMap));
           const limits = computePassLimits(baseContextChars + beServicesCode.length, 'high');
           process.stderr.write(`  be-services: ${effectiveServices.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
           wave2Promises.push(
@@ -1214,7 +687,7 @@ async function runLegacyProductionAuditImpl(ctx) {
           }), openaiConfig.backendMaxFilesPerUnit, { renderFor, coverageRecorder })
         );
       } else {
-        const backendCode = `${renderFor('backend', effectiveBackend, { maxPerFile: 8000, maxTotal: 80000 }, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
+        const backendCode = `${renderFor('backend', effectiveBackend, READ_BUDGETS.backend, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
         const limits = computePassLimits(baseContextChars + backendCode.length, 'high');
         process.stderr.write(`  backend: ${effectiveBackend.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
         wave2Promises.push(
@@ -1270,7 +743,7 @@ async function runLegacyProductionAuditImpl(ctx) {
         }), openaiConfig.frontendMaxFilesPerUnit, { renderFor, coverageRecorder })
       );
     } else {
-      const frontendCode = `${renderFor('frontend', effectiveFrontend, { maxPerFile: 10000, maxTotal: 80000 }, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
+      const frontendCode = `${renderFor('frontend', effectiveFrontend, READ_BUDGETS.frontend, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
       const limits = computePassLimits(baseContextChars + frontendCode.length, 'high');
       process.stderr.write(`  frontend: ${effectiveFrontend.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
       wave2Promises.push(
@@ -1335,7 +808,7 @@ async function runLegacyProductionAuditImpl(ctx) {
         unitLabel,
       }), Infinity, { changedFileSet, renderFor, coverageRecorder });
     } else {
-      const sustainCode = renderFor('sustainability', sustainFiles, { maxPerFile: 4000, maxTotal: 60000 }, !!(isR2Plus && diffMap));
+      const sustainCode = renderFor('sustainability', sustainFiles, READ_BUDGETS.sustainability, !!(isR2Plus && diffMap));
       const sustainContextChars = baseContextChars + sustainCode.length;
       const sustainLimits = computePassLimits(sustainContextChars, 'medium');
       process.stderr.write(`  ${sustainFiles.length} files → ${sustainLimits.maxTokens} tok / ${(sustainLimits.timeoutMs/1000).toFixed(0)}s\n`);
@@ -1377,7 +850,7 @@ async function runLegacyProductionAuditImpl(ctx) {
     process.stderr.write(`\n── Wave 4: Quickfix design-shortcuts (reasoning: low) ──\n`);
     const PASS_QUICKFIX_SYSTEM_LOCAL = getPassPrompt('quickfix');
     const qfRubric = PASS_QUICKFIX_SYSTEM_LOCAL;  // pass full prompt for low-reasoning consistency
-    const qfCode = renderFor('quickfix', qfFiles, { maxPerFile: 4000, maxTotal: 60000 }, !!(isR2Plus && diffMap));
+    const qfCode = renderFor('quickfix', qfFiles, READ_BUDGETS.quickfix, !!(isR2Plus && diffMap));
     const qfContextChars = baseContextChars + qfCode.length;
     const qfLimits = computePassLimits(qfContextChars, 'low');
     process.stderr.write(`  ${qfFiles.length} files → ${qfLimits.maxTokens} tok / ${(qfLimits.timeoutMs/1000).toFixed(0)}s\n`);
@@ -1410,54 +883,10 @@ async function runLegacyProductionAuditImpl(ctx) {
   }
   cachePassResult('quickfix', quickfixResult);
 
-  // 4.6 Wave 5: Duplication detector (mechanical detection + low-reasoning LLM bouncer)
-  // Plan: docs/plans/audit-code-duplication-wave.md. Extracted to runDuplicationPass
-  // (2026-08-13) so the pass carries the {result, usage, latencyMs} contract its
-  // bouncer call was silently dropping — see that function's docblock.
-  const EMPTY_DUPLICATION = { pass_name: 'duplication', findings: [], summary: 'Pass skipped.' };
-  let duplicationResult;
-  // Bound once, not re-derived at the registry below: `ran` there reads this
-  // exact decision, and a second `shouldRunPass` call is a second source of
-  // truth for it.
-  const runDuplication = shouldRunPass('duplication');
-  if (runDuplication) {
-    process.stderr.write(`\n── Wave 5: Duplication detector ──\n`);
-    duplicationResult = await runDuplicationPass({
-      openai, ctx, passPrompt, changedFiles, auditBaseCommit,
-      focusBlock, planContent, historyBlock, ledgerFile, impactSet, isR2Plus,
-    });
-  } else {
-    process.stderr.write(`\n── Duplication SKIPPED (--passes) ──\n`);
-    duplicationResult = { result: EMPTY_DUPLICATION, usage: { input_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 }, latencyMs: 0 };
-  }
-  cachePassResult('duplication', duplicationResult);
-
-  // ── Wave 6: Containment adjacency ──────────────────────────────────────
-  // Plan: docs/plans/adjacency-check-containment.md. Mechanical (no LLM in the
-  // enumeration), mirroring Wave 5's two-stage shape: a deterministic detector
-  // finds what exists, an LLM bouncer only judges what it is handed.
-  //
-  // Trigger is the FIX DIFF, not a finding — `section` is free prose (measured:
-  // a line number in 6 of 1764 stored findings) and the enrichment regex
-  // discards line numbers even when present, so a finding cannot carry an
-  // anchor. A diff hunk always can, and a diff-driven trigger additionally
-  // cannot self-trigger, so this wave can never churn on its own output.
-  //
-  // Extracted to runAdjacencyPass (2026-08-13) for the usage-contract reason
-  // recorded on runDuplicationPass.
-  const EMPTY_ADJACENCY = { pass_name: 'adjacency', findings: [], summary: 'Pass skipped.' };
-  let adjacencyResult;
-  const runAdjacency = shouldRunPass('adjacency');
-  if (runAdjacency) {
-    adjacencyResult = await runAdjacencyPass({
-      openai, ctx, passPrompt, auditBaseCommit,
-      focusBlock, planContent, historyBlock, ledgerFile, impactSet, isR2Plus,
-    });
-  } else {
-    process.stderr.write(`\n── Adjacency SKIPPED (--passes) ──\n`);
-    adjacencyResult = { result: EMPTY_ADJACENCY, usage: { input_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 }, latencyMs: 0 };
-  }
-  cachePassResult('adjacency', adjacencyResult);
+  const { runDuplication, duplicationResult, runAdjacency, adjacencyResult } = await runDiffWaves({
+    openai, ctx, shouldRunPass, passPrompt, changedFiles, auditBaseCommit,
+    focusBlock, planContent, historyBlock, ledgerFile, impactSet, isR2Plus,
+  });
 
   // 5. Merge all pass results with semantic dedup
   const totalLatency = Date.now() - totalStart;
@@ -1484,193 +913,6 @@ async function runLegacyProductionAuditImpl(ctx) {
   setChunkingObserver(null);
   const { mergedResult } = await finalizeRun(finalizationData, writeOutcomes);
   return mergedResult;
-}
-
-// ── Context builder (tiered-recall pipeline Phase 11, audit-plan fix M1) ──
-
-/**
- * Maps `openai-audit.mjs`'s `main()` already-parsed CLI args into an
- * `AuditRunContext` — the orchestration-relevant subset of
- * `runMultiPassCodeAudit`'s former ~19 loose params (excludes CLI-
- * presentation-only concerns: `jsonMode` stays in the wrapper; the final
- * `--out` write happens in the wrapper too, though `outFile` itself IS
- * carried on `ctx` — see `AuditRunContextSchema`'s docblock for why).
- *
- * Constructs the four `providers` handles ONCE via the existing guarded
- * factories, per the plan's explicit instruction — so no stage module
- * constructs a provider SDK client itself:
- *   - `openai`          — passed through (already constructed by `main()`)
- *   - `anthropicClient`  — `createAnthropicClient()` (used by
- *     `discovery-portfolio.mjs`'s Sonnet cold-pass generator)
- *   - `ossCall`          — a bound `(opts) => ossStructuredCall(client, opts)`
- *     over a `createOpenAIClient({oss:{...}})` client pointed at OpenRouter
- *     (mirrors the existing `audit-shadow.mjs::callModelDefault` pattern)
- *   - `geminiReviewCall` + `geminiCleanRegionCall` — Phase 12's REAL
- *     subprocess adapters (`createGeminiReviewSubprocessAdapters`), wired
- *     2026-07-13 as part of the Close-out shadow-validation flip. TWO
- *     handles, not one: `runFinalAdjudication`'s adapters have different
- *     signatures (`reviewCall(envelope)` vs `cleanRegionCall(file)`), so
- *     the earlier single-handle design could never have served both.
- *     Construction is cheap and spawn-lazy (no subprocess until Stage 2
- *     actually calls one); the adapters resolve `gemini-review.mjs` as a
- *     module-relative sibling, correct in both the source and consumer
- *     (`scripts/.claude-skills/`) layouts.
- *
- * @param {object} cliArgs - the same options object `main()` already builds
- *   for its (pre-Phase-11) `runMultiPassCodeAudit(...)` call.
- * @returns {Promise<import('../schemas.mjs').AuditRunContext>}
- */
-export async function buildAuditRunContext(cliArgs) {
-  const {
-    openai, planContent, projectContext = '', historyContext = '',
-    passFilter = null, fileFilter = null, round = 1, ledgerFile = null, diffFile = null,
-    changedFiles = [], auditBaseCommit = null, repoProfile = null, bandit = null, fpTracker = null, noLedger = false,
-    noTools = false, strictLint = false, noDebtLedger = false, readOnlyDebt = false,
-    debtLedgerPath = undefined, debtEventsPath = undefined, escalateRecurring = null,
-    sessionCacheHit = null, scopeMode = null, planFile = null, runId = null, auditIdentity = null, allowInfraScope = false,
-    outFile = null, model = null, allowTiered = false, __runDuplicationAnalysis = null, __runAdjacencyAnalysis = null,
-    coverageChanged = null, coverageExcluded = null, requiredSubjects = null,
-    // docs/plans/stage0-evidence-relevance-split.md decision #5: the tiered
-    // pipeline's Stage 0 blame/impact adapters need the current HEAD sha
-    // (import-graph freshness validation) and dirty-tree status (both
-    // adapters degrade to their safe 'unknown' default on a dirty tree —
-    // a graph/blame check built against a committed HEAD can't see
-    // uncommitted changes). Resolved once by openai-audit.mjs's `main()`
-    // (the one CLI entrypoint) using the SAME git primitives its own
-    // --scope=diff dirty-check already uses, and threaded through
-    // unchanged — no new resolution logic here. `runLegacyProductionAudit`
-    // never reads either field, so this is purely additive.
-    commitSha = null, workingTreeDirty = false,
-  } = cliArgs;
-
-  // Only construct the tiered-pipeline-only provider handles when the
-  // tiered pipeline can actually RUN — as the gating path (`pipelineEnabled`)
-  // OR as the Close-out shadow (`shadowEnabled`, 2026-07-13: the original
-  // `pipelineEnabled`-only gate meant a shadow-validation run got
-  // `anthropicClient: null, ossCall: null` and failed its discovery portfolio
-  // on the first call, deterministically — the entire shadow window would
-  // have produced zero comparison data). `runLegacyProductionAudit` never
-  // reads these handles, so the default (both flags off) run still pays no
-  // construction cost — "every phase remains additive/env-var-gated" holds.
-  //
-  // AND the call site must assert `allowTiered` (same day, the shadow-flip
-  // incident fix): the env flags alone are NOT sufficient — they load from
-  // the shared ~/.audit-loop.env in every Node process in every repo,
-  // INCLUDING test runs whose harnesses stub only the `openai` argument and
-  // cannot stub these independently-constructed handles. With the shadow
-  // flag flipped on, fully-mocked unit tests started executing the real
-  // tiered pipeline (real GLM/Sonnet calls, real gemini-review subprocess
-  // spawns) — the full suite went 54s → 6.5min, observed live. Execution
-  // eligibility is a per-CALL property that only the production CLI
-  // entrypoint asserts (`main()` passes `allowTiered: true`); programmatic
-  // callers (tests, model-eval generation arms) default false and stay
-  // hermetic regardless of env.
-  let anthropicClient = null;
-  // Why the client was (or wasn't) constructed — see the catch below. Absent
-  // construction attempt (tiered off) stays `not-attempted`, distinct from a
-  // failure: "we never tried" must never render as "it broke".
-  let anthropicReadiness = { state: 'not-attempted', message: 'tiered pipeline/shadow disabled' };
-  let ossCall = null;
-  let geminiReviewCall = null;
-  let geminiCleanRegionCall = null;
-  if ((tieredAuditConfig.pipelineEnabled || tieredAuditConfig.shadowEnabled) && allowTiered) {
-    try {
-      // Forced `backend: 'sdk'` — NOT the ambient CLAUDE_BACKEND-resolved
-      // default. This handle is used SOLELY for discovery-portfolio.mjs's
-      // Sonnet generator, which requires `tool_choice:{type:'tool',…}` to
-      // get structured findings back. The `cli` backend's messages.create()
-      // silently drops `tools`/`tool_choice` (by design, for its original
-      // single-shot-text callers — see anthropic-client.mjs) and returns
-      // plain text instead, which the generator's `tool_use` check then
-      // fails — a REQUIRED generator failure, so every round fell back to
-      // legacy. Root-caused 2026-07-14: with CLAUDE_BACKEND=cli active
-      // locally since 2026-06-29, 20/20 Close-out shadow observations across
-      // two repos were silent no-op fallbacks, not real comparisons. This
-      // handle needs the real Messages API tool-calling surface regardless
-      // of what the rest of the process is configured to use.
-      anthropicClient = await createAnthropicClient({ backend: 'sdk' });
-      anthropicReadiness = { state: 'available' };
-    } catch (err) {
-      // Construction stays NON-BLOCKING — the legacy audit does not need this
-      // client, and hard-failing here would break every keyless legacy run.
-      // But `null` alone conflates four different causes: credentials missing,
-      // malformed configuration, transport/SDK init failure, and a future
-      // regression in construction. The tiered shadow then reported all of
-      // them as one generic "providers.anthropicClient unavailable", which is
-      // how 51 records from a single keyless session read as intermittent
-      // flakiness for two days. Classify instead — a diagnostic that lies is
-      // worse than none (see tiered-shadow-summary.mjs's own note).
-      anthropicReadiness = classifyProviderReadiness(err);
-      process.stderr.write(
-        `  [ctx] anthropicClient unavailable [${anthropicReadiness.state}] ` +
-        `(non-blocking — only the tiered pipeline's Sonnet generator needs it): ${anthropicReadiness.message}\n`
-      );
-    }
-    try {
-      const ossClient = await createOpenRouterClient();
-      ossCall = (opts) => ossStructuredCall(ossClient, opts);
-    } catch (err) {
-      process.stderr.write(`  [ctx] ossCall unavailable (non-blocking — only the tiered pipeline's discovery portfolio needs it): ${err.message}\n`);
-    }
-    try {
-      // Spawn-lazy: construction writes/spawns nothing — the subprocess only
-      // runs when Stage 2 actually invokes an adapter.
-      const adapters = createGeminiReviewSubprocessAdapters({ repoRoot: process.cwd() });
-      geminiReviewCall = adapters.reviewCall;
-      geminiCleanRegionCall = adapters.cleanRegionCall;
-    } catch (err) {
-      process.stderr.write(`  [ctx] gemini adjudication adapters unavailable (non-blocking — the tiered pipeline fails fast with a clear cause if Stage 2 is reached): ${err.message}\n`);
-    }
-  }
-
-  // Load-bearing for the tiered pipeline's Stage 0 evidence-triage
-  // (evidence-triage.mjs `verifyAnchor`: `if (!diffText) return
-  // 'unverifiable'`) — found 2026-07-15 after the first real shadow
-  // observations landed: `diffText` was read in 3 places across
-  // discovery-portfolio.mjs/tiered-pipeline.mjs/evidence-triage.mjs but
-  // never ASSIGNED anywhere in the whole codebase, so every single
-  // commission-type finding's anchor was unconditionally unverifiable —
-  // Stage 0 rejected 100% of candidates on every one of the first 4 real
-  // `complete` shadow runs (10-18 raw candidates, 0 verified, every time;
-  // not model-recall noise — deterministic). `runLegacyProductionAudit`
-  // never needed this (it re-reads `diffFile` itself, independently, for
-  // its own line/file-count metadata just above) — this is purely
-  // additive for tiered/shadow consumers, changes nothing for the legacy
-  // path. Best-effort, NEVER throws: a genuinely broken `--diff` is
-  // already validated loudly, with a detailed error, by the legacy path's
-  // own read a few hundred lines above — duplicating that failure mode
-  // here (which runs for EVERY audit, tiered or not, before either path
-  // has started) would turn a currently-recoverable-by-legacy state into
-  // a hard crash for runs that never even reach the tiered pipeline.
-  let diffText = null;
-  if (diffFile) {
-    try {
-      diffText = fs.readFileSync(diffFile, 'utf-8');
-    } catch (err) {
-      // Still fail-open — the comment above says why throwing HERE would crash
-      // runs that never reach the tiered pipeline — but no longer silent. The
-      // "legacy path surfaces it loudly" claim is true TODAY only because the
-      // legacy read runs for every audit; when the tiered pipeline runs instead
-      // (`AUDIT_TIERED_PIPELINE_ENABLED`), nothing else reads this file and
-      // `diffText: null` reaches adjacency-detector / evidence-triage as an
-      // ABSENT diff rather than an unreadable one. One line makes those two
-      // states distinguishable in the log without changing control flow.
-      process.stderr.write(`  [ctx] --diff "${diffFile}" unreadable (${err.code || err.message}) — diffText degraded to null\n`);
-    }
-  }
-
-  return {
-    planContent, projectContext, historyContext,
-    passFilter, fileFilter, round, ledgerFile, diffFile, diffText, changedFiles, auditBaseCommit, __runDuplicationAnalysis, __runAdjacencyAnalysis, repoProfile, bandit, fpTracker,
-    noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath,
-    escalateRecurring, scopeMode, planFile, runId, auditIdentity, allowInfraScope,
-    outFile, model, sessionCacheHit, allowTiered, commitSha, workingTreeDirty, coverageChanged, coverageExcluded, requiredSubjects,
-    generatorOutcomes: [],
-    // `anthropicReadiness` travels WITH the client so a downstream consumer can
-    // tell a routine keyless skip from a real construction defect, instead of
-    // inferring one meaning from `anthropicClient === null` (WS-B2).
-    providers: { openai, anthropicClient, anthropicReadiness, ossCall, geminiReviewCall, geminiCleanRegionCall },
-  };
 }
 
 // Test-export gate — mirrors openai-audit.mjs's `__testExports` /
