@@ -21,7 +21,7 @@ import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 import { resolveEvidence, isContentVerifiable } from './commit-trailers.mjs';
 import { readFinalReviewMarker } from './final-review-marker.mjs';
 import {
-  evaluateShippedHead, renderShippedHeadConditions, gatherChangedPaths, defaultBaseRef,
+  evaluateShippedHead, renderShippedHeadConditions, gatherChanges, defaultBaseRef,
 } from './ship-preauth.mjs';
 import { assertKnownFlags, finishAndExit } from './cli-io.mjs';
 import { ENTRY_NAME_RE } from './ship-record/state.mjs';
@@ -255,7 +255,7 @@ export async function checkShippedHead({ repoRoot, head, baseBranch = null, remo
 
   const runRes = verifiable ? await store.runFacts(evidence.runId) : { row: null, why: `there is no usable gate-evidence marker (state: ${evidence.state})` };
   const repoRes = await store.repoId(repoRoot);
-  const changedPaths = headTree ? gatherChangedPaths((a) => run(a), headTree, headOid, baseRefName, remote, localBaseOid) : null;
+  const changes = headTree ? gatherChanges((a) => run(a), headTree, headOid, baseRefName, remote, localBaseOid) : null;
   const usable = verifiable ? evidence : null;
 
   const verdict = evaluateShippedHead({
@@ -268,8 +268,8 @@ export async function checkShippedHead({ repoRoot, head, baseBranch = null, remo
     repoId: repoRes.repoId,
     repoIdWhy: repoRes.why ?? undefined,
     finalReview: readFinalReviewMarker(repoRoot),
-    delta: computePostAuditDelta(run, usable, changedPaths, headTree, baseRefName, remote, localBaseOid),
-    changedPaths,
+    delta: computePostAuditDelta(run, usable, changes && changes.map((c) => c.path), headTree, baseRefName, remote, localBaseOid),
+    changes,
   });
   // The markers and the store were read over time: if HEAD moved while they were, none of it describes the head that was asked about.
   const after = run(['rev-parse', '--verify', 'HEAD']);

@@ -44,7 +44,8 @@ The grant is the section headed `## Coordinators may ship batches of pre-authori
 one run id) · `evidence` (the chip's own gate-evidence marker for that run and branch, and the store's converged row in THIS
 repository) · `final-review` (bound to the same run, audited tree and round, APPROVE with result approve, corroborated by the
 store) · `post-audit-delta` (between the AUDITED tree and the head only a new status entry, a plan's Status line and its
-Implementation Log may differ; a change reverted to base is still inspected) · `sensitive-path`, `migration`, `repo-policy`.
+Implementation Log may differ; a change reverted to base is still inspected) · `sensitive-path`, `migration`, `repo-policy`, `deletion`
+(only added and modified paths ship: a deletion or a rename is the user's).
 Fleet adds CI green at exactly the head: EVERY required check of the base branch, and NOTHING else. There is no separate full-suite verdict, so the base branch must require its FULL suite as a required check; a repo whose required check is a lighter (branch) tier must not use ship-batch, and nothing here verifies that it is the full run, the PR
 open, not a draft, on the right base, head equal to the ready oid, and not stacked.
 
