@@ -23,6 +23,7 @@ import { spawnSync } from 'node:child_process';
 import { readDebtLedger, writeDebtEntries, removeDebtEntry, serializeLedgerForDisk } from '../scripts/lib/debt-ledger.mjs';
 import { migrateLegacyLedger } from '../scripts/lib/debt-ledger-migration.mjs';
 import { gitFixtureEnv, gitInit, makeGitRunner, mkdtemp, rmrfBestEffort } from './helpers/fixtures.mjs';
+import { makeEntry, commitLedger } from './helpers/debt-migrate.mjs';
 
 const CLI = path.resolve(import.meta.dirname, '..', 'scripts', 'debt-ledger-migrate.mjs');
 const REINCLUDE = '.audit/*\n!.audit/tech-debt/\n';
@@ -30,29 +31,6 @@ const REINCLUDE = '.audit/*\n!.audit/tech-debt/\n';
 let dir;
 let git;
 let ledgerPath;
-
-function makeEntry(topicId, overrides = {}) {
-  return {
-    source: 'debt',
-    topicId,
-    semanticHash: `h-${topicId}`,
-    severity: 'MEDIUM',
-    category: 'test',
-    section: `src/${topicId}.js:1`,
-    detailSnapshot: `details for ${topicId}`,
-    affectedFiles: [`src/${topicId}.js`],
-    affectedPrinciples: [],
-    pass: 'backend',
-    deferredReason: 'out-of-scope',
-    deferredAt: '2026-10-01T10:00:00.000Z',
-    deferredRun: 'r1',
-    deferredRationale: `a sufficiently long rationale string for ${topicId}`,
-    contentAliases: [],
-    sensitive: false,
-    classificationUnavailableReason: 'not-provided-by-capture-source',
-    ...overrides,
-  };
-}
 
 function cli(args, { cwd = dir, env = gitFixtureEnv() } = {}) {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf-8' });
@@ -63,11 +41,6 @@ function tryJson(s) { try { return JSON.parse(s); } catch { return null; } }
 function writeLegacy(entries, extra = {}) {
   fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
   fs.writeFileSync(ledgerPath, serializeLedgerForDisk({ version: 1, ...extra, entries }));
-}
-function commitAll(message) {
-  git(['add', '-A']);
-  git(['add', '-f', '.audit/tech-debt.json']);
-  git(['commit', '-q', '-m', message]);
 }
 const ids = () => readDebtLedger({ ledgerPath, events: [] }).entries.map((e) => e.topicId).sort();
 
@@ -84,7 +57,7 @@ afterEach(() => { rmrfBestEffort(dir); });
 function trackedLegacy(gitignore, entries = ['topic-0001', 'topic-0002', 'topic-0003'].map((id) => makeEntry(id)), extra = {}) {
   fs.writeFileSync(path.join(dir, '.gitignore'), gitignore);
   writeLegacy(entries, extra);
-  commitAll('legacy ledger');
+  commitLedger(git, 'legacy ledger');
 }
 
 describe('tracked legacy ledger — trackability of every destination', () => {
@@ -311,10 +284,10 @@ describe('stale-branch reconcile — three-way against the merge-base', () => {
     git(['checkout', '-q', '-b', 'stale']);
     await writeDebtEntries([makeEntry('topic-c')], { ledgerPath });
     if (staleEdits) await staleEdits();
-    commitAll('stale: legacy edits');
+    commitLedger(git, 'stale: legacy edits');
     git(['checkout', '-q', 'main']);
     await writeDebtEntries([makeEntry('topic-b'), makeEntry('topic-a', { severity: 'HIGH' })], { ledgerPath });
-    commitAll('main: add b, edit a');
+    commitLedger(git, 'main: add b, edit a');
     const m = cli(['--json']);
     assert.equal(m.status, 0, m.stdout + m.stderr);
     spawnSync('sh', ['-c', m.report.stageCommand], { cwd: dir, env: gitFixtureEnv() });
@@ -358,7 +331,7 @@ describe('stale-branch reconcile — three-way against the merge-base', () => {
     git(['checkout', '-q', '-b', 'stale']);
     assert.equal(await removeDebtEntry('topic-d', { ledgerPath }), true);
     await writeDebtEntries([makeEntry('topic-e', { deferredRationale: 'stale rewrote the rationale of e' })], { ledgerPath });
-    commitAll('stale: delete d, edit e');
+    commitLedger(git, 'stale: delete d, edit e');
     git(['checkout', '-q', 'main']);
     const m = cli(['--json']);
     spawnSync('sh', ['-c', m.report.stageCommand], { cwd: dir, env: gitFixtureEnv() });

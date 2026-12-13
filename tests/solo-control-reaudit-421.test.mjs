@@ -16,6 +16,7 @@ const { sheetPairingProblems, decisionArms, protectedOutputProblem, judgeGradeVe
 import { resolveRedoRows } from '../scripts/lib/campaign/redo.mjs';
 import { resolveModel } from '../scripts/lib/model-resolver.mjs';
 import { _internals as soloCtl } from '../scripts/solo-control-audit.mjs';
+import { refusingPolicy, soloControlCli as cli } from './helpers/solo-control.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const HEAD = spawnSync('git', ['-C', REPO_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
@@ -25,19 +26,6 @@ function inTemp(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-reaudit-'));
   try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }
-function cli(cwd, args, extraEnv = {}) {
-  const env = {
-    ...process.env, OPENAI_API_KEY: 'scrubbed', ANTHROPIC_API_KEY: 'scrubbed', GEMINI_API_KEY: 'scrubbed', DEEPSEEK_API_KEY: 'scrubbed',
-    OPENROUTER_API_KEY: 'scrubbed', CLAUDE_BACKEND: 'sdk', SOLO_CONTROL_REPO_ROOTS: REPO_ROOT, MODEL_CATALOG_REFRESH: 'skip', ...extraEnv,
-  };
-  const r = spawnSync('node', [path.join(REPO_ROOT, 'scripts/solo-control-audit.mjs'), ...args], { cwd, encoding: 'utf8', env });
-  return { out: `${r.stdout || ''}${r.stderr || ''}`, stdout: r.stdout || '', status: r.status };
-}
-const refusingPolicy = (dir) => {
-  const p = path.join(dir, 'policy.json');
-  fs.writeFileSync(p, JSON.stringify({ version: 2, repos: { 'github.com/nobody/else': ['openai', 'gemini', 'openrouter', 'anthropic'] } }));
-  return { SOLO_CONTROL_RECIPIENT_POLICY_PATH: p };
-};
 const solo = (dir) => { const d = path.join(dir, '.audit-loop/solo-control'); fs.mkdirSync(d, { recursive: true }); return d; };
 
 describe('judge-gpt: the judge identity rides IN each graded row (no second file to tear)', () => {

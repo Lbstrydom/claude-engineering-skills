@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { decideAcquire } from '../../scripts/lib/fleet/lease.mjs';
+import { LeaseSchema } from '../../scripts/lib/fleet/lease-model.mjs';
 import { makeFleetRepo, runFleet, scrubbedEnv, tmpRoot } from './fleet-repo.mjs';
 
 export const T0 = '2026-10-13T20:00:00.000Z';
@@ -29,3 +31,21 @@ export const tokenOf = (r) => /token: ([0-9a-f]{16})/.exec(r.stdout)?.[1];
 /** A pid that is certainly dead: a child that already exited. */
 export const deadPid = () => spawnSync(process.execPath, ['-e', '0']).pid;
 
+/** `q`-style factory: an acquire request for an identity; `repoOf` names its repo and `defaults` sit under `extra`. */
+export const requestsFor = (repoOf, defaults = {}) => (id, extra = {}) => ({ identity: id, repo: repoOf(id), ...defaults, ...extra });
+
+/** `run`-style factory: an exclusive request from process `pid`. */
+export const exclusiveRunsFor = (q) => (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
+
+/** `acq`-style factory: `decideAcquire` with a fixed token and pid, at clock time `T(when)`. */
+export const acquirerFor = (q, T, probe) => (lease, id, extra, when) => decideAcquire(lease, q(id, { newToken: '1111111111111111', pid: 1, ...extra }), T(when), probe);
+
+/** Assert `lease` satisfies the current schema, then return it. */
+export function validLease(lease) {
+  const r = LeaseSchema.safeParse(lease);
+  assert.equal(r.success, true, JSON.stringify(r.error?.issues));
+  return lease;
+}
+
+/** The `kind` of each journal entry, oldest first. */
+export const journalKinds = (l) => (l.journal ?? []).map((e) => e.kind);

@@ -16,8 +16,7 @@
  * @module tests/helpers/child-ready
  */
 import fs from 'node:fs';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { setTimeout as sleep } from 'node:timers/promises';
 
 /** Upper bound on the wait, generous because it only costs time on FAILURE. */
 const READY_TIMEOUT_MS = 20_000;

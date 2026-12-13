@@ -26,3 +26,8 @@ export async function insertRefreshRun(pool, repoId) {
   );
   return rows[0].id;
 }
+
+/** A 768-dim vector with the given values in its first 3 components. */
+export function vec768(a = 0, b = 0, c = 0) {
+  return [a, b, c, ...new Array(765).fill(0)];
+}

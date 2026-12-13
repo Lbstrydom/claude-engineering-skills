@@ -14,6 +14,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import { shipEntryRefusal } from '../scripts/lib/ship-shipped-head.mjs';
+import { failedIds as failing, reasonOf } from './helpers/ship-preauth.mjs';
 
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const OTHER_RUN = '11111111-2222-4333-8444-555555555555';
@@ -38,8 +39,6 @@ const GOOD = () => ({
   trailers: trailers(), evidence: evidence(), currentBranch: 'claude/x', runRow: runRow(), repoId: REPO,
   finalReview: finalReview(), delta: { ok: true, reason: 'empty delta' }, changedPaths: ['scripts/lib/foo.mjs', 'tests/foo.test.mjs'],
 });
-const failing = (v) => v.conditions.filter((c) => !c.ok).map((c) => c.id);
-const reasonOf = (v, id) => v.conditions.find((c) => c.id === id).reason;
 
 describe('evaluateShippedHead: all conditions hold', () => {
   it('passes with one satisfied row per condition, in the declared order', () => {

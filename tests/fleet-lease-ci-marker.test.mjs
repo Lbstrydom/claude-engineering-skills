@@ -22,6 +22,7 @@ import { settleQueue } from '../scripts/lib/fleet/lease-turns.mjs';
 import { cleanupFleetRoots, FLEET_CLI } from './helpers/fleet-repo.mjs';
 import { world } from './helpers/fleet-lease-world.mjs';
 import { leaseOk as ok, probeFor } from './helpers/fixtures.mjs';
+import { exclusiveRunsFor } from './helpers/fleet-lease-world.mjs';
 
 const { decideAcquire, decideRelease, decideWait, emptyLease } = L;
 
@@ -46,7 +47,7 @@ const W = { repoKey: 'dddddddddddd', holder: 'main' };
 const LABEL = { a: 'o/y', b: 'o/z', c: 'o/x', d: 'o/w' };
 const T = (hm) => new Date(`2026-11-29T${hm}:00.000Z`);
 const q = (id, extra = {}) => ({ identity: id, repo: LABEL[id.repoKey[0]], forMin: 30, ...extra });
-const run = (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
+const run = exclusiveRunsFor(q);
 const ZTOKEN = 'bbbbbbbbbbbbbbbb';
 const heldByZ = (now = T('08:00'), probe = probeOf(900)) => ok(decideAcquire(emptyLease(), q(Z, { forMin: 60, pid: 900, newToken: ZTOKEN }), now, probe));
 

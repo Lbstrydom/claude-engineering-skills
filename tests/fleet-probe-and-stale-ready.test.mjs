@@ -13,13 +13,13 @@ import { cleanupFleetRoots, tmpRoot } from './helpers/fleet-repo.mjs';
 import { fleetDirOf, fwd, land, readyBranch, setup } from './helpers/fleet-cli-harness.mjs';
 import { listTrains, probesDir } from '../scripts/lib/fleet/registry.mjs';
 import { testedTogether, testedTogetherLine } from '../scripts/lib/fleet/tested-together.mjs';
+import { ran } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
 const mark = (dir, name, { fail = false } = {}) => ({
   name, command: ['node', '-e', `require('fs').appendFileSync('${fwd(path.join(dir, `${name}.ran`))}','x')${fail ? ';process.exit(1)' : ''}`],
 });
-const ran = (dir, name) => (fs.existsSync(path.join(dir, `${name}.ran`)) ? fs.readFileSync(path.join(dir, `${name}.ran`), 'utf8').length : 0);
 
 function twoReady(tiers) {
   const s = setup({ fleetConfig: { mergeMethod: 'direct-squash', testCommand: { tiers } } });

@@ -11,7 +11,9 @@ import { consolidatedHelpers, findCopies, listTestFiles, topLevelConsts, SECTION
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = path.join(REPO, 'tests/helpers/fixtures.mjs');
-const helpers = consolidatedHelpers(fs.readFileSync(FIXTURES, 'utf8'));
+// Helpers whose answer is a standard-library import, not a fixtures.mjs export.
+const STDLIB = topLevelConsts("const stdlibSleep = (ms) => new Promise((r) => setTimeout(r, ms));");
+const helpers = [...consolidatedHelpers(fs.readFileSync(FIXTURES, 'utf8')), ...STDLIB];
 
 describe('test-helper duplication ratchet', () => {
   it('reads a non-trivial consolidated set (not vacuous)', () => {
@@ -33,6 +35,12 @@ describe('test-helper duplication ratchet', () => {
       'const open = /[(]/;\nconst d = (ms) => new Date(ms).toISOString();\nconst close = /[)]/;',
     ];
     assert.deepEqual(forms.map((f) => findCopies(f, helpers).map((c) => c.helper)), forms.map(() => ['isoOfMs']));
+  });
+
+  it('a re-declared promise sleep is caught; a different one is not', () => {
+    const found = findCopies('const wait = ms => new Promise((r) => setTimeout(r, ms));', helpers);
+    assert.deepEqual(found.map((f) => f.helper), ['stdlibSleep']);
+    assert.deepEqual(findCopies('const wait = (ms) => new Promise((r) => setTimeout(r, ms).unref());', helpers), []);
   });
 
   it('negative control: declaration-shaped text in a comment or string is not code', () => {
@@ -69,7 +77,7 @@ describe('test-helper duplication ratchet', () => {
       for (const c of findCopies(fs.readFileSync(path.join(REPO, rel), 'utf8'), helpers)) {
         const key = `${rel}:${c.name}`;
         seen.add(key);
-        if (!tolerated.has(key)) fresh.push(`${key} duplicates fixtures.mjs ${c.helper} — import it instead`);
+        if (!tolerated.has(key)) fresh.push(`${key} duplicates ${c.helper} — import it instead (fixtures.mjs; stdlibSleep: node:timers/promises)`);
       }
     }
     const stale = [...tolerated].filter((k) => !seen.has(k));

@@ -25,6 +25,7 @@ import {
   HEARTBEAT_STALE_AFTER_MS,
 } from '../scripts/symbol-index/refresh-lock.mjs';
 import { RefreshInFlightError, LockAbortError } from '../scripts/symbol-index/refresh-errors.mjs';
+import { isoAgoFrom } from './helpers/fixtures.mjs';
 
 describe('classifyLockOpenError', () => {
   it('REFRESH_IN_FLIGHT + force:false → exit-in-flight', () => {
@@ -87,7 +88,7 @@ describe('resolveWalkStartCommit', () => {
 
 
 const NOW = new Date('2026-09-13T12:00:00Z');
-const ago = (ms) => new Date(NOW.getTime() - ms).toISOString();
+const ago = isoAgoFrom(NOW);
 
 describe('classifyHolderLiveness', () => {
   it('a heartbeat inside the budget is live; one past it is stale', () => {

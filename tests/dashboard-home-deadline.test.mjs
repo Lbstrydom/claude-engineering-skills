@@ -26,11 +26,12 @@ import {
 import { execReader } from '../scripts/lib/store/backlog-gather.mjs';
 import { waitForPidFile, isAlive } from './helpers/child-ready.mjs';
 import { writeFileIn as write } from './helpers/write-file.mjs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { homeReaderOf as readerOf, okRunWith, homeOptionsFor } from './helpers/dashboard-home.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'dashboard-home', 'store-unreachable-envelopes.json'), 'utf8'));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const dirs = [];
 function tmp(prefix = 'home-deadline-') {
@@ -47,10 +48,7 @@ const OK_ENV = {
   upstream: { ok: true, cloud: true, rows: [], total: 0 },
   debt: { ok: true, verdict: 'measured', cloudTotal: 6, localTotal: 7, undrainedSpills: 0 },
 };
-const readerOf = ({ script, args }) => (path.basename(script) === 'debt-reconcile.mjs' ? 'debt'
-  : args[0] === 'list-unlocked-fixes' ? 'q1' : args[0] === 'list-unremediated-acceptances' ? 'q2'
-    : args[0] === 'final-review-pending' ? 'q3' : 'upstream');
-const okRun = async (a) => ({ exitCode: 0, stdout: JSON.stringify(OK_ENV[readerOf(a)]), aborted: false });
+const okRun = okRunWith(OK_ENV);
 const replayRun = (mode) => async (a) => {
   const c = FIXTURE.captures.find((x) => x.reader === readerOf(a) && x.mode === mode);
   return { exitCode: c.exitCode, stdout: JSON.stringify(c.envelope), aborted: false };
@@ -69,9 +67,7 @@ function mkHomeRepo() {
   git(['commit', '-q', '-m', 'init'], repo);
   return repo;
 }
-const HOME_OPTS = (extra = {}) => ({
-  run: okRun, repo: 'owner/repo', plans: { active: [], completed: [] }, skills: new Array(17).fill({}), isSource: false, now: new Date('2026-10-06T12:00:00Z'), ...extra,
-});
+const HOME_OPTS = homeOptionsFor(okRun);
 
 describe('withDeadline', () => {
   test('a value, an error and a timeout are all RESOLVED (it never rejects), and the cancel hooks run on timeout only', async () => {

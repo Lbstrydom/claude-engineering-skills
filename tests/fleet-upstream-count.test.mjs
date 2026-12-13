@@ -14,9 +14,10 @@ import {
   interpretQueues, nextRecord, renderUpstreamLine, upstreamQuiet, runUpstreamQueues, readUpstreamCache, refreshUpstreamCache,
   upstreamScript, UPSTREAM_CACHE_FILE, UPSTREAM_STALE_MS,
 } from '../scripts/lib/fleet/upstream-count.mjs';
+import { isoAgoFrom } from './helpers/fixtures.mjs';
 
 const NOW = new Date('2026-10-15T20:00:00.000Z');
-const ago = (ms) => new Date(NOW.getTime() - ms).toISOString();
+const ago = isoAgoFrom(NOW);
 const rec = (extra = {}) => ({
   schemaVersion: 1, state: 'measured', totalOpen: 0, storesQueried: 2, storesUnqueried: 0, reason: null,
   measuredAt: ago(60_000), attemptedAt: ago(60_000), lastMeasured: null, ...extra,

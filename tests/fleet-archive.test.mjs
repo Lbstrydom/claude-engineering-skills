@@ -17,11 +17,11 @@ import { resolveArchiveTarget } from '../scripts/lib/fleet/lifecycle.mjs';
 import { fleetDir } from '../scripts/lib/fleet/registry.mjs';
 import { runGit } from '../scripts/lib/fleet/git-facts.mjs';
 import { scanArchiveTags } from '../scripts/lib/fleet/unregistered.mjs';
+import { FUTURE } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
 const IGNORE = ['node_modules/**', '.claude/**'];
-const FUTURE = () => new Date(Date.now() + 10 * 86_400_000); // past the fresh window for worktrees made seconds ago
 const envFor = () => scrubbedEnv({ FLEET_TELEMETRY: 'off', FLEET_NOW: FUTURE().toISOString() });
 
 function setup(name = 'wip', { branch = true } = {}) {

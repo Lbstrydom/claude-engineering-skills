@@ -5,15 +5,8 @@ import {
   buildCoverageReport, createCoverageRecorder, validateCoverage, formatCoverageSuffix, projectCoverageForReview,
   worstToolState, CoverageSchema, TOOL_STATE_PRECEDENCE, COVERAGE_OUTCOMES,
 } from '../scripts/lib/audit/file-coverage.mjs';
+import { recorderFor as rec } from './helpers/coverage.mjs';
 
-const rec = (passes) => {
-  const r = createCoverageRecorder();
-  for (const [name, { completed, stats: st }] of Object.entries(passes)) {
-    r.recordRead(name, st);
-    r.markPass(name, completed);
-  }
-  return r;
-};
 const build = (over = {}) => buildCoverageReport({
   changed: [], existsOnDisk: () => true, readText: () => null, ...over,
 });

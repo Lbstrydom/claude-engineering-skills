@@ -16,6 +16,7 @@ import { getChecklistContext } from '../scripts/lib/checklist/context.mjs';
 import { replayWindow, kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
 import { seenPrsIn, SEEN_WINDOWS } from '../scripts/lib/checklist/frozen.mjs';
 import { checklistEntry as E, gitSanitized as git, trackedMkdtemp } from './helpers/fixtures.mjs';
+import { writeChecklist } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const PILOT = path.join(REPO, 'scripts', 'checklist-pilot.mjs');
@@ -30,7 +31,6 @@ function repo(files = { 'a.txt': 'x\n' }) {
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'base (#1)');
   return dir;
 }
-const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
 
 // ── 1: M1 / M9 ─────────────────────────────────────────────────────────────
 test('a PR whose evaluation is INCOMPLETE is excluded from the statistics and from never-fired, and counted separately', () => {

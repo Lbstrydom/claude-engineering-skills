@@ -20,12 +20,12 @@ import { approveShipBatch, resumeShipBatch, writeShipBatch, SHIP_BATCH_SCHEMA } 
 import { CANONICAL_GRANT } from '../scripts/lib/fleet/coordinator-grant.mjs';
 import { assessRequiredCi, decideCiAdmission } from '../scripts/lib/fleet/required-checks.mjs';
 import { trackedMkdtemp } from './helpers/fixtures.mjs';
+import { fleetDirOf } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
 const APP = 15368;
 const REPO = 'o/n';
-const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
 const tmpDirs = [];
 after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 const mkTmp = trackedMkdtemp(tmpDirs);
