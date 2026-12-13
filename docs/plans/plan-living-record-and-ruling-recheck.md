@@ -26,11 +26,11 @@
 - [x] (2026-12-13 13:30) Gemini final review (gemini-4-neon): **APPROVE**, gate `approve`, blocking 0, debt 2. Both debt items folded in (G1 budget file shape, G2 wiring through `legacy-production-audit.mjs` + `finalization-contract.mjs`).
 - [x] (2026-12-13 14:00) Coordinator told before implementation; model switched to Sonnet.
 - [x] (2026-12-13 15:00) Cluster A — plan running record (Phases 1–2): 6 audit rounds, H:0 at R6.
-- [ ] Cluster B — ruling re-check + fix verdict (Phases 3–5).
+- [x] (2026-12-13 18:00) Cluster B — ruling re-check and fix verdict (Phases 3–5): 4 audit rounds, H:0 after triage.
 - [ ] Cluster C — verify verdict + description budget (Phases 6–7).
 - [ ] Close-out, consolidated Gemini gate, PR opened, head sha sent to the coordinator.
 
-**Stopping point**: Cluster A gate-clear at 9247823a; next: Cluster B (Phases 3-5). Full suite deferred to CI (CES runs it in Actions).
+**Stopping point**: Cluster B gate-clear at ac1cbe65; next: Cluster C (Phases 6-7).
 
 ## Surprises & Discoveries
 
@@ -61,10 +61,16 @@
 - Round 6 is the cap, so its three accepted MEDIUM fixes are covered by tests and the consolidated
   Gemini gate, not by a further audit round.
 
+- The file-coverage recorder already measured what each pass read whole, so Phase 5 needed no new
+  seam (`coverageFromRecorder`, `scripts/lib/fix-lifecycle.mjs`).
+- A verdict store keyed by `topicId` collides across session and debt entries (cluster B audit R1 H1).
+
 ## Decision Log
 
 - **D8 — resume's recovery gate is `scaffoldRef..HEAD`.** Rejected: walking a chain of earlier
   checkpoints, which each round showed needed its own verification (cluster A audit R2).
+- **D9 — `fix-lifecycle.mjs` lives in `scripts/lib/`, not `scripts/lib/audit/`.** Rejected: the planned
+  path, which made shared `ledger.mjs` import an audit-layer module.
 - **D1 — The re-check is deterministic and needs no LLM call.** It extracts code anchors from the ruling's
   own text and checks them in process against the bytes the auditor reads, searching the canonical
   sensitive-filtered inventory once per round under anchor, file and byte budgets (excess → `uncertain`).
@@ -108,6 +114,8 @@
 - **Cluster A** shipped `plan-living-sections.mjs` + `plan-record.mjs` (20 tests), the `/plan` §0, `/cycle`
   Step 0.6 and `/audit-plan` check lines, within the skill size ratchet. The plan missed three
   registration files (sync list, smoke set, CLI catalog).
+- **Cluster B** shipped `ruling-recheck.mjs` and the three-way verdict. Live on this branch's own R2:
+  4 yes / 13 uncertain / 0 no over 1305 files in 513 ms.
 
 ## Idempotence and Recovery
 
