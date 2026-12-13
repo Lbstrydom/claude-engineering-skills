@@ -1,6 +1,6 @@
 # Plan: arch refresh cruise OOM + drift reports UNMEASURED
 - **Date**: 2026-12-13
-- **Status**: In Progress
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend
 - **Upstream report**: a8b53b6b-6651-41ad-b46a-63626a69556a (ai-organiser, HIGH)
@@ -9,7 +9,7 @@
 - [x] Phase 1 — cruise excludes disowned paths (2026-12-13 23:40)
 - [x] Phase 2 — drift measurability verdict (2026-12-13 23:59)
 
-**Stopping point**: plan audited (2 GPT rounds, Gemini approve_with_debt, G1 fixed); next: code audit and PR.
+**Stopping point**: code audited (3 GPT rounds, Gemini APPROVE); next: PR, merge, consumer sync, ai-organiser re-measure.
 
 Audit trail: sid audit-plan-1797193903170-68236; R1 7 findings (6 accepted), R2 1 (accepted), Gemini 1 MEDIUM non-blocking (fixed). Stopped: converged.
 
@@ -26,6 +26,8 @@ Audit trail: sid audit-plan-1797193903170-68236; R1 7 findings (6 accepted), R2 
 - D5 — the tip is the **local tracking ref, as last fetched**. drift is a read-only report and does no network fetch; every report says "as of the last fetch". A caller that needs the remote's current tip fetches first (the refresh it runs does not).
 - D6 — ownership unknown (git could not be asked). Outside a checkout (materialised or non-git tree) the existing contract holds: cruise unfiltered, loud WARNING. Where `<repoRoot>/.git` exists, the cruise is **not run**: an unfiltered walk of a checkout is the OOM. The symbols still index, and the graph records `outcome: failed` coverage (reads `unverified`), the same path a thrown cruise takes. `disowned: null` (not asked) and an empty set (nothing disowned) stay distinct.
 - D7 — no re-read after scoring: `drift_score` takes the checked `refreshId`, and a published snapshot's rows are not rewritten, so the figure describes the snapshot that was judged. A publish during the report makes it at most as old as the run itself.
+- D8 — code audit: the cruise is refused when cwd is inside a disowned tree (the pattern would be empty-alternative); `.git` is detected with `lstat` up the parents, so a dangling link or a nested checkout still counts; a failed or diverged-and-shallow ancestry probe reads unknown.
+- D9 — deferred: `arch:drift --json --out` writes markdown (recorded as debt). Dismissed: regex matching cost (measured 0.0001 ms/path at 20,000 disowned roots).
 
 ## Outcomes & Retrospective
 2026-12-13: both phases implemented. Measured in ai-organiser (fe26731e, 4 GB heap, the 124-file incremental set, new extract run from a mirror resolving its node_modules): exit 0 in 24 s, 1696/1702 eligible files cruised, 5708 edges (before: heap out). `arch:drift` on this repo with the index 1 commit behind: `UNMEASURED reason=index-behind`, exit 3.

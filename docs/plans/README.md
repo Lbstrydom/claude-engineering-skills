@@ -148,6 +148,7 @@ source comments that no docs linter sees — stays valid.
 | [Architecture-Intent PR-C — Postgres Adapter](./arch-intent-pr-c-postgres-adapter.md) | `Complete` | implemented + audited via /cycle; /audit-code 2 GPT + 2 Gemini rounds 2026-05-15, all findings fixed, Gemini… |
 | [Arch-Memory Consultation — Close the Query/Index Asymmetry](./arch-memory-band-recalibration.md) | `Complete` |  |
 | [Arch-Memory Planning Anchor](./arch-memory-planning-anchor.md) | `Complete` | shipped — `/plan` Phase 0.5 "Architectural-memory Neighbourhood" + `/audit-code` Phase 0.5… |
+| [arch refresh cruise OOM + drift reports UNMEASURED](./arch-refresh-cruise-oom-drift-unmeasured.md) | `Complete` |  |
 | [Architectural Memory — Backend](./architectural-memory-backend.md) | `Complete` | shipped — `scripts/symbol-index/{refresh,extract,summarise,embed,render-mermaid,drift,duplicates,prune}.mjs`… |
 | [Architectural Memory — Human-Facing Surfaces](./architectural-memory-frontend.md) | `Complete` | shipped — `Neighbourhood considered` callout fires in `/plan` Phase 0.5 + `/audit-code` Phase 0.5;… |
 | [Architectural Memory](./architectural-memory.md) | `Complete` | shipped — master plan; 6 tables live… |
