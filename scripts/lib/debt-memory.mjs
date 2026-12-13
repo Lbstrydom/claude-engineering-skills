@@ -401,6 +401,39 @@ export function pickDebtEntry(topicId, { local = [], store = null } = {}) {
   return s ? { entry: s, where: 'store' } : { entry: null, where: null };
 }
 
+/**
+ * The row a permanent acceptance is built from. A cached entry rewrites its PERSISTED local row (never the derived view);
+ * a store-only entry has none, so the store's own row is upserted into the cache with the acceptance applied.
+ * The reader's `source:'debt'` is the ledger schema's own discriminant, so the row is kept whole.
+ */
+export function acceptanceBaseRow(where, entry, persistedRows = []) {
+  if (where === 'store') return { ...entry };
+  return persistedRows.find((e) => e.topicId === entry.topicId) ?? null;
+}
+
+/**
+ * Build the upserted entry for an in-place permanent acceptance. Pure: the
+ * caller supplies `now`. Takes the RAW persisted row (not the derived view
+ * `readDebtLedger` returns) so no derived field is written back.
+ * @param {object} raw persisted ledger row
+ * @param {{rationale: string, approver: string}} opts
+ * @param {string} now ISO timestamp
+ * @param {number} maxRationale schema cap; the new rationale leads, so only the prior text's tail is ever cut
+ */
+export function buildAcceptedPermanentEntry(raw, { rationale, approver }, now, maxRationale) {
+  const prior = raw.deferredRationale
+    ? `\n--\nPrior deferral (${raw.deferredReason}): ${raw.deferredRationale}`
+    : '';
+  return {
+    ...raw,
+    deferredReason: 'accepted-permanent',
+    approver,
+    approvedAt: now,
+    deferredRationale: `${rationale}${prior}`.slice(0, maxRationale),
+  };
+}
+
+
 /** A resolve succeeded iff the copy that existed was removed: the local row, or for a store-only entry the store row. */
 export function debtRemovalSucceeded(where, { removedLocal, removedCloud } = {}) {
   return where === 'store' ? removedCloud === true : removedLocal === true;
