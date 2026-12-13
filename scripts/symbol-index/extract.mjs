@@ -20,7 +20,6 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
 import { Project, ts } from 'ts-morph';
 import { cruise, allExtensions } from 'dependency-cruiser';
 import { signatureHash } from '../lib/symbol-index.mjs';
@@ -49,6 +48,7 @@ import { ignoredUntrackedPaths } from '../lib/disowned-paths.mjs';
 import { COVERAGE_DEFAULTS } from '../lib/symbol-index/graph-verdict.mjs';
 import { parseFilesManifest } from '../lib/symbol-index/files-manifest.mjs';
 import { describeParserGap } from '../lib/symbol-index/parser-gap.mjs';
+import { buildCruiseOptions } from '../lib/symbol-index/cruise-options.mjs';
 import { emit, assertKnownFlags } from '../lib/cli-io.mjs';
 import { isInvokedAsScript } from '../lib/cli-entry.mjs';
 
@@ -672,36 +672,13 @@ export function extractSymbols(filePaths, repoRoot, opts = {}) {
 async function extractGraphAndViolations(repoRoot, opts = {}) {
   const {
     eligible = null, sampleCap = COVERAGE_DEFAULTS.sampleCap, disowned = null, python = null,
+    ownedFiles = [], ownershipDegraded = false,
   } = opts;
   const measure = Array.isArray(eligible);
   // R1 audit Gemini-G1: don't hardcode ['scripts', 'src'] — many repos use
   // lib/, app/, components/, pages/, api/, etc. Auto-detect any top-level
   // source-looking directory, then fall back to repo root if nothing matches.
-  // dep-cruiser respects the exclude pattern below to skip junk.
-  const localConfig = path.join(repoRoot, '.dependency-cruiser.cjs');
-  const cruiseOpts = {
-    doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(node_modules|\\.git|\\.audit-loop|dist|build|coverage|out|\\.next|\\.nuxt|\\.cache)(/|$)' },
-  };
-  if (fs.existsSync(localConfig)) {
-    // pathToFileURL, not a bare path: `await import('C:\repo\.dependency-
-    // cruiser.cjs')` throws ERR_UNSUPPORTED_ESM_URL_SCHEME on Windows, and a
-    // hand-built `file://${p}` is malformed there too (backslashes). This repo
-    // has no local config so the branch never fired here — but a CONSUMER with
-    // one would have died before the cruise, and this ships to adopter repos we
-    // never see. Found by following a final-gate LOW about the sibling spike.
-    //
-    // Wrapped because this sits OUTSIDE the cruise try/catch: an unreadable or
-    // malformed local config used to kill extract outright, taking the symbol
-    // index with it. Degrade to the default ruleset instead (#16) — a missing
-    // layering ruleset costs violations, not the whole index.
-    try {
-      cruiseOpts.ruleSet = (await import(pathToFileURL(localConfig).href)).default;
-    } catch (err) {
-      emitProgress(`WARNING: could not load .dependency-cruiser.cjs (${err.message}); `
-        + `continuing with default rules — layering violations will not be reported`);
-    }
-  }
+  // What is excluded (junk dirs, disowned trees): lib/symbol-index/cruise-options.mjs.
 
   // Common JS/TS source-dir conventions, plus a fallback to the repo root
   // (dep-cruiser will then walk everything not excluded above).
@@ -736,7 +713,9 @@ async function extractGraphAndViolations(repoRoot, opts = {}) {
   let result;
   const startedAt = Date.now();
   try {
-    result = await cruise(targets, cruiseOpts);
+    result = await cruise(targets, await buildCruiseOptions({
+      repoRoot, disowned, ownedFiles, ownershipDegraded, log: emitProgress,
+    }));
   } catch (err) {
     emitProgress(`dep-cruiser failed: ${err.message}`);
     // A failed cruise used to be indistinguishable from a repo with no
@@ -1177,7 +1156,7 @@ async function main() {
       + `is optimistic by that much.`);
   }
   const graphStats = await extractGraphAndViolations(repoRoot, {
-    eligible, disowned: universeWalk.disowned, python,
+    eligible, disowned: universeWalk.disowned, python, ownedFiles: universeFiles, ownershipDegraded: universeWalk.degraded,
   });
   // `coverage` travels on its own `{type:'coverage'}` line, not inside
   // `counts` — that field is a flat scalar bag and consumers treat it as one.
