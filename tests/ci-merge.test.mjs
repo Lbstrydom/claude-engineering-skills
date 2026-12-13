@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classifyAttempts, classifyCheck, exitCodeFor, parseNameList, processPr, remediationLines, renderReport, runQueue, repoFromUrl } from '../scripts/lib/ci-merge.mjs';
 import { buildOptions, main, parseArgv } from '../scripts/ci-merge.mjs';
+import { oidOf as H } from './helpers/fixtures.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'ci-merge.mjs');
 
@@ -420,7 +421,6 @@ describe('CLI surface', () => {
 });
 
 // ── merge train (docs/plans/consumer-merge-train.md) ────────────────────────────────────────────────────────────────
-const H = (c) => c.repeat(40); // a full, deterministic 40-hex sha
 const BASE = H('b');
 /**
  * A GitHub world for trains: per-PR head, rollup and merge state, plus the three histories a train reads (compare,

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { checkpointFor, buildCheckpointSection, renderPostSixDefault, STEP_BACK_CHECKPOINTS } from '../scripts/lib/audit/step-back-card.mjs';
 import { createStepBackProvider, STEP_BACK_ARM_MODELS } from '../scripts/lib/audit/step-back-provider.mjs';
+import { oidOf as S } from './helpers/fixtures.mjs';
 
-const S = (c) => c.repeat(40);
 const DIFF = ['--- a/a.mjs', '+++ b/a.mjs', '@@ -1 +1,3 @@', '-o', '+n1', '+n2', '+n3'].join('\n');
 const git = (args) => (args.includes('diff') ? { status: 0, stdout: DIFF } : { status: 0, stdout: '' });
 const f = (id, line) => ({ id, severity: 'HIGH', _primaryFile: 'a.mjs', affectedFiles: ['a.mjs'], line });
