@@ -2,10 +2,13 @@
  * @fileoverview Debt a07cf3086bd5: a repo's last session retired while the repo still held the slot lost the "work gone"
  * fact, so the later plain release kept the turn (and, on merged evidence, the running CI window) for work that was gone.
  */
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { decideAcquire, decideRelease, emptyLease, LeaseSchema, settleQueue } from '../scripts/lib/fleet/lease.mjs';
 import { endTurnWorkGone } from '../scripts/lib/fleet/lease-turns.mjs';
+import { cleanupFleetRoots } from './helpers/fleet-repo.mjs';
+import { world } from './helpers/fleet-lease-world.mjs';
 
 const T0 = Date.parse('2026-10-13T20:00:00.000Z');
 const at = (min) => new Date(T0 + min * 60_000);
@@ -31,6 +34,8 @@ const release = (l, min) => {
   assert.equal(r.ok, true);
   return r.lease;
 };
+
+after(cleanupFleetRoots);
 
 describe('work gone while the repo holds the slot', () => {
   it('the plain release that follows ends the turn', () => {
@@ -81,5 +86,18 @@ describe('work gone while the repo holds the slot', () => {
     const again = endTurnWorkGone(later, A.identity.repoKey, at(4));
     assert.deepEqual(again.lease.workGone, held.workGone);
     assert.equal(release(again.lease, 5).windows.length, 1);
+  });
+});
+
+describe('a new session of the repo is new work (claimed, no lease acquire yet)', () => {
+  it('`fleet claim` cancels the recorded mark, so the old holder releasing keeps the turn', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0);
+    assert.match(w.runA(['release']).stdout, /cleanup deferred/);
+    const read = () => JSON.parse(fs.readFileSync(w.leaseFile, 'utf8'));
+    assert.equal(read().workGone?.length, 1, 'precondition: the mark is recorded');
+    const claimed = w.runA(['claim', '--intent', 'next job', '--id', 'next-job']);
+    assert.equal(claimed.status, 0, claimed.stdout + claimed.stderr);
+    assert.equal(read().workGone, undefined);
   });
 });

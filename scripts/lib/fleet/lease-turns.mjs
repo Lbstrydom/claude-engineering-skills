@@ -108,7 +108,8 @@ export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, b
     // A re-run keeps the FIRST moment: a CI window started since then was not running when the work was retired.
     const mark = { repoKey, at: prior?.at ?? now.toISOString(), clearCi: clearCi || prior?.clearCi === true };
     const rest = withoutWorkGone(lease, repoKey);
-    return { ...none, lease: { ...rest, workGone: [...(rest.workGone ?? []), mark] }, deferred: 'holds-slot' };
+    const windowsKept = mark.clearCi ? 0 : runningCi(lease, repoKey, now).length;
+    return { ...none, lease: { ...rest, workGone: [...(rest.workGone ?? []), mark] }, windowsKept, deferred: 'holds-slot' };
   }
   if (hasWaiter(lease, repoKey)) return standing ? { ...none, deferred: 'waiter' } : none;
   const base = withoutWorkGone(lease, repoKey);

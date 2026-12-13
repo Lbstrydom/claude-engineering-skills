@@ -36,6 +36,7 @@ import {
 } from './unregistered.mjs';
 import { renderChipPrompt, renderOpenTrains } from './render-train.mjs';
 import { WaitingOnSchema, listTrains, probesDir, quarantine, transact } from './registry.mjs';
+import { cancelRepoWorkGone } from './lease-workgone.mjs';
 import { readySet, testedTogether, testedTogetherLine } from './tested-together.mjs';
 import { stackBaseFor, writeStackBase } from './stack-bases.mjs';
 import { stackAncestry } from './stack-ancestry.mjs';
@@ -497,6 +498,7 @@ export function cmdClaim(ctx, flags) {
       waitingOn: applyWaiting(base.waitingOn, waiting), knownOverlaps: [...base.knownOverlaps, ...known],
       leaseExpiresAt: leaseIso(ctx), updatedAt: stamp,
     });
+    if (fresh) cancelRepoWorkGone(ctx);
     return { verdict: overriding ? { ...verdict, overridden: true } : verdict, mode, record, stack };
   });
   if (!tx.ok) return lockFailed();
@@ -695,6 +697,7 @@ function adoptOnce(ctx, flags, positionals) {
       });
       added.push(rec.id);
     }
+    if (added.length) cancelRepoWorkGone(ctx);
     return { added, skipped, warnings };
   });
   if (!tx.ok) return lockFailed();
@@ -916,6 +919,7 @@ export function cmdStart(ctx, tasks) {
         worktree: p.dir, intent: p.task, paths: p.paths, state: 'working', gen: 1, startOid: base.oid, waitingOn: [], ready: null,
         knownOverlaps: [], leaseExpiresAt: leaseIso(ctx), updatedAt: stamp, createdAt: stamp,
       }));
+      cancelRepoWorkGone(ctx);
       return { records };
     } catch (e) {
       for (const p of [...made].reverse()) removeChip(ctx, p);
