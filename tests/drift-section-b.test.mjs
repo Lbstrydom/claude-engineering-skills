@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { dirLink } from './helpers/fixtures.mjs';
 import { sha256Hex } from '../scripts/lib/canonical-hash.mjs';
 import { fmtPct } from '../scripts/lib/cli-io.mjs';
 import { compareCodeUnits } from '../scripts/lib/text-normalize.mjs';
@@ -15,7 +16,6 @@ import { writeScoreOnce } from '../scripts/lib/audit/step-back-pilot-dispatch.mj
 
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'drift-b-')));
 /** A directory link: a junction on win32 (no privilege needed), a symlink elsewhere. */
-const linkDir = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
 
 test('the consolidated one-liners keep their contracts', () => {
   assert.equal(sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
@@ -44,7 +44,7 @@ test('directory fsync: skipped on win32, tolerates only "unsupported", propagate
 test('isSameFile sees through a linked parent, a hard link, and two not-yet-created outputs', () => {
   const d = tmp();
   fs.mkdirSync(path.join(d, 'real'));
-  linkDir(path.join(d, 'real'), path.join(d, 'alias'));
+  dirLink(path.join(d, 'real'), path.join(d, 'alias'));
   assert.equal(isSameFile(path.join(d, 'real/new.json'), path.join(d, 'alias/new.json')), true);
   fs.writeFileSync(path.join(d, 'a'), 'x');
   fs.linkSync(path.join(d, 'a'), path.join(d, 'hard'));
@@ -54,7 +54,7 @@ test('isSameFile sees through a linked parent, a hard link, and two not-yet-crea
 
 test('isSameFile follows a dangling link to the file a write would create', () => {
   const d = tmp();
-  linkDir(path.join(d, 'later'), path.join(d, 'dangling'));
+  dirLink(path.join(d, 'later'), path.join(d, 'dangling'));
   assert.equal(isSameFile(path.join(d, 'dangling/out.json'), path.join(d, 'later/out.json')), true);
 });
 
@@ -65,7 +65,7 @@ test('handover reads never follow a link, and a `..name` child is inside its roo
   assert.equal(linkBelow(d, path.join(d, '..notes', 'MEMORY.md')), null);
   fs.writeFileSync(path.join(d, 'f'), 'body');
   assert.equal(readRegularFile(path.join(d, 'f')).toString(), 'body');
-  linkDir(d, path.join(d, 'l'));
+  dirLink(d, path.join(d, 'l'));
   assert.throws(() => readRegularFile(path.join(d, 'l')), { code: 'link' });
   const swapped = { ...fs, constants: fs.constants, fstatSync: (fd, o) => Object.assign(fs.fstatSync(fd, o), { ino: -1n }) };
   assert.throws(() => readRegularFile(path.join(d, 'f'), { fsImpl: swapped }), { code: 'changed-during-read' });
@@ -76,7 +76,7 @@ test('a linked projects directory is reported as unmeasured, never traversed', (
   fs.mkdirSync(path.join(d, 'elsewhere/slug/memory'), { recursive: true });
   fs.writeFileSync(path.join(d, 'elsewhere/slug/memory/MEMORY.md'), 'x');
   fs.mkdirSync(path.join(d, 'cfg'));
-  linkDir(path.join(d, 'elsewhere'), path.join(d, 'cfg/projects'));
+  dirLink(path.join(d, 'elsewhere'), path.join(d, 'cfg/projects'));
   assert.deepEqual(collectMemory(path.join(d, 'cfg')), { memory: [], anomalies: [], errors: [{ dirName: 'projects', reason: 'link' }] });
 });
 
