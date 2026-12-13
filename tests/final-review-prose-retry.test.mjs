@@ -34,6 +34,16 @@ describe('anthropic transport: a prose-only answer under tool_choice:auto', () =
   });
 });
 
+describe('only a completed prose answer is marked retryable', () => {
+  for (const stop of ['refusal', 'max_tokens']) {
+    it(`stop_reason ${stop} is not noToolCall, and the full retry path makes a single call`, async () => {
+      const resp = { ...prose, stop_reason: stop };
+      await assert.rejects(REVIEW_TRANSPORTS.anthropic(mkClient([resp]), args()), (err) => err.noToolCall === false && /no submit_review tool call/.test(err.message));
+      assert.equal(forcedToolOptions({ noToolCall: false }, {}), null);
+    });
+  }
+});
+
 describe('forcedToolOptions', () => {
   it('forces once, for a noToolCall error only', () => {
     assert.deepEqual(forcedToolOptions({ noToolCall: true }, { envelopeScope: 'full' }), { envelopeScope: 'full', forceToolChoice: true });
@@ -58,7 +68,8 @@ describe('runReviewWithRetry wiring (injected client, no network)', () => {
     assert.deepEqual(client.seen[0].tool_choice, { type: 'auto' });
     assert.deepEqual(client.seen[1].tool_choice, { type: 'tool', name: ANTHROPIC_REVIEW_TOOL_NAME });
     assert.equal(r.result.verdict, 'APPROVE');
-    assert.ok(r.usage.output_tokens >= 14, 'the unusable first attempt was billed and is summed in');
+    assert.equal(r.usage.input_tokens, 10, 'both attempts billed, summed exactly');
+    assert.equal(r.usage.output_tokens, 14);
   });
 
   it('two prose-only answers stop after the forced attempt: the error surfaces, no third call', async () => {

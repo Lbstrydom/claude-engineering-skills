@@ -302,7 +302,8 @@ export const REVIEW_TRANSPORTS = {
           `anthropic response contained no ${ANTHROPIC_REVIEW_TOOL_NAME} tool call `
           + `(stop_reason: ${r.stop_reason ?? 'unknown'}). The model answered in prose under tool_choice:${forceToolChoice ? "'tool'" : "'auto'"} instead of calling the tool. `
           + 'This is not a backend fault: the cli backend THROWS on tools/tool_choice rather than dropping them (anthropic-cli-faithfulness), and every final-review client is pinned to sdk.'
-        ), { usage, noToolCall: true }); // the response was billed even though it is unusable
+        ), { usage, // Only a COMPLETED prose answer is worth a forced retry: a refusal or a max_tokens stop is a different failure and keeps its own handling.
+          noToolCall: r.stop_reason === 'end_turn' }); // the response was billed even though it is unusable
       }
       // Re-serialize so the shared downstream path (parse → truncate → Zod) is
       // byte-identical across transports; parseReviewJson handles clean JSON first.
