@@ -309,7 +309,7 @@ describe('acknowledged computed imports keep their targets current', () => {
   it('the modules population-ambient.mjs loads by computed call are the ones that were reviewed', () => {
     const rel = 'scripts/lib/store/population-ambient.mjs';
     const src = fs.readFileSync(path.join(REPO_DIR, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const named = [...src.matchAll(/['"`](\.\.\/[^'"`\n]+\.mjs)['"`]/g)].map((m) => path.posix.join('scripts/lib/store', m[1]));
+    const named = [...src.matchAll(/['"`](\.{1,2}\/[^'"`\n]+\.mjs)['"`]/g)].map((m) => path.posix.join('scripts/lib/store', m[1]));
     const own = [...src.matchAll(/^import [^;]*from ['"](\.\.?\/[^'"]+)['"]/gm)].map((m) => path.posix.join('scripts/lib/store', m[1]));
     const computed = [...new Set(named.filter((p) => !own.includes(p)))].sort();
     // Changing this list means re-judging the acknowledgement: can a new target change what a pill proves?

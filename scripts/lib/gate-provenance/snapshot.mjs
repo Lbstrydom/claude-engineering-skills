@@ -188,7 +188,10 @@ export function buildSnapshot({ repoRoot, base, head, install = true, installDep
         try { fsImpl.unlinkSync(path.join(dir, p)); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
         // A directory the PR added would otherwise stay behind, empty: a gate that lists directories would see it.
         for (let d = path.dirname(path.join(dir, p)); d !== dir; d = path.dirname(d)) {
-          try { fs.rmdirSync(d); } catch { break; } // not empty, or already gone
+          try { fsImpl.rmdirSync(d); } catch (e) {
+            if (['ENOTEMPTY', 'EEXIST', 'ENOENT'].includes(e?.code)) break; // still in use, or already gone
+            throw e;
+          }
         }
       }
     }

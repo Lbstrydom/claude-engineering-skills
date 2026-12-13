@@ -170,3 +170,20 @@ describe('nextBaseline — --update-baseline can only shrink an existing baselin
     assert.equal(nextBaseline(findings, null).keys.length, 2);
   });
 });
+
+describe('--update-baseline without a baseline file', () => {
+  test('is refused unless --init says this is the first one', async () => {
+    const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+    const { spawnSync } = await import('node:child_process'); const { fileURLToPath } = await import('node:url');
+    const script = fileURLToPath(new URL('../scripts/check-gitignore-policy.mjs', import.meta.url));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitignore-init-'));
+    try {
+      const baseline = path.join(dir, 'b.json');
+      const run = (...a) => spawnSync(process.execPath, [script, '--baseline', baseline, ...a], { encoding: 'utf8' });
+      assert.equal(run('--update-baseline').status, 2);
+      assert.equal(fs.existsSync(baseline), false);
+      assert.equal(run('--update-baseline', '--init').status, 0);
+      assert.equal(fs.existsSync(baseline), true);
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+});

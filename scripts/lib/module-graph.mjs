@@ -131,7 +131,7 @@ export function resolveSpecifier({ fromFile, specifier, repoFiles, exact = false
  * line-comment pass guards `://` (URLs) and quote-prefixed `//` to avoid
  * eating string content — crude but safe for the advisory use here.
  */
-export function stripComments(src) {
+function stripComments(src) {
   return String(src || '')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');

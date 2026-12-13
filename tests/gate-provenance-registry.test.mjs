@@ -337,3 +337,10 @@ test('a script path split across several join arguments is a spawned helper', ()
   const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
   assert.deepEqual(c.helpers, ['scripts/b.mjs', 'scripts/lib/a.mjs']);
 });
+
+test('a join whose first literal is itself a path under scripts is followed', () => {
+  const files = new Set(['scripts/g.mjs', 'scripts/lib/verify.mjs']);
+  const src = "import { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, [join(process.cwd(), 'scripts/lib', 'verify.mjs')]);\n";
+  const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
+  assert.deepEqual(c.helpers, ['scripts/lib/verify.mjs']);
+});

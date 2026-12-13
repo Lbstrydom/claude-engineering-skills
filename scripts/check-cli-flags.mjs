@@ -107,7 +107,6 @@ export const BASELINE = new Set([
   'scripts/cheap-triager-validate.mjs',
   'scripts/check-audit-tool-version.mjs',
   'scripts/check-context-drift.mjs',
-  'scripts/check-docs-placement.mjs',
   'scripts/check-docs-refs.mjs',
   'scripts/check-gate-contracts.mjs',
   'scripts/check-isolation-inventory.mjs',

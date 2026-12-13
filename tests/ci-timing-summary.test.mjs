@@ -157,3 +157,13 @@ describe('extractTimingReport — a partial report is never a measurement', () =
     assert.notEqual(extractTimingReport(chunks(report())), null, 'control');
   });
 });
+
+describe('extractTimingReport — a later report that lost its first chunk', () => {
+  it('clears the earlier measurement rather than returning it', () => {
+    const whole = encodeTimingChunks(report()).join('\n');
+    // Chunk 2 of 2 with no chunk 1 before it.
+    const orphan = encodeTimingChunks(report())[0].replace('#1/1/', '#2/2/');
+    assert.match(orphan, /#2\/2\//, 'control: the chunk index was rewritten');
+    assert.equal(extractTimingReport(`${whole}\n${orphan}`), null);
+  });
+});

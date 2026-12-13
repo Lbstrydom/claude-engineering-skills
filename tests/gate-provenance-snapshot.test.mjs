@@ -566,6 +566,8 @@ test('a directory the PR added under a registered glob is removed with its file,
       assert.equal(fs.existsSync(path.join(snap.dir, 'gc', 'newdir')), false);
       assert.equal(fs.existsSync(path.join(snap.dir, 'gc', 'one.json')), true);
     } finally { snap.cleanup(); }
+    const denied = { ...fs, rmdirSync: () => { throw Object.assign(new Error('EACCES injected'), { code: 'EACCES' }); } };
+    assert.throws(() => buildSnapshot({ repoRoot: r.dir, base, head, install: false, fsImpl: denied }), /EACCES injected/, 'a directory that cannot be removed fails the snapshot');
   } finally { r.cleanup(); }
 });
 

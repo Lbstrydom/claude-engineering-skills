@@ -23,7 +23,8 @@
  * Usage:
  *   node scripts/check-gitignore-policy.mjs                  # gate
  *   node scripts/check-gitignore-policy.mjs --report         # exit 0
- *   node scripts/check-gitignore-policy.mjs --update-baseline
+ *   node scripts/check-gitignore-policy.mjs --update-baseline          # shrink only
+ *   node scripts/check-gitignore-policy.mjs --update-baseline --init   # the FIRST baseline of a repo
  *
  * @module scripts/check-gitignore-policy
  */
@@ -169,7 +170,7 @@ function readBaseline(file) {
 function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
   try {
-    assertKnownFlags(process.argv, ['--report', '--update-baseline', '--baseline', '--help', '-h', '--selfcheck-relocation'], { cli: 'check-gitignore-policy' });
+    assertKnownFlags(process.argv, ['--report', '--update-baseline', '--init', '--baseline', '--help', '-h', '--selfcheck-relocation'], { cli: 'check-gitignore-policy' });
   } catch (err) {
     if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); process.exit(2); }
     throw err;
@@ -191,6 +192,11 @@ function main() {
   }
 
   if (update) {
+    // A missing file is not a licence to accept everything: deleting the baseline would otherwise launder new drift.
+    if (baseline === null && !process.argv.includes('--init')) {
+      process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)}. Restore it from git; only a repo's first baseline takes --init.\n`);
+      process.exit(2);
+    }
     const next = nextBaseline(findings, baseline);
     if (next.refused.length) {
       process.stderr.write(`gitignore-policy: refusing to grow the baseline — declare these instead:\n`);
@@ -208,7 +214,7 @@ function main() {
   }
 
   if (baseline === null) {
-    process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — run --update-baseline.\n`);
+    process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — run --update-baseline --init.\n`);
     process.exit(reportOnly ? 0 : 2);
   }
 

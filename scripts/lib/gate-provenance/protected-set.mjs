@@ -14,8 +14,9 @@ import { collectImportClosure } from '../module-graph.mjs';
 // ANY way of reaching child_process: a static import (named, aliased, namespace or default), require, or a dynamic import.
 const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:node:)?child_process['"]/;
 const SCRIPT_LITERAL = /['"`]((?:\.\/)?scripts\/[A-Za-z0-9_./-]+\.mjs)['"`]/g;
-// `'scripts', 'a.mjs'` and `'scripts', 'lib', 'a.mjs'`: every literal argument after `'scripts'`, joined.
-const JOIN_LITERAL = /['"`]scripts['"`]((?:\s*,\s*['"`][A-Za-z0-9_./-]+['"`])+)/g;
+// `'scripts', 'a.mjs'`, `'scripts', 'lib', 'a.mjs'` and `'scripts/lib', 'a.mjs'`: a literal under `scripts`, then every
+// literal argument after it, joined.
+const JOIN_LITERAL = /['"`](scripts(?:\/[A-Za-z0-9_.-]+)*)['"`]((?:\s*,\s*['"`][A-Za-z0-9_./-]+['"`])+)/g;
 const JOIN_SEGMENT = /['"`]([^'"`]+)['"`]/g;
 
 /** Existing repo scripts named by a module that imports child_process (any binding). */
@@ -24,10 +25,10 @@ export function subprocessScripts(content, repoFiles) {
   const out = new Set();
   for (const m of content.matchAll(SCRIPT_LITERAL)) out.add(m[1].replace(/^\.\//, ''));
   for (const m of content.matchAll(JOIN_LITERAL)) {
-    const segments = [...m[1].matchAll(JOIN_SEGMENT)].map((s) => s[1]);
+    const segments = [...m[2].matchAll(JOIN_SEGMENT)].map((s) => s[1]);
     // The script is the argument that ends in `.mjs`; anything after it is an argument of the spawned command.
     const end = segments.findIndex((s) => s.endsWith('.mjs'));
-    if (end !== -1) out.add(['scripts', ...segments.slice(0, end + 1)].join('/'));
+    if (end !== -1) out.add([m[1], ...segments.slice(0, end + 1)].join('/'));
   }
   return [...out].filter((p) => repoFiles.has(p));
 }

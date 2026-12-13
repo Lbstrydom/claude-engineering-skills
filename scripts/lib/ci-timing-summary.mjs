@@ -114,7 +114,7 @@ export function extractTimingReport(text) {
     const payload = m[4];
     if (i === 1) { abandon(); run = { n, sha, parts: [payload] }; }
     else if (run && run.n === n && run.sha === sha && run.parts.length === i - 1) run.parts.push(payload);
-    else { abandon(); continue; }
+    else { abandon(); found = null; continue; } // an orphan chunk is a newer attempt that lost its start
     if (run.parts.length === run.n) {
       const b64 = run.parts.join('');
       let decoded = null;
