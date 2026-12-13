@@ -164,7 +164,7 @@ async function main() {
     // Checkpoint footer: a session sees its obligations (hold, merged PR, directives) at the verbs it
     // already runs, without polling. Never changes the verb's outcome.
     if (['claim', 'touch', 'ready'].includes(verb) && result.ok && result.id) {
-      result.next = checkpointFooter(ctx, result.id);
+      try { result.next = checkpointFooter(ctx, result.id); } catch (e) { result.next = [`checkpoint not read (${e.message}); run \`${ctx.cmd} next\``]; }
       result.text = [result.text, ...result.next].join('\n');
     }
     // `lease run` carries the CHILD'S exit code (or its own 75/70/124/127) and writes its own stderr: the child owns stdout.
@@ -181,17 +181,21 @@ async function main() {
     }
     return finishAndExit(code);
   } catch (err) {
-    record(verb, parsed, { error: err }, err instanceof ArgvError ? 2 : 1, startedMs);
-    if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); return finishAndExit(2); }
-    if (err instanceof GitUnavailableError) { process.stderr.write(`fleet: ${err.message}\n`); return finishAndExit(1); }
-    if (err instanceof ConfigError) { process.stderr.write(`fleet: ${err.message}\n`); return finishAndExit(1); }
-    if (err instanceof RegistryError) {
+    const argvError = err instanceof ArgvError;
+    record(verb, parsed, { error: err }, argvError ? 2 : 1, startedMs);
+    let message;
+    if (argvError) message = err.message;
+    else if (err instanceof GitUnavailableError || err instanceof ConfigError) message = `fleet: ${err.message}`;
+    else if (err instanceof RegistryError) {
       const hint = err.repairFile ? `; run \`${selfCommand(process.cwd())} ${renderCommand(['repair', '--quarantine', err.repairFile])}\`` : '';
-      process.stderr.write(`fleet: ${err.message}${hint}\n`);
-      return finishAndExit(1);
-    }
-    process.stderr.write(`fleet: unexpected error: ${err?.stack ?? err}\n`);
-    return finishAndExit(1);
+      message = `fleet: ${err.message}${hint}`;
+    } else message = `fleet: unexpected error: ${err?.stack ?? err}`;
+    process.stderr.write(`${message}\n`);
+    // A `--json` caller reads stdout: a thrown failure owes it the envelope too.
+    // Only fleet's own flags: a `--json` after `--` belongs to the wrapped command.
+    const dashes = process.argv.indexOf('--');
+    if (process.argv.slice(0, dashes === -1 ? undefined : dashes).includes('--json')) emit({ verb, ok: false, code: argvError ? 'argv' : 'error', error: message });
+    return finishAndExit(argvError ? 2 : 1);
   }
 }
 
