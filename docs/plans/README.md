@@ -453,6 +453,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary — anthropic-cli-faithfulness-routing (THROW AND PIN rework)](./anthropic-cli-faithfulness-routing-audit-summary.md) |  |
 | [Audit Summary — Architecture-Intent PR-B (Python & Java Adapters)](./arch-intent-pr-b-audit-summary.md) |  |
 | [Audit Summary — Architecture-Intent PR-C (Postgres Adapter)](./arch-intent-pr-c-audit-summary.md) |  |
+| [Code audit summary: arch cruise OOM + drift UNMEASURED](./arch-refresh-cruise-oom-drift-unmeasured-audit-summary.md) |  |
 | [Audit Summary: audit-target-identity-commit-sha-correction](./audit-target-identity-commit-sha-correction-audit-summary.md) |  |
 | [Audit Summary — brainstorm-arch-context](./brainstorm-arch-context-audit-summary.md) |  |
 | [Audit summary: budget-crossing-adopted-elsewhere](./budget-crossing-adopted-elsewhere-audit-summary.md) |  |
