@@ -98,7 +98,9 @@ const DRIFT_STATUS = Object.freeze({ GREEN: 'GREEN', AMBER: 'AMBER', RED: 'RED',
 // "unresolved pragma" warnings the `capped` skip-check exists to prevent
 // (see the Gemini final-gate note at the `capped` branch below). Not
 // configurable — no current requirement asks for a different value.
-const PRAGMA_CANDIDATE_POOL_CAP = 10000;
+// Raised from the former 10k cap to twenty thousand (Louis, 2026-12-13): the live snapshot holds 11690 symbols (measured: `node scripts/symbol-index/drift.mjs` reported
+// symbolCount 11690), so the old cap skipped pragma reconciliation on every run. The new cap leaves ~1.7x headroom.
+const PRAGMA_CANDIDATE_POOL_CAP = 20000;
 
 /**
  * Pure predicate for the pragma-reconciliation cap decision — the ONE thing
