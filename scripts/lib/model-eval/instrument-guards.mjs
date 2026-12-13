@@ -72,9 +72,9 @@ export function detectUndistinguishable(arms) {
 export function persistRawOutputs({ runId, tier, perCaseOutputs, dir = RAW_OUTPUT_DIR }) {
   const id = String(runId);
   const safe = id.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '_');
-  // The sanitising replace is many-to-one ('a/b' and 'a_b'); a hash suffix keeps the filename injective
-  // whenever the id was altered, so one run can never overwrite another's evidence.
-  const suffix = safe === id ? '' : `.${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+  // The sanitising replace is many-to-one ('a/b' and 'a_b'). EVERY name carries a hash of the full id: a suffix
+  // added only to altered ids could itself be spelled out by an unaltered one.
+  const suffix = `.${crypto.createHash('sha256').update(id).digest('hex').slice(0, 16)}`;
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${safe}${suffix}.raw.json`);
   atomicWriteFileSync(file, JSON.stringify({ runId, tier, perCaseOutputs: perCaseOutputs ?? null }, null, 2));

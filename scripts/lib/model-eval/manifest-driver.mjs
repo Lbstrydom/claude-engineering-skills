@@ -319,10 +319,14 @@ function applyStampDivergence(results, divergence) {
  */
 function comparisonOf(results) {
   if (results.length < 2 || results.some((r) => !r.ok)) return null;
-  return detectUndistinguishable(results.map((r) => ({
+  // Only arms that scored the SAME cases can tie; an arm that does not say which cases it scored compares nothing.
+  const selections = results.map((r) => r.result?.result?.evidence?.selectedKdIds);
+  if (selections.some((ids) => !Array.isArray(ids) || ids.length === 0)) return null;
+  if (new Set(selections.map((ids) => JSON.stringify([...ids].sort()))).size !== 1) return null;
+  return detectUndistinguishable(results.map((r, i) => ({
     armId: r.armId,
     metrics: r.result?.result?.metrics ?? null,
-    cases: r.result?.result?.evidence?.selectedKdIds?.length ?? null,
+    cases: selections[i].length,
   })));
 }
 

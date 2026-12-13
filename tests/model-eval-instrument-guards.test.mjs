@@ -47,7 +47,7 @@ test('persistRawOutputs writes Tier C and Tier A/B shapes atomically and returns
   assert.equal(JSON.parse(fs.readFileSync(c, 'utf8')).perCaseOutputs.candidate[0].kdId, 'KD-1');
   const ab = persistRawOutputs({ runId: 'run-ab', tier: 'tier-a-b', perCaseOutputs: { cases: [{ kdId: 'KD-2', candidateFindings: [], gradings: [] }] }, dir });
   assert.equal(JSON.parse(fs.readFileSync(ab, 'utf8')).tier, 'tier-a-b');
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['run-ab.raw.json', 'run-c.raw.json']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [path.basename(ab), path.basename(c)]);
 });
 
 test('persistRawOutputs: absent outputs leave an explicit stub; a hostile runId cannot escape dir', () => {
@@ -102,10 +102,20 @@ test('persistRawOutputs: ids that sanitise alike do not overwrite each other', (
   assert.notEqual(one, two);
   assert.equal(JSON.parse(fs.readFileSync(one, 'utf8')).perCaseOutputs.n, 1);
   assert.equal(JSON.parse(fs.readFileSync(two, 'utf8')).perCaseOutputs.n, 2);
+  // An unaltered id that spells out another id's generated basename must not land on it.
+  const spelled = persistRawOutputs({ runId: path.basename(one, '.raw.json'), tier: 'tier-c', perCaseOutputs: { n: 3 }, dir });
+  assert.notEqual(spelled, one);
 });
 
 test('manifest driver comparison: a failed third arm (skipped or run) makes the comparison null', () => {
   const ok = (id) => ({ armId: id, ok: true, result: { result: { metrics: { recall: 0, falsePositiveRate: 1 }, evidence: { selectedKdIds: ['a'] } } } });
   assert.equal(driverInternals.comparisonOf([ok('A'), ok('B'), { armId: 'C', skipped: true, ok: false }]), null);
   assert.equal(driverInternals.comparisonOf([ok('A'), ok('B')]).status, 'UNDISTINGUISHABLE');
+});
+
+test('manifest driver comparison: different case selections of equal size, or none reported, are not comparable', () => {
+  const ok = (id, ids) => ({ armId: id, ok: true, result: { result: { metrics: { recall: 0, falsePositiveRate: 1 }, evidence: { selectedKdIds: ids } } } });
+  assert.equal(driverInternals.comparisonOf([ok('A', ['a', 'b']), ok('B', ['a', 'c'])]), null);
+  assert.equal(driverInternals.comparisonOf([ok('A', undefined), ok('B', undefined)]), null);
+  assert.equal(driverInternals.comparisonOf([ok('A', ['a', 'b']), ok('B', ['b', 'a'])]).status, 'UNDISTINGUISHABLE');
 });
