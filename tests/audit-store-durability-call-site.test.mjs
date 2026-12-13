@@ -706,6 +706,13 @@ describe('final gate (A+B+C union diff)', () => {
     assert.ok(uses.length >= 5, `every fingerprint site must route through the oracle (found ${uses.length})`);
   });
 
+  test('a wrapped code is scoped like a bare one', async () => {
+    const { isConnectionScoped } = await import('../scripts/lib/durable-write.mjs');
+    const wrap = (code) => new Error('recordX failed', { cause: Object.assign(new Error('inner'), { code }) });
+    assert.equal(isConnectionScoped(wrap('40P01')), false, 'a deadlock is about the artifact');
+    assert.equal(isConnectionScoped(wrap('08006')), true);
+  });
+
   test('G4 — the connection classifier sees EAI_AGAIN and capacity limits', async () => {
     const { isConnectionScoped } = await import('../scripts/lib/durable-write.mjs');
     // Store-level: the drain must abort and charge NOTHING to the artifacts.
