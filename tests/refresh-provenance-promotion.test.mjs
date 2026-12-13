@@ -72,12 +72,12 @@ describe('finalizeRefreshMode — hermetic branches (cloud disabled → prior is
     assert.deepEqual(result, { mode: 'full', sinceCommit: 'abc123', prior: null });
   });
 
-  test('incremental + sinceCommit already given + no prior → stays incremental, unchanged', async () => {
+  test('incremental + sinceCommit given + no prior → full, sinceCommit cleared (nothing to copy forward from)', async () => {
     const result = await finalizeRefreshMode({
       mode: 'incremental', sinceCommit: 'abc123', repoId: 'r1',
       embedProfile: { provenanceId: 'm1' }, logOk: () => {},
     });
-    assert.deepEqual(result, { mode: 'incremental', sinceCommit: 'abc123', prior: null });
+    assert.deepEqual(result, { mode: 'full', sinceCommit: null, prior: null });
   });
 
   test('incremental + no sinceCommit + no prior anchor → promotes to full (no-anchor branch)', async () => {

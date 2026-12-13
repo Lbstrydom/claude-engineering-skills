@@ -217,7 +217,7 @@ async function writeCloudOutcomes(store, runId, enriched, passCounts, round, rep
   }
 
   if (typeof store.updatePassStatsPostDeliberation === 'function') {
-    await store.updatePassStatsPostDeliberation(runId, passCounts);
+    await store.updatePassStatsPostDeliberation(runId, passCounts, { repoId });
   }
 
   // Stamp the run via a NON-destructive partial update — recordRunComplete

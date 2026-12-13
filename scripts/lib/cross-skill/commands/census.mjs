@@ -74,9 +74,9 @@ function renderWorksheet(result) {
     // For audit-code/audit-plan, `window`/`allTimeCount` ARE `commitsTouched`
     // (§2's contract table) — labelled explicitly here so a reader never has
     // to infer that from the caveat text alone.
-    const windowLabel = r.roundCount ? 'window (commitsTouched, a LOWER BOUND on invocations)' : 'window';
+    const windowLabel = r.runCount ? 'window (commitsTouched, a LOWER BOUND on invocations)' : 'window';
     lines.push(`  ${windowLabel}: current ${r.window.current ?? '—'} · prior ${r.window.prior ?? '—'} · trend ${trendLine(r.trend)} · all-time ${r.allTimeCount ?? '—'}`);
-    if (r.roundCount) lines.push(`  roundCount (raw, includes re-runs — NOT the same number as window above): current ${r.roundCount.current} · prior ${r.roundCount.prior} · all-time ${r.roundCount.allTime}`);
+    if (r.runCount) lines.push(`  runCount (raw, includes re-runs — NOT the same number as window above): current ${r.runCount.current} · prior ${r.runCount.prior} · all-time ${r.runCount.allTime}`);
     if (r.conversionRate) lines.push(`  conversion rate: ${rate(r.conversionRate)}`);
     lines.push(`  last-run: ${r.lastRunAt ?? '—'}`);
     lines.push(`  caveat: ${r.caveat}`);

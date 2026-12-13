@@ -137,13 +137,13 @@ describe('D2 regression: the production call sites actually use the shared resol
   // backfill script, no column version, no dual-format transition: the
   // reconciler's freshness check now includes the space, so a stale-space row
   // is re-embedded in place on the next run.
-  const runsFindings = src('scripts/lib/store/runs-findings.mjs');
+  const runsFindings = src('scripts/lib/store/runs-findings/record-findings.mjs');
   const suppress = src('scripts/semantic-suppress.mjs');
   const proto = src('scripts/memory-pgvector-prototype.mjs');
   const core = src('scripts/lib/semantic-suppression.mjs');
 
   for (const [rel, code] of [
-    ['scripts/lib/store/runs-findings.mjs', runsFindings],
+    ['scripts/lib/store/runs-findings/record-findings.mjs', runsFindings],
     ['scripts/semantic-suppress.mjs', suppress],
     ['scripts/memory-pgvector-prototype.mjs', proto],
   ]) {
@@ -180,7 +180,7 @@ describe('D2 regression: the production call sites actually use the shared resol
     // Source-level because the bug was a WIRING divergence: the value reached
     // the INSERT from a different resolution than the one that made the vector.
     for (const [rel, code] of [
-      ['scripts/lib/store/runs-findings.mjs', runsFindings],
+      ['scripts/lib/store/runs-findings/record-findings.mjs', runsFindings],
       ['scripts/semantic-suppress.mjs', suppress],
     ]) {
       assert.match(code, /INSERT INTO finding_embeddings/, `${rel} still writes the table`);
@@ -304,7 +304,7 @@ describe('D2 regression: the production call sites actually use the shared resol
       'scripts/symbol-index/embed.mjs',
       'scripts/security-memory/refresh-incidents.mjs',
       // The three `finding_embeddings` writers, promoted from EXEMPT 2026-08-30.
-      'scripts/lib/store/runs-findings.mjs',
+      'scripts/lib/store/runs-findings/record-findings.mjs',
       'scripts/semantic-suppress.mjs',
       'scripts/memory-pgvector-prototype.mjs',
     ]);
@@ -348,7 +348,7 @@ describe('D2 regression: the production call sites actually use the shared resol
       'scripts/symbol-index/refresh.mjs', 'scripts/symbol-index/embed.mjs',
       'scripts/security-memory/refresh-incidents.mjs', 'scripts/lib/embed-text.mjs',
       'scripts/lib/audit/duplication-detector.mjs', 'scripts/lib/neighbourhood-query.mjs',
-      'scripts/lib/store/runs-findings.mjs', 'scripts/semantic-suppress.mjs',
+      'scripts/lib/store/runs-findings/record-findings.mjs', 'scripts/semantic-suppress.mjs',
       'scripts/memory-pgvector-prototype.mjs',
     ]) {
       assert.ok(fs.existsSync(path.join(repoRoot, rel)), `${rel} is listed but no longer exists — renamed?`);

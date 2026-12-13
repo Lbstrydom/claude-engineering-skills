@@ -112,6 +112,13 @@ export async function finalizeRefreshMode({ mode, sinceCommit, repoId, embedProf
   if (mode === 'incremental') {
     prior = await getActiveSnapshot(repoId);
 
+    // Nothing to copy forward from (new repo, or a pointer that names no run):
+    // an incremental would publish only the touched files.
+    if (!prior?.refreshId) {
+      logOk(`no prior snapshot anchor — promoting to --full for this run`);
+      return { mode: 'full', sinceCommit: null, prior };
+    }
+
     // STEP 1 — provenance. Checked FIRST and short-circuiting, because it needs
     // no anchor and the anchor lookup is a database round-trip we should not pay
     // for a run that is going full anyway. `refresh-provenance-promotion.test.mjs`
