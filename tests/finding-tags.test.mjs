@@ -110,7 +110,7 @@ describe('emitted JSON Schema - producers REQUIRE the tags', () => {
     assert.equal(js.properties.newly_reachable.type, 'boolean');
   });
   it('solo-control cold arm JSON_CONTRACT (prose) names every tag the extended schema requires', () => {
-    const sc = fs.readFileSync(path.join(REPO, 'scripts/solo-control-audit.mjs'), 'utf8');
+    const sc = fs.readFileSync(path.join(REPO, 'scripts/lib/solo-control/cold-pass.mjs'), 'utf8');
     for (const t of TAGS) assert.ok(sc.includes(`"${t}"`), `solo-control JSON_CONTRACT does not name ${t}`);
   });
 });
@@ -197,6 +197,7 @@ describe('census - every site that builds or projects `is_quick_fix` handles the
     'scripts/lib/linter.mjs': 'fills',
     'scripts/gemini-review.mjs': 'fills',
     'scripts/solo-control-audit.mjs': 'projection',
+    'scripts/lib/solo-control/retro-commands.mjs': 'projection',
     'scripts/lib/robustness.mjs': 'fills', // applyReduceDecisions builds systemic findings (aa0298f2); it no longer projects a view
     'scripts/lib/schemas.mjs': 'exempt: FindingBase declares is_quick_fix; the tags are deliberately NOT in FindingBase',
     'scripts/lib/reduce-decision-schema.mjs': 'exempt: ReduceDecisionSchema declares a systemic is_quick_fix judgement; robustness.mjs builds the finding and fills the tags',

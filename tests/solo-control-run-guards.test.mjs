@@ -72,7 +72,8 @@ test('H10: an all-invalid sheet has zero label coverage and is directional-only'
 
 // Wiring: the subcommands (not exported, need live clients) must call the guards.
 test('wiring: solo-control-audit.mjs routes each decision through its guard', () => {
-  const src = fs.readFileSync(new URL('../scripts/solo-control-audit.mjs', import.meta.url), 'utf8');
+  const src = ['../scripts/solo-control-audit.mjs', '../scripts/lib/solo-control/run-env.mjs', '../scripts/lib/solo-control/adjudication-commands.mjs']
+    .map((p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8')).join('\n');
   assert.ok((src.match(/authorizeAll\(/g) || []).length >= 2, 'H1: both apparatus branches authorize');
   for (const fn of ['resumedOut(', 'seedResumedGrades(', 'qualifyBatchCluster(', 'labelCoverage(', 'decisionStatusFor(', 'splitApparatusGaps(']) assert.ok(src.includes(fn), fn);
   assert.match(src, /state: r\.state \?\? 'ok'/, 'H5: 5-pass cell state reflects the pass result');
