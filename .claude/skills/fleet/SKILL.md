@@ -44,7 +44,7 @@ Usage:
   /fleet propose --what "..." --where "..." --why "..." [--evidence "..."] [--theme <slug>] [--blocked-by <#PR|branch>]
   /fleet proposal <id> --folded <session> | --queued <reason> | --declined <reason> | --done <PR>  # set its outcome
   /fleet proposals [--all]                       # the findings queue by theme
-  /fleet lease acquire [--kind <k>] [--for <1-180>] [--pid <n>] [--token <t>] [--note "..."]  # the one heavy slot
+  /fleet lease acquire [--kind <k>] [--for <1-180>] [--pid <n>] [--token <t>] [--note "..."]  # a heavy slot
   /fleet lease attach --pid <n> | release [--end-turn] [--force --reason "..."] | status | log | wait
   /fleet lease announce --kind quiet|ci --until <iso|+Nm> [--over-held] | --clear-window | peak --hours "..."
   /fleet lease grant --window <id> --until <t> [--to <r>] | turn --minutes <n> | run [--wait <m>] -- <cmd>
@@ -135,22 +135,23 @@ situations — read them only when the trigger applies.
 
 | File | Summary | Read when |
 |---|---|---|
-| `references/participant-rules.md` | The short rule block every spawned session receives, and why. | You spawn or brief a chip, or a session asks how to behave under /fleet. |
-| `references/chip-preamble.md` | The standard launch block for a chip prompt: authority, route, turn rule, claim, stop point, pre-authorised ship. | You write or paste a chip's launch prompt, or a chip asks what it may do alone. |
-| `references/coordination.md` | Coordinating without host messages — next, directives, unregistered work, and the numbered coordinator rules. | You coordinate sessions, post or read a directive, or dispatch chips. |
+| `references/participant-rules.md` | The short rule block every spawned session receives, and why. | You brief a chip, or a session asks how to behave. |
+| `references/chip-preamble.md` | The standard launch block for a chip prompt: authority, route, turn rule, claim, stop point, pre-authorised ship. | You write a chip's launch prompt. |
+| `references/coordination.md` | Coordinating without host messages — next, directives, unregistered work, and the numbered coordinator rules. | You coordinate or direct sessions. |
 | `references/coordination-rationale.md` | Why each coordinator rule exists, with the measurements, incidents and command detail the terse rules omit. | A coordinator rule needs its why, a measurement or exact detail. |
 | `references/model-per-phase.md` | Model per phase — launch contract, worker self-check, pass check, and the app residual. | You start or switch a chip, or check a model. |
-| `references/coordinator-playbook.md` | Coordinator playbook — merging, stacks, archiving, fast-forwards and rebases when one session coordinates the others. | You coordinate and are about to merge, archive, fast-forward a shared checkout or rebase onto a moved main. |
-| `references/ending-a-session.md` | Ending a session — release, archive-check, prune, archive, and stopping branch and worktree clutter. | You retire a session or prune a worktree or branch. |
+| `references/coordinator-playbook.md` | Coordinator playbook — merging, stacks, archiving, fast-forwards and rebases when one session coordinates the others. | You coordinate and are about to merge, archive or rebase. |
+| `references/ending-a-session.md` | Ending a session — release, archive-check, prune, archive, and stopping branch and worktree clutter. | You retire a session or prune. |
 | `references/handover-winddown.md` | Wind-down before handover prepare — the directive, measured readiness, context file and safe-to-archive list. | You wind down before an account switch. |
 | `references/handover.md` | Moving to another Claude Code account — handover prepare and receive, the scheduler step, exit codes, follow-ups. | You move to another Claude Code account on this machine (`fleet handover`). |
-| `references/config.md` | The optional .fleet.json - base branch, merge method, test tiers, collision checks, hotFiles, archiveIgnore. | You read or write `.fleet.json`, or configure test tiers, collision checks or `hotFiles`. |
-| `references/landing.md` | Landing beyond one combined run — required checks that ran, serial landing, restack, append-only files. | You approve a train, land serially, restack, or set append-only files. |
+| `references/config.md` | The optional .fleet.json - base branch, merge method, test tiers, collision checks, hotFiles, archiveIgnore. | You read or write `.fleet.json`. |
+| `references/landing.md` | Landing beyond one combined run — required checks that ran, serial landing, restack, append-only files. | You land, restack or set append-only files. |
 | `references/ship-batch.md` | Landing shipped chips in one action — the standing grant, `land --ship-batch` and the needs-user fallback. | You land shipped chips. |
 | `references/lease.md` | The machine lease - slot, windows, waiting and the journal. | You use or change `fleet lease`. |
 | `references/lease-run.md` | lease run - nesting, outcomes, --wait 0, CI on a shared host. | You use `lease run`. |
+| `references/lease-slots.md` | Second heavy slot and idle reclaim. | Slot 2 or reclaim is involved. |
 | `references/background-runs.md` | Background-run heartbeats — launch a long job under a journal, arm a stale-watch that wakes its session. | You launch or check a long background run. |
-| `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run fleet on VS Code, Copilot or Codex. |
-| `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record a ledger event or purge one. |
-| `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want fleet's performance or what it sends. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a linked worktree and no `skills:hydrate` script. |
+| `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run it outside Claude Code. |
+| `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record or purge one. |
+| `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want usage data. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` and no `skills:hydrate` script. |

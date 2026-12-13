@@ -123,3 +123,5 @@ job with that message (a re-run is the remedy, never `neutral`/`skipped`). `--re
 or partly unmeasured snapshot as busy, so a dead publisher cannot silently remove protection; without it the gate is
 fail-open and says so. Load that rises between two snapshots is not seen until the next one, and runners that read the same
 idle snapshot can start together: this is load shedding at admission, not a reservation.
+
+A second heavy slot and reclaiming an idle one: `lease-slots.md`.
