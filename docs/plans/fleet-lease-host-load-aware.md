@@ -1,6 +1,6 @@
 # Plan: a load-aware machine lease — measure the real host before granting heavy work
 - **Date**: 2026-12-05
-- **Status**: In Progress
+- **Status**: Complete (#600; installing the WSL host-load publisher is an operator step, §2.4)
 - **Author**: Claude + Louis
 - **Scope**: backend (Node ESM CLI + library; docs)
 - **Target domain(s)**: `fleet`

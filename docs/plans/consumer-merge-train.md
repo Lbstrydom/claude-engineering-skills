@@ -1,6 +1,6 @@
 # Plan: Consumer merge train (`ci-merge --train`)
 - **Date**: 2026-12-05
-- **Status**: In Progress
+- **Status**: Complete (#597, host-busy follow-up #602)
 - **Author**: Claude + Louis
 - **Scope**: backend (a synced CLI and its library, skill prose; no UI). Stack: `js-ts`.
 - **Target domain(s)**: `scripts`, `shared-lib`, `skills-content`, `tests`
