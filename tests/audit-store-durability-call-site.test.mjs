@@ -728,7 +728,7 @@ describe('final gate (A+B+C union diff)', () => {
       'the shared unknown literal collapses every hashless finding onto one row');
     // The oracle moved to the sibling (runs-findings.mjs may not grow); runs-findings imports it, so the call sites stay in this file.
     assert.match(read('scripts/lib/store/runs-findings-results.mjs'), /export function fingerprintOf\(f\)/);
-    assert.match(src, /import \{ fingerprintOf \} from '\.\/runs-findings-results\.mjs'/);
+    assert.match(src, /import \{ fingerprintOf(, commitMoved)? \} from '\.\/runs-findings-results\.mjs'/);
     // One oracle, not three: the dedup key, the written column and the
     // embedding lookup must all be the same expression.
     const uses = [...(src + read('scripts/lib/store/runs-findings-results.mjs')).matchAll(/fingerprintOf\(/g)];
