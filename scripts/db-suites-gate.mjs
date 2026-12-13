@@ -271,7 +271,7 @@ export function dbSuitesTriggers(tree) {
  * calls (`computedImportFingerprint`), so rewriting the expression voids it; tests/gate-path-scope.test.mjs fails when an entry no longer matches a live one.
  */
 export const ACKNOWLEDGED_COMPUTED_IMPORTS = Object.freeze({
-  'scripts/sync-to-repos.mjs': { calls: 1, fingerprint: 'd6768e049235', reason: 'the words "unresolved import(s)" in a message, no dynamic import call' },
+  'scripts/sync-to-repos.mjs': { calls: 1, fingerprint: 'd6768e049235', reason: 'an 'unresolved imports' message that reads like a call, no dynamic import call' },
   'scripts/lib/test-tier.mjs': { calls: 1, fingerprint: 'f30f00b5b523', reason: 'the text a dynamic import in comments and messages, no dynamic import call' },
   'scripts/ux-lock-run.mjs': { calls: 1, fingerprint: '8355abdd1f84', reason: 'the word in an error message (alias imports), no dynamic import call' },
   'scripts/lib/anthropic-client.mjs': { calls: 1, fingerprint: '48919975554f', reason: 'optional provider SDK packages (bare specifiers, so package.json is the input, and it is one)' },
