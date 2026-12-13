@@ -407,7 +407,8 @@ export function pickDebtEntry(topicId, { local = [], store = null } = {}) {
  * The reader's `source:'debt'` is the ledger schema's own discriminant, so the row is kept whole.
  */
 export function acceptanceBaseRow(where, entry, persistedRows = []) {
-  if (where === 'store') return { ...entry };
+  // pg returns timestamptz as Date; the ledger schema wants ISO strings (the first live run was rejected on this).
+  if (where === 'store') return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]));
   return persistedRows.find((e) => e.topicId === entry.topicId) ?? null;
 }
 
