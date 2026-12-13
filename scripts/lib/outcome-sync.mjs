@@ -26,12 +26,21 @@ import { atomicWriteFileSync } from './file-io.mjs';
 const OUTCOMES_PATH = '.audit/outcomes.jsonl';
 const FINALIZED_MARKER = '.audit/.outcomes-finalized';
 
-/** Read the finalized-key set (tolerant of a missing/corrupt marker). */
+/**
+ * Read the finalized-key set. A MISSING marker is an empty set; an unreadable or
+ * malformed one is `null`, because "nothing finalized yet" would double-count.
+ */
 function readFinalizedKeys() {
+  const file = path.resolve(FINALIZED_MARKER);
   try {
-    const arr = JSON.parse(fs.readFileSync(path.resolve(FINALIZED_MARKER), 'utf-8'));
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch { return new Set(); }
+    const arr = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    if (Array.isArray(arr)) return new Set(arr);
+    process.stderr.write(`  [outcome-sync] ${file} is not a JSON array — outcomes NOT appended; fix or delete it\n`);
+  } catch (err) {
+    if (err.code === 'ENOENT') return new Set();
+    process.stderr.write(`  [outcome-sync] ${file} unreadable (${err.message}) — outcomes NOT appended; fix or delete it\n`);
+  }
+  return null;
 }
 
 /**
@@ -73,6 +82,7 @@ export async function writeLocalOutcomesOnce(enriched, { key = null, round = 1 }
   let skipped = false;
   await withFileLock(path.resolve(`${FINALIZED_MARKER}.lock`), {}, () => {
     const done = readFinalizedKeys();
+    if (done === null) { skipped = true; return; }
     if (done.has(key)) { skipped = true; return; }
     batchAppendOutcomes(OUTCOMES_PATH, records);
     appended = records.length;

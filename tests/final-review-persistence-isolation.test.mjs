@@ -108,31 +108,22 @@ describe('recordFindings — NOT NULL write-boundary guard', () => {
 describe('recordFinalReviewFindings — the shadow cannot damage the primary', () => {
   const body = fnBody('recordFinalReviewFindings');
 
-  it('uses TWO transactions, not one shared tx', () => {
-    const txCount = (body.match(/await withTx\(/g) || []).length;
-    assert.equal(
-      txCount, 2,
-      'primary and shadow must not share a transaction — a malformed shadow finding aborted the shared tx '
-      + 'and rolled back the primary\'s findings on 2026-07-26',
-    );
+  it('nests the shadow in a savepoint inside the primary transaction', () => {
+    // One outer transaction, so two reviews of a run cannot interleave halves; the nested
+    // withTx is a SAVEPOINT, so a malformed shadow finding still cannot abort the primary's
+    // writes (the 2026-07-26 failure). The behaviour is proved against Postgres in
+    // tests/store-contracts-db.test.mjs.
+    assert.equal((body.match(/await withTx\(/g) || []).length, 2);
+    assert.match(body, /if \(shadowRan === true\) await writeShadow\(\);\n {4}\}\);/, 'the shadow runs before the outer transaction closes');
   });
 
   it('writes the primary FIRST, keeping the atomic upsert+prune replace contract', () => {
-    // Retargeted 2026-09-14 (docs/plans/final-review-credit-projection.md
-    // Seam 3): the replace mechanism changed from DELETE-then-INSERT to
-    // UPSERT-then-prune-unruled-absentees, so a re-run no longer erases a
-    // human/agent's ruling on a row that drops out of the new snapshot. The
-    // invariant this test guards is unchanged — primary persists in its own
-    // tx BEFORE the shadow's tx even starts, so a shadow failure cannot touch
-    // it — only the literal statement this checks for moved.
-    const pruneAt = body.indexOf('pruneUnrecordedUnruled(client, { runId, passName: \'final-review\'');
     const primaryAt = body.indexOf("'final-review', 0");
-    const shadowPruneAt = body.indexOf('pruneUnrecordedUnruled(client, { runId, passName: \'final-review-shadow\'');
-    const shadowAt = body.indexOf("'final-review-shadow', 0");
-    assert.ok(pruneAt !== -1 && primaryAt !== -1 && shadowPruneAt !== -1 && shadowAt !== -1, 'precondition: all four statements present');
-    assert.ok(primaryAt < pruneAt, 'the primary UPSERT must be followed by ITS OWN prune, in the same tx (atomic replace)');
-    assert.ok(pruneAt < shadowAt, 'the shadow write must come after the primary transaction (upsert + prune) has fully committed');
-    assert.ok(shadowAt < shadowPruneAt, 'the shadow UPSERT must be followed by ITS OWN prune, in the same (second) tx');
+    const pruneAt = body.indexOf('pruneUnrecordedUnruled(client, { runId, passName: \'final-review\'');
+    const shadowCallAt = body.indexOf('await writeShadow()');
+    assert.ok(primaryAt !== -1 && pruneAt !== -1 && shadowCallAt !== -1, 'precondition: all three present');
+    assert.ok(primaryAt < pruneAt, 'the primary UPSERT is followed by its own prune');
+    assert.ok(pruneAt < shadowCallAt, 'the shadow write is invoked after the primary upsert and prune');
   });
 
   it('treats a shadow persistence failure as non-fatal and says so', () => {
@@ -143,15 +134,9 @@ describe('recordFinalReviewFindings — the shadow cannot damage the primary', (
   });
 
   it('does NOT write shadow rows when the primary write failed', () => {
-    // Shadow-only rows with no primary baseline read as "the primary found
-    // nothing", which is a false comparison rather than a missing one.
-    const primaryCatch = body.indexOf('failed (primary)');
-    const shadowWrite = body.indexOf("'final-review-shadow', 0");
-    assert.ok(primaryCatch !== -1, 'precondition: the primary failure is handled distinctly');
-    assert.ok(primaryCatch < shadowWrite, 'the primary catch precedes the shadow write');
-    assert.match(
-      body.slice(primaryCatch, shadowWrite), /\breturn\b/,
-      'the primary catch must return, so a half-written run cannot masquerade as a real comparison',
-    );
+    // The shadow call sits inside the primary's transaction after its writes: a primary throw skips
+    // it, and one that dropped every finding returns before it.
+    const droppedReturn = body.indexOf('if (allDropped()) return;');
+    assert.ok(droppedReturn !== -1 && droppedReturn < body.indexOf('await writeShadow()'));
   });
 });

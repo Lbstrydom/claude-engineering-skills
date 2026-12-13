@@ -609,7 +609,7 @@ async function drainLocked({ repoRoot, cap, isConnectionError, isTracked }) {
       }
 
       try {
-        const res = await spec.replay(envelope.payload);
+        const res = await spec.replay(envelope.payload, { fromSpill: true });
         if (res?.applied === true) return true;
         // A clean "not applied" (cloud off mid-drain, a declining adapter) is
         // NOT the artifact's fault, so it does not consume the retry budget.

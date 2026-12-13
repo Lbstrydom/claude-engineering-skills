@@ -51,6 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { assertRepoRoot } from '../lib/assert-repo-root.mjs';
 import { atomicWriteFileSync } from '../lib/file-io.mjs';
 import { isInvokedAsScript } from '../lib/cli-entry.mjs';
+import { SHARED_CATALOG_QUERIES } from '../lib/db/live-catalog.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const __filename = fileURLToPath(import.meta.url);
@@ -65,93 +66,19 @@ const DEFAULT_OUT = path.join(REPO_ROOT, 'tests', 'fixtures', 'expected-schema.j
 // Supabase; the compat-bootstrap inventory (M0 #1 doc) already enumerates them.
 
 const QUERIES = {
-  tables: `
-    SELECT
-      table_name,
-      json_agg(json_build_object(
-        'column_name', column_name,
-        'data_type', data_type,
-        'is_nullable', is_nullable,
-        'column_default', column_default,
-        'is_identity', is_identity,
-        'identity_generation', identity_generation,
-        'ordinal_position', ordinal_position
-      ) ORDER BY ordinal_position) AS columns
-    FROM information_schema.columns
-    WHERE table_schema = 'public'
-    GROUP BY table_name
-    ORDER BY table_name
-  `,
+  tables: SHARED_CATALOG_QUERIES.tables,
 
-  functions: `
-    SELECT
-      p.proname AS function_name,
-      pg_get_function_identity_arguments(p.oid) AS args,
-      pg_get_function_result(p.oid) AS return_type,
-      p.prosecdef AS security_definer,
-      array_to_string(p.proconfig, ',') AS config
-    FROM pg_proc p
-    JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public'
-    ORDER BY function_name, args
-  `,
+  functions: SHARED_CATALOG_QUERIES.functions,
 
-  views: `
-    SELECT viewname AS view_name, definition
-    FROM pg_views
-    WHERE schemaname = 'public'
-    ORDER BY view_name
-  `,
+  views: SHARED_CATALOG_QUERIES.views,
 
-  policies: `
-    SELECT
-      schemaname || '.' || tablename AS table_ref,
-      policyname,
-      permissive,
-      roles,
-      cmd,
-      qual,
-      with_check
-    FROM pg_policies
-    WHERE schemaname = 'public'
-    ORDER BY tablename, policyname
-  `,
+  policies: SHARED_CATALOG_QUERIES.policies,
 
-  constraints: `
-    SELECT
-      tc.table_name,
-      tc.constraint_name,
-      tc.constraint_type,
-      pg_get_constraintdef(c.oid) AS definition
-    FROM information_schema.table_constraints tc
-    JOIN pg_constraint c ON c.conname = tc.constraint_name
-    JOIN pg_namespace n  ON n.oid = c.connamespace AND n.nspname = tc.constraint_schema
-    -- Table identity too: CHECK names may repeat across tables (audit H10).
-    JOIN pg_class rel    ON rel.oid = c.conrelid AND rel.relname = tc.table_name
-                        AND rel.relnamespace = n.oid
-    WHERE tc.constraint_schema = 'public'
-    ORDER BY tc.table_name, tc.constraint_name
-  `,
+  constraints: SHARED_CATALOG_QUERIES.constraints,
 
-  indexes: `
-    SELECT tablename, indexname, indexdef
-    FROM pg_indexes
-    WHERE schemaname = 'public'
-    ORDER BY tablename, indexname
-  `,
+  indexes: SHARED_CATALOG_QUERIES.indexes,
 
-  triggers: `
-    SELECT
-      event_object_table AS table_name,
-      trigger_name,
-      action_timing,
-      string_agg(event_manipulation, ',' ORDER BY event_manipulation) AS events,
-      action_statement
-    FROM information_schema.triggers
-    WHERE event_object_schema = 'public'
-    GROUP BY event_object_table, trigger_name, action_timing, action_statement
-    ORDER BY table_name, trigger_name
-  `,
+  triggers: SHARED_CATALOG_QUERIES.triggers,
 
   sequences: `
     SELECT

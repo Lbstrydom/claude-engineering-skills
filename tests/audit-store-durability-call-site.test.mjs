@@ -636,6 +636,7 @@ describe('a declined write is `skipped`, not `lost`', () => {
     // with the justification, because "not a decline" is a claim.
     const FAILURES = {
       'write-failed': 'the statement ran and the store rejected it',
+      superseded: 'applied:true — a drained completion older than the one on the row has nothing left to write',
       'run-row-absent': 'the UPDATE ran and matched no row — attempted, not declined',
       'no-persistable-rows': 'terminal success: the payload maps to zero rows on every attempt',
       'no-rows': 'terminal success: the payload maps to zero rows on every attempt',

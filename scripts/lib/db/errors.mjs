@@ -80,7 +80,9 @@ const TRANSIENT_MESSAGE_SUBSTRINGS = [
  * @returns {NormalizedStoreError}
  */
 export function normalizePostgresError(err, _context) {
-  const code = err?.code || '';
+  // Store functions rethrow as `new Error(…, { cause })`, which puts the code a level down.
+  let code = '';
+  for (let cur = err, depth = 0; cur && !code && depth < 5; cur = cur.cause, depth += 1) code = cur.code || '';
   const msg = err?.message || '';
 
   // (1) Node syscall codes

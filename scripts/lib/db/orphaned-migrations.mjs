@@ -72,7 +72,8 @@ export function adviseForMissingMigrations({ missing, dir, command, retired = []
       advice: `ORPHANED: ${orphaned.length} of these were retired upstream and are only a stale copy in ${dir} (the sync could not remove `
         + `them: edited here, or declared in .sync-overrides.json): ${orphaned.join(', ')}.\n`
         + `Do NOT run \`${command}\` - it would re-apply retired migrations. Remove the stale file(s) (or the override), re-run the `
-        + 'consumer sync so it retires them, then re-run this audit.',
+        + 'consumer sync so it retires them, then re-run this audit.'
+        + (live.length > 0 ? `\n${live.length} other missing migration(s) are not retired (${live.join(', ')}); once the stale file(s) are gone, run: ${command}` : ''),
     };
   }
   if (isSyncedMigrationsDir(dir)) {

@@ -4,7 +4,7 @@
  *
  * @module scripts/lib/store/runs-findings/remediation
  */
-import { many, one, withTx } from '../../db/query.mjs';
+import { many, withTx } from '../../db/query.mjs';
 import { isCloudEnabled } from '../repo.mjs';
 import { probeColumnExistence, strictColumnExists } from '../column-probes.mjs';
 import { commitMoved } from '../runs-findings-results.mjs';
@@ -59,7 +59,8 @@ export function selectReconcileTargets(dbRows, index) {
       out.push({
         fingerprint: row.finding_fingerprint,
         state: want,
-        ...(row.id !== undefined ? { id: row.id } : {}),
+        // The state the sweep SAW: the write re-asserts it, so a newer projection is never overwritten.
+        ...(row.id !== undefined ? { id: row.id, observedState: row.remediation_state ?? null } : {}),
       });
     }
   }
@@ -104,6 +105,7 @@ export function normalizeRemediationUpdates(updates) {
     valid.push({
       fingerprint, state, resolvedRound: u.resolvedRound ?? null,
       ...(u.id !== undefined ? { id: u.id } : {}),
+      ...(u.observedState !== undefined ? { observedState: u.observedState } : {}),
     });
   }
   return { valid, rejected };
@@ -168,7 +170,7 @@ export function normalizeRemediationUpdates(updates) {
  * @returns {Promise<{affected: number, throttleStamped: boolean|null}>} `throttleStamped`
  *   is `null` when no `throttleStamp` was requested.
  */
-async function projectRemediationState(repoId, findingId, state, { resolvedRound = null, throttleStamp = null, fingerprint = null, fromOpenOnly = false, expectCheckedCommit } = {}) {
+async function projectRemediationState(repoId, findingId, state, { resolvedRound = null, throttleStamp = null, fingerprint = null, fromOpenOnly = false, expectCheckedCommit, expectCheckedAt, expectState } = {}) {
   if (!repoId) throw new Error('projectRemediationState requires repoId');
   // `expectCheckedCommit` (undefined = not asserted): the verdict was reached against the row as read; a newer stamped commit makes it stale.
   const guardChecked = expectCheckedCommit !== undefined && throttleStamp !== null;
@@ -186,6 +188,21 @@ async function projectRemediationState(repoId, findingId, state, { resolvedRound
               fixed_before_adjudication = CASE
                 WHEN fixed_before_adjudication IS NULL AND first_decided_at IS NOT NULL AND ${FIRST_FIX}
                 THEN (now() <= first_decided_at) ELSE fixed_before_adjudication END` : '';
+  const params = [state, findingId, repoId, fingerprint, fromOpenOnly];
+  const extra = [];
+  if (guardChecked) {
+    params.push(expectCheckedCommit);
+    extra.push(`AND remediation_last_checked_commit IS NOT DISTINCT FROM $${params.length}::text`);
+    // Two verifications of ONE commit differ only in when they stamped. Milliseconds: a JS Date carries no more.
+    if (expectCheckedAt !== undefined) {
+      params.push(expectCheckedAt);
+      extra.push(`AND date_trunc('milliseconds', remediation_last_checked_at) IS NOT DISTINCT FROM date_trunc('milliseconds', $${params.length}::timestamptz)`);
+    }
+  }
+  if (expectState !== undefined) {
+    params.push(expectState);
+    extra.push(`AND (remediation_state IS NOT DISTINCT FROM $${params.length}::text OR remediation_state = $1)`);
+  }
   return withTx(async () => {
     // `user_action` is filled here, and ONLY out of an undecided state.
     //
@@ -225,9 +242,9 @@ async function projectRemediationState(repoId, findingId, state, { resolvedRound
           AND EXISTS (SELECT 1 FROM audit_runs r WHERE r.id = audit_findings.run_id AND r.repo_id = $3)
           AND ($4::text IS NULL OR finding_fingerprint = $4)
           AND (NOT $5::boolean OR remediation_state IS NULL OR remediation_state IN ('pending', 'planned', $1))
-          ${guardChecked ? 'AND remediation_last_checked_commit IS NOT DISTINCT FROM $6::text' : ''}
+          ${extra.join(' ')}
         RETURNING id`,
-      guardChecked ? [state, findingId, repoId, fingerprint, fromOpenOnly, expectCheckedCommit] : [state, findingId, repoId, fingerprint, fromOpenOnly]
+      params
     );
     // 0-row → do not write a phantom event. Indistinguishable here between
     // "no such row" and "row exists but failed the repoId/fingerprint
@@ -237,7 +254,7 @@ async function projectRemediationState(repoId, findingId, state, { resolvedRound
     if (rows.length === 0) {
       if (guardChecked) {
         // A conflict only when the commit actually moved since it was read; any other zero-row outcome stays an unapplied write.
-        if (await commitMoved(findingId, repoId, expectCheckedCommit)) return { affected: 0, throttleStamped: null, state: 'conflict' };
+        if (await commitMoved(findingId, repoId, expectCheckedCommit, expectCheckedAt)) return { affected: 0, throttleStamped: null, state: 'conflict' };
       }
       return { affected: 0, throttleStamped: null };
     }
@@ -305,7 +322,25 @@ export async function markFindingsRemediation(repoId, updates) {
   // distinguish "projected all 5" from "projected 2 of 5 and logged 3 failures",
   // and the on-disk ledger then diverges from the store with nobody counting.
   let updated = 0;
-  for (const { fingerprint: fp, state, resolvedRound, id } of valid) {
+  // One lookup for every fingerprint-only update, not one per update.
+  const byFingerprint = new Map();
+  const unresolved = [...new Set(valid.filter((u) => u.id === undefined).map((u) => u.fingerprint))];
+  if (unresolved.length > 0) {
+    try {
+      const found = await many(
+        `SELECT DISTINCT ON (f.finding_fingerprint) f.finding_fingerprint, f.id
+           FROM audit_findings f JOIN audit_runs r ON r.id = f.run_id
+          WHERE r.repo_id = $1 AND f.finding_fingerprint = ANY($2::text[])
+            AND r.created_at > now() - interval '14 days'
+          ORDER BY f.finding_fingerprint, f.created_at DESC`,
+        [repoId, unresolved]
+      );
+      for (const row of found) byFingerprint.set(row.finding_fingerprint, row.id);
+    } catch (err) {
+      process.stderr.write(`  [lifecycle] markFindingsRemediation: fingerprint lookup failed (${unresolved.length} update(s) not applied): ${err.message}\n`);
+    }
+  }
+  for (const { fingerprint: fp, state, resolvedRound, id, observedState } of valid) {
     try {
       let findingId;
       if (id !== undefined) {
@@ -326,28 +361,19 @@ export async function markFindingsRemediation(repoId, updates) {
         // target the wrong finding.
         findingId = id;
       } else {
-        // Fingerprint-only path — kept for the ledger-driven /audit-code
-        // projection caller, which has no row id (the on-disk ledger indexes
-        // by fingerprint alone; see docs/plans/runs-findings-write-boundary-hardening.md
-        // Phase 5 for why that is the correct fallback, not a second unfixed gap).
-        const finding = await one(
-          `SELECT f.id FROM audit_findings f JOIN audit_runs r ON r.id = f.run_id
-           WHERE r.repo_id = $1 AND f.finding_fingerprint = $2
-             AND r.created_at > now() - interval '14 days'
-           ORDER BY f.created_at DESC LIMIT 1`,
-          [repoId, fp]
-        );
-        if (!finding?.id) continue;
-        findingId = finding.id;
+        // Fingerprint-only path, for the ledger-driven /audit-code projection, which has
+        // no row id (docs/plans/runs-findings-write-boundary-hardening.md Phase 5).
+        findingId = byFingerprint.get(fp);
+        if (!findingId) continue;
       }
       // repoId + fingerprint always threaded through: for the row-id path
       // this IS the ownership/identity check (see above); for the
       // fingerprint-only path it's a same-transaction re-assertion of what
       // the resolving SELECT just found, closing that path's own smaller
       // TOCTOU window between resolve and write.
-      const { affected } = await projectRemediationState(repoId, findingId, state, { resolvedRound, fingerprint: fp });
+      const { affected } = await projectRemediationState(repoId, findingId, state, { resolvedRound, fingerprint: fp, expectState: observedState });
       if (affected > 0) updated += 1;
-      else process.stderr.write(`  [lifecycle] markFindingsRemediation(${fp}): 0-row update (not found, not owned by repo ${repoId}, or fingerprint mismatch) — not counted\n`);
+      else process.stderr.write(`  [lifecycle] markFindingsRemediation(${fp}): 0-row update (not found, not owned by repo ${repoId}, fingerprint mismatch, or state changed since read) — not counted\n`);
     } catch (err) {
       process.stderr.write(`  [lifecycle] markFindingsRemediation(${fp}) failed: ${err.message}\n`);
     }
@@ -416,7 +442,7 @@ export async function applyRemediationVerificationResults(repoId, actions, { man
   const probeUnresolved = !hasThrottleColumns && !throttleColumnsDefinitive;
   let updated = 0;
   let conflicts = 0;
-  for (const { findingId, outcome, checkedAtCommit, readCheckedCommit } of valid) {
+  for (const { findingId, outcome, checkedAtCommit, readCheckedCommit, readCheckedAt } of valid) {
     try {
       // An unresolved probe cannot build the commit guard, so a verdict read at an older commit is held rather than applied unguarded.
       if (probeUnresolved && readCheckedCommit !== undefined) { conflicts += 1; process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): throttle probe unresolved — verdict held\n`); continue; }
@@ -441,6 +467,7 @@ export async function applyRemediationVerificationResults(repoId, actions, { man
           throttleStamp: hasThrottleColumns ? { checkedAtCommit } : null,
           fromOpenOnly: true,
           expectCheckedCommit: readCheckedCommit,
+          expectCheckedAt: readCheckedAt,
         });
         if (writeState === 'conflict') {   // a newer verification landed since the read: the finding stays open, never reported resolved
           process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): conflict — checked at a newer commit since read; left open for the next verification\n`);
