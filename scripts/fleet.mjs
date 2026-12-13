@@ -25,7 +25,7 @@
  *   propose --what --where --why [--evidence --theme --blocked-by <#PR|branch>]  record a finding durably (outlives the worktree)
  *   proposal <id> --folded <session>|--queued <reason>|--declined <reason>|--done <PR>  set an outcome (never deletes)
  *   proposals [--all]               the findings queue grouped by theme; blockedBy rechecked against facts (read-only)
- *   lease acquire|attach|release|status|announce|peak  the machine-wide heavy slot, announced windows and peak hours (shared by every repo's fleet)
+ *   lease acquire|attach|release|status|announce|peak|slots  the machine-wide heavy slots, announced windows and peak hours (shared by every repo's fleet)
  *   directive --to|--list|--ack     coordinator requests in the shared registry
  *   decision record|revoke|list     a user decision in their exact words (stdin); grants only its scope, never a merge
  *   restack [<branch>] [--replace]  replay a branch's own commits onto the base (patch-id checked)

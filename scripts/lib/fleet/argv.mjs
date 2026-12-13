@@ -39,7 +39,7 @@ export const VERBS = Object.freeze({
   proposals: { bool: ['--json', '--all'], value: [], repeat: [], positionals: [0, 0] },
   lease: {
     bool: ['--json', '--force', '--clear', '--cancel', '--over-held', '--over-turn', '--end-turn', '--ci'],
-    value: ['--kind', '--for', '--pid', '--token', '--note', '--id', '--reason', '--from', '--until', '--hours', '--clear-window', '--limit', '--window', '--to', '--minutes', '--wait', '--timeout', '--priority', '--outcome-file'], repeat: [], positionals: [1, 256],
+    value: ['--kind', '--for', '--pid', '--token', '--note', '--id', '--reason', '--from', '--until', '--hours', '--clear-window', '--limit', '--window', '--to', '--minutes', '--wait', '--timeout', '--priority', '--outcome-file', '--count', '--dormant'], repeat: [], positionals: [1, 256],
   },
   land: {
     bool: ['--json', '--dry-run', '--accept-rerun', '--serial', '--include-stale', '--ship-batch', '--rollup'],
@@ -151,7 +151,7 @@ export const VERB_SUMMARY = Object.freeze({
   propose: 'record a finding for the coordinator (durable)',
   proposal: 'fold, queue or decline one recorded finding',
   proposals: 'list recorded findings',
-  lease: 'the machine-wide heavy slot: acquire, run, release, status, announce, peak, wait, log, grant, turn',
+  lease: 'the machine-wide heavy slot: acquire, run, release, status, announce, peak, wait, log, grant, turn, slots',
   land: 'build a combined test train of ready sessions; --approve lands it (exit 4 = it ran red)',
 });
 

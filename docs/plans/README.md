@@ -46,6 +46,7 @@ This is the list to read when asking "what is in flight?".
 | [a load-aware machine lease — measure the real host before granting heavy work](./fleet-lease-host-load-aware.md) | `In Progress` |  |
 | [`lease status` answers "may I start heavy now?" in one line, and the gate and lease share one host reading](./fleet-lease-one-verdict.md) | `In Progress` |  |
 | [`fleet lease run` — re-entry by live token, `--wait 0` never queues, `bad-request` distinct, CI participation](./fleet-lease-run-reentry-and-zero-wait.md) | `In Progress` |  |
+| [Fleet machine lease uses the machine — a second load-admitted heavy slot, and reclaiming an idle one](./fleet-lease-two-slots-and-idle-reclaim.md) | `Approved` |  |
 | [Model-per-phase in the /fleet coordinator tooling: launch contract plus fail-closed self-checks](./fleet-model-per-phase-launch-contract.md) | `Approved` |  |
 | [fleet train id collision within one second (CI flake, run 44940239208)](./fleet-train-id-collision.md) | `In Progress` | implemented on branch claude/fleet-trainid-collision-9f2c, awaiting audit |
 | [fleet train landing friction — classified tier failures, kind-aware rerun, guard-only approval, git timeouts, contained branches, reason codes](./fleet-train-landing-friction.md) | `In Progress` |  |
