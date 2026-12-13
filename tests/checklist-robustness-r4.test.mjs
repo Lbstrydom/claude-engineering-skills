@@ -8,8 +8,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { matchEntries } from '../scripts/lib/checklist/match.mjs';
 import { replayWindow, controlRows } from '../scripts/lib/checklist/pilot.mjs';
 import { gitSanitized as git, trackedMkdtemp } from './helpers/fixtures.mjs';

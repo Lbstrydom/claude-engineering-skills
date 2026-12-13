@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { parseUnifiedDiff } from '../scripts/lib/checklist/match.mjs';
 import { loadChecklist } from '../scripts/lib/checklist/schema.mjs';

@@ -541,8 +541,8 @@ export const checklistEntry = (id, trigger) => ({ id, trigger, check: `check ${i
 /** `git` against a fixture repo with a sanitised env (strips GIT_DIR & co); returns raw stdout. */
 export const gitSanitized = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** `git` with a throwaway committer identity and signing off; returns trimmed stdout. */
-export const gitAsTester = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).trim();
+/** `git` with a throwaway committer identity, signing off and GIT_DIR & co stripped; returns trimmed stdout. */
+export const gitAsTester = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', env: gitFixtureEnv() }).trim();
 
 /** `mkdtemp` that pushes each directory onto `list` for the caller's cleanup. */
 export const trackedMkdtemp = (list) => (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); list.push(d); return d; };

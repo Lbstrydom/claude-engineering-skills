@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { runDelta, parseNumstatZ } from '../scripts/lib/audit/delta-run.mjs';
 import { gitAsTester as git } from './helpers/fixtures.mjs';
 

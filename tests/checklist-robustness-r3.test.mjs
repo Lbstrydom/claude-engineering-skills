@@ -9,8 +9,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { parseUnifiedDiff, matchChecklist } from '../scripts/lib/checklist/match.mjs';
 import { loadChecklist } from '../scripts/lib/checklist/schema.mjs';
 import { loadCliGateContracts } from '../scripts/lib/gate-honesty/loader.mjs';
