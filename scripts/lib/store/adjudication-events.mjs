@@ -223,7 +223,7 @@ export function adjudicationEventRefusal(event) {
  *
  * @returns {Promise<{ok: true} | {ok: false, reason: 'no-match'|'ambiguous'|'bad-input'|'db-error', detail?: string}>}
  */
-export async function recordAdjudicationEvent(runId, findingFingerprint, event) {
+export async function recordAdjudicationEvent(runId, findingFingerprint, event, { repoId } = {}) {
   if (!runId || !await isCloudEnabled()) return { ok: false, reason: 'no-match' };
   const refusal = adjudicationEventRefusal(event);
   if (refusal) return { ok: false, reason: 'bad-input', detail: refusal };
@@ -238,6 +238,7 @@ export async function recordAdjudicationEvent(runId, findingFingerprint, event) 
       fingerprint: findingFingerprint,
       passName: event.passName || undefined,
       roundRaised: event.round || undefined,
+      repoId, // optional guard: a run another repo owns resolves to no-match
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason === 'ambiguous' ? 'ambiguous' : 'no-match' };

@@ -212,15 +212,25 @@ export async function finalizeOutcomesCmd(ctx) {
 
   // Tri-state: null means the PROBE failed. Reporting that as UNKNOWN_RUN
   // blamed the operator's --run-id for the store being unreachable.
-  const runExists = await ctx.deps.auditRunExists(runId);
-  if (runExists === null) {
-    throw new CommandError('STORE_UNAVAILABLE',
-      `cannot verify run_id ${runId}: AUDIT_DB_URL is configured but the store could not be queried. Not treating this as an unknown run — fix connectivity and re-run.`);
+  const probeRun = async (opts) => {
+    const exists = await ctx.deps.auditRunExists(runId, opts);
+    if (exists === null) {
+      throw new CommandError('STORE_UNAVAILABLE',
+        `cannot verify run_id ${runId}: AUDIT_DB_URL is configured but the store could not be queried. Not treating this as an unknown run — fix connectivity and re-run.`);
+    }
+    if (!exists) {
+      throw new CommandError('UNKNOWN_RUN',
+        `run_id ${runId} not found in audit_runs${opts ? ' for this repo' : ''} (cloud is configured) — was --run-id threaded correctly?`);
+    }
+  };
+  // Unscoped first, so a down store reads as STORE_UNAVAILABLE before repo resolution is tried.
+  await probeRun();
+  const scope = await ctx.resolveScope();
+  const repoId = scope.kind === 'scoped' ? scope.repoId : null;
+  if (repoId == null) {
+    throw new CommandError('REPO_UNVERIFIED', `repo scope did not resolve (${scope.kind}) — refusing to write against run_id ${runId} without an ownership check`);
   }
-  if (!runExists) {
-    throw new CommandError('UNKNOWN_RUN',
-      `run_id ${runId} not found in audit_runs (cloud is configured) — was --run-id threaded correctly?`);
-  }
+  await probeRun({ repoId });
 
   const store = {
     recordAdjudicationEvent: ctx.deps.recordAdjudicationEvent,
@@ -229,7 +239,7 @@ export async function finalizeOutcomesCmd(ctx) {
     refreshRunAdjudicationCounts: ctx.deps.refreshRunAdjudicationCounts,
   };
   const status = await finalizeRoundOutcomes(
-    { result: { ...result, _cloudRunId: runId }, ledger, round, store, sid: runId },
+    { result: { ...result, _cloudRunId: runId }, ledger, round, store, sid: runId, repoId },
   );
   const { enriched, cloudOk, needsTriage, autoDismissed } = status;
   // Control-marker findings (e.g. ADJACENCY_INCOMPLETE) route to

@@ -95,7 +95,7 @@ export function buildSuppressionEventRows(runId, suppressionResult) {
 }
 
 /** Record suppressed, reopened and near-miss events from an R2+ post-processing pass. */
-export async function recordSuppressionEvents(runId, suppressionResult) {
+export async function recordSuppressionEvents(runId, suppressionResult, { repoId } = {}) {
   if (!runId) return { applied: false, rows: 0, reason: 'no-run-id' };
   if (!await isCloudEnabled()) return { applied: false, rows: 0, reason: 'cloud-off' };
   const rows = buildSuppressionEventRows(runId, suppressionResult);
@@ -105,6 +105,11 @@ export async function recordSuppressionEvents(runId, suppressionResult) {
   try {
     const pool = await getPool();
     if (!pool) return { applied: false, rows: 0, reason: 'no-pool' };
+    // Optional ownership guard (debt 6706b21a3335): an FK proves the run exists, not whose it is. NOT a decline in `audit-store-writers.mjs`: a mis-threaded run id is a bug the audit run must show as incomplete.
+    if (repoId != null && (await many(`SELECT 1 FROM audit_runs WHERE id = $1 AND repo_id = $2`, [runId, repoId])).length === 0) {
+      process.stderr.write(`  [learning] recordSuppressionEvents: run ${runId} is not owned by repo ${repoId} — refusing the write\n`);
+      return { applied: false, rows: 0, reason: 'foreign-run' };
+    }
     const cols = Object.keys(rows[0]);
     const params = [];
     const valueGroups = rows.map((row) => {

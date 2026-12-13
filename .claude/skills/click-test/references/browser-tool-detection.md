@@ -379,10 +379,9 @@ command for the host you are on:
 }
 ```
 
-An absolute path to `npx.cmd` works too. Both are community workarounds rather
-than vendor-endorsed fixes — the upstream VS Code issue was closed without a
-documented fix — so treat them as a fallback after upgrading, and keep the
-change machine-local. (This bundle's own source repo runs an MCP-parity gate
-comparing `command` exactly across the two config files, so a committed
-Windows-only override there needs a declared exception; your repo has no such
-constraint.)
+Measured on Node 22.23: `spawn('npx.cmd')` without a shell is EINVAL, so the
+`npx.cmd` override helps only a host whose spawner resolves shims itself (Claude
+Code connected the bare-`npx` `.mcp.json`); a Node-spawning host needs
+`cmd /c npx`. Both are community workarounds, not vendor fixes: a fallback after
+upgrading, kept machine-local. This bundle's source repo gates MCP `command`
+parity across both config files, so a committed override there needs an exception.

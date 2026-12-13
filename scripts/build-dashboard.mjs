@@ -31,6 +31,8 @@ import { loadAssets } from './lib/dashboard/load-assets.mjs';
 import { serve } from './lib/dashboard/serve.mjs';
 import { assertRepoRoot } from './lib/assert-repo-root.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { resolveScopeRepoId } from './lib/store/run-repo-id.mjs';
+import { isCloudEnabled } from './lib/store/repo.mjs';
 
 const HELP = `build-dashboard — generate the local navigable dashboard
 
@@ -158,7 +160,13 @@ async function buildAuditRun(git, assets, runArg) {
   // build-dashboard owns the wall-clock stamp (scripts can't always call it
   // mid-pipeline — plan §7.0 G2) and augments gitProvenance with it + mode.
   const provenance = { baseSha: git.baseSha, dirty: git.dirty, generatedAt: new Date().toISOString(), mode: 'audit-run' };
-  const { data, status } = await collectAuditRun({ runId: runArg, provenance });
+  // Repo scope (debt 6706b21a3335): a run id typed on the command line must belong to THIS repo. Cloud off → nothing to resolve.
+  const cloudOn = await isCloudEnabled();
+  const repoId = cloudOn ? await resolveScopeRepoId() : null;
+  if (cloudOn && repoId == null) {
+    return { cliError: { code: 'repo_unverified', message: 'Repo identity did not resolve, so a run id cannot be checked against this repo — refusing the cloud read.' } };
+  }
+  const { data, status } = await collectAuditRun({ runId: runArg, provenance, repoId });
 
   if (status.code === 'missing_run_pointer') {
     return { cliError: { code: status.code, message: 'No run specified and no .audit/last-audit-run.json — run an audit or pass --run <id>.' } };

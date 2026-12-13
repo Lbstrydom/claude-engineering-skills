@@ -169,7 +169,7 @@ describe('Gemini G1 — a fingerprint-refused reply with no usage is unmeasured,
 describe('H9/H12 — store queries', () => {
   test('H9: the external-findings pick among re-audits has a total order (newest run, then run id, then fingerprint)', () => {
     const order = /ORDER BY([\s\S]*)$/.exec(EXTERNAL_FINDINGS_SQL)[1];
-    assert.match(order, /v\.commit_sha, v\.arm, v\.canonical_id,\s*ar\.created_at DESC,\s*v\.run_id DESC,\s*v\.finding_fingerprint/);
+    assert.match(order, /v\.commit_sha, v\.audited_sha, v\.audited_tree, v\.arm, v\.canonical_id,\s*ar\.created_at DESC,\s*v\.run_id DESC,\s*v\.finding_fingerprint/);
   });
   test('H12: discovery no longer drops rows with neither audited_sha nor audited_tree; they are COUNTED as unresolved', async () => {
     assert.doesNotMatch(DISCOVER_COMMITS_SQL, /IS NOT NULL/);

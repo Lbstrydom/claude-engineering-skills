@@ -154,7 +154,7 @@ and every variant is a `z.strictObject`:
 | status | terminal? | codes (closed per variant) | required evidence |
 |---|---|---|---|
 | `landed` | **yes** | `merged` | `verdict` (one of the verdicts below), `mergeOid`, `parent` (the measured first parent), `chainIndex` (an integer, or `null` when the verdict does not extend the chain), `attribution`, `gate`; optional `ci` and `trees` (see below) |
-| `refused` | **yes** for this run | `pr-closed`, `pr-draft`, `pr-retargeted`, `conflict`, `behind-base`, `head-moved`, `checks-failed`, `shipped-head-refused`, `ci-refused`, `message-invalid` | `reason`, and `trees: {tested, seen}` for `head-moved` |
+| `refused` | **yes** for this run | `pr-closed`, `pr-draft`, `pr-retargeted`, `conflict`, `behind-base`, `behind-own-batch`, `head-moved`, `checks-failed`, `shipped-head-refused`, `ci-refused`, `message-invalid` | `reason`, and `trees: {tested, seen}` for `head-moved` |
 | `skipped` | **yes** | `merged-externally` | `mergeOid` (always non-null), `seenHead` |
 | `not-run` | **no** | `pr-unreadable`, `checks-pending`, `tree-unreadable`, `message-unreadable`, `head-churn`, `merge-unconfirmed`, `awaiting-read-back`, `awaiting-merge-evidence` | `reason` |
 
@@ -256,6 +256,7 @@ literals.
 | `update-unverifiable`, `update-foreign` | run | stop (unreachable under ship-batch: it never updates) | `:264`, `:265` |
 | `conflict` (DIRTY) | member | refused | `:270` |
 | `behind` | member | refused `behind-base` (the policy has `allowUpdate: false`) | the update-branch path, unchanged |
+| `behind-own-batch` | member | refused `behind-own-batch`: behind only by the batch's own recorded squash commits (`behind-class.mjs`); same no-update rule | none: the default run never reaches it |
 | `update-churn`, `update-failed`, `update-invisible` | run | stop (unreachable under ship-batch) | `:272`, `:276-277`, `:288` |
 | `checks-failed` / `checks-not-run` | member | refused `checks-failed` | `:299` |
 | `checks-inventory-unknown` | run | stop (repository configuration, not a member problem) | `:301` |
@@ -949,7 +950,8 @@ Actions for this repo (the AGENTS.md CES rule). The head sha goes to the coordin
 **Deferred:**
 - a server-side merge queue (Louis's GitHub setting);
 - a strict up-to-date repository landing more than one member per build (the policy has `allowUpdate: false` by design,
-  stated in the runbook);
+  stated in the runbook). Since debt `46d326c512af` such a member is named `behind-own-batch` rather than `behind-base`;
+  it is still refused, not landed;
 - the final-review marker being local to the chip worktree (PR A's follow-up `p-20261118061826-7f07`).
 
 ## 9. Testing Strategy
