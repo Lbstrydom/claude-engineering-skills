@@ -10,6 +10,7 @@ import {
   emptyLease, measureSlotWaits, renderLog, renderStatus, summarise, nextLines,
 } from '../scripts/lib/fleet/lease.mjs';
 import { LeaseSchemaV1 } from './fixtures/fleet-lease-v1-schema.mjs';
+import { repoOfAB as repoOf } from './helpers/fixtures.mjs';
 
 const NOW = new Date('2026-10-14T08:00:00.000Z');
 const MIN = 60_000;
@@ -20,7 +21,6 @@ const probe = { scope: SCOPE, isPidAlive: (p) => alive.has(p) };
 const A = { repoKey: 'aaaaaaaaaaaa', holder: 'main' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'coord' };
 const B2 = { repoKey: 'bbbbbbbbbbbb', holder: 'worker' };
-const repoOf = (id) => (id.repoKey.startsWith('a') ? 'o/a' : 'o/b');
 
 const acq = (lease, id, extra = {}, when = NOW) => decideAcquire(lease, { identity: id, repo: repoOf(id), newToken: '1111111111111111', ...extra }, when, probe);
 const ann = (lease, id, extra = {}, when = NOW) => decideAnnounce(lease, { identity: id, repo: repoOf(id), kind: 'ci', until: '+30m', newId: 'abcd', ...extra }, when, probe);

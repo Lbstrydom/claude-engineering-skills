@@ -12,8 +12,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execSync, execFileSync, spawnSync } from 'node:child_process';
+import net from 'node:net';
 import { Writable } from 'node:stream';
-import { GIT_LOCAL_ENV_VARS } from '../../scripts/lib/git-env-sanitize.mjs';
+import { GIT_LOCAL_ENV_VARS, sanitizeGitEnv } from '../../scripts/lib/git-env-sanitize.mjs';
 import { withMaintenanceOff } from './git-fixture-env.mjs';
 
 export { GIT_LOCAL_ENV_VARS };
@@ -492,3 +493,90 @@ export function sarifResultAt(uri, line = 1, over = {}) {
     ...over,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Small per-file helper copies consolidated by the test-helper drift cleanup
+// (docs/plans/test-helper-consolidation.md). A genuine behavioural variant is
+// NOT merged: it keeps its own name here (pidAlive vs pidAliveOrDenied, rmRetry
+// vs rmrf above, the two `read` flavours). `npm run test-helpers:dup:gate`
+// fails a new local copy of any helper below.
+// ---------------------------------------------------------------------------
+
+/** Strip ANSI SGR colour codes from any value (coerced to string). */
+export const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
+
+/**
+ * Recursive force-remove with the exact option set `rmsync-retry-guard` requires.
+ * @param {string} p
+ */
+export const rmRetry = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+
+/** Millisecond epoch -> ISO string. */
+export const isoOfMs = (ms) => new Date(ms).toISOString();
+
+/** `iso`-style factory: ISO string `msAgo` before the fixed `now` Date. */
+export const isoAgoFrom = (now) => (msAgo) => new Date(now.getTime() - msAgo).toISOString();
+
+/** `at`-style factory: a Date `min` minutes after the fixed `now` Date. */
+export const minutesAfter = (now) => (min) => new Date(now.getTime() + min * 60_000);
+
+/** 2026-11-20 at hour `h` (UTC) as an ISO string. */
+export const at20261120 = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
+
+/** A 40-char fake object id made of one repeated character. */
+export const oidOf = (c) => c.repeat(40);
+
+/** Fixed all-`a` object id. */
+export const OID_A = oidOf('a');
+
+/** Default file-coverage stats object; `o` overrides fields. */
+export const coverageStats = (o = {}) => ({
+  requested: 0, full: [], headTruncated: [], budgetOmitted: [], unreadable: [], sensitiveExcluded: [],
+  redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o,
+});
+
+/** A checklist entry fixture with placeholder incident/control. */
+export const checklistEntry = (id, trigger) => ({ id, trigger, check: `check ${id}`, incident: 'i', control: { path: 'x', text: 'y' } });
+
+/** `git` against a fixture repo with a sanitised env (strips GIT_DIR & co); returns raw stdout. */
+export const gitSanitized = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
+
+/** `git` with a throwaway committer identity and signing off; returns trimmed stdout. */
+export const gitAsTester = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).trim();
+
+/** `mkdtemp` that pushes each directory onto `list` for the caller's cleanup. */
+export const trackedMkdtemp = (list) => (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); list.push(d); return d; };
+
+/** Directory symlink (junction on Windows, which needs no privilege). */
+export const dirLink = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
+
+/** Resolve a free loopback TCP port (closed again before returning). */
+export const freePort = () => new Promise((resolve) => {
+  const s = net.createServer();
+  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+});
+
+/** True when `pid` is signalable. EPERM counts as DEAD here (variant: {@link pidAliveOrDenied}). */
+export const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+/** True when `pid` exists even if we may not signal it (EPERM => alive). */
+export const pidAliveOrDenied = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/**
+ * `read(rel)` for a root: utf-8 contents of `rel` under `root`. `root` may be a
+ * thunk for a `let` assigned in `beforeEach`.
+ * @param {string | (() => string)} root
+ */
+export const readerOf = (root) => (rel) => fs.readFileSync(path.join(typeof root === 'function' ? root() : root, rel), 'utf-8');
+
+/** Read a file as utf-8 with CRLF folded to LF. */
+export const readLf = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+
+/** Lease decision assertion: must be ok, returns its lease. */
+export const leaseOk = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
+
+/** `o/a` for repoKeys starting with `a`, else `o/b`. */
+export const repoOfAB = (id) => (id.repoKey.startsWith('a') ? 'o/a' : 'o/b');
+
+/** Liveness probe where only the listed pids are alive, for a given scope. */
+export const probeFor = (scope) => (...alive) => ({ scope, isPidAlive: (p) => alive.includes(p) });

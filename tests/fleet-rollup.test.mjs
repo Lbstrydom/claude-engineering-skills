@@ -24,12 +24,13 @@ import { buildRollup, approveRollup, resumeRollup, readRollupRecord, rollupTrain
 import { approveSerial } from '../scripts/lib/fleet/serial.mjs';
 import { parseRollupManifest } from '../scripts/lib/fleet/rollup.mjs';
 import { AI_TRAILER_KEYS, parseMessageTrailers } from '../scripts/lib/commit-trailers.mjs';
+import { trackedMkdtemp } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
 const tmpDirs = [];
 after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const mkTmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmpDirs.push(d); return d; };
+const mkTmp = trackedMkdtemp(tmpDirs);
 const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
 const RULES_JSON = [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }] } }];
 const parseSelect = (v) => String(v).split(',');

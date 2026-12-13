@@ -11,8 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { runDelta, parseNumstatZ } from '../scripts/lib/audit/delta-run.mjs';
+import { gitAsTester as git } from './helpers/fixtures.mjs';
 
-const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8' }).trim();
 let root; let audited; let calls;
 
 function commit(rel, body, msg) {

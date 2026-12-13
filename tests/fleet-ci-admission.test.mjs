@@ -20,6 +20,7 @@ import { readTrain } from '../scripts/lib/fleet/registry.mjs';
 import { approveShipBatch, resumeShipBatch, writeShipBatch, SHIP_BATCH_SCHEMA } from '../scripts/lib/fleet/ship-batch.mjs';
 import { CANONICAL_GRANT } from '../scripts/lib/fleet/coordinator-grant.mjs';
 import { assessRequiredCi, decideCiAdmission } from '../scripts/lib/fleet/required-checks.mjs';
+import { trackedMkdtemp } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
@@ -28,7 +29,7 @@ const REPO = 'o/n';
 const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
 const tmpDirs = [];
 after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const mkTmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmpDirs.push(d); return d; };
+const mkTmp = trackedMkdtemp(tmpDirs);
 
 const run = (head, { name = 'ci', status = 'completed', conclusion = 'success', app = APP, id = 1 } = {}) => ({ id, name, status, conclusion: status === 'completed' ? conclusion : null, head_sha: head, app: app === null ? null : { id: app } });
 const runsDoc = (head, ...list) => ({ total_count: list.length, check_runs: list.map((r, i) => ({ ...run(head, r), id: i + 1 })) });

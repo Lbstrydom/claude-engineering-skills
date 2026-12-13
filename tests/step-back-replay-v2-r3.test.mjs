@@ -11,8 +11,7 @@ import { runReplay, readResultsJsonl } from '../scripts/lib/audit/step-back-repl
 import { createStepBackProvider } from '../scripts/lib/audit/step-back-provider.mjs';
 import { main } from '../scripts/step-back-replay.mjs';
 
-const at = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
-import { SHA, useTempDirs } from './helpers/fixtures.mjs';
+import { SHA, useTempDirs, at20261120 as at } from './helpers/fixtures.mjs';
 const mkTmp = useTempDirs(after);
 const GOOD = '{"action":"structural","files":["src/a.mjs"]}';
 const U = { input_tokens: 10, output_tokens: 10 };

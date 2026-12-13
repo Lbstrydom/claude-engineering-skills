@@ -15,11 +15,8 @@ import { buildCoverageReport, createCoverageRecorder, parseNameStatusZ, projectC
 import { formatCoverageSuffix } from '../scripts/lib/coverage-format.mjs';
 import { readRoundResult } from '../scripts/lib/audit/transcript.mjs';
 import { countFindings, isConverged } from '../scripts/audit-loop.mjs';
+import { coverageStats as stats } from './helpers/fixtures.mjs';
 
-const stats = (o = {}) => ({
-  requested: 0, full: [], headTruncated: [], budgetOmitted: [], unreadable: [], sensitiveExcluded: [],
-  redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o,
-});
 const covOf = (changed, full = [], extra = {}) => {
   const r = createCoverageRecorder();
   r.recordRead('backend', stats({ full }));

@@ -16,9 +16,10 @@ import { assessEolHazard, gitattributesPinsEol, probeEolHazard } from '../script
 import { hydrationNotes } from '../scripts/skills-hydrate.mjs';
 import { MARKER_BLOCK } from '../scripts/lib/worktree-preflight.mjs';
 import { Report } from '../scripts/lib/doctor/report.mjs';
+import { readerOf } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
+const read = readerOf(REPO);
 const items = (r) => r.sections.flatMap((s) => s.items);
 const noEol = () => ({ measured: true, hazard: false, reason: null });
 

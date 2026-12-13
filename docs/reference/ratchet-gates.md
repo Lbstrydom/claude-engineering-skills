@@ -53,6 +53,16 @@ historical high-water mark lets a file grow back unchallenged.
 decompositions removed 3,652 lines and were outpaced by 4,551 lines of unmanaged
 growth across 11 other files.
 
+## Test helpers may not be re-copied
+
+`tests/test-helper-dup-ratchet.test.mjs` (in `npm test`, no separate CLI) fails when a `tests/**` file declares a
+top-level `const` whose normalised body equals a helper exported from the consolidated section of
+`tests/helpers/fixtures.mjs`, **under any local name**. Drift-only against `.test-helper-dup-baseline.json`
+(`file:name` entries; an entry whose copy is gone fails too). Baseline is empty: 58 copies across 72 files were
+consolidated on 2026-12-13, taking `arch:drift` from 211. A genuine variant is kept under its own name, never
+merged. Positive control: a renamed copy is flagged; negative control: a body that differs is not.
+Plan: [test-helper-consolidation.md](../plans/test-helper-consolidation.md).
+
 ## Skill markdown may not grow
 
 `npm run skills:size:gate` ratchets the size, in **characters** of the LF-canonical

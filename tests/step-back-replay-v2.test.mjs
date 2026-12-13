@@ -12,8 +12,7 @@ import { createStepBackProvider, STEP_BACK_ARM_MODELS, STEP_BACK_MAX_OUTPUT_TOKE
 import { runStepBack, initialStepBackRecord } from '../scripts/lib/audit/step-back.mjs';
 import { main } from '../scripts/step-back-replay.mjs';
 
-const at = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
-import { SHA } from './helpers/fixtures.mjs';
+import { SHA, at20261120 as at } from './helpers/fixtures.mjs';
 const GOOD = '{"action":"structural","files":["src/a.mjs"]}';
 
 function world() {

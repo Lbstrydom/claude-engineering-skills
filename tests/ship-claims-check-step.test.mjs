@@ -8,9 +8,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readerOf } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf-8');
+const read = readerOf(ROOT);
 
 test('/ship-checked names Step 1.5 and routes it to its reference, the citation checker and /investigate', () => {
   const ship = read('skills/ship-checked/SKILL.md');

@@ -18,9 +18,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed } from './helpers/consumer-fixture.mjs';
+import { dirLink as link, rmRetry as rm } from './helpers/fixtures.mjs';
 
 let tmp;
-const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 before(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ces-c-e2e-'))); });
 after(() => rm(tmp));
 
@@ -34,7 +34,6 @@ function mkRepo(name) {
 }
 const run = (dir, extra = []) => runSyncCli(['--target-path', dir, '--no-prompt', ...extra]);
 const lockOf = (dir) => path.join(dir, 'scripts', '.claude-skills', '.sync.lock');
-const link = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
 const tree = (dir) => {
   const out = new Map();
   for (const rel of fs.readdirSync(dir, { recursive: true })) {

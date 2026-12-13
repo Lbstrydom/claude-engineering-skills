@@ -16,9 +16,9 @@ import {
   readConsumerFile, readConsumerJson, writeConsumerFile, removeConsumerFile, acquireConsumerLock,
 } from '../scripts/lib/sync-consumer-io.mjs';
 import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
+import { dirLink as link, rmRetry as rm } from './helpers/fixtures.mjs';
 
 let tmp;
-const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 before(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ces-cio-'))); });
 after(() => rm(tmp));
 
@@ -30,7 +30,6 @@ function fixture(name) {
   fs.mkdirSync(outside, { recursive: true });
   return { root, outside };
 }
-const link = (target, at) => fs.symlinkSync(target, at, process.platform === 'win32' ? 'junction' : 'dir');
 const treeOf = (dir) => fs.readdirSync(dir, { recursive: true }).sort();
 
 describe('readConsumerFile — four states, only `absent` means no file', () => {

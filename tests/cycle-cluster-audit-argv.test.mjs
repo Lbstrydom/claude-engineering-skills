@@ -15,10 +15,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { buildClusterAuditArgv, auditExtrasProblem, spawnClusterAudit, AUDIT_CLI, PROTECTED_AUDIT_FLAGS } from '../scripts/cycle-cluster-scope.mjs';
+import { OID_A as OID } from './helpers/fixtures.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SCOPE_CLI = path.join(REPO_ROOT, 'scripts', 'cycle-cluster-scope.mjs');
-const OID = 'a'.repeat(40);
 
 const makeRepo = ({ edit = true } = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cycle-argv-'));

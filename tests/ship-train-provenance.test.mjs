@@ -10,10 +10,10 @@ import {
 } from '../scripts/lib/ship-train/provenance.mjs';
 import { parseMessageTrailers } from '../scripts/lib/commit-trailers.mjs';
 import { findCodeRunCandidates, findCodeRunForRepo, MAX_PR_COMMITS } from '../scripts/lib/store/train-provenance.mjs';
+import { oidOf as oid } from './helpers/fixtures.mjs';
 
 const hex = (c) => c.repeat(40);
 
-const oid = (c) => c.repeat(40);
 const C1 = { oid: oid('1'), tree: oid('a') };
 const C2 = { oid: oid('2'), tree: oid('b') };
 const C3 = { oid: oid('3'), tree: oid('c') };

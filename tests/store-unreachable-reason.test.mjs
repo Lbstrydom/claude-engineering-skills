@@ -17,11 +17,8 @@ import {
 } from '../scripts/lib/store/backlog-gather.mjs';
 import { queryStore } from '../scripts/upstream-queues.mjs';
 import { queryStoreDrift } from '../scripts/store-drift.mjs';
+import { freePort } from './helpers/fixtures.mjs';
 
-const freePort = () => new Promise((resolve) => {
-  const s = net.createServer();
-  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
-});
 
 describe('stdoutNamesUnreachableStore', () => {
   const line = (o) => `${JSON.stringify(o)}\n`;

@@ -14,10 +14,11 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { readLf } from './helpers/fixtures.mjs';
 
 const CANONICAL = 'skills/cycle/SKILL.md';
 const GENERATED = '.claude/skills/cycle/SKILL.md';
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const read = readLf;
 const step7 = (s) => {
   const start = s.indexOf('## Step 7');
   assert.ok(start !== -1, 'Step 7 heading missing');

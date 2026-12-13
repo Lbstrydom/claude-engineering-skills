@@ -14,6 +14,7 @@ import { cleanupFleetRoots, runFleetAsync, FLEET_CLI } from './helpers/fleet-rep
 import { deadPid, world } from './helpers/fleet-lease-world.mjs';
 import { currentScope } from '../scripts/lib/fleet/lease.mjs';
 import { runChild, stopTree } from '../scripts/lib/fleet/lease-spawn.mjs';
+import { pidAlive as alive } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 const tmpDirs = [];
@@ -24,7 +25,6 @@ const POSIX = process.platform !== 'win32';
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lease-run-cli-')); tmpDirs.push(d); return d; };
 /** A published --outcome-file record, minus its random invocation id (checked for shape). */
 const outcomeOf = (p) => { const { invocation, ...rest } = JSON.parse(fs.readFileSync(p, 'utf8')); assert.match(invocation, /^[0-9a-f]{16}$/); return rest; };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const until = async (fn, ms = 20_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (fn()) return true; await new Promise((r) => setTimeout(r, 100)); } return false; };
 
 describe('lease run: exit codes and the refused acquire', () => {
