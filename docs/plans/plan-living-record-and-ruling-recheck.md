@@ -1,6 +1,6 @@
 # Plan: plans keep a running record; a suppression re-checks its ruling against today's code
 - **Date**: 2026-12-13
-- **Status**: Approved
+- **Status**: In Progress
 - **Author**: Claude + Louis
 - **Scope**: backend (pure libs + two small CLIs + skill prose; no UI) · stack `js-ts`
 - **Target domain(s)**: `audit-orchestration`, `install`, `plan`, `shared-lib`, `skills-content`
@@ -24,13 +24,13 @@
 - [x] (2026-12-13 12:45) `/audit-plan` R2: 6 HIGH + 1 MEDIUM, all accepted; re-check moved in process, per-pass per-file coverage, checkpoint-commit baseline.
 - [x] (2026-12-13 13:15) `/audit-plan` R3: 4 HIGH + 2 MEDIUM, all accepted (implementation-level: path anchors, recovery states, expected-failure tests, stat-first reads, scan-work bound, sampling eligibility). GPT rounds stopped at the 3-round default.
 - [x] (2026-12-13 13:30) Gemini final review (gemini-4-neon): **APPROVE**, gate `approve`, blocking 0, debt 2. Both debt items folded in (G1 budget file shape, G2 wiring through `legacy-production-audit.mjs` + `finalization-contract.mjs`).
-- [ ] Coordinator told before implementation.
+- [x] (2026-12-13 14:00) Coordinator told before implementation; model switched to Sonnet.
 - [ ] Cluster A — plan running record (Phases 1–2).
 - [ ] Cluster B — ruling re-check + fix verdict (Phases 3–5).
 - [ ] Cluster C — verify verdict + description budget (Phases 6–7).
 - [ ] Close-out, consolidated Gemini gate, PR opened, head sha sent to the coordinator.
 
-**Stopping point**: plan audited (GPT 3 rounds + Gemini APPROVE). Remaining: tell the coordinator, then `/cycle --autonomous` from Cluster A.
+**Stopping point**: `/cycle --autonomous` started; next: Cluster A (Phases 1-2).
 
 ## Surprises & Discoveries
 
@@ -48,6 +48,12 @@
   finding matches it** (`scripts/lib/ledger.mjs:1205-1210 (284afc65)`). That is "a missing line is proof",
   the exact shape the verify-fix doctrine rejects: a pass that lost its findings to a 429 makes every one of
   its open findings look fixed.
+
+- `plan-record.mjs` is named by synced skills (`/plan`, `/cycle`, `/audit-plan`), so it must also be
+  registered in the consumer sync lists, the relocation smoke set and the CLI catalog; the plan's Phase 1
+  file list omitted all three. Evidence: `CLI_SMOKE_SET` lives in
+  `scripts/lib/sync-isolation-verify.mjs:72`, `CORE_ENTRY` in `scripts/lib/sync-entry-lists.mjs`
+  (found at cycle preflight, 2026-12-13).
 
 ## Decision Log
 
@@ -510,7 +516,9 @@ its current length, so the total moves down and is re-baselined in the same comm
 
 **Phase 1 — living-sections lib + CLI**: pure module, CLI with relocation smoke and help guard, tests,
 `CLI_SMOKE_SET` entry. Files: `scripts/lib/plan-living-sections.mjs` (create),
-`scripts/plan-record.mjs` (create), `tests/plan-living-sections.test.mjs` (create).
+`scripts/plan-record.mjs` (create), `tests/plan-living-sections.test.mjs` (create),
+`scripts/lib/sync-entry-lists.mjs` (modify), `scripts/lib/sync-isolation-verify.mjs` (modify),
+`scripts/.cli-catalog.json` (modify).
 
 **Phase 2 — skill contract for the record**: `/plan` §0, `/cycle` Step 0.5 + boundary update + resume,
 `/audit-plan` check line. All net-neutral against the skill size ratchet. Files: `skills/plan/SKILL.md`
