@@ -26,8 +26,8 @@ Code Trace: `tests/helpers/fixtures.mjs` (already home to `SHA`, `useTempDirs`, 
   `readerOf(() => consumer)`, `probeFor(SCOPE)`); the call form is not a duplicate function body.
 - Replacement was mechanical (a ~25-rule script matching normalised declaration text), because ~70 regular edits.
 - Ratchet (#11 testability): `tests/test-helper-dup-ratchet.test.mjs` + `scripts/lib/test-helper-dups.mjs` +
-  `.test-helper-dup-baseline.json`. A copy = any top-level `const` under `tests/` whose normalised RHS equals a consolidated
-  helper's RHS, under any local name. Drift-only: an un-baselined copy fails, a stale baseline entry fails. Baseline is empty.
+  `.test-helper-dup-baseline.json`. A copy = any top-level `const` under `tests/` whose initialiser has the same syntax tree
+  (`@babel/parser`) as a consolidated helper's, under any local name. A closure-bound copy of a factory's product is not caught. Drift-only: an un-baselined copy fails, a stale baseline entry fails. Baseline is empty.
   It runs in `npm test`, so it needs no new CLI/flag/smoke/gate-contract surface.
 - Right-sizing: band-aid = raise the drift threshold / add exclusion pragmas (forbidden); over-built = a new CLI gate with
   `--update-baseline`, smoke registration and a gate contract. Chosen: one test + one lib; the current requirement is "a new copy fails the push".
@@ -35,7 +35,7 @@ Code Trace: `tests/helpers/fixtures.mjs` (already home to `SHA`, `useTempDirs`, 
 ## Sustainability Notes
 
 New helper copies are caught under any local name. Adding a helper = add an export after the marker in `fixtures.mjs`
-(RHS of 20+ chars is auto-covered).
+(an initialiser of 20+ chars is auto-covered).
 
 ## File-Level Plan
 

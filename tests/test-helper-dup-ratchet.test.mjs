@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { consolidatedHelpers, findCopies, listTestFiles, norm } from '../scripts/lib/test-helper-dups.mjs';
+import { consolidatedHelpers, findCopies, listTestFiles, topLevelConsts } from '../scripts/lib/test-helper-dups.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = path.join(REPO, 'tests/helpers/fixtures.mjs');
@@ -25,16 +25,29 @@ describe('test-helper duplication ratchet', () => {
     assert.deepEqual(found.map((f) => [f.name, f.helper]), [['myIso', 'isoOfMs']]);
   });
 
-  it('positive control: a copy with no spaces or no semicolon is detected', () => {
-    const tight = findCopies(`const myIso=(ms) => new Date(ms).toISOString();\n`, helpers);
-    const asi = findCopies(`const myIso = (ms) => new Date(ms).toISOString()\nconst other = 1\n`, helpers);
-    assert.deepEqual([tight, asi].map((f) => f.map((c) => c.helper)), [['isoOfMs'], ['isoOfMs']]);
+  it('positive control: formatting never hides a copy', () => {
+    const forms = [
+      'const a=(ms)=>new Date(ms).toISOString();',
+      'const b = ms => new Date( ms ).toISOString()\nconst other = 1\n',
+      'export const c = (ms) => new Date(ms).toISOString(); // why',
+      'const open = /[(]/;\nconst d = (ms) => new Date(ms).toISOString();\nconst close = /[)]/;',
+    ];
+    assert.deepEqual(forms.map((f) => findCopies(f, helpers).map((c) => c.helper)), forms.map(() => ['isoOfMs']));
+  });
+
+  it('negative control: declaration-shaped text in a comment or string is not code', () => {
+    const src = '/*\nconst a = (ms) => new Date(ms).toISOString();\n*/\nconst t = `\nconst b = (ms) => new Date(ms).toISOString();\n`;\n';
+    assert.deepEqual(findCopies(src, helpers), []);
   });
 
   it('negative control: whitespace inside a string literal is behaviour, not formatting', () => {
-    const own = [{ name: 'h', rhs: norm("() => 'a b and more text'") }];
-    assert.equal(findCopies("const x = () => 'a b and more text';\n", own).length, 1);
-    assert.deepEqual(findCopies("const x = () => 'a  b and more text';\n", own), []);
+    const own = topLevelConsts("const h = () => 'a b and more text';");
+    assert.equal(findCopies("const x = () => 'a b and more text';", own).length, 1);
+    assert.deepEqual(findCopies("const x = () => 'a  b and more text';", own), []);
+  });
+
+  it('a file that does not parse fails loudly instead of passing unread', () => {
+    assert.throws(() => findCopies('const = ;', helpers));
   });
 
   it('negative control: a behavioural variant is not flagged', () => {

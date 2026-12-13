@@ -56,7 +56,7 @@ growth across 11 other files.
 ## Test helpers may not be re-copied
 
 `tests/test-helper-dup-ratchet.test.mjs` (in `npm test`, no separate CLI) fails when a `tests/**` file declares a
-top-level `const` whose normalised body equals a helper exported from the consolidated section of
+top-level `const` whose syntax tree equals that of a helper exported from the consolidated section of
 `tests/helpers/fixtures.mjs`, **under any local name**. Drift-only against `.test-helper-dup-baseline.json`
 (`file:name` entries; an entry whose copy is gone fails too). Baseline is empty: 58 copies across 72 files were
 consolidated on 2026-12-13, taking `arch:drift` from 211. A genuine variant is kept under its own name, never

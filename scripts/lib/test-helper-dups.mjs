@@ -1,94 +1,66 @@
 /**
  * @fileoverview Finds local copies of the test helpers consolidated in
- * `tests/helpers/fixtures.mjs`. A copy is any top-level `const <name> = <rhs>;`
- * in a `tests/**` file whose whitespace-normalised RHS equals the RHS of a
- * helper exported from the "consolidated" section of that module — under ANY
- * local name, so a renamed copy is still caught.
+ * `tests/helpers/fixtures.mjs`. A copy is any top-level `const <name> = <init>`
+ * in a test file whose initialiser has the same syntax tree as a helper declared
+ * in the "consolidated" section of that module — under ANY local name. Spacing,
+ * comments, quote style, optional parentheses, trailing commas and semicolons do
+ * not matter; anything that changes behaviour (a literal's value, an operator,
+ * an identifier) does.
  *
  * Why it exists: `arch:drift` scored 211 mostly on per-file copies of these
  * helpers; consolidating them without a stop lets the copies come back.
+ *
+ * Out of reach by design: a closure-bound copy of a FACTORY's product
+ * (`const mk = (p) => { ...TMP.push(d) }` next to `trackedMkdtemp`) has a
+ * different tree and is not reported.
  *
  * @module scripts/lib/test-helper-dups
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { parse } from '@babel/parser';
 
 /** Marker comment that opens the consolidated section of fixtures.mjs. */
 export const SECTION_MARKER = 'Small per-file helper copies consolidated';
 
-/**
- * Whitespace-normalise code. Runs of whitespace collapse ONLY outside string and
- * template literals, so `' a  b '` and `' a b '` stay different (a behavioural
- * variant is not a copy). Regex literals are not special-cased: a regex with a
- * run of spaces would be collapsed, which can only over-report, never hide a copy.
- */
-export function norm(text) {
-  let out = ''; let quote = null; let space = false;
-  for (let k = 0; k < text.length; k++) {
-    const ch = text[k];
-    if (quote) {
-      out += ch;
-      if (ch === '\\') { out += text[++k] ?? ''; } else if (ch === quote) quote = null;
-      continue;
-    }
-    if (/\s/.test(ch)) { space = true; continue; }
-    if (space && out) out += ' ';
-    space = false;
-    if (ch === "'" || ch === '"' || ch === '`') quote = ch;
-    out += ch;
-  }
-  return out;
-}
+const NOISE_KEYS = new Set(['start', 'end', 'loc', 'range', 'extra', 'comments', 'leadingComments', 'trailingComments', 'innerComments']);
+
+/** Position- and trivia-free serialisation of an AST node. */
+const shapeOf = (node) => JSON.stringify(node, (key, value) => {
+  if (NOISE_KEYS.has(key)) return undefined;
+  return typeof value === 'bigint' ? `${value}n` : value;
+});
 
 /**
- * Top-level `const X = RHS;` statements of `src` as `{name, rhs, line}`.
- * Statement end = the first line that closes all brackets and ends in `;`.
- * Strings, template literals and backslash escapes are skipped when counting.
+ * Top-level `const X = init` declarations of `src` (exported or not).
+ * Throws on a file that does not parse: an unread file must never pass.
+ * @returns {{name: string, shape: string, size: number, start: number, line: number}[]}
  */
 export function topLevelConsts(src) {
-  const lines = src.replace(/\r\n/g, '\n').split('\n');
+  const { program } = parse(src, { sourceType: 'unambiguous', allowReturnOutsideFunction: true });
   const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^(?:export )?const (\w+)\s*=\s*(.*)$/.exec(lines[i]);
-    if (!m) continue;
-    let depth = 0; let quote = null; let end = -1;
-    for (let j = i; j < lines.length && end < 0; j++) {
-      const L = j === i ? m[2] : lines[j];
-      for (let k = 0; k < L.length; k++) {
-        const ch = L[k];
-        if (quote) { if (ch === '\\') k++; else if (ch === quote) quote = null; continue; }
-        if (ch === '\\') { k++; continue; }
-        if (ch === "'" || ch === '"' || ch === '`') { quote = ch; continue; }
-        if ('({['.includes(ch)) depth++; else if (')}]'.includes(ch)) depth--;
-      }
-      if (quote !== '`') quote = null;
-      // A statement ends at a closed bracket depth on a `;` line, or - for a
-      // semicolonless one - when the next line starts a new top-level construct.
-      if (depth <= 0 && quote === null) {
-        const next = lines[j + 1];
-        if (/;\s*$/.test(L) || next === undefined || /^(?:[A-Za-z_$/@]|\s*$)/.test(next)) end = j;
-      }
+  for (const stmt of program.body) {
+    const decl = stmt.type === 'ExportNamedDeclaration' ? stmt.declaration : stmt;
+    if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') continue;
+    for (const d of decl.declarations) {
+      if (d.id.type !== 'Identifier' || !d.init) continue;
+      out.push({ name: d.id.name, shape: shapeOf(d.init), size: d.init.end - d.init.start, start: d.start, line: d.loc.start.line });
     }
-    if (end < 0) continue;
-    const text = [m[2], ...lines.slice(i + 1, end + 1)].join('\n');
-    out.push({ name: m[1], rhs: norm(text.replace(/;\s*$/, '')), line: i + 1 });
-    i = end;
   }
   return out;
 }
 
-/** Consolidated helpers: `{name, rhs}` for every const after the section marker. */
+/** Consolidated helpers: every non-trivial const declared after the section marker. */
 export function consolidatedHelpers(fixturesSrc) {
   const at = fixturesSrc.indexOf(SECTION_MARKER);
   if (at < 0) throw new Error(`fixtures.mjs lost its "${SECTION_MARKER}" marker`);
-  const tail = fixturesSrc.slice(at);
-  return topLevelConsts(tail).filter((c) => c.rhs.length >= 20);
+  return topLevelConsts(fixturesSrc).filter((c) => c.start > at && c.size >= 20);
 }
 
 /** Copies of `helpers` in `src`: `[{name, helper, line}]`. */
 export function findCopies(src, helpers) {
-  const byRhs = new Map(helpers.map((h) => [h.rhs, h.name]));
-  return topLevelConsts(src).filter((c) => byRhs.has(c.rhs)).map((c) => ({ name: c.name, helper: byRhs.get(c.rhs), line: c.line }));
+  const byShape = new Map(helpers.map((h) => [h.shape, h.name]));
+  return topLevelConsts(src).filter((c) => byShape.has(c.shape)).map((c) => ({ name: c.name, helper: byShape.get(c.shape), line: c.line }));
 }
 
 /** Every `.mjs`/`.js`/`.cjs` under `dir`, repo-relative with forward slashes. */
