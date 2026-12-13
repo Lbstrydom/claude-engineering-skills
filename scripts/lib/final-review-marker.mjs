@@ -327,10 +327,17 @@ export function recordFinalReviewMarker({ auditMode, result, repoRoot, reviewedE
   const current = readEvidence(repoRoot);
   const moved = !sameEvidenceIdentity(reviewedEvidence, current);
   // Unchanged evidence is recorded; moved or unknown evidence goes to the writer as null, which revokes the old marker and writes none.
-  const evidence = moved ? null : current;
+  // The review input names the tree it was built from. A different one means the review read something other than what
+  // the gate evidence describes; a transcript that names none cannot contradict it.
+  const reviewedTree = result?._reviewedTree ?? null;
+  const otherTree = !moved && typeof reviewedTree === 'string' && reviewedTree !== current.auditedTree;
+  const evidence = moved || otherTree ? null : current;
   const w = write({ repoRoot, evidence, verdict: result?.verdict, disposition: result?.gateDisposition, pendingId: pending?.ok ? pending.id : undefined, pendingNonce: pending?.ok ? pending.nonce : undefined });
   if (moved && current && reviewedEvidence) {
     console.error(`  [final-review-marker] the audit evidence changed while the review ran (reviewed run ${String(reviewedEvidence.runId).slice(0, 8)} round ${reviewedEvidence.round}; now run ${String(current.runId).slice(0, 8)} round ${current.round}): nothing bound to it — re-run the final review\n`);
+  }
+  if (otherTree) {
+    console.error(`  [final-review-marker] the review input was built from tree ${reviewedTree.slice(0, 12)}, the audit evidence names ${String(current.auditedTree).slice(0, 12)}: nothing bound — re-build the transcript from the audited rounds and re-run\n`);
   }
   if (w.written) {
     console.error(`  [final-review-marker] recorded ${result.verdict} (result ${result.gateDisposition}) for run ${String(evidence.runId).slice(0, 8)}, audit round ${evidence.round}, tree ${String(evidence.auditedTree).slice(0, 12)}\n`);
