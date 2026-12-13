@@ -20,8 +20,6 @@ const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 
 const SPACE = { provenanceId: 'test-model', dim: 768 };
 
-/** A 768-dim vector with the given values in its first 3 components. */
-
 describe('debt-alias.mjs — real Postgres cosine query (DB integration)', { skip }, () => {
   let q, getPool, findNearDuplicateDebtTopic, populateContentAliases, upsertDebtEntries, debtAliasInternals, repoIdA, repoIdB;
 

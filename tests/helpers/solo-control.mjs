@@ -12,7 +12,8 @@ export const refusingPolicy = (dir) => {
   return { SOLO_CONTROL_RECIPIENT_POLICY_PATH: p };
 };
 
-/** Run the CLI in `cwd` with every provider key replaced by a scrubbed value. */
+/** Run the CLI in `cwd` with inert placeholder keys (a regressed guard turns into a fast 401, never spend); the
+ * repo is found via SOLO_CONTROL_REPO_ROOTS while OUT_DIR resolves under the temp cwd, so no real artifact is touched. */
 export function soloControlCli(cwd, args, extraEnv = {}) {
   const env = {
     ...process.env, OPENAI_API_KEY: 'scrubbed', ANTHROPIC_API_KEY: 'scrubbed', GEMINI_API_KEY: 'scrubbed', DEEPSEEK_API_KEY: 'scrubbed',

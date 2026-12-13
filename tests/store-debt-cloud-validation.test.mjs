@@ -19,7 +19,6 @@ import { vec768 as vec } from './helpers/db-fixtures.mjs';
 const TEST_URL = process.env.AUDIT_DB_TEST_URL;
 const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 
-/** A 768-dim vector (debt_embeddings.embedding's fixed column dimension) with the given values in its first 3 components. */
 
 describe('store/debt.mjs — cloud validation + embedding + supersession (DB integration)', { skip }, () => {
   let q, debt, durableWrite, registerAuditStoreWriters, findNearDuplicateDebtTopic, getPool, repoId;

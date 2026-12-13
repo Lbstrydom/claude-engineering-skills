@@ -258,8 +258,6 @@ function inTemp(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solo-hardening-'));
   try { return fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }
-/** Inert placeholder keys: a regressed guard turns into a fast 401, never spend. The repo is found via
- * SOLO_CONTROL_REPO_ROOTS while OUT_DIR resolves under the temp cwd, so no real artifact is touched. */
 const HEAD = spawnSync('git', ['-C', REPO_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
 
 describe('CLI: flags are validated before any work (exit 2)', () => {
