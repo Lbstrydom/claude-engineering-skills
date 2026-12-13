@@ -17,7 +17,10 @@ const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:nod
 const SCRIPT_LITERAL = /['"`]((?:\.\/)?scripts\/[A-Za-z0-9_./-]+\.mjs)['"`]/g;
 // `'scripts', 'a.mjs'`, `'scripts', 'lib', 'a.mjs'` and `'scripts/lib', 'a.mjs'`: a literal under `scripts`, then every
 // literal argument after it, joined.
-const JOIN_LITERAL = /['"`]((?:\.\/)?scripts(?:\/[A-Za-z0-9_.-]+)*\/?)['"`]((?:\s*,\s*['"`][A-Za-z0-9_./-]+['"`])+)/g;
+// Between two arguments: blanks, a comma and comments (the text is read raw, see `subprocessScripts`).
+const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
+const ARG = String.raw`['"\x60][A-Za-z0-9_./-]+['"\x60]`;
+const JOIN_LITERAL = new RegExp(String.raw`['"\x60]((?:\.\/)?scripts(?:\/[A-Za-z0-9_.-]+)*\/?)['"\x60]((?:${GAP},${GAP}${ARG})+)`, 'g');
 const JOIN_SEGMENT = /['"`]([^'"`]+)['"`]/g;
 
 /** Existing repo scripts named by a module that imports child_process (any binding). */

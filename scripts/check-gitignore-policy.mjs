@@ -181,7 +181,7 @@ function readBaseline(file) {
  */
 export function initRefusal(file, git = (args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf-8', windowsHide: true, env: sanitizeGitEnv(REPO) })) {
   const rel = path.relative(REPO, file);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null;
   const shallow = git(['rev-parse', '--is-shallow-repository']);
   if (shallow.status !== 0 || shallow.stdout.trim() !== 'false') return 'this is not a full clone git can read, so its history cannot show this is a first baseline';
   const log = git(['log', '--all', '-1', '--format=%H', '--', rel]);

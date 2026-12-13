@@ -201,5 +201,7 @@ describe('initRefusal — --init needs history that positively shows a first bas
     assert.match(initRefusal(file, git(ok('false\n'), { status: 128, stdout: '' })), /could not read/);
     assert.match(initRefusal(file, git(ok('false\n'), ok('abc\n'))), /in git history/);
     assert.equal(initRefusal(file, git(ok('false\n'), ok(''))), null, 'control');
+    const dotted = fileURLToPath(new URL('../..policy.json', import.meta.url));
+    assert.match(initRefusal(dotted, git(ok('false\n'), ok('abc\n'))), /in git history/, 'a name that starts with two dots is still inside the repo');
   });
 });

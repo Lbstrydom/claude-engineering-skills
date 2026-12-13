@@ -166,6 +166,6 @@ describe('extractTimingReport — a later report that lost its first chunk', () 
     assert.match(orphan, /#2\/2\//, 'control: the chunk index was rewritten');
     assert.equal(extractTimingReport(`${whole}\n${orphan}`), null);
     assert.equal(extractTimingReport(`${whole}\ntest-timing-json#1/2/abcdef12: `), null, 'a header with no payload');
-    for (const cut of ['test-timing-json#1/', 'test-timing-json#1/2']) assert.equal(extractTimingReport(`${whole}\n${cut}`), null, cut);
+    for (const cut of ['test-timing-json#', 'test-timing-json#1/', 'test-timing-json#1/2']) assert.equal(extractTimingReport(`${whole}\n${cut}`), null, cut);
   });
 });
