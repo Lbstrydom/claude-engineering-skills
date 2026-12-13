@@ -413,8 +413,9 @@ describe('BASELINE is debt, not approval', () => {
     // If this fails, someone shipped a flag-parsing CLI without a guard —
     // which is exactly what the gate is for.
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-    const files = [...BASELINE].filter((f) => fs.existsSync(path.join(repoRoot, f)));
-    assert.ok(files.length > 0, 'baseline paths must resolve against the real repo');
+    // EVERY script, not only the baselined ones: a new unguarded CLI is by definition outside BASELINE.
+    const files = discoverScripts(repoRoot);
+    assert.ok(files.some((f) => !BASELINE.has(f)), 'the scan must reach beyond the baseline or this cannot fail');
     const r = runCheck({ repoRoot, files, gating: true });
     assert.equal(r.drift.length, 0);
   });

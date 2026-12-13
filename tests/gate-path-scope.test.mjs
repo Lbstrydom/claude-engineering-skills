@@ -67,6 +67,13 @@ describe('importClosure', () => {
     assert.equal(r.files.has('scripts/spawned.mjs'), true, 'a change confined to the spawned script must reach the gate');
     assert.equal(r.files.has('scripts/prose-only.mjs'), false);
   });
+  it('an acknowledged computed import follows what its own relative literals name, so a retargeted call is not lost', () => {
+    const src = "const sourceOnly = (rel) => import(new URL(rel, import.meta.url).href);\nsourceOnly('../spawned.mjs');\n";
+    const ack = { 'scripts/lib/c.mjs': { calls: 1, fingerprint: computedImportFingerprint(src), reason: 'r' } };
+    const r = importClosure({ roots: ['scripts/lib/c.mjs'], acknowledgedComputed: ack, tree: mk({ 'scripts/lib/c.mjs': src }) });
+    assert.equal(r.files.has('scripts/spawned.mjs'), true);
+    assert.deepEqual(r.uncertain, []);
+  });
   it('without literalFrom the driver script\'s spawned CLI is not reached (so the option is load-bearing)', () => {
     assert.equal(importClosure({ roots: ['scripts/root.mjs'], tree: mk() }).files.has('scripts/spawned.mjs'), false);
   });

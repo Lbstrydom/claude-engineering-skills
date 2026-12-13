@@ -38,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 import { emit, hasFlag, assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { stripComments } from './check-cli-flags.mjs';
 
 const KNOWN_FLAGS = ['--json', '--update', '--selfcheck-relocation', '--help'];
 
@@ -159,7 +160,7 @@ export function scanOptOuts(repoRoot = REPO) {
     // someone corrects in a minute, so the union is the right trade.
     const raw = fs.readFileSync(path.join(repoRoot, rel), 'utf8');
     const seen = new Map();
-    for (const src of [stripStringsFirst(raw), stripCommentsFirst(raw)]) {
+    for (const src of [stripStringsFirst(raw), stripCommentsFirst(raw), stripStringsFirst(stripComments(raw))]) {
       for (const m of src.matchAll(OPT_OUT_RE)) {
         const line = src.slice(0, m.index).split('\n').length;
         // Keyed on line + COLUMN, not line alone. Two opt-outs on one line is

@@ -78,12 +78,18 @@ export function renderCiTimingSummary(reportText, { top = 15 } = {}) {
 
 const CHUNK_LINE = new RegExp(`${CI_TIMING_MARKER}#(\\d+)/(\\d+)/([0-9a-f]{8}): ([A-Za-z0-9+/=]+)`);
 
+/** A report that may be carried as a measurement: it parses AND says it covers the whole run. */
+function isUsableReport(text) {
+  const rep = parseTimingReport(text);
+  return rep.ok && rep.report.complete === true;
+}
+
 /**
  * Find a timing report in text that is the raw report, a saved job summary, or a CI log. Returns the report TEXT (what
  * `parseTimingReport` takes) or null when none is present.
  *
  * A report is reassembled from a run of chunk lines `1/n .. n/n` in order; a gap, a repeat or a changed `n` abandons that
- * run (an earlier torn run must not shadow a later whole one). Only a USABLE report counts (`parseTimingReport` ok). When
+ * run (an earlier torn run must not shadow a later whole one). Only a USABLE report counts (parses and is `complete`). When
  * several usable reports are present the LAST wins: the summary step runs after `npm test`, so anything a test printed
  * earlier with the same marker cannot displace the measurement.
  *
@@ -93,7 +99,7 @@ const CHUNK_LINE = new RegExp(`${CI_TIMING_MARKER}#(\\d+)/(\\d+)/([0-9a-f]{8}): 
 export function extractTimingReport(text) {
   const t = String(text ?? '');
   const trimmed = t.trim();
-  if (trimmed.startsWith('{') && parseTimingReport(trimmed).ok) return trimmed;
+  if (trimmed.startsWith('{') && isUsableReport(trimmed)) return trimmed;
   let found = null;
   let run = null; // {n, sha, parts}
   // A run that tears (a gap, a repeat, a changed header) or ends unfinished is the LATEST attempt failing: it clears what an
@@ -115,7 +121,7 @@ export function extractTimingReport(text) {
       if (crypto.createHash('sha256').update(b64).digest('hex').slice(0, 8) === run.sha) {
         try { decoded = Buffer.from(b64, 'base64').toString('utf8'); } catch { decoded = null; }
       }
-      found = decoded !== null && parseTimingReport(decoded).ok ? decoded : null;
+      found = decoded !== null && isUsableReport(decoded) ? decoded : null;
       run = null;
     }
   }

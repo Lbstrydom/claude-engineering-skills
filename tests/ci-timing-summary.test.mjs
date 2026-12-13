@@ -147,3 +147,13 @@ describe('full-suite.yml carries the report (no artifact or cache: tests/workflo
     assert.match(step, /else\s+echo "::notice title=audit-loop-no-measurement::/, 'a missing report is a notice, never a red job');
   });
 });
+
+describe('extractTimingReport — a partial report is never a measurement', () => {
+  const chunks = (json) => encodeTimingChunks(json).join('\n');
+
+  it('a later partial report clears an earlier complete one instead of being returned', () => {
+    assert.equal(extractTimingReport(`${chunks(report())}\n${chunks(report({ complete: false }))}`), null);
+    assert.equal(extractTimingReport(report({ complete: false })), null, 'the raw form too');
+    assert.notEqual(extractTimingReport(chunks(report())), null, 'control');
+  });
+});
