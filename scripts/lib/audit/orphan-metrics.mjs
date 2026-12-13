@@ -117,59 +117,60 @@ export async function emitOrphanRunMetrics({
   // log instead of an unhandled promise rejection that crashes the audit.
   const ts = new Date().toISOString();
 
-  // Build all lines BEFORE acquiring the lock — keeps the lock window short.
-  const lines = [];
+  // Serialisation is inside the try too: a finding that cannot be serialised must not fail the audit.
+  let release;
+  try {
+    // Build all lines BEFORE acquiring the lock — keeps the lock window short.
+    const lines = [];
 
-  lines.push(JSON.stringify({
-    ts,
-    runId,
-    kind: summaryKind,
-    passState,
-    rawFindingCount: rawFindings.length,
-    surfacedFindingCount: survivors.length,
-    // Named fields kept exactly as-is for orphan's existing readers
-    // (weekly-review.mjs etc. may key on these specific names).
-    suspectsCount: _meta.suspectsCount ?? 0,
-    removedEdgeTargetCount: _meta.removedEdgeTargetCount ?? _meta.removedEdgesCount ?? 0,
-    totalRemovedEdges: _meta.totalRemovedEdges ?? 0,
-    // Generic passthrough (R1/M1 fix) — a non-orphan caller's own `_meta`
-    // shape (e.g. event-wiring's skippedFiles/excludedFiles/filesConsidered)
-    // survives verbatim instead of being silently dropped by the named
-    // fields above, which this module must not hand-pick per detector.
-    _meta,
-  }));
-
-  // Build a fingerprint → suppressedBy index once.
-  const suppressedByFingerprint = new Map();
-  for (const s of suppressed) {
-    if (s._fingerprint) suppressedByFingerprint.set(s._fingerprint, s.suppressedBy || 'unknown');
-  }
-  // Survivors always pass through with suppressedBy=null.
-  const survivorFingerprints = new Set(survivors.map(s => s._fingerprint).filter(Boolean));
-
-  for (const f of rawFindings) {
-    const fp = findingFingerprint(f);
-    let suppressedBy = null;
-    if (!survivorFingerprints.has(fp) && suppressedByFingerprint.has(fp)) {
-      suppressedBy = suppressedByFingerprint.get(fp);
-    }
     lines.push(JSON.stringify({
       ts,
       runId,
-      kind: f.kind || 'orphan-introduced',
-      subKind: f.subKind,
-      file: f.file,
-      severity: f.severity || 'MEDIUM',
-      fingerprint: fp,
-      suppressedBy,
+      kind: summaryKind,
       passState,
+      rawFindingCount: rawFindings.length,
+      surfacedFindingCount: survivors.length,
+      // Named fields kept exactly as-is for orphan's existing readers
+      // (weekly-review.mjs etc. may key on these specific names).
+      suspectsCount: _meta.suspectsCount ?? 0,
+      removedEdgeTargetCount: _meta.removedEdgeTargetCount ?? _meta.removedEdgesCount ?? 0,
+      totalRemovedEdges: _meta.totalRemovedEdges ?? 0,
+      // Generic passthrough (R1/M1 fix) — a non-orphan caller's own `_meta`
+      // shape (e.g. event-wiring's skippedFiles/excludedFiles/filesConsidered)
+      // survives verbatim instead of being silently dropped by the named
+      // fields above, which this module must not hand-pick per detector.
+      _meta,
     }));
-  }
 
-  // Single lock acquisition for the entire batch. ensureMetricsFile is
-  // inside the try block (Gemini-G1) — its failure is non-fatal.
-  let release;
-  try {
+    // Build a fingerprint → suppressedBy index once.
+    const suppressedByFingerprint = new Map();
+    for (const s of suppressed) {
+      if (s._fingerprint) suppressedByFingerprint.set(s._fingerprint, s.suppressedBy || 'unknown');
+    }
+    // Survivors always pass through with suppressedBy=null.
+    const survivorFingerprints = new Set(survivors.map(s => s._fingerprint).filter(Boolean));
+
+    for (const f of rawFindings) {
+      const fp = findingFingerprint(f);
+      let suppressedBy = null;
+      if (!survivorFingerprints.has(fp) && suppressedByFingerprint.has(fp)) {
+        suppressedBy = suppressedByFingerprint.get(fp);
+      }
+      lines.push(JSON.stringify({
+        ts,
+        runId,
+        kind: f.kind || 'orphan-introduced',
+        subKind: f.subKind,
+        file: f.file,
+        severity: f.severity || 'MEDIUM',
+        fingerprint: fp,
+        suppressedBy,
+        passState,
+      }));
+    }
+
+    // Single lock acquisition for the entire batch. ensureMetricsFile is
+    // inside the try block (Gemini-G1) — its failure is non-fatal.
     // Bug found by direct end-to-end testing: this call omitted `sinkPath`,
     // so every batch write silently fell back to orphan's own file
     // regardless of what the caller specified — the exact parameterisation

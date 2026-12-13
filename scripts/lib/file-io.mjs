@@ -202,7 +202,7 @@ export function writeOutput(data, outPath, summaryLine, { noClobber = false } = 
 // All 19+ importers of file-io.mjs continue working unchanged.
 
 export { isSensitiveFile, isAuditInfraFile, resolveInfraScope, readFilesAsContext, readFilesAsContextDetailed, renderedNoFileBodies, mergeCodeRenderStats, classifyFiles, safeReadFile, auditSubjectFileGuard, formatScopeAccountingLine, formatFileScopeLine, resolveEffectiveScope, AUDIT_INFRA_BASENAMES, MAX_FILE_SIZE } from './audit-scope.mjs';
-export { parseDiffFile, readFilesAsAnnotatedContext, getCommentStyle } from './diff-annotation.mjs';
+export { parseDiffFile, parseDiffContent, decodeDiffBytes, readFilesAsAnnotatedContext, getCommentStyle } from './diff-annotation.mjs';
 export { extractPlanPaths, mergeScopeFiles } from './plan-paths.mjs';
 
 // ── Small file helpers ──────────────────────────────────────────────────────

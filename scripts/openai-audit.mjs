@@ -102,8 +102,9 @@ import {
   _callGPTOnce, callGPT, safeCallGPT,
 } from './lib/audit/llm-helpers.mjs';
 import {
-  runLegacyProductionAudit, buildAuditRunContext,
+  runLegacyProductionAudit,
 } from './lib/audit/legacy-production-audit.mjs';
+import { buildAuditRunContext } from './lib/audit/audit-run-context.mjs';
 import { runTieredAuditPipeline } from './lib/audit/tiered-pipeline.mjs';
 import { runTieredShadowComparison } from './lib/audit/tiered-shadow-compare.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';

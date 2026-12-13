@@ -211,7 +211,9 @@ export function prepClickTest({ devicePreset, devicesList, viewport } = {}) {
 function parseCliFlag(argv, name) {
   const idx = argv.indexOf(`--${name}`);
   if (idx === -1) return undefined;
-  return argv[idx + 1];
+  const value = argv[idx + 1];
+  if (value === undefined || value.startsWith('--')) throw new Error(`--${name} needs a value`);
+  return value;
 }
 
 if (isInvokedAsScript(import.meta.url)) {

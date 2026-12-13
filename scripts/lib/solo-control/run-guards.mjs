@@ -49,6 +49,12 @@ export function seedResumedGrades(priorRows, currentRows) {
  * batches for unrelated defects; scoring keys clusters by arm+commit+tag. */
 export const qualifyBatchCluster = (g, shortSha, batchIndex) => ({ ...g, cluster: g.cluster ? `${shortSha}:b${batchIndex}:${g.cluster}` : '' });
 
+/** One past the highest batch number in a commit's existing cluster tags (`<sha>:b<N>:<tag>`). */
+export const nextBatchIndex = (clusters, shortSha) => clusters.reduce((next, c) => {
+  const n = c?.startsWith(`${shortSha}:b`) ? Number.parseInt(c.slice(shortSha.length + 2), 10) : Number.NaN;
+  return Number.isInteger(n) && n >= next ? n + 1 : next;
+}, 0);
+
 /** Label coverage: an INVALID label is not a label. */
 export const labelCoverage = ({ dataRows, unlabeled, invalid }) => (dataRows > 0 ? (dataRows - unlabeled - invalid) / dataRows : 0);
 /** A decision whose status is not `final` (decisionStatusFor: under 90% label coverage, any invalid label, or a HIGH accepted finding without proof) is a directional reading, not a verdict: fold a non-`final` status into

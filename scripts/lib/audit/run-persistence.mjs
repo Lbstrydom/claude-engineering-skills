@@ -31,6 +31,15 @@ import { isInDiff, isPreExisting } from '../finding-scope.mjs';
 import { resumeSummary } from './call-record.mjs';
 
 /**
+ * A run is `incomplete` when a durable write was lost or spilled, or the local ledger write failed.
+ * One rule: the completion row, its rewrite and the returned result must agree.
+ */
+export function deriveRunStatus(writeOutcomes, ledgerWriteError) {
+  if (ledgerWriteError !== undefined) return 'incomplete';
+  return writeOutcomes.lost > 0 || writeOutcomes.spilled > 0 ? 'incomplete' : 'complete';
+}
+
+/**
  * Validates an R2+ ledger file for suppression input. Round < 2 is always
  * valid (no ledger required yet).
  *
@@ -452,9 +461,7 @@ export async function runPersistence(data, assembled, mergedResult, persistenceS
       // layer down (see the tail's fuller comment) — folded in here too, or
       // this earlier write and the tail's would disagree on exactly the runs
       // this override exists to catch.
-      runStatus: typeof _ledgerWriteError !== 'undefined'
-        ? 'incomplete'
-        : (writeOutcomes.lost > 0 || writeOutcomes.spilled > 0 ? 'incomplete' : 'complete'),
+      runStatus: deriveRunStatus(writeOutcomes, _ledgerWriteError),
       // `suppression_stats` has existed since migration 20260417120000 and was
       // written by nothing for four months — 741 rows, 0 populated (measured
       // 2026-08-13). It carries the ruling-set denominator, without which a
@@ -519,7 +526,9 @@ export async function runPersistence(data, assembled, mergedResult, persistenceS
           `  [learning] flush: ${flushSummary.flushed} ok, ${flushSummary.outboxed} outbox, ${flushSummary.dropped} dropped, ${flushSummary.lostInCI} CI-lost\n`
         );
       }
-    } catch { /* best-effort telemetry */ }
+    } catch (err) {
+      process.stderr.write(`  [learning] decision telemetry failed (non-blocking): ${err?.message || err}\n`);
+    }
 
     // ── reconcileCompletionRow (audit 2026-08-13 H2) ─────────────────────────
     //
@@ -547,9 +556,7 @@ export async function runPersistence(data, assembled, mergedResult, persistenceS
             ...completionStats,
             writeOutcomes,
             // 68583a69: same ledger-failure override as the other two sites.
-            runStatus: typeof _ledgerWriteError !== 'undefined'
-              ? 'incomplete'
-              : (writeOutcomes.lost > 0 || writeOutcomes.spilled > 0 ? 'incomplete' : 'complete'),
+            runStatus: deriveRunStatus(writeOutcomes, _ledgerWriteError),
           },
         }),
       ]);

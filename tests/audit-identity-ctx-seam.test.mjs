@@ -11,7 +11,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { buildAuditRunContext } from '../scripts/lib/audit/legacy-production-audit.mjs';
+import { buildAuditRunContext } from '../scripts/lib/audit/audit-run-context.mjs';
 import { resolveAuditIdentity, runStartIdentity } from '../scripts/lib/audit/audit-identity.mjs';
 
 describe('audit identity survives buildAuditRunContext', () => {
@@ -33,7 +33,7 @@ describe('audit identity survives buildAuditRunContext', () => {
   });
 
   it('the code writer builds its options from the helper, and the CLI hands the identity over', () => {
-    const src = fs.readFileSync(new URL('../scripts/lib/audit/legacy-production-audit.mjs', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../scripts/lib/audit/run-setup.mjs', import.meta.url), 'utf8');
     assert.match(src, /recordRunStart\(cloudRepoId, planFile \|\| 'ad-hoc', 'code', \{[^}]*\.\.\.runStartIdentity\(auditIdentity\)/);
     const cli = fs.readFileSync(new URL('../scripts/openai-audit.mjs', import.meta.url), 'utf8');
     assert.match(cli, /runMultiPassCodeAudit\([^\n]*auditIdentity,/);

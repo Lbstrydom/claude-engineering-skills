@@ -123,7 +123,7 @@ describe('observation-only mode reaches debt memory, not just learning state', (
 
   it('the orchestrator folds learningWritesAllowed into readOnly (static pin)', async () => {
     // The wiring itself, since the resolver cannot see who called it.
-    const src = fs.readFileSync('scripts/lib/audit/legacy-production-audit.mjs', 'utf-8');
+    const src = fs.readFileSync('scripts/lib/audit/run-setup.mjs', 'utf-8');
     assert.match(src, /readOnly:\s*readOnlyDebt\s*\|\|\s*!learningWritesAllowed/,
       'selectEventSource must receive the observation-only capability, not just the --read-only-debt flag');
   });
