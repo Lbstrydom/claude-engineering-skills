@@ -819,7 +819,7 @@ export const REGISTRY = Object.freeze([
   {
     name: 'finalize-outcomes',
     flags: ['run-id', 'ledger', 'result', 'round'], positionals: 'none', payload: 'none',
-    scope: 'none', kind: 'write', cloud: 'degrade-noop',
+    scope: 'ambient-ok', kind: 'write', cloud: 'degrade-noop',
     // Its cloud-off branch is NOT the canonical degrade shape — it runs the
     // local finalize and reports counts — so the handler builds it, and
     // degradeShape stays empty rather than pretending to describe it.

@@ -81,12 +81,12 @@ function makeData(statusCode, { runId, meta, findings, convergedAfter }, provena
 }
 
 /**
- * @param {{ runId?: string, provenance: object, deps?: object }} opts
+ * @param {{ runId?: string, provenance: object, deps?: object, repoId?: string|null }} opts
  *   `provenance` is built by build-dashboard (it owns generatedAt + git).
  *   `deps` is an optional dependency-injection seam for unit tests.
  * @returns {Promise<{ data: object|null, status: { code: string } }>}
  */
-export async function collectAuditRun({ runId: explicitRunId, provenance = {}, deps = {} } = {}) {
+export async function collectAuditRun({ runId: explicitRunId, provenance = {}, deps = {}, repoId = null } = {}) {
   const {
     getRunMeta: getMeta = getRunMeta,
     getRunFindings: getFindings = getRunFindings,
@@ -115,14 +115,14 @@ export async function collectAuditRun({ runId: explicitRunId, provenance = {}, d
   // the UI detail is already a fixed redacted string).
   let meta, rawFindings;
   try {
-    meta = await getMeta(runId);
+    meta = await getMeta(runId, { repoId }); // a run another repo owns reads as run_not_found
     if (meta == null) {
       return {
         data: makeData('run_not_found', { runId, meta: null, findings: [], convergedAfter: null }, provenance),
         status: { code: 'run_not_found' },
       };
     }
-    rawFindings = await getFindings(runId);
+    rawFindings = await getFindings(runId, { repoId });
   } catch (err) {
     process.stderr.write(`  [dashboard] audit-run query failed: ${redactSecrets(String(err && err.message ? err.message : err))}\n`);
     return {

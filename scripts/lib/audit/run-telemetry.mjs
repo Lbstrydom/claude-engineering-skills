@@ -165,7 +165,7 @@ export async function runTelemetry(data, assembled, mergedResult, telemetryServi
     // real-audit bug fix, see finalization-contract.mjs's field comment.
     if ((isR2Plus || (assembled.fpPassSuppressedCount > 0)) && mergedResult._suppression) {
       writePromises.push(durableWrite('audit.suppressionEvents', {
-        runId: cloudRunId, suppressionResult: mergedResult._suppression,
+        runId: cloudRunId, suppressionResult: mergedResult._suppression, repoId: cloudRepoId ?? null,
       }));
     }
 

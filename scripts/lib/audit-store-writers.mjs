@@ -308,7 +308,7 @@ export function registerAuditStoreWriters() {
   registerWriter('audit.suppressionEvents', {
     schemaVersion: 1,
     replay: (payload) => receipt(
-      recordSuppressionEvents(payload.runId, payload.suppressionResult),
+      recordSuppressionEvents(payload.runId, payload.suppressionResult, { repoId: payload.repoId }),
     ),
   });
 
