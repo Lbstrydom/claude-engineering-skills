@@ -27,7 +27,7 @@ REFUSED acquire and ran the command anyway (2026-10-14), and a `timeout` wrapper
   A heartbeat renews the lease while the job runs (to `--timeout`, else 12 h): a long run never reads EXPIRED; a job
   whose process tree used no CPU for 30 min stops renewing. `lease status` shows the tree (UTC starts), its CPU and the
   machine's; 85%+ warns of unleased load (so does `lease run`).
-  No waiter takes a live holder's slot; forcing is a person's call.
+  No waiter takes a busy holder's slot; forcing is a person's call.
 - `--end-turn` yields the repo's turn on release (use it when nothing further is ready); with another job of the same repo waiting it keeps the turn and logs why.
 - The command owns stdout, so `--json` is refused; the lease speaks on stderr, prefixed `fleet lease run:`.
 - Windows: `npm`/`npx` run via npm's own entry point; any other `.cmd` (corepack, pnpm, npm global bins) only if it is an exact known launcher, else it and any `.bat` fail naming the path, with argv and cwd.
@@ -90,7 +90,7 @@ minute. A lease that cannot see CI cannot prevent that; the gate failed on innoc
   `lease-error`, `not-started` and unknown → a CI configuration error. `ran` → the command's `exitCode` decides the test
   result; `released: false` or `treeStopFailed` additionally fails the job as an infrastructure error, reported beside it.
 - Declare it: `lease run --ci --wait <min>`. While it waits, no repo's local run is granted the slot fresh, so CI takes it
-  at the holder's release (`references/lease.md` §Same-host CI goes first). A live holder is never preempted, so CI still
+  at the holder's release (`references/lease.md` §Same-host CI goes first). A busy holder is never preempted, so CI still
   waits out a run already holding the slot - and a queued job holds the only runner while it waits. Size `--wait` to the
   longest local run you accept, and say so in the repo's CI docs.
 

@@ -210,7 +210,12 @@ export function turnRule(lease, req, now, probe, { namedGap = false, secondSlot 
   // shares (a pinned test clock), so the tie-break by repoKey applies only between two repos that are both queued.
   const earlier = others.filter((w) => !mine || ms(w.since) < mySince || (ms(w.since) === mySince && w.repoKey < repoKey)).sort(bySince);
   if (!earlier.length) return { ok: true, basis: 'head' };
-  const first = earlier.find((w) => wouldFit(lease, w, now, probe));
+  // For the second slot an earlier waiter is judged as if the first were free: the held first slot refuses everyone, which
+  // would make every newcomer a backfill. Its own repo, and a repo with a run already going, can never take slot 2.
+  const canGo = secondSlot
+    ? (w) => !holdsSlot(lease, w.repoKey) && !(lease.dormant ?? []).some((d) => d.repoKey === w.repoKey) && wouldFit({ ...lease, heavy: null }, w, now, probe)
+    : (w) => wouldFit(lease, w, now, probe);
+  const first = earlier.find(canGo);
   if (first) return { ok: false, first: first.repo, reason: `${first.repo} has waited since ${hhmmOf(new Date(first.since))} and goes first` };
   return { ok: true, basis: 'backfill' };
 }

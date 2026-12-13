@@ -342,7 +342,7 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const ownTurn = base.turn && base.turn.repoKey === req.identity.repoKey;
   const sameRepoWaiter = ownTurn && req.endTurn && !req.force ? (base.waiters ?? []).find((w) => w.repoKey === req.identity.repoKey) : undefined;
   const turnKept = sameRepoWaiter ? { reason: 'same-repo-waiting', since: sameRepoWaiter.since } : undefined;
-  if (req.force && req.dormant !== undefined) return forceDormant(base, req, now);
+  if (req.force && req.dormant !== undefined) return forceDormant(base, req, now, probe);
   // This run's slot was reclaimed while it was idle: releasing drops the record kept for it. Never a failed release.
   const byToken = !req.force && req.token !== undefined ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity) && d.token === req.token) : undefined;
   const parked = byToken ?? (!slot && !req.force ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity)) : undefined);
@@ -379,13 +379,15 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
 }
 
 /** `release --force --dormant <holder@repo>`: a person has judged a reclaimed run gone. */
-function forceDormant(base, req, now) {
+function forceDormant(base, req, now, probe) {
   const label = (d) => `${d.holder}@${d.repo}`;
   const gone = (base.dormant ?? []).filter((d) => req.dormant === label(d) || req.dormant === `${label(d)}#${d.repoKey}`);
   if (!gone.length) return refuse('free', `no reclaimed run ${JSON.stringify(req.dormant)} is recorded`);
   if (gone.length > 1) return refuse('bad-request', `${JSON.stringify(req.dormant)} names ${gone.length} runs; pick one: ${gone.map((d) => `${label(d)}#${d.repoKey}`).join(', ')}`);
   const ev = { at: now.toISOString(), kind: 'forced-release', by: `${req.identity.holder}@${req.repo}`, reason: clip(`${req.reason.trim()} [reclaimed run ${req.dormant}]`) };
-  return { ok: true, lease: appendEvent({ ...base, dormant: base.dormant.filter((d) => !gone.includes(d)) }, ev), released: gone[0], event: ev };
+  const entry = jentry(now, 'released', req, { forced: true, job: { kind: gone[0].kind, until: gone[0].expiresAt }, reclaimed: true });
+  const next = appendJournal(appendEvent({ ...base, dormant: base.dormant.filter((d) => !gone.includes(d)) }, ev), entry);
+  return { ok: true, lease: settleQueue(next, now, probe), released: gone[0], event: ev };
 }
 
 /**

@@ -166,3 +166,18 @@ describe('a grant that adds a run needs the same proof, whichever record it take
     assert.equal(d.lease.heavy.holder, B.holder);
   });
 });
+
+describe('the queue still holds for the second slot', () => {
+  const waiting = (id, ago) => ({ repoKey: id.repoKey, repo: `o/${id.holder.slice(-1)}`, by: `${id.holder}@o/x`, since: at(-ago).toISOString(), episode: 'e1', forMin: 30, refusals: 1 });
+
+  it('a newcomer does not get slot 2 ahead of a repo that is already waiting', () => {
+    const d = ask(held({ waiters: [waiting(B, 5)] }), C);
+    assert.equal(d.ok, false);
+    assert.match(d.reason, /goes first/);
+  });
+
+  it('the waiting repo itself gets it, and a waiter from the first holder\'s repo blocks nobody', () => {
+    assert.equal(ask(held({ waiters: [waiting(B, 5)] }), B).slot, 'heavy2');
+    assert.equal(ask(held({ waiters: [waiting(A, 5)] }), C).slot, 'heavy2');
+  });
+});
