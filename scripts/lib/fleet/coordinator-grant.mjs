@@ -64,12 +64,14 @@ const HTML_OPENER = /^ {0,3}<(?:\/?[A-Za-z]|\?|!(?!--))/;
  * What is line `upTo` inside, and what HTML could be above it? CommonMark fence rules: a fence opens with 3+ backticks or tildes (up
  * to 3 spaces of indent), and closes only with the SAME character, at least as many of them, and nothing after. A different
  * character or a shorter run inside an open fence is text, so `` ``` `` ... `~~~` ... marker is still fenced.
+ * A comment block (`<!--` at the start of a line, through the first line holding `-->`) is text: a fence marker in it opens nothing.
  * @returns {{fenced: boolean, prose: string[], htmlAt: number}} `prose` = lines before `upTo` outside any fence; `htmlAt` = the
  *   1-based line of the first HTML-block opener among them, or 0
  */
 function containerAt(lines, upTo) {
   let open = null;
   let htmlAt = 0;
+  let comment = false;
   const prose = [];
   for (let i = 0; i < upTo; i++) {
     const line = lines[i];
@@ -78,6 +80,7 @@ function containerAt(lines, upTo) {
       if (m && m[1][0] === open.ch && m[1].length >= open.len && m[2].trim() === '') open = null;
       continue;
     }
+    if (comment || /^ {0,3}<!--/.test(line)) { comment = !line.includes('-->'); prose.push(line); continue; }
     // CommonMark: the info string of a BACKTICK fence may not contain a backtick, so such a line is not an opener at all.
     if (m && !(m[1][0] === '`' && m[2].includes('`'))) { open = { ch: m[1][0], len: m[1].length }; continue; }
     prose.push(line);

@@ -160,7 +160,8 @@ export function validateScriptPath(script) {
  */
 export function stringToTier(str) {
   const tokens = str.trim().split(/\s+/);
-  if (tokens.every((t) => SAFE_TOKEN.test(t))) return { name: 'default', stage: 'pre-land', command: tokens };
+  // A leading `NAME=value` is shell syntax (an environment assignment), never a program to spawn.
+  if (tokens.every((t) => SAFE_TOKEN.test(t)) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) return { name: 'default', stage: 'pre-land', command: tokens };
   return { name: 'default', stage: 'pre-land', command: [str.trim()], shell: true };
 }
 
