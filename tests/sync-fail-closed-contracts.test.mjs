@@ -139,6 +139,8 @@ describe('the .gitignore ownership question', () => {
     }
     const fresh = updateManagedBlock(null, ['x/']).content;
     assert.equal(classifyGitignoreTransition(null, `\n${fresh}`), 'mixed');
+    const noSeparator = `a\n${fresh}`;
+    assert.equal(classifyGitignoreTransition('a\n', noSeparator), 'block-only');
     const trimmedTail = updateManagedBlock('a\n', ['x/']).content.replace('a\n\n', 'a\n');
     assert.equal(classifyGitignoreTransition('a\n\n\n', trimmedTail), 'mixed', 'deleted blank lines are an edit');
   });
