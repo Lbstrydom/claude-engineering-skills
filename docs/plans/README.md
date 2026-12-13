@@ -28,7 +28,6 @@ This is the list to read when asking "what is in flight?".
 | [Second-crossing rule for size budgets (census or split, not another raise)](./budget-second-crossing.md) | `Approved` | (Louis, 2026-12-05) — In Progress |
 | [One CI-evidence oracle for fleet landing (approve, serial, ship-batch, rollup)](./ci-evidence-oracle.md) | `Draft` |  |
 | [shard the CES full suite across parallel Actions jobs](./ci-full-suite-sharding.md) | `In Progress` |  |
-| [Consumer merge train (`ci-merge --train`)](./consumer-merge-train.md) | `In Progress` |  |
 | [consumer-reported fixes, batch of 2026-12-06](./consumer-reports-2026-12-06.md) | `In Progress` | one PR, seven clusters |
 | [Coordinator-owned aggregate ship (one ship action per batch)](./coordinator-aggregate-ship.md) | `In Progress` |  |
 | [Debt cluster — run/finding store writers and arch snapshots](./debt-cluster-runs-findings-snapshots.md) | `In Progress` |  |
@@ -47,7 +46,6 @@ This is the list to read when asking "what is in flight?".
 | [fleet hygiene — detached worktrees in prune, a prune ASK threshold, ghAccount in the PR probe](./fleet-hygiene.md) | `In Progress` |  |
 | [`fleet lease run --ci` — a waiting same-host CI job holds back fresh grants from every repo](./fleet-lease-ci-cross-repo-holdback.md) | `In Progress` |  |
 | [a same-host CI job declares "CI running" with a marker file, no lease tooling in the CI clone](./fleet-lease-ci-running-marker.md) | `In Progress` |  |
-| [a load-aware machine lease — measure the real host before granting heavy work](./fleet-lease-host-load-aware.md) | `In Progress` |  |
 | [`lease status` answers "may I start heavy now?" in one line, and the gate and lease share one host reading](./fleet-lease-one-verdict.md) | `In Progress` |  |
 | [`fleet lease run` — re-entry by live token, `--wait 0` never queues, `bad-request` distinct, CI participation](./fleet-lease-run-reentry-and-zero-wait.md) | `In Progress` |  |
 | [Fleet machine lease uses the machine — a second load-admitted heavy slot, and reclaiming an idle one](./fleet-lease-two-slots-and-idle-reclaim.md) | `Approved` |  |
@@ -66,9 +64,7 @@ This is the list to read when asking "what is in flight?".
 | [plans keep a running record; a suppression re-checks its ruling against today's code](./plan-living-record-and-ruling-recheck.md) | `In Progress` |  |
 | [Post-cap audit-delta routing (per-repo opt-in)](./post-cap-audit-delta-routing.md) | `Draft` |  |
 | [a telemetry path from a consumer whose store CES cannot reach](./private-store-telemetry-path.md) | `Approved` |  |
-| [REDUCE decides by reference, MAP findings survive byte for byte](./reduce-rehydrate-findings-by-ref.md) | `In Progress` |  |
 | [render-mermaid must not overwrite a tracked architecture map](./render-mermaid-tracked-output-guard.md) | `Draft` |  |
-| [Sashiko-inspired audit improvements (audit --resume, contested-finding verification, defect corpus)](./sashiko-audit-improvements.md) | `Approved` | plan audit closed 2026-11-19; implementation waits for the coordinator's go |
 | [Seeded-defect benchmark — pilot-first eval of record for the `/audit-code` loop](./seeded-defect-benchmark.md) | `Draft` |  |
 | [Name why a ship-batch member is BEHIND (`behind-own-batch` vs `behind-base`)](./ship-batch-behind-own-batch.md) | `In Progress` |  |
 | [Ship-batch per-member outcomes, and rollup landing (PR B)](./ship-batch-member-outcomes.md) | `In Progress` |  |
@@ -81,7 +77,6 @@ This is the list to read when asking "what is in flight?".
 | [Standing Queue Burndown — the three gates that fire on every ship](./standing-queue-burndown.md) | `In Progress` | Q3 RE-ADOPTED 2026-09-04; its own stated revisit condition (§4) is now met on both halves, so this plan… |
 | [Store writers — audit-population identity + optional repo scoping](./store-writer-repo-scoping-and-full-identity.md) | `Draft` |  |
 | [structured line anchors on audit findings, so the T2 `reopenRate` signal becomes measurable](./structured-finding-lines.md) | `In Progress` | plan audited 2026-11-23 (3 GPT rounds, Gemini APPROVE); implementation autonomous, no push, no PR |
-| [prior-upstream recognition for REWRITTEN destinations](./sync-prior-upstream-rewritten.md) | `Approved` |  |
 | [the base-lag restore must not manufacture a divergence](./sync-refused-manifest-base.md) | `Approved` |  |
 | [sync-to-repos debt cluster (16 still-present defects)](./sync-to-repos-debt-cluster.md) | `Approved` |  |
 | [Telemetry linkage as a structural contract](./telemetry-linkage-structural.md) | `In Progress` |  |
@@ -197,6 +192,7 @@ source comments that no docs linter sees — stays valid.
 | [Harden consumer deployment — prevent silent local-patching of synced tooling](./consumer-deployment-hardening.md) | `Complete` | all three phases built, tested, and deployed (the "Draft" label was stale). Phase 1 banner:… |
 | [Consumer friction doctor + upstream-report ratchet](./consumer-friction-doctor.md) | `Complete` | audited 3 GPT plan rounds (18/18 findings accepted) + 2 Gemini plan rounds (4/4 addressed); implemented via… |
 | [Harden the consumer `skills:hydrate` step — a tracked, tested bootstrap](./consumer-hydrate-bootstrap-hardening.md) | `Complete` | implemented and audited (GPT 6 rounds, Gemini APPROVE); PR open |
+| [Consumer merge train (`ci-merge --train`)](./consumer-merge-train.md) | `Complete` | #597, host-busy follow-up #602 |
 | [Degradation Disclosure — Debate Skip + Audit Prerequisite Ladder](./consumer-report-degradation-disclosure.md) | `Complete` | both changes shipped (`c2f9f068` brainstorm, `30445802` audit family) and audited over 6 GPT rounds plus the… |
 | [Consumer sync durability — making deliberate divergence survive](./consumer-sync-durability.md) | `Complete` | 2026-08-29 |
 | [Four consumer-sync operator-UX fixes (wine coordinator report, 2026-11-15)](./consumer-sync-operator-ux-fixes.md) | `Complete` | audit-code: 6 GPT rounds (cap reached, structural card 0 structural / 30 polish), Gemini final gate APPROVE… |
@@ -253,6 +249,7 @@ source comments that no docs linter sees — stays valid.
 | [/fleet — status truth, a coordination channel, and real landing (wine + storyline feedback)](./fleet-consumer-feedback-oct.md) | `Complete` | shipped in #173 (ead39e7d), #174 (842d8dbe), #175 (f689caca), #176 (aa7699a0), #178 (5884285b) |
 | [fleet handover — structured wind-down, coordinator context, and three probe fixes](./fleet-handover-winddown.md) | `Complete` | shipped in #281, #282, #283 (status reconciled against merged PRs 2026-10-25) |
 | [fleet handover — move coordination to another Claude Code account on this machine](./fleet-handover.md) | `Complete` |  |
+| [a load-aware machine lease — measure the real host before granting heavy work](./fleet-lease-host-load-aware.md) | `Complete` | #600; installing the WSL host-load publisher is an operator step, §2.4 |
 | [An in-turn lease grant ends with the turn while another repo waits](./fleet-lease-in-turn-cap.md) | `Complete` | shipped in #290 (status reconciled against merged PRs 2026-10-25) |
 | [fleet lease — orphaned `lease run` waiters, and a train ahead of a targeted run](./fleet-lease-orphan-waiters-and-priority.md) | `Complete` |  |
 | [fleet lease — announce race, transition journal, turns, gaps, sync:pr on the lease](./fleet-lease-turns-and-journal.md) | `Complete` | shipped in #252, #253, #257, #265 (status reconciled against merged PRs 2026-10-25) |
@@ -338,6 +335,7 @@ source comments that no docs linter sees — stays valid.
 | [pnpm-aware consumer installation](./pnpm-consumer-support.md) | `Complete` |  |
 | [consumers whose store is private by policy — honest populations, analysis shipped to the data, reports carried by hand](./policy-private-consumer-stores.md) | `Complete` |  |
 | [Postgres Parity — One Postgres Code Path for the Audit-Loop Store](./postgres-parity.md) | `Complete` | 2026-07-18 — the one deferred follow-up was retired, not built; see §12 "Follow-up retired". No open work… |
+| [a pre-authorised ship never carries a deletion](./preauth-deletions.md) | `Complete` |  |
 | [Predictive Audit Strategy — Data Loop Completion & Intelligence](./predictive-audit-strategy.md) | `Complete` | shipped — `predictiveConfig` block exported from `scripts/lib/config.mjs`… |
 | [Affected-only pre-push tests for consumers whose required CI runs on the same host](./prepush-affected-tests.md) | `Complete` |  |
 | [pre-push — a sanctioned lane for `archive/*` refs](./prepush-archive-lane.md) | `Complete` | shipped in #208 (status reconciled against merged PRs 2026-10-25) |
@@ -351,6 +349,7 @@ source comments that no docs linter sees — stays valid.
 | [Adaptive Audit Intelligence — Efficiency, Learning, and Continuous Improvement](./r2-efficiency.md) | `Complete` | shipped — R2+ mode is the canonical audit re-run path: `R2_ROUND_MODIFIER` + `buildRulingsBlock` in… |
 | [Reconcile attribution, coverage honesty, and base freshness](./reconcile-attribution-and-base-freshness.md) | `Complete` | shipped across `b0cc72e7` (attribution + coverage) and `5bf80dea` (`--apply` repair path); the §7b close-out… |
 | [Fix `redactSecrets` Positional-Collision Bug](./redact-secrets-positional-collision-fix.md) | `Complete` |  |
+| [REDUCE decides by reference, MAP findings survive byte for byte](./reduce-rehydrate-findings-by-ref.md) | `Complete` | #544 |
 | [Arch-Memory / Symbol-Index Pipeline Debt (2026-07-26 triage)](./refactor-arch-memory-symbol-index-2026-07.md) | `Complete` | (closed 2026-08-09) — 22 items fixed, 1 closed by measurement, 2 duplicate ids folded into their originals,… |
 | [Architecture-Debt Backlog Remainder (2026-07-26 triage)](./refactor-architecture-debt-remainder-2026-07.md) | `Complete` | all 3 items shipped. §2 via a sibling plan; §1 via… |
 | [Audit-Pipeline Reliability Debt (2026-07-26 triage)](./refactor-audit-pipeline-reliability-2026-07.md) | `Complete` | code-audited (3 GPT rounds + Gemini gate, APPROVE), shipped |
@@ -377,6 +376,7 @@ source comments that no docs linter sees — stays valid.
 | [Robustness Hardening & R2+ Ledger Auto-Write](./robustness-and-ledger-wiring.md) | `Complete` | shipped — `scripts/lib/ledger.mjs` exports `writeLedgerEntry` + tracks the two-axis state model… |
 | [Role-Agnostic Model-Comparison Core](./role-agnostic-comparison-core.md) | `Complete` | all three clusters shipped (`916147a0..a0c72290`) and the mandatory consolidated Gemini gate returned… |
 | [`runs-findings.mjs` Identity & Write-Boundary Hardening](./runs-findings-write-boundary-hardening.md) | `Complete` | shipped in #118 (abea5dac, merged 2026-09-25), all ten phases; audit trail in [the audit… |
+| [Sashiko-inspired audit improvements (audit --resume, contested-finding verification, defect corpus)](./sashiko-audit-improvements.md) | `Complete` | PRs A-D shipped, #398-#403; the paid expect_clean run is adjudicated in docs/experiments |
 | [Sast-Routing, Sandbox Integrity & Migration-Adoption Hardening (7-item punch list)](./sast-sandbox-backlog-hardening.md) | `Complete` | all 7 items implemented + tested (19 new/updated tests across 5 test files), audit-code stopped at round 5… |
 | [SAST Triage — Route, Never Suppress](./sast-triage-routing.md) | `Complete` |  |
 | [Isolate engineering-skills tooling in consumer repos under `scripts/.claude-skills/`](./scripts-claude-skills-isolation.md) | `Complete` | (2026-06-02) — archived to docs/completed/. All phases done; both consumers migrated. Phases 0/1/5… |
@@ -408,6 +408,7 @@ source comments that no docs linter sees — stays valid.
 | [Sync output drift classification](./sync-output-drift-classification.md) | `Complete` | `/audit-code` converged 2026-09-10… |
 | [Sync ownership from content, not a tracked artifact](./sync-ownership-from-content.md) | `Complete` | all sections (§0 rollback detection, §A content-derived ownership, §B untrack consumer manifest) implemented… |
 | [sync-pr supersedes an older open sync PR](./sync-pr-supersede-open-sync-pr.md) | `Complete` | shipped in #230, #238, #242 (status reconciled against merged PRs 2026-10-25) |
+| [prior-upstream recognition for REWRITTEN destinations](./sync-prior-upstream-rewritten.md) | `Complete` | #392 |
 | [Sync contract — structural receipt check (gate 2B) + undeclared required-dep warning](./sync-receipt-structural-and-undeclared-deps.md) | `Complete` | shipped in #231 (status reconciled against merged PRs 2026-10-25) |
 | [Block holds: a consumer block inside a synced SKILL.md](./sync-skill-block-holds.md) | `Complete` |  |
 | [Sync checks the consumer's lag BEFORE writing; a failed tree-kill is reported](./sync-stale-base-and-stoptree.md) | `Complete` | shipped in #288 (status reconciled against merged PRs 2026-10-25) |
