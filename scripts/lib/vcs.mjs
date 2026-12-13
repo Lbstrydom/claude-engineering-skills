@@ -823,6 +823,21 @@ function canonicalizeForOccurrenceMatch(s) {
 }
 
 /**
+ * `git diff --name-status --no-renames -z` → `[{status, path}]`. PURE. With
+ * renames off every record is exactly one status field then one path.
+ * @param {string} text
+ * @returns {Array<{status: string, path: string}>|null} null on a malformed (odd) record stream
+ */
+export function parseNameStatus(text) {
+  const parts = String(text ?? '').split('\0');
+  if (parts.at(-1) === '') parts.pop();
+  if (parts.length % 2 !== 0) return null;
+  const out = [];
+  for (let i = 0; i < parts.length; i += 2) out.push({ status: parts[i].charAt(0), path: parts[i + 1] });
+  return out;
+}
+
+/**
  * Test-only: re-export the classifier so unit tests can drive each
  * VcsErrorCode without a live git environment. NOT part of the public API.
  *
