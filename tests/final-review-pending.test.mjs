@@ -234,7 +234,7 @@ describe('the credit card\'s totals and its list describe ONE population', () =>
   // was two queries that stopped describing the same set. Binding both to the
   // shared predicate makes one-sided widening the thing that fails here.
   const SOURCE = fs.readFileSync(
-    path.join(REPO_ROOT, 'scripts/lib/store/runs-findings.mjs'), 'utf-8',
+    path.join(REPO_ROOT, 'scripts/lib/store/runs-findings/final-review.mjs'), 'utf-8',
   );
   const POPULATION_SOURCE = fs.readFileSync(
     path.join(REPO_ROOT, 'scripts/lib/store/final-review-credit-population.mjs'), 'utf-8',
@@ -242,7 +242,7 @@ describe('the credit card\'s totals and its list describe ONE population', () =>
 
   // Where each query's SQL literal lives. `pendingQueue` moved beside its
   // predicates (`pendingQueueSql`) when it became keyset-paged (2026-09-13);
-  // `actionablePairs` stays inline in runs-findings.mjs.
+  // `actionablePairs` stays inline in runs-findings/final-review.mjs.
   const LITERALS = {
     pendingQueue: { source: POPULATION_SOURCE, anchor: 'export function pendingQueueSql(' , skipLiterals: 1 },
     actionablePairs: { source: SOURCE, anchor: 'const actionablePairs = await many(', skipLiterals: 0 },
@@ -290,7 +290,7 @@ describe('the credit card\'s totals and its list describe ONE population', () =>
     const reExports = SOURCE.split(/\r?\n/).filter(
       (l) => /^\s*export\b/.test(l) && l.includes('CREDIT_BRANCH_'),
     );
-    assert.deepEqual(reExports, [], 'runs-findings.mjs must IMPORT these, never re-export them');
+    assert.deepEqual(reExports, [], 'runs-findings/final-review.mjs must IMPORT these, never re-export them');
     const barrel = await import('../scripts/learning-store.mjs');
     for (const name of ['CREDIT_BRANCH_SHADOW_WHERE', 'CREDIT_BRANCH_PRIMARY_LABEL_GAP_WHERE']) {
       assert.ok(!(name in barrel), `${name} leaked onto the learning-store public surface`);

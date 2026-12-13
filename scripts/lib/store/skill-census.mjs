@@ -196,11 +196,11 @@ const SKILL_BUILDERS = {
       window: counts ? { current: counts.commitsTouched.current, prior: counts.commitsTouched.prior } : { current: null, prior: null },
       allTimeCount: counts ? counts.commitsTouched.allTime : null,
       trend: counts ? buildTrend(counts.commitsTouched.current, counts.commitsTouched.prior) : { delta: null, pct: null },
-      roundCount: counts ? counts.roundCount : null,
+      runCount: counts ? counts.runCount : null,
       conversionRate: rate,
       lastRunAt: null,
       caveat: counts
-        ? 'window/allTime/trend use commitsTouched (a LOWER BOUND on invocations); roundCount is the raw per-round row count, reported separately — never collapsed into one number.'
+        ? 'window/allTime/trend use commitsTouched (a LOWER BOUND on invocations); runCount counts audit_runs rows (not rounds: rounds sharing a run id are one row), reported separately — never collapsed into one number.'
         : 'source unavailable this run — missing-optional.',
     };
   },
@@ -213,11 +213,11 @@ const SKILL_BUILDERS = {
       window: counts ? { current: counts.commitsTouched.current, prior: counts.commitsTouched.prior } : { current: null, prior: null },
       allTimeCount: counts ? counts.commitsTouched.allTime : null,
       trend: counts ? buildTrend(counts.commitsTouched.current, counts.commitsTouched.prior) : { delta: null, pct: null },
-      roundCount: counts ? counts.roundCount : null,
+      runCount: counts ? counts.runCount : null,
       conversionRate: rate,
       lastRunAt: null,
       caveat: counts
-        ? 'window/allTime/trend use commitsTouched (a LOWER BOUND on invocations); roundCount is the raw per-round row count, reported separately — never collapsed into one number.'
+        ? 'window/allTime/trend use commitsTouched (a LOWER BOUND on invocations); runCount counts audit_runs rows (not rounds: rounds sharing a run id are one row), reported separately — never collapsed into one number.'
         : 'source unavailable this run — missing-optional.',
     };
   },

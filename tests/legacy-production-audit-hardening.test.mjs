@@ -441,7 +441,7 @@ describe('buildSuppressionStats — suppression provenance', () => {
 
 describe('suppression provenance — the write side', () => {
   it('recordRunComplete maps suppressionStats onto the suppression_stats column, columnExists-guarded', () => {
-    const src = fs.readFileSync(path.resolve('scripts/lib/store/runs-findings.mjs'), 'utf-8');
+    const src = fs.readFileSync(path.resolve('scripts/lib/store/runs-findings/run-lifecycle.mjs'), 'utf-8');
     const block = src.match(/if \(stats\.suppressionStats != null[\s\S]{0,320}?\n\s*}/);
     assert.ok(block, 'recordRunComplete must map stats.suppressionStats — a builder nothing writes is inert');
     assert.match(block[0], /columnExists\('audit_runs', 'suppression_stats'/,
