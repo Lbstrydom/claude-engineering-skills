@@ -823,17 +823,20 @@ function canonicalizeForOccurrenceMatch(s) {
 }
 
 /**
- * `git diff --name-status --no-renames -z` → `[{status, path}]`. PURE. With
- * renames off every record is exactly one status field then one path.
+ * `git diff --name-status --no-renames -z` → `[{status, path}]`. PURE. With renames off every record is exactly one status
+ * field then one path, each NUL-terminated. `status` is the WHOLE field, so an unexpected one is never read as `M` or `A`.
+ *
  * @param {string} text
- * @returns {Array<{status: string, path: string}>|null} null on a malformed (odd) record stream
+ * @returns {Array<{status: string, path: string}>|null} null on a malformed stream (no final NUL, an empty field, an odd count)
  */
 export function parseNameStatus(text) {
-  const parts = String(text ?? '').split('\0');
-  if (parts.at(-1) === '') parts.pop();
-  if (parts.length % 2 !== 0) return null;
+  const raw = String(text ?? '');
+  if (raw === '') return [];
+  if (!raw.endsWith('\0')) return null;
+  const parts = raw.slice(0, -1).split('\0');
+  if (parts.length % 2 !== 0 || parts.some((p) => !p)) return null;
   const out = [];
-  for (let i = 0; i < parts.length; i += 2) out.push({ status: parts[i].charAt(0), path: parts[i + 1] });
+  for (let i = 0; i < parts.length; i += 2) out.push({ status: parts[i], path: parts[i + 1] });
   return out;
 }
 

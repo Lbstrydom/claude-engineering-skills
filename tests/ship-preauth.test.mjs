@@ -611,8 +611,16 @@ describe('deletions are the user\'s: the change status reaches the decision (deb
     }
   });
 
-  it('a truncated name-status stream reads as unresolved, never as a shorter change set', () => {
-    const run = (args) => ({ status: 0, stdout: args[0] === 'diff' ? 'M\0a.mjs\0D\0' : 'abc\n' });
-    assert.equal(gatherChanges(run, 'tree'), null);
+  it('a malformed name-status stream reads as unresolved, never as a shorter or cleaner change set', () => {
+    const gather = (stdout) => gatherChanges((args) => ({ status: 0, stdout: args[0] === 'diff' ? stdout : 'abc\n' }), 'tree');
+    for (const stdout of ['M\0a.mjs\0D\0', 'M\0a.mjs', 'M\0.en', 'M\0\0', '\0a.mjs\0']) assert.equal(gather(stdout), null, JSON.stringify(stdout));
+    assert.deepEqual(gather(''), []);
+  });
+
+  it('a status that merely starts with M or A is not read as an edit', () => {
+    for (const status of ['Mbad', 'Aunknown', 'M123']) {
+      const changes = gatherChanges((args) => ({ status: 0, stdout: args[0] === 'diff' ? `${status}\0a.mjs\0` : 'abc\n' }), 'tree');
+      assert.deepEqual(failing(deletionRow(changes)), ['deletion'], status);
+    }
   });
 });
