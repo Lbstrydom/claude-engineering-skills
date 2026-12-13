@@ -183,3 +183,25 @@ test('replay: no pack contains a topic first raised after its checkpoint, and th
   assert.ok(repo.checkouts.includes(sha(3)) && repo.checkouts.includes(sha(6)), 'each checkpoint is built at its own audited sha');
   void dir;
 });
+
+test('a checkpoint needs every round up to it: a missing middle result file withdraws it', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-gap-'));
+  const spec = synthPr(dir, { pr: 1, sid: 'A', label: 'bad', lastRound: 6, finalEntries: [acc(1)] });
+  fs.rmSync(path.join(dir, 'A-r5-result.json'), { maxRetries: 3, retryDelay: 50 });
+  const { dataset } = freezeDataset({ spec: { prs: [spec] } });
+  assert.deepEqual(dataset.prs[0].checkpoints.map((c) => c.checkpoint), [3]);
+});
+
+test('an unpriced model still reports the tokens its calls used', async () => {
+  const w = synthDataset();
+  const rev = fakeRepo();
+  const { makeProvider } = fakeProviders();
+  const res = await runReplay({
+    dataset: w.dataset, arms: ['same'], maxUsd: 50,
+    deps: { checkout: rev.checkout, topicOf, makeProvider: (arm) => ({ ...makeProvider(arm), model: 'no-such-model' }) },
+  });
+  const cost = scoreReplay({ calls: res.calls, truth: w.scoring.truth, arms: ['same'], plan: res.plan }).arms.same.cost;
+  assert.ok(cost.calls > 0, 'control: calls were made');
+  assert.equal(cost.inputTokens, 1000 * cost.calls);
+  assert.equal(cost.basis, 'bound');
+});

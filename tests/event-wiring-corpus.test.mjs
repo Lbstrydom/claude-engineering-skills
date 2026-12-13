@@ -789,3 +789,36 @@ describe('computeAncestryDecisions — the head probe is loop-invariant', () => 
     assert.equal(calls.filter((c) => c.startsWith('cat-file -e ' + '1'.repeat(40))).length, 1, 'while each stored ref is still probed itself');
   });
 });
+
+describe('buildCorpus — worktree cache key', () => {
+  const gitCalls = (repo) => {
+    const trace = path.join(os.tmpdir(), `ew-trace-${path.basename(repo)}.log`);
+    buildCorpus({ repoPath: repo, env: { ...gitFixtureEnv(), GIT_TRACE: trace } });
+    const n = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => / git\b.*built-in:/.test(l)).length;
+    fs.rmSync(trace, { force: true, maxRetries: 3, retryDelay: 50 });
+    return n;
+  };
+  const repoWith = (count) => {
+    const repo = newRepo();
+    for (let i = 0; i < count; i++) writeFile(repo, `f${i}.js`, `export const v${i} = ${i};\n`);
+    commit(repo, 'files');
+    return repo;
+  };
+
+  it('spawns the same number of git processes for 2 files and for 12, and still follows content', () => {
+    const small = repoWith(2);
+    const big = repoWith(12);
+    try {
+      const calls = gitCalls(small);
+      assert.ok(calls > 0, 'control: the trace counts something');
+      assert.equal(gitCalls(big), calls);
+      const env = gitFixtureEnv();
+      const clean = buildCorpus({ repoPath: small, env }).cacheKey;
+      assert.equal(buildCorpus({ repoPath: small, env }).cacheKey, clean);
+      writeFile(small, 'f0.js', 'export const v0 = 99;\n');
+      assert.notEqual(buildCorpus({ repoPath: small, env }).cacheKey, clean);
+    } finally {
+      for (const r of [small, big]) fs.rmSync(r, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+});

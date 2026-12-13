@@ -236,23 +236,18 @@ describe('replay / built-in baselines', () => {
   // `(context) => choice`.  Pin the contract.
   it('audit-fix H2/H7: policy contract receives the full row, not just context', async () => {
     const fakeRow = { context: { x: 1 }, choice: { historical: true }, outcome: null };
-    // Inject our own store implementation that returns one row.
-    const ls = await import('../scripts/learning-store.mjs');
-    const originalIsCloud = ls.isCloudEnabled;
-    let called = false;
-    let receivedRow = null;
-    const candidate = (row) => { called = true; receivedRow = row; return { fromCandidate: true }; };
-    // Use replay's fixture-driven path: provide a store with rows already
-    // populated.  The simplest way is to pass a store stub whose
-    // isCloudEnabled returns true, but we'd still hit the live read fn.
-    // Instead, monkey-test the contract by calling historicalBaseline
-    // directly with a row to confirm the new shape works.
-    assert.deepEqual(historicalBaseline(fakeRow), { historical: true });
-    // And call candidate directly to confirm row shape compatibility:
-    candidate(fakeRow);
-    assert.equal(called, true);
-    assert.deepEqual(receivedRow, fakeRow);
-    assert.equal(receivedRow.choice.historical, true, 'policy must see row.choice');
+    const received = [];
+    const rewarded = [];
+    const result = await replay({
+      decisionType: 'pass_selection',
+      candidatePolicy: (row) => { received.push(row); return { fromCandidate: true }; },
+      rewardFn: (row, choice) => { rewarded.push(choice); return 0; },
+      store: { initLearningStore: async () => true, isCloudEnabled: () => true, readDecisions: async () => [fakeRow] },
+    });
+    assert.equal(result.sampleSize, 1);
+    assert.deepEqual(received, [fakeRow], 'replay() must hand the policy the whole row');
+    // No baseline given: the historical choice is the baseline.
+    assert.deepEqual(rewarded, [{ historical: true }, { fromCandidate: true }]);
   });
 });
 
