@@ -397,6 +397,7 @@ describe('orchestrator call sites', () => {
   // this suite exists to police, reading clean because it never looked.
   const ORCH_FILES = [
     'scripts/lib/audit/legacy-production-audit.mjs',
+    'scripts/lib/audit/run-setup.mjs',
     'scripts/lib/audit/run-telemetry.mjs',
     'scripts/lib/audit/run-persistence.mjs',
     'scripts/lib/audit/run-finalization.mjs',

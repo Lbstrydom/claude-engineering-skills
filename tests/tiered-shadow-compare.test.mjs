@@ -114,7 +114,7 @@ describe('runLegacyProductionAudit — noCloudRecording wiring (static regressio
 
   test('the cloud-recording gate checks !noCloudRecording', () => {
     const src = fs.readFileSync(
-      path.resolve('scripts/lib/audit/legacy-production-audit.mjs'), 'utf-8',
+      path.resolve('scripts/lib/audit/run-setup.mjs'), 'utf-8',
     );
     assert.match(src, /if\s*\(!noCloudRecording\s*&&\s*\(await isCloudEnabled\(\)\)\s*&&\s*repoProfile\)/,
       'expected the cloud-recording block\'s entry condition to short-circuit on !noCloudRecording');

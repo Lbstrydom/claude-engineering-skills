@@ -60,7 +60,8 @@ const { validateLedgerForR2, buildSuppressionStats } = await import('../scripts/
 const { classifyShadowFailureSafe } = await import('../scripts/lib/audit/run-telemetry.mjs');
 const { dedupReplacementId } = await import('../scripts/lib/audit/finding-assembly.mjs');
 // Real (non-gated) exports — both directly importable without AUDIT_EXPORTS_FOR_TESTS.
-const { runLegacyProductionAudit, buildAuditRunContext } = lpa;
+const { runLegacyProductionAudit } = lpa;
+const { buildAuditRunContext } = await import('../scripts/lib/audit/audit-run-context.mjs');
 // legacy-production-audit-decomposition Phases 1-2: relocated to their own
 // modules, real (non-gated) exports.
 const { initResultCache, cachePassResult, cleanupCache } = await import('../scripts/lib/audit/pass-result-cache.mjs');
@@ -1367,7 +1368,7 @@ describe('syncFalsePositivePatterns reaches the store through an awaited durable
 // `r.written` — this fix mirrors that established, correct pattern.
 // ═══════════════════════════════════════════════════════════════════════
 describe('debt-escalation event write result is captured, not assumed (static regression guard)', () => {
-  const SRC = fs.readFileSync('scripts/lib/audit/legacy-production-audit.mjs', 'utf-8');
+  const SRC = fs.readFileSync('scripts/lib/audit/run-setup.mjs', 'utf-8');
 
   it('the newlyEscalated appendEvents call captures its return value, mirroring the debtEvents sibling call', () => {
     const blockIdx = SRC.indexOf('if (newlyEscalated.length > 0) {');
@@ -1463,7 +1464,7 @@ describe('noCloudRecording gates the session-ledger counter AND the session-mani
 // predicate FAILS on the pre-fix (bare call) shape.
 // ═══════════════════════════════════════════════════════════════════════
 describe('finalizePriorRoundOutcomes and audit.diffComplexity stay behind writeLearningState (static regression guard)', () => {
-  const SRC = fs.readFileSync('scripts/lib/audit/legacy-production-audit.mjs', 'utf-8');
+  const SRC = ['scripts/lib/audit/legacy-production-audit.mjs', 'scripts/lib/audit/run-setup.mjs'].map((p) => fs.readFileSync(p, 'utf-8')).join('\n');
 
   const finalizeGated =
     /await writeLearningState\(learningWritesAllowed,\s*\(\)\s*=>\s*finalizePriorRoundOutcomes\(\s*\{\s*outFile,\s*round,\s*ledgerFile\s*\}\s*\)\s*\)/;

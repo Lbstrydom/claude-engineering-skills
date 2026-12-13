@@ -6,7 +6,6 @@
     "scripts/cross-skill.mjs": 1124,
     "scripts/lib/anthropic-client.mjs": 1135,
     "scripts/lib/audit/evidence-triage.mjs": 1245,
-    "scripts/lib/audit/legacy-production-audit.mjs": 1699,
     "scripts/lib/config.mjs": 1005,
     "scripts/lib/install/transaction.mjs": 1060,
     "scripts/lib/ledger.mjs": 1236,
@@ -20,6 +19,6 @@
     "scripts/setup-postgres.mjs": 1364,
     "scripts/solo-control-audit.mjs": 2217,
     "scripts/symbol-index/extract.mjs": 1213,
-    "scripts/sync-to-repos.mjs": 1916
+    "scripts/sync-to-repos.mjs": 1914
   }
 }

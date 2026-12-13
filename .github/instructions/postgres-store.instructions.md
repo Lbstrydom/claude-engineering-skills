@@ -42,7 +42,7 @@ second); `tests/path-scoped-instructions-twins.test.mjs` fails when they differ.
   **Pass jsonb values raw**; a real `text[]`/`int[]` column opts OUT with
   **`pgArray(value)`** — a jsonb writer that forgets is safe, a `text[]` writer that
   forgets fails LOUDLY. [postgres-parity.md](../../docs/runbooks/postgres-parity.md) §jsonb write seam.
-- **Every audit-store write in `legacy-production-audit.mjs`'s cloud block goes
+- **Every audit-store write in the code audit's cloud block (`run-setup.mjs`) goes
   through `durableWrite`** ([durable-write.mjs](../../scripts/lib/durable-write.mjs)),
   registered in [audit-store-writers.mjs](../../scripts/lib/audit-store-writers.mjs).
   Four outcomes, not interchangeable: `written` · `spilled` · `lost` · `skipped`

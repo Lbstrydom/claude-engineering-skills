@@ -88,13 +88,15 @@ describe('prose-to-code seam: the prompt asks only for what the emitted schema c
   });
 
   it('it is appended at exactly the ProducerFindingSchema pass call sites, not the architecture/duplication/adjacency ones', () => {
-    const src = fs.readFileSync(new URL('../scripts/lib/audit/legacy-production-audit.mjs', import.meta.url), 'utf8');
+    const read = (p) => fs.readFileSync(new URL(`../scripts/lib/audit/${p}`, import.meta.url), 'utf8');
+    const src = read('legacy-production-audit.mjs');
+    const mechanical = read('mechanical-waves.mjs'); // the architecture, duplication and adjacency wave calls
     assert.equal((src.match(/focusBlock: lineFocusBlock,/g) || []).length, 13, 'structure, wiring, 6 backend, 2 frontend, 2 sustainability, quickfix');
-    assert.equal((src.match(/^\s*focusBlock,/gm) || []).length, 2, 'only the duplication and adjacency wave calls keep a bare focusBlock');
+    assert.equal(mechanical.includes('lineFocusBlock'), false, 'the mechanical waves never get the line anchor');
     for (const fn of ['runArchitecturePass', 'runDuplicationPass', 'runAdjacencyPass']) {
-      const at = src.indexOf(`await ${fn}(`);
+      const at = mechanical.indexOf(`await ${fn}(`);
       assert.ok(at > 0, fn);
-      const call = src.slice(at, at + 260);
+      const call = mechanical.slice(at, at + 260);
       assert.ok(/focusBlock[,\s]/.test(call) && !/lineFocusBlock/.test(call), `${fn} keeps the plain focusBlock`);
     }
   });
