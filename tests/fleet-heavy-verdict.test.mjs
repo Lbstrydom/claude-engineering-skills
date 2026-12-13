@@ -106,3 +106,18 @@ describe('the gate and the lease share ONE measurement and decision', () => {
     assert.doesNotMatch(st.stdout, /sampled over 1000 ms/);
   });
 });
+
+describe('two heavy slots', () => {
+  const base = { slot: { state: 'held', holder: 'chip-a' }, ciMarkers: { measured: true, honoured: [] }, host: { verdict: 'ok' } };
+
+  it('a held first slot with a free, admitted second one says yes (slot 2)', () => {
+    const v = heavyStartVerdict({ ...base, slots: { ok: true, slot: 'heavy2' } });
+    assert.equal(v.mayStart, true);
+    assert.match(v.line, /yes \(slot 2\)/);
+  });
+
+  it('a refused second slot says why; a busy host still wins', () => {
+    assert.match(heavyStartVerdict({ ...base, slots: { ok: false, reason: 'no second slot: CPU 80%' } }).line, /no - .*CPU 80%/);
+    assert.equal(heavyStartVerdict({ ...base, host: { verdict: 'busy', reasons: ['x'] }, slots: { ok: true, slot: 'heavy2' } }).mayStart, false);
+  });
+});

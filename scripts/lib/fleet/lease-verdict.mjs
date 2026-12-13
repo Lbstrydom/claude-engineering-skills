@@ -11,15 +11,18 @@
 
 /**
  * Advisory: status is a read, so a slot can be taken after it; `lease acquire` stays the only authority on exclusivity.
- * @param {{slot: {state: string, holder?: string|null}, ciMarkers: {measured: boolean, reason?: string, honoured?: object[]}, host: {verdict: string, reasons?: string[], text?: string}|null}} input
+ * @param {{slots?: {ok: boolean, slot?: string, reason?: string}|null, slot: {state: string, holder?: string|null}, ciMarkers: {measured: boolean, reason?: string, honoured?: object[]}, host: {verdict: string, reasons?: string[], text?: string}|null}} input
  * `host` null means the gate is switched off (FLEET_HOST_LOAD=off).
  * @returns {{mayStart: boolean, reasons: string[], unmeasured: string[], policy: string, line: string}}
  */
-export function heavyStartVerdict({ slot, ciMarkers, host, waiters = [], thisRepo = null }) {
+export function heavyStartVerdict({ slot, ciMarkers, host, waiters = [], thisRepo = null, slots = null }) {
   const reasons = [];
   const unmeasured = [];
-  if (slot.state === 'held') reasons.push(`the heavy slot is HELD${slot.holder ? ` by ${slot.holder}` : ''}`);
-  else if (slot.state !== 'free') reasons.push(`the heavy slot is ${String(slot.state).toUpperCase()} (a previous holder's lease is not yet reclaimed)`);
+  // `slots` is a dry run of the real acquire decision (two slots on): the one authority on whether a second run fits.
+  const second = slot.state === 'held' && slots?.ok === true && slots.slot === 'heavy2';
+  if (slot.state === 'held' && !second) reasons.push(`the heavy slot is HELD${slot.holder ? ` by ${slot.holder}` : ''}${slots && !slots.ok ? ` (${slots.reason})` : ''}`);
+  else if (slot.state !== 'free' && !second) reasons.push(`the heavy slot is ${String(slot.state).toUpperCase()} (a previous holder's lease is not yet reclaimed)`);
+  else if (slot.state === 'free' && slots && !slots.ok) reasons.push(slots.reason);
   // A fresh acquire cannot jump another repo's queue (lease-run.md): a free slot with someone waiting is not this caller's to take.
   if (waiters.length) reasons.push(`${waiters.length} other repo${waiters.length === 1 ? '' : 's'} queued for the slot (${waiters.map((w) => w.repo ?? w.repoKey).join(', ')}); a fresh acquire from ${thisRepo ?? 'this repo'} does not jump the queue`);
   if (ciMarkers?.measured) {
@@ -31,6 +34,6 @@ export function heavyStartVerdict({ slot, ciMarkers, host, waiters = [], thisRep
   const mayStart = reasons.length === 0;
   const policy = 'an unmeasured signal is not held back (fails open, by design)';
   const gap = unmeasured.length ? ` [unmeasured: ${unmeasured.join('; ')} - ${policy}]` : '';
-  const line = `may start heavy now: ${mayStart ? 'yes' : 'no'} - ${mayStart ? 'slot free, no CI marker holds back, host not busy' : reasons.join('; ')}${gap}`;
+  const line = `may start heavy now: ${mayStart ? (second ? 'yes (slot 2)' : 'yes') : 'no'} - ${mayStart ? `${second ? 'second slot free and the host has headroom' : 'slot free'}, no CI marker holds back, host not busy` : reasons.join('; ')}${gap}`;
   return { mayStart, reasons, unmeasured, policy, line };
 }

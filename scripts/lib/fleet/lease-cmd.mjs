@@ -22,7 +22,7 @@ import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
 import { cpuSaturationLine, machineCpu, pinnedCpu, sampleTree } from './lease-cpu.mjs';
 import { HostLoadConfigError, assessHostLoad, hostGateDisabled, measureAndAssess } from '../host-load.mjs';
 import { heavyStartVerdict } from './lease-verdict.mjs';
-import { hostAssessmentFor, hostGateFromEnv, withHost } from './lease-host.mjs';
+import { hostAssessmentFor, hostGateFromEnv, slot2Limits, withHost } from './lease-host.mjs';
 import { repoIdentity } from './lease-identity.mjs';
 
 // Re-exported: callers that imported it from here keep working (it moved to lease-identity.mjs to keep its closure small).
@@ -31,18 +31,18 @@ import { CI_MARKER_ENV, ciMarkerLines, declaredCiMarker, readCiMarkers, withCiMa
 import { failed, ok, refused, selfId } from './commands.mjs';
 import { gitCommonDir, runGit } from './git-facts.mjs';
 import {
-  LIMITS, LeaseConfigError, measureSlotWaits, repoLabel, decideAcquire, decideAnnounce, decideAttach, decideClearWindow, decideGrant, decideRelease, decideTurnConfig, decideWait, defaultProbe,
+  LIMITS, LeaseConfigError, measureSlotWaits, repoLabel, decideAcquire, decideAnnounce, decideAttach, decideClearWindow, decideGrant, decideRelease, decideSlotsConfig, decideTurnConfig, decideWait, defaultProbe,
   formatPeakRange, machineDir, nextLines, parsePeakHours, peakState, readLease, recoverUnreadable, renderLog, renderStatus, repoKeyOf, stuckLines, summarise,
   transactLease, turnKeptText,
 } from './lease.mjs';
 
-export const SUBS = Object.freeze(['acquire', 'attach', 'release', 'status', 'announce', 'peak', 'wait', 'log', 'grant', 'turn', 'run']);
+export const SUBS = Object.freeze(['acquire', 'attach', 'release', 'status', 'announce', 'peak', 'wait', 'log', 'grant', 'turn', 'run', 'slots']);
 
 /** The flags each sub-command accepts (besides `--json`); anything else is an argument error, never ignored. */
 export const ALLOWED = Object.freeze({
   acquire: ['--kind', '--for', '--pid', '--token', '--note', '--id'],
   attach: ['--pid', '--token', '--id'],
-  release: ['--token', '--id', '--force', '--reason', '--end-turn'],
+  release: ['--token', '--id', '--force', '--reason', '--end-turn', '--dormant'],
   status: [],
   announce: ['--kind', '--from', '--until', '--note', '--id', '--clear-window', '--over-held', '--over-turn'],
   peak: ['--hours', '--clear'],
@@ -50,6 +50,7 @@ export const ALLOWED = Object.freeze({
   log: ['--limit'],
   grant: ['--window', '--from', '--until', '--to', '--id'],
   turn: ['--minutes', '--clear'],
+  slots: ['--count', '--clear'],
   run: ['--kind', '--for', '--wait', '--timeout', '--end-turn', '--note', '--id', '--priority', '--outcome-file', '--ci'],
 });
 
@@ -360,23 +361,28 @@ export function cmdLease(ctx, flags, positionals) {
     // An unreadable or newer-version lease was not measured: a script reading the exit code must not take that for "free".
     if (!s.measured) return failed(renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd }).join('\n'), { sub, dir, lease: s });
     // holderTree samples a HELD slot's process tree after this read; a held slot already says no, so a release during it can only make this conservative.
-    return holderTree(s, probe, ctx.env).then((tree) => {
+    const second = s.holder2 ? holderTree({ ...s, holder: s.holder2, heavy: s.heavy2 }, probe, ctx.env) : Promise.resolve(null);
+    // A dry run of the real decision (nothing is written): may THIS repo start a run beside the ones going?
+    const slots = s.heavySlots === 2 && !host.off
+      ? decideAcquire(read.lease, { identity: { repoKey: repo.repoKey, holder: '-status' }, repo: repo.repo, kind: 'gate', forMin: 30 }, ctx.now, withHost(probe, host.assessment, ctx.now))
+      : null;
+    return Promise.all([holderTree(s, probe, ctx.env), second]).then(([tree, tree2]) => {
       const cpu = ctx.cpuReading; // measured before the lease was read (above)
       const ciMarkers = readCiMarkers(dir, ctx.now, baseProbe);
-      const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree }), ...ciMarkerLines(ciMarkers)];
+      const lines = [...renderStatus(s, { dir, now: ctx.now, repoKey: repo.repoKey, cmd: ctx.cmd, tree, tree2, slot2: slot2Limits(ctx.env) }), ...ciMarkerLines(ciMarkers)];
       // The lease sees only leased work: whole-machine CPU is what shows load that took no lease (item 6).
       const warn = cpuSaturationLine(cpu, { slotFree: s.heavy.state === 'free', holder: s.holder?.holder ?? null });
       lines.push(cpu.measured ? `machine CPU: ${cpu.busyPct}% busy across ${cpu.cores} cores${cpu.sampleMs ? ` (sampled over ${cpu.sampleMs} ms)` : ''}` : `machine CPU: not measured (${cpu.reason})`);
       if (warn) lines.push(warn);
       lines.push(host.line);
-      const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment, waiters: s.waiters.filter((w) => w.repoKey !== repo.repoKey), thisRepo: repo.repo });
+      const verdict = heavyStartVerdict({ slot: { state: s.heavy.state, holder: s.holder?.holder ?? null }, ciMarkers, host: host.off ? null : host.assessment, waiters: s.waiters.filter((w) => w.repoKey !== repo.repoKey), thisRepo: repo.repo, slots: slots && { ok: slots.ok, slot: slots.slot, reason: slots.reason } });
       lines.push(verdict.line);
       return ok({ sub, dir, lease: s, cpu, verdict, ...(tree ? { tree } : {}), text: lines.join('\n') });
     });
   }
 
   // `peak` is machine-wide config and attributes nothing to a session, so it needs no session identity (and takes no --id).
-  const identity = { repoKey: repo.repoKey, holder: sub === 'peak' ? '-' : String(selfId(ctx, flags)) };
+  const identity = { repoKey: repo.repoKey, holder: sub === 'peak' || sub === 'slots' ? '-' : String(selfId(ctx, flags)) };
   const base = { identity, repo: repo.repo };
   let decide;
   let describe;
@@ -394,10 +400,11 @@ export function cmdLease(ctx, flags, positionals) {
         const warn = [];
         if (['gate', 'test'].includes(h.kind) && peakState(d.lease.peakHours, ctx.now).now) warn.push('WARNING: this is a peak-cost hour (see `lease status`); the slot was granted anyway');
         const verb = d.renewed ? 'renewed' : d.rotated ? 'extended with a NEW token' : 'granted';
+        const which = d.slot === 'heavy2' ? 'second heavy slot' : 'heavy slot';
         return {
           heavy: h, token: h.token, renewed: d.renewed, rotated: d.rotated, warnings: warn, ...(d.capped ? { capped: d.capped } : {}),
           text: [
-            `OK: heavy slot ${verb} to ${h.holder} (${h.repo}) for ${h.kind} until ${hhmm(new Date(h.expiresAt))}`,
+            `OK: ${which} ${verb} to ${h.holder} (${h.repo}) for ${h.kind} until ${hhmm(new Date(h.expiresAt))}`,
             `token: ${h.token}  (pass --token ${h.token} to attach/release/renew so a stale call is refused)`,
             ...(d.event ? [`taken over: ${d.event.reason}`] : []),
             ...(d.capped ? [`CAPPED: granted ${d.capped.grantedMin} of the requested ${d.capped.requestedMin} minutes - the turn ends at ${hhmm(new Date(d.capped.turnEndsAt))} and ${d.capped.waiting} is waiting; ask again in your next turn`] : []),
@@ -420,10 +427,12 @@ export function cmdLease(ctx, flags, positionals) {
       const req = { ...base, token: text(flags['--token']), force: forced, reason: text(flags['--reason']), endTurn: flags['--end-turn'] === true };
       if (forced && req.endTurn) throw new ArgvError('fleet lease release: --end-turn is for the holder\'s own release, not --force');
       if (!forced && flags['--reason'] !== undefined) throw new ArgvError('fleet lease release: --reason is only for --force');
+      if (!forced && flags['--dormant'] !== undefined) throw new ArgvError('fleet lease release: --dormant is only for --force');
+      req.dormant = text(flags['--dormant']);
       decide = (lease) => decideRelease(lease, req, ctx.now, probe);
       describe = (d) => ({
         released: d.released, already: Boolean(d.already), ...(d.turnKept ? { turnKept: d.turnKept } : {}), ...(d.turnYielded ? { turnYielded: true } : {}),
-        text: d.already ? `OK: the heavy slot was already free${d.turnYielded ? '; this repo\'s turn was yielded' : ''}${d.turnKept ? `\n${turnKeptText(d.turnKept, repo.repo, ctx.cmd)}` : ''}` : `OK: heavy slot released (was ${d.released.holder} (${d.released.repo}) for ${d.released.kind})${d.event ? `\nrecorded: ${d.event.reason}` : ''}${d.turnKept ? `\n${turnKeptText(d.turnKept, d.released.repo, ctx.cmd)}` : ''}`,
+        text: d.reclaimed ? `OK: the reclaimed run of ${d.released.holder} (${d.released.repo}) is released${d.event ? `\nrecorded: ${d.event.reason}` : ''}` : d.already ? `OK: the heavy slot was already free${d.turnYielded ? '; this repo\'s turn was yielded' : ''}${d.turnKept ? `\n${turnKeptText(d.turnKept, repo.repo, ctx.cmd)}` : ''}` : `OK: heavy slot released (was ${d.released.holder} (${d.released.repo}) for ${d.released.kind})${d.event ? `\nrecorded: ${d.event.reason}` : ''}${d.turnKept ? `\n${turnKeptText(d.turnKept, d.released.repo, ctx.cmd)}` : ''}`,
       });
       break;
     }
@@ -466,6 +475,18 @@ export function cmdLease(ctx, flags, positionals) {
       const req = { clear, minutes: clear ? undefined : wholeNumber(flags, '--minutes') };
       decide = (lease) => decideTurnConfig(lease, req);
       describe = (d) => ({ turnMin: d.lease.turnMin ?? null, text: clear ? `OK: turn length restored to the default (${LIMITS.defaultTurnMin} minutes)` : `OK: turn length for this machine is ${req.minutes} minutes` });
+      break;
+    }
+    case 'slots': {
+      const clear = flags['--clear'] === true;
+      if (clear === (flags['--count'] !== undefined)) throw new ArgvError('fleet lease slots: pass exactly one of --count <1|2> or --clear');
+      const req = { clear, count: clear ? undefined : wholeNumber(flags, '--count') };
+      decide = (lease) => decideSlotsConfig(lease, req);
+      describe = (d) => ({
+        heavySlots: d.lease.heavySlots ?? 1,
+        text: req.count === 2 ? 'OK: two heavy slots (the second is load-admitted) and idle reclaim are ON for this machine; every checkout must already run this version'
+          : 'OK: one heavy slot for this machine; a run already in the second slot finishes normally',
+      });
       break;
     }
     case 'wait': {

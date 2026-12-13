@@ -25,12 +25,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  SECOND_SLOT,
   KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, ciRunningOf, hostBusyOf, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
 } from './lease-model.mjs';
 import { ciRunningReason } from './lease-ci-marker.mjs';
 import { treeIdleMs } from './lease-beat.mjs';
 import { pickSlot, reclaimFrom } from './lease-grant.mjs';
-import { findByToken, holdsSlot, isAwake, normalizeSlots, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
+import { findByToken, holdsSlot, isAwake, normalizeSlots, reclaimableIdleMin, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
 import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
@@ -749,8 +750,12 @@ export function summarise(read, now, probe = defaultProbe()) {
   if (read.state === 'unreadable' || read.state === 'newer-version') return { state: read.state, measured: false, reason: read.reason };
   const lease = settleQueue(read.lease, now, probe); // the settled view, read-only: an ended turn is not shown as live
   const heavy = classifyHeavy(lease.heavy, now, probe);
+  const idleOf = (rec) => (rec && lease.heavySlots === 2 ? reclaimableIdleMin(rec, now, probe) : null);
   return {
     state: read.state, measured: true, heavy, holder: lease.heavy,
+    heavy2: lease.heavy2 ? classifyHeavy(lease.heavy2, now, probe) : null, holder2: lease.heavy2 ?? null,
+    dormant: (lease.dormant ?? []).map((d) => ({ ...d, awake: isAwake(d, now) })), heavySlots: lease.heavySlots ?? 1, slotsSet: lease.heavySlots !== undefined,
+    reclaimable: { heavy: idleOf(lease.heavy), heavy2: idleOf(lease.heavy2) },
     windows: lease.windows.filter((w) => ms(w.until) > now.getTime()),
     peak: peakState(lease.peakHours, now), peakHours: lease.peakHours,
     events: lease.events, waiters: lease.waiters ?? [], journal: lease.journal ?? [], turn: lease.turn ?? null, turnMin: lease.turnMin ?? null,
@@ -759,21 +764,22 @@ export function summarise(read, now, probe = defaultProbe()) {
 
 const inMin = (iso0, now) => { const m = Math.round((ms(iso0) - now.getTime()) / MIN); return m >= 0 ? `in ${m}m` : `${-m}m ago`; };
 
-const heavyLine = (s, now, mineKey) => {
-  const h = s.holder;
+const slotView = (s) => [{ label: 'heavy slot', heavy: s.heavy, holder: s.holder, key: 'heavy' }, ...(s.holder2 ? [{ label: 'heavy slot 2', heavy: s.heavy2, holder: s.holder2, key: 'heavy2' }] : [])];
+const heavyLine = (view, now, mineKey) => {
+  const { label, heavy, holder: h } = view;
   const who = h ? `${h.holder} (${h.repo})${mineKey && h.repoKey === mineKey ? ' [this repo]' : ''}` : '';
-  if (s.heavy.state === 'free') return 'heavy slot: FREE (the lease only - not the go/no-go; see "may start heavy now" below)';
+  if (heavy.state === 'free') return 'heavy slot: FREE (the lease only - not the go/no-go; see "may start heavy now" below)';
   const noteText = h.note ? ` — ${h.note} (note from ${hhmmOf(new Date(h.noteAt ?? h.startedAt))})` : '';
   const beat = beatText(h, now);
-  if (s.heavy.state === 'held') return `heavy slot: HELD by ${who} for ${h.kind} until ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)})${beat}${noteText}`;
+  if (heavy.state === 'held') return `${label}: HELD by ${who} for ${h.kind} until ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)})${beat}${noteText}`;
   // An expiry the heartbeat CHOSE (the tree went quiet while its runner kept beating) is not a crash: it leads the line, so a
   // person never reads it as a bare EXPIRED. A quiet tree can be a run blocked on I/O or a lock, not a lost one.
   const why = expiryCause(h, now);
   if (why.kind === 'renewal-stopped') {
-    return `heavy slot: renewal stopped: tree idle ${why.idleMin} min (since ${why.since}) — the runner is still beating; the run may be blocked on I/O or a lock rather than lost. Lease expired at ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)}), held by ${who}${h.pid !== undefined ? `, pid ${h.pid}` : ''}${noteText}`;
+    return `${label}: renewal stopped: tree idle ${why.idleMin} min (since ${why.since}) — the runner is still beating; the run may be blocked on I/O or a lock rather than lost. Lease expired at ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)}), held by ${who}${h.pid !== undefined ? `, pid ${h.pid}` : ''}${noteText}`;
   }
   const lost = why.kind === 'heartbeat-stale' ? ` — heartbeat STOPPED at ${why.lastBeat} (${why.agoMin} min ago): the lease run runner is gone or frozen` : '';
-  return `heavy slot: EXPIRED at ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)}), held by ${who} — ${s.heavy.verdict}: ${s.heavy.reason}${lost}${why.kind === 'none' ? beat : ''}${noteText}`;
+  return `${label}: EXPIRED at ${hhmmOf(new Date(h.expiresAt))} (${inMin(h.expiresAt, now)}), held by ${who} — ${heavy.verdict}: ${heavy.reason}${lost}${why.kind === 'none' ? beat : ''}${noteText}`;
 };
 
 /**
@@ -856,10 +862,15 @@ const runnersText = (w) => {
   return ` [${rs.length} waiting run${rs.length === 1 ? '' : 's'}${ci.length ? `; CI: ${ci.join(', ')} (goes before every repo)` : ''}${high.length ? `; first: ${high.join(', ')} (high priority)` : ''}]`;
 };
 
-export function renderStatus(s, { dir, now, repoKey, cmd = 'fleet', tree = null }) {
+export function renderStatus(s, { dir, now, repoKey, cmd = 'fleet', tree = null, tree2 = null, slot2 = SECOND_SLOT }) {
   const head = `machine lease (${dir}):`;
   if (!s.measured) return [head, `  UNMEASURED: ${s.reason}`];
-  const lines = [head, `  ${heavyLine(s, now, repoKey)}`, ...treeLines(tree)];
+  const [first, second] = slotView(s);
+  const lines = [head, `  ${heavyLine(first, now, repoKey)}`, ...treeLines(tree)];
+  if (second) lines.push(`  ${heavyLine(second, now, repoKey)}`, ...treeLines(tree2));
+  for (const v of slotView(s)) if (s.reclaimable[v.key] !== null && v.holder) lines.push(`  idle: ${v.holder.holder} (${v.holder.repo}) is reclaimable by the next waiter (tree idle ${s.reclaimable[v.key]} min)`);
+  for (const d of s.dormant) lines.push(`  dormant: ${d.holder} (${d.repo}), slot reclaimed by ${d.reclaimedBy} at ${hhmmOf(new Date(d.reclaimedAt))}; ${d.awake ? `AWAKE${d.awakeAt ? ` since ${hhmmOf(new Date(d.awakeAt))}` : ' (its runner is not beating)'} (counted)` : 'idle'}`);
+  if (s.slotsSet) lines.push(`  slots: ${s.heavySlots}${s.heavySlots === 2 ? ` (slot 2 when CPU < ${slot2.cpuMaxPct}% and commit >= ${(slot2.memMinFreeMb / 1024).toFixed(1)} GB free, measured after the last start + ${SECOND_SLOT.settleMs / MIN} min)` : ''}`);
   const force = forceSuggestion(s, { cmd });
   if (force) lines.push(`  idle: ${force}`);
   if (s.windows.length) {
@@ -886,7 +897,8 @@ export function nextLines(read, now, { cmd = 'fleet', repoKey, probe = defaultPr
   const status = `\`${cmd} lease status\``;
   if (!s.measured) return [`${tag} machine lease unmeasured (${s.reason}) — ${status}`];
   const parts = [];
-  if (s.heavy.state !== 'free') parts.push(heavyLine(s, now, repoKey));
+  for (const v of slotView(s)) if (v.heavy.state !== 'free') parts.push(heavyLine(v, now, repoKey));
+  if (s.dormant.length) parts.push(`${s.dormant.length} reclaimed run(s) still tracked`);
   const soon = s.windows.filter((w) => ms(w.from) < now.getTime() + LIMITS.nextHorizonMs);
   for (const w of soon) parts.push(`${w.kind} window for ${w.repo} ${ms(w.from) <= now.getTime() ? 'active' : 'from'} ${hhmmOf(new Date(w.from))} to ${hhmmOf(new Date(w.until))}`);
   if (s.turn && s.waiters.length) parts.push(`turn: ${s.turn.repo} until ${hhmmOf(new Date(s.turn.endsAt))}`);
@@ -901,9 +913,10 @@ export function nextLines(read, now, { cmd = 'fleet', repoKey, probe = defaultPr
  * flat CPU once nearly got a working 2-hour suite forced (consumer report 2026-11-15). The decision stays a person's.
  */
 export function forceSuggestion(s, { cmd = 'fleet' } = {}) {
-  if (!s?.measured || s.heavy.state !== 'expired' || s.heavy.verdict === 'pid-dead') return null;
-  const idle = treeIdleMs(s.holder, new Date(s.holder.beat?.at ?? 0));
-  if (idle === null || idle < LIMITS.treeIdleMs) return null;
+  if (!s?.measured) return null;
+  const idleOf = (v) => (v.heavy.state === 'expired' && v.heavy.verdict !== 'pid-dead' ? treeIdleMs(v.holder, new Date(v.holder.beat?.at ?? 0)) : null);
+  const idle = slotView(s).map(idleOf).find((n) => n !== null && n >= LIMITS.treeIdleMs);
+  if (idle === undefined) return null;
   return `its whole process tree used no CPU for ${Math.round(idle / MIN)} min — that can be a run blocked on I/O or a lock, not only a hung one (\`${cmd} lease status\` shows the tree). If a person confirms it is hung: \`${cmd} lease release --force --reason "<why>"\``;
 }
 
@@ -915,12 +928,13 @@ export function forceSuggestion(s, { cmd = 'fleet' } = {}) {
  * @param {ReturnType<typeof summarise>} s
  */
 export function stuckLines(s, { cmd = 'fleet' } = {}) {
-  if (!s?.measured || s.heavy.state !== 'expired' || !['pid-alive', 'unverifiable'].includes(s.heavy.verdict)) return [];
+  const stuck = s?.measured ? slotView(s).find((v) => v.heavy.state === 'expired' && ['pid-alive', 'unverifiable'].includes(v.heavy.verdict)) : undefined;
+  if (!stuck) return [];
   const refusals = Math.max(0, ...s.waiters.map((w) => w.refusals ?? 0));
   if (refusals < LIMITS.stuckRefusals) return [];
-  const h = s.holder;
+  const h = stuck.holder;
   const longest = s.waiters.reduce((a, w) => ((w.refusals ?? 0) > (a.refusals ?? 0) ? w : a), s.waiters[0]);
   const force = forceSuggestion(s, { cmd });
   const tail = force ?? `whether it is still working is not measured here — \`${cmd} lease status\` shows its process tree and CPU`;
-  return [`FYI for the user/coordinator, not an action for this session: the heavy slot is blocked — ${h.holder} (${h.repo}) expired at ${hhmmOf(new Date(h.expiresAt))}${h.pid !== undefined ? `, pid ${h.pid}` : ''} (${s.heavy.reason}); ${longest.repo} has been refused ${refusals} times since ${hhmmOf(new Date(longest.since))}; ${tail}`];
+  return [`FYI for the user/coordinator, not an action for this session: the ${stuck.label} is blocked — ${h.holder} (${h.repo}) expired at ${hhmmOf(new Date(h.expiresAt))}${h.pid !== undefined ? `, pid ${h.pid}` : ''} (${stuck.heavy.reason}); ${longest.repo} has been refused ${refusals} times since ${hhmmOf(new Date(longest.since))}; ${tail}`];
 }

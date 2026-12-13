@@ -392,6 +392,11 @@ Pure decisions over an injected clock and probe, as every lease suite does; neve
 - Objective: `reclaimIdleMs` ≥ 2 × the longest legitimate quiet stretch observed. If any stretch ≥ 5 min is seen, the constant
   becomes twice it; if no `lease run` holder appears in the window, the value stays `derived` and says so (never "confirmed").
 
+**Result (measured 2026-12-13, `cpulog.mjs` over 11:27Z-12:12Z, `lease.json` every 5 s)**: one real `lease run` holder (a
+wine-cellar-app gate run), 347 beating samples (about 29 min), longest stretch without a `cpuMovedAt` advance 0.0 min; host CPU
+p50 43.9%, max 98.8%. No stretch of 5 min or more, so `reclaimIdleMs` stays 10 min. One run is a small sample: failure
+criterion C below is the backstop.
+
 **After `lease slots --count 2`** (the coordinator's first two working days; read from `lease log` + `lease status`):
 - Objective 1: time-to-slot for a waiter (journal `waiting` → `acquired`) falls — today's measured case is 34+ min for WCA.
 - Failure criterion A: any pre-push or gate test timeout whose run overlapped a second holder → `lease slots --count 1`, then
