@@ -7,7 +7,7 @@
 import { many, one, withTx } from '../../db/query.mjs';
 import { getPool } from '../../db/client.mjs';
 import { isCloudEnabled } from '../repo.mjs';
-import { runOwnedBy } from '../run-scope.mjs';
+import { refuseForeignRun } from '../run-scope.mjs';
 import { findingKeyString } from '../finding-identity.mjs';
 import { applyFindingWrite } from '../finding-write.mjs';
 import { detectClassificationColumns, columnExists } from '../column-probes.mjs';
@@ -437,7 +437,10 @@ export function filterPersistableRows(mappedRows) {
 export async function recordFindings(runId, findings, passName, round, opts = {}) {
   if (!runId) return { applied: false, rows: 0, reason: 'no-run-id' };
   if (!await isCloudEnabled()) return { applied: false, rows: 0, reason: 'cloud-off' };
-  if (!await runOwnedBy(runId, opts.repoId)) return { applied: false, rows: 0, reason: 'foreign-run', error: new Error(`recordFindings: audit_runs ${runId} belongs to another repo`) };
+  const refused = await refuseForeignRun(runId, opts.repoId, 'recordFindings');
+  // Inside a caller's transaction a failed query has aborted it: rethrow, as the write path below does.
+  if (refused?.reason === 'write-failed' && opts.client) throw refused.error;
+  if (refused) return refused;
   const hasClassification = await detectClassificationColumns();
   // Final-review attribution columns (migration 20260610120000) — written
   // only when present so the path degrades cleanly on an un-migrated store.

@@ -6,7 +6,7 @@
  */
 import { many, one, insertReturning, updateWhere } from '../../db/query.mjs';
 import { isCloudEnabled } from '../repo.mjs';
-import { runOwnedBy } from '../run-scope.mjs';
+import { refuseForeignRun } from '../run-scope.mjs';
 import { detectPassStatsRoundColumn, columnExists } from '../column-probes.mjs';
 
 // ── audit_pass_stats ───────────────────────────────────────────────────────
@@ -26,7 +26,8 @@ export async function recordPassStats(runId, passName, stats, round, deps = {}) 
   if (!runId) return { applied: false, rows: 0, reason: 'no-run-id' };
   if (!await isCloudEnabled()) return { applied: false, rows: 0, reason: 'cloud-off' };
   const { detectRound = detectPassStatsRoundColumn, repoId } = deps;
-  if (!await runOwnedBy(runId, repoId)) return { applied: false, rows: 0, reason: 'foreign-run', error: new Error(`recordPassStats: audit_runs ${runId} belongs to another repo`) };
+  const refused = await refuseForeignRun(runId, repoId, 'recordPassStats');
+  if (refused) return refused;
   const { present: hasRound, definitive: roundProbeDefinitive } = await detectRound();
   if (Number.isInteger(round) && !hasRound && !roundProbeDefinitive) return { applied: false, rows: 0, reason: 'round-probe-unresolved' };
   // Model-A/B/C per-arm-execution columns (migration 20260701120000): written
@@ -86,9 +87,10 @@ export async function updatePassStatsPostDeliberation(runId, passCounts, deps = 
   const { many: manyFn = many, one: oneFn = one, updateWhere: updateWhereFn = updateWhere, isCloudEnabled: cloudFn = isCloudEnabled } = deps;
   if (!runId || !await cloudFn()) return;
   const entries = Object.entries(passCounts || {});
-  if (!await runOwnedBy(runId, deps.repoId)) {
-    process.stderr.write(`  [learning] updatePassStats: run ${runId} belongs to another repo — not written\n`);
-    return { updated: 0, attempted: entries.length, reason: 'foreign-run' };
+  const refused = await refuseForeignRun(runId, deps.repoId, 'updatePassStats');
+  if (refused) {
+    process.stderr.write(`  [learning] updatePassStats: run ${runId} not written (${refused.reason})\n`);
+    return { updated: 0, attempted: entries.length, reason: refused.reason };
   }
   const { present: hasRound, definitive } = await detectPassStatsRoundColumn(manyFn, cloudFn);
   if (!definitive) {

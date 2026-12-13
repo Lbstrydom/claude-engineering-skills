@@ -744,6 +744,16 @@ describe('store writers report what the database wrote (DB integration)', { skip
     await closePool();
   });
 
+  test('debt cluster: a failing ownership check returns each writer\'s receipt, never a rejection', async () => {
+    const bad = { repoId: 'not-a-uuid' };   // the ownership SELECT itself raises 22P02
+    const stats = await mod.recordPassStats(runId, 'p4-own', { raised: 1 }, 1, bad);
+    assert.deepEqual([stats.applied, stats.reason, stats.error?.code], [false, 'write-failed', '22P02']);
+    const written = await mod.recordFindings(runId, [{ severity: 'LOW', category: 'c', section: 's', detail: 'd', _hash: fpOf() }], 'merged', 1, bad);
+    assert.deepEqual([written.applied, written.reason, written.error?.code], [false, 'write-failed', '22P02']);
+    const post = await mod.updatePassStatsPostDeliberation(runId, { 'p4-own': { accepted: 1, dismissed: 0 } }, bad);
+    assert.deepEqual([post.updated, post.attempted, post.reason], [0, 1, 'write-failed']);
+  });
+
   test('a7784f0daee4: a suppressed projection makes the reconcile report `partial`, with the true count', async () => {
     const a = fpOf(); const b = fpOf();
     await mkFinding(a); await mkFinding(b);

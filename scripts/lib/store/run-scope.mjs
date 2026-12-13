@@ -23,6 +23,23 @@ export async function runOwnedBy(runId, repoId) {
 }
 
 /**
+ * The finding/pass-stat writers' receipt for a run they must not write, or null when they may.
+ * A failing ownership query is a failed write with its error, never a rejection.
+ * @param {string} runId
+ * @param {string|null|undefined} repoId
+ * @param {string} writer named in the foreign-run error
+ */
+export async function refuseForeignRun(runId, repoId, writer) {
+  try {
+    if (await runOwnedBy(runId, repoId)) return null;
+  } catch (error) {
+    process.stderr.write(`  [learning] ${writer} ownership check failed: ${error.message}\n`);
+    return { applied: false, rows: 0, reason: 'write-failed', error };
+  }
+  return { applied: false, rows: 0, reason: 'foreign-run', error: new Error(`${writer}: audit_runs ${runId} belongs to another repo`) };
+}
+
+/**
  * Pass names of populations that are NOT the audit ledger's: the final reviewer's two roles (adjudicated by
  * `finding-disposition.mjs`, not by the audit ledger), the model A/B arms and the plan baseline. LIKE patterns: `%` is the wildcard,
  * `_` and `\` are escaped. A real-store census (2026-12-13) found only merged/plan/final-review/final-review-shadow.
