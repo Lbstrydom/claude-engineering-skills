@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createPriorUpstreamResolver } from '../scripts/lib/sync-divergence.mjs';
 import { shallowReport, summariseGitProcess } from './helpers/shallow-diagnostics.mjs';
 import { git } from './helpers/consumer-fixture.mjs';
-import { sha256Hex as sha } from './helpers/fixtures.mjs';
+import { sha256Hex as sha } from '../scripts/lib/audit/step-back-replay.mjs';
 
 let tmp; let oid;
 before(() => {

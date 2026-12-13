@@ -588,9 +588,6 @@ export const killQuietly = (pid) => { try { process.kill(pid, 'SIGKILL'); } catc
 /** Write `.audit-loop/checklist.json` under `dir` with these entries. */
 export const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
 
-/** Hex sha256 of a string or Buffer. */
-export const sha256Hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
-
 /** `sha256:<hex>` of a string's bytes — the form sync manifests and receipts record. */
 export const sha256Tagged = (s) => `sha256:${crypto.createHash('sha256').update(Buffer.from(s)).digest('hex')}`;
 

@@ -24,7 +24,7 @@ import { buildOwnedSourceTailsFromConsumerManifest } from '../scripts/lib/sync-r
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
 import { rmRetry as rm, stripAnsi } from './helpers/fixtures.mjs';
 import { shallowReport } from './helpers/shallow-diagnostics.mjs';
-import { sha256Hex as sha } from './helpers/fixtures.mjs';
+import { sha256Hex as sha } from '../scripts/lib/audit/step-back-replay.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

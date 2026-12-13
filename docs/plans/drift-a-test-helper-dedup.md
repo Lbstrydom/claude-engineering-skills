@@ -51,6 +51,9 @@ a different parameter name, a `function` declaration or a non-top-level copy is 
 domain helpers in other `tests/helpers/*.mjs` files are not governed. `arch:drift` still counts all of
 those. The baseline stays empty.
 
+The plain hex `sha` digest is not in `fixtures.mjs`: the whole-repo measurement showed that copy twinning a
+production helper, so the three tests import `sha256Hex` from `scripts/lib/audit/step-back-replay.mjs`.
+
 ## 2. File-Level Plan
 
 Every test file named in the clusters (modify: delete the local copy, import), the helper modules above
