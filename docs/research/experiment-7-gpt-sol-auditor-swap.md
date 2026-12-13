@@ -70,6 +70,8 @@ same alternative bug, so the corpus is not discriminating between these models.
 
 n=3, one rater. It licenses "not worse", nothing stronger.
 
+**Instrument defects found here, since fixed** ([plan](../plans/model-eval-instrument-defects.md), debt `6b2c88f77144`): raw per-case outputs now persist on every tier under `.audit/model-eval/`; a candidate that resolves to the baseline route is refused; identical arm scores report `UNDISTINGUISHABLE`. The corpus ceiling itself is unchanged.
+
 ## 2. Cost
 
 Rates read 2026-10-01 from developers.openai.com/api/docs/pricing ($/1M, <272K

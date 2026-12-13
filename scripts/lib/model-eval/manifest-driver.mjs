@@ -34,6 +34,7 @@
 
 import fs from 'node:fs';
 import { RunPreflightError } from './cli-shared.mjs';
+import { detectUndistinguishable } from './instrument-guards.mjs';
 import { parseComparisonManifest, resolveManifestPaths } from '../comparison/manifest.mjs';
 import { isScoredArm } from '../comparison/arms.mjs';
 import { configDigest as manifestConfigDigest, LOCK_SCHEMA_VERSION } from '../comparison/lock.mjs';
@@ -212,13 +213,16 @@ export async function runManifestDriver({ manifestPath, tier, corpusFlagPath, th
   // heterogeneous-tier campaign, closing the plan's original defect (a
   // digest implying uniform governance) at the level it actually surfaces.
   const controlsDivergence = computeControlsDivergence(results);
-  const summaryLine = `[manifest-driver] manifest=${manifest.id} role=${manifest.role} comparisonId=${comparisonId ?? '(cloud off)'} arms=${scoredArms.length} failed=${failedArms.length}`;
+  // Experiment 7: arms that all scored identically cannot be told apart; say so instead of leaving N independent verdicts.
+  const comparison = comparisonOf(finalResults);
+  const summaryLine = `[manifest-driver] manifest=${manifest.id} role=${manifest.role} comparisonId=${comparisonId ?? '(cloud off)'} arms=${scoredArms.length} failed=${failedArms.length}`
+    + (comparison ? ` UNDISTINGUISHABLE: ${comparison.arms} arms scored identically on ${comparison.cases ?? 'unknown'} case(s) (recall=${comparison.identical.recall}, falsePositiveRate=${comparison.identical.falsePositiveRate}); the per-arm verdicts are not a ranking` : '');
   // `analysis` names the analysis-time values this run applied, so a reader
   // can tell which ceiling produced a skip without re-deriving the default.
   writeOutput({
     manifestId: manifest.id, role: manifest.role, comparisonId, tier,
     analysis: { maxAttemptsPerArm, budgetUsdPerArm },
-    arms: finalResults, controlsDivergence, stampDivergence,
+    arms: finalResults, controlsDivergence, stampDivergence, comparison,
   }, outFile, summaryLine);
   for (const d of stampDivergence) process.stderr.write(`  [manifest-driver] manifest: arm "${d.armId}" is NOT comparable: selection stamp ${d.reason}
 `);
@@ -308,4 +312,19 @@ function applyStampDivergence(results, divergence) {
   return results.map((r) => (by.has(r.armId) ? { ...r, ok: false, outcome: 'not-comparable', notComparable: `selection stamp ${by.get(r.armId)}` } : r));
 }
 
-export const _internals = { computeControlsDivergence, computeStampDivergence, applyStampDivergence, describeSkip };
+/**
+ * Pure: `detectUndistinguishable` over every ok arm that reported metrics. An arm that did not
+ * finish makes the comparison `null` (not every arm was compared), never a tie.
+ * @returns {object|null}
+ */
+function comparisonOf(results) {
+  const scored = results.filter((r) => !r.skipped || r.ok);
+  if (scored.length < 2 || scored.some((r) => !r.ok)) return null;
+  return detectUndistinguishable(scored.map((r) => ({
+    armId: r.armId,
+    metrics: r.result?.result?.metrics ?? null,
+    cases: r.result?.result?.evidence?.selectedKdIds?.length ?? null,
+  })));
+}
+
+export const _internals = { comparisonOf, computeControlsDivergence, computeStampDivergence, applyStampDivergence, describeSkip };
