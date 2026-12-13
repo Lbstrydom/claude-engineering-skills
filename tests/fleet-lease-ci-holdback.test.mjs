@@ -16,8 +16,9 @@ import * as L from '../scripts/lib/fleet/lease.mjs';
 import * as R from '../scripts/lib/fleet/lease-run.mjs';
 import { LIMITS, withRunner } from '../scripts/lib/fleet/lease-model.mjs';
 import { leaseOk as ok, probeFor } from './helpers/fixtures.mjs';
+import { requestsFor, exclusiveRunsFor, validLease as valid } from './helpers/fleet-lease-world.mjs';
 
-const { LeaseSchema, decideAcquire, decideAnnounce, decideRelease, emptyLease } = L;
+const { decideAcquire, decideAnnounce, decideRelease, emptyLease } = L;
 
 const SCOPE = 'win32:box';
 /** Pids in `alive` are running; every other pid is dead. */
@@ -30,10 +31,9 @@ const X3 = { repoKey: 'eeeeeeeeeeee', holder: 'gha' };
 const LABEL = { a: 'o/y', b: 'o/z', c: 'o/x', d: 'o/x2', e: 'o/x3' };
 const repoOf = (id) => LABEL[id.repoKey[0]];
 const T = (hm) => new Date(`2026-11-28T${hm}:00.000Z`);
-const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), forMin: 30, ...extra });
-const run = (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
+const q = requestsFor(repoOf, { forMin: 30 });
+const run = exclusiveRunsFor(q);
 const waiterOf = (lease, id) => (lease.waiters ?? []).find((w) => w.repoKey === id.repoKey);
-const valid = (lease) => { const r = LeaseSchema.safeParse(lease); assert.equal(r.success, true, JSON.stringify(r.error?.issues)); return lease; };
 const ZTOKEN = 'bbbbbbbbbbbbbbbb';
 /** Z holds the slot from 08:00 for 60 minutes (pid 900). */
 const heldByZ = () => ok(decideAcquire(emptyLease(), q(Z, { forMin: 60, pid: 900, newToken: ZTOKEN }), T('08:00'), probeOf(900)));

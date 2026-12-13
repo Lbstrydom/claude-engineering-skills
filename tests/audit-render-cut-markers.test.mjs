@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { mkdtemp as tmpDir } from './helpers/fixtures.mjs';
 
 const { buildAuditUnits, chunkLargeFile, extractImportHead } = await import('../scripts/lib/code-analysis.mjs');
 const { renderChunkContext } = await import('../scripts/lib/audit/map-reduce-scheduler.mjs');
@@ -40,8 +41,6 @@ function bigStylesheet() {
   for (let i = 0; css.length < 266_800; i++) css += `.ai-organiser-key-status-${i} {\n  display: flex;\n  gap: 4px;\n}\n\n`;
   return css + Array.from({ length: 11 }, (_, i) => `.ai-organiser-appended-${i} { color: red; }`).join('\n') + '\n';
 }
-
-function tmpDir(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
 
 /**
  * Walk a rendered chunk: every non-marker line must be the NEXT file line, every gap marker must name exactly the lines

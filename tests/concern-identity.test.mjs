@@ -31,6 +31,7 @@ import {
   findUndecidedReRaises,
 } from '../scripts/lib/concern-identity.mjs';
 import { LedgerEntrySchema } from '../scripts/lib/schemas.mjs';
+import { ledgerOf } from './helpers/fixtures.mjs';
 
 const APIM = 'src/services/azure-apim-base-provider.ts';
 const EGRESS = 'src/services/dataset-egress-serializer.ts';
@@ -68,7 +69,6 @@ function raise(category, affectedFiles, over = {}) {
   };
 }
 
-const ledgerOf = (...entries) => ({ version: 1, entries });
 const hardSuppressed = (r) => r.suppressed.find((s) => s.matchedSource === 'ruling-count');
 
 let saved;

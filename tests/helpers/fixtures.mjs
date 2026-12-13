@@ -8,6 +8,7 @@
  */
 
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -580,3 +581,27 @@ export const repoOfAB = (id) => (id.repoKey.startsWith('a') ? 'o/a' : 'o/b');
 
 /** Liveness probe where only the listed pids are alive, for a given scope. */
 export const probeFor = (scope) => (...alive) => ({ scope, isPidAlive: (p) => alive.includes(p) });
+
+/** Signal-kill `pid`, ignoring a process that is already gone. */
+export const killQuietly = (pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
+
+/** Write `.audit-loop/checklist.json` under `dir` with these entries. */
+export const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
+
+/** Hex sha256 of a string or Buffer. */
+export const sha256Hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+/** `sha256:<hex>` of a string's bytes — the form sync manifests and receipts record. */
+export const sha256Tagged = (s) => `sha256:${crypto.createHash('sha256').update(Buffer.from(s)).digest('hex')}`;
+
+/** A path with forward slashes, case preserved. */
+export const forwardSlashes = (p) => String(p).replace(/\\/g, '/');
+
+/** Run `fn` with `console.error` silenced. */
+export const quietly = (fn) => { const orig = console.error; console.error = () => {}; try { return fn(); } finally { console.error = orig; } };
+
+/** A version-1 round ledger wrapping the given entries. */
+export const ledgerOf = (...entries) => ({ version: 1, entries });
+
+/** Parse the JSON file at `rel` under `root`. */
+export const readJsonIn = (root, rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf-8'));

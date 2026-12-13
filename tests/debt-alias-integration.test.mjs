@@ -13,6 +13,7 @@
 import { test, describe, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { vec768 as vec } from './helpers/db-fixtures.mjs';
 
 const TEST_URL = process.env.AUDIT_DB_TEST_URL;
 const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
@@ -20,9 +21,6 @@ const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 const SPACE = { provenanceId: 'test-model', dim: 768 };
 
 /** A 768-dim vector with the given values in its first 3 components. */
-function vec(a = 0, b = 0, c = 0) {
-  return [a, b, c, ...new Array(765).fill(0)];
-}
 
 describe('debt-alias.mjs — real Postgres cosine query (DB integration)', { skip }, () => {
   let q, getPool, findNearDuplicateDebtTopic, populateContentAliases, upsertDebtEntries, debtAliasInternals, repoIdA, repoIdB;

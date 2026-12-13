@@ -2,8 +2,7 @@
 // sibling keeps finishing short subtests, so the file never looks quiet. The hung teardown must still be named and stopped
 // at the per-test limit: the guard's end line is written after the test's own after hooks. Not in the default globs.
 import { describe, it } from 'node:test';
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+import { setTimeout as sleep } from 'node:timers/promises';
 
 describe('pair', { concurrency: true }, () => {
   it('teardown hangs', (t) => {

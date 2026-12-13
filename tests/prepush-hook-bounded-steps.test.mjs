@@ -31,12 +31,10 @@ import { decideAcquire } from '../scripts/lib/fleet/lease.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
 import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
 import { pidAlive as alive } from './helpers/fixtures.mjs';
+import { mkdtemp as tmpDir, rmrf } from './helpers/fixtures.mjs';
 
 const { HOOK_BODY } = _internals;
 const HAS_BASH = hasBash();
-
-function tmpDir(prefix) { return fs.mkdtempSync(path.join(os.tmpdir(), prefix)); }
-function rmrf(p) { fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 
 // ── A. branchOwnedChangedFiles ──────────────────────────────────────────────────────────────────────────────────────────────────
 function fakeGit(map) {

@@ -29,11 +29,11 @@ import {
   buildReceiptEntry, appendReceiptEntry, verifyReceiptStructure,
 } from '../scripts/lib/sync-receipt.mjs';
 import { writeFile } from './helpers/fixtures.mjs';
+import { sha256Tagged as sha } from './helpers/fixtures.mjs';
 
 const { gate2B, formatText } = _internals;
 
 let root;
-const sha = (s) => `sha256:${crypto.createHash('sha256').update(Buffer.from(s)).digest('hex')}`;
 const commit = (c) => c.repeat(40).slice(0, 40);
 
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'iso-receipt-')); });

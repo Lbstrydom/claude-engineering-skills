@@ -45,6 +45,7 @@ import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { stripAnsi } from './fixtures.mjs';
 
 import {
   installTimeouts, requiredDeps, OPTIONAL_DEPS, MAX_TIMEOUT_MS,
@@ -290,3 +291,18 @@ export function whySyncFailed(r) {
 export function git(args, cwd) {
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8', windowsHide: true });
 }
+
+/** `sync`-style factory: a non-interactive sync CLI run into the target `getTarget()` names at call time. */
+export const syncInto = (getTarget, opts) => () => runSyncCli(['--target-path', getTarget(), '--no-prompt'], opts);
+
+/** A non-interactive sync into `root`, with the colour-free output as `text`. */
+export async function syncAndStrip(root, extra = []) {
+  const r = await runSyncCli(['--target-path', root, '--no-prompt', ...extra]);
+  return { ...r, text: stripAnsi(r.out) };
+}
+
+/** `sourceBlob`-style factory: the bytes of `rel` at revision `rev` in `repoRoot`. */
+export const blobReader = (repoRoot, rel) => (rev) => execFileSync('git', ['-C', repoRoot, 'show', `${rev}:${rel}`], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+
+/** `lastSync`-style factory over a consumer's `read(rel)`: the newest entry of its sync receipt. */
+export const lastSyncOf = (read) => () => JSON.parse(read('.sync-receipt.json')).recentSyncs[0];

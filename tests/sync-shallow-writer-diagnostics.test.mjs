@@ -8,13 +8,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 
 import { createPriorUpstreamResolver } from '../scripts/lib/sync-divergence.mjs';
 import { shallowReport, summariseGitProcess } from './helpers/shallow-diagnostics.mjs';
 import { git } from './helpers/consumer-fixture.mjs';
+import { sha256Hex as sha } from './helpers/fixtures.mjs';
 
-const sha = (s) => createHash('sha256').update(s).digest('hex');
 let tmp; let oid;
 before(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ces-shallow-diag-')));

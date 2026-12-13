@@ -20,6 +20,7 @@ import { _internals as soloCtl } from '../scripts/solo-control-audit.mjs';
 import { claimConflictBucket, resolveRedoRows } from '../scripts/lib/campaign/redo.mjs';
 import { othersFor } from '../scripts/lib/fleet/facts.mjs';
 import { decideClaim } from '../scripts/lib/fleet/overlap.mjs';
+import { refusingPolicy, soloControlCli as cli } from './helpers/solo-control.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -259,20 +260,7 @@ function inTemp(fn) {
 }
 /** Inert placeholder keys: a regressed guard turns into a fast 401, never spend. The repo is found via
  * SOLO_CONTROL_REPO_ROOTS while OUT_DIR resolves under the temp cwd, so no real artifact is touched. */
-function cli(cwd, args, extraEnv = {}) {
-  const env = {
-    ...process.env, OPENAI_API_KEY: 'scrubbed', ANTHROPIC_API_KEY: 'scrubbed', GEMINI_API_KEY: 'scrubbed', DEEPSEEK_API_KEY: 'scrubbed',
-    OPENROUTER_API_KEY: 'scrubbed', CLAUDE_BACKEND: 'sdk', SOLO_CONTROL_REPO_ROOTS: REPO_ROOT, MODEL_CATALOG_REFRESH: 'skip', ...extraEnv,
-  };
-  const r = spawnSync('node', [path.join(REPO_ROOT, 'scripts/solo-control-audit.mjs'), ...args], { cwd, encoding: 'utf8', env });
-  return { out: `${r.stdout || ''}${r.stderr || ''}`, stdout: r.stdout || '', status: r.status };
-}
 const HEAD = spawnSync('git', ['-C', REPO_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-const refusingPolicy = (dir) => {
-  const p = path.join(dir, 'policy.json');
-  fs.writeFileSync(p, JSON.stringify({ version: 2, repos: { 'github.com/nobody/else': ['openai', 'gemini', 'openrouter', 'anthropic'] } }));
-  return { SOLO_CONTROL_RECIPIENT_POLICY_PATH: p };
-};
 
 describe('CLI: flags are validated before any work (exit 2)', () => {
   for (const [args, re] of [

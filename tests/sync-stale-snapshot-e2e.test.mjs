@@ -12,8 +12,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { seedInstalledDeps, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
 import { readerOf, stripAnsi } from './helpers/fixtures.mjs';
+import { syncInto, blobReader } from './helpers/consumer-fixture.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_REL = 'tests/fixtures/expected-schema.json';
@@ -21,9 +22,9 @@ const DST_REL = '.audit-loop/expected-schema.json';
 
 let tmp;
 let consumer;
-const sync = () => runSyncCli(['--target-path', consumer, '--no-prompt']);
+const sync = syncInto(() => consumer);
 const read = readerOf(() => consumer);
-const sourceBlob = (rev) => execFileSync('git', ['-C', REPO_ROOT, 'show', `${rev}:${SRC_REL}`], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
+const sourceBlob = blobReader(REPO_ROOT, SRC_REL);
 
 before(async () => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ces-stale-snap-')));

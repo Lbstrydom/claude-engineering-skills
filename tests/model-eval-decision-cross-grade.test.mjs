@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { evaluateCrossGrade, controlPassesSingle, makeGeminiInvoker, runCrossGrade, CROSS_GRADE_RULE } from '../scripts/lib/model-eval/decision/cross-grade.mjs';
 import { gradeOnce } from '../scripts/lib/model-eval/decision/judge.mjs';
 import { createMeter } from '../scripts/lib/model-eval/decision/meter.mjs';
+import { noEgress, fakeZodTextFormat } from './helpers/model-eval-decision.mjs';
 
 const CASE = Object.freeze({
   id: 'fx',
@@ -27,8 +28,6 @@ const goodGrade = {
   decisionCorrect: { value: true, quote: 'keep the test as it is' },
   rationale: 'ok',
 };
-const noEgress = () => {};
-const fakeZodTextFormat = (schema, name) => ({ type: 'json_schema', name, schema });
 
 // ── evaluateCrossGrade: pure rule ───────────────────────────────────────────
 const prim = (gradeId, q1, c1, q2 = q1, c2 = c1) => [

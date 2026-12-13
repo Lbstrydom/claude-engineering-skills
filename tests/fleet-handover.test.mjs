@@ -23,8 +23,6 @@ import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-
 /** A config root holding one project's memory, a scheduled task and a settings file. */
 function seedConfig(root, { slug = 'c--GIT-demo', files = { 'MEMORY.md': '- index\n', 'a.md': 'alpha\n', 'sub/b.md': 'beta\n' }, task = 'weekly-check' } = {}) {
   for (const [rel, body] of Object.entries(files)) {
