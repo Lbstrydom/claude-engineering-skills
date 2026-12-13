@@ -65,5 +65,10 @@ test('a store row carries timestamptz columns as Date objects; the base row must
     const ctx = selectEventSource({ repoId: null, cloudEnabled: false });
     const res = await persistDebtEntries(ctx, [buildAcceptedPermanentEntry(raw, { rationale: 'deliberate acceptance', approver: 'a' }, '2026-12-13T00:00:00.000Z', 4000)], { ledgerPath });
     assert.deepEqual(res.rejected, []);
+    assert.equal(res.inserted + res.updated, 1);
+    const row = readPersistedDebtEntries(ledgerPath).find((e) => e.topicId === 'storeonly0002');
+    assert.equal(row.deferredReason, 'accepted-permanent');
+    assert.equal(row.deferredAt, '2026-11-01T00:00:00.000Z');
+    assert.equal(row.reviewDeadline, '2027-01-01T00:00:00.000Z');
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });
