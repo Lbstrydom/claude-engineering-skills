@@ -77,8 +77,7 @@ duplicate oracle. The test-helper ratchet (`test-helper-dups.mjs`) covers the te
 
 New `tests/drift-section-b.test.mjs`: each new owner function; `isSameFile` through a hard link; `readRegularFile`
 refuses a link and reads a regular file; the linked-`projects` inventory reports an error; the `..notes` path is inside;
-the pilot-score overwrite refusal and interrupted-then-rerun repair; a dangling-link alias pair; directory-fsync error propagation; the ambiguous store topic; the deferred lease line; the stderr line on a failed
-merge. Existing suites of every touched module stay green, plus `npm run bundle:deps:check`, the relocation tests,
+the pilot-score overwrite refusal and identical re-run; a dangling-link alias pair; directory-fsync error propagation; the ambiguous store topic; the deferred lease line; (the stderr line on a failed merge is one print statement, left to the existing serial suite). Existing suites of every touched module stay green, plus `npm run bundle:deps:check`, the relocation tests,
 `size:ratchet:gate` and `check`.
 
 ## 6. Acceptance criteria
