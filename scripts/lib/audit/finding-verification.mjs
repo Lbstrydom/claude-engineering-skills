@@ -66,8 +66,21 @@ const ENTITY_NOUN = '(?:module|file|script|test|spec|import|export|symbol|depend
  * Determiners/relativisers ("that", "which") are deliberately absent: "is
  * missing that null check" is transitive.
  */
+/**
+ * A LOCATION preposition is predicative only when what follows names the whole
+ * repository. "`x` is missing from the repo" is an existence claim; "`x` is
+ * missing from the route table" says the entity exists and is absent from ONE
+ * PLACE, so resolving its path would refute a true integration finding.
+ */
+const REPO_WIDE =
+  '\\s+(?:(?:the|this|our)\\s+)?'
+  + '(?:(?:found-)?file[- ]?set|repo(?:sitory)?(?:[- ](?:inventory|tree|checkout|file[- ]set))?|code ?base|'
+  + 'project(?: tree)?|(?:working |source )?tree|inventory|disk|file ?system)'
+  // The phrase must END there: any further qualifier ("repository's barrel", "repo exports") names one place.
+  + '(?=\\s*(?:$|[.,;:!?)\\]}"`\\n\\r—–]|\'(?!s\\b)|(?:and|or|but|so|which|entirely|completely|altogether|although|even|despite)\\b))';
 const PREDICATIVE_CONTINUATION =
-  'from|in|into|on|at|under|over|within|across|throughout|after|before|since|'
+  '(?:from|in|into|on|at|under|within|across|throughout)(?=' + REPO_WIDE + ')|'
+  + 'after|before|since|'
   + 'for|despite|although|though|while|whereas|because|'
   + 'and|or|but|so|yet|'
   + 'entirely|completely|altogether|wholly|outright|still|also|too|again|here|there';

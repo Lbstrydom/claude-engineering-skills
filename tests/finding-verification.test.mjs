@@ -479,3 +479,26 @@ describe('effectiveSeverity / countsTowardVerdict — the single read accessor',
     assert.equal(isRefuted(f), false);
   });
 });
+
+describe('a location-scoped "missing from X" is not a repository absence claim', () => {
+  const run = (detail) => verifyExistenceFindings([finding({ category: 'Wiring', detail })], { repoFiles: REPO })[0];
+
+  it('does not refute a finding that the entity is absent from one place', () => {
+    for (const detail of [
+      'The module `scripts/lib/secret-patterns.mjs` is missing from the barrel export list.',
+      'The module `scripts/lib/secret-patterns.mjs` is missing in the redaction path.',
+      'The module `scripts/lib/secret-patterns.mjs` is missing from the repository index.',
+      'The module `scripts/lib/secret-patterns.mjs` is missing from the repository\'s barrel export list.',
+      'The module `scripts/lib/secret-patterns.mjs` is missing from the repository exports.',
+    ]) {
+      assert.notEqual(run(detail).verification?.verification, 'refuted', detail);
+    }
+  });
+
+  it('still refutes when the location is the whole repository', () => {
+    for (const where of ['the repo', 'the codebase', 'the repository inventory', 'disk']) {
+      const v = run(`The module \`scripts/lib/secret-patterns.mjs\` is missing from ${where}.`).verification;
+      assert.equal(v?.verification, 'refuted', where);
+    }
+  });
+});
