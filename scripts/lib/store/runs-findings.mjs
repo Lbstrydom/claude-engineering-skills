@@ -26,6 +26,7 @@ import { many, one, query, insertReturning, updateWhere, deleteWhere, withTx, pg
 import { getPool } from '../db/client.mjs';
 import { isCloudEnabled, getRepoIdByName } from './repo.mjs';
 import { findingKeyString, selectFindingRow } from './finding-identity.mjs';
+import { runRepoGuard } from './run-scope.mjs';
 import { applyFindingWrite } from './finding-write.mjs';
 import { applyFinalReviewDisposition } from './adjudication-events.mjs';
 import { captureIdentityColumns, reconcileReusedRunLinkage } from './capture-identity.mjs';
@@ -1547,92 +1548,19 @@ export async function recordFinalReviewFix(runId, fingerprint, opts = {}) {
  *
  * An absent `runId` is still `false` — that is a real answer, not a failed probe.
  */
-export async function auditRunExists(runId) {
+export async function auditRunExists(runId, { repoId } = {}) {
   if (!runId) return false;
   if (!await isCloudEnabled()) return null;
   try {
-    const row = await one(`SELECT id FROM audit_runs WHERE id = $1`, [runId]);
+    const row = await one(`SELECT id FROM audit_runs WHERE id = $1${repoId == null ? '' : ' AND repo_id = $2'}`, repoId == null ? [runId] : [runId, repoId]);
     return !!row?.id;
   } catch {
     return null;
   }
 }
 
-/**
- * Reconciliation writeback (WS1 §1.3b R2-H3): flag findings the final ledger
- * never adjudicated as `needs_triage` rather than leaving them silently
- * `pending`/null, so a truncated ledger can't dark-drop a finding. Idempotent
- * and NON-destructive — only rows with no terminal `adjudication_outcome` and
- * no existing user_action (or already `needs_triage`) are touched, so a real
- * accepted/dismissed outcome is never clobbered on a re-run.
- * @param {string} runId
- * @param {string[]} fingerprints  finding_fingerprint values the ledger omitted
- * @returns {Promise<{updated: number}>}
- */
-export async function markRunFindingsNeedsTriage(runId, fingerprints) {
-  if (!runId || !await isCloudEnabled()
-      || !Array.isArray(fingerprints) || fingerprints.length === 0) {
-    return { updated: 0 };
-  }
-  try {
-    const rows = await many(
-      `UPDATE audit_findings
-          SET user_action = 'needs_triage'
-        WHERE run_id = $1
-          AND finding_fingerprint = ANY($2::text[])
-          AND adjudication_outcome IS NULL
-          AND (user_action IS NULL OR user_action = 'needs_triage')
-        RETURNING id`,
-      [runId, fingerprints],
-    );
-    return { updated: Array.isArray(rows) ? rows.length : 0 };
-  } catch (err) {
-    process.stderr.write(`  [learning] markRunFindingsNeedsTriage failed: ${err.message}\n`);
-    return { updated: 0 };
-  }
-}
-
-/**
- * Sibling of `markRunFindingsNeedsTriage` for CONTROL-STATE marker findings
- * (e.g. `ADJACENCY_INCOMPLETE` — see `scripts/lib/audit/control-markers.mjs`):
- * a ledger never adjudicates them because they are not real findings, so
- * without this they'd fall through to the same `needs_triage` reconciliation
- * as a genuinely un-ruled finding and clutter the human triage queue with
- * byte-identical machine noise. Routes them to their own terminal
- * `auto_dismissed` bucket instead — `pending_triage_findings` only selects
- * `needs_triage`, so this alone keeps them off the weekly digest. Same
- * guard shape as `markRunFindingsNeedsTriage`: idempotent, and never
- * clobbers a real adjudication or a differing prior user_action.
- * @param {string} runId
- * @param {string[]} fingerprints  finding_fingerprint values identified as control markers
- * @param {string} reason  human-readable dismiss_reason (which control-marker class matched)
- * @returns {Promise<{updated: number}>}
- */
-export async function markRunFindingsAutoDismissed(runId, fingerprints, reason) {
-  if (!runId || !await isCloudEnabled()
-      || !Array.isArray(fingerprints) || fingerprints.length === 0) {
-    return { updated: 0 };
-  }
-  try {
-    // Own-model telemetry gap 3: a control marker's class is known by construction.
-    const hasClass = await strictColumnExists('audit_findings', 'dismiss_reason_class', many, isCloudEnabled);
-    const rows = await many(
-      `UPDATE audit_findings
-          SET user_action = 'auto_dismissed',
-              dismiss_reason = $3${hasClass ? ", dismiss_reason_class = 'control-marker'" : ''}
-        WHERE run_id = $1
-          AND finding_fingerprint = ANY($2::text[])
-          AND adjudication_outcome IS NULL
-          AND (user_action IS NULL OR user_action IN ('needs_triage', 'auto_dismissed'))
-        RETURNING id`,
-      [runId, fingerprints, reason || 'control-marker: auto-dismissed (not a real finding)'],
-    );
-    return { updated: Array.isArray(rows) ? rows.length : 0 };
-  } catch (err) {
-    process.stderr.write(`  [learning] markRunFindingsAutoDismissed failed: ${err.message}\n`);
-    return { updated: 0 };
-  }
-}
+// ── ledger reconciliation writers: moved to ./run-reconcile.mjs (this file may not grow) ──
+export { markRunFindingsNeedsTriage, markRunFindingsAutoDismissed } from './run-reconcile.mjs';
 
 /**
  * Read the shadow-A/B measurement surface for a repo by name (plan §6). Queries
@@ -2014,7 +1942,7 @@ export async function getPassTimings(deps = {}) {
  * @returns {Promise<Array<object>|null>}
  */
 export async function getRunFindings(runId, deps = {}) {
-  const { many: manyFn = many, isCloudEnabled: cloudFn = isCloudEnabled } = deps;
+  const { many: manyFn = many, isCloudEnabled: cloudFn = isCloudEnabled, repoId } = deps;
   if (!runId) return null;
   if (!await cloudFn()) return null;
 
@@ -2025,14 +1953,17 @@ export async function getRunFindings(runId, deps = {}) {
   if (await columnExists('audit_findings', 'adjudication_outcome', manyFn, cloudFn)) cols.push('adjudication_outcome');
   if (await columnExists('audit_findings', 'remediation_state', manyFn, cloudFn)) cols.push('remediation_state');
 
+  const params = [runId];
   const sql =
     `SELECT ${cols.map((c) => `"${c}"`).join(', ')}\n` +
     `  FROM audit_findings\n` +
-    ` WHERE run_id = $1\n` +
+    ` WHERE run_id = $1 ${runRepoGuard('run_id', params, repoId)}\n` +
     ` ORDER BY CASE severity WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,\n` +
     `          round_raised, pass_name, primary_file NULLS LAST, id`;
 
-  const rows = await manyFn(sql, [runId]);
+  const rows = await manyFn(sql, params);
+  // A run another repo owns is `null`, never `[]` (which means "a real run with no findings").
+  if (rows.length === 0 && repoId != null && (await manyFn(`SELECT 1 FROM audit_runs WHERE id = $1 AND repo_id = $2`, [runId, repoId])).length === 0) return null;
   return rows.map((r) => ({
     id: r.id,
     fingerprint: r.finding_fingerprint,
@@ -2123,7 +2054,7 @@ export async function getRecentFindingsByRepo(
  * @returns {Promise<object|null>}
  */
 export async function getRunMeta(runId, deps = {}) {
-  const { one: oneFn = one, many: manyFn = many, isCloudEnabled: cloudFn = isCloudEnabled } = deps;
+  const { one: oneFn = one, many: manyFn = many, isCloudEnabled: cloudFn = isCloudEnabled, repoId } = deps;
   if (!runId) return null;
   if (!await cloudFn()) return null;
 
@@ -2132,8 +2063,8 @@ export async function getRunMeta(runId, deps = {}) {
     if (await columnExists('audit_runs', c, manyFn, cloudFn)) cols.push(c);
   }
 
-  const sql = `SELECT ${cols.map((c) => `"${c}"`).join(', ')} FROM audit_runs WHERE id = $1`;
-  const row = await oneFn(sql, [runId]);
+  const sql = `SELECT ${cols.map((c) => `"${c}"`).join(', ')} FROM audit_runs WHERE id = $1${repoId == null ? '' : ' AND repo_id = $2'}`;
+  const row = await oneFn(sql, repoId == null ? [runId] : [runId, repoId]);
   if (!row) return null;
   return {
     id: row.id,

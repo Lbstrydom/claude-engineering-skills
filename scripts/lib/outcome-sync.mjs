@@ -177,7 +177,7 @@ function dbRuling(f) {
  * @param {number} round
  * @returns {Promise<boolean>}
  */
-async function writeCloudOutcomes(store, runId, enriched, passCounts, round) {
+async function writeCloudOutcomes(store, runId, enriched, passCounts, round, repoId = null) {
   if (typeof store.recordAdjudicationEvent === 'function') {
     // The receipt a capture query requires (audit-telemetry-capture Decision 2): outcome-sync writes AFTER the run
     // row's own `run_status` was settled, so it accounts for itself.
@@ -202,7 +202,7 @@ async function writeCloudOutcomes(store, runId, enriched, passCounts, round) {
         // `unclassified` = the ledger entry named no class; never NULL, never a
         // silent `other` — the census reports the unclassified share.
         dismissReasonClass: f.adjudicationOutcome === 'dismissed' ? (f._dismissReasonClass ?? 'unclassified') : undefined,
-      });
+      }, { repoId });
       // write-boundary-hardening plan Phase 4: the write's outcome is now a
       // typed result instead of a discarded `undefined` — surface a failure
       // rather than silently proceeding as though the event was recorded.
@@ -262,7 +262,7 @@ export async function recordTriageOutcomes(store, runId, findings, ledger, opts 
   let cloudOk = false;
   if (store && runId) {
     try {
-      cloudOk = await writeCloudOutcomes(store, runId, enriched, passCounts, round);
+      cloudOk = await writeCloudOutcomes(store, runId, enriched, passCounts, round, opts.repoId ?? null);
     } catch (err) {
       process.stderr.write(`  [outcome-sync] Cloud write failed: ${err.message} — local only\n`);
     }

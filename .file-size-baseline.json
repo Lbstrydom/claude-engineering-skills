@@ -13,7 +13,7 @@
     "scripts/lib/model-resolver.mjs": 1109,
     "scripts/lib/schemas.mjs": 1685,
     "scripts/lib/store/campaign.mjs": 1804,
-    "scripts/lib/store/runs-findings.mjs": 2794,
+    "scripts/lib/store/runs-findings.mjs": 2723,
     "scripts/lib/sync-isolation-verify.mjs": 1043,
     "scripts/lib/upstream/commands.mjs": 1090,
     "scripts/openai-audit.mjs": 1321,

@@ -212,7 +212,12 @@ export async function finalizeOutcomesCmd(ctx) {
 
   // Tri-state: null means the PROBE failed. Reporting that as UNKNOWN_RUN
   // blamed the operator's --run-id for the store being unreachable.
-  const runExists = await ctx.deps.auditRunExists(runId);
+  const scope = await ctx.resolveScope();
+  const repoId = scope.kind === 'scoped' ? scope.repoId : null;
+  if (repoId == null) {
+    throw new CommandError('REPO_UNVERIFIED', `repo scope did not resolve (${scope.kind}) — refusing to write against run_id ${runId} without an ownership check`);
+  }
+  const runExists = await ctx.deps.auditRunExists(runId, { repoId });
   if (runExists === null) {
     throw new CommandError('STORE_UNAVAILABLE',
       `cannot verify run_id ${runId}: AUDIT_DB_URL is configured but the store could not be queried. Not treating this as an unknown run — fix connectivity and re-run.`);
@@ -229,7 +234,7 @@ export async function finalizeOutcomesCmd(ctx) {
     refreshRunAdjudicationCounts: ctx.deps.refreshRunAdjudicationCounts,
   };
   const status = await finalizeRoundOutcomes(
-    { result: { ...result, _cloudRunId: runId }, ledger, round, store, sid: runId },
+    { result: { ...result, _cloudRunId: runId }, ledger, round, store, sid: runId, repoId },
   );
   const { enriched, cloudOk, needsTriage, autoDismissed } = status;
   // Control-marker findings (e.g. ADJACENCY_INCOMPLETE) route to
