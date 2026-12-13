@@ -240,10 +240,11 @@ export function leaseRunResult(res, { say = () => {}, cmd, timeoutMin, cmdName =
   const o = res.result;
   // Inside an enclosing run's lease there is nothing of ours to release: that is not a failed release.
   const released = res.nested === true || res.released?.ok === true;
-  const slotWord = res.nested ? ' (the enclosing lease run owns the slot)' : released ? ' and the slot released' : ' but the slot could NOT be released (see above)';
+  const kept = res.released?.kept === true; // held on purpose after a failed stop
+  const slotWord = res.nested ? ' (the enclosing lease run owns the slot)' : released ? ' and the slot released' : kept ? ' and the slot is kept held (see above)' : ' but the slot could NOT be released (see above)';
   const stopFailed = o.stopFailed?.length ? o.stopFailed : null;
-  // c729: a stop that FAILED leaves the tree possibly running while the slot is released below - say so, never a quiet "stopped".
-  if (stopFailed) say(`WARNING: stopping the command's process tree FAILED (${stopFailed.join('; ')}). ${o.abandoned ? 'The command was ABANDONED still running. ' : ''}It may still be running on this machine and ${res.nested ? 'the enclosing lease run still holds the slot' : released ? 'the slot is released regardless' : 'the slot could not be released either'}: check for stray processes before starting heavy work.`);
+  // c729: a stop that FAILED leaves the tree possibly running - say so, never a quiet "stopped". The slot is not released then.
+  if (stopFailed) say(`WARNING: stopping the command's process tree FAILED (${stopFailed.join('; ')}). ${o.abandoned ? 'The command was ABANDONED still running. ' : ''}It may still be running on this machine and ${res.nested ? 'the enclosing lease run still holds the slot' : kept ? 'the slot is kept held until its lease expires' : released ? 'the slot was already released' : 'the slot could not be released either'}: check for stray processes before starting heavy work.`);
   let exitCode;
   let child = false;
   if (o.spawnError) { say(describeSpawnFailure({ cmd, spawnError: o.spawnError, target: o.target, cwd: process.cwd() })); exitCode = 127; }

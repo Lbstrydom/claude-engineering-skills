@@ -85,6 +85,22 @@ describe('renderOutbound(.mcp.json) — merge semantics', () => {
     assert.equal(p.extra, true);
   });
 
+  it("a same-name server of another transport loses that transport's keys, not its own extras", () => {
+    const theirs = JSON.stringify({ mcpServers: { playwright: { type: 'http', url: 'https://x.example/mcp', headers: { a: 'b' }, extra: true } } });
+    const p = JSON.parse(render(SRC, theirs).content).mcpServers.playwright;
+    assert.equal(p.command, ours.mcpServers.playwright.command);
+    assert.equal('url' in p, false);
+    assert.equal('headers' in p, false);
+    assert.notEqual(p.type, 'http');
+    assert.equal(p.extra, true);
+  });
+
+  it('a url server over a consumer stdio one does not inherit `type: stdio`', () => {
+    const url = JSON.stringify({ mcpServers: { s: { url: 'https://x.example/mcp' } } });
+    const theirs = JSON.stringify({ mcpServers: { s: { type: 'stdio', command: 'node', args: ['a.js'] } } });
+    assert.deepEqual(JSON.parse(render(url, theirs).content).mcpServers.s, { url: 'https://x.example/mcp' });
+  });
+
   it('malformed consumer JSON is a collision: the sync does not claim the file', () => {
     const bad = decideUnmanifested({
       srcRel: '.mcp.json', dstRel: '.mcp.json', destContent: '{ not json', sourceText: SRC, rewriteConfig: cfg, bannerMarker: 'x',
@@ -173,6 +189,15 @@ describe('gate 10 + manifest field: real sync, reload through the schema, runGat
     editJson(path.join(tmp, '.mcp.json'), (j) => { j.mcpServers.corp = { type: 'http', url: 'https://x.example/mcp' }; });
     assert.equal(gate().result, 'pass');
     assert.equal(exitOf(tmp), 0);
+  }));
+
+  it('a server the consumer already had survives a real sync', () => withConsumer(({ tmp }) => {
+    const servers = JSON.parse(fs.readFileSync(path.join(tmp, '.mcp.json'), 'utf8')).mcpServers;
+    assert.deepEqual(servers.corp, { type: 'http', url: 'https://x.example/mcp' });
+    assert.ok(servers.playwright);
+  }, (tmp) => {
+    seedPinnedConsumer(tmp);
+    fs.writeFileSync(path.join(tmp, '.mcp.json'), JSON.stringify({ mcpServers: { corp: { type: 'http', url: 'https://x.example/mcp' } } }));
   }));
 
   it('declared: either file claimed in .sync-overrides.json means no compare, exit 0 even with a mismatch', () => withConsumer(({ tmp, gate }) => {

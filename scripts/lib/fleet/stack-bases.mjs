@@ -20,6 +20,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { atomicWriteFileSync } from '../file-io.mjs';
 import { OID_RE } from './contracts.mjs';
 import { assertManaged, storageKey } from './registry.mjs';
 
@@ -42,7 +43,8 @@ export function writeStackBase(dir, { id, gen, base, oid, at }) {
   const file = fileFor(dir, id, gen, base);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
-    fs.writeFileSync(file, `${JSON.stringify(rec, null, 2)}\n`, { flag: 'wx' });
+    // Complete before it is visible under its name: a crash never leaves a partial record that blocks every later write.
+    atomicWriteFileSync(file, `${JSON.stringify(rec, null, 2)}\n`, { exclusive: true });
     return { created: true };
   } catch (e) {
     if (e.code === 'EEXIST') return { created: false };
