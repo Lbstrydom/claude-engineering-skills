@@ -196,14 +196,9 @@ export function classifyGitignoreTransition(headText, workText) {
     // The sync replaces a block in place, so the surroundings are exact.
     if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
   } else {
-    // A first insertion appends: the old lines, at most the one separator blank line, the block, the final newline.
-    const old = [...head.before];
-    while (old.length > 0 && old.at(-1) === '') old.pop();
-    const added = work.before.slice(old.length);
-    const kept = same(old, work.before.slice(0, old.length));
-    const headEndsBlank = head.before.length - old.length > 1;
-    const allowed = headEndsBlank ? head.before.length - old.length - 1 : 1;
-    if (!kept || added.length > allowed || added.some((l) => l !== '') || !same(work.after, [''])) return 'mixed';
+    // A first insertion is exactly what the writer produces from the old text: ask it, rather than describe it.
+    const inserted = updateManagedBlock(headText === null ? null : lf(headText), work.block.slice(1, -1));
+    if (lf(workText) !== inserted.content) return 'mixed';
   }
   // Same surroundings AND the same block, yet the texts differ (we already ruled out line endings): only blank lines moved - a hand edit, and
   // nothing the sync wrote. Reporting it block-only would commit a change that is not the block's (final review G1).

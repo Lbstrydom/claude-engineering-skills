@@ -133,6 +133,16 @@ describe('the .gitignore ownership question', () => {
     assert.equal(classifyGitignoreTransition('a\n', work.replace('a\n\n', 'a\n\n\n')), 'mixed');
   });
 
+  it('a first insertion is judged against what the writer would produce, for every kind of base', () => {
+    for (const base of [null, '', 'a\n', 'a', 'a\n\n\n']) {
+      assert.equal(classifyGitignoreTransition(base, updateManagedBlock(base, ['x/']).content), 'block-only', JSON.stringify(base));
+    }
+    const fresh = updateManagedBlock(null, ['x/']).content;
+    assert.equal(classifyGitignoreTransition(null, `\n${fresh}`), 'mixed');
+    const trimmedTail = updateManagedBlock('a\n', ['x/']).content.replace('a\n\n', 'a\n');
+    assert.equal(classifyGitignoreTransition('a\n\n\n', trimmedTail), 'mixed', 'deleted blank lines are an edit');
+  });
+
   it('replacing a block leaves mixed line endings outside it untouched', () => {
     const head = `a\r\nb\n${updateManagedBlock('', ['x/']).content.trim()}\nc\r\n`;
     const out = updateManagedBlock(head, ['y/']).content;
