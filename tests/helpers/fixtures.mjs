@@ -411,7 +411,7 @@ export function rmrfBestEffort(p) {
 /** `const mkTmp = useTempDirs(after)` — a mkdtemp that remembers each directory and removes them all in the suite's `after` hook. */
 export function useTempDirs(after) {
   const dirs = [];
-  after(() => { for (const d of dirs) rmrf(d); });
+  after(() => { for (const d of dirs) rmrfBestEffort(d); });
   return (prefix) => { const d = fs.mkdtempSync(prefix); dirs.push(d); return d; };
 }
 

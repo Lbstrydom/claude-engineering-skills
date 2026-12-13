@@ -1,6 +1,7 @@
 /**
- * @fileoverview AIO-5 (docs/plans/drift-backlog-burndown.md Phase 3): an adjacency LIMIT that was reached is an UNMEASURED coverage
- * notice naming the setting, not a MEDIUM quick-fix finding nobody can clear. A FAILURE to read stays a blocking finding. Each test
+ * @fileoverview AIO-5 (docs/plans/drift-backlog-burndown.md Phase 3): an adjacency LIMIT that was reached adds an UNMEASURED coverage
+ * notice naming the setting, and keeps its blocking MEDIUM quick-fix control finding (REQ-safety-01c256d4, REQ-safety-38b1baaa: the plan's first
+ * design, replacing the finding with the notice, was reverted in cluster C round 2). A FAILURE to read stays a blocking finding. Each test
  * drives both bound kinds end to end: detector record -> composed result -> pass -> coverage ledger -> summary line -> final-gate envelope.
  */
 import { describe, test } from 'node:test';
