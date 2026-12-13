@@ -552,6 +552,25 @@ test('literal pathspecs: a tracked caps[1].json beside caps1.json restores ONLY 
   } finally { r.cleanup(); }
 });
 
+test('a directory the PR added under a registered glob is removed with its file, not left empty', () => {
+  const r = makeRepo();
+  try {
+    baseFixture(r);
+    r.put('.gate-files.json', JSON.stringify({ ...REG, files: REG.files.map((f) => (f.path === 'gc/*.json' ? { ...f, path: 'gc/**' } : f)) }, null, 2));
+    const base = r.commit('recursive glob');
+    r.put('gc/newdir/two.json', JSON.stringify({ version: 1, gates: [] }));
+    const head = r.commit('pr');
+    const snap = buildSnapshot({ repoRoot: r.dir, base, head, install: false });
+    try {
+      assert.ok(snap.inventories.removed.includes('gc/newdir/two.json'), 'control: the PR file is in the removed set');
+      assert.equal(fs.existsSync(path.join(snap.dir, 'gc', 'newdir')), false);
+      assert.equal(fs.existsSync(path.join(snap.dir, 'gc', 'one.json')), true);
+    } finally { snap.cleanup(); }
+    const denied = { ...fs, rmdirSync: () => { throw Object.assign(new Error('EACCES injected'), { code: 'EACCES' }); } };
+    assert.throws(() => buildSnapshot({ repoRoot: r.dir, base, head, install: false, fsImpl: denied }), /EACCES injected/, 'a directory that cannot be removed fails the snapshot');
+  } finally { r.cleanup(); }
+});
+
 test('unlink: only ENOENT is ignored; anything else is a snapshot failure (unmeasured), and cleanup still happens', () => {
   const { r, base, head } = scenario((x) => x.put('extra-baseline.json', JSON.stringify({ n: 1 })));
   try {

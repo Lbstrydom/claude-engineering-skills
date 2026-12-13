@@ -328,3 +328,23 @@ test('the auditor and the final reviewer are protected by declaration and import
     assert.ok(prot.has(f), `${f} left the protected set`);
   }
 });
+
+test('a script path split across several join arguments is a spawned helper', () => {
+  const files = new Set(['scripts/g.mjs', 'scripts/lib/a.mjs', 'scripts/b.mjs']);
+  const src = "import { spawnSync } from 'node:child_process';\n"
+    + "spawnSync(process.execPath, [join(root, 'scripts', 'lib', 'a.mjs')]);\n"
+    + "spawnSync(process.execPath, [join(root, 'scripts', 'b.mjs'), 'x.mjs']);\n";
+  const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
+  assert.deepEqual(c.helpers, ['scripts/b.mjs', 'scripts/lib/a.mjs']);
+});
+
+test('a join whose first literal is itself a path under scripts is followed', () => {
+  const files = new Set(['scripts/g.mjs', 'scripts/lib/verify.mjs', 'scripts/up.mjs', 'scripts/slash.mjs', 'scripts/dot.mjs', 'scripts/noted.mjs', 'scripts/lib/split.mjs', 'scripts/moved.mjs']);
+  const src = "import { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, [join(process.cwd(), 'scripts/lib', 'verify.mjs')]);\n"
+    + "spawnSync(process.execPath, [join('scripts', 'lib', '..', 'up.mjs')]);\n"
+    + "spawnSync(process.execPath, [join('scripts/', 'slash.mjs'), join('./scripts', 'dot.mjs')]);\n"
+    + "spawnSync(process.execPath, [join('scripts', /* \'other\' */ 'noted.mjs')]);\n"
+    + "spawnSync(process.execPath, [join('scripts', 'lib//',\n 'split.mjs'), join('scripts', 'placeholder.mjs', '..', 'moved.mjs')]);\n";
+  const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
+  assert.deepEqual(c.helpers, ['scripts/dot.mjs', 'scripts/lib/split.mjs', 'scripts/lib/verify.mjs', 'scripts/moved.mjs', 'scripts/noted.mjs', 'scripts/slash.mjs', 'scripts/up.mjs']);
+});

@@ -31,6 +31,20 @@ describe('docs:check placement gate', () => {
     assert.deepEqual(r.out.unexpected, []);
   });
 
+  it('an argument it would ignore is refused with exit 2, not treated as a clean run', () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-placement-'));
+    try {
+      fs.mkdirSync(path.join(cwd, 'docs'));
+      for (const args of [['--format', 'yaml'], ['--format'], ['--dry-run'], ['stray'], ['--format=xml']]) {
+        const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
+        assert.equal(r.status, 2, `${args.join(' ')} -> ${r.status}: ${r.stdout}`);
+      }
+      assert.equal(spawnSync(process.execPath, [SCRIPT, '--format=json'], { cwd }).status, 0);
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
   it('a stray hand-written file at docs/ root fails and is named', () => {
     const r = run(['README.md', 'my-notes.md']);
     assert.equal(r.status, 1);

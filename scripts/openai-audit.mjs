@@ -93,7 +93,7 @@ import { loadDomainRules as _loadDomainRules, computeTargetDomains as _computeTa
 import { PromptBandit, computeReward, buildContext } from './bandit.mjs';
 import { openaiConfig, PASS_NAMES, tieredAuditConfig } from './lib/config.mjs';
 import { refreshModelCatalog, resolveModel } from './lib/model-resolver.mjs';
-import { priceFor } from './lib/model-pricing.mjs';
+import { priceFor, withRequestCost } from './lib/model-pricing.mjs';
 import { createOpenAIClient } from './lib/openai-client.mjs';
 import { auditAzureConfig } from './lib/provider-availability.mjs';
 import { announceGptAuditRouteOrRefuse, declareAuditProcessOrExit } from './lib/audit-route-line.mjs';
@@ -1042,10 +1042,12 @@ async function main() {
     openaiConfig.reasoning === 'high' ? (userPrompt?.length || 0) * 2 : 0);
 
   try {
-    const { result, usage, latencyMs, model: servedModel } = await callGPT(openai, {
+    const reply = await callGPT(openai, {
       systemPrompt, userPrompt, schema, schemaName,
       passName: mode
     });
+    const { result, latencyMs, model: servedModel } = reply;
+    const usage = withRequestCost(reply.usage, servedModel);
 
     // Plan mode: suppress recurring scope-pressure findings via PlanFpTracker
     if (mode === 'plan' && Array.isArray(result.findings)) {

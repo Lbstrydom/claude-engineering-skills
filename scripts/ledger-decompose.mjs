@@ -88,9 +88,12 @@ export async function decompose({ stageType = 'audit-code' } = {}, deps) {
   // what fraction were accepted? (NOT "did the gate delete valid findings".)
   const gateRaised = rows.filter((r) => r.stage === 'gemini');
   const gateAccepted = gateRaised.filter((r) => r.adjudication_outcome === 'accepted').length;
-  const gateMarginalValue = gateRaised.length > 0
-    ? { raised: gateRaised.length, accepted: gateAccepted, acceptanceRate: +(gateAccepted / gateRaised.length).toFixed(3) }
-    : { raised: 0, accepted: 0, acceptanceRate: null };
+  // A finding nobody has ruled on yet is not a rejection: it leaves the rate's denominator.
+  const gateRuled = gateRaised.filter((r) => r.adjudication_outcome != null && r.adjudication_outcome !== 'needs_triage').length;
+  const gateMarginalValue = {
+    raised: gateRaised.length, adjudicated: gateRuled, accepted: gateAccepted,
+    acceptanceRate: gateRuled > 0 ? +(gateAccepted / gateRuled).toFixed(3) : null,
+  };
 
   return {
     stageType, total, acceptedCount: accepted.length, totalAcceptedValue,
@@ -134,7 +137,7 @@ ${Object.keys(d.byStage).map((k) => `| \`${k}\` | ${d.byStage[k]} | ${d.accepted
 
 ## Gate marginal value
 
-The Gemini gate's OWN net-new findings (\`stage='gemini'\`): **${d.gateMarginalValue.accepted}/${d.gateMarginalValue.raised}** accepted (**${pct(d.gateMarginalValue.acceptanceRate)}**).
+The Gemini gate's OWN net-new findings (\`stage='gemini'\`): **${d.gateMarginalValue.accepted}/${d.gateMarginalValue.adjudicated}** adjudicated findings accepted (**${pct(d.gateMarginalValue.acceptanceRate)}**; ${d.gateMarginalValue.raised - d.gateMarginalValue.adjudicated} of ${d.gateMarginalValue.raised} raised still pending).
 P1 gate: acceptance **< 15%** ⇒ the gate's marginal contribution looks low → candidate to drop from the lean apparatus.
 *Blind spot*: this does NOT measure findings the gate SUPPRESSED — suppressions aren't recorded as rows.
 `;

@@ -147,3 +147,25 @@ describe('full-suite.yml carries the report (no artifact or cache: tests/workflo
     assert.match(step, /else\s+echo "::notice title=audit-loop-no-measurement::/, 'a missing report is a notice, never a red job');
   });
 });
+
+describe('extractTimingReport — a partial report is never a measurement', () => {
+  const chunks = (json) => encodeTimingChunks(json).join('\n');
+
+  it('a later partial report clears an earlier complete one instead of being returned', () => {
+    assert.equal(extractTimingReport(`${chunks(report())}\n${chunks(report({ complete: false }))}`), null);
+    assert.equal(extractTimingReport(report({ complete: false })), null, 'the raw form too');
+    assert.notEqual(extractTimingReport(chunks(report())), null, 'control');
+  });
+});
+
+describe('extractTimingReport — a later report that lost its first chunk', () => {
+  it('clears the earlier measurement rather than returning it', () => {
+    const whole = encodeTimingChunks(report()).join('\n');
+    // Chunk 2 of 2 with no chunk 1 before it.
+    const orphan = encodeTimingChunks(report())[0].replace('#1/1/', '#2/2/');
+    assert.match(orphan, /#2\/2\//, 'control: the chunk index was rewritten');
+    assert.equal(extractTimingReport(`${whole}\n${orphan}`), null);
+    assert.equal(extractTimingReport(`${whole}\ntest-timing-json#1/2/abcdef12: `), null, 'a header with no payload');
+    for (const cut of ['test-timing-json#', 'test-timing-json#1/', 'test-timing-json#1/2']) assert.equal(extractTimingReport(`${whole}\n${cut}`), null, cut);
+  });
+});

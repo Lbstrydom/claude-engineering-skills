@@ -36,11 +36,19 @@ test('an invented [Architecture] category is demoted to Coupling concern', () =>
   }
 });
 
-test('the mechanical pass categories pass through untouched', () => {
-  for (const cat of MECHANICAL_ARCH_CATEGORIES) {
+test('the architecture pass keeps its categories, mechanical or not', () => {
+  for (const cat of [...MECHANICAL_ARCH_CATEGORIES, '[Architecture] Stack analyzer failure (node)']) {
     const f = { category: cat, detail: 'd' };
-    assert.equal(normalizeArchCategory(f), f, `${cat} must be the same reference`);
+    assert.equal(normalizeArchCategory(f, { fromArchitecturePass: true }), f, `${cat} must be the same reference`);
   }
+});
+
+test('another producer cannot claim the namespace by copying or re-spelling it', () => {
+  for (const cat of [...MECHANICAL_ARCH_CATEGORIES, '[architecture] Boundary', ' [Architecture - layering] X', 'Architecture: boundary violation']) {
+    assert.equal(normalizeArchCategory({ category: cat }).category, COUPLING_CONCERN_CATEGORY, cat);
+  }
+  const prose = { category: 'Architectural coupling' };
+  assert.equal(normalizeArchCategory(prose), prose);
 });
 
 test('non-architecture categories are never touched', () => {

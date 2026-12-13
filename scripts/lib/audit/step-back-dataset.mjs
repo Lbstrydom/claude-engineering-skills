@@ -84,7 +84,8 @@ export function freezeDataset({ spec, readJson = readJsonDefault, listDir = (d) 
     const ledgerPath = path.join(p.auditDir, `${p.sid}-ledger.json`);
     let ledger; try { ledger = readJson(ledgerPath); } catch (err) { fail(`final ledger unreadable (${err?.code || err?.message})`); continue; }
     if (!Array.isArray(ledger?.entries)) { fail('final ledger has no entries[]'); continue; }
-    const checkpoints = CHECKPOINTS.filter((c) => c <= rounds[rounds.length - 1]).map((c) => ({ checkpoint: c, hasRoundLedger: c in roundLedgerPaths }));
+    // A checkpoint is recoverable only when every round up to it was recorded: a gap is state nobody can rebuild.
+    const checkpoints = CHECKPOINTS.filter((c) => Array.from({ length: c }, (_, i) => i + 1).every((n) => rounds.includes(n))).map((c) => ({ checkpoint: c, hasRoundLedger: c in roundLedgerPaths }));
     prs.push({ ...base, status: 'recoverable', rounds, ledgerPath, resultPaths, roundLedgerPaths, auditedShas, checkpoints, crossChecked: rounds.every((n) => (p.storeRows || []).some((x) => x.round === n)) });
     truth[p.pr] = { label: p.label, acceptedHighRounds: acceptedHighRounds(ledger.entries), lastRound: rounds[rounds.length - 1] };
   }
