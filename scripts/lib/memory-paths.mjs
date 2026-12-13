@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import yaml from 'yaml';
 import { z } from 'zod';
 import { frictionConfig } from './config.mjs';
-import { harnessMemoryDir } from './harness-paths.mjs';
+import { harnessMemoryDir, dirExists } from './harness-paths.mjs';
 
 const MitigationRefSchema = z.object({
   kind: z.enum(['commit', 'agents_rule', 'doc', 'test', 'durable_memory', 'ignore']),
@@ -42,7 +42,6 @@ export const FrictionFrontmatterSchema = z.object({
 // CLAUDE_CONFIG_DIR — this module used to hard-code `~/.claude`). Re-exported for existing callers.
 export { harnessProjectSlug } from './harness-paths.mjs';
 
-const dirExists = (d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
 
 /** Resolve the harness memory dir (C4 precedence): FRICTION_MEMORY_DIR → the account's config root
  *  (`CLAUDE_CONFIG_DIR`, else `~/.claude`) + slug → absent.

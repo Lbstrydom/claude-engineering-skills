@@ -21,3 +21,6 @@
 export function normalizeWhitespace(s) {
   return (s == null ? '' : String(s)).replace(/\s+/g, ' ').trim();
 }
+
+/** Locale-free total order by UTF-16 code unit (`localeCompare` depends on the host's ICU). */
+export const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

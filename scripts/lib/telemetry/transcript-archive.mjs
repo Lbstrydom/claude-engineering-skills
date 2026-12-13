@@ -28,6 +28,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { redactSecrets, scanForSecrets } from '../secret-patterns.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 export const ARCHIVE_REDACTION_VERSION = 1;
 export const LOCK_STALE_MS = 10 * 60 * 1000;
@@ -47,7 +48,6 @@ export function repoSlug(name) {
   return `${readable}-${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 10)}`;
 }
 
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 /**
  * PURE. Decide what to store for an input under a repo flag.
@@ -58,11 +58,11 @@ const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
  */
 export function prepareArchive(text, flag) {
   const raw = Buffer.from(String(text ?? ''), 'utf8');
-  const base = { sha256: sha256(raw), bytes: raw.length };
+  const base = { sha256: sha256Hex(raw), bytes: raw.length };
   if (flag !== true) return { ok: true, contentState: 'structure-only', body: null, redactions: 0, ...base };
   const r = redactSecrets(String(text));
   if (scanForSecrets(r.text).matched) return { ok: false, reason: 'secret-survived-redaction' };
-  return { ok: true, contentState: 'full', body: r.text, redactions: r.redacted.length, ...base, sha256: sha256(Buffer.from(r.text, 'utf8')), bytes: Buffer.byteLength(r.text) };
+  return { ok: true, contentState: 'full', body: r.text, redactions: r.redacted.length, ...base, sha256: sha256Hex(Buffer.from(r.text, 'utf8')), bytes: Buffer.byteLength(r.text) };
 }
 
 function acquireLock(dir, nowMs = Date.now()) {

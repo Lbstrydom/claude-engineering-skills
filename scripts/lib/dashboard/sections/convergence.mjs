@@ -1,3 +1,4 @@
+import { fmtPct } from '../../cli-io.mjs';
 /**
  * @fileoverview Convergence tab — rounds-to-pass for code and plan audits (item 8d).
  *
@@ -10,7 +11,6 @@
 
 const SECTION = 'convergence';
 
-const pct = (x) => (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
 
 export default function sectionConvergence({ src, convergence }, ui) {
   if (ui.NON_OK.has(src.status)) return ui.warningPanel(SECTION, src);
@@ -25,16 +25,16 @@ export default function sectionConvergence({ src, convergence }, ui) {
     const label = `${ui.escapeHtml(r.mode)} · ${ui.escapeHtml(r.repo)}`;
     if (r.status !== 'measured') {
       return `<tr><td>${label}</td><td colspan="5" class="muted">Unmeasured — ${ui.escapeHtml(r.reason || '')} (${ui.escapeHtml(r.sessions)} sessions)</td>
-        <td class="muted">${ui.escapeHtml(r.unpassedSettled)} (+${ui.escapeHtml(r.unpassedOpen)} open, ${ui.escapeHtml(r.unknownOutcome)} unknown) · pass rate ${ui.escapeHtml(pct(r.passRate))}</td></tr>`;
+        <td class="muted">${ui.escapeHtml(r.unpassedSettled)} (+${ui.escapeHtml(r.unpassedOpen)} open, ${ui.escapeHtml(r.unknownOutcome)} unknown) · pass rate ${ui.escapeHtml(fmtPct(r.passRate))}</td></tr>`;
     }
     return `<tr>
       <td>${label}</td>
       <td>${ui.escapeHtml(r.passed)}</td>
-      <td>${ui.escapeHtml(pct(r.passedFirstRoundShare))}</td>
-      <td>${ui.escapeHtml(pct(r.fiveOrMoreShare))}</td>
+      <td>${ui.escapeHtml(fmtPct(r.passedFirstRoundShare))}</td>
+      <td>${ui.escapeHtml(fmtPct(r.fiveOrMoreShare))}</td>
       <td>${ui.escapeHtml(r.meanRoundsToPass)}</td>
       <td>${ui.escapeHtml(r.medianRoundsToPass)}</td>
-      <td class="muted">${ui.escapeHtml(r.unpassedSettled)} (+${ui.escapeHtml(r.unpassedOpen)} open, ${ui.escapeHtml(r.unknownOutcome)} unknown) · pass rate ${ui.escapeHtml(pct(r.passRate))}</td>
+      <td class="muted">${ui.escapeHtml(r.unpassedSettled)} (+${ui.escapeHtml(r.unpassedOpen)} open, ${ui.escapeHtml(r.unknownOutcome)} unknown) · pass rate ${ui.escapeHtml(fmtPct(r.passRate))}</td>
     </tr>`;
   }).join('');
   const e = c.excluded;

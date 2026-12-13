@@ -204,3 +204,88 @@ export function writeOutput(data, outPath, summaryLine, { noClobber = false } = 
 export { isSensitiveFile, isAuditInfraFile, resolveInfraScope, readFilesAsContext, readFilesAsContextDetailed, renderedNoFileBodies, mergeCodeRenderStats, classifyFiles, safeReadFile, auditSubjectFileGuard, formatScopeAccountingLine, formatFileScopeLine, resolveEffectiveScope, AUDIT_INFRA_BASENAMES, MAX_FILE_SIZE } from './audit-scope.mjs';
 export { parseDiffFile, parseDiffContent, decodeDiffBytes, readFilesAsAnnotatedContext, getCommentStyle } from './diff-annotation.mjs';
 export { extractPlanPaths, mergeScopeFiles } from './plan-paths.mjs';
+
+// ── Small file helpers ──────────────────────────────────────────────────────
+
+/** A file's UTF-8 text, or null when it cannot be read for any reason. */
+export const readTextOrNull = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+
+/** Two-space JSON plus a trailing newline, written atomically (the parent directory is created). */
+export const atomicWriteJsonSync = (file, value) => atomicWriteFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+
+/** Append + fsync: once this returns the record is on the device; a crash mid-call can lose that record, never an earlier one. */
+export function appendDurably(file, text) {
+  const fd = fs.openSync(file, 'a');
+  try {
+    const buf = Buffer.from(text);
+    for (let off = 0; off < buf.length;) off += fs.writeSync(fd, buf, off, buf.length - off);
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+}
+
+/**
+ * Sync a directory, so a file just created in it survives a power loss. Skipped on win32 (a directory cannot be opened for
+ * fsync there, so only the file's own fsync holds). Elsewhere only "this filesystem does not support it" is tolerated.
+ */
+export function fsyncDirSync(dir, { platform = process.platform, fsImpl = fs } = {}) {
+  if (platform === 'win32') return;
+  let fd;
+  try {
+    fd = fsImpl.openSync(dir, 'r');
+    fsImpl.fsyncSync(fd);
+  } catch (err) {
+    if (!['EINVAL', 'ENOTSUP', 'EISDIR'].includes(err.code)) throw err;
+  } finally {
+    if (fd !== undefined) fsImpl.closeSync(fd);
+  }
+}
+
+/**
+ * `mkdir -p` that survives a power loss: each directory it created is also synced into its parent. The new leaf itself is
+ * the caller's to sync, after writing into it.
+ */
+export function mkdirDurableSync(dir, { platform = process.platform, fsImpl = fs } = {}) {
+  const leaf = path.resolve(dir);
+  const made = fsImpl.mkdirSync(leaf, { recursive: true });
+  if (!made) return;
+  // Windows answers `mkdirSync` with a `\\?\` path: compare both sides in that form.
+  const stop = path.toNamespacedPath(path.dirname(path.resolve(made)));
+  for (let d = path.dirname(leaf); ; d = path.dirname(d)) {
+    fsyncDirSync(d, { platform, fsImpl });
+    if (path.toNamespacedPath(d) === stop || d === path.dirname(d)) return;
+  }
+}
+
+const absent = (err) => err.code === 'ENOENT' || err.code === 'ENOTDIR';
+const MAX_LINK_HOPS = 40;
+
+/**
+ * Where a write to `p` would actually land: every existing link is followed (dangling ones too) and segments that do not
+ * exist yet are appended unchanged. Throws on anything but "not there", so a caller that cannot tell refuses.
+ */
+function destinationOf(p, hops = 0) {
+  // `..` is collapsed as text, the same reading `atomicWriteFileSync` gives its target: a check and a write never differ.
+  const abs = path.resolve(p);
+  const parent = path.dirname(abs);
+  if (parent === abs) return abs;
+  const here = path.join(destinationOf(parent, hops), path.basename(abs));
+  let st;
+  try { st = fs.lstatSync(here); } catch (err) { if (absent(err)) return here; throw err; }
+  if (!st.isSymbolicLink()) return fs.realpathSync.native(here);
+  if (hops >= MAX_LINK_HOPS) throw new Error(`too many symbolic links resolving ${p}`);
+  return destinationOf(path.resolve(path.dirname(here), fs.readlinkSync(here)), hops + 1);
+}
+
+/**
+ * Would writing to `a` and to `b` touch the same file? Compares destinations ignoring case on every platform (whether a mount
+ * folds case is not knowable from the platform, and refusing two names that differ only by case costs nothing), then device and inode
+ * so a hard link is caught.
+ */
+export function isSameFile(a, b) {
+  const key = (p) => p.toLowerCase();
+  const [da, db] = [destinationOf(a), destinationOf(b)];
+  if (key(da) === key(db)) return true;
+  const statOf = (p) => { try { return fs.statSync(p, { bigint: true }); } catch (err) { if (absent(err)) return null; throw err; } };
+  const [sa, sb] = [statOf(da), statOf(db)];
+  return Boolean(sa && sb && sa.dev === sb.dev && sa.ino === sb.ino);
+}

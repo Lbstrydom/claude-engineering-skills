@@ -35,6 +35,7 @@ This is the list to read when asking "what is in flight?".
 | [Debt section D — legacy production audit and solo-control](./debt-section-d-audit-engine.md) | `In Progress` |  |
 | [Drift section A — duplicated test helpers](./drift-a-test-helper-dedup.md) | `In Progress` |  |
 | [Drift and Backlog Burndown, 2026-12](./drift-backlog-burndown.md) | `Draft` |  |
+| [drift section B (production duplicate clusters and their open debt)](./drift-section-b-prod-duplicates.md) | `Draft` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Fable 5.2 vs Opus 5.5 on coordinator-grade decisions](./fable-vs-opus-decision-eval.md) | `Approved` |  |
 | [The final gate can reach Code: FULL — deleted files, and `/cycle`'s cluster `--base`](./final-gate-full-deletions-and-cluster-base.md) | `In Progress` |  |

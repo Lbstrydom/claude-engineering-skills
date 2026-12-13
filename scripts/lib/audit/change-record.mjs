@@ -11,13 +11,11 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import { isAuditInfraFile } from '../audit-scope.mjs';
 import { parseDiffText } from '../diff-annotation.mjs';
-import { normalizePath } from '../file-io.mjs';
+import { normalizePath, readTextOrNull } from '../file-io.mjs';
 import { parseNameStatusZ } from './file-coverage.mjs';
 
-const defaultReadText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 
 /**
  * @param {object} input
@@ -32,7 +30,7 @@ const defaultReadText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catc
  * @returns {{changed: Array<{path: string, changeKind: string, renamedFrom: string|null, hunks?: object[]}>,
  *   excluded: {infra: string[], user: string[]}, candidates: string[], nameStatusError: string|null}}
  */
-export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowInfraScope, excludePatterns, applyExclusions, run = execFileSync, readText = defaultReadText }) {
+export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowInfraScope, excludePatterns, applyExclusions, run = execFileSync, readText = readTextOrNull }) {
   const everyChanged = [...new Set([...diffChanged, ...untrackedFiles])];
 
   // Change KIND comes from git, never from filesystem presence. If the call fails (or its output is malformed) the SET is
@@ -105,7 +103,7 @@ export function readChangeDiff({ baseSha, run = execFileSync }) {
  * @returns {Map<string, Array<{startLine: number, lineCount: number}>|null>|null} keyed by normalised path; a null
  *   entry = that file's change is unknown; a null map = the diff could not be read at all
  */
-export function readChangeHunks({ baseSha, untrackedFiles = [], run = execFileSync, readText = defaultReadText }) {
+export function readChangeHunks({ baseSha, untrackedFiles = [], run = execFileSync, readText = readTextOrNull }) {
   const diffMap = readChangeDiff({ baseSha, run });
   if (!diffMap) return null;
   const map = new Map([...diffMap].map(([k, v]) => [k, v.hunks]));

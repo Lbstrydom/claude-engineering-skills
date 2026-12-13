@@ -35,7 +35,7 @@ export function harnessProjectSlug(absRoot) {
 /** The slug alphabet. A manifest-supplied slug outside it is refused (never a path component). */
 export const SLUG_RE = /^[A-Za-z0-9-]+$/;
 
-const dirExists = (d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
+export const dirExists = (d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
 
 /**
  * A project's harness memory dir under the account's config root. `repoRoot` must be the MAIN

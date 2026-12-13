@@ -21,7 +21,7 @@ import { atomicWriteFileSync } from '../file-io.mjs';
 import { withFileLockSync } from '../file-lock.mjs';
 import { SLUG_RE, claudeConfigDir, samePath, scheduledTasksDir } from '../harness-paths.mjs';
 import { resolveSourceRepo } from '../shared-cloud-config.mjs';
-import { ok, failed, refused } from './commands.mjs';
+import { ok, failed, refused } from './result.mjs';
 import { resolveConfig } from './config.mjs';
 import { readDirectives } from './directives.mjs';
 import { buildStatusFrom, gatherFacts } from './facts.mjs';
@@ -35,6 +35,7 @@ import { isTerminalState } from './overlap.mjs';
 import { fleetDir, listTrains, readSessions, realWithTail } from './registry.mjs';
 import { blocksHandover, ghUnknownLine, receiveCommand, renderBeforeRelaunch, renderHandoverMarkdown, renderReceiveText, sweepStep, switchWaitRecipe } from './handover-render.mjs';
 import { fleetSupports } from './fleet-capability.mjs';
+import { collectMemory, decideFile, isOutside, linkBelow, probeFile, readRegularFile, safeRelSegments } from './handover-fs.mjs';
 import { ghEnvFor } from './gh-account.mjs';
 import { deltaFollowUp, measureRepoDelta, previousStintStart, unmeasuredDelta } from './handover-delta.mjs';
 import { renderCommand } from './shell-quote.mjs';
@@ -42,9 +43,12 @@ import { ContextEntrySchema, contextHandedOver, handoverDirsOf, readContext, wri
 import { WinddownSchema, toManifestWinddown, winddownReadiness, winddownRefusal } from './handover-winddown.mjs';
 import { RECONCILE_ID, joinTaskRecords, parseSchedulerSnapshot, readScheduleReconcile, stageTaskExports, verifyTaskExports } from './handover-tasks.mjs';
 import { defaultProbe, machineDir, readLease, summarise } from './lease.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 export { blocksHandover, ghUnknownLine, renderHandoverMarkdown };
 export { claimCommand } from './handover-render.mjs';
+
+export { safeRelSegments, probeFile, decideFile, collectMemory };
 
 export const HANDOVER_SCHEMA_VERSION = 1;
 export const OP_ID_RE = /^\d{8}T\d{9}Z-[0-9a-f]{6}$/;
@@ -73,116 +77,7 @@ export function checkHandoverFlags(sub, flags) {
   for (const f of c.required) if (flags[f] === undefined) throw new ArgvError(`fleet handover ${sub}: ${f} is required`);
 }
 
-// ── path safety (R1-H1) ─────────────────────────────────────────────────────
-
-/** A manifest rel path → its segments, or null when it could escape (absolute, `..`, `\`, `:`, NUL). */
-export function safeRelSegments(rel) {
-  if (typeof rel !== 'string' || rel === '' || rel.startsWith('/')) return null;
-  const segs = rel.split('/');
-  for (const s of segs) {
-    if (s === '' || s === '.' || s === '..' || /[\\:\0]/.test(s)) return null;
-  }
-  return segs;
-}
-
-/** First symlink/junction among EXISTING components strictly below `rootReal` on the way to `target`. */
-function linkBelow(rootReal, target) {
-  const rel = path.relative(rootReal, target);
-  if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return target; // outside the root: refuse
-  let cur = rootReal;
-  for (const seg of rel.split(path.sep)) {
-    cur = path.join(cur, seg);
-    let st;
-    try { st = fs.lstatSync(cur); } catch (e) { if (e.code === 'ENOENT') return null; return cur; }
-    if (st.isSymbolicLink()) return cur;
-  }
-  return null;
-}
-
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-
-/** One probe: absent | file(hash) | error(reason) (R2-M2). Never follows a link. */
-export function probeFile(p) {
-  let st;
-  try { st = fs.lstatSync(p); } catch (e) { return e.code === 'ENOENT' ? { kind: 'absent' } : { kind: 'error', reason: e.code ?? 'lstat-failed' }; }
-  if (st.isSymbolicLink()) return { kind: 'error', reason: 'link' };
-  if (!st.isFile()) return { kind: 'error', reason: 'not-a-file' };
-  try { return { kind: 'file', hash: sha256(fs.readFileSync(p)) }; } catch (e) { return { kind: 'error', reason: e.code ?? 'read-failed' }; }
-}
-
-/**
- * The receive decision table (R1-M1 + R2-M2), evaluated in order; first match wins.
- * @param {string} P prepared hash
- * @param {{kind: string, hash?: string, reason?: string}} D destination probe
- * @param {() => {kind: string, hash?: string, reason?: string}} readS current-source probe (lazy: rule 2 never reads it)
- * @returns {{outcome: string, write: boolean, human: boolean, sourceHash?: string, reason?: string}}
- */
-export function decideFile(P, D, readS) {
-  if (D.kind === 'error') return { outcome: 'destination-unreadable', write: false, human: true, reason: D.reason };
-  if (D.kind === 'file' && D.hash === P) return { outcome: 'present', write: false, human: false };
-  const S = readS();
-  if (S.kind === 'error') return { outcome: D.kind === 'absent' ? 'source-unreadable' : 'undetermined', write: false, human: true, reason: S.reason };
-  if (D.kind === 'absent') {
-    if (S.kind === 'absent') return { outcome: 'source-missing', write: false, human: true };
-    return S.hash === P
-      ? { outcome: 'copied', write: true, human: false, sourceHash: S.hash }
-      : { outcome: 'copied-source-changed', write: true, human: false, sourceHash: S.hash };
-  }
-  if (S.kind === 'file' && D.hash === S.hash) return { outcome: 'present-source-changed', write: false, human: false };
-  return { outcome: 'conflict', write: false, human: true };
-}
-
 // ── prepare ─────────────────────────────────────────────────────────────────
-
-/** Regular files under `dir` (posix rel paths); links and specials are skipped with a reason. */
-function walkMemory(dir) {
-  const files = []; const skipped = [];
-  const walk = (abs, rel) => {
-    for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      const p = path.join(abs, e.name);
-      if (e.isSymbolicLink()) { skipped.push({ rel: r, reason: 'link' }); continue; }
-      if (e.isDirectory()) { walk(p, r); continue; }
-      if (!e.isFile()) { skipped.push({ rel: r, reason: 'not-a-file' }); continue; }
-      const buf = fs.readFileSync(p);
-      files.push({ rel: r, sha256: sha256(buf), bytes: buf.length });
-    }
-  };
-  walk(dir, '');
-  files.sort((a, b) => a.rel.localeCompare(b.rel));
-  return { files, skipped };
-}
-
-/** Every `projects/*\/memory` under the config root (account-wide, independent of the invoking repo). */
-export function collectMemory(configDir) {
-  const projects = path.join(configDir, 'projects');
-  let entries = [];
-  try { entries = fs.readdirSync(projects, { withFileTypes: true }); }
-  catch (e) { if (e.code !== 'ENOENT') throw e; }
-  const memory = []; const anomalies = []; const errors = [];
-  // Classify BEFORE filtering: a linked project dir is reported, never dropped as if it held no memory.
-  for (const e of entries) if (e.isSymbolicLink()) anomalies.push({ kind: 'project-is-link', detail: e.name });
-  const names = entries.filter((e) => e.isDirectory()).map((e) => e.name);
-  for (const dirName of names.sort()) {
-    const mem = path.join(projects, dirName, 'memory');
-    // ENOENT = this project simply has no memory (most are transcript-only). ANY other failure means the
-    // inventory was NOT measured, and must be said — never read as "no memory here" (audit R1-H5/H10).
-    let st; try { st = fs.lstatSync(mem); } catch (e) { if (e.code !== 'ENOENT') errors.push({ dirName, reason: e.code ?? 'lstat-failed' }); continue; }
-    if (st.isSymbolicLink()) { anomalies.push({ kind: 'memory-is-link', detail: dirName }); continue; }
-    if (!st.isDirectory()) continue;
-    if (!SLUG_RE.test(dirName)) { anomalies.push({ kind: 'unsafe-slug', detail: dirName }); continue; }
-    let walked;
-    try { walked = walkMemory(mem); } catch (e) { errors.push({ dirName, reason: e.code ?? 'read-failed' }); continue; }
-    const { files, skipped } = walked;
-    memory.push({ dirName, files, skipped });
-    if (!files.some((f) => f.rel === 'MEMORY.md')) anomalies.push({ kind: 'no-memory-index', detail: dirName });
-    if (/--claude-worktrees-/.test(dirName)) anomalies.push({ kind: 'memory-under-worktree-slug', detail: dirName });
-  }
-  const byLower = new Map();
-  for (const m of memory) byLower.set(m.dirName.toLowerCase(), [...(byLower.get(m.dirName.toLowerCase()) ?? []), m.dirName]);
-  for (const group of byLower.values()) if (group.length > 1) anomalies.push({ kind: 'case-duplicate-slugs', detail: group.join(' ~ ') });
-  return { memory, anomalies, errors };
-}
 
 /** Scheduled tasks under the config root: id + its frontmatter description. */
 export function collectScheduledTasks(configDir) {
@@ -656,7 +551,7 @@ function planMemory(manifest, destConfigDir, destReal) {
         let real;
         try { real = fs.realpathSync.native(source); } catch (e) { return e.code === 'ENOENT' ? { kind: 'absent' } : { kind: 'error', reason: e.code ?? 'realpath-failed' }; }
         const rel = path.relative(srcRootReal, real);
-        if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return { kind: 'error', reason: 'outside-root' };
+        if (!rel || isOutside(rel)) return { kind: 'error', reason: 'outside-root' };
         return probeFile(source);
       };
       plan.push({ dirName: m.dirName, rel: f.rel, source, target, prepared: f.sha256, ...decideFile(f.sha256, probeFile(target), readS) });
@@ -681,7 +576,7 @@ function publishOne(item, stagingDir, seq, rootReal) {
   };
   try {
     fs.copyFileSync(item.source, staged, fs.constants.COPYFILE_EXCL);
-    if (sha256(fs.readFileSync(staged)) !== item.sourceHash) return fail('source-changed-during-copy');
+    if (sha256Hex(readRegularFile(staged)) !== item.sourceHash) return fail('source-changed-during-copy');
     fs.mkdirSync(path.dirname(item.target), { recursive: true });
     const unsafe = linkBelow(rootReal, item.target);
     if (unsafe) return fail('unsafe-destination', unsafe);
