@@ -284,3 +284,9 @@ test('the non-persisting view swap exists, references the gate, and precedes the
     assert.ok(useIdx === -1 || useIdx > swapIdx, `${use} must come after the view swap`);
   }
 });
+
+test('a finding released by a stale ruling is exempt from the FP passes', () => {
+  // Plan plan-living-record-and-ruling-recheck.md §9: the release must not be re-suppressed downstream.
+  assert.match(fasrc, /reopenedSet = new Set\(\[\.\.\.reopened, \.\.\.kept\.filter\(\(f\) => f\._rulingStale\)\]\)/);
+  assert.match(fasrc, /exempt: reopenedSet/);
+});
