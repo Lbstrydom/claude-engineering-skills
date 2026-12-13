@@ -13,6 +13,7 @@ import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { parseUnifiedDiff, unquoteGitPath, matchChecklist, readContained } from '../scripts/lib/checklist/match.mjs';
 import { replayWindow } from '../scripts/lib/checklist/pilot.mjs';
 import { validateCliGateContract } from '../scripts/lib/gate-honesty/schema.mjs';
+import { loadCliGateContracts } from '../scripts/lib/gate-honesty/loader.mjs';
 import { getSyncClosure } from '../scripts/lib/sync-inventory.mjs';
 import { sourceRelToDestRel } from '../scripts/lib/sync-path-map.mjs';
 import { findNodeModules } from '../scripts/lib/node-modules-resolver.mjs';
@@ -99,6 +100,13 @@ test('a checklist-backed gate validated WITHOUT the contract file is refused, ne
   assert.equal(r.ok, false);
   assert.match(r.errors.join(' '), /needs the contract's file/);
   assert.equal(validateCliGateContract(contract, root, { file: 'scripts/gate-contracts/mine.json' }).ok, true);
+  // A contracts root outside the repo has no repo-relative path, so no backlink can name it: say that, not a mismatch.
+  const outside = mk('gh-r2-outside-');
+  fs.writeFileSync(path.join(outside, 'demo-gate.json'), JSON.stringify(contract));
+  const loaded = loadCliGateContracts({ contractsRoot: outside, repoRoot: root });
+  assert.deepEqual(loaded.contracted, []);
+  assert.match(loaded.divergences.join(' '), /a contracts root outside the repo has none/);
+  assert.doesNotMatch(loaded.divergences.join(' '), /not bound back/);
 });
 
 // ── item 6: outDir resolves against repoRoot ────────────────────────────────

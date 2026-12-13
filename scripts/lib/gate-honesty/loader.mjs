@@ -24,7 +24,10 @@ import { validateGateContract, validateCliGateContract } from './schema.mjs';
  */
 /** A contract's repo-relative, forward-slashed path, DERIVED from the roots the caller supplied (never a hard-coded layout). */
 function toRepoRel(repoRoot, abs) {
-  return path.relative(repoRoot, abs).split(path.sep).join('/');
+  const rel = path.relative(repoRoot, abs);
+  // Outside the repo there is no repo-relative path: a `../../tmp/...` one would only fail to match every backlink.
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return undefined;
+  return rel.split(path.sep).join('/');
 }
 
 export function loadGateContracts({ skillsRoot, repoRoot }) {

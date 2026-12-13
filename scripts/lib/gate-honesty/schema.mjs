@@ -386,7 +386,7 @@ function checkStatedInChecklist({ owner, gate, checklistId, repoRoot, file: cont
   // A suffix match would accept another contract's gate that happens to share an id, so the caller's contract file is part of the key.
   // There is NO suffix fallback: a caller that cannot name the contract's file cannot verify the backlink, so it is refused.
   if (!contractFile) {
-    return [`${tag} checklist-backed statedIn needs the contract's file (pass { file } to the validator): the backlink cannot be verified without it`];
+    return [`${tag} checklist-backed statedIn needs the contract's file as a path inside the repo (pass { file } to the validator; a contracts root outside the repo has none): the backlink cannot be verified without it`];
   }
   const wantLink = `${contractFile}#${gate.id}`;
   if (entry.gateContract !== wantLink) {

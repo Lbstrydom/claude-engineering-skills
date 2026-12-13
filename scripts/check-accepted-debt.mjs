@@ -9,9 +9,12 @@
  *
  * `main()` is a thin process adapter over the pure `executeCheck()` — it is
  * the only piece that touches `process.argv`, reads AGENTS.md from disk, and
- * loads the registry, all inside its own error boundary. Never blocks a
- * push; opt-in via `scripts/maintenance-checks.mjs`, same non-blocking
- * shape as `debt-health-check.mjs`.
+ * loads the registry, all inside its own error boundary. This CLI never
+ * blocks a push; it is opt-in via `scripts/maintenance-checks.mjs`, same
+ * non-blocking shape as `debt-health-check.mjs`. Table/registry parity is
+ * pinned separately, and deliberately blocking: the test suite
+ * (`tests/accepted-debt-check.test.mjs`) fails when the two drift. A
+ * contradicted or unknown predicate blocks nothing.
  *
  * **Source-repo-only — deliberately NOT synced to consumers** (GPT
  * Quickfix M7, round 2): `ACCEPTED_DEBT_ROWS` is hardcoded to THIS repo's
