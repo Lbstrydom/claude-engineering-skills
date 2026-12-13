@@ -20,9 +20,9 @@ hand-over must not need a re-brief).
 Keep the headings exactly as written: `plan-record.mjs` matches them by name.
 
 ```bash
-node scripts/plan-record.mjs scaffold --plan docs/plans/my-plan.md   # adds only the missing headings
-node scripts/plan-record.mjs check    --plan docs/plans/my-plan.md   # exit 1 lists what is missing
-node scripts/plan-record.mjs resume   --plan docs/plans/my-plan.md   # done/open items, stopping point, baseline
+node scripts/plan-record.mjs scaffold --plan "$PLAN"   # adds only the missing headings
+node scripts/plan-record.mjs check    --plan "$PLAN"   # exit 1 lists what is missing
+node scripts/plan-record.mjs resume   --plan "$PLAN"   # done/open items, stopping point, baseline
 ```
 
 `/cycle --autonomous` writes the stopping point in one fixed form so `resume` can read it:

@@ -95,6 +95,18 @@
     {
       "line": "\"reason\": \"the grep nudge hook already blocks this before it runs\",",
       "reason": "A line of the JSON example envelope — an example `reason` value, not a claim this skill makes."
+    },
+    {
+      "line": "(tool errors, denials, hook errors and blocks, refusals, retries, user",
+      "reason": "Rewrapped when the description was reflowed to move its deciding phrase earlier: a summary of what the skill proposes, not an enforcement claim beyond the gates bound here."
+    },
+    {
+      "line": "candidate and PROPOSEs the lowest enforcing layer (hook/gate > script >",
+      "reason": "Rewrapped when the description was reflowed to move its deciding phrase earlier: a summary of what the skill proposes, not an enforcement claim beyond the gates bound here."
+    },
+    {
+      "line": "a positive-control test. Never applies a change: a human approves, the fix",
+      "reason": "Rewrapped when the description was reflowed to move its deciding phrase earlier: a summary of what the skill proposes, not an enforcement claim beyond the gates bound here."
     }
   ]
 }

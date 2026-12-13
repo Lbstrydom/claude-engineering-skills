@@ -5,9 +5,9 @@ import './lib/help-guard-run.mjs';
  * the missing ones, and report where a fresh session resumes.
  *
  * Usage:
- *   node scripts/plan-record.mjs check --plan docs/plans/my-plan.md
- *   node scripts/plan-record.mjs scaffold --plan docs/plans/my-plan.md
- *   node scripts/plan-record.mjs resume --plan docs/plans/my-plan.md
+ *   node scripts/plan-record.mjs check --plan "$PLAN"
+ *   node scripts/plan-record.mjs scaffold --plan "$PLAN"
+ *   node scripts/plan-record.mjs resume --plan "$PLAN"
  *
  * `resume` also derives `nextBaselineRef`, the last verified BOUNDARY commit on
  * HEAD: `plan: scaffold living record` or `plan: checkpoint cluster <ID>`, each

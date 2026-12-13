@@ -377,11 +377,6 @@
       "reason": "Named as the implementation site of the behaviour described around it, not as something to run or open: `scripts/lib/arm-eval/capture-trigger.mjs` is upstream-owned, lands under scripts/.claude-skills/ in a consumer, and its sync banner says it is not theirs to act on. Where a consumer DOES need to invoke a synced script, the text writes `node <path>` so the sync's rewriter maps it.",
       "sites": 2
     },
-    "path scripts/lib/audit-shadow.mjs": {
-      "disposition": "provenance",
-      "reason": "Named as the implementation site of the behaviour described around it, not as something to run or open: `scripts/lib/audit-shadow.mjs` is upstream-owned, lands under scripts/.claude-skills/ in a consumer, and its sync banner says it is not theirs to act on. Where a consumer DOES need to invoke a synced script, the text writes `node <path>` so the sync's rewriter maps it.",
-      "sites": 1
-    },
     "path scripts/lib/audit/convergence.mjs": {
       "disposition": "provenance",
       "reason": "Named as the implementation site of the behaviour described around it, not as something to run or open: `scripts/lib/audit/convergence.mjs` is upstream-owned, lands under scripts/.claude-skills/ in a consumer, and its sync banner says it is not theirs to act on. Where a consumer DOES need to invoke a synced script, the text writes `node <path>` so the sync's rewriter maps it.",
@@ -480,11 +475,6 @@
     "path scripts/lib/plan-criteria-parser.mjs": {
       "disposition": "provenance",
       "reason": "Named as the implementation site of the behaviour described around it, not as something to run or open: `scripts/lib/plan-criteria-parser.mjs` is upstream-owned, lands under scripts/.claude-skills/ in a consumer, and its sync banner says it is not theirs to act on. Where a consumer DOES need to invoke a synced script, the text writes `node <path>` so the sync's rewriter maps it.",
-      "sites": 1
-    },
-    "path scripts/lib/prompt-seeds.mjs": {
-      "disposition": "provenance",
-      "reason": "Named as the implementation site of the behaviour described around it, not as something to run or open: `scripts/lib/prompt-seeds.mjs` is upstream-owned, lands under scripts/.claude-skills/ in a consumer, and its sync banner says it is not theirs to act on. Where a consumer DOES need to invoke a synced script, the text writes `node <path>` so the sync's rewriter maps it.",
       "sites": 1
     },
     "path scripts/lib/redact.mjs": {
