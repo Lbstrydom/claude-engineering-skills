@@ -305,6 +305,11 @@
       "note": "gate evaluator named as the implementation of a gate contract"
     },
     {
+      "path": "scripts/openai-audit.mjs",
+      "kind": "opaque",
+      "note": "gate evaluator named as the implementation of a gate contract (round-caps); registered directly, not reached through a comment in a module that spawns"
+    },
+    {
       "path": "scripts/nav-audit.mjs",
       "kind": "opaque",
       "note": "gate evaluator named as the implementation of a gate contract"

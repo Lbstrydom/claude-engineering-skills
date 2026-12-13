@@ -72,7 +72,7 @@ export const UNMETERED_REQUEST_SITES = Object.freeze([
   { file: 'scripts/lib/azure/gpt-discovery.mjs', reason: PROBE },
   ...[
     'scripts/campaign.mjs', 'scripts/debt-review.mjs', 'scripts/meta-assess.mjs', 'scripts/refine-prompts.mjs',
-    'scripts/solo-control-audit.mjs', 'scripts/lib/arch-memory/normalize-intent.mjs', 'scripts/lib/arm-eval/judge.mjs',
+    'scripts/lib/solo-control/apparatus-artifacts.mjs', 'scripts/lib/solo-control/cold-pass.mjs', 'scripts/lib/arch-memory/normalize-intent.mjs', 'scripts/lib/arm-eval/judge.mjs',
     'scripts/lib/arm-eval/producers/model-call.mjs', 'scripts/lib/audit-shadow.mjs',
     'scripts/lib/audit/tiered-provider-calls.mjs',
     'scripts/lib/brainstorm/azure-claude-adapter.mjs', 'scripts/lib/brainstorm/gemini-adapter.mjs',
