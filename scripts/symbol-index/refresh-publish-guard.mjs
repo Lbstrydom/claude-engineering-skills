@@ -33,7 +33,7 @@
  * @module scripts/symbol-index/refresh-publish-guard
  */
 
-import { makeGitRunner, readActualIdentity, isSpawnTimeout } from '../lib/worktree-identity.mjs';
+import { makeGitRunner, readActualIdentity, isSpawnTimeout, execFailed } from '../lib/worktree-identity.mjs';
 
 /** The env override. `'1'` only, matching this repo's other boolean env flags. */
 export const ALLOW_BRANCH_PUBLISH_ENV = 'ARCH_REFRESH_ALLOW_BRANCH_PUBLISH';
@@ -42,10 +42,6 @@ export const ALLOW_BRANCH_PUBLISH_ENV = 'ARCH_REFRESH_ALLOW_BRANCH_PUBLISH';
 const DEFAULT_BRANCH_FALLBACKS = Object.freeze(['main', 'master']);
 
 /** A spawn that produced no exit status is an execution failure, not an answer. */
-function execFailed(res) {
-  return !res || res.error || res.status === null || res.status === undefined;
-}
-
 /** What a failed git call looked like, for a message the operator can act on. */
 function execFailureDetail(what, res) {
   if (res?.error?.code === 'ETIMEDOUT') {

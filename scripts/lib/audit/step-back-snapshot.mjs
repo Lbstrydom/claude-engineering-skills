@@ -25,7 +25,7 @@ import path from 'node:path';
 
 const ROUND_FIELDS = ['round', 'firstSeenRound', 'lastSeenRound', 'resolvedRound'];
 
-const unrecoverable = (reason) => ({ ok: false, status: 'unrecoverable', reason });
+export const unrecoverable = (reason) => ({ ok: false, status: 'unrecoverable', reason });
 
 /** Path of the per-round ledger snapshot. */
 export const roundLedgerPath = (auditDir, sid, round) => path.join(auditDir, `${sid}-r${round}-ledger.json`);

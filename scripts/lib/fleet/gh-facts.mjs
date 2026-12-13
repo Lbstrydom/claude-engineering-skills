@@ -18,6 +18,7 @@
 import { spawnSync } from 'node:child_process';
 import { runGit, headOf } from './git-facts.mjs';
 import { nowIso } from './format.mjs';
+import { isPlainObject } from '../cli-io.mjs';
 
 /** Fields `listPullRequests` requests from `gh pr list`. */
 export const PR_LIST_FIELDS = Object.freeze([
@@ -77,7 +78,6 @@ export function repoFromPrUrl(url) {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** A string, or '' for anything else — never calls a hostile toString. */
 const str = (v) => (typeof v === 'string' ? v : '');
 const strOrAbsent = (v) => v === undefined || v === null || typeof v === 'string';
@@ -98,7 +98,7 @@ export function summariseChecks(rollup) {
   const good = ['SUCCESS', 'NEUTRAL', 'SKIPPED'];
   let pending = false; let skipped = 0; let failed = false;
   for (const c of list) {
-    if (!isObj(c)) { pending = true; continue; } // a malformed record is never a pass
+    if (!isPlainObject(c)) { pending = true; continue; } // a malformed record is never a pass
     const verdict = (str(c.conclusion) || str(c.state)).toUpperCase();
     if (verdict === 'SKIPPED') skipped += 1;
     const status = (str(c.status) || 'COMPLETED').toUpperCase();
@@ -114,7 +114,7 @@ export function summariseChecks(rollup) {
  * @returns {string|null}
  */
 export function validatePrRow(raw) {
-  if (!isObj(raw)) return 'row is not an object';
+  if (!isPlainObject(raw)) return 'row is not an object';
   if (!Number.isInteger(raw.number) || raw.number <= 0) return 'missing or invalid number';
   if (!strOrAbsent(raw.state) || !strOrAbsent(raw.updatedAt)) return 'state/updatedAt is not a string';
   for (const k of ['isDraft', 'isCrossRepository']) {
@@ -123,7 +123,7 @@ export function validatePrRow(raw) {
   for (const [k, sub] of [['headRepository', 'name'], ['headRepositoryOwner', 'login']]) {
     const v = raw[k];
     if (v === undefined || v === null) continue;
-    if (!isObj(v) || !strOrAbsent(v[sub])) return `${k}.${sub} is not a string`;
+    if (!isPlainObject(v) || !strOrAbsent(v[sub])) return `${k}.${sub} is not a string`;
   }
   for (const k of ['headRefName', 'headRefOid', 'baseRefName', 'baseRefOid', 'title', 'url']) {
     if (raw[k] !== undefined && raw[k] !== null && typeof raw[k] !== 'string') return `${k} is not a string`;
@@ -143,12 +143,12 @@ export function validatePrRow(raw) {
  * @returns {string|null}
  */
 export function validateChecksRow(raw) {
-  if (!isObj(raw)) return 'row is not an object';
+  if (!isPlainObject(raw)) return 'row is not an object';
   if (!Number.isInteger(raw.number) || raw.number <= 0) return 'missing or invalid number';
   const r = raw.statusCheckRollup;
   if (r === null || r === undefined) return 'statusCheckRollup is absent';
   if (!Array.isArray(r)) return 'statusCheckRollup is not an array';
-  if (r.some((c) => !isObj(c))) return 'statusCheckRollup contains a non-object record';
+  if (r.some((c) => !isPlainObject(c))) return 'statusCheckRollup contains a non-object record';
   for (const c of r) {
     for (const k of ['conclusion', 'state', 'status']) if (!strOrAbsent(c[k])) return `check ${k} is not a string`;
   }
@@ -178,7 +178,7 @@ export function normalisePr(raw) {
     isCrossRepository: Boolean(raw.isCrossRepository),
     checks: UNKNOWN_CHECKS,
     updatedAt: raw.updatedAt ?? null,
-    autoMerge: isObj(raw.autoMergeRequest),
+    autoMerge: isPlainObject(raw.autoMergeRequest),
     mergeState: typeof raw.mergeStateStatus === 'string' ? raw.mergeStateStatus.toUpperCase() : null,
   };
 }
@@ -253,7 +253,7 @@ export function attachChecks(prs, text) {
   try { rows = JSON.parse(String(text)); } catch { return { queried: false, missing: prs.length, reason: 'gh returned unparseable checks JSON' }; }
   if (!Array.isArray(rows)) return { queried: false, missing: prs.length, reason: 'gh returned a non-list of checks' };
   const byNumber = new Map();
-  for (const row of rows) { if (isObj(row) && Number.isInteger(row.number)) byNumber.set(row.number, row); }
+  for (const row of rows) { if (isPlainObject(row) && Number.isInteger(row.number)) byNumber.set(row.number, row); }
   let missing = 0; let malformed = 0; let moved = 0;
   for (const pr of prs) {
     const row = byNumber.get(pr.number);

@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '../file-io.mjs';
-import { isPidAlive, withFileLockSync } from '../file-lock.mjs';
+import { isPidAlive, withFileLockSync, sleepSync } from '../file-lock.mjs';
 
 export const LEASE_SCHEMA_VERSION = 1;
 export const LEASE_FILE = 'lease.json';
@@ -271,7 +271,6 @@ export function writeLease(dir, lease) {
   return checked;
 }
 
-const sleepMs = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
  * One read-decide-write under `lease.lock`. `fn(read)` returns `{value, write?}`; when `write` is a lease it is
@@ -289,7 +288,7 @@ export function transactLease(dir, fn, { maxWaitMs = 10_000 } = {}) {
     });
     if (res.ok) return res;
     if (Date.now() >= deadline) return { ok: false, reason: 'lock-contention' };
-    sleepMs(15 + Math.floor(Math.random() * 35));
+    sleepSync(15 + Math.floor(Math.random() * 35));
   }
 }
 

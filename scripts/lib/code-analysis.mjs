@@ -9,6 +9,7 @@ import { normalizePath } from './file-io.mjs';
 import { rangeTouchesHunks, strictChunkRanges } from './finding-scope.mjs';
 import { getProfileForFile, getProfile } from './language-profiles.mjs';
 import { wholeLinePrefix } from './hunk-window.mjs';
+import { escapeRegExp } from './cli-io.mjs';
 
 /**
  * Default profile for legacy callers that don't supply a profile argument.
@@ -242,7 +243,6 @@ const DECLARED_NAME_RE = /(?:^|\n)\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(
 // looks like a method only RETAINS an extra chunk, which is the safe direction.
 const METHOD_NAME_RE = /^[ \t]+(?:(?:static|async|get|set|public|private|protected|readonly|override|abstract)\s+|\*\s*)*([A-Za-z_$][\w$]*)\s*(?:<[^>\n]*>)?\s*\([^)]*\)\s*(?::\s*[^{\n]+)?\{/gm;
 const NOT_A_METHOD = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'with', 'else', 'do', 'try']);
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Selection counts the shared import block on the FIRST chunk only: an import edit is audited once, not by resending the whole file.
 // (finding-scope's classification keeps the import range on every chunk, the fail-closed direction for the tag.)
@@ -272,7 +272,7 @@ export function selectChangedChunks(chunks, filePath, scope) {
       const src = c.items.map((it) => it.source).join('\n');
       const names = [...src.matchAll(DECLARED_NAME_RE), ...src.matchAll(METHOD_NAME_RE)].map((m) => m[1]).filter((n) => !NOT_A_METHOD.has(n));
       for (const name of names) {
-        if (new RegExp(`(?<![\\w$])${escapeRe(name)}(?![\\w$])`).test(keptText)) { keep[i] = true; break; }
+        if (new RegExp(`(?<![\\w$])${escapeRegExp(name)}(?![\\w$])`).test(keptText)) { keep[i] = true; break; }
       }
     });
   }

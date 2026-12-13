@@ -27,8 +27,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { atomicWriteFileSync } from '../file-io.mjs';
-import { withFileLockSync } from '../file-lock.mjs';
+import { atomicWriteFileSync, atomicWriteJsonSync } from '../file-io.mjs';
+import { withFileLockSync, sleepSync } from '../file-lock.mjs';
 import { gitCommonDir } from './git-facts.mjs';
 import { MERGE_METHODS, OID_RE, TierSchema, isInside } from './contracts.mjs';
 
@@ -285,7 +285,6 @@ export function readSessions(dir) {
 
 // ── Writing ────────────────────────────────────────────────────────────────
 
-const writeJson = (file, value) => atomicWriteFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
 /**
  * Write one session record. CALLER HOLDS `fleet/.lock` (use `transact`). The
@@ -305,11 +304,10 @@ export function writeSession(dir, record) {
       throw new RegistryError('REV_STALE', `stale write for ${rec.id}: rev ${rec.rev} does not exceed on-disk rev ${cur.record.rev}`);
     }
   }
-  writeJson(target, rec);
+  atomicWriteJsonSync(target, rec);
   return rec;
 }
 
-function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
 
 /**
  * Run `fn` as a registry transaction under `fleet/.lock`. `fn` receives a fresh
@@ -344,7 +342,7 @@ export function transact(dir, fn, { maxWaitMs = 10_000 } = {}) {
     });
     if (res.ok) return res;
     if (Date.now() >= deadline) return { ok: false, reason: 'lock-contention' };
-    sleepMs(15 + Math.floor(Math.random() * 35));
+    sleepSync(15 + Math.floor(Math.random() * 35));
   }
 }
 
@@ -387,7 +385,7 @@ export function readHold(dir) {
 export function writeHold(dir, hold) {
   const h = HoldSchema.parse(hold);
   fs.mkdirSync(dir, { recursive: true });
-  writeJson(holdPath(dir), h);
+  atomicWriteJsonSync(holdPath(dir), h);
   return h;
 }
 
@@ -432,7 +430,7 @@ export function writeTrain(dir, train) {
     }
   }
   fs.mkdirSync(trainsDir(dir), { recursive: true });
-  writeJson(file, next);
+  atomicWriteJsonSync(file, next);
   return next;
 }
 

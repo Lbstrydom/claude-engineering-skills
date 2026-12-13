@@ -34,14 +34,13 @@
  *
  * @module scripts/lib/fleet/serial
  */
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { retrySync } from '../retry-transient-fs.mjs';
 import { lsRemote } from './remote-read.mjs';
-import { withFileLockSync } from '../file-lock.mjs';
+import { withFileLockSync, sleepSync } from '../file-lock.mjs';
 import { OID_RE } from './contracts.mjs';
 import { TRAIN_ID_RE, assertManaged, fleetDir, readTrain } from './registry.mjs';
 import { approvable } from './overlap.mjs';
@@ -57,6 +56,7 @@ import {
 } from './member-outcome.mjs';
 import { short } from './format.mjs';
 import { classifyBehind } from './behind-class.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 /** The restack remedy, rendered shell-safe (a branch name is data, never shell syntax). */
 const restackCmd = (id) => renderCommand(['fleet', 'restack', id]);
@@ -229,7 +229,7 @@ export function classifyUpdatedHead({ deps, cwd, s, run, h, priorHead }) {
  * @param {{cwd: string, trainId: string, deps?: object, requiredChecks?: string[], requiredChecksError?: string|null,
  *   sleep?: (ms: number) => void, timings?: object, messageFor?: MessageFor, policy?: object}} a
  */
-export function runSerial({ cwd, trainId, deps = defaultDeps(), requiredChecks, requiredChecksError = null, sleep = sleepMs, timings = {}, messageFor, policy }) {
+export function runSerial({ cwd, trainId, deps = defaultDeps(), requiredChecks, requiredChecksError = null, sleep = sleepSync, timings = {}, messageFor, policy }) {
   if (policy && typeof messageFor === 'function') throw new Error('runSerial takes messageFor (ship-train) or policy (ship-batch, rollup), never both');
   const dir = fleetDir(cwd);
   const T = { poll: SERIAL_POLL_MS, updatePoll: UPDATE_POLL_MS, updateWait: UPDATE_WAIT_MS, mergeWait: MERGE_WAIT_MS, ...timings };
@@ -244,7 +244,6 @@ const NEXT = Object.freeze({ kind: 'next' });
 const AGAIN = Object.freeze({ kind: 'again' });
 const fault = (kind, reason, extra = {}) => ({ kind: 'fault', fault: { kind, reason, ...extra } });
 const upper = (x) => String(x ?? '').toUpperCase();
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /** Persist an outcome pair (and optional run-level fields) in ONE write: phase and outcome are never written apart (§2.1 invariant 2). */
 function commit(st, i, patch, extra = {}) {
@@ -277,6 +276,8 @@ export function mergeWithCiPermit(st, s, h, { extraArgs = [], beforeMerge } = {}
   if (decision.disposition !== 'permit') return { attempted: false, evidence, decision };
   if (beforeMerge) beforeMerge(evidence);
   const m = st.deps.gh(['pr', 'merge', String(s.prNumber), '-R', s.repo, '--squash', ...extraArgs, '--match-head-commit', evidence.head], st.cwd);
+  // Both merge loops then watch for up to `mergeWait` in case it landed anyway; without this line that reads as a hang.
+  if (!m.ok) process.stderr.write(`fleet: gh pr merge of #${s.prNumber} failed (${m.reason}); still watching the PR for up to ${Math.round(st.T.mergeWait / 1000)}s in case it merged\n`);
   return { attempted: true, evidence, m };
 }
 
@@ -770,4 +771,3 @@ function finishSerial({ dir, trainId, deps, r }) {
   return { ...r, train: t };
 }
 
-function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }

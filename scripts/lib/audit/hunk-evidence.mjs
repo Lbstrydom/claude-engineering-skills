@@ -10,9 +10,8 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { normalizePath } from '../file-io.mjs';
+import { normalizePath, readTextOrNull } from '../file-io.mjs';
 
-const defaultReadText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 // The blob id git gives the working-tree file — its clean filters applied, so a CRLF checkout hashes as the patch did.
 const defaultHashFile = (p) => {
   try {
@@ -43,7 +42,7 @@ const defaultHashFile = (p) => {
  * @returns {{evidence: 'expected'|'not-applicable', applicable: boolean,
  *   hunksFor: (p: string) => Array<{startLine: number, lineCount: number}>|null, asDiffMap: () => {get: Function}}}
  */
-export function buildHunkMap({ diffMap = null, changed = [], coverageChanged = null, readText = defaultReadText, hashFile = defaultHashFile, warn = (l) => process.stderr.write(l) } = {}) {
+export function buildHunkMap({ diffMap = null, changed = [], coverageChanged = null, readText = readTextOrNull, hashFile = defaultHashFile, warn = (l) => process.stderr.write(l) } = {}) {
   // Evidence is expected only where the round DECLARES a diff: an operator-supplied `--diff` (a non-null diffMap — even
   // an empty one, which is a failed or empty patch) or an R1 `--scope diff` VCS record. An R2+ round run without
   // `--diff` (e.g. `--scope full` re-runs) declared none, and is not-applicable exactly like R1 full scope.

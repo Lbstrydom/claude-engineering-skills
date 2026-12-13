@@ -29,8 +29,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { atomicWriteFileSync } from '../file-io.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 export const CALL_RECORD_KEY_VERSION = 1;
 export const CALL_RECORD_ROOT_REL = path.join('.audit', 'call-records');
@@ -54,12 +54,12 @@ export function canonicalJson(value) {
   return JSON.stringify(value) ?? 'null';
 }
 
-export const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+export { sha256Hex as sha256 };
 
 /** The request key + the fields it hashes (stored in the envelope so a hit can be re-verified). */
 export function requestKeyFor(keyFields) {
   const fields = { v: CALL_RECORD_KEY_VERSION, ...keyFields };
-  return { requestKey: sha256(canonicalJson(fields)), keyFields: fields };
+  return { requestKey: sha256Hex(canonicalJson(fields)), keyFields: fields };
 }
 
 function dirFor(rootDir, identity) {
@@ -204,7 +204,7 @@ export function lookupCallRecord(requestKey, schema) {
   try {
     const env = JSON.parse(raw);
     const id = state.identity;
-    if (env.requestKey !== requestKey || sha256(canonicalJson(env.keyFields)) !== requestKey) throw new Error('key fields do not hash to the record name');
+    if (env.requestKey !== requestKey || sha256Hex(canonicalJson(env.keyFields)) !== requestKey) throw new Error('key fields do not hash to the record name');
     if (env.auditedTree !== id.auditedTree || env.auditSessionId !== id.auditSessionId || env.auditRound !== id.auditRound) throw new Error('identity mismatch');
     const parsed = schema.safeParse(env.response?.result);
     if (!parsed.success) throw new Error('stored result fails the current schema');

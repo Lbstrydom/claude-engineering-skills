@@ -26,7 +26,7 @@
  *
  * Extend `DRIFT_PATH_EXEMPT_PREFIXES` only for a whole DIRECTORY verified to
  * be a mirror corpus (diffed against its real counterpart, or read the
- * mechanism that builds it) — never as a shortcut for an individual symbol a
+ * mechanism that builds it) or a contract-hashed frozen one — never as a shortcut for an individual symbol a
  * human should instead reach `@duplicate-justification` for.
  *
  * @module scripts/lib/symbol-index/drift-path-exemptions
@@ -34,6 +34,9 @@
 
 export const DRIFT_PATH_EXEMPT_PREFIXES = Object.freeze([
   'tests/fixtures/anchor-contract/files/',
+  // Deliberately frozen copies: every file here is hashed into the recorded ablation campaign's contract digest
+  // (`agents-md-ablation.mjs freeze`), so consolidating a helper, or even adding a pragma, would start a new epoch.
+  'scripts/lib/agents-md-ablation/',
 ]);
 
 /**

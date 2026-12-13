@@ -24,10 +24,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { isInvokedAsScript } from './cli-entry.mjs';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
+import { sha256Hex } from './canonical-hash.mjs';
 
 /** Where the sync writes the consumer hydrate bootstrap — TRACKED, so every worktree has it. */
 export const HYDRATE_BOOTSTRAP_DEST = LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST;
@@ -325,7 +325,6 @@ const STAMPING_RECIPE_SHA256 = new Set([
   // bootstrap. Its body is tests/fixtures/hydrate/retired-inline-recipe.json.
   '134a49e2700095dfe52c993241152ec840d654be0940205e692ee4937a701eb5',
 ]);
-const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const canonicalHydrateBody = () => JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`)['skills:hydrate'];
 
 /**
@@ -356,7 +355,7 @@ export function hydrateStampCapability(body, scripts = {}) {
   if (typeof body !== 'string') return 'unknown';
   body = resolveScriptAlias(body, scripts);
   if (!body) return 'unknown';
-  const digest = sha256(body);
+  const digest = sha256Hex(body);
   if (body === canonicalHydrateBody() || STAMPING_RECIPE_SHA256.has(digest)) return 'stamps';
   if (PRE_STAMP_RECIPE_SHA256.has(digest)) return 'stampless';
   return 'unknown';
@@ -388,7 +387,7 @@ export function hydrateRecipeVintage(body, scripts = {}) {
   const resolved = resolveScriptAlias(body, scripts);
   if (!resolved) return 'unknown';
   if (resolved === canonicalHydrateBody()) return 'current';
-  const digest = sha256(resolved);
+  const digest = sha256Hex(resolved);
   return STAMPING_RECIPE_SHA256.has(digest) || PRE_STAMP_RECIPE_SHA256.has(digest) ? 'retired' : 'unknown';
 }
 
