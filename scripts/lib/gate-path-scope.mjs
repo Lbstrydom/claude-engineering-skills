@@ -157,12 +157,6 @@ export function importClosure({ roots, literalFrom = [], skipLiteral = () => fal
         blind.push(`${f} (${parsed.computed} computed dynamic import, acknowledged: ${ack.reason})`);
         // When the reviewer could name what the call loads, those files are followed rather than assumed away.
         queue.push(...(ack.targets ?? []));
-        // And what its own relative literals name: a computed call usually takes one of them (`sourceOnly('../x.mjs')`),
-        // and the fingerprint does not cover a changed argument on a line without `import(`.
-        for (const m of stripComments(src).matchAll(/['"`](\.{1,2}\/[^'"`\n]+\.(?:mjs|cjs|js))['"`]/g)) {
-          const to = path.posix.join(path.posix.dirname(f), m[1]);
-          if (tree.files.has(to)) queue.push(to);
-        }
       }
       else if (ack) uncertain.push(`${f} changed since it was acknowledged (now ${parsed.computed} call(s), fingerprint ${fp}; acknowledged ${ack.calls}, ${ack.fingerprint})`);
       else uncertain.push(`${f} has ${parsed.computed} computed dynamic import call(s) not acknowledged in the gate's list (fingerprint ${fp})`);

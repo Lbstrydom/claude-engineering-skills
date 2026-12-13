@@ -6,6 +6,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +15,8 @@ import { ACKNOWLEDGED_COMPUTED_IMPORTS, dbSuitesTriggers } from '../scripts/db-s
 import { readTreeAt } from '../scripts/lib/test-tier-git.mjs';
 import { selectTier } from '../scripts/lib/test-tier.mjs';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
+import { ACKNOWLEDGED_COMPUTED_IMPORTS as POISON_ACKS } from '../scripts/check-gate-poison-pills.mjs';
+const REPO_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCOPED = { [GATE_SCOPE_ENV]: GATE_SCOPE_PATH, AUDIT_PUSH_RANGE_BASE: 'a'.repeat(40), AUDIT_PUSH_RANGE_HEAD: 'b'.repeat(40) };
@@ -66,13 +69,6 @@ describe('importClosure', () => {
     const r = importClosure({ roots: ['scripts/lib/s.mjs'], tree: mk({ 'scripts/lib/s.mjs': lib }) });
     assert.equal(r.files.has('scripts/spawned.mjs'), true, 'a change confined to the spawned script must reach the gate');
     assert.equal(r.files.has('scripts/prose-only.mjs'), false);
-  });
-  it('an acknowledged computed import follows what its own relative literals name, so a retargeted call is not lost', () => {
-    const src = "const sourceOnly = (rel) => import(new URL(rel, import.meta.url).href);\nsourceOnly('../spawned.mjs');\n";
-    const ack = { 'scripts/lib/c.mjs': { calls: 1, fingerprint: computedImportFingerprint(src), reason: 'r' } };
-    const r = importClosure({ roots: ['scripts/lib/c.mjs'], acknowledgedComputed: ack, tree: mk({ 'scripts/lib/c.mjs': src }) });
-    assert.equal(r.files.has('scripts/spawned.mjs'), true);
-    assert.deepEqual(r.uncertain, []);
   });
   it('without literalFrom the driver script\'s spawned CLI is not reached (so the option is load-bearing)', () => {
     assert.equal(importClosure({ roots: ['scripts/root.mjs'], tree: mk() }).files.has('scripts/spawned.mjs'), false);
@@ -305,5 +301,18 @@ describe('db-suites-gate CLI under the scoped env (real git range, no docker nee
     delete env[GATE_SCOPE_ENV]; delete env.AUDIT_LOOP_DB_TESTS_REQUIRED;
     const r = spawnSync(process.execPath, [GATE], { cwd: ROOT, encoding: 'utf8', env });
     assert.match(`${r.stdout}${r.stderr}`, /db-suites-gate: running in full — full: not a path-scoped push/);
+  });
+});
+
+describe('acknowledged computed imports keep their targets current', () => {
+  // The fingerprint covers only lines carrying `import(`, so a retargeted `sourceOnly(...)` argument would pass it.
+  it('every module population-ambient.mjs names by relative literal is a declared, followed target', () => {
+    const rel = 'scripts/lib/store/population-ambient.mjs';
+    const src = fs.readFileSync(path.join(REPO_DIR, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const named = [...src.matchAll(/['"`](\.\.\/[^'"`\n]+\.mjs)['"`]/g)].map((m) => path.posix.join('scripts/lib/store', m[1]));
+    const own = [...src.matchAll(/^import [^;]*from ['"](\.\.?\/[^'"]+)['"]/gm)].map((m) => path.posix.join('scripts/lib/store', m[1]));
+    const computed = [...new Set(named.filter((p) => !own.includes(p)))].sort();
+    assert.ok(computed.length >= 3, 'the probe must see the sourceOnly targets or this is vacuous');
+    assert.deepEqual([...POISON_ACKS[rel].targets].sort(), computed);
   });
 });
