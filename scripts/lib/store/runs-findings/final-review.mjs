@@ -95,18 +95,14 @@ export async function recordFinalReviewFindings(runId, { primary = [], shadow = 
   // identity and never writes the adjudication columns (`DO UPDATE` therefore
   // preserves them); the only thing that lost state was the DELETE.
   //
-  // TWO transactions, deliberately — the shadow is observation-only and must
-  // never be able to damage the primary's record (Gemini G1/G2, unchanged).
-  // Each transaction OWNS exactly one pass_name (Gemini plan-gate R1 H3):
-  // tx1 = 'final-review', tx2 = 'final-review-shadow', so a prune scoped by
-  // pass_name can never touch the other's rows. Each starts with an advisory
-  // transaction lock on `(runId, passName)` (Gemini plan-gate R1 M1): two
-  // concurrent replacements of the SAME population would otherwise each upsert
-  // and prune against a view of the table that does not yet see the other's
-  // rows, leaving the union of both snapshots rather than the latest one — no
-  // existing lock covers this (`withTx` is a bare BEGIN/COMMIT).
+  // ONE transaction, the shadow in a savepoint inside it: the shadow is observation-only and must
+  // never damage the primary's record, and two reviews of one run must not interleave halves
+  // (primary from one, shadow from the other). Each half OWNS exactly one pass_name, so a prune
+  // scoped by pass_name never touches the other's rows. The advisory transaction lock on
+  // `(runId, passName)` serialises concurrent replacements of one population, which would otherwise
+  // leave the union of both snapshots rather than the latest.
   //
-  // tx1 keeps the atomic upsert+prune the idempotent-replace contract needs.
+  // The primary half keeps the atomic upsert+prune the idempotent-replace contract needs.
   let primaryResult = { rows: 0, droppedCount: 0 };
   let foreign = false;
   let verdictPersisted = false;
@@ -115,9 +111,44 @@ export async function recordFinalReviewFindings(runId, { primary = [], shadow = 
   // records nothing, so no verdict is written for it (round-1 audit H16). An empty
   // `primary` is a legitimate clean result and keeps its verdict.
   const allDropped = () => primary.length > 0 && primaryResult.rows === 0 && primaryResult.droppedCount === primary.length;
+  // Runs ONLY when `shadowRan === true`: a shadow that did not run leaves PRIOR shadow rows untouched;
+  // one that ran and found nothing (`shadow: []`) prunes the unruled ones. `shadow.length > 0` without
+  // `shadowRan === true` is a caller contradiction, logged and treated as not-run.
+  if (shadow.length > 0 && shadowRan !== true) {
+    process.stderr.write(
+      `  [learning] recordFinalReviewFindings: ${shadow.length} shadow finding(s) supplied but shadowRan is not true — ` +
+      'treating the shadow as not-run (no write, no prune). This is a producer contract violation in the caller.\n'
+    );
+  }
+  let shadowDroppedCount = 0;
+  // Names a LOST shadow write apart from one that ran and dropped nothing (round-5 audit H1).
+  let shadowWriteFailed = false;
+  // A savepoint inside the primary's transaction: a shadow failure rolls back only the shadow, and
+  // no other review can commit between the two halves, so a run never mixes two reviews.
+  const writeShadow = async () => {
+    try {
+      await withTx(async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${runId}:final-review-shadow`]);
+        const res = await recordFindings(runId, shadow, 'final-review-shadow', 0, { client });
+        if (res?.applied === false) throw new Error(`recordFindings declined (${res.reason ?? 'unspecified'})`);
+        shadowDroppedCount = res.droppedCount || 0;
+        // Same "complete batch only" gate as the primary (H17).
+        if (res.droppedCount > 0) {
+          process.stderr.write(`  [learning] recordFinalReviewFindings: skipping prune for final-review-shadow — ${res.droppedCount} finding(s) were dropped from this batch (producer defect), so it is not a complete replacement snapshot\n`);
+        } else {
+          await pruneUnrecordedUnruled(client, { runId, passName: 'final-review-shadow', keptKeys: res.keptKeys || [] });
+        }
+      });
+    } catch (err) {
+      shadowWriteFailed = true;
+      process.stderr.write(
+        `  [learning] recordFinalReviewFindings failed (shadow, non-fatal — primary rows are safe): ${err.message}\n`
+      );
+    }
+  };
   try {
     await withTx(async (client) => {
-      // Before either transaction writes anything.
+      // Before either half writes anything.
       if (!await runOwnedBy(runId, repoId)) { foreign = true; return; }
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${runId}:final-review`]);
       const res = await recordFindings(runId, primary, 'final-review', 0, { client });
@@ -146,6 +177,7 @@ export async function recordFinalReviewFindings(runId, { primary = [], shadow = 
         finalReviewShadowOutputTokens: models.shadowOutputTokens,
         finalReviewShadowLatencyMs: models.shadowLatencyMs,
       }));
+      if (shadowRan === true) await writeShadow();
     });
   } catch (err) {
     process.stderr.write(`  [learning] recordFinalReviewFindings failed (primary): ${err.message} (if the COMMIT itself failed, its outcome is unknown)\n`);
@@ -162,54 +194,6 @@ export async function recordFinalReviewFindings(runId, { primary = [], shadow = 
   if (allDropped()) {
     process.stderr.write(`  [learning] recordFinalReviewFindings: all ${primary.length} primary finding(s) were dropped by a producer defect — skipping the verdict write to avoid persisting one with no backing findings\n`);
     return { findingsRecorded: false, verdictPersisted: false, primaryDroppedCount: primaryResult.droppedCount, shadowDroppedCount: 0, shadowWriteFailed: false };
-  }
-  // tx2 — shadow. Its own transaction so a provider-shaped defect here cannot
-  // roll back tx1. A failure is loud but non-fatal: the A/B loses one
-  // observation, the audit record stays intact.
-  //
-  // Runs ONLY when `shadowRan === true` — a shadow that did not run must leave
-  // PRIOR shadow rows untouched (no upsert, no prune); a shadow that ran and
-  // found nothing (`shadow: []`) prunes the unruled ones, same as any other
-  // empty replacement snapshot. `shadow.length > 0` with `shadowRan` anything
-  // but `true` is a caller contradiction — no permissive default here, the
-  // shadow is treated as not-run and the contradiction is logged naming the
-  // caller, so a producer bug reads as a message, not a silent stale set.
-  if (shadow.length > 0 && shadowRan !== true) {
-    process.stderr.write(
-      `  [learning] recordFinalReviewFindings: ${shadow.length} shadow finding(s) supplied but shadowRan is not true — ` +
-      'treating the shadow as not-run (no write, no prune). This is a producer contract violation in the caller.\n'
-    );
-  }
-  let shadowDroppedCount = 0;
-  // round-5 audit H1: a shadow write that THREW left `shadowDroppedCount` at
-  // its initialised 0 — byte-identical to a shadow that ran cleanly and
-  // dropped nothing, so a caller could not tell "the shadow observation was
-  // lost" from "the shadow observation succeeded with zero drops". The log
-  // line below was already loud, but the RETURN VALUE — what a caller
-  // actually branches on — carried no such signal. `shadowWriteFailed` names
-  // it explicitly; still non-fatal (the try/catch shape, and the "primary
-  // rows are safe" guarantee, are unchanged).
-  let shadowWriteFailed = false;
-  if (shadowRan === true) {
-    try {
-      await withTx(async (client) => {
-        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${runId}:final-review-shadow`]);
-        const res = await recordFindings(runId, shadow, 'final-review-shadow', 0, { client });
-        if (res?.applied === false) throw new Error(`recordFindings declined (${res.reason ?? 'unspecified'})`);
-        shadowDroppedCount = res.droppedCount || 0;
-        // Same "complete batch only" gate as the primary tx above (H17).
-        if (res.droppedCount > 0) {
-          process.stderr.write(`  [learning] recordFinalReviewFindings: skipping prune for final-review-shadow — ${res.droppedCount} finding(s) were dropped from this batch (producer defect), so it is not a complete replacement snapshot\n`);
-        } else {
-          await pruneUnrecordedUnruled(client, { runId, passName: 'final-review-shadow', keptKeys: res.keptKeys || [] });
-        }
-      });
-    } catch (err) {
-      shadowWriteFailed = true;
-      process.stderr.write(
-        `  [learning] recordFinalReviewFindings failed (shadow, non-fatal — primary rows are safe): ${err.message}\n`
-      );
-    }
   }
   return {
     findingsRecorded: true, verdictPersisted,

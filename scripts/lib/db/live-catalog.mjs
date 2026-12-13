@@ -24,11 +24,7 @@
  * @returns {Promise<Record<string, unknown>>}
  */
 export async function captureLiveSchema(pool, { only = null } = {}) {
-  // SHARED_CATALOG_QUERIES is kept in lock-step with the generator script
-  // (see comment on the constant). Keeping adopt-mode self-contained means
-  // no module import edge to the generator's CLI; if the two ever drift,
-  // adopt-mode produces a false mismatch which the operator notices
-  // immediately. That's a much better failure than silent agreement.
+  // The fixture generator imports SHARED_CATALOG_QUERIES too, so both sides of a drift check ask the same questions.
   const live = { schema: 'public' };
   for (const [key, sql] of Object.entries(SHARED_CATALOG_QUERIES)) {
     if (only && !only.includes(key)) continue;
@@ -38,8 +34,7 @@ export async function captureLiveSchema(pool, { only = null } = {}) {
   return live;
 }
 
-// Catalog queries — kept in lock-step with generate-expected-schema.mjs.
-// (When that script grows new fields, mirror the change here.)
+// Catalog queries — the ONE copy: generate-expected-schema.mjs imports these.
 //
 // `ordinal_position` is captured RAW on both sides — it is pg `attnum`, and the
 // fixture is a faithful record of the reference DB's physical layout, gaps and
@@ -115,11 +110,17 @@ export const SHARED_CATALOG_QUERIES = Object.freeze({
     WHERE tc.constraint_schema = 'public'
     ORDER BY tc.table_name, tc.constraint_name
   `,
+  // An INVALID index (a failed CREATE INDEX CONCURRENTLY) has the same name and
+  // definition as a good one but enforces nothing, so the marker makes it differ.
   indexes: `
-    SELECT tablename, indexname, indexdef
-    FROM pg_indexes
-    WHERE schemaname = 'public'
-    ORDER BY tablename, indexname
+    SELECT p.tablename, p.indexname,
+           p.indexdef || CASE WHEN i.indisvalid THEN '' ELSE ' /* INVALID */' END AS indexdef
+    FROM pg_indexes p
+    JOIN pg_namespace n ON n.nspname = p.schemaname
+    JOIN pg_class c ON c.relnamespace = n.oid AND c.relname = p.indexname
+    JOIN pg_index i ON i.indexrelid = c.oid
+    WHERE p.schemaname = 'public'
+    ORDER BY p.tablename, p.indexname
   `,
   triggers: `
     SELECT

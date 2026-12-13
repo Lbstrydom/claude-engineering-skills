@@ -205,18 +205,14 @@ export async function readDecisionsForType({ store = null, decisionType, sinceMs
     return ls.readDecisions({ decisionType, sinceMs, repoId });
   }
   if (typeof ls.readDecisionsPaginated !== 'function') return [];
-  try {
-    return await ls.readDecisionsPaginated({
-      decisionType,
-      sinceMs,
-      repoId: repoId || null,
-      pageSize: 1000,
-      hardCap: 5000,
-    });
-  } catch (err) {
-    process.stderr.write(`[replay] read exception: ${err.message}\n`);
-    return [];
-  }
+  // A read failure propagates: an empty result here would report a sample of 0 as measured.
+  return ls.readDecisionsPaginated({
+    decisionType,
+    sinceMs,
+    repoId: repoId || null,
+    pageSize: 1000,
+    hardCap: 5000,
+  });
 }
 
 // ── Built-in baseline policies ────────────────────────────────────────────

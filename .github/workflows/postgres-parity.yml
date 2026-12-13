@@ -105,6 +105,7 @@ on:
       # learning-store-*), so a standalone change to either — including the
       # brand-new write-boundary test — would never trigger this workflow.
       - 'tests/mark-findings-remediation.test.mjs'
+      - 'tests/store-contracts-db.test.mjs'
       - 'tests/record-findings-write-boundary.test.mjs'
       - 'package.json'
       - 'package-lock.json'
@@ -180,6 +181,7 @@ on:
       - 'tests/fixtures/expected-schema.json'
       # See the matching pull_request comment above (round-1 code-audit M4).
       - 'tests/mark-findings-remediation.test.mjs'
+      - 'tests/store-contracts-db.test.mjs'
       - 'tests/record-findings-write-boundary.test.mjs'
       - 'package.json'
       - 'package-lock.json'
@@ -352,6 +354,7 @@ jobs:
             tests/fleet-events-db.test.mjs \
             tests/graph-coverage-db.test.mjs \
             tests/mark-findings-remediation.test.mjs \
+            tests/store-contracts-db.test.mjs \
             tests/memory-health-cluster-space.test.mjs \
             tests/on-conflict-scope-identity.test.mjs \
             tests/persist-kept-embeddings.test.mjs \

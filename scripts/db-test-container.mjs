@@ -229,6 +229,7 @@ export const ISOLATED_SUITE_FILES = Object.freeze([
   'tests/final-review-replay-db.test.mjs',
   'tests/graph-coverage-db.test.mjs',
   'tests/mark-findings-remediation.test.mjs',
+  'tests/store-contracts-db.test.mjs',
   'tests/on-conflict-scope-identity.test.mjs',
   'tests/persist-kept-embeddings.test.mjs',
   'tests/persona-outcomes-hash-backfill.test.mjs',
