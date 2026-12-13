@@ -44,6 +44,7 @@ export const RequirementCandidateSchema = z.object({
   assertion: z.string().min(8).max(200),
   kind: z.enum(REQUIREMENT_KINDS),
   checkable: z.boolean(),
+  checkableIfWhole: z.boolean().optional(),   // set only while the assertion is clipped
   provenance: z.array(ProvenanceSchema).min(1),
   appliesTo: z.array(z.string().max(300)),       // files/globs the invariant GOVERNS
   evidence: z.object({
@@ -156,3 +157,39 @@ export const GapsFileSchema = z.object({
   assessments: z.array(GapAssessmentSchema)
     .refine(uniqueIds((g) => g.requirementId), { message: 'duplicate requirementId in assessments' }),
 });
+
+/** The stored assertion's length limit (`RequirementSchema.assertion`). */
+export const ASSERTION_MAX = 200;
+const ASSERTION_MIN = 8;
+const CLIP_MARK = '…';
+
+/**
+ * Fit an assertion into the ledger without presenting a fragment as the whole rule: cut at a word boundary and mark it.
+ * A clipped assertion has lost a condition (a threshold, an exception), so a ledger row carrying the mark is not
+ * checkable.
+ * @param {string} text
+ * @returns {{assertion: string, clipped: boolean}} a text within the limit is returned unchanged
+ */
+export function clipAssertion(text) {
+  const whole = String(text);
+  if (whole.length <= ASSERTION_MAX) return { assertion: whole, clipped: whole.endsWith(CLIP_MARK) };
+  const head = whole.slice(0, ASSERTION_MAX - 1);
+  const space = head.search(/\s\S*$/);
+  // The last word boundary wherever it is; cut inside the next token only when stopping there would leave less than
+  // the schema's minimum.
+  const atWord = head.slice(0, Math.max(space, 0)).trimEnd();
+  return { assertion: `${atWord.length >= ASSERTION_MIN ? atWord : head.trimEnd()}${CLIP_MARK}`, clipped: true };
+}
+
+/**
+ * The one writer of `assertion` + `checkable`. A clipped row is not checkable; `checkableIfWhole` remembers that it
+ * would be, so a later complete override restores it.
+ * @param {{checkable?: boolean, checkableIfWhole?: boolean}} row
+ * @param {string} text - the assertion to store
+ */
+export function withAssertion(row, text) {
+  const { assertion, clipped } = clipAssertion(text);
+  const wouldBe = Boolean(row.checkable || row.checkableIfWhole);
+  const { checkableIfWhole: _previous, ...rest } = row;
+  return { ...rest, assertion, checkable: !clipped && wouldBe, ...(clipped && wouldBe ? { checkableIfWhole: true } : {}) };
+}

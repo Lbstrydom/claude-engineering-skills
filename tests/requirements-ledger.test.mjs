@@ -296,3 +296,15 @@ describe('loadLedger({strict}) — only an ABSENT ledger is an empty prior', () 
     assert.equal(loadLedger({ baseDir: dir, strict: true }).requirements.length, 1);
   }));
 });
+
+it('a clipped row is not checkable, and a complete override restores it, in scope or retained', () => {
+  const clipped = cand({ assertion: 'The writer rejects a stale lease unless…', checkable: false, checkableIfWhole: true });
+  const args = { candidates: [clipped], coveredFiles: COVERED, gapAssessments: [] };
+  const first = reconcile(args);
+  assert.equal(first.requirements[0].checkable, false);
+  const overrides = { [clipped.id]: { decision: 'accept', assertion: 'The writer rejects a stale lease unless forced.' } };
+  const fixed = reconcile({ ...args, overrides }).requirements[0];
+  assert.deepEqual([fixed.checkable, 'checkableIfWhole' in fixed], [true, false]);
+  const retained = reconcile({ candidates: [], coveredFiles: [], gapAssessments: [], priorLedger: first, overrides });
+  assert.equal(retained.requirements[0].checkable, true);
+});
