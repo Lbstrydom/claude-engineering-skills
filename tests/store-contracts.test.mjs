@@ -13,6 +13,7 @@ import { assessConstraintDrift } from '../scripts/lib/db/constraint-drift.mjs';
 import { readDecisionsForType } from '../scripts/lib/learning/replay.mjs';
 import { planWriteActions, mechanicalResolvedAction } from '../scripts/lib/remediation-verification.mjs';
 import { writeLocalOutcomesOnce } from '../scripts/lib/outcome-sync.mjs';
+import { rmrf } from './helpers/fixtures.mjs';
 
 test('normalizePostgresError reads the code through a rethrow cause', () => {
   const inner = Object.assign(new Error('deadlock'), { code: '40P01' });
@@ -78,6 +79,6 @@ test('a corrupt finalized marker appends nothing rather than double-counting', a
     assert.equal((await writeLocalOutcomesOnce([finding], { key: 'k' })).appended, 1);
   } finally {
     process.chdir(prev);
-    fs.rmSync(dir, { recursive: true, force: true });
+    rmrf(dir);
   }
 });
