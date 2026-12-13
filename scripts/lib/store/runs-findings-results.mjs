@@ -116,9 +116,10 @@ export async function recordSuppressionEvents(runId, suppressionResult) {
     });
     const sql = `INSERT INTO suppression_events (${cols.map((c) => `"${c}"`).join(', ')})
                  VALUES ${valueGroups.join(', ')} RETURNING id`;
-    const res = await pool.query(sql, params);
+    // `many` runs on the ACTIVE transaction's client when there is one, so a caller inside withTx() sees its own uncommitted parent rows and rolls back with it.
+    const returned = await many(sql, params);
     // The count the DATABASE reports, not the count we sent: they differ if a row was rejected or filtered.
-    const written = res?.rowCount ?? res?.rows?.length ?? 0;
+    const written = returned.length;
     return { applied: written === rows.length, rows: written, attempted: rows.length };
   } catch (err) {
     process.stderr.write(`  [learning] recordSuppressionEvents failed: ${err.message}\n`);

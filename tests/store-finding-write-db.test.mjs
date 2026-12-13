@@ -667,6 +667,18 @@ describe('store writers report what the database wrote (DB integration)', { skip
     } finally { await off(); }
   });
 
+  test('a35fce278d46: recordSuppressionEvents joins the active transaction (rolls back with it)', async () => {
+    const h = fpOf();
+    const res = { suppressed: [{ finding: { _hash: h }, matchedTopic: 't', matchScore: 0.9, reason: 'r' }], reopened: [], nearMisses: [] };
+    await assert.rejects(q.withTx(async () => {
+      const r = await mod.recordSuppressionEvents(runId, res);
+      assert.equal(r.applied, true);
+      throw new Error('roll back');
+    }), /roll back/);
+    const { rows } = await exec('SELECT 1 FROM suppression_events WHERE run_id = $1 AND finding_fingerprint = $2', [runId, h]);
+    assert.equal(rows.length, 0, 'the write was committed outside the caller transaction');
+  });
+
   test('a35fce278d46: recordSuppressionEvents reports the database count when a row is suppressed', async () => {
     const mk = (n) => ({ suppressed: [{ finding: { _hash: n }, matchedTopic: 't', matchScore: 0.9, reason: 'r' }], reopened: [], nearMisses: [] });
     const keep = fpOf(); const drop = fpOf();
