@@ -100,7 +100,7 @@ describe('evaluatePreauthorisedShip: each condition fails ALONE with its own rea
 });
 
 describe('evaluatePreauthorisedShip: unknown is never a pass', () => {
-  it('unresolvable changed paths fail all three path rows', () => {
+  it('unresolvable changed paths fail all four path rows', () => {
     const v = evaluatePreauthorisedShip({ ...GOOD(), changes: null });
     assert.deepEqual(failing(v), ['sensitive-path', 'migration', 'repo-policy', 'deletion']);
   });

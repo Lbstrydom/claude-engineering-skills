@@ -124,6 +124,7 @@ describe('evaluateShippedHead: each condition fails ALONE with its own reason', 
     ['sensitive-path', (f) => { f.changes = edits(['scripts/x.mjs', '.env']); }, 'sensitive-path', /\.env/],
     ['migration', (f) => { f.changes = edits(['supabase/migrations/20261118_x.sql']); }, 'migration', /migration/],
     ['repo-policy', (f) => { f.changes = edits(['.github/workflows/ci.yml']); }, 'repo-policy', /\.github/],
+    ['deletion', (f) => { f.changes = [{ status: 'D', path: 'scripts/x.mjs' }]; }, 'deletion', /deletions are the user/],
   ];
   // `ids` lists every row that must refuse: a fact two rows share (the run id, the evidence marker, the store row) refuses both,
   // and the FIRST id is the one whose own reason the pattern matches.
@@ -137,7 +138,7 @@ describe('evaluateShippedHead: each condition fails ALONE with its own reason', 
       assert.match(reasonOf(v, ids[0]), re);
     });
   }
-  it('an empty or unresolvable change set fails all three path rows, never a vacuous pass', () => {
+  it('an empty or unresolvable change set fails all four path rows, never a vacuous pass', () => {
     for (const changes of [[], null]) {
       const f = GOOD(); f.changes = changes;
       assert.deepEqual(failing(evaluateShippedHead(f)), ['sensitive-path', 'migration', 'repo-policy', 'deletion']);
