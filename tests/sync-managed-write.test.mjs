@@ -91,7 +91,8 @@ describe('sync CLI — journal precondition and receipt version', () => {
   it('a journal that cannot be written aborts the target before ANY payload write', async (t) => {
     const root = makeConsumer('journal');
     const journal = path.join(root, 'scripts', '.sync-in-progress.json');
-    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    // The tooling dir must exist first: on POSIX a read-only `scripts/` would otherwise stop the run at the lock, not the journal.
+    fs.mkdirSync(path.join(root, 'scripts', '.claude-skills'), { recursive: true });
     fs.writeFileSync(journal, JSON.stringify({ startedAt: 'x', destinations: [] }));
     let undo;
     if (IS_WIN) { fs.chmodSync(journal, 0o444); undo = () => fs.chmodSync(journal, 0o644); }
