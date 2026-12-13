@@ -336,7 +336,9 @@ async function cmdRun() {
     reasoningEffort: reasoningEffort ?? null,
     backend: recipient === 'anthropic' ? backend : recipient, maxChars, resolvedModel: model, budgetUsd,
   };
-  let totalIn = 0, totalOut = 0, samplingVariedUnits = 0, samplingTotalUnits = 0;
+  out.usage = { input_tokens: out.usage?.input_tokens || 0, output_tokens: out.usage?.output_tokens || 0 };
+  const tokensBefore = { ...out.usage };
+  let samplingVariedUnits = 0, samplingTotalUnits = 0;
 
   for (const unit of commits) {
     const sha = unit.commitSha; // display/label — the join key `cmdMerge`/`fetchExternalFindings` expect, unchanged
@@ -403,7 +405,8 @@ async function cmdRun() {
           const r = recipient === 'anthropic'
             ? await runPass(anthropicClient, model, passName, chunk, { reasoningEffort, beforeRetry })
             : await runDeepseekPass(deepseekClient, model, passName, chunk, { reasoningEffort, beforeRetry });
-          if (r.usage) { totalIn += r.usage.input_tokens || 0; totalOut += r.usage.output_tokens || 0; }
+          // Onto the file itself, so this commit's checkpoint carries the tokens it paid for.
+          if (r.usage) { out.usage.input_tokens += r.usage.input_tokens || 0; out.usage.output_tokens += r.usage.output_tokens || 0; }
           if (r.rawText != null) rawTexts.push(r.rawText);
           // A provider error (no reply on any attempt) is an UNMEASURED cell, not a conformance miss: it must not
           // enter the miss-rate denominator, and the commit below reads provider-error so a resume re-runs it.
@@ -470,10 +473,6 @@ async function cmdRun() {
     }
   }
 
-  // Accumulate token usage across incremental runs.
-  const priorUsage = out.usage || { input_tokens: 0, output_tokens: 0 };
-  out.usage = { input_tokens: (priorUsage.input_tokens || 0) + totalIn, output_tokens: (priorUsage.output_tokens || 0) + totalOut };
-
   // Degeneracy guard (Gemini-R2-HIGH): if NO pass×chunk produced varied samples, the
   // xN arm never actually iterated (temperature ineffective) — flag it so scoring
   // treats it as x1, never as if it had iterated.
@@ -507,7 +506,7 @@ async function cmdRun() {
 
   atomicWriteFileSync(dest, JSON.stringify(out, null, 2));
   log(`\nWrote ${out.findings.length} total ${label} findings (${covered.size ? '+' + covered.size + ' prior commits' : 'fresh'}) → ${path.relative(process.cwd(), dest)}`);
-  log(`Tokens this run: ${totalIn} in / ${totalOut} out. Next: run other author models, then \`merge\`.`);
+  log(`Tokens this run: ${out.usage.input_tokens - tokensBefore.input_tokens} in / ${out.usage.output_tokens - tokensBefore.output_tokens} out. Next: run other author models, then \`merge\`.`);
 }
 
 async function cmdApparatus() {

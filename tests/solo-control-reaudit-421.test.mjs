@@ -138,13 +138,18 @@ describe('merge refuses to discard human labels', () => {
     fs.writeFileSync(path.join(solo(dir), 'blind-adjudication.csv'), `${csvLine(HEADER)}\n${csvLine(['F001', 'abc', 'HIGH', 'k', 'f', 'd', 'proven', '', 'c', '', ''])}\n`);
     const r = cli(dir, ['merge']);
     assert.equal(r.status, 4, r.out);
-    assert.match(r.out, /already holds 1 labelled row/);
+    assert.match(r.out, /holds 1 row\(s\) with adjudication work/);
   }));
-  test('negative control: an UNLABELLED sheet does not trigger the guard (merge goes on to need S-findings)', () => inTemp((dir) => {
+  test('negative control: a sheet untouched since merge does not trigger the guard (merge goes on to need S-findings)', () => inTemp((dir) => {
     fs.writeFileSync(path.join(solo(dir), 'blind-adjudication.csv'), `${csvLine(HEADER)}\n${csvLine(['F001', 'abc', 'HIGH', 'k', 'f', 'd', '', '', 'c', '', ''])}\n`);
+    fs.writeFileSync(path.join(solo(dir), '.blind-map.json'), JSON.stringify({ map: { F001: { cluster: 'c', matches: '' } } }));
     const r = cli(dir, ['merge']);
     assert.notEqual(r.status, 4);
     assert.match(r.out, /No S-findings/);
+  }));
+  test('an unlabelled sheet with no map cannot be shown untouched, so it is refused', () => inTemp((dir) => {
+    fs.writeFileSync(path.join(solo(dir), 'blind-adjudication.csv'), `${csvLine(HEADER)}\n${csvLine(['F001', 'abc', 'HIGH', 'k', 'f', 'd', '', '', 'c', '', ''])}\n`);
+    assert.equal(cli(dir, ['merge']).status, 4);
   }));
 });
 
@@ -227,7 +232,7 @@ describe('merge: any human-only cell is work worth protecting', () => {
     fs.writeFileSync(path.join(solo(dir), 'blind-adjudication.csv'), sheetText('', 'f:12 shows it'));
     const r = cli(dir, ['merge']);
     assert.equal(r.status, 4, r.out);
-    assert.match(r.out, /already holds 1/);
+    assert.match(r.out, /holds 1 row\(s\) with adjudication work/);
   }));
 });
 

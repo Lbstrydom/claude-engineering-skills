@@ -27,7 +27,7 @@ import {
   validateGradings,
   rowSig,
   sheetPairingProblems,
-  decisionArms,
+  decisionArms, sheetHumanWork
 } from './hardening-guards.mjs';
 import { resolveModel } from '../model-resolver.mjs';
 import { sha256hex } from './apparatus-artifacts.mjs';
@@ -37,7 +37,7 @@ import {
   splitApparatusGaps,
   labelCoverage,
   decisionStatusFor,
-  blockVerdictUnlessFinal,
+  blockVerdictUnlessFinal, nextBatchIndex
 } from './run-guards.mjs';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { locateCommit, extractDiff } from './diff-extraction.mjs';
@@ -190,14 +190,18 @@ export async function cmdJudgeGpt() {
     const kdMatches = knownDefects.filter((d) => (d.buggyCommit || '').slice(0, 8) === shortSha || (d.fixCommit || '').slice(0, 8) === shortSha);
     const kdBlock = kdMatches.map((d) => `- ${d.id} (${d.severity}) files=[${(d.files || []).join(', ')}]: ${d.expectedFindingRubric}`).join('\n');
 
+    // A resume pays only for the rows it lacks; --force grades them all again. New batches are numbered past every
+    // cluster tag this commit already holds, so a new `c1` cannot join an old one.
+    const todo = force ? commitRows : commitRows.filter((r) => !gradingByBlindId.has(r.blindId));
+    const firstBatch = force ? 0 : nextBatchIndex(commitRows.map((r) => gradingByBlindId.get(r.blindId)?.cluster), shortSha);
     let graded = 0;
-    for (let i = 0; i < commitRows.length; i += rowBatchSize) {
-      const rowsBatch = commitRows.slice(i, i + rowBatchSize);
+    for (let i = 0; i < todo.length; i += rowBatchSize) {
+      const rowsBatch = todo.slice(i, i + rowBatchSize);
       try {
         const { gradings } = await runGptJudgeBatch(client, zodTextFormat, gptModel, { shortSha, diff: ext.diff, kdBlock, rowsBatch, reasoning: 'high' });
         const { valid, rejected } = validateGradings(gradings, rowsBatch.map((r) => r.blindId));
         if (rejected.length) log(`      ! judge returned ${rejected.length} grading(s) for ids outside this batch or repeated (${rejected.slice(0, 4).join(', ')}) — ignored`);
-        for (const g of valid) gradingByBlindId.set(g.blind_id, qualifyBatchCluster(g, shortSha, i / rowBatchSize));
+        for (const g of valid) gradingByBlindId.set(g.blind_id, qualifyBatchCluster(g, shortSha, firstBatch + i / rowBatchSize));
         graded += valid.length;
       } catch (err) {
         log(`      ! judge batch failed for ${shortSha} rows ${i}-${i + rowsBatch.length}: ${String(err?.message).slice(0, 160)}`);
@@ -234,9 +238,13 @@ function targetRepoFor(commit) {
 export async function cmdMerge() {
   // Re-running merge REPLACES the canonical sheet: hours of human labels, proofs and cluster edits vanish. Refuse before any (paid) clustering.
   if (!hasFlag('overwrite-labeled') && fs.existsSync(BLIND_CSV)) {
-    const [h0 = [], ...rs0] = parseCsv(fs.readFileSync(BLIND_CSV, 'utf8')); const humanCols = ['label', 'proof', 'pattern'].map((n) => h0.indexOf(n)).filter((i) => i >= 0);
-    const labeled0 = rs0.filter((c) => humanCols.some((i) => (c[i] || '').trim())).length; // any human-only cell: a proof or pattern is work even before a label
-    if (labeled0) { log(`REFUSING: ${path.relative(process.cwd(), BLIND_CSV)} already holds ${labeled0} labelled row(s); a merge would discard them. Move the sheet aside, or pass --overwrite-labeled.`); process.exit(4); }
+    const prior = fs.existsSync(BLIND_MAP) ? JSON.parse(fs.readFileSync(BLIND_MAP, 'utf8')).map : null;
+    const { worked, unverifiable } = sheetHumanWork(parseCsv(fs.readFileSync(BLIND_CSV, 'utf8')), prior);
+    if (worked || unverifiable) {
+      const why = worked ? `holds ${worked} row(s) with adjudication work` : 'cannot be shown to be untouched (no map, or one written before it recorded the prefilled cells)';
+      log(`REFUSING: ${path.relative(process.cwd(), BLIND_CSV)} ${why}; a merge would discard it. Move the sheet aside, or pass --overwrite-labeled.`);
+      process.exit(4);
+    }
   }
   const mergeId = crypto.randomUUID(); // rides in the sheet (merge_id column) AND the map: a pair from different merges is refused by score
   const sFiles = listSFindings();
@@ -483,7 +491,7 @@ export async function cmdMerge() {
   // (auto/kd-candidate — scoreArms) vs a weighted sample (medium-sample —
   // scoreMediumSampleWeighted) for `score`.
   const map = {};
-  for (const b of blind) map[b.blindId] = { arm: b.arm, commit: b.commit, severity: b.severity, category: b.category, fingerprint: b.fingerprint, dup: b.dup, sig: rowSig(b.file, b.detail), sheetTier: b.sheetTier, inclusionProb: b.inclusionProb };
+  for (const b of blind) map[b.blindId] = { arm: b.arm, commit: b.commit, severity: b.severity, category: b.category, fingerprint: b.fingerprint, dup: b.dup, sig: rowSig(b.file, b.detail), cluster: b.proposedCluster, matches: b.kdHint || '', sheetTier: b.sheetTier, inclusionProb: b.inclusionProb };
   // Underpowered/degenerate solo arms → carried so scoring can mark them ineligible.
   const armMeta = {};
   for (const run of soloRuns) armMeta[run.armLabel || 'S'] = { samplingDegenerate: !!run.samplingDegenerate, repeats: run.provenance?.repeats ?? 1 };

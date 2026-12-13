@@ -19,7 +19,7 @@ import {
   runGeminiPass,
 } from './run-env.mjs';
 import { argOption, log, hasFlag } from '../cli-io.mjs';
-import { positiveInt } from './hardening-guards.mjs';
+import { positiveInt, assertResumableProvenance } from './hardening-guards.mjs';
 import { resolveModel } from '../model-resolver.mjs';
 import {
   coveredCommits,
@@ -35,6 +35,12 @@ import { chunkDiff } from './chunk-diff.mjs';
 import { runGptPass, dedupeFindings } from './apparatus-artifacts.mjs';
 import { dupHash } from './cluster-propose.mjs';
 import { atomicWriteFileSync } from '../file-io.mjs';
+
+/** A resumed arm file must have been produced by the models and settings this run would use. */
+function refuseMismatchedResume(priors, planned, force) {
+  try { for (const prior of priors) assertResumableProvenance(prior, planned, force, { required: true }); }
+  catch (err) { log(`FATAL: ${err.message}`); process.exit(2); }
+}
 
 /** One OSS structured-output pass over a chunk (mirrors audit-shadow's
  * callModelDefault OSS path — same schema, same prompt shape as the GPT pass). */
@@ -77,6 +83,8 @@ export async function cmdApparatusBC() {
   const destC = sFindingsPath('C');
   const priorB = fs.existsSync(destB) ? JSON.parse(fs.readFileSync(destB, 'utf8')) : null;
   const priorC = fs.existsSync(destC) ? JSON.parse(fs.readFileSync(destC, 'utf8')) : null;
+  const provenance = { ossModel, gptModel, geminiModel, maxChars };
+  refuseMismatchedResume([priorB, priorC], provenance, force);
   const covered = force ? new Set() : coveredCommits([priorB, priorC]); // BOTH arms' reviews must have run
   const commits = requested.filter((sha) => !covered.has(sha));
   const outB = resumeArmFile(priorB, { force, rerun: commits,
@@ -85,6 +93,7 @@ export async function cmdApparatusBC() {
     fresh: { armLabel: 'C', model: 'oss(pending)+gemini', stageType: STAGE_TYPE, generatedFor: [], findings: [], perCommit: [] } });
   outB.model = `oss(${ossModel})+gpt-round(${gptModel})+gemini(${geminiModel})`;
   outC.model = `oss(${ossModel})+gemini(${geminiModel})`;
+  outB.provenance = outC.provenance = provenance;
   outB.generatedFor = [...new Set([...(outB.generatedFor || []), ...requested])];
   outC.generatedFor = [...new Set([...(outC.generatedFor || []), ...requested])];
 
@@ -200,11 +209,14 @@ export async function cmdSonnetGeminiRetro() {
 
   const dest = sFindingsPath('SG-gemini-only');
   const prior = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest, 'utf8')) : null;
+  const provenance = { geminiModel };
+  refuseMismatchedResume([prior], provenance, force);
   const covered = force ? new Set() : coveredCommits([prior]);
   const commits = requested.filter((sha) => !covered.has(sha));
   const out = resumeArmFile(prior, { force, rerun: commits,
     fresh: { armLabel: 'SG-gemini-only', model: `gemini(${geminiModel})-net-new-over-sonnet`, stageType: STAGE_TYPE, generatedFor: [], findings: [], perCommit: [] } });
   out.model = `gemini(${geminiModel})-net-new-over-sonnet`;
+  out.provenance = provenance;
   out.generatedFor = [...new Set([...(out.generatedFor || []), ...requested])];
 
   if (commits.length === 0) { log(`All ${requested.length} commit(s) already covered — nothing to do (use --force to re-run).`); process.exit(0); }
@@ -282,11 +294,14 @@ export async function cmdSoloPassRetro() {
   const label = engine === 'gpt' ? 'GPT-alone' : 'Gemini-alone';
   const dest = sFindingsPath(label);
   const prior = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest, 'utf8')) : null;
+  const provenance = { model, maxChars };
+  refuseMismatchedResume([prior], provenance, force);
   const covered = force ? new Set() : coveredCommits([prior]);
   const commits = requested.filter((sha) => !covered.has(sha));
   const out = resumeArmFile(prior, { force, rerun: commits,
     fresh: { armLabel: label, model, stageType: STAGE_TYPE, generatedFor: [], findings: [], perCommit: [] } });
   out.model = model;
+  out.provenance = provenance;
   out.generatedFor = [...new Set([...(out.generatedFor || []), ...requested])];
 
   if (commits.length === 0) { log(`All ${requested.length} commit(s) already covered — nothing to do (use --force).`); process.exit(0); }
