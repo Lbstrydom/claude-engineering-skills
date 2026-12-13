@@ -24,11 +24,7 @@
  * @returns {Promise<Record<string, unknown>>}
  */
 export async function captureLiveSchema(pool, { only = null } = {}) {
-  // SHARED_CATALOG_QUERIES is kept in lock-step with the generator script
-  // (see comment on the constant). Keeping adopt-mode self-contained means
-  // no module import edge to the generator's CLI; if the two ever drift,
-  // adopt-mode produces a false mismatch which the operator notices
-  // immediately. That's a much better failure than silent agreement.
+  // The fixture generator imports SHARED_CATALOG_QUERIES too, so both sides of a drift check ask the same questions.
   const live = { schema: 'public' };
   for (const [key, sql] of Object.entries(SHARED_CATALOG_QUERIES)) {
     if (only && !only.includes(key)) continue;

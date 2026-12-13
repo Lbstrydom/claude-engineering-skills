@@ -94,3 +94,9 @@ test('a corrupt finalized marker appends nothing rather than double-counting', a
     rmrf(dir);
   }
 });
+
+test('the fixture generator asks the live reader\'s queries, with no copy of its own', () => {
+  const src = fs.readFileSync('scripts/postgres-parity/generate-expected-schema.mjs', 'utf8');
+  assert.match(src, /const QUERIES = SHARED_CATALOG_QUERIES;/);
+  assert.doesNotMatch(src, /FROM pg_extension|FROM pg_class/);
+});

@@ -65,70 +65,8 @@ const DEFAULT_OUT = path.join(REPO_ROOT, 'tests', 'fixtures', 'expected-schema.j
 // `auth.uid()` which are non-core deps we expect to find in adopt-mode on
 // Supabase; the compat-bootstrap inventory (M0 #1 doc) already enumerates them.
 
-const QUERIES = {
-  tables: SHARED_CATALOG_QUERIES.tables,
-
-  functions: SHARED_CATALOG_QUERIES.functions,
-
-  views: SHARED_CATALOG_QUERIES.views,
-
-  policies: SHARED_CATALOG_QUERIES.policies,
-
-  constraints: SHARED_CATALOG_QUERIES.constraints,
-
-  indexes: SHARED_CATALOG_QUERIES.indexes,
-
-  triggers: SHARED_CATALOG_QUERIES.triggers,
-
-  sequences: `
-    SELECT
-      c.relname AS sequence_name,
-      -- deptype 'a' (auto) is a legacy serial's ownership; deptype 'i'
-      -- (internal) is what GENERATED ... AS IDENTITY uses. Both must be
-      -- checked or an identity column's owning sequence resolves to null
-      -- here (audit R1-M17, found while adding identity-column capture).
-      (SELECT attrelid::regclass::text || '.' || attname
-        FROM pg_attribute
-        WHERE attrelid = (SELECT refobjid
-                          FROM pg_depend
-                          WHERE objid = c.oid AND deptype IN ('a', 'i') LIMIT 1)
-          AND attnum = (SELECT refobjsubid
-                        FROM pg_depend
-                        WHERE objid = c.oid AND deptype IN ('a', 'i') LIMIT 1)) AS owned_by
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE c.relkind = 'S' AND n.nspname = 'public'
-    ORDER BY sequence_name
-  `,
-
-  extensions: `
-    SELECT extname AS extension_name, extversion AS version
-    FROM pg_extension
-    ORDER BY extension_name
-  `,
-
-  grants: `
-    SELECT
-      grantee,
-      table_schema || '.' || table_name AS object,
-      string_agg(privilege_type, ',' ORDER BY privilege_type) AS privileges
-    FROM information_schema.role_table_grants
-    WHERE table_schema = 'public'
-    GROUP BY grantee, table_schema, table_name
-    ORDER BY object, grantee
-  `,
-
-  owners: `
-    SELECT
-      c.relname AS object_name,
-      c.relkind AS object_kind,
-      pg_get_userbyid(c.relowner) AS owner
-    FROM pg_class c
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'S')
-    ORDER BY object_kind, object_name
-  `,
-};
+// One copy, shared with the live reader, so the fixture and the drift check cannot ask different questions.
+const QUERIES = SHARED_CATALOG_QUERIES;
 
 // ── Runner ─────────────────────────────────────────────────────────────────
 
