@@ -4,6 +4,7 @@
  *
  * @module scripts/lib/store/runs-findings/remediation
  */
+import { describeSchemaFault } from '../../db/errors.mjs';
 import { many, withTx } from '../../db/query.mjs';
 import { isCloudEnabled } from '../repo.mjs';
 import { probeColumnExistence, strictColumnExists } from '../column-probes.mjs';
@@ -324,6 +325,7 @@ export async function markFindingsRemediation(repoId, updates) {
   let updated = 0;
   // One lookup for every fingerprint-only update, not one per update.
   const byFingerprint = new Map();
+  let lookupFailed = null;
   const unresolved = [...new Set(valid.filter((u) => u.id === undefined).map((u) => u.fingerprint))];
   if (unresolved.length > 0) {
     try {
@@ -337,6 +339,8 @@ export async function markFindingsRemediation(repoId, updates) {
       );
       for (const row of found) byFingerprint.set(row.finding_fingerprint, row.id);
     } catch (err) {
+      lookupFailed = err.message; // distinct from "fingerprint not found", which only shows as updated < attempted
+      process.stderr.write(describeSchemaFault(err, 'markFindingsRemediation') ?? '');
       process.stderr.write(`  [lifecycle] markFindingsRemediation: fingerprint lookup failed (${unresolved.length} update(s) not applied): ${err.message}\n`);
     }
   }
@@ -378,7 +382,7 @@ export async function markFindingsRemediation(repoId, updates) {
       process.stderr.write(`  [lifecycle] markFindingsRemediation(${fp}) failed: ${err.message}\n`);
     }
   }
-  return { updated, attempted: valid.length, rejected: rejected.length };
+  return { updated, attempted: valid.length, rejected: rejected.length, ...(lookupFailed ? { lookupFailed } : {}) };
 }
 
 // ── Remediation-state verification reconciler writer ────────────────────────

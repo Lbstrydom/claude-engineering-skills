@@ -99,6 +99,24 @@ describe('store write contracts (integration)', { skip }, () => {
     assert.equal(newer.rows, 1);
   });
 
+  it('a drained completion of the same round keeps the landed totals, taking only an `incomplete` tally', async () => {
+    const run = await newRun();
+    const stats = (totalFindings, runStatus) => ({ rounds: 2, totalFindings, accepted: 0, dismissed: 0, fixed: 0, durationMs: 1, runStatus });
+    const row = () => q.one('SELECT total_findings AS n, run_status AS s FROM audit_runs WHERE id = $1', [run]);
+    await mod.recordRunComplete(run, stats(9, 'complete'));
+    assert.equal((await mod.recordRunComplete(run, stats(3, 'complete'), { fromSpill: true })).reason, 'superseded');
+    assert.equal((await mod.recordRunComplete(run, stats(3, 'incomplete'), { fromSpill: true })).rows, 1);
+    assert.deepEqual(await row(), { n: 9, s: 'incomplete' });
+  });
+
+  it('a failed fingerprint lookup is reported apart from a missing fingerprint', async () => {
+    const updates = [{ findingFingerprint: 'nowhere', state: 'fixed' }];
+    assert.equal('lookupFailed' in await mod.markFindingsRemediation(repoId, updates), false);
+    const broken = await mod.markFindingsRemediation('not-a-uuid', updates);
+    assert.match(broken.lookupFailed, /uuid/);
+    assert.equal(broken.updated, 0);
+  });
+
   it('a drained completion still lands on a run that never completed, and never clears `incomplete`', async () => {
     const run = await newRun();
     const stats = (runStatus) => ({ rounds: 1, totalFindings: 4, accepted: 0, dismissed: 0, fixed: 0, durationMs: 1, runStatus });

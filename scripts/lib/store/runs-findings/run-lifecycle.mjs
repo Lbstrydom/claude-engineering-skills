@@ -115,14 +115,16 @@ export async function recordRunStart(repoId, planFile, mode, { scopeMode, commit
  * Best-effort.
  */
 /**
- * Whether the stored row already holds a LATER completion than a drained one. `rounds` defaults to 1 on a run that never
- * completed, so `total_duration_ms` (written only by completion) says one landed. Equal rounds still apply (the same
- * completion is re-written with a fuller tally), except that an `incomplete` row is never turned back into a clean one.
+ * What a drained completion may still write. `rounds` defaults to 1 on a run that never completed, so `total_duration_ms`
+ * (written only by completion) says one landed. A landed completion of this round or later keeps its totals; the one thing
+ * still taken from an equal round is an `incomplete` tally, so a lost write is not left reading as a clean run.
  */
-function spillIsSuperseded(cur, stats) {
-  if (cur.total_duration_ms == null) return false;
+function drainedPatch(cur, stats, update) {
+  if (cur.total_duration_ms == null) return update;
   const rounds = Number.isInteger(stats.rounds) ? stats.rounds : 0;
-  return cur.rounds > rounds || (cur.rounds === rounds && cur.run_status === 'incomplete' && stats.runStatus !== 'incomplete');
+  if (cur.rounds < rounds) return update;
+  if (cur.rounds > rounds || update.run_status !== 'incomplete' || cur.run_status === 'incomplete') return null;
+  return { run_status: update.run_status, ...(update.write_outcomes !== undefined ? { write_outcomes: update.write_outcomes } : {}) };
 }
 
 // `fromSpill`: a drained artifact is an EARLIER completion; it must not overwrite one that landed since.
@@ -198,11 +200,9 @@ export async function recordRunComplete(runId, stats, { repoId, fromSpill = fals
   try {
     if (!await runOwnedBy(runId, repoId)) return { applied: false, rows: 0, reason: 'foreign-run', error: new Error(`recordRunComplete: audit_runs ${runId} belongs to another repo`) };
     const write = async () => {
-      if (fromSpill) {
-        const cur = await one('SELECT * FROM audit_runs WHERE id = $1 FOR UPDATE', [runId]);
-        if (cur && spillIsSuperseded(cur, stats)) return null;
-      }
-      return updateWhere('audit_runs', update, { id: runId });
+      const cur = fromSpill ? await one('SELECT * FROM audit_runs WHERE id = $1 FOR UPDATE', [runId]) : null;
+      const patch = cur ? drainedPatch(cur, stats, update) : update;
+      return patch && updateWhere('audit_runs', patch, { id: runId });
     };
     const res = fromSpill ? await withTx(write) : await write();
     // `applied` so the drain retires the artifact: there is nothing left for it to write.
