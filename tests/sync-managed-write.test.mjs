@@ -11,8 +11,8 @@ import path from 'node:path';
 
 import { beginJournal, applyManagedBlock } from '../scripts/lib/sync-managed-write.mjs';
 import { seedInstalledDeps, runSyncCli, git } from './helpers/consumer-fixture.mjs';
+import { stripAnsi } from './helpers/fixtures.mjs';
 
-const strip = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 const IS_WIN = process.platform === 'win32';
 const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
 
@@ -86,7 +86,7 @@ describe('sync CLI — journal precondition and receipt version', () => {
     git(['commit', '-q', '-m', 'init', '--no-gpg-sign'], root);
     return root;
   }
-  const sync = async (root) => { const r = await runSyncCli(['--target-path', root, '--no-prompt']); return { ...r, text: strip(r.out) }; };
+  const sync = async (root) => { const r = await runSyncCli(['--target-path', root, '--no-prompt']); return { ...r, text: stripAnsi(r.out) }; };
 
   it('a journal that cannot be written aborts the target before ANY payload write', async (t) => {
     const root = makeConsumer('journal');
