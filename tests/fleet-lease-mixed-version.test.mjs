@@ -102,3 +102,17 @@ describe('the old reader against the new state', () => {
     assert.equal(old.readLease(dir).state, 'unreadable');
   });
 });
+
+describe('the old writers that succeed', () => {
+  it('a successful old heartbeat and announce keep the new fields', () => {
+    const r = oldReads(twoHolders());
+    const beat = old.decideHeartbeat(r.lease, { identity: A, token: '1111111111111111', cpuMs: 7 }, at(1), { ceilingAt: at(60) });
+    assert.equal(beat.ok, true, beat.reason);
+    const say = old.decideAnnounce(r.lease, { identity: A, repo: 'o/a', kind: 'ci', until: '+30m' }, NOW, probeAt());
+    assert.equal(say.ok, true, say.reason);
+    for (const out of [beat.lease, say.lease]) {
+      assert.equal(out.heavy2.holder, B.holder);
+      assert.equal(out.heavySlots, 2);
+    }
+  });
+});
