@@ -27,7 +27,7 @@ export const CHAIN_VERDICTS = Object.freeze(['verified', 'provenance-lost']);
 /** Verdicts that put something on the base the chain does not hold: the run halts (§2.1 invariant 7). */
 export const HALT_VERDICTS = Object.freeze(['wrong-target', 'untested-base', 'tree-mismatch', 'merged-unverified']);
 
-const REFUSED_CODES = ['pr-closed', 'pr-draft', 'pr-retargeted', 'conflict', 'behind-base', 'head-moved', 'checks-failed', 'shipped-head-refused', 'ci-refused', 'message-invalid', 'member-refused', 'held'];
+const REFUSED_CODES = ['pr-closed', 'pr-draft', 'pr-retargeted', 'conflict', 'behind-base', 'behind-own-batch', 'head-moved', 'checks-failed', 'shipped-head-refused', 'ci-refused', 'message-invalid', 'member-refused', 'held'];
 const NOT_RUN_CODES = ['pr-unreadable', 'checks-pending', 'tree-unreadable', 'message-unreadable', 'head-churn', 'merge-unconfirmed', 'awaiting-read-back', 'awaiting-merge-evidence'];
 
 export const CiSchema = z.strictObject({
@@ -95,6 +95,7 @@ export const FAULTS = Object.freeze({
   'update-unverifiable': { scope: 'run' }, 'update-foreign': { scope: 'run' }, 'update-churn': { scope: 'run' }, 'update-failed': { scope: 'run' }, 'update-invisible': { scope: 'run' },
   conflict: { scope: 'member', status: 'refused', code: 'conflict' },
   behind: { scope: 'member', status: 'refused', code: 'behind-base' },
+  'behind-own-batch': { scope: 'member', status: 'refused', code: 'behind-own-batch' },
   'checks-failed': { scope: 'member', status: 'refused', code: 'checks-failed' },
   'checks-pending-deadline': { scope: 'member', status: 'not-run', code: 'checks-pending' },
   'merged-unverified': { scope: 'run' },

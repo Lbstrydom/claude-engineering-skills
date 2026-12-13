@@ -311,7 +311,14 @@ which is where the repository already writes them for members that merge without
    - **No remote branch update in `--ship-batch` mode** (final review G2). The serial runner's `update-branch` step
      (`serial.mjs:274`) is disabled. That step would create an unshipped merge commit on the PR branch, which breaks `C1` and
      `C9` and leaves the chip worktree behind. A member that is behind the base, or not cleanly mergeable at `H`, is
-     `needs-user` (`behind-base`). It is never mutated.
+     `needs-user`. It is never mutated. **Two kinds of behind (debt `46d326c512af`, `behind-class.mjs`).** The base advances
+     through the batch's own squash commits (`B0`, `M1`, ...), so "behind" is split by cause: `behind-base` means behind by
+     anything other than that recorded chain (a foreign commit, an unmeasurable base, or GitHub reporting BEHIND where git sees
+     no lag); `behind-own-batch` means the head's merge-base is on the chain and every commit between it and the tip is the
+     batch's own. Both are refusals and neither updates a branch (G2 stands). The distinction names the remedy and does NOT
+     land the member: a repository that requires up-to-date branches (`strict_required_status_checks_policy`) makes GitHub reject
+     the merge of a BEHIND head, so it lands **one member per build**; the others need a rebuild or a rollup. A repository
+     without that setting never reports BEHIND for the batch's own merges, so it is unaffected.
    - **Durable per-member state (R3-H4)**, written to the manifest **before** each transition: `pending`, then
      `merge-requested`, then `merged` (squash oid recorded), then `verified` (read-back passed) or `provenance-lost`.
    - **Reconciliation** on resume, and on any uncertain merge result (a timeout or a non-zero exit): query
