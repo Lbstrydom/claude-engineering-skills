@@ -24,6 +24,7 @@ import { decideUnmanifested, renderOutbound } from '../scripts/lib/sync-outbound
 import { buildOwnedSourceTailsFromConsumerManifest } from '../scripts/lib/sync-rewriter.mjs';
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
 import { rmRetry as rm, stripAnsi } from './helpers/fixtures.mjs';
+import { shallowReport } from './helpers/shallow-diagnostics.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -361,7 +362,7 @@ function describeFlow(title, { prepare, cleanup, skip }) {
       commit('orphan: stale rendered snapshot');
       const r = await sync();
       const out = stripAnsi(r.out);
-      assert.equal(r.code, 0, whySyncFailed(r));
+      assert.equal(r.code, 0, r.code === 0 ? '' : whySyncFailed(r) + shallowReport(src.root, out));
       assert.match(out, /proved ours by content/, out.slice(-2500));
       assert.match(out, /EARLIER upstream version/, out.slice(-2500));
       assert.equal(read().replace(/\r\n/g, '\n'), current.replace(/\r\n/g, '\n'));
