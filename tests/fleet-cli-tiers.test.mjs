@@ -65,7 +65,8 @@ describe('tiers', () => {
 
   it('a tier exceeding timeoutMs is red with reason timeout (and is not rerun)', () => {
     const dir = tmpRoot();
-    const slow = { name: 'slow', command: ['node', '-e', `require('fs').appendFileSync('${fwd(path.join(dir, 'slow.ran'))}','x');setTimeout(()=>{},60000)`], timeoutMs: 600 };
+    // Wide enough for a cold node start on a loaded box to write its marker; the tier then sleeps far past it.
+    const slow = { name: 'slow', command: ['node', '-e', `require('fs').appendFileSync('${fwd(path.join(dir, 'slow.ran'))}','x');setTimeout(()=>{},60000)`], timeoutMs: 5000 };
     const s = withTiers([slow]);
     const t = land(s).json.train;
     assert.equal(t.tierResults[0].result, 'red');

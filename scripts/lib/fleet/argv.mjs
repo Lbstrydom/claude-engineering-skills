@@ -12,7 +12,7 @@
  */
 import { ArgvError } from '../cli-io.mjs';
 
-/** Per-verb flag tables. `bool` takes no value, `value` takes one, `repeat` may recur. */
+/** Per-verb flag tables. `bool` takes no value, `value` takes one, `repeat` may recur, `passthrough` leaves what follows `--` uncapped. */
 export const VERBS = Object.freeze({
   status: { bool: ['--json', '--all', '--fetch'], value: [], repeat: [], positionals: [0, 0] },
   add: { bool: ['--json', '--all'], value: ['--id'], repeat: [], positionals: [0, 1] },
@@ -39,7 +39,7 @@ export const VERBS = Object.freeze({
   proposals: { bool: ['--json', '--all'], value: [], repeat: [], positionals: [0, 0] },
   lease: {
     bool: ['--json', '--force', '--clear', '--cancel', '--over-held', '--over-turn', '--end-turn', '--ci'],
-    value: ['--kind', '--for', '--pid', '--token', '--note', '--id', '--reason', '--from', '--until', '--hours', '--clear-window', '--limit', '--window', '--to', '--minutes', '--wait', '--timeout', '--priority', '--outcome-file', '--count', '--dormant'], repeat: [], positionals: [1, 256],
+    value: ['--kind', '--for', '--pid', '--token', '--note', '--id', '--reason', '--from', '--until', '--hours', '--clear-window', '--limit', '--window', '--to', '--minutes', '--wait', '--timeout', '--priority', '--outcome-file', '--count', '--dormant'], repeat: [], positionals: [1, 256], passthrough: true,
   },
   land: {
     bool: ['--json', '--dry-run', '--accept-rerun', '--serial', '--include-stale', '--ship-batch', '--rollup'],
@@ -67,9 +67,10 @@ export function parseVerbArgs(verb, rest) {
   const spec = VERBS[verb];
   const flags = {}; const positionals = []; const tasks = [];
   let afterDashes = false; // POSIX `--`: everything after it is positional, never a flag
+  let passed = 0; // tokens after `--` on a passthrough verb: another program's argv, not this verb's arguments
   for (let i = 0; i < rest.length; i += 1) {
     const tok = rest[i];
-    if (afterDashes || !tok.startsWith('--')) { positionals.push(tok); continue; }
+    if (afterDashes || !tok.startsWith('--')) { positionals.push(tok); if (afterDashes && spec.passthrough) passed += 1; continue; }
     if (tok === '--') { afterDashes = true; continue; }
     const [name, inline] = splitFlag(tok);
     if (spec.bool.includes(name)) {
@@ -99,7 +100,7 @@ export function parseVerbArgs(verb, rest) {
     else flags[name] = val;
   }
   const [min, max] = spec.positionals;
-  if (positionals.length < min || positionals.length > max) {
+  if (positionals.length < min || positionals.length - passed > max) {
     throw new ArgvError(`fleet ${verb}: expected ${min === max ? min : `${min}-${max}`} positional argument(s), got ${positionals.length}`);
   }
   if (verb === 'start') {
