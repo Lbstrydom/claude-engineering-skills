@@ -31,6 +31,7 @@ const HOST_LIB_CANDIDATES = Object.freeze([
 ]);
 
 /** @returns {Promise<object|null>} the hook-host module, or null (legacy Claude path). */
+// @duplicate-justification: target=.claude/hooks/quickfix-scan.mjs:loadHookHost reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function loadHookHost() {
   for (const candidate of HOST_LIB_CANDIDATES) {
     if (!fs.existsSync(candidate)) continue;
@@ -39,6 +40,7 @@ async function loadHookHost() {
   return null;
 }
 
+// @duplicate-justification: target=.claude/hooks/quickfix-scan.mjs:readStdin reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function readStdin() {
   const chunks = [];
   for await (const c of process.stdin) chunks.push(c);

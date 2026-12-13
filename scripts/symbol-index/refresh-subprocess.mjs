@@ -39,6 +39,29 @@ const sibling = (name) => path.join(import.meta.dirname, name);
  * @param {{hardTimeoutMs: number}} coverageConfig
  * @returns {{stage: 'extract', idleTimeoutMs: number}}
  */
+/** Heap bound (MB) for the extract child: dep-cruiser holds the whole import graph in one process, so a large repo exhausted node's default. */
+export function extractHeapMb(env = process.env) {
+  const raw = env.ARCH_EXTRACT_HEAP_MB;
+  if (raw === undefined || raw === '') {
+    // No extract-specific setting: an operator's own NODE_OPTIONS heap is honoured (a command-line flag would override it and could
+    // LOWER a limit that was already sufficient), and only an unconfigured environment gets the default.
+    return /--max[-_]old[-_]space[-_]size(=|\s+)\d+/.test(env.NODE_OPTIONS ?? '') ? null : 4096;
+  }
+  if (!/^\d+$/.test(String(raw).trim()) || Number(raw) < 512) {
+    throw new Error(`ARCH_EXTRACT_HEAP_MB must be a whole number of megabytes, at least 512 (got ${JSON.stringify(raw)}); unset it to use the default`);
+  }
+  return Number(raw);
+}
+
+/** The operator-facing explanation when the extract child died of heap exhaustion (exit 134 / SIGABRT), else null. */
+export function describeExtractHeapExit(err, heapMb = null) {
+  const c = err?.cause;
+  if (c?.exitCode === 134 || c?.signal === 'SIGABRT') {
+    return `extract was aborted (exit 134/SIGABRT), most often by heap exhaustion${heapMb === null ? '' : ` at the ${heapMb} MB limit`}; if so, set ARCH_EXTRACT_HEAP_MB higher and re-run`;
+  }
+  return null;
+}
+
 export function buildExtractSpawnOpts(coverageConfig) {
   return { stage: 'extract', idleTimeoutMs: coverageConfig.hardTimeoutMs };
 }
@@ -219,7 +242,8 @@ export function embedLogLabel(embedProfile, concreteEmbedModel) {
  */
 export async function runExtractSummariseEmbed({ repoRoot, repoId, mode, restrictFiles, includeDelegates, coverageConfig, concreteEmbedModel, embedProfile, logOk }) {
   // 6. Run extract → summarise → embed pipeline
-  const extractArgs = [sibling('extract.mjs'), '--root', repoRoot, '--mode', mode];
+  const heapMb = extractHeapMb();
+  const extractArgs = [...(heapMb === null ? [] : [`--max-old-space-size=${heapMb}`]), sibling('extract.mjs'), '--root', repoRoot, '--mode', mode];
   // Hand the touched-file list to extract via a temp manifest (--files-from)
   // rather than a `--files <comma-joined>` argv. A large incremental
   // changeset (1600+ files on Windows) overflows the OS command-line limit
@@ -261,6 +285,8 @@ export async function runExtractSummariseEmbed({ repoRoot, repoId, mode, restric
         + `(no output — a wedged parse, not a slow one; ${(err.cause?.records ?? []).length} progress record(s) seen; ${describeExtractStall(err.cause?.records)}) — `
         + `coverage will report extraction_timeout; reached symbols publish and the un-reached tail recovers via copy-forward`);
     } else {
+      const heap = describeExtractHeapExit(err, heapMb);
+      if (heap) { logOk(`ERROR: ${heap}`); err.message = `${err.message} (${heap})`; }
       throw err;
     }
   } finally {

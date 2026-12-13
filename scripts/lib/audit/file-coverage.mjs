@@ -84,7 +84,7 @@ export const CAP_STATES = Object.freeze(['completed', 'unsupported', 'not_run', 
 export { TOOL_STATE_PRECEDENCE, TOOL_STATES, worstToolState };
 
 /** Cross-wave projection of a wave's own richer state (kept in `reason`). */
-export const WAVE_STATES = Object.freeze(['completed', 'ineligible', 'partial', 'errored', 'unavailable']);
+export const WAVE_STATES = Object.freeze(['completed', 'ineligible', 'partial', 'errored', 'unavailable', 'unmeasured']);
 
 const PathSchema = z.string().min(1);
 const enumOf = (values) => z.enum([...values]);

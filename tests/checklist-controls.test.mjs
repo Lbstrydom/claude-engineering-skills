@@ -18,11 +18,10 @@ import { execFileSync } from 'node:child_process';
 import { loadChecklist } from '../scripts/lib/checklist/schema.mjs';
 import { matchChecklist } from '../scripts/lib/checklist/match.mjs';
 import { checklistRefId } from '../scripts/lib/gate-honesty/schema.mjs';
+import { useTempDirs } from './helpers/fixtures.mjs';
 
 // Every temp dir this file makes is removed when it finishes.
-const TMP_DIRS = [];
-function mkTmp(prefix) { const d = fs.mkdtempSync(prefix); TMP_DIRS.push(d); return d; }
-after(() => { for (const d of TMP_DIRS) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
+const mkTmp = useTempDirs(after);
 
 
 const REPO = path.resolve(import.meta.dirname, '..');

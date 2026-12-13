@@ -36,7 +36,7 @@ import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 // The generated hook's static unset list IS this baseline — one list, not two.
 import { GIT_LOCAL_ENV_VARS } from './lib/git-env-sanitize.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
-import { PREPUSH_HOOK_VERSION, HOOK_MARKER } from './lib/prepush-hook-version.mjs';
+import { PREPUSH_HOOK_VERSION, HOOK_MARKER, stampConsumerTarget } from './lib/prepush-hook-version.mjs';
 import { HYDRATION_BLOCK } from './lib/prepush-hydration-block.mjs';
 
 // Every accepted flag. `--target` and `--format` TAKE A VALUE (both the
@@ -424,7 +424,7 @@ case "$PREPUSH_EXPECTED_VERSION" in
   ''|*[!0-9]*) ;;
   *) if [ "$PREPUSH_EXPECTED_VERSION" -gt "$PREPUSH_OWN_VERSION" ]; then
        echo "⚠ [prepush-hook] this installed hook is v$PREPUSH_OWN_VERSION but $AUDIT_LOOP_DIR expects v$PREPUSH_EXPECTED_VERSION - new lanes and fixes are NOT active until you re-install (from $AUDIT_LOOP_DIR):" >&2
-       echo "     npm run hooks:install -- --target <this repo's alias>" >&2
+       echo "     npm run hooks:install -- --target __CONSUMER_TARGET__" >&2
      fi ;;
 esac
 STEP_CLI_OK=1
@@ -899,7 +899,7 @@ const formatIdx  = args.indexOf('--format');
 const format     = formatIdx >= 0 ? args[formatIdx + 1] : 'json';
 
 // ── Per-repo install ───────────────────────────────────────────────────────
-
+const renderHook = (repo) => stampConsumerTarget(HOOK_BODY, repo);
 function installInRepo(repo) {
   const result = { repo: repo.name, path: repo.path, action: 'noop', error: null };
   if (!fs.existsSync(repo.path)) {
@@ -939,12 +939,12 @@ function installInRepo(repo) {
     result.error  = 'pre-push hook exists and is NOT managed by this installer (refusing to overwrite — review manually)';
     return result;
   }
-  if (existing === HOOK_BODY) {
+  if (existing === renderHook(repo)) {
     result.action = 'noop';
     return result;
   }
   if (!dryRun) {
-    fs.writeFileSync(hookPath, HOOK_BODY);
+    fs.writeFileSync(hookPath, renderHook(repo));
     try { fs.chmodSync(hookPath, 0o755); } catch { /* Windows — best effort */ }
   }
   result.action = dryRun ? (existing ? 'would-update' : 'would-install')
@@ -982,7 +982,7 @@ function main() {
 }
 
 // Test-only surface (mirrors the file-io/shared.mjs `_internals` pattern).
-export const _internals = { HOOK_BODY, HOOK_VERSION_MARKER, isManagedHook, installInRepo };
+export const _internals = { HOOK_BODY, renderHook, HOOK_VERSION_MARKER, isManagedHook, installInRepo };
 
 const isMain = isInvokedAsScript(import.meta.url);
 if (isMain) {

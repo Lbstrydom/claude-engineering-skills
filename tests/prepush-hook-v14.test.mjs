@@ -13,18 +13,17 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 import { _internals } from '../scripts/install-prepush-hook.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
 import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
 const { HOOK_BODY } = _internals;
 const HAS_BASH = hasBash();
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+const tmpDir = mkdtemp;
 const KEEP = '.audit/prepush';
 
 /** Stub source repo: the real step runner, a selecting plan-status stub, and an audit whose AUDIT_STUB mode picks its outcome. */

@@ -55,6 +55,7 @@ import {
   AttemptSchema, CHAIN_VERDICTS, FAULTS, FinalizedSchema, HALT_VERDICTS, HaltSchema, MAX_HEAD_CHURN, OutcomeSchema, PolicySchema,
   classifyMerged, isTerminal, summariseRun, validatePolicyRun, verdictOf,
 } from './member-outcome.mjs';
+import { short } from './format.mjs';
 
 /** The restack remedy, rendered shell-safe (a branch name is data, never shell syntax). */
 const restackCmd = (id) => renderCommand(['fleet', 'restack', id]);
@@ -174,7 +175,6 @@ function ghJson(deps, cwd, args) {
 }
 
 const viewPr = (deps, cwd, s) => ghJson(deps, cwd, ['pr', 'view', String(s.prNumber), '-R', s.repo, '--json', SERIAL_VIEW_FIELDS.join(',')]);
-const short = (o) => String(o ?? '?').slice(0, 12);
 
 /** The base branch's tip on the remote right now, for `messageFor`; `null` when it cannot be read. */
 function baseTip({ deps, cwd, run }) {

@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { main, EXIT_BUDGET_STOP } from '../scripts/step-back-replay.mjs';
 
 const at = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
-const SHA = (c) => c.repeat(40);
+import { SHA } from './helpers/fixtures.mjs';
 
 function world() {
   const runs = [1, 2, 3].map((n) => ({ id: `r${n}`, branch: 'bb', audited_sha: SHA(String(n)), created_at: at(9 + n), plan_file: 'plan.md' }));

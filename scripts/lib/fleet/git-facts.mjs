@@ -30,12 +30,12 @@ import { OID_PATTERN, OID_RE, isOid } from './contracts.mjs';
 import { VALID, memoPure } from './oid-cache.mjs';
 import { renderCommand } from './shell-quote.mjs';
 import { retryRemoteRead } from './remote-read.mjs';
+import { nowIso } from './format.mjs';
 
 const LOCAL_TIMEOUT_MS = 15_000;
 const REMOTE_TIMEOUT_MS = 30_000;
 
 /** @returns {string} */
-function nowIso() { return new Date().toISOString(); }
 
 /** A fact block: provenance first, payload after. */
 function block(queried, payload = {}, reason) {

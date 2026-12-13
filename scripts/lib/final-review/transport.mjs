@@ -298,7 +298,8 @@ export const REVIEW_TRANSPORTS = {
         throw Object.assign(new Error(
           `anthropic response contained no ${ANTHROPIC_REVIEW_TOOL_NAME} tool call `
           + `(stop_reason: ${r.stop_reason ?? 'unknown'}). Under CLAUDE_BACKEND=cli the `
-          + 'tools/tool_choice params are silently dropped — this transport needs the sdk backend.'
+          + 'tools/tool_choice params are silently dropped — this transport needs the sdk backend. '
+          + `Otherwise the model answered in prose under tool_choice:'auto' instead of calling the tool.`
         ), { usage }); // the response was billed even though it is unusable
       }
       // Re-serialize so the shared downstream path (parse → truncate → Zod) is

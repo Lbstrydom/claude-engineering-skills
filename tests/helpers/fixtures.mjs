@@ -408,6 +408,16 @@ export function rmrfBestEffort(p) {
   try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best-effort cleanup */ }
 }
 
+/** `const mkTmp = useTempDirs(after)` — a mkdtemp that remembers each directory and removes them all in the suite's `after` hook. */
+export function useTempDirs(after) {
+  const dirs = [];
+  after(() => { for (const d of dirs) rmrfBestEffort(d); });
+  return (prefix) => { const d = fs.mkdtempSync(prefix); dirs.push(d); return d; };
+}
+
+/** A 40-hex commit id built from one repeated hex digit — a readable stand-in for a real SHA in tests. */
+export const SHA = (c) => c.repeat(40);
+
 /** A fixed, deterministic clock for tests that need a stable `createdAt`. */
 export const CLOCK = () => '2026-01-01T00:00:00.000Z';
 

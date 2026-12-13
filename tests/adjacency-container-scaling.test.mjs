@@ -18,7 +18,7 @@ const BOUNDS = {
 // One `if` container per file, anchored on the added line (line 2 of the source).
 const SRC = 'const x = 1;\nif (x) {\n  console.log(x);\n}\n';
 const pathOf = (i) => `src/f${String(i).padStart(2, '0')}.mjs`;
-const run = (n, bounds) => runAdjacencyAnalysis({
+const run = (n, bounds, over = {}) => runAdjacencyAnalysis({
   repoRoot: process.cwd(),
   auditBaseCommit: 'HEAD',
   bounds,
@@ -31,6 +31,7 @@ const run = (n, bounds) => runAdjacencyAnalysis({
     classifyPath: () => ({ category: null }),
     statSize: () => SRC.length,
     readFile: () => SRC,
+    ...over,
   },
 });
 const capNotes = (r) => r.incompleteness.filter((i) => i.kind === INCOMPLETENESS_KINDS.ENUMERATION_BOUND && /maxContainers/.test(i.detail));
@@ -74,6 +75,8 @@ describe('runAdjacencyAnalysis - the 26-file diff from the field report', () => 
     assert.match(notes[0].detail, /^maxContainers=20 reached — remaining files not enumerated/, 'the control-marker prefix must survive');
     for (let i = 20; i < 26; i += 1) assert.ok(notes[0].detail.includes(pathOf(i)), `${pathOf(i)} not named in: ${notes[0].detail}`);
     assert.ok(!notes[0].detail.includes(pathOf(0)), 'an enumerated file must not be listed as skipped');
+    // AIO-5: the REAL detector tags the record, so the ledger can name the setting that raises the limit.
+    assert.deepEqual(notes[0].bound, { name: 'maxContainers', limit: 20, setting: 'ADJACENCY_MAX_CONTAINERS' });
   });
 
   test('a long skipped list is bounded to ten names plus a count', async () => {
@@ -103,5 +106,15 @@ describe('a sensitive file at the cap does not leave through the record\'s subje
     const b = capNotes(await mk(3, new Set([pathOf(1), pathOf(2)])))[0];
     assert.equal(b.scope, "diff");
     assert.ok(!JSON.stringify(b).includes(pathOf(1)) && !JSON.stringify(b).includes(pathOf(2)), JSON.stringify(b));
+  });
+});
+
+describe('an uninspectable changed file is incompleteness, a vanished one is not (audit-code, round 5/6)', () => {
+  const failing = (code) => ({ statSize: () => { throw Object.assign(new Error('x'), { code }); } });
+  test('EACCES is recorded as a blocking (untagged) record; ENOENT stays silent', async () => {
+    const r1 = await run(1, { ...BOUNDS, scaleContainersWithDiff: false }, failing('EACCES'));
+    assert.ok(r1.incompleteness.some((i) => /could not stat the file \(EACCES\)/.test(i.detail) && !i.bound), JSON.stringify(r1.incompleteness));
+    const r2 = await run(1, { ...BOUNDS, scaleContainersWithDiff: false }, failing('ENOENT'));
+    assert.equal(r2.incompleteness.filter((i) => /could not stat/.test(i.detail)).length, 0);
   });
 });

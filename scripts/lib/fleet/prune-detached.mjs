@@ -25,6 +25,7 @@ import { gitCommonDir, runGit } from './git-facts.mjs';
 import { renderCommand } from './shell-quote.mjs';
 import { readSessions, transact } from './registry.mjs';
 import { lastActivity, provablyIdle } from './unregistered.mjs';
+import { plural } from './format.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Directories whose own tool sweeps them (a killed run's husk goes at the next push): prune never races that owner. */
@@ -239,7 +240,6 @@ export function applyDetached(ctx, plan, { includeFresh = false, git = runGit, l
   return { results, counts: { removed: count('removed'), skipped: count('skipped'), failed: count('failed') } };
 }
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The detached and stale-registration sections of the read-only report. Empty when there is nothing to say. */
 export function renderDetached(d) {

@@ -34,8 +34,8 @@ import { resolveAppendOnly } from './union-merge.mjs';
 import { defaultDeps, noHooksDir } from './train.mjs';
 import { currentBranch, failed, ok, refused } from './commands.mjs';
 import { renderCommand } from './shell-quote.mjs';
+import { short } from './format.mjs';
 
-const short = (o) => String(o ?? '?').slice(0, 12);
 
 /** Patch-id of the diff `a..b` excluding `ignore` globs; `null` for an empty diff. */
 export function rangePatchId(git, cwd, a, b, ignore = []) {

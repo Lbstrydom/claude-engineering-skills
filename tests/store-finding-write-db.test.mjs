@@ -21,6 +21,8 @@ import { findingKeyString } from '../scripts/lib/store/finding-identity.mjs';
 import { waitUntilBlockedBy } from './helpers/pg-lock-wait.mjs';
 
 const TEST_URL = process.env.AUDIT_DB_TEST_URL;
+// Captured at load: the first suite's `before` overwrites AUDIT_DB_URL with the test DSN, which would make a second suite's guard compare the test DB to itself.
+const ORIG_DB_URL = process.env.AUDIT_DB_URL;
 const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 
 describe('write-boundary transaction abort (DB integration)', { skip }, () => {
@@ -604,5 +606,157 @@ describe('write-boundary transaction abort (DB integration)', { skip }, () => {
     assert.equal(res.updated, 1);
     const row = await q.one(`SELECT remediation_state FROM audit_findings WHERE id = $1`, [ins.id]);
     assert.equal(row.remediation_state, 'fixed');
+  });
+});
+
+// ── Drift burndown Phase 4: store writers report what they wrote (docs/plans/drift-backlog-burndown.md) ──
+// A trigger that suppresses ONE row makes the database's count differ from the number requested, which is what these assert.
+describe('store writers report what the database wrote (DB integration)', { skip }, () => {
+  let q, mod, adj, snaps, repoId, runId;
+  const exec = (sql, p = []) => q.query(sql, p);
+  const fpOf = () => `p4-${crypto.randomUUID().slice(0, 8)}`;
+
+  async function mkFinding(fp, over = {}) {
+    const { rows } = await exec(
+      `INSERT INTO audit_findings (run_id, finding_fingerprint, pass_name, severity, category, adjudication_outcome, remediation_state)
+       VALUES ($1, $2, 'merged', 'HIGH', 'test', $3, $4) RETURNING id`,
+      [runId, fp, over.outcome ?? 'accepted', over.state ?? 'pending']);
+    return rows[0].id;
+  }
+  /** A BEFORE trigger that swallows rows matching `cond` (returns NULL): the statement reports fewer rows than were requested. */
+  async function suppress(table, base, cond) {
+    const name = `${base}_${crypto.randomUUID().slice(0, 8)}`;   // unique per call: two runs of this suite against one database never share objects
+    await exec(`CREATE OR REPLACE FUNCTION ${name}_fn() RETURNS trigger AS $$ BEGIN IF ${cond} THEN RETURN NULL; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await exec(`DROP TRIGGER IF EXISTS ${name} ON ${table}`);
+    await exec(`CREATE TRIGGER ${name} BEFORE ${name.startsWith('ins') ? 'INSERT' : 'UPDATE'} ON ${table} FOR EACH ROW EXECUTE FUNCTION ${name}_fn()`);
+    return async () => { await exec(`DROP TRIGGER IF EXISTS ${name} ON ${table}`); await exec(`DROP FUNCTION IF EXISTS ${name}_fn()`); };
+  }
+
+  before(async () => {
+    const { assertDisposableDbUrl, _resetForTest } = await import('../scripts/lib/db/client.mjs');
+    assertDisposableDbUrl(TEST_URL, { productionUrl: ORIG_DB_URL });
+    process.env.AUDIT_DB_URL = TEST_URL;
+    _resetForTest?.();
+    q = await import('../scripts/lib/db/query.mjs');
+    mod = await import('../scripts/lib/store/runs-findings.mjs');
+    adj = await import('../scripts/lib/store/adjudication-events.mjs');
+    snaps = await import('../scripts/lib/store/arch/snapshots.mjs');
+    repoId = crypto.randomUUID(); runId = crypto.randomUUID();
+    await exec(`INSERT INTO audit_repos (id, name) VALUES ($1, $2)`, [repoId, `p4-${repoId.slice(0, 8)}`]);
+    await exec(`INSERT INTO audit_runs (id, repo_id, plan_file, mode) VALUES ($1, $2, 'docs/plans/p4.md', 'code')`, [runId, repoId]);
+  });
+  after(async () => {
+    if (!q) return;
+    await exec('DELETE FROM suppression_events WHERE run_id = $1', [runId]);
+    await exec('DELETE FROM finding_adjudication_events WHERE finding_id IN (SELECT id FROM audit_findings WHERE run_id = $1)', [runId]);
+    await exec('DELETE FROM audit_findings WHERE run_id = $1', [runId]);
+    await exec('DELETE FROM audit_runs WHERE id = $1', [runId]);
+    await exec('DELETE FROM audit_repos WHERE id = $1', [repoId]);
+    const { closePool } = await import('../scripts/lib/db/client.mjs');
+    await closePool();
+  });
+
+  test('a7784f0daee4: a suppressed projection makes the reconcile report `partial`, with the true count', async () => {
+    const a = fpOf(); const b = fpOf();
+    await mkFinding(a); await mkFinding(b);
+    const off = await suppress('audit_findings', 'upd_p4_reconcile', `NEW.finding_fingerprint = '${b}'`);
+    try {
+      const ledger = { entries: [{ semanticHash: a, remediationState: 'fixed' }, { semanticHash: b, remediationState: 'fixed' }] };
+      const r = await mod.reconcileRemediationProjection(repoId, ledger);
+      assert.deepEqual([r.ok, r.reason, r.reconciled, r.attempted], [false, 'partial', 1, 2]);
+    } finally { await off(); }
+  });
+
+  test('a35fce278d46: recordSuppressionEvents joins the active transaction (rolls back with it)', async () => {
+    const h = fpOf();
+    const res = { suppressed: [{ finding: { _hash: h }, matchedTopic: 't', matchScore: 0.9, reason: 'r' }], reopened: [], nearMisses: [] };
+    await assert.rejects(q.withTx(async () => {
+      const r = await mod.recordSuppressionEvents(runId, res);
+      assert.equal(r.applied, true);
+      throw new Error('roll back');
+    }), /roll back/);
+    const { rows } = await exec('SELECT 1 FROM suppression_events WHERE run_id = $1 AND finding_fingerprint = $2', [runId, h]);
+    assert.equal(rows.length, 0, 'the write was committed outside the caller transaction');
+  });
+
+  test('a35fce278d46: recordSuppressionEvents reports the database count when a row is suppressed', async () => {
+    const mk = (n) => ({ suppressed: [{ finding: { _hash: n }, matchedTopic: 't', matchScore: 0.9, reason: 'r' }], reopened: [], nearMisses: [] });
+    const keep = fpOf(); const drop = fpOf();
+    const off = await suppress('suppression_events', 'ins_p4_supp', `NEW.finding_fingerprint = '${drop}'`);
+    try {
+      const both = { suppressed: [...mk(keep).suppressed, ...mk(drop).suppressed], reopened: [], nearMisses: [] };
+      const r = await mod.recordSuppressionEvents(runId, both);
+      assert.deepEqual([r.applied, r.rows, r.attempted], [false, 1, 2]);
+    } finally { await off(); }
+  });
+
+  test('a028b669a7c5: a verdict reached against a stale checked-commit is a conflict and leaves the finding open', async () => {
+    const fp = fpOf();
+    const id = await mkFinding(fp);
+    await exec(`UPDATE audit_findings SET remediation_last_checked_commit = 'newer' WHERE id = $1`, [id]);
+    const r = await mod.applyRemediationVerificationResults(repoId, [{ findingId: id, outcome: 'resolved', checkedAtCommit: 'c2', readCheckedCommit: 'older' }]);
+    assert.equal(r.updated, 0); assert.equal(r.conflicts, 1);
+    const { rows } = await exec('SELECT remediation_state FROM audit_findings WHERE id = $1', [id]);
+    assert.equal(rows[0].remediation_state, 'pending', 'never reported resolved');
+    const ok = await mod.applyRemediationVerificationResults(repoId, [{ findingId: id, outcome: 'resolved', checkedAtCommit: 'c3', readCheckedCommit: 'newer' }]);
+    assert.equal(ok.updated, 1, 'the same verdict against the commit it actually read lands');
+  });
+
+  test('16fbb27c7358: an older calibration replayed after a newer one is `superseded`; a repo-less write is an error, not a decline', async () => {
+    const t1 = '2026-01-01T00:00:00.000Z'; const t2 = '2026-02-01T00:00:00.000Z';
+    const newer = await snaps.recordBandCalibration(repoId, { floor: 0.9, calibratedAt: t2 }, { computedAt: t2 });
+    assert.deepEqual([newer.applied, newer.superseded], [true, undefined]);
+    const older = await snaps.recordBandCalibration(repoId, { floor: 0.1, calibratedAt: t1 }, { computedAt: t1 });
+    assert.deepEqual([older.applied, older.superseded], [true, true]);
+    assert.equal((await snaps.getBandCalibration(repoId)).floor, 0.9, 'the newer row is untouched');
+    const same = await snaps.recordBandCalibration(repoId, { floor: 0.5, calibratedAt: t2 }, { computedAt: t2 });
+    assert.equal(same.applied, true); assert.equal(same.superseded, undefined, 'an equal stamp is admitted (last writer wins), never dropped as a replay');
+    const missing = await snaps.recordBandCalibration(crypto.randomUUID(), { floor: 1, calibratedAt: t2 }, { computedAt: t2 });
+    assert.equal(missing.applied, false); assert.ok(missing.error instanceof Error); assert.equal(missing.reason, 'repo-not-found');
+  });
+
+  test('16fbb27c7358: a CLEAR carries its ordering stamp, so an older calibration replayed after it is refused', async () => {
+    const t1 = '2028-01-01T00:00:00.000Z'; const t2 = '2028-02-01T00:00:00.000Z';
+    await snaps.recordBandCalibration(repoId, { floor: 0.7, calibratedAt: t1 }, { computedAt: t1 });
+    const clear = await snaps.recordBandCalibration(repoId, null, { computedAt: t2 });
+    assert.equal(clear.applied, true);
+    assert.equal(await snaps.getBandCalibration(repoId), null, 'a tombstone reads as no calibration');
+    const replay = await snaps.recordBandCalibration(repoId, { floor: 0.7, calibratedAt: t1 }, { computedAt: t1 });
+    assert.equal(replay.superseded, true);
+    assert.equal(await snaps.getBandCalibration(repoId), null, 'the cleared calibration is not resurrected');
+    const newer = await snaps.recordBandCalibration(repoId, { floor: 0.6, calibratedAt: '2028-03-01T00:00:00.000Z' }, { computedAt: '2028-03-01T00:00:00.000Z' });
+    assert.equal((await snaps.getBandCalibration(repoId)).floor, 0.6); assert.equal(newer.applied, true);
+  });
+
+  test('a35fce278d46: a batch with a REOPENED finding is recorded, not a ReferenceError', async () => {
+    const r = await mod.recordSuppressionEvents(runId, { suppressed: [], reopened: [{ _hash: fpOf(), _matchedOutcome: 'dismissed', _reopenDeclared: false, _matchedTopic: 't', _matchScore: 0.9 }], nearMisses: [] });
+    assert.deepEqual([r.applied, r.rows, r.attempted], [true, 1, 1]);
+    const { rows } = await exec("SELECT action, reason FROM suppression_events WHERE run_id = $1 AND action = 'reopened'", [runId]);
+    assert.equal(rows.length, 1); assert.match(rows[0].reason, /^Scope changed; declared=no; matched=dismissed/);
+  });
+
+  test('16fbb27c7358: a clear WITHOUT computedAt is still ordered, and the stored stamp is computedAt, not the caller\'s calibratedAt', async () => {
+    const own = crypto.randomUUID();   // a fresh repo: earlier tests left future-dated stamps on the shared one
+    await exec('INSERT INTO audit_repos (id, name) VALUES ($1, $2)', [own, `p4c-${own.slice(0, 8)}`]);
+    try {
+      const t1 = '2001-01-01T00:00:00.000Z';
+      await snaps.recordBandCalibration(own, { floor: 0.4, calibratedAt: '1990-01-01T00:00:00.000Z' }, { computedAt: t1 });
+      const { rows } = await exec(`SELECT band_calibration->>'calibratedAt' AS at FROM audit_repos WHERE id = $1`, [own]);
+      assert.equal(new Date(rows[0].at).toISOString(), t1, 'the admitted stamp is stored, whatever the object said');
+      const clear = await snaps.recordBandCalibration(own, null);   // legacy clear: stamped now
+      assert.equal(clear.applied, true); assert.equal(await snaps.getBandCalibration(own), null);
+      const replay = await snaps.recordBandCalibration(own, { floor: 0.4, calibratedAt: t1 }, { computedAt: t1 });
+      assert.equal(replay.superseded, true, 'an older replay cannot resurrect what an unstamped clear removed');
+      assert.equal(await snaps.getBandCalibration(own), null);
+    } finally { await exec('DELETE FROM audit_repos WHERE id = $1', [own]); }
+  });
+
+  test('16fbb27c7358: a zero-row write suppressed by a trigger is an error (spills), never a decline', async () => {
+    const t = '2099-01-01T00:00:00.000Z';   // newer than anything an earlier test wrote
+    const off = await suppress('audit_repos', 'upd_p4_band', `NEW.id = '${repoId}'`);
+    try {
+      const r = await snaps.recordBandCalibration(repoId, { floor: 0.2, calibratedAt: t }, { computedAt: t });
+      assert.equal(r.applied, false); assert.equal(r.reason, 'zero-row-unexplained'); assert.ok(r.error instanceof Error);
+    } finally { await off(); }
   });
 });

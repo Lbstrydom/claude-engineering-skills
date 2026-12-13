@@ -55,7 +55,7 @@ export function eligibilityNote(e, scopeLabel) {
  * The wave record the coverage ledger carries (`WAVE_STATES` in file-coverage.mjs).
  * @param {{changed:number, eligible:number, state:string}|null} e
  * @param {string} scopeLabel
- * @param {'completed'|'errored'|'unavailable'} [ranAs] how the wave itself finished, when it did not go ineligible
+ * @param {'completed'|'errored'|'unavailable'|'unmeasured'} [ranAs] how the wave itself finished, when it did not go ineligible
  * @param {string|null} [reason]
  * @returns {{state: string, eligible: number|null, changed: number|null, reason: string|null}}
  */

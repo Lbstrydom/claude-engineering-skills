@@ -228,6 +228,7 @@ import {
 } from './lib/final-review/post-review.mjs';
 // Round cap + code-computed gate disposition (field report 2026-09-26).
 import { parseReviewArgs, REVIEW_FLAGS } from './lib/final-review/review-args.mjs';
+import { attachRerunHint, refuseExistingOut } from './lib/final-review/rerun-hint.mjs';
 import { planTranscriptBatches, reviewBatches } from './lib/final-review/batching.mjs';
 import { assertKnownFlags } from './lib/cli-io.mjs';
 import {
@@ -740,7 +741,7 @@ const gateOf = (provider, model) => describeFinalGate({ provider, model, authorM
 /** The summary-line segment naming the gate by role — ONE spelling for the live and fixture paths. */
 const gateSegment = (gate) => ` | ${gate.label}${gate.independenceNote ? ` — ${gate.independenceNote}` : ''}`;
 
-function emitReviewOutput(result, usage, latencyMs, provider, jsonMode, outFile, gateSummary) {
+function emitReviewOutput(result, usage, latencyMs, provider, jsonMode, outFile, gateSummary, noClobber = false) {
   if (jsonMode || outFile) {
     const model = reviewerModelOf(provider);
     const data = { ...result, _model: model, _provider: provider, _usage: { ...usage, costUsd: finalReviewCostUsd(usage, model) } };
@@ -750,7 +751,7 @@ function emitReviewOutput(result, usage, latencyMs, provider, jsonMode, outFile,
       const dismissedCount = result.wrongly_dismissed?.length ?? 0;
       const codeSeg = formatCodeCoverageSegment(result._envelope?.codeCoverage);
       const summaryLine = `Verdict: ${result.verdict} | ${gateSummary} | New: ${newCount} | Wrongly dismissed: ${dismissedCount} | ${(latencyMs / 1000).toFixed(0)}s${codeSeg ? ` | ${codeSeg}` : ''}${gateSegment(data._gate)}`;
-      writeOutput(data, outFile, summaryLine);
+      writeOutput(data, outFile, summaryLine, { noClobber });
     } else {
       console.log(JSON.stringify(data, null, 2));
     }
@@ -772,7 +773,7 @@ function emitReviewOutput(result, usage, latencyMs, provider, jsonMode, outFile,
  * repo already uses for provider stubbing elsewhere, just crossing a
  * subprocess boundary instead of a function-call boundary.
  */
-function runFixtureReview({ transcriptFile, outFile, jsonMode, round = null, prior = null }) {
+function runFixtureReview({ transcriptFile, outFile, jsonMode, round = null, prior = null, noClobber = false }) {
   let transcript = {};
   try {
     transcript = JSON.parse(readFileOrDie(transcriptFile));
@@ -810,7 +811,7 @@ function runFixtureReview({ transcriptFile, outFile, jsonMode, round = null, pri
   data._gate = gateOf('fixture', 'fixture');
   const summaryLine = `Verdict: ${result.verdict} | ${gateSummary} | New: ${result.new_findings.length} | Wrongly dismissed: ${result.wrongly_dismissed.length} | fixture (no live call)${gateSegment(data._gate)}`;
   if (outFile) {
-    writeOutput(data, outFile, summaryLine);
+    writeOutput(data, outFile, summaryLine, { noClobber });
   } else if (jsonMode) {
     console.log(JSON.stringify(data, null, 2));
   } else {
@@ -847,7 +848,7 @@ async function main() {
   // A typo'd flag must refuse, not run: `--rond 3` silently dropped is an UNCAPPED review.
   try { assertKnownFlags(args, REVIEW_FLAGS, { cli: 'gemini-review', from: 1 }); } catch (err) { console.error(`Error: ${err.message}`); process.exit(2); }
   let parsedArgs; try { parsedArgs = parseReviewArgs(args); } catch (err) { console.error(`Error: ${err.message}`); process.exit(2); }
-  const { planFile, transcriptFile, jsonMode, outFile, providerOverride, auditMode, runId: cliRunId, role, envelopeScopeCli, campaignDigest, round: roundArg, priorPath, allowInfraScope, batch } = parsedArgs;
+  const { planFile, transcriptFile, jsonMode, outFile, providerOverride, auditMode, runId: cliRunId, role, envelopeScopeCli, campaignDigest, round: roundArg, priorPath, allowInfraScope, batch, noClobber } = parsedArgs;
   // The 2-round cap is CODE: --round 3+ is refused before any provider is built.
   const roundCheck = validateRoundArgs({ round: roundArg, priorPath });
   const priorCheck = roundCheck.ok && priorPath ? parsePriorResult(readFileOrDie(priorPath)) : { ok: true, prior: null };
@@ -856,9 +857,11 @@ async function main() {
     process.exit(1);
   }
   const { round } = roundCheck;
+  const clobber = refuseExistingOut(outFile, noClobber);   // before any provider spend; the exclusive write still decides a race
+  if (clobber) { console.error(`Error: ${clobber}`); process.exit(1); }
   const { prior } = priorCheck;
   if (mode !== 'review' || !planFile || !transcriptFile) {
-    console.error('Usage: node scripts/gemini-review.mjs review <plan-file> <transcript-file> [--json] [--out <file>] [--provider gemini|azure-claude|anthropic|openai-compatible|openrouter] [--mode plan|code] [--role adjudicator-only] [--run-id <audit_runs.id>] [--envelope-scope full|thin|gap] [--campaign-digest <hex>] [--round 1|2] [--prior <round-1 result.json>] [--batch]');
+    console.error('Usage: node scripts/gemini-review.mjs review <plan-file> <transcript-file> [--json] [--out <file>] [--provider gemini|azure-claude|anthropic|openai-compatible|openrouter] [--mode plan|code] [--role adjudicator-only] [--run-id <audit_runs.id>] [--envelope-scope full|thin|gap] [--campaign-digest <hex>] [--round 1|2] [--prior <round-1 result.json>] [--batch] [--no-clobber]');
     console.error('       node scripts/gemini-review.mjs set-provider <gemini|azure-claude|anthropic|openai-compatible|openrouter|default>');
     console.error('       node scripts/gemini-review.mjs ping');
     process.exit(1);
@@ -871,11 +874,9 @@ async function main() {
     console.error(`Error: --role must be "adjudicator-only", got "${role}"`);
     process.exit(1);
   }
-
   // Campaign-safety refusal BEFORE any provider work — even the fixture path. It
   // used to fire inside runShadowAndPersist, after the primary was billed.
   try { resolveShadowEnvelopeScope({ envelopeScopeCli, campaignDigest }); } catch (err) { console.error(`Error: ${err.message}`); process.exit(1); }
-
   // Test-only deterministic fixture path (Phase 12) — accepted ONLY under
   // NODE_ENV=test, skips all real provider construction / network calls.
   if (providerOverride === 'fixture') {
@@ -883,13 +884,11 @@ async function main() {
       console.error('Error: --provider fixture is test-only (requires NODE_ENV=test).');
       process.exit(1);
     }
-    return runFixtureReview({ transcriptFile, outFile, jsonMode, round, prior });
+    return runFixtureReview({ transcriptFile, outFile, jsonMode, round, prior, noClobber });
   }
-
   // Arm the hard-deadline watchdog for the whole review (incl. cloud persistence)
   // so a detached background run can never hang — the harness gives it no reaper.
   armReviewWatchdog();
-
   // CLI --provider wins; else the persistent FINAL_REVIEW_PROVIDER setting; else auto-detect.
   const provider = selectProviderOrExit(providerOverride || resolveProviderSetting());
   process.stderr.write(routeLineFor('final review', [finalReviewProvider(provider)])); // route + key FILE, never a value
@@ -934,6 +933,7 @@ async function main() {
       ? await reviewBatches(batchPlan, reviewOne, { provider, stamp: (res) => stampGateDisposition(res, round) })
       : await reviewOne(transcriptContent);
     const gateSummary = stampGateDisposition(result, round);
+    if (!batchPlan) attachRerunHint(result, { args });   // a PARTIAL unbatched review carries its own --batch rerun (stderr + result._rerun)
     // Primary reviewer's resolved concrete model id (for source_model attribution)
     // — the descriptor's own, so every provider is named, not just three.
     const primaryModel = reviewerModelOf(provider);
@@ -952,7 +952,7 @@ async function main() {
     // import it without a permanent cross-file cycle (see shadow.mjs's
     // fileoverview), so it is threaded through as an explicit dependency.
     await runShadowAndPersist(result, primaryModel, runId, { planContent, transcriptContent: usedTranscript, projectContext, auditMode }, { modelEvalOverride, envelopeScopeCli, campaignDigest, runReviewWithRetry, reviewRound: round });
-    emitReviewOutput(result, usage, latencyMs, provider, jsonMode, outFile, gateSummary);
+    emitReviewOutput(result, usage, latencyMs, provider, jsonMode, outFile, gateSummary, noClobber);
     recordGeminiOutcomes(result, primaryModel);
     await finishAndExit(recordFinalReviewMarker({ auditMode, result, repoRoot: process.cwd(), reviewedEvidence, pending: pendingReview }) ? 1 : 0); // never rely on natural drain; a marker that cannot be made safe is fatal
   } catch (err) {

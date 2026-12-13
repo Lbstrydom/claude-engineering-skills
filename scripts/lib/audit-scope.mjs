@@ -55,7 +55,7 @@ export const AUDIT_INFRA_BASENAMES = new Set([
   'secret-patterns.mjs', 'suppression-policy.mjs', 'backfill-parser.mjs',
   'owner-resolver.mjs', 'rule-metadata.mjs', 'file-store.mjs',
   'prompt-registry.mjs', 'prompt-seeds.mjs', 'linter.mjs',
-  'plan-fp-tracker.mjs', 'predictive-strategy.mjs',
+  'plan-fp-tracker.mjs',
   'debt-capture.mjs', 'debt-events.mjs', 'debt-git-history.mjs',
   'debt-ledger.mjs', 'debt-memory.mjs', 'debt-review-helpers.mjs',
 ]);

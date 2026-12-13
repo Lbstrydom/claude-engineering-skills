@@ -21,9 +21,9 @@ import { spawnRunner } from '../scripts/lib/sync-pr.mjs';
 import { spawnRunner as spawnRunnerDirect } from '../scripts/lib/sync-base-lag.mjs';
 import { seedInstalledDeps, runSyncCli, whySyncFailed } from './helpers/consumer-fixture.mjs';
 import { git } from './lib/hook-test-helpers.mjs';
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+const tmpDir = mkdtemp;
 const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 
 // ── A. the decision table ─────────────────────────────────────────────────────────────────────────────────────────────────────────

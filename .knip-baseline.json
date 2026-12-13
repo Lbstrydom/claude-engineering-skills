@@ -1,11 +1,6 @@
 {
   "generated": "knip-gate",
   "keys": [
-    "files:scripts/lib/audit-dispatch.mjs",
-    "files:scripts/lib/claudemd/step65-hook.mjs",
-    "files:scripts/lib/persona-test/context.mjs",
-    "files:scripts/lib/predictive-strategy.mjs",
-    "files:scripts/lib/solo-control/split-triager-worksheet.mjs",
     "files:scripts/lib/visual/explain.mjs",
     "files:tests/fixtures/config-shared-env-child.mjs",
     "files:tests/fixtures/event-wiring/wine-oracle/historical-scan-274ad342.mjs",

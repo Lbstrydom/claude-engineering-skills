@@ -609,8 +609,8 @@ Otherwise (`RUN_ID` empty, cloud off):
 node scripts/gemini-review.mjs review "$PLAN_FILE" .audit/$SID-transcript.json --out .audit/$SID-gemini-result.json 2>.audit/$SID-gemini-stderr.log
 ```
 
-Add `--round 1` to the first run. **Hard cap: 2 final-review rounds** —
-`gemini-review.mjs` refuses `--round 3`.
+Add `--round 1` to the first run. **Hard cap: 2 rounds** (`--round 3` refused).
+A `Code: PARTIAL` approve: re-run with `--batch` (the result's `_rerun`).
 
 **Act on `gateDisposition`, not the verdict word.** The result JSON (and the
 stdout summary `Gate: …`) carries a code-computed `gateDisposition`; `verdict`

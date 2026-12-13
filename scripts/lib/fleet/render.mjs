@@ -13,6 +13,7 @@ import { prWarnings } from './gh-facts.mjs';
 import { isBlockingConflict } from './overlap.mjs';
 import { isMatch } from '../glob.mjs';
 import { renderCommand } from './shell-quote.mjs';
+import { plural } from './format.mjs';
 
 const BANNER = (inv) => `registry incomplete: ${inv.length} record${inv.length === 1 ? '' : 's'} unreadable — claims may be missing`;
 
@@ -257,7 +258,6 @@ export function renderApprovable(r) {
 
 // ── unregistered work (status section, plan §2.2) ───────────────────────────
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** One unregistered item, the status line form: what, how idle, what is at stake, where it lives. */
 function unregisteredLine(i) {

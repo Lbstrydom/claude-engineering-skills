@@ -34,6 +34,8 @@ export { _resetClassificationColumnCache, _resetPassStatsRoundColumnCache, _rese
 // Imported, never re-exported (learning-store.mjs does `export *` from here).
 import { CREDIT_BRANCH_SHADOW_WHERE, CREDIT_BRANCH_PRIMARY_LABEL_GAP_WHERE, pendingQueueSql, UNRULED_WHERE } from './final-review-credit-population.mjs';
 import crypto from 'node:crypto';
+import { fingerprintOf, commitMoved } from './runs-findings-results.mjs';
+export { buildSuppressionEventRows, recordSuppressionEvents, reopenReason } from './runs-findings-results.mjs';
 import { semanticSuppressConfig } from '../config.mjs';
 import { partitionRecordTimeReRaises, toVectorLiteral } from '../semantic-suppression.mjs';
 import { embedText, findingEmbeddingSpace } from '../embed-text.mjs';
@@ -550,30 +552,6 @@ const VALID_BUCKETS = new Set(['both', 'primary-only', 'shadow-only']);
  */
 const MISSING_CATEGORY_MARKER = '(missing — producer omitted category)';
 
-/**
- * The row identity for a finding — `_hash` when the producer supplied one, a
- * DERIVED digest when it did not.
- *
- * The fallback used to be the literal `'unknown'` for every hashless finding,
- * which the final gate caught (G5/G3): `(run_id, finding_fingerprint)` is
- * unique, so N hashless findings in one batch collapse onto ONE row — silent
- * loss of N-1 real findings. Writing NULL instead is not available: the column
- * is `NOT NULL` (verified against the live schema), so the gate's suggested
- * "skip the dedup for unknowns" would have raised 23505 on the second row, or
- * 21000 under the upsert.
- *
- * A content digest keeps every distinct finding distinct and keeps two IDENTICAL
- * ones collapsing, which is what the fingerprint means everywhere else. The
- * `missing-hash-` prefix keeps it visibly derived, so nobody reads it as a
- * producer-supplied semantic hash.
- */
-function fingerprintOf(f) {
-  if (f?._hash) return f._hash;
-  const digest = crypto.createHash('sha256')
-    .update(JSON.stringify([f?.severity ?? '', f?.category ?? '', f?.section ?? '', f?._primaryFile ?? '', f?.detail ?? '']))
-    .digest('hex').slice(0, 24);
-  return `missing-hash-${digest}`;
-}
 
 /**
  * Coerce a value to a closed column domain, or to null (logging the reject).
@@ -1087,8 +1065,14 @@ export async function recordFindings(runId, findings, passName, round, opts = {}
  *   distinguishes "the shadow write was LOST" from "the shadow ran cleanly
  *   with `shadowDroppedCount: 0`", which previously read identically.
  */
-export async function recordFinalReviewFindings(runId, { primary = [], shadow = [], shadowRan = false, models = {}, verdict = null } = {}) {
+export async function recordFinalReviewFindings(runId, { primary = [], shadow = [], primaryRan = false, shadowRan = false, models = {}, verdict = null } = {}) {
   if (!runId || !await isCloudEnabled()) return;
+  // `primaryRan` DEFAULTS TO SKIP: replacing and pruning for a primary that never ran would erase the last real review's unruled rows.
+  if (primaryRan !== true) {
+    // Nothing is written (no findings, verdict or shadow; a shadow-only record reads as "the primary found nothing"), and the receipt says so.
+    process.stderr.write('  [learning] recordFinalReviewFindings: primaryRan is not true — nothing written (no replace, prune, verdict or shadow)\n');
+    return { findingsRecorded: false, verdictPersisted: false, primary: 'skipped' };
+  }
   // (a) Replace the findings — UPSERT + prune-unruled-absentees, never DELETE
   // (final-review-credit-projection.md Seam 3). Until 2026-09-14 this function
   // unconditionally DELETEd every 'final-review'/'final-review-shadow' row for
@@ -1111,11 +1095,13 @@ export async function recordFinalReviewFindings(runId, { primary = [], shadow = 
   // existing lock covers this (`withTx` is a bare BEGIN/COMMIT).
   //
   // tx1 keeps the atomic upsert+prune the idempotent-replace contract needs.
-  let primaryResult;
+  let primaryResult = { rows: 0, droppedCount: 0 };
   try {
     await withTx(async (client) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${runId}:final-review`]);
       const res = await recordFindings(runId, primary, 'final-review', 0, { client });
+      // A declined write has no keptKeys/droppedCount: reading it as an empty snapshot would prune every unruled row. Throwing rolls this tx back.
+      if (res?.applied === false) throw new Error(`recordFindings declined (${res.reason ?? 'unspecified'})`);
       primaryResult = res;
       // Prune ONLY on a complete batch (audit-code cluster A R1 H17): a
       // producer defect (e.g. every finding missing `severity`) silently
@@ -1222,6 +1208,7 @@ export async function recordFinalReviewFindings(runId, { primary = [], shadow = 
       await withTx(async (client) => {
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`${runId}:final-review-shadow`]);
         const res = await recordFindings(runId, shadow, 'final-review-shadow', 0, { client });
+        if (res?.applied === false) throw new Error(`recordFindings declined (${res.reason ?? 'unspecified'})`);
         shadowDroppedCount = res.droppedCount || 0;
         // Same "complete batch only" gate as the primary tx above (H17).
         if (res.droppedCount > 0) {
@@ -2171,95 +2158,6 @@ export async function getRunMeta(runId, deps = {}) {
 
 // ── suppression_events ─────────────────────────────────────────────────────
 
-/**
- * The durable `reason` for a reopened finding. Keeps the historical
- * `Scope changed` prefix (so any existing query still matches) and appends the
- * distinction the column previously threw away: did the MODEL claim this
- * reopen, or did only the mechanical file-touch rule fire?
- *
- * `declared=no` on a `dismissed` entry is the churn shape — a false positive
- * the operator disproved, re-raised because an unrelated edit touched the same
- * file, with the model itself making no claim that anything invalidated the
- * ruling. Counting those over real rounds is what the deferred reopen-policy
- * decision needs (docs/plans/dismissed-fp-reopen-policy.md).
- *
- * @param {object} f - a reopened finding, post-`suppressReRaises`
- * @returns {string}
- */
-export function reopenReason(f) {
-  const declared = f?._reopenDeclared === true;
-  // `_matchedOutcome` is absent on findings produced by an older bundle; report
-  // it as `unknown` rather than implying `dismissed`, so a version skew cannot
-  // silently inflate the churn count this string exists to measure.
-  const outcome = f?._matchedOutcome ?? 'unknown';
-  return `Scope changed; declared=${declared ? 'yes' : 'no'}; matched=${outcome}`;
-}
-
-/** One round's `suppression_events` rows — pure, so the shape is testable without a DB. */
-export function buildSuppressionEventRows(runId, suppressionResult) {
-  return [
-    ...suppressionResult.suppressed.map((s) => ({
-      run_id: runId,
-      finding_fingerprint: fingerprintOf(s.finding),
-      matched_topic_id: s.matchedTopic,
-      match_score: s.matchScore,
-      action: 'suppressed',
-      reason: s.reason,
-    })),
-    ...suppressionResult.reopened.map((f) => ({
-      run_id: runId,
-      finding_fingerprint: fingerprintOf(f),
-      matched_topic_id: f._matchedTopic,
-      match_score: f._matchScore,
-      action: 'reopened',
-      // `reason` was the hardcoded literal 'Scope changed' — identical for every
-      // reopen, so the ONLY durable record of a reopen could not distinguish a
-      // model-declared, line-citing reopen from a purely mechanical file-touch
-      // reopen of a dismissal (the 2026-08-14 cluster-A shape). A constant in a
-      // telemetry column reads as a measurement while carrying no information;
-      // the per-run stderr/result-JSON counters do not survive the run, so
-      // without this the signal the reopen-policy decision needs never
-      // accumulated anywhere. Free-text column, so no migration — the prefix is
-      // preserved for any existing query.
-      reason: reopenReason(f),
-    })),
-    // A missed re-raise (concern-identity.mjs); `kept` was in the CHECK, never written.
-    ...(suppressionResult.nearMisses ?? []).map((m) => ({
-      run_id: runId, finding_fingerprint: fingerprintOf(m.finding),
-      matched_topic_id: m.matchedTopic, match_score: m.matchScore, action: 'kept', reason: m.reason,
-    })),
-  ];
-}
-
-/** Record suppressed, reopened and near-miss events from an R2+ post-processing pass. */
-export async function recordSuppressionEvents(runId, suppressionResult) {
-  if (!runId) return { applied: false, rows: 0, reason: 'no-run-id' };
-  if (!await isCloudEnabled()) return { applied: false, rows: 0, reason: 'cloud-off' };
-  const rows = buildSuppressionEventRows(runId, suppressionResult);
-  // Terminal for a replayed artifact: a suppression result with no suppressed
-  // and no reopened findings maps to zero rows on every attempt.
-  if (rows.length === 0) return { applied: true, rows: 0, reason: 'no-rows' };
-  try {
-    const pool = await getPool();
-    if (!pool) return { applied: false, rows: 0, reason: 'no-pool' };
-    const cols = Object.keys(rows[0]);
-    const params = [];
-    const valueGroups = rows.map((row) => {
-      const placeholders = cols.map((c) => {
-        params.push(row[c]);
-        return `$${params.length}`;
-      });
-      return `(${placeholders.join(', ')})`;
-    });
-    const sql = `INSERT INTO suppression_events (${cols.map((c) => `"${c}"`).join(', ')})
-                 VALUES ${valueGroups.join(', ')}`;
-    await pool.query(sql, params);
-    return { applied: true, rows: rows.length };
-  } catch (err) {
-    process.stderr.write(`  [learning] recordSuppressionEvents failed: ${err.message}\n`);
-    return { applied: false, rows: 0, reason: 'write-failed', error: err };
-  }
-}
 
 // ── finding_adjudication_events ────────────────────────────────────────────
 // Moved to ./adjudication-events.mjs (own-model telemetry slice 1; this file may not grow).
@@ -2427,8 +2325,10 @@ export function normalizeRemediationUpdates(updates) {
  * @returns {Promise<{affected: number, throttleStamped: boolean|null}>} `throttleStamped`
  *   is `null` when no `throttleStamp` was requested.
  */
-async function projectRemediationState(repoId, findingId, state, { resolvedRound = null, throttleStamp = null, fingerprint = null, fromOpenOnly = false } = {}) {
+async function projectRemediationState(repoId, findingId, state, { resolvedRound = null, throttleStamp = null, fingerprint = null, fromOpenOnly = false, expectCheckedCommit } = {}) {
   if (!repoId) throw new Error('projectRemediationState requires repoId');
+  // `expectCheckedCommit` (undefined = not asserted): the verdict was reached against the row as read; a newer stamped commit makes it stale.
+  const guardChecked = expectCheckedCommit !== undefined && throttleStamp !== null;
   // Own-model telemetry slice 1: chronology columns exist only on a migrated store.
   const chron = await strictColumnExists('audit_findings', 'fix_recorded_at', many, isCloudEnabled);
   // Campaign verdicts are separate provenance: this projection never rewrites them.
@@ -2482,15 +2382,22 @@ async function projectRemediationState(repoId, findingId, state, { resolvedRound
           AND EXISTS (SELECT 1 FROM audit_runs r WHERE r.id = audit_findings.run_id AND r.repo_id = $3)
           AND ($4::text IS NULL OR finding_fingerprint = $4)
           AND (NOT $5::boolean OR remediation_state IS NULL OR remediation_state IN ('pending', 'planned', $1))
+          ${guardChecked ? 'AND remediation_last_checked_commit IS NOT DISTINCT FROM $6::text' : ''}
         RETURNING id`,
-      [state, findingId, repoId, fingerprint, fromOpenOnly]
+      guardChecked ? [state, findingId, repoId, fingerprint, fromOpenOnly, expectCheckedCommit] : [state, findingId, repoId, fingerprint, fromOpenOnly]
     );
     // 0-row → do not write a phantom event. Indistinguishable here between
     // "no such row" and "row exists but failed the repoId/fingerprint
     // predicate" — both mean the same thing to a caller: this write did not
     // happen, for a reason that must not be silently retried against a
     // different row.
-    if (rows.length === 0) return { affected: 0, throttleStamped: null };
+    if (rows.length === 0) {
+      if (guardChecked) {
+        // A conflict only when the commit actually moved since it was read; any other zero-row outcome stays an unapplied write.
+        if (await commitMoved(findingId, repoId, expectCheckedCommit)) return { affected: 0, throttleStamped: null, state: 'conflict' };
+      }
+      return { affected: 0, throttleStamped: null };
+    }
     // UPDATE, never delete+insert: `finding_adjudication_events.adjudication_outcome`
     // is NOT NULL with no default, and this projector never re-adjudicates a
     // finding (Gemini-gate-2 — that would desync the DB from a human
@@ -2663,9 +2570,13 @@ export async function applyRemediationVerificationResults(repoId, actions, { man
   if (!hasThrottleColumns && !throttleColumnsDefinitive) {
     process.stderr.write(`  [lifecycle] applyRemediationVerificationResults: remediation_last_checked_at probe failed transiently — treating throttle columns as unavailable for THIS batch only (not a confirmed un-migrated store); re-verification may fire sooner than intended for these ${valid.length} action(s)\n`);
   }
+  const probeUnresolved = !hasThrottleColumns && !throttleColumnsDefinitive;
   let updated = 0;
-  for (const { findingId, outcome, checkedAtCommit } of valid) {
+  let conflicts = 0;
+  for (const { findingId, outcome, checkedAtCommit, readCheckedCommit } of valid) {
     try {
+      // An unresolved probe cannot build the commit guard, so a verdict read at an older commit is held rather than applied unguarded.
+      if (probeUnresolved && readCheckedCommit !== undefined) { conflicts += 1; process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): throttle probe unresolved — verdict held\n`); continue; }
       // Repo-scope verification (write-boundary-hardening plan round-1 audit
       // H1/H10, hardened round-2 H2): `repoId` is enforced in EACH write's own
       // WHERE clause below (via `projectRemediationState`'s `repoId` option,
@@ -2682,11 +2593,17 @@ export async function applyRemediationVerificationResults(repoId, actions, { man
         // neither does.
         // fromOpenOnly: the verdict is about the row as SELECTED (pending/planned);
         // a state recorded since (e.g. regressed) is newer evidence, not overwritten.
-        const { affected } = await projectRemediationState(repoId, findingId, 'verified', {
+        const { affected, state: writeState } = await projectRemediationState(repoId, findingId, 'verified', {
           resolvedRound: null,
           throttleStamp: hasThrottleColumns ? { checkedAtCommit } : null,
           fromOpenOnly: true,
+          expectCheckedCommit: readCheckedCommit,
         });
+        if (writeState === 'conflict') {   // a newer verification landed since the read: the finding stays open, never reported resolved
+          process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): conflict — checked at a newer commit since read; left open for the next verification\n`);
+          conflicts += 1;
+          continue;
+        }
         if (affected === 0) {
           process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): 0-row update on the terminal write (not found, not owned by repo ${repoId}, or no longer pending/planned) — not counted\n`);
           continue;
@@ -2713,16 +2630,18 @@ export async function applyRemediationVerificationResults(repoId, actions, { man
         `UPDATE audit_findings SET remediation_last_checked_at = now(), remediation_last_checked_commit = $1
           WHERE id = $2
             AND EXISTS (SELECT 1 FROM audit_runs r WHERE r.id = audit_findings.run_id AND r.repo_id = $3)
+            ${readCheckedCommit !== undefined ? 'AND remediation_last_checked_commit IS NOT DISTINCT FROM $4::text' : ''}
           RETURNING id`,
-        [checkedAtCommit, findingId, repoId]
+        readCheckedCommit !== undefined ? [checkedAtCommit, findingId, repoId, readCheckedCommit] : [checkedAtCommit, findingId, repoId]
       );
       if (rows.length > 0) updated += 1;
+      else if (readCheckedCommit !== undefined && await commitMoved(findingId, repoId, readCheckedCommit)) { conflicts += 1; process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): tracking update lost to a newer check (or not owned) — left for the next verification\n`); }
       else process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}): 0-row tracking-column update (not found, or not owned by repo ${repoId}) — not counted\n`);
     } catch (err) {
       process.stderr.write(`  [lifecycle] applyRemediationVerificationResults(${findingId}) failed: ${err.message}\n`);
     }
   }
-  return { updated, attempted: valid.length };
+  return { updated, attempted: valid.length, ...(conflicts > 0 ? { conflicts } : {}) };
 }
 
 /**
@@ -2752,6 +2671,8 @@ export async function reconcileRemediationProjection(repoId, ledger) {
     const targets = selectReconcileTargets(rows, index);
     if (targets.length === 0) return { reconciled: 0, attempted: 0, ok: true, reason: 'already-consistent' };
     const { updated, attempted } = await markFindingsRemediation(repoId, targets);
+    // ok means EVERY attempted projection landed: markFindingsRemediation is fail-open per row, so a shortfall is a partial heal, not a clean one.
+    if (updated !== attempted) return { reconciled: updated, attempted, ok: false, reason: 'partial', updated };
     return { reconciled: updated, attempted, ok: true, reason: null };
   } catch (err) {
     process.stderr.write(`  [lifecycle] reconcileRemediationProjection failed: ${err.message}\n`);

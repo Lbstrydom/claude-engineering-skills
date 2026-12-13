@@ -13,7 +13,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -31,8 +30,8 @@ import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
 
 const { HOOK_BODY } = _internals;
 const HAS_BASH = hasBash();
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
+const tmpDir = mkdtemp;
 const EXTRACT = fileURLToPath(new URL('../scripts/symbol-index/extract.mjs', import.meta.url));
 const MARKER = buildOwnershipUnverifiedFinding('[disowned-paths] WARN: could not determine gitignore status (git exit 128)');
 const PASS = { verdict: 'PASS', findings: [] };

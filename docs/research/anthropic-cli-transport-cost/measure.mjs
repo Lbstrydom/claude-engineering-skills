@@ -211,7 +211,11 @@ async function modeSummariser() {
         });
         const text = (res.content || []).map(c => c.text || '').join('');
         const u = res.usage || {};
-        const numbered = text.split('\n').filter(l => /^\s*\d+\.\s*\S/.test(l)).length;
+        // ONE numbered line per symbol means lines 1..N in order, and nothing else: counting any numbered line over-credits a reply that
+        // repeats or skips numbers or wraps an item across lines.
+        const nonEmpty = text.split('\n').filter(l => l.trim() !== '');
+        const complete = !/max_tokens|length/.test(String(res.stop_reason ?? ''));   // a reply cut at the token limit is not credited
+        const numbered = complete && nonEmpty.length === batch.length && nonEmpty.every((l, k) => new RegExp(`^\\s*${k + 1}\\.\\s*\\S`).test(l)) ? batch.length : 0;
         row(`${backend} run ${i + 1}`, {
           ms: Date.now() - t0, text,
           input_tokens: u.input_tokens, cache_create: u.cache_creation_input_tokens,
