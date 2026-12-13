@@ -347,3 +347,38 @@ describe('--end-turn while the same repo still waits (D9, finding 3c6d)', () => 
     assert.equal(rel.json.turnKept, undefined);
   });
 });
+
+describe('two slots through the CLI', () => {
+  const pinned = { FLEET_HOST_LOAD_PIN: '{"cpuBusyPct":5,"memFreeMb":65536}' };
+
+  it('status is unchanged until slots are set; --json always carries heavySlots', () => {
+    const w = world();
+    assert.doesNotMatch(w.runA(['lease', 'status']).stdout, /slots:|dormant|slot 2/);
+    assert.equal(w.runA(['lease', 'status', '--json']).json.lease.heavySlots, 1);
+    assert.equal(w.runA(['lease', 'slots', '--count', '2']).status, 0);
+    assert.match(w.runA(['lease', 'status'], pinned).stdout, /slots: 2 \(slot 2 when CPU < 60% and commit >= 14\.0 GB free/);
+    assert.equal(w.runA(['lease', 'slots', '--clear']).status, 0);
+    assert.doesNotMatch(w.runA(['lease', 'status']).stdout, /slots:/);
+  });
+
+  it('slots and release --dormant reject bad arguments', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'slots']).status, 2);
+    assert.equal(w.runA(['lease', 'slots', '--count', '3']).status, 2);
+    assert.equal(w.runA(['lease', 'release', '--dormant', 'x@y/z']).status, 2);
+    const none = w.runA(['lease', 'release', '--force', '--reason', 'gone', '--dormant', 'x@y/z']);
+    assert.equal(none.status, 3, none.stdout);
+    assert.match(none.stdout, /no reclaimed run/);
+  });
+});
+
+describe('a second-slot run after the count goes back to one', () => {
+  it('still stops the verdict from saying yes', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0);
+    const lease = w.read();
+    fs.writeFileSync(w.leaseFile, JSON.stringify({ ...lease, heavy: null, heavy2: lease.heavy, heavySlots: 1 }));
+    const out = w.runB(['lease', 'status', '--json'], { FLEET_HOST_LOAD_PIN: '{"cpuBusyPct":5,"memFreeMb":65536}' }).json;
+    assert.equal(out.verdict.mayStart, false, out.verdict.line);
+  });
+});
