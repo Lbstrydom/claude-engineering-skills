@@ -250,7 +250,7 @@ describe('--check-shipped-head: what changed after the audit', () => {
   }
   it('a delete after the audit refuses', async () => {
     const { env } = await member({ afterAudit: (d) => { fs.rmSync(path.join(d, 'scripts/other.mjs'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); commit(d, 'delete'); } });
-    assert.deepEqual(failing(env), ['post-audit-delta']);
+    assert.deepEqual(failing(env), ['post-audit-delta', 'deletion']);
   });
   it('a plan body edit after the audit refuses', async () => {
     const { env } = await member({ afterAudit: (d) => { write(d, 'docs/plans/x.md', PLAN.replace('work', 'different work')); commit(d, 'plan body'); } });

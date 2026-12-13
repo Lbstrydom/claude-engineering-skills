@@ -19,10 +19,11 @@
 import { classifyPath, normalisePath } from './sensitive-paths.mjs';
 import { matchFinalReviewMarker } from './final-review-marker.mjs';
 import { canonicalSkillName } from './skill-reserved-names.mjs';
+import { parseNameStatus } from './vcs.mjs';
 
 /** The conditions, in the order they are reported. The ids are the refusal names the plan fixes. */
 export const PREAUTH_CONDITIONS = Object.freeze([
-  'gate', 'audit-converged', 'final-review', 'sensitive-path', 'migration', 'repo-policy',
+  'gate', 'audit-converged', 'final-review', 'sensitive-path', 'migration', 'repo-policy', 'deletion',
 ]);
 
 /**
@@ -53,22 +54,30 @@ export const isSensitivePath = (p) => classifyPath(p) === 'sensitive';
 export const conditionRow = (id, ok, reason) => ({ id, ok, reason });
 
 /**
- * The three path rows (sensitive, migration, repo-policy) over one change set. Shared by the chip's own pre-authorised ship and
- * the coordinator's batch re-check, so the two cannot disagree about what a shippable change set is. An unresolvable or empty
- * set fails all three: nothing was checked, and nothing may read as clean.
+ * The git statuses a ship may carry without the user. An ALLOWLIST: a deletion (which is also the old end of a rename, since the
+ * gatherer turns rename detection off) stays the user's, and a status this list does not name (type change, unmerged, unknown)
+ * refuses rather than reading as an edit.
  */
-function pathRows(changedPaths) {
-  const paths = Array.isArray(changedPaths) ? changedPaths : null;
+const PREAUTH_CHANGE_STATUSES = new Set(['A', 'M']);
+
+/**
+ * The path rows (sensitive, migration, repo-policy, deletion) over one change set. Shared by the chip's own pre-authorised ship and
+ * the coordinator's batch re-check, so the two cannot disagree about what a shippable change set is. An unresolvable or empty
+ * set fails all of them: nothing was checked, and nothing may read as clean.
+ */
+function pathRows(changes) {
+  const list = Array.isArray(changes) ? changes : null;
   const pathRow = (id, test, what) => {
-    if (!paths) return conditionRow(id, false, 'the changed paths could not be resolved (no merge base or tree), so nothing was checked');
-    if (paths.length === 0) return conditionRow(id, false, 'the branch changes no paths against the default branch: nothing to ship, and an empty set must not read as clean');
-    const hit = paths.filter(test);
-    return hit.length ? conditionRow(id, false, `${what}: ${hit.slice(0, 3).join(', ')}${hit.length > 3 ? `, +${hit.length - 3} more` : ''}`) : conditionRow(id, true, `none of ${paths.length} changed path(s)`);
+    if (!list) return conditionRow(id, false, 'the changed paths could not be resolved (no merge base or tree), so nothing was checked');
+    if (list.length === 0) return conditionRow(id, false, 'the branch changes no paths against the default branch: nothing to ship, and an empty set must not read as clean');
+    const hit = list.filter(test).map((x) => String(x?.path ?? '(no path)'));
+    return hit.length ? conditionRow(id, false, `${what}: ${hit.slice(0, 3).join(', ')}${hit.length > 3 ? `, +${hit.length - 3} more` : ''}`) : conditionRow(id, true, `none of ${list.length} changed path(s)`);
   };
   return [
-    pathRow('sensitive-path', isSensitivePath, 'touches sensitive path(s)'),
-    pathRow('migration', isMigrationPath, 'touches a database migration'),
-    pathRow('repo-policy', isPolicyPath, 'touches repository-policy file(s) (.github/, CODEOWNERS, .test-tiers.json)'),
+    pathRow('sensitive-path', (x) => isSensitivePath(x.path), 'touches sensitive path(s)'),
+    pathRow('migration', (x) => isMigrationPath(x.path), 'touches a database migration'),
+    pathRow('repo-policy', (x) => isPolicyPath(x.path), 'touches repository-policy file(s) (.github/, CODEOWNERS, .test-tiers.json)'),
+    pathRow('deletion', (x) => !PREAUTH_CHANGE_STATUSES.has(x?.status) || !x.path, 'deletes, renames or changes the type of path(s), or carries an unknown git status; deletions are the user\'s to decide'),
   ];
 }
 
@@ -82,7 +91,7 @@ function pathRows(changedPaths) {
  * @param {{runId: string, auditedTree: string, round: number|null, auditedBranch?: string|null}|null} f.evidence the gate-evidence marker
  * @param {string|null} [f.currentBranch] the branch being shipped (null = detached or unresolved)
  * @param {{ok: boolean, reason?: string, marker?: {runId: string, auditedTree: string, round: number, verdict: string, disposition: string|null}}|null} f.finalReview readFinalReviewMarker's result
- * @param {string[]|null} f.changedPaths every path the branch changes against the default branch, or null when it could not be resolved
+ * @param {Array<{status: string, path: string}>|null} f.changes every change of the branch against the default branch (gatherChanges), or null when unresolved
  * @returns {{ok: boolean, conditions: Array<{id: string, ok: boolean, reason: string}>, refusals: string[]}}
  */
 export function evaluatePreauthorisedShip(f = {}) {
@@ -122,8 +131,8 @@ export function evaluatePreauthorisedShip(f = {}) {
   else if (fr.marker.disposition !== 'approve') c.push(conditionRow('final-review', false, `the recorded final-review result is ${fr.marker.disposition}, not approve`));
   else c.push(conditionRow('final-review', true, `APPROVE (result approve) on run ${ev.runId.slice(0, 8)}, round ${ev.round}, the audited tree`));
 
-  // 4-6. paths. An unresolvable change set fails all three rather than passing them vacuously.
-  c.push(...pathRows(f.changedPaths));
+  // 4-7. paths. An unresolvable change set fails all three rather than passing them vacuously.
+  c.push(...pathRows(f.changes));
 
   const refusals = c.filter((x) => !x.ok).map((x) => `${x.id}: ${x.reason}`);
   return { ok: refusals.length === 0, conditions: c, refusals };
@@ -131,7 +140,7 @@ export function evaluatePreauthorisedShip(f = {}) {
 
 /** The batch re-check's conditions, in the order they are reported (docs/plans/coordinator-aggregate-ship.md section 2.3, C1-C5). */
 export const SHIPPED_HEAD_CONDITIONS = Object.freeze([
-  'trailers', 'evidence', 'final-review', 'post-audit-delta', 'sensitive-path', 'migration', 'repo-policy',
+  'trailers', 'evidence', 'final-review', 'post-audit-delta', 'sensitive-path', 'migration', 'repo-policy', 'deletion',
 ]);
 
 const AI_GATE_SHIPPABLE = new Set(['passed', 'converged']);
@@ -152,7 +161,7 @@ const AI_GATE_SHIPPABLE = new Set(['passed', 'converged']);
  * @param {string|null} f.repoId this repository's row id in the store
  * @param {ReturnType<typeof import('./final-review-marker.mjs').readFinalReviewMarker>|null} f.finalReview the member worktree's final-review marker
  * @param {{ok: boolean, reason?: string}|null} f.delta the post-audit delta verdict (null = not measured)
- * @param {string[]|null} f.changedPaths every path the branch changes against the default branch
+ * @param {Array<{status: string, path: string}>|null} f.changes every change of the branch against the default branch (gatherChanges)
  * @returns {{ok: boolean, gate: string|null, runId: string|null, conditions: Array<{id: string, ok: boolean, reason: string}>, refusals: string[]}}
  */
 export function evaluateShippedHead(f = {}) {
@@ -216,8 +225,8 @@ export function evaluateShippedHead(f = {}) {
   if (!f.delta) c.push(conditionRow('post-audit-delta', false, 'the post-audit delta was not measured, so nothing was checked'));
   else c.push(f.delta.ok ? conditionRow('post-audit-delta', true, f.delta.reason ?? 'only ship-step edits since the audit') : conditionRow('post-audit-delta', false, f.delta.reason ?? 'a change since the audit is not a ship-step edit'));
 
-  // 5. paths — the same three rows the chip's own ship ran.
-  c.push(...pathRows(f.changedPaths));
+  // 5. paths — the same rows the chip's own ship ran.
+  c.push(...pathRows(f.changes));
 
   const refusals = c.filter((x) => !x.ok).map((x) => `${x.id}: ${x.reason}`);
   return { ok: refusals.length === 0, gate, runId, conditions: c, refusals };
@@ -234,8 +243,8 @@ export function renderPreauthConditions(verdict) {
 }
 
 /**
- * Every path the branch changes against the default branch: `git diff --name-only --no-renames -z <merge-base> <tree>`.
- * `--no-renames` lists BOTH ends of a rename, so moving CODEOWNERS to docs/OWNERS is two paths and the first is policy.
+ * Every change of the branch against the default branch, with git's status: `git diff --name-status --no-renames -z <merge-base> <tree>`.
+ * `--no-renames` lists BOTH ends of a rename, so moving CODEOWNERS to docs/OWNERS is a deletion of a policy file and an addition.
  * `run(args)` is `git` in the repo; returns `{status, stdout}`. Returns null whenever any step cannot be resolved.
  *
  * @param {(args: string[]) => {status: number|null, stdout?: string}} run
@@ -246,9 +255,9 @@ export function renderPreauthConditions(verdict) {
  *   branch the PR actually targets, so a PR into a non-default branch is measured against THAT branch.
  * @param {string} [remote] the remote that branch lives on (the train's destination remote; default `origin`)
  * @param {string|null} [baseOid] the base as an immutable commit id, when the caller resolved it once (wins over the ref)
- * @returns {string[]|null}
+ * @returns {Array<{status: string, path: string}>|null}
  */
-export function gatherChangedPaths(run, tree, head = 'HEAD', baseBranch = null, remote = 'origin', baseOid = null) {
+export function gatherChanges(run, tree, head = 'HEAD', baseBranch = null, remote = 'origin', baseOid = null) {
   const out = (args) => { const r = run(args); return r && r.status === 0 ? String(r.stdout ?? '').trim() : null; };
   // ONE resolver for "the base": the head's change set and the audited tree's use the same function (defaultBaseRef), so they cannot disagree.
   // A caller that already resolved the base to an immutable commit id passes it, and the mutable ref is never read again.
@@ -263,9 +272,9 @@ export function gatherChangedPaths(run, tree, head = 'HEAD', baseBranch = null, 
   const base = out(['merge-base', head, defaultRef]);
   if (!base || !tree) return null;
   // `--ignore-submodules=none`: a `diff.ignoreSubmodules` setting must never hide a changed gitlink from a path gate.
-  const r = run(['diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', base, tree]);
+  const r = run(['diff', '--name-status', '--no-renames', '--ignore-submodules=none', '-z', base, tree]);
   if (!r || r.status !== 0) return null;
-  return String(r.stdout ?? '').split('\0').filter(Boolean);
+  return parseNameStatus(r.stdout);
 }
 
 /**
