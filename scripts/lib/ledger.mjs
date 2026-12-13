@@ -95,19 +95,9 @@ function writeSingleLedgerEntry(ledgerPath, entry, schema, logLabel) {
   }
   const validEntry = validated.data;
 
-  // lockSync realpath()s its target, so the ledger must exist: seed it with an exclusive
-  // (EEXIST-atomic) write — exists-then-write could replace a ledger a peer just filled.
-  if (!fs.existsSync(absPath)) {
-    try { atomicWriteFileSync(absPath, JSON.stringify({ version: 1, entries: [] }), { exclusive: true }); }
-    catch (err) { if (err.code !== 'EEXIST') throw err; }
-  }
-
   let release;
   try {
-    // lockSync throws at once and takes no `retries`: wait 100 x 50ms (withFileLock's 5s). Contention is
-    // ELOCKED, or EPERM/EBUSY on Windows (a lost mkdir race — measured; file-lock.mjs saw the same).
-    release = retrySync(() => lockfile.lockSync(absPath, { stale: 10000 }),
-      { maxRetries: 100, retryDelayMs: 50, retryableCodes: ['ELOCKED', 'EPERM', 'EBUSY'] });
+    release = seedAndLockLedger(absPath, { version: 1, entries: [] });
 
     let ledger;
     try { ledger = readLedgerJson(absPath); } catch (err) { // callers print only err.message — name the file
@@ -124,6 +114,23 @@ function writeSingleLedgerEntry(ledgerPath, entry, schema, logLabel) {
   } finally {
     if (release) release();
   }
+}
+
+/**
+ * The one way a ledger writer takes the file: seed a missing ledger, then lock it.
+ * lockSync realpath()s its target, so the ledger must exist: seed it with an exclusive
+ * (EEXIST-atomic) write — exists-then-write could replace a ledger a peer just filled.
+ * lockSync throws at once and takes no `retries`: wait 100 x 50ms (withFileLock's 5s). Contention is
+ * ELOCKED, or EPERM/EBUSY on Windows (a lost mkdir race — measured; file-lock.mjs saw the same).
+ * @returns {() => void} release
+ */
+function seedAndLockLedger(absPath, seed) {
+  if (!fs.existsSync(absPath)) {
+    try { atomicWriteFileSync(absPath, JSON.stringify(seed, null, 2), { exclusive: true }); }
+    catch (err) { if (err.code !== 'EEXIST') throw err; }
+  }
+  return retrySync(() => lockfile.lockSync(absPath, { stale: 10000 }),
+    { maxRetries: 100, retryDelayMs: 50, retryableCodes: ['ELOCKED', 'EPERM', 'EBUSY'] });
 }
 
 /**
@@ -377,12 +384,6 @@ export function batchWriteLedger(ledgerPath, entries, { meta = null, targetMetaP
   const absMetaPath = targetMetaPath ? path.resolve(targetMetaPath) : null;
   const metaSharesLedgerFile = absMetaPath != null && absMetaPath === absLedgerPath;
 
-  // proper-lockfile's lockSync realpath()s the target — it must already exist
-  // (mirrors mergeMetaLocked's own precondition just above).
-  if (!fs.existsSync(absLedgerPath)) {
-    atomicWriteFileSync(absLedgerPath, JSON.stringify({ version: 1, meta: {}, entries: [] }, null, 2));
-  }
-
   let release;
   try {
     // The entries read-modify-write previously had NO lock at all — only the
@@ -391,7 +392,7 @@ export function batchWriteLedger(ledgerPath, entries, { meta = null, targetMetaP
     // and clobber the other's entries on write. Now the whole critical
     // section — prune, upsert, and (when co-located) the meta merge — runs
     // under one lock on `absLedgerPath`.
-    release = lockfile.lockSync(absLedgerPath, { stale: 10000 });
+    release = seedAndLockLedger(absLedgerPath, { version: 1, meta: {}, entries: [] });
 
     const ledger = readLedgerJson(absLedgerPath);
 

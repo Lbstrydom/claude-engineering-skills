@@ -118,3 +118,20 @@ describe('pending-attempt registry (0ace)', () => {
     assert.equal(fs.readdirSync(path.join(d, PENDING_REVIEWS_RELPATH)).length, 1, 'A did not delete the later entry');
   }));
 });
+
+describe('the marker binds only a review of the audited tree', () => {
+  const record = (d, result) => quiet(() => recordFinalReviewMarker({
+    auditMode: 'code', result, repoRoot: d, reviewedEvidence: readGateEvidenceSnapshot(d),
+  }));
+  const approve = (tree) => ({ verdict: 'APPROVE', gateDisposition: 'approve', _reviewedTree: tree });
+
+  it('records no approval when the review input names another tree', () => withRepo((d) => {
+    record(d, approve('0'.repeat(40)));
+    assert.equal(fs.existsSync(path.join(d, '.audit', 'last-final-review.json')), false);
+  }));
+
+  it('control: the audited tree records', () => withRepo((d) => {
+    record(d, approve(TREE));
+    assert.equal(fs.existsSync(path.join(d, '.audit', 'last-final-review.json')), true);
+  }));
+});

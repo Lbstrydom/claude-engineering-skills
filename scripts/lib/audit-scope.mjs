@@ -551,3 +551,13 @@ export function resolveEffectiveScope({ fileFilter, scopeMode, excludePatterns =
   if (scopeMode === 'diff') return { files: null, source: 'diff-recompute' };
   return { files: null, source: 'none' };
 }
+
+/**
+ * Every implementation file the passes will read — the set the empty-subject guard judges. Shared files are part of
+ * it: they are rendered into the wiring/backend/frontend prompts, so a shared-only change has something to audit.
+ * @param {{backend: string[], frontend: string[], shared: string[], routes?: string[], services?: string[]}} lists
+ * @returns {Set<string>}
+ */
+export function collectAuditSubjectFiles({ backend, frontend, shared, routes = [], services = [] }) {
+  return new Set([...backend, ...frontend, ...shared, ...routes, ...services]);
+}
