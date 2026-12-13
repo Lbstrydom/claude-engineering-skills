@@ -56,7 +56,6 @@ import {
 } from './member-outcome.mjs';
 import { short } from './format.mjs';
 import { classifyBehind } from './behind-class.mjs';
-import { sha256Hex } from '../canonical-hash.mjs';
 
 /** The restack remedy, rendered shell-safe (a branch name is data, never shell syntax). */
 const restackCmd = (id) => renderCommand(['fleet', 'restack', id]);

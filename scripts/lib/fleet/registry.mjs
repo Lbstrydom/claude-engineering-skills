@@ -27,7 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
-import { atomicWriteFileSync, atomicWriteJsonSync } from '../file-io.mjs';
+import { atomicWriteJsonSync } from '../file-io.mjs';
 import { withFileLockSync, sleepSync } from '../file-lock.mjs';
 import { gitCommonDir } from './git-facts.mjs';
 import { MERGE_METHODS, OID_RE, TierSchema, isInside } from './contracts.mjs';

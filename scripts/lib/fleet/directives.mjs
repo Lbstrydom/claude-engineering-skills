@@ -31,7 +31,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { atomicWriteFileSync, atomicWriteJsonSync } from '../file-io.mjs';
+import { atomicWriteJsonSync } from '../file-io.mjs';
 import { TRAIN_ID_RE, assertManaged, storageKey } from './registry.mjs';
 
 export const DIRECTIVE_KINDS = Object.freeze(['pause', 'resume', 'rebase', 'release', 'rerun-ready', 'narrow']);
