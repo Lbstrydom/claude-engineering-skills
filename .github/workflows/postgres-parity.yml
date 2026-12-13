@@ -92,6 +92,7 @@ on:
       # no glob above, and scripts/lib/store/** does not cover the test file itself.
       - 'tests/ship-train-provenance.db.test.mjs'
       - 'tests/solo-control-unit-scope.db.test.mjs'
+      - 'scripts/lib/solo-control/store-queries.mjs'
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
@@ -169,6 +170,7 @@ on:
       # no glob above, and scripts/lib/store/** does not cover the test file itself.
       - 'tests/ship-train-provenance.db.test.mjs'
       - 'tests/solo-control-unit-scope.db.test.mjs'
+      - 'scripts/lib/solo-control/store-queries.mjs'
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
