@@ -589,7 +589,7 @@ describe('deletions are the user\'s: the change status reaches the decision (deb
   };
 
   it('a deleted file refuses', () => {
-    const v = shipAfter((repo) => fs.rmSync(path.join(repo, 'b.txt')));
+    const v = shipAfter((repo) => fs.unlinkSync(path.join(repo, 'b.txt')));
     assert.deepEqual(failing(v), ['deletion']);
     assert.match(v.refusals[0], /b\.txt/);
   });
