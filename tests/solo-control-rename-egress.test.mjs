@@ -38,7 +38,7 @@ describe('solo-control diff extraction: renames across the sensitive boundary', 
     git('commit', '-qm', 'rename both ways');
     sha = git('rev-parse', 'HEAD');
   });
-  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
 
   const check = (out) => {
     assert.ok(!out.diff.includes(MARKER), 'neither side of a sensitive rename may reach the diff');

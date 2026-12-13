@@ -684,7 +684,7 @@ async function cmdApparatus() {
       // A regeneration removes the old artifact before it pays for anything: an interrupted run leaves none, and
       // --gate-only then refuses instead of gating over a union the latest rows do not describe.
       const writesPregate = label === PREGATE_BASE_ARM;
-      if (writesPregate) fs.rmSync(pregatePath(sha), { force: true });
+      if (writesPregate) fs.rmSync(pregatePath(sha), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
       for (const passName of PASSES) {
         for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
           const chunk = chunks[chunkIndex];
