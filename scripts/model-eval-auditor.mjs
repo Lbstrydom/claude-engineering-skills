@@ -59,6 +59,7 @@ import { createArmBudgetMeter } from './lib/comparison/spend.mjs';
 import { runManifestDriver } from './lib/model-eval/manifest-driver.mjs';
 import { DEFAULT_CORPUS_PATH } from './lib/model-eval/executors.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { assertDistinctRoutes, detectUndistinguishable, persistRawOutputs } from './lib/model-eval/instrument-guards.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_THRESHOLDS_PATH = path.join(__dirname, 'lib', 'model-eval', 'config', 'auditor-thresholds.json');
@@ -316,6 +317,7 @@ async function runPromotionTier({
     // rather than a larger, riskier refactor of the frozen production pipeline.
     const candidateArm = buildCandidateArm(candidateRoute, { id: 'CAND' });
     let candidateCaught = 0, baselineCaught = 0;
+    const abCases = [];
     let candidateFindingsTotal = 0, candidateFalseCount = 0, baselineFindingsTotal = 0, baselineFalseCount = 0;
     for (const kdCase of cases) {
       const auditInput = { diff: kdCase.visibleInput.diff, files: kdCase.visibleInput.files, repoRoot: kdCase.repoRoot, treeSha: kdCase.treeSha };
@@ -372,6 +374,7 @@ async function runPromotionTier({
       // exactly backwards for a recall metric). A case is "caught" iff any
       // finding in that bucket was graded proven/actionable AND matched to
       // THIS kd via the judge's `matches` field.
+      abCases.push({ kdId, candidateFindings: candGen.findings, baselineFindings: baseGen.findings, gradings: judgeResult.gradings });
       const caughtBy = (bucket) => judgeResult.gradings.some((g) => g.bucket === bucket && g.matches === kdId && (g.label === 'proven' || g.label === 'actionable'));
       if (caughtBy('candidate')) candidateCaught++;
       if (caughtBy('baseline')) baselineCaught++;
@@ -394,6 +397,7 @@ async function runPromotionTier({
     // DOES declare maxFalsePositiveRatioVsBaseline, and computeVerdict's
     // requiredMetric() throws on a null value a threshold actually
     // references — f1 stays null since no configured threshold reads it.
+    perCaseOutputs = { cases: abCases };
     candidateMetrics = {
       recall: cases.length > 0 ? candidateCaught / cases.length : null,
       falsePositiveRate: candidateFindingsTotal > 0 ? candidateFalseCount / candidateFindingsTotal : 0,
@@ -458,8 +462,13 @@ async function runPromotionTier({
     costDelta, thresholds: thresholds.promotion.thresholds,
   });
 
+  // Experiment 7: two arms that scored identically are not a verdict. Reported, never a stored value.
+  const comparison = detectUndistinguishable([
+    { armId: 'CAND', metrics: candidateMetrics, cases: cases.length },
+    { armId: BASELINE_ARM.id, metrics: baselineMetrics, cases: cases.length },
+  ]);
   return {
-    verdict, nextAction, metrics: candidateMetrics,
+    verdict, nextAction, metrics: candidateMetrics, comparison,
     // computedJudgeTier doubles as the branch selector deriveControlsApplied
     // needs in main() ('A'/'B' => Tier A/B; 'C' => Tier-C fallback) — honoredDials
     // is only ever set on the Tier-C-fallback branch above (undefined on A/B,
@@ -729,6 +738,15 @@ async function main() {
       return;
     }
 
+    // Promotion routes resolve (and the self-comparison refusal fires) BEFORE any store row or provider call.
+    let baselineRoute = null;
+    let judgeRoute = null;
+    if (tier === 'promotion') {
+      baselineRoute = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'sentinel', value: BASELINE_ARM.generation.modelSentinel } });
+      judgeRoute = judgeRaw ? resolveCandidateRoute({ role: 'auditor', candidateSpec: parseJsonArg(judgeRaw, '--judge') }) : null;
+      assertDistinctRoutes(candidateRoute, baselineRoute);
+    }
+
     const repoIdentity = resolveRepoIdentity();
     const runBundle = {
       repoId: repoIdentity.repoUuid, role: 'auditor', tier,
@@ -753,8 +771,6 @@ async function main() {
       result = await runScreenTier({ runId, candidateRoute, cases, corpusVersion, selectedKdIds: selectedKds.map((k) => k.id), thresholds, dials, meter, stamp });
       branch = 'tier-c';
     } else {
-      const baselineRoute = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'sentinel', value: BASELINE_ARM.generation.modelSentinel } });
-      const judgeRoute = judgeRaw ? resolveCandidateRoute({ role: 'auditor', candidateSpec: parseJsonArg(judgeRaw, '--judge') }) : null;
       result = await runPromotionTier({ runId, repoId: repoIdentity.repoUuid, candidateRoute, baselineRoute, judgeRoute, cases, corpusVersion, selectedKdIds: selectedKds.map((k) => k.id), thresholds, repoRoots, scope, passes, dials, meter, stamp });
       branch = result.computedJudgeTier === 'A' || result.computedJudgeTier === 'B' ? 'tier-a-b' : 'tier-c';
     }
@@ -771,6 +787,9 @@ async function main() {
     };
     const controlsApplied = deriveControlsApplied(reconstructedControls, { branch, honoredDials: result.honoredDials, liveHashes });
 
+    // Raw per-case outputs persist on every tier, with or without --out (Category P: .audit/ is gitignored).
+    // BEFORE the store's terminal write: a failed local write must not leave a completed row with no evidence.
+    const rawOutputsPath = persistRawOutputs({ runId, tier: branch, perCaseOutputs: result.perCaseOutputs ?? null });
     // A budget stop is `stopped_budget`: terminal but not a success (so a
     // raised budget can resume the arm), carrying the cost it actually spent.
     const terminalBundle = result.budgetStop
@@ -782,8 +801,12 @@ async function main() {
 
     const summaryLine = result.budgetStop
       ? `[model-eval-auditor] tier=${tier} BUDGET-STOPPED (${result.budgetStop.reason}) after ${result.budgetStop.casesCompleted}/${result.budgetStop.casesPlanned} case(s), spent=${result.budgetStop.spentUsd ?? 'unknown'}: INCONCLUSIVE, not scored runId=${runId}`
-      : `[model-eval-auditor] tier=${tier} verdict=${result.verdict} nextAction=${result.nextAction} runId=${runId}`;
-    writeOutput({ runId, tier, ...result, controlsApplied }, outFile, summaryLine);
+      : result.comparison
+        ? `[model-eval-auditor] tier=${tier} UNDISTINGUISHABLE: ${result.comparison.arms} arms scored identically on ${result.comparison.cases} case(s) (recall=${result.comparison.identical.recall}, falsePositiveRate=${result.comparison.identical.falsePositiveRate}); the stored verdict (${result.verdict}) is not a ranking runId=${runId} raw=${rawOutputsPath}`
+        : `[model-eval-auditor] tier=${tier} verdict=${result.verdict} nextAction=${result.nextAction} runId=${runId} raw=${rawOutputsPath}`;
+    // An indistinguishable promotion run reports no verdict in the output either; the stored value is kept under its own name.
+    const reported = result.comparison ? { ...result, verdict: 'UNDISTINGUISHABLE', nextAction: null, storedVerdict: result.verdict, storedNextAction: result.nextAction } : result;
+    writeOutput({ runId, tier, ...reported, controlsApplied, rawOutputsPath }, outFile, summaryLine);
     // exitCode, not process.exit(): the stdout above must drain first.
     if (result.budgetStop) process.exitCode = BUDGET_STOPPED_EXIT_CODE;
   } catch (err) {

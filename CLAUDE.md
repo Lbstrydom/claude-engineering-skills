@@ -23,10 +23,12 @@ and restarting, add this to `~/.claude/settings.json`:
 }
 ```
 
-Then restart Claude Code. Windows requires `npx.cmd` (the `.cmd` wrapper)
-rather than bare `npx` for Claude Code's process spawner to resolve it
-correctly. Other agents (Copilot, Cursor) configure MCP differently —
-this override does not apply to them.
+Then restart Claude Code. This is a fallback, not a requirement: the repo's own
+`.mcp.json` launches bare `npx` and Claude Code connected it on Windows
+(verified 2026-12-13), so Claude Code's spawner resolves the shim itself. A plain
+Node `spawn` is different: measured on Node 22.23, `npx.cmd` without a shell
+returns EINVAL and bare `npx` returns ENOENT, so a Node-based host needs
+`cmd /c npx`. Other agents (Copilot, Cursor) configure MCP differently.
 
 ### Memory & the `#`-key
 
