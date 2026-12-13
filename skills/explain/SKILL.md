@@ -1,17 +1,17 @@
 ---
 name: explain
 description: |
-  Explain WHY a piece of code is structured the way it is. Synthesises
-  architectural-memory similar-symbols, git history (blame + commits +
-  PR context), AGENTS.md/CLAUDE.md principles, and any plan documents
-  that mention the target. Useful for onboarding ("why is this here?"),
-  debugging ("why is X structured this way and not Y?"), and refactoring
-  ("can I change this safely or is there hidden context?").
-  Pick by INPUT: a TOPIC to survey comes here ("have we touched rate
-  limiting?"); a CLAIM to test goes to /investigate ("that landed in July" —
-  it uses --history as one of its instruments). Invoke on the question's
-  shape, don't pre-check the target exists first — Step 0 validates it and
-  reports cleanly if missing; don't Grep/Glob and answer directly instead.
+  Explain WHY a piece of code is structured the way it is. Pick by INPUT: a
+  TOPIC to survey comes here ("have we touched rate limiting?"); a CLAIM to
+  test goes to /investigate ("that landed in July" — it uses --history as one
+  of its instruments). Synthesises architectural-memory similar-symbols, git
+  history (blame + commits + PR context), AGENTS.md/CLAUDE.md principles, and
+  any plan documents that mention the target. Useful for onboarding ("why is
+  this here?"), debugging ("why is X structured this way and not Y?"), and
+  refactoring ("can I change this safely or is there hidden context?"). Invoke
+  on the question's shape, don't pre-check the target exists first — Step 0
+  validates it and reports cleanly if missing; don't Grep/Glob and answer
+  directly instead.
   Triggers on: "why is this", "explain this code", "why does this exist",
   "what is this for", "/explain", "give me context on".
   Full command syntax: see the Usage section in this skill.

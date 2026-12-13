@@ -548,6 +548,9 @@ export async function persistAndReportVerify({
   const failedCount = items.filter(i => !i.passed && i.errorMessage !== 'skipped').length;
   const skippedCount = items.filter(i => i.errorMessage === 'skipped').length;
   const durationMs = items.reduce((s, i) => s + (i.durationMs || 0), 0);
+  // Three-way verdict beside pass/fail: a failure to run is not a broken criterion.
+  const verdicts = { fixed: 0, still_broken: 0, inconclusive: 0 };
+  for (const i of items) verdicts[i.verdict ?? 'inconclusive'] += 1;
 
   let runRes = null;
   let itemsRes = null;
@@ -599,10 +602,10 @@ export async function persistAndReportVerify({
     // The `skipped` column was missing, so the rows landed without it — a real
     // loss the writer reports; surfaced rather than read as a complete record.
     ...(itemsRes?.degraded ? { itemsDegraded: itemsRes.degraded } : {}),
-    totalCriteria: items.length, passedCount, failedCount, skippedCount,
+    totalCriteria: items.length, passedCount, failedCount, skippedCount, verdicts,
     selectorPolicyViolations: policyTotal,
     orphanTests: orphanTests.length,
-    items: items.map(i => ({ hash: i.criterionHash, severity: i.severity, passed: i.passed, error: i.errorMessage })),
+    items: items.map(i => ({ hash: i.criterionHash, severity: i.severity, passed: i.passed, verdict: i.verdict, ...(i.flaky ? { flaky: true } : {}), error: i.errorMessage })),
     hint: cloud ? undefined : 'AUDIT_DB_URL unset — ran spec, skipped recording',
   };
   return { envelope, exitCode: outcome.exitCode };

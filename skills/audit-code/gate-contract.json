@@ -282,6 +282,22 @@
   ],
   "ignoredCandidates": [
     {
+      "line": "| `references/fix-verdict.md` | Deciding a prior finding is resolved - fixed, still_broken or inconclusive, and the three things that never prove a fix. | Step 5 — about to call a finding resolved. |",
+      "reason": "Reference-index row. The verdict it points to is computed by scripts/lib/fix-lifecycle.mjs (tests/fix-lifecycle-verdict.test.mjs); the row itself asserts no gate."
+    },
+    {
+      "line": "Identifiers are the real pass and wave names, never invented labels. Every non-`completed` row carries a concrete reason in parentheses.",
+      "reason": "Condensed wording of the census-row rule; agent-composed report content, no CLI exit code."
+    },
+    {
+      "line": "> The existence gate checks every \"X is missing\" claim against the repo inventory and",
+      "reason": "Condensed wording of the existing existence-gate callout (2026-12-13); the enforcement is scripts/lib/audit/finding-verification.mjs, unchanged by this edit."
+    },
+    {
+      "line": "> attaches `verification`. `finding.severity` is never rewritten, so a",
+      "reason": "Condensed wording of the existing existence-gate callout (2026-12-13); the enforcement is scripts/lib/audit/finding-verification.mjs, unchanged by this edit."
+    },
+    {
       "line": "# as an ARGUMENT (process.argv[1]), never embed it as a literal string inside",
       "reason": "Comment instructing future editors of this Step 7 snippet not to reintroduce a literal /tmp path string for Node to independently re-resolve. The actual invariant is mechanically enforced repo-wide by tests/skill-tmp-path-safety.test.mjs (scans every skills/**/*.md for require/readFileSync/existsSync called on a string-literal path), not by anything this skill's own execution exits on."
     },

@@ -91,3 +91,7 @@ baseline. After a trim, lock it in with
 `npm run skills:size:gate -- --update-baseline` (ratchets down only).
 
 Plan: [skill-markdown-size-ratchet.md](../plans/skill-markdown-size-ratchet.md).
+
+## Skill description total
+
+`check-skill-descriptions.mjs` (in `skills:check`) ratchets the characters of all skill descriptions, which every session loads, against `.skill-description-budget.json` (tolerance 100). Growth fails; so does an unrecorded shrink (`--update-baseline` lowers only). Measured at introduction: 14,586 chars over 18 skills.

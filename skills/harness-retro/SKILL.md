@@ -1,16 +1,16 @@
 ---
 name: harness-retro
 description: |
-  Post-session retro for the AI harness itself: mechanically scan recent Claude
-  Code session transcripts for failures that RECUR across sessions (tool errors,
-  denials, hook errors and blocks, refusals, retries, user corrections), check
-  what the harness already has, then judge each ranked candidate and PROPOSE the
-  lowest enforcing layer (hook/gate > script > reference doc > AGENTS.md) with
-  the failure it prevents, the exact change and a positive-control test. Never
-  applies a change: a human approves, the fix lands as its own PR. Also promotes
-  memory tripwires that keep firing into enforcement, and measures recurrence
-  before vs after a fix landed. Pick by INPUT: past SESSIONS to mine come here;
-  a CODE change to review is /audit-code.
+  Post-session retro for the AI harness itself. Pick by INPUT: past SESSIONS
+  to mine come here; a CODE change to review is /audit-code. Mechanically scans
+  recent Claude Code session transcripts for failures that RECUR across sessions
+  (tool errors, denials, hook errors and blocks, refusals, retries, user
+  corrections), checks what the harness already has, then judges each ranked
+  candidate and PROPOSEs the lowest enforcing layer (hook/gate > script >
+  reference doc > AGENTS.md) with the failure it prevents, the exact change and
+  a positive-control test. Never applies a change: a human approves, the fix
+  lands as its own PR. Also promotes memory tripwires that keep firing into
+  enforcement, and measures recurrence before vs after a fix landed.
   Triggers on: "harness retro", "retro", "what keeps going wrong",
   "recurring failures", "promote this tripwire", "/harness-retro".
   Full command syntax: see the Usage section in this skill.

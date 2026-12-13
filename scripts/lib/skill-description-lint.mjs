@@ -44,6 +44,8 @@
  * @module scripts/lib/skill-description-lint
  */
 
+import { diffAgainstBaseline } from './size-ratchet.mjs';
+
 /**
  * Copilot's hard cap on the frontmatter `description`, as recorded in AGENTS.md
  * from the 2026-07-21 compatibility audit. Not our number to tune — it is a
@@ -75,7 +77,8 @@ export function extractDescription(skillMd) {
     if (/^[A-Za-z][A-Za-z0-9_-]*:/.test(lines[i])) break;
     body.push(lines[i].replace(/^ {2}/, ''));
   }
-  return body.join('\n').replace(/\s+$/, '');
+  // Only the clipped newlines go: trailing spaces on the last line are loaded, so they count.
+  return body.join('\n').replace(/\n+$/, '');
 }
 
 /**
@@ -173,4 +176,30 @@ export function findTriggerCollisions(skillMdByName) {
     .sort((a, b) => a.phrase.localeCompare(b.phrase));
 
   return { collisions, counts, emptyDeclared: emptyDeclared.sort() };
+}
+
+/** Committed mark for the description characters every session loads. */
+export const DESCRIPTION_BUDGET_FILE = '.skill-description-budget.json';
+export const DESCRIPTION_TOLERANCE_CHARS = 100;
+
+/** Characters of every parseable description: what a host loads before any skill is picked. */
+export function totalDescriptionChars(skillMdByName) {
+  return Object.values(skillMdByName).reduce((sum, md) => sum + (extractDescription(md)?.length ?? 0), 0);
+}
+
+/**
+ * Drift-only verdict over that total: growth fails, and so does an unrecorded
+ * shrink (or the mark stays at its high-water value).
+ * @param {number} total
+ * @param {{kind: 'ok', files: Record<string, number>}|{kind: string, reason?: string}} state from `readBaselineState`
+ * @returns {{ok: boolean, message: string}}
+ */
+export function judgeDescriptionTotal(total, state) {
+  if (state.kind !== 'ok' || !Number.isFinite(state.files.total)) {
+    return { ok: false, message: `no usable ${DESCRIPTION_BUDGET_FILE} (${state.reason ?? state.kind}); total is ${total} chars` };
+  }
+  const { grew, shrank } = diffAgainstBaseline({ total }, { total: state.files.total }, DESCRIPTION_TOLERANCE_CHARS);
+  if (grew.length) return { ok: false, message: `skill descriptions may not grow: ${state.files.total} -> ${total} chars. Cut a description, or move detail into the SKILL.md body.` };
+  if (shrank.length) return { ok: false, message: `skill descriptions shrank ${state.files.total} -> ${total} chars; lock it in: node scripts/check-skill-descriptions.mjs --update-baseline` };
+  return { ok: true, message: `${total} description chars (mark ${state.files.total})` };
 }
