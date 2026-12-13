@@ -23,13 +23,13 @@ import { ENTRY_NAME_RE } from './state.mjs';
 import { PLAN_LOG_LINE_RE, renderInitReadme } from './entry.mjs';
 import { activeDecision } from '../fleet/decisions.mjs';
 import { fleetDir } from '../fleet/registry.mjs';
+import { conditionRow } from '../ship-preauth.mjs';
 
 export const RECORD_CONDITIONS = Object.freeze(['flags', 'gate', 'decision', 'paths']);
 const ENTRY_PATH_RE = /^docs\/status\/entries\/([^/]+)$/;
 const PLAN_PATH_RE = /^docs\/plans\/[^/]+\.md$/;
 const LOG_HEADING = '## Implementation Log';
 
-const row = (id, ok, reason) => ({ id, ok, reason });
 const lines = (s) => String(s).replace(/\r\n/g, '\n').split('\n');
 /** A file's lines without the empty element its terminating newline produces (B-R4-H1): that newline is not content. */
 const planLines = (s) => { const l = lines(s); if (l.length && l[l.length - 1] === '') l.pop(); return l; };
@@ -83,17 +83,17 @@ export function planChangeIsRecordOnly(oldText, newText) {
  */
 export function evaluateRecordCommit(f) {
   const c = [];
-  if (f.flags?.preauthorised) c.push(row('flags', false, '--record cannot be combined with --preauthorised (that is a code ship)'));
-  else if (f.flags?.noTests) c.push(row('flags', false, '--record cannot be combined with --no-tests (the hooks still run on a record)'));
-  else c.push(row('flags', true, 'no conflicting flags'));
-  c.push(f.gate === 'not-run' ? row('gate', true, 'gate is not-run (a record carries no audit claim)') : row('gate', false, `a record commit is --gate not-run, not ${JSON.stringify(f.gate ?? null)}`));
-  c.push(f.decision?.ok ? row('decision', true, `active decision ${f.decision.decision.id} (${f.decision.decision.scope})`) : row('decision', false, f.decision?.reason ?? 'no --decision'));
+  if (f.flags?.preauthorised) c.push(conditionRow('flags', false, '--record cannot be combined with --preauthorised (that is a code ship)'));
+  else if (f.flags?.noTests) c.push(conditionRow('flags', false, '--record cannot be combined with --no-tests (the hooks still run on a record)'));
+  else c.push(conditionRow('flags', true, 'no conflicting flags'));
+  c.push(f.gate === 'not-run' ? conditionRow('gate', true, 'gate is not-run (a record carries no audit claim)') : conditionRow('gate', false, `a record commit is --gate not-run, not ${JSON.stringify(f.gate ?? null)}`));
+  c.push(f.decision?.ok ? conditionRow('decision', true, `active decision ${f.decision.decision.id} (${f.decision.decision.scope})`) : conditionRow('decision', false, f.decision?.reason ?? 'no --decision'));
   const paths = Array.isArray(f.paths) ? f.paths : null;
-  if (!paths || paths.length === 0) c.push(row('paths', false, 'no --path given: an empty record must not read as clean'));
+  if (!paths || paths.length === 0) c.push(conditionRow('paths', false, 'no --path given: an empty record must not read as clean'));
   else {
     const bad = paths.map((p) => [p.rel, pathVerdict(p)]).filter(([, v]) => v);
-    c.push(bad.length ? row('paths', false, bad.slice(0, 3).map(([r, v]) => `${r}: ${v}`).join('; ') + (bad.length > 3 ? `; +${bad.length - 3} more` : ''))
-      : row('paths', true, `${paths.length} path(s), each a new log entry or a record-only plan insertion`));
+    c.push(bad.length ? conditionRow('paths', false, bad.slice(0, 3).map(([r, v]) => `${r}: ${v}`).join('; ') + (bad.length > 3 ? `; +${bad.length - 3} more` : ''))
+      : conditionRow('paths', true, `${paths.length} path(s), each a new log entry or a record-only plan insertion`));
   }
   const refusals = c.filter((x) => !x.ok).map((x) => `${x.id}: ${x.reason}`);
   return { ok: refusals.length === 0, conditions: c, refusals };

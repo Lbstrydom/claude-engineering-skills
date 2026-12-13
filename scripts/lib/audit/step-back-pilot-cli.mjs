@@ -11,12 +11,11 @@
  *
  * @module scripts/lib/audit/step-back-pilot-cli
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ArgvError } from '../cli-io.mjs';
-import { atomicWriteFileSync } from '../file-io.mjs';
+import { atomicWriteFileSync, atomicWriteJsonSync, appendDurably } from '../file-io.mjs';
 import { withCaseTree } from '../model-eval/case-tree.mjs';
 import { resolveMainRoot, defaultFixtureRoot } from '../pinned-worktree/paths.mjs';
 import { initLedger, readLedgerSummary, reconcileCall, BUDGET_LEDGER_ENV } from '../llm-budget.mjs';
@@ -27,18 +26,13 @@ import { runContinuation, ledgerTargets, restorePointFiles, validateTrigger, res
 import { decideMetaPilot, scoreMetaRuns, SEEDED_BENCH_EPOCH, HUMAN_LABELS } from './meta-pilot-decision.mjs';
 import { readDeviation } from './pilot-deviation.mjs';
 import { isSuppressed, isCovered, auditVerdict, stratifiedAuditSample, readAmendment, maxFalseSuppressions } from './pilot-novelty-audit.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 export const PILOT = 'meta-ab';
-const sha256Hex = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-const writeJson = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); atomicWriteFileSync(p, `${JSON.stringify(o, null, 2)}\n`); };
 export const snapshotsPathFor = (datasetPath) => datasetPath.replace(/\.json$/, '') + '.snapshots.json';
 
-/** Append + fsync: once this returns the record is on the device. */
-export function appendDurably(file, text) {
-  const fd = fs.openSync(file, 'a');
-  try { const buf = Buffer.from(text); let off = 0; while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-}
+export { appendDurably };
 
 export function loadDataset(datasetPath) {
   const dataset = readJson(datasetPath);
@@ -104,7 +98,7 @@ export function runFreeze({ exports, reposFile, seed, out, targets, verifyRepo =
   }
   merged.exportSha256 = sha256Hex(hashes.sort().join('|'));
   const { dataset, snapshots } = freezeMetaPilot({ exp: merged, repos: readJson(reposFile), seed, verifyRepo, precheck, ...(targets ? { targets } : {}) });
-  writeJson(out, dataset); writeJson(snapshotsPathFor(out), snapshots);
+  atomicWriteJsonSync(out, dataset); atomicWriteJsonSync(snapshotsPathFor(out), snapshots);
   return dataset;
 }
 
@@ -232,8 +226,8 @@ export function runCalibrateDraw({ datasetPath, seed, outDir, sizes }) {
   for (const f of ['calibration-worksheet.md', 'calibration-key.json', 'calibration-material.json']) if (fs.existsSync(path.join(outDir, f))) throw new ArgvError(`${f} already exists in ${outDir}; a human may have labelled it. Draw into a new --out-dir.`);
   atomicWriteFileSync(path.join(outDir, 'calibration-worksheet.md'), `${WORKSHEET_INTRO}
 ${worksheetMarkdown}`);
-  writeJson(path.join(outDir, 'calibration-key.json'), key);
-  writeJson(path.join(outDir, 'calibration-material.json'), { datasetHash: dataset.datasetHash, findings, ledger });
+  atomicWriteJsonSync(path.join(outDir, 'calibration-key.json'), key);
+  atomicWriteJsonSync(path.join(outDir, 'calibration-material.json'), { datasetHash: dataset.datasetHash, findings, ledger });
   return { findings: findings.length, ledger: ledger.length, shortfalls: sets.shortfalls, pairs: Object.keys(key.pairs).length, recall: Object.keys(key.filterRecall).length };
 }
 
@@ -287,7 +281,7 @@ export async function runCalibrateScore({ dir, labelsFile, maxUsd, deps = {} }) 
   out.spentUsd = s.spentUsd; out.flagged = s.flagged;
   out.shortfalls = short;
   out.decision = short.length ? 'inconclusive' : Object.values(out.judges).every((j) => j.score.decision.status === 'accept') ? 'accept' : Object.values(out.judges).some((j) => j.score.decision.status === 'fail') ? 'fail' : 'inconclusive';
-  writeJson(path.join(dir, 'calibration-report.json'), out);
+  atomicWriteJsonSync(path.join(dir, 'calibration-report.json'), out);
   return out;
   } finally { if (priorEnv === undefined) delete process.env[BUDGET_LEDGER_ENV]; else process.env[BUDGET_LEDGER_ENV] = priorEnv; }
 }
@@ -347,13 +341,13 @@ export async function runNovelty({ datasetPath, resultsPath, calibrationPath, am
       const chunk = todo.slice(at, at + NOVELTY_CHUNK);
       const r = await (deps.classifyNovelty || classifyNovelty)({ findings: chunk.map((f) => ({ id: f.key, file: f.file, files: f.affectedFiles?.length ? f.affectedFiles : undefined, lines: f.lines, severity: f.severity, text: f.text, _priorRuling: f.priorRuling })), ledgerEntries: ledgerTargets(snap, { upToRound: point.checkpoint }), judge, repoRoot: dataset.repoPaths?.[point.repo] ?? undefined });
       for (const pf of r.perFinding) (out.byFinding[pf.id] ||= {})[name] = { novel: pf.novel, flags: pf.flags, sameOf: pf.sameOf ?? null, partialOf: pf.partialOf ?? null, notJudged: pf.notJudged ?? false };
-      writeJson(outPath, out); // after EVERY chunk: a budget stop or crash keeps what was already paid for
+      atomicWriteJsonSync(outPath, out); // after EVERY chunk: a budget stop or crash keeps what was already paid for
       }
     }
   }
   // A not-judged entry is not incomplete: it sends the finding to the human (it is not hidden). `incomplete` = a finding with a judge missing.
   out.incomplete = Object.values(out.byFinding).some((j) => !isCovered(j)); // recomputed from the CURRENT state
-  writeJson(outPath, out);
+  atomicWriteJsonSync(outPath, out);
   return out;
   } finally { if (priorEnv === undefined) delete process.env[BUDGET_LEDGER_ENV]; else process.env[BUDGET_LEDGER_ENV] = priorEnv; }
 }

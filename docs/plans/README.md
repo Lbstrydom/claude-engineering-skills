@@ -35,6 +35,7 @@ This is the list to read when asking "what is in flight?".
 | [Debt section D — legacy production audit and solo-control](./debt-section-d-audit-engine.md) | `In Progress` |  |
 | [Drift section A — duplicated test helpers](./drift-a-test-helper-dedup.md) | `In Progress` |  |
 | [Drift and Backlog Burndown, 2026-12](./drift-backlog-burndown.md) | `Draft` |  |
+| [drift section B (production duplicate clusters and their open debt)](./drift-section-b-prod-duplicates.md) | `Draft` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Fable 5.2 vs Opus 5.5 on coordinator-grade decisions](./fable-vs-opus-decision-eval.md) | `Approved` |  |
 | [The final gate can reach Code: FULL — deleted files, and `/cycle`'s cluster `--base`](./final-gate-full-deletions-and-cluster-base.md) | `In Progress` |  |
@@ -337,6 +338,7 @@ source comments that no docs linter sees — stays valid.
 | [pnpm-aware consumer installation](./pnpm-consumer-support.md) | `Complete` |  |
 | [consumers whose store is private by policy — honest populations, analysis shipped to the data, reports carried by hand](./policy-private-consumer-stores.md) | `Complete` |  |
 | [Postgres Parity — One Postgres Code Path for the Audit-Loop Store](./postgres-parity.md) | `Complete` | 2026-07-18 — the one deferred follow-up was retired, not built; see §12 "Follow-up retired". No open work… |
+| [a pre-authorised ship never carries a deletion](./preauth-deletions.md) | `Complete` |  |
 | [Predictive Audit Strategy — Data Loop Completion & Intelligence](./predictive-audit-strategy.md) | `Complete` | shipped — `predictiveConfig` block exported from `scripts/lib/config.mjs`… |
 | [Affected-only pre-push tests for consumers whose required CI runs on the same host](./prepush-affected-tests.md) | `Complete` |  |
 | [pre-push — a sanctioned lane for `archive/*` refs](./prepush-archive-lane.md) | `Complete` | shipped in #208 (status reconciled against merged PRs 2026-10-25) |

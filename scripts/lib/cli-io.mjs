@@ -320,6 +320,9 @@ export function fmtMs(ms) {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 }
 
+/** A 0..1 share as a one-decimal percentage; `n/a` when unmeasured (null/undefined), never 0%. */
+export const fmtPct = (x) => (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
+
 /**
  * Escape a string for use as a literal inside a `RegExp`. Consolidated here
  * (round-2 audit, `[Duplication]`) — `env-setting.mjs` and

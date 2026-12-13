@@ -42,11 +42,11 @@
  * @module scripts/lib/audit/transcript-archive
  */
 import { execFileSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { resolveMainRoot } from '../pinned-worktree/paths.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 /** Archive location, relative to the MAIN checkout. */
 export const ARCHIVE_RELDIR = path.join('.audit', 'transcripts');
@@ -195,8 +195,6 @@ export function sourceIsVolatile(absSrc, mainRoot) {
   return canonicalPathKey(own) !== canonicalPathKey(mainRoot);
 }
 
-// @duplicate-justification: target=scripts/lib/nav/schema.mjs:sha256 reason=nav-audit is not an allowed dependency of audit-orchestration (.audit-loop/domain-map.json allowedDeps), and 65 files in this repo construct sha256 digests locally rather than sharing a wrapper — a 1-line crypto call is not a shared abstraction here
-const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
 /**
  * Write `body` to `target` ONLY if `target` does not exist, with no
@@ -286,7 +284,7 @@ export function archiveTranscript(srcPath, { cwd = process.cwd(), env = process.
     return out(true, preferred, ARCHIVE_REASONS.ALREADY);
   }
 
-  const digest = sha256(body);
+  const digest = sha256Hex(body);
   const ext = path.extname(preferred);
   // Same name, different transcript — two sessions minted one id. Disambiguated
   // by CONTENT rather than a counter, so the same bytes always land on the same
@@ -308,7 +306,7 @@ export function archiveTranscript(srcPath, { cwd = process.cwd(), env = process.
         // reported `archived` would be worse than no copy at all, because the
         // exit-code contract above would then report durability that is absent.
         const readBack = readOrNull(target);
-        if (readBack === null || sha256(readBack) !== digest) {
+        if (readBack === null || sha256Hex(readBack) !== digest) {
           return out(false, target, ARCHIVE_REASONS.FAILED, {
             error: readBack === null
               ? 'archived file could not be read back'
@@ -320,7 +318,7 @@ export function archiveTranscript(srcPath, { cwd = process.cwd(), env = process.
       // Someone got there first. Identical bytes ⇒ the transcript IS durable,
       // whoever wrote it.
       const rival = readOrNull(target);
-      if (rival !== null && sha256(rival) === digest) return out(true, target, ARCHIVE_REASONS.ALREADY);
+      if (rival !== null && sha256Hex(rival) === digest) return out(true, target, ARCHIVE_REASONS.ALREADY);
     }
     // Both names taken by DIFFERENT content: the second implies a sha256-prefix
     // collision between two real transcripts. Refuse rather than overwrite —

@@ -20,8 +20,8 @@
  *
  * @module scripts/lib/audit/step-back-pilot-freeze
  */
-import crypto from 'node:crypto';
 import { buildExportSnapshot, SESSION_GAP_MS } from './step-back-export.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 export const PILOT_DATASET_VERSION = 1;
 export const PILOT_KIND = 'meta-ab';
@@ -50,7 +50,6 @@ export const POINT_SHAPES = Object.freeze([
 export const EXCLUDED_TRIGGERS = Object.freeze({ T2: 'the checkpoint-3 round signals cannot be reproduced from store-era data (reopenRate, severityDrift and retired are unmeasured, and an unmeasured signal never fires)' });
 export const PILOT_SCOPE = 'T1-only';
 
-const sha256Hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const ts = (s) => Date.parse(s);
 
 /** Deterministic PRNG (mulberry32) seeded from a string; the seed is recorded in the dataset so a partition is reproducible. */

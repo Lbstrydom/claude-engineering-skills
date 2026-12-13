@@ -24,7 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import './lib/load-env.mjs';
-import { assertKnownFlags, ArgvError, emit, finishAndExit } from './lib/cli-io.mjs';
+import { assertKnownFlags, ArgvError, emit, finishAndExit, fmtPct } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { readConvergenceRows } from './lib/store/convergence.mjs';
@@ -63,14 +63,13 @@ function posInt(raw, name, fallback, max) {
   return n;
 }
 
-const pct = (x) => (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
 
 /** Human table for one metrics group. PURE. */
 export function renderGroup(label, m) {
-  const counts = `never passed ${m.unpassedSettled} (+${m.unpassedOpen} open) | unknown ${m.unknownOutcome} | pass rate ${pct(m.passRate)}`;
+  const counts = `never passed ${m.unpassedSettled} (+${m.unpassedOpen} open) | unknown ${m.unknownOutcome} | pass rate ${fmtPct(m.passRate)}`;
   if (m.status !== 'measured') return `  ${label.padEnd(34)} UNMEASURED — ${m.reason} | sessions ${m.sessions} | ${counts}`;
-  return `  ${label.padEnd(34)} passed ${String(m.passed).padStart(4)} | 1st-round ${pct(m.passedFirstRoundShare).padStart(6)}`
-    + ` | 5+ rounds ${pct(m.fiveOrMoreShare).padStart(6)} | mean ${String(m.meanRoundsToPass).padStart(5)}`
+  return `  ${label.padEnd(34)} passed ${String(m.passed).padStart(4)} | 1st-round ${fmtPct(m.passedFirstRoundShare).padStart(6)}`
+    + ` | 5+ rounds ${fmtPct(m.fiveOrMoreShare).padStart(6)} | mean ${String(m.meanRoundsToPass).padStart(5)}`
     + ` | median ${String(m.medianRoundsToPass).padStart(4)} | ${counts}`;
 }
 

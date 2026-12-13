@@ -10,6 +10,7 @@
  */
 import { canonicalizeEol } from '../file-io.mjs';
 import { REGISTRY_PATH, matchEntry, parseRegistry } from './registry.mjs';
+import { isPlainObject } from '../cli-io.mjs';
 
 /** Bump when a rule below changes meaning; stamped on every report so a verdict names the rules that produced it. */
 export const GATE_DIFF_CONTRACT_VERSION = 1;
@@ -24,7 +25,6 @@ export const needsAuthorization = (v) => v === 'loosening' || v === 'unknown';
 const CONTRACT_WEAKENING_FIELDS = ['expectExit', 'oracle', 'implementation', 'poisonPill', 'stated'];
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** Accumulates the worst verdict and the reasons that produced anything other than `unchanged`. */
 function tally() {
@@ -47,7 +47,7 @@ function flatten(doc) {
   const walk = (v, prefix, depth) => {
     if (Array.isArray(v)) {
       for (const el of v) out.set(`${prefix}[]=${JSON.stringify(el)}`, { num: false, value: true, arrayMember: true, parent: prefix });
-    } else if (isObj(v)) {
+    } else if (isPlainObject(v)) {
       for (const [k, x] of Object.entries(v)) {
         if (depth === 0 && (k.startsWith('_') || k.startsWith('$'))) continue;
         walk(x, `${prefix}/${k}`, depth + 1);
@@ -87,7 +87,7 @@ const classifyNumericCap = (base, head, t, entry = {}) => {
   // Array membership is DATA on the entry (arrayMember/parent), never inferred from the key text: a file named a[]=b is a key.
   const isAllowance = (k, bv) => allow.some((p) => (bv.arrayMember ? bv.parent === p || bv.parent.startsWith(`${p}/`) : k === p || k.startsWith(`${p}/`)));
   const defKey = entry.allowanceDefaultKey;
-  const def = defKey && isObj(head) && typeof head[defKey] === 'number' ? head[defKey] : null;
+  const def = defKey && isPlainObject(head) && typeof head[defKey] === 'number' ? head[defKey] : null;
   const removedFor = (k, bv) => {
     if (!isAllowance(k, bv)) return 'loosening';
     if (bv.arrayMember) return 'tightening';
@@ -102,14 +102,14 @@ const classifyNumericCap = (base, head, t, entry = {}) => {
 const classifyAllowances = (base, head, t) => diffEntries(base, head, t, { removed: 'tightening', added: 'loosening', changed: 'loosening' });
 
 function classifyContractSet(base, head, t) {
-  if (!isObj(base) || !isObj(head) || !Array.isArray(base.gates) || !Array.isArray(head.gates)) {
+  if (!isPlainObject(base) || !isPlainObject(head) || !Array.isArray(base.gates) || !Array.isArray(head.gates)) {
     t.add('unknown', 'not a contract-set document (no gates array)');
     return;
   }
   for (const k of new Set([...Object.keys(base), ...Object.keys(head)])) {
     if (k !== 'gates' && !same(base[k], head[k])) t.add('unknown', `top-level field changed: ${k}`);
   }
-  const keyed = (doc) => new Map(doc.gates.map((g, i) => [isObj(g) && typeof g.id === 'string' ? g.id : `#${i}`, g]));
+  const keyed = (doc) => new Map(doc.gates.map((g, i) => [isPlainObject(g) && typeof g.id === 'string' ? g.id : `#${i}`, g]));
   const bg = keyed(base);
   const hg = keyed(head);
   for (const [id, b] of bg) {
@@ -216,7 +216,7 @@ export function classifyFile({ path, entry, baseText, headText }) {
   if (entry.knownFields) {
     const known = new Set(entry.knownFields);
     for (const doc of [pb.doc, ph.doc]) {
-      if (!isObj(doc)) continue;
+      if (!isPlainObject(doc)) continue;
       for (const k of Object.keys(doc)) if (!known.has(k)) t.add('unknown', `unknown top-level field: ${k}`);
     }
     if (t.verdict === 'unknown') return out();

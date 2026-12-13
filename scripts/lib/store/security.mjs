@@ -12,6 +12,7 @@ import { many, one, updateWhere, upsert, pgArray } from '../db/query.mjs';
 import { incidentNeighbourhood as rpcIncidentNeighbourhood } from '../db/rpc.mjs';
 import { isCloudEnabled } from './repo.mjs';
 import { chunk, UPSERT_CHUNK_SIZE } from './arch/_shared.mjs';
+import { parseVectorLiteral } from '../semantic-suppression.mjs';
 
 // Same chunk size the legacy path uses for chunked upserts (the Supabase
 // REST body cap is gone now, but keeping the chunk size preserves the
@@ -59,26 +60,6 @@ export async function recordSecurityIncidents(repoId, incidents) {
     upserted += payload.length;
   }
   return { upserted };
-}
-
-/**
- * Parse a raw pgvector text literal ("[0.1,0.2,...]") back into a number[].
- * `pg` has no built-in type parser for `vector` (a custom extension type),
- * so a plain SELECT returns it as this text form, not an array. Found while
- * root-causing a bug where `getSecurityIncidentsByRepo`'s missing `embedding`
- * column made the refresh loop's "reuse the prior embedding on unchanged
- * content" fast path always report a failure instead — `prior.embedding` was
- * always `undefined`, so unchanged incidents could never actually be reused,
- * only ever re-embedded or (if that path was skipped) marked failed.
- * Null-safe: a NULL embedding column already comes back as `null` from `pg`,
- * never a string.
- */
-function parseVectorLiteral(raw) {
-  if (raw == null) return null;
-  if (Array.isArray(raw)) return raw;
-  const trimmed = String(raw).trim().replace(/^\[|\]$/g, '');
-  if (!trimmed) return [];
-  return trimmed.split(',').map(Number);
 }
 
 /**

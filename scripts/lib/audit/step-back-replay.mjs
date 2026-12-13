@@ -27,7 +27,6 @@
  *
  * @module scripts/lib/audit/step-back-replay
  */
-import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,6 +38,7 @@ import { buildExportSnapshot } from './step-back-export.mjs';
 import { createRevisionFs } from './step-back-gitfs.mjs';
 import { buildStepBackPack, initialStepBackRecord, runStepBack, STEP_BACK_SYSTEM_PROMPT } from './step-back.mjs';
 import { createStepBackProvider, estimateCostUsd, STEP_BACK_MAX_OUTPUT_TOKENS } from './step-back-provider.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
 /** Moved to the provider seam so the live meta-review and the replay price a call one way; re-exported here. */
 export { estimateCostUsd };
@@ -74,7 +74,7 @@ export async function gitCheckout(sha, { cwd = process.cwd() } = {}) {
 
 /** Build the snapshot + pack for every recoverable PR-checkpoint; unrecoverable ones are listed, never reconstructed. */
 /** sha256 hex of bytes. */
-export const sha256Hex = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+export { sha256Hex };
 
 /**
  * A store-export dataset records the sha256 of the export file and the spec it was frozen from; `run` verifies both

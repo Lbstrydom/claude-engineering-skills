@@ -16,12 +16,11 @@
  *
  * @module scripts/lib/fleet/handover-tasks
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { scheduledTasksDir } from '../harness-paths.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
 
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const SCHEDULE_KEYS = Object.freeze(['cronExpression', 'fireAt', 'enabled', 'lastRunAt']);
 const NO_SNAPSHOT = 'unknown (no --scheduler-snapshot)';
 
@@ -85,8 +84,8 @@ export function stageTaskExports({ configDir, ids, destDir, io = {} }) {
       // Read back what is ON DISK and compare it with the source: a short or corrupted write is a copy failure, never
       // an export whose hash would certify the damage. The recorded hash is of the verified bytes.
       const written = fs.readFileSync(out);
-      if (sha256(written) !== sha256(body)) throw new Error(`the copy of task ${id} does not match its source (${written.length} of ${body.length} bytes)`);
-      exports.set(id, { path: path.join(destDir, id, 'SKILL.md'), sha256: sha256(written), bytes: written.length });
+      if (sha256Hex(written) !== sha256Hex(body)) throw new Error(`the copy of task ${id} does not match its source (${written.length} of ${body.length} bytes)`);
+      exports.set(id, { path: path.join(destDir, id, 'SKILL.md'), sha256: sha256Hex(written), bytes: written.length });
     }
     try { rename(staging, destDir); } catch (e) { throw new Error(`cannot publish the task copies (${e.code ?? e.message})`); }
   } catch (e) {
@@ -114,7 +113,7 @@ export function verifyTaskExports(tasks) {
     if (!t.export) return { id: t.id, export: 'none' };
     let buf;
     try { buf = fs.readFileSync(t.export.path); } catch (e) { return { id: t.id, export: 'missing', reason: e.code ?? e.message }; }
-    return { id: t.id, export: sha256(buf) === t.export.sha256 ? 'ok' : 'mismatch' };
+    return { id: t.id, export: sha256Hex(buf) === t.export.sha256 ? 'ok' : 'mismatch' };
   });
 }
 

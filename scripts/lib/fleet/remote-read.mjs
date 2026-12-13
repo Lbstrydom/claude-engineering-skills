@@ -1,3 +1,4 @@
+import { sleepSync } from '../file-lock.mjs';
 /**
  * @fileoverview A bounded retry for READS of a remote (fleet feedback #6: one flaky `git ls-remote` failed a whole `land`).
  *
@@ -13,8 +14,7 @@
 export const REMOTE_READ_ATTEMPTS = 3;
 const BACKOFF_MS = Object.freeze([400, 1200]);
 
-/** A synchronous sleep (the fleet CLI is synchronous end to end). */
-export const sleepSync = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+export { sleepSync };
 
 /** Did this failed read time out (the remote is hung, not flaky)? */
 export const isTimeoutFailure = (r) => /\btimed out\b/i.test(String(r?.reason ?? ''));

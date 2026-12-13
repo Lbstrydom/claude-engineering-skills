@@ -51,6 +51,7 @@ import { PRUNE_STATUS_BUDGET_MS, invalidatePruneCache, pruneStatusLine, summaris
 import { proposalsLine, readProposalsSummary } from './proposals.mjs';
 import { refreshUpstreamCache, renderUpstreamLine } from './upstream-count.mjs';
 import { refreshRecordCache, renderRecordLine } from './record-count.mjs';
+import { ok, refused, failed } from './result.mjs';
 
 
 /**
@@ -66,9 +67,7 @@ function trackedFilesOf(cwd) {
   return r.ok ? r.stdout.split('\0').filter(Boolean) : null;
 }
 
-export const ok = (extra) => ({ ok: true, code: 'ok', ...extra });
-export const refused = (reason, extra = {}) => ({ ok: false, code: 'refused', reason, text: `REFUSED: ${reason}`, ...extra });
-export const failed = (reason, extra = {}) => ({ ok: false, code: 'error', reason, text: `ERROR: ${reason}`, ...extra });
+export { ok, refused, failed };
 export const lockFailed = () => failed('could not acquire fleet/.lock (contention) — nothing was changed; retry');
 
 /**

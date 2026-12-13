@@ -19,7 +19,6 @@
  *
  * @module scripts/lib/upstream/export
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -31,6 +30,8 @@ import {
   computeFingerprint, readBundleStamp, redactReport, validateAffectedPath,
   validateReportInput,
 } from './commands.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
+import { escapeRegExp } from '../cli-io.mjs';
 
 export const EXPORT_DIR = path.join('.audit', 'upstream-exports');
 export const EXPORT_RECORD_SCHEMA = 'upstream-export/v1';
@@ -42,7 +43,6 @@ export const PUBLIC_WARNING =
 
 const ID_CHARS = '-A-Za-z0-9_';
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Raised when the consumer's identity cannot be established; the export refuses rather than guess. */
 export class IdentityUndeterminableError extends Error {
@@ -113,12 +113,12 @@ const norm = (ids) => ids.map((i) => (typeof i === 'string' ? { value: i, kind: 
 
 /** Token-bounded, case-insensitive literal. A sentence-final `.` still counts as a boundary. */
 function boundedRe(identity) {
-  return new RegExp(`(?<![${ID_CHARS}.])${escapeRe(identity)}(?![${ID_CHARS}]|\\.[${ID_CHARS}])`, 'gi');
+  return new RegExp(`(?<![${ID_CHARS}.])${escapeRegExp(identity)}(?![${ID_CHARS}]|\\.[${ID_CHARS}])`, 'gi');
 }
 
 /** A short identity (1-3 chars) bounded by start/end, whitespace, punctuation, `-` or `_`: not by a letter or digit. */
 function shortRe(identity) {
-  return new RegExp(`(?<![A-Za-z0-9])${escapeRe(identity)}(?![A-Za-z0-9])`, 'i');
+  return new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(identity)}(?![A-Za-z0-9])`, 'i');
 }
 
 /**
@@ -185,7 +185,6 @@ export function renderExportMarkdown({ title, body, severity, affectedPath, bund
   ].join('\n');
 }
 
-const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 const posix = (p) => p.split(path.sep).join('/');
 
 const realIo = {
@@ -291,7 +290,7 @@ export async function exportReport({
   }
 
   // 4. write the Markdown (immutable per content)
-  const digest = sha256(sub.text);
+  const digest = sha256Hex(sub.text);
   const stem = `${fingerprint}-${digest.slice(0, 16)}`;
   const dir = path.join(repoRoot, EXPORT_DIR);
   const mdPath = path.join(dir, `${stem}.md`);

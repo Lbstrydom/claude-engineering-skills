@@ -32,22 +32,11 @@ import { exportRows, freezeFromExport, proposeRuns } from './lib/audit/step-back
 import { claudeAvailability } from './lib/anthropic-client.mjs';
 import { runPilotCommand, PILOT_COMMANDS } from './lib/audit/step-back-pilot-dispatch.mjs';
 import { runReplay, scoreReplay, renderDryRun, renderScoreTable, readResultsJsonl, verifyDatasetInputs, sha256Hex, REPLAY_ARMS } from './lib/audit/step-back-replay.mjs';
+import { atomicWriteJsonSync, appendDurably, fsyncDirSync, isSameFile, mkdirDurableSync } from './lib/file-io.mjs';
 
 const KNOWN_FLAGS = ['--pilot', '--seed', '--repos-file', '--set', '--replicates', '--point', '--ledger', '--call-id', '--evidence', '--cost-usd', '--out-dir', '--labels', '--calibration', '--amendment', '--deviation', '--audit', '--audit-script', '--spec', '--out', '--dataset', '--arms', '--max-usd', '--dry-run', '--confirm-spend', '--branches', '--since', '--export', '--results', '--repo-id', '--json', '--selfcheck-relocation'];
 export const EXIT_BUDGET_STOP = 5;
 
-/** Append + fsync the descriptor: once this returns, the record has been handed to the OS and flushed to the device (fsync), not merely buffered in this process. A power loss mid-call can still lose the call in flight, never an earlier one. */
-function appendDurably(file, text) {
-  const fd = fs.openSync(file, 'a');
-  try {
-    // writeSync may write fewer bytes than asked: loop until every byte is out, then fsync.
-    const buf = Buffer.from(text); let off = 0;
-    while (off < buf.length) off += fs.writeSync(fd, buf, off, buf.length - off);
-    fs.fsyncSync(fd);
-  } finally { fs.closeSync(fd); }
-}
-
-const writeJson = (p, obj) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, `${JSON.stringify(obj, null, 2)}\n`); };
 
 /** READ-ONLY repo id lookup (a plain SELECT; never `resolveRepoForStoreResult`, which can INSERT a repo row). */
 async function defaultRepoId(query) {
@@ -92,18 +81,20 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (argv.includes('--selfcheck-relocation')) { console.log('OK'); return 0; }
   const cmd = argv.find((a) => !a.startsWith('--')) || 'run';
   const flag = (f) => readFlagValue(argv, f).value;
+  // One spelling per path: the refusal checks, the reads and the writes must all name the same file.
+  const pathFlag = (n) => flag(n) && path.resolve(flag(n));
   const query = deps.query || (async (sql, params) => { const pool = await (await import('./lib/db/client.mjs')).getPool(); if (!pool) throw new Error('no audit store configured (AUDIT_DB_URL)'); return pool.query(sql, params); });
 
   if (PILOT_COMMANDS.includes(cmd) && ((cmd !== 'freeze' && cmd !== 'score') || flag('--pilot') === 'meta-ab')) return runPilotCommand({ cmd, argv, flag });
   if (cmd === 'export') {
     const branches = (flag('--branches') || '').split(',').map((b) => b.trim()).filter(Boolean);
-    const since = flag('--since'); const out = flag('--out');
+    const since = flag('--since'); const out = pathFlag('--out');
     if (!branches.length || !since || !out) throw new ArgvError('step-back-replay export: --branches <csv>, --since <date> and --out are required.');
     if (Number.isNaN(Date.parse(since))) throw new ArgvError('step-back-replay export: --since must be a date.');
     const repoId = flag('--repo-id') || await defaultRepoId(query);
     // READ-ONLY: SELECTs only, inside ONE REPEATABLE READ READ ONLY transaction on one connection (EXPORT_SQL, EXPORT_TX).
     const exp = deps.query ? await exportRows({ branches, since, repoId, query }) : await withOneConnection(async (q) => exportRows({ branches, since, repoId, query: q }));
-    writeJson(out, exp);
+    atomicWriteJsonSync(out, exp);
     console.log(`step-back-replay export: ${exp.runs.length} runs, ${exp.findings.length} findings, ${exp.events.length} events for ${branches.length} branch(es) -> ${out}`);
     return 0;
   }
@@ -120,7 +111,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     return 0;
   }
   if (cmd === 'freeze') {
-    const specPath = flag('--spec'); const out = flag('--out');
+    const specPath = flag('--spec'); const out = pathFlag('--out'); // specPath is stored in the dataset: keep it as typed
     if (!specPath || !out) throw new ArgvError('step-back-replay freeze: --spec and --out are required.');
     const exportPath = flag('--export');
     const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
@@ -130,28 +121,28 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
         inputs: { exportSha256: sha256Hex(fs.readFileSync(exportPath)), specPath, specSha256: sha256Hex(fs.readFileSync(specPath)) },
       })
       : freezeDataset({ spec });
-    writeJson(out, dataset); writeJson(scoringPathFor(out), scoring);
+    atomicWriteJsonSync(out, dataset); atomicWriteJsonSync(scoringPathFor(out), scoring);
     const rec = dataset.prs.filter((p) => p.status === 'recoverable').length;
     console.log(`step-back-replay freeze: ${rec} recoverable, ${dataset.prs.length - rec} unrecoverable -> ${out} (+ ${scoringPathFor(out)})`);
     for (const p of dataset.prs.filter((x) => x.status !== 'recoverable')) console.log(`  unrecoverable #${p.pr}: ${p.reason}`);
     return 0;
   }
   if (cmd === 'score') {
-    const datasetPath = flag('--dataset'); const resultsPath = flag('--results');
+    const datasetPath = pathFlag('--dataset'); const resultsPath = pathFlag('--results');
     if (!datasetPath || !resultsPath) throw new ArgvError('step-back-replay score: --dataset and --results are required.');
     const { parsed, dataset: scoredDataset, score } = scoreFrom({ datasetPath, resultsPath, deps });
-    const out = flag('--out');
+    const out = pathFlag('--out');
     if (out) {
-      const forbidden = [datasetPath, scoringPathFor(datasetPath), resultsPath, scoredDataset.exportPath, scoredDataset.inputs?.specPath, flag('--spec')].filter(Boolean).map((p) => path.resolve(p));
-      if (forbidden.includes(path.resolve(out))) throw new ArgvError('step-back-replay score: --out must not be the results file or any input (dataset, scoring, export, spec).');
+      const forbidden = [datasetPath, scoringPathFor(datasetPath), resultsPath, scoredDataset.exportPath, scoredDataset.inputs?.specPath, pathFlag('--spec')].filter(Boolean);
+      if (forbidden.some((p) => isSameFile(p, out))) throw new ArgvError('step-back-replay score: --out must not be the results file or any input (dataset, scoring, export, spec).');
     }
-    if (out) writeJson(out, { version: 1, dataset: datasetPath, results: resultsPath, spentUsd: parsed.spentUsd, stopped: parsed.stopped, score });
+    if (out) atomicWriteJsonSync(out, { version: 1, dataset: datasetPath, results: resultsPath, spentUsd: parsed.spentUsd, stopped: parsed.stopped, score });
     console.log(`step-back-replay score: spent $${parsed.spentUsd.toFixed(4)}${parsed.tornFinalRecord ? ' - WARNING: torn final record (the call in flight was lost)' : ''} - ${summaryOf(score)}${out ? ` -> ${out}` : ''}\n${renderScoreTable(score, modelsOf(parsed))}`);
     return 0;
   }
   if (cmd !== 'run') throw new ArgvError(`step-back-replay: unknown command "${cmd}" (export|propose|freeze|run|score|continue|reconcile|calibrate-draw|calibrate-score|novelty|worksheet).`);
 
-  const datasetPath = flag('--dataset');
+  const datasetPath = pathFlag('--dataset');
   if (!datasetPath) throw new ArgvError('step-back-replay run: --dataset is required.');
   const arms = (flag('--arms') || 'none,same,different').split(',').map((s) => s.trim()).filter(Boolean);
   const badArm = arms.find((a) => !REPLAY_ARMS.includes(a));
@@ -160,7 +151,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const maxRaw = flag('--max-usd');
   const maxUsd = maxRaw == null ? null : Number(maxRaw);
   if (maxRaw != null && !(Number.isFinite(maxUsd) && maxUsd > 0)) throw new ArgvError('step-back-replay: --max-usd must be a positive number.');
-  const resultsPath = flag('--results');
+  const resultsPath = pathFlag('--results');
   if (!dryRun && (maxUsd == null || !argv.includes('--confirm-spend') || !resultsPath)) {
     throw new ArgvError('step-back-replay: a paid run needs --max-usd <n>, --confirm-spend and --results <file.jsonl> (use --dry-run to see the plan and cost).');
   }
@@ -168,12 +159,16 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   verifyDatasetInputs(dataset, deps.readBytes || ((p) => fs.readFileSync(p)));
   if (!dryRun) {
     // Never truncate: an existing results file may hold paid output. Refuse it, and refuse any path that is also an input.
-    const target = path.resolve(resultsPath);
-    const inputPaths = [datasetPath, scoringPathFor(datasetPath), dataset.exportPath, dataset.inputs?.specPath, flag('--out')].filter(Boolean).map((p) => path.resolve(p));
-    if (inputPaths.includes(target)) throw new ArgvError('step-back-replay: --results must not be the dataset, scoring, export, spec or --out path.');
+    const target = resultsPath;
+    const inputs = [datasetPath, scoringPathFor(datasetPath), dataset.exportPath, dataset.inputs?.specPath].filter(Boolean);
+    const runOut = pathFlag('--out');
+    // --out is written after the run, so it must name neither an input nor the results journal.
+    if (runOut && inputs.some((p) => isSameFile(p, runOut))) throw new ArgvError('step-back-replay: --out must not be the dataset, scoring, export or spec file.');
+    if ([...inputs, runOut].filter(Boolean).some((p) => isSameFile(p, target))) throw new ArgvError('step-back-replay: --results must not be the dataset, scoring, export, spec or --out path.');
     if (fs.existsSync(target)) throw new ArgvError(`step-back-replay: --results ${resultsPath} already exists; a paid run never overwrites or appends to it (resume with the score subcommand).`);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
+    mkdirDurableSync(path.dirname(target));
     fs.writeFileSync(target, '', { flag: 'wx' });
+    fsyncDirSync(path.dirname(target));
   }
   // Every record is appended (and flushed by the synchronous write) as it is produced: a later failure cannot lose paid output.
   const onRecord = dryRun ? undefined : (rec) => appendDurably(resultsPath, `${JSON.stringify(rec)}\n`);
@@ -187,8 +182,8 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   }
 
   const { parsed, score } = scoreFrom({ datasetPath, resultsPath, arms, deps });
-  const out = flag('--out');
-  if (out) writeJson(out, { version: 1, dataset: datasetPath, results: resultsPath, arms, maxUsd, spentUsd: parsed.spentUsd, stopped: res.stopped, unrecoverable: res.unrecoverable, unmeasured: res.unmeasured, models: modelsOf(parsed), score });
+  const out = pathFlag('--out');
+  if (out) atomicWriteJsonSync(out, { version: 1, dataset: datasetPath, results: resultsPath, arms, maxUsd, spentUsd: parsed.spentUsd, stopped: res.stopped, unrecoverable: res.unrecoverable, unmeasured: res.unmeasured, models: modelsOf(parsed), score });
   console.log(argv.includes('--json') ? JSON.stringify({ spentUsd: parsed.spentUsd, stopped: res.stopped, score }, null, 2)
     : `step-back-replay: spent $${parsed.spentUsd.toFixed(4)} of $${maxUsd}${res.stopped ? ` - STOPPED (${res.stopped.reason})` : ''} - ${summaryOf(score)}${out ? ` -> ${out}` : ''}\n${renderScoreTable(score, modelsOf(parsed))}`);
   if (res.stopped?.abort) return 1; // provider auth/config failure: the run was aborted, not budget-stopped
