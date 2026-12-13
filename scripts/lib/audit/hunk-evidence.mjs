@@ -9,7 +9,6 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import { normalizePath, readTextOrNull } from '../file-io.mjs';
 
 // The blob id git gives the working-tree file — its clean filters applied, so a CRLF checkout hashes as the patch did.

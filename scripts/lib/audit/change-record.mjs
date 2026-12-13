@@ -11,7 +11,6 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
 import { isAuditInfraFile } from '../audit-scope.mjs';
 import { parseDiffText } from '../diff-annotation.mjs';
 import { normalizePath, readTextOrNull } from '../file-io.mjs';

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { sha256Hex } from '../scripts/lib/canonical-hash.mjs';
 import { fmtPct } from '../scripts/lib/cli-io.mjs';
 import { compareCodeUnits } from '../scripts/lib/text-normalize.mjs';
-import { atomicWriteJsonSync, appendDurably, readTextOrNull, fsyncDirSync, isSameFile } from '../scripts/lib/file-io.mjs';
+import { atomicWriteJsonSync, appendDurably, readTextOrNull, fsyncDirSync, isSameFile, mkdirDurableSync } from '../scripts/lib/file-io.mjs';
 import { collectMemory, isOutside, readRegularFile, linkBelow } from '../scripts/lib/fleet/handover-fs.mjs';
 import { endTurnWorkGone } from '../scripts/lib/fleet/lease-turns.mjs';
 import { workGoneLine } from '../scripts/lib/fleet/lease-workgone.mjs';
@@ -97,8 +97,31 @@ test('a store topic shared by two different live findings is not resolved last-w
 
 test('a pilot score is created once; an identical re-run passes, a different one refuses', () => {
   const f = path.join(tmp(), 'pilot1-score.json');
-  writeScoreOnce(f, { a: 1 });
-  writeScoreOnce(f, { a: 1 });
+  assert.equal(writeScoreOnce(f, { a: 1 }), true);
+  assert.equal(writeScoreOnce(f, { a: 1 }), false);
   assert.throws(() => writeScoreOnce(f, { a: 2 }), /not overwritten/);
   assert.match(fs.readFileSync(f, 'utf8'), /"a": 1/);
+});
+
+test('isSameFile reads `..` as the atomic writer does, so a check and a write name one file', { skip: process.platform === 'win32' }, () => {
+  const root = tmp();
+  fs.mkdirSync(path.join(root, 'data', 'dir'), { recursive: true });
+  fs.symlinkSync(path.join(root, 'data', 'dir'), path.join(root, 'link'));
+  assert.equal(isSameFile(`${root}/link/../results.jsonl`, path.join(root, 'results.jsonl')), true);
+});
+
+test('a durable mkdir syncs the parent of every directory it created', () => {
+  const root = tmp();
+  const synced = [];
+  const fsImpl = { mkdirSync: fs.mkdirSync, openSync: (d) => { synced.push(d); return 1; }, fsyncSync: () => {}, closeSync: () => {} };
+  mkdirDurableSync(path.join(root, 'a', 'b'), { platform: 'linux', fsImpl });
+  assert.deepEqual(synced, [path.join(root, 'a'), root].map((d) => path.resolve(d)));
+  synced.length = 0;
+  mkdirDurableSync(path.join(root, 'a', 'b'), { platform: 'linux', fsImpl });
+  assert.deepEqual(synced, []);
+});
+
+test('two not-yet-created outputs that differ only by case are one file', () => {
+  const root = tmp();
+  assert.equal(isSameFile(path.join(root, 'results.jsonl'), path.join(root, 'RESULTS.jsonl')), true);
 });

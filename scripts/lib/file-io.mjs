@@ -240,6 +240,22 @@ export function fsyncDirSync(dir, { platform = process.platform, fsImpl = fs } =
   }
 }
 
+/**
+ * `mkdir -p` that survives a power loss: each directory it created is also synced into its parent. The new leaf itself is
+ * the caller's to sync, after writing into it.
+ */
+export function mkdirDurableSync(dir, { platform = process.platform, fsImpl = fs } = {}) {
+  const leaf = path.resolve(dir);
+  const made = fsImpl.mkdirSync(leaf, { recursive: true });
+  if (!made) return;
+  // Windows answers `mkdirSync` with a `\\?\` path: compare both sides in that form.
+  const stop = path.toNamespacedPath(path.dirname(path.resolve(made)));
+  for (let d = path.dirname(leaf); ; d = path.dirname(d)) {
+    fsyncDirSync(d, { platform, fsImpl });
+    if (path.toNamespacedPath(d) === stop || d === path.dirname(d)) return;
+  }
+}
+
 const absent = (err) => err.code === 'ENOENT' || err.code === 'ENOTDIR';
 const MAX_LINK_HOPS = 40;
 
@@ -248,6 +264,7 @@ const MAX_LINK_HOPS = 40;
  * exist yet are appended unchanged. Throws on anything but "not there", so a caller that cannot tell refuses.
  */
 function destinationOf(p, hops = 0) {
+  // `..` is collapsed as text, the same reading `atomicWriteFileSync` gives its target: a check and a write never differ.
   const abs = path.resolve(p);
   const parent = path.dirname(abs);
   if (parent === abs) return abs;
@@ -260,11 +277,12 @@ function destinationOf(p, hops = 0) {
 }
 
 /**
- * Would writing to `a` and to `b` touch the same file? Compares destinations (case-folded on win32), then device and inode
+ * Would writing to `a` and to `b` touch the same file? Compares destinations ignoring case on every platform (whether a mount
+ * folds case is not knowable from the platform, and refusing two names that differ only by case costs nothing), then device and inode
  * so a hard link is caught.
  */
 export function isSameFile(a, b) {
-  const key = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const key = (p) => p.toLowerCase();
   const [da, db] = [destinationOf(a), destinationOf(b)];
   if (key(da) === key(db)) return true;
   const statOf = (p) => { try { return fs.statSync(p, { bigint: true }); } catch (err) { if (absent(err)) return null; throw err; } };

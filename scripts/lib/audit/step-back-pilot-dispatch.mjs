@@ -21,13 +21,15 @@ import {
 /**
  * A score is decision evidence: created once, never replaced. It is a pure function of the results, dataset, labels and key,
  * so re-running after a crash before the state write finds identical bytes and goes on; different bytes refuse.
+ * @returns {boolean} false when the score was already on disk (a replay).
  */
 export function writeScoreOnce(file, result) {
   const text = `${JSON.stringify(result, null, 2)}\n`;
-  try { atomicWriteFileSync(file, text, { exclusive: true }); }
+  try { atomicWriteFileSync(file, text, { exclusive: true }); return true; }
   catch (err) {
     if (err.code !== 'EEXIST') throw err;
     if (fs.readFileSync(file, 'utf8') !== text) throw new ArgvError(`${file} already holds a different score; it is not overwritten. Keep it, or score into a new --out-dir.`);
+    return false;
   }
 }
 
@@ -117,9 +119,11 @@ export async function runPilotCommand({ cmd, argv, flag }) {
   if (!Number.isInteger(planned) || planned <= 0) throw new ArgvError('the results header records no plannedPairs; refusing to score');
   const scope = dataset.scope ? { scope: dataset.scope, excludedTriggers: dataset.excludedTriggers ?? null, deviation: dataset.deviation ?? null } : null; // the T2 limitation travels with every result
   const res = scorePilot({ rows, novelty, key, labelsById, plannedPairs: planned, scope });
-  writeScoreOnce(path.join(dir, 'pilot1-score.json'), res);
+  const created = writeScoreOnce(path.join(dir, 'pilot1-score.json'), res);
+  // A replayed score may be older than the standing verdict, so it never erases an audit-failed.
+  const staleReplay = !created && res.decision.outcome !== 'audit-failed' && fs.existsSync(statePath) && JSON.parse(fs.readFileSync(statePath, 'utf8')).outcome === 'audit-failed';
   // The persisted audit state only moves on a real audit verdict: INCOMPLETE must never erase a standing audit-failed.
-  if (res.decision.outcome === 'audit-failed' || (key.audit.all === true && res.decision.outcome !== 'INCOMPLETE')) atomicWriteJsonSync(`${resultsPath}.audit-state.json`, { outcome: res.decision.outcome, at: key.seed });
+  if (!staleReplay && (res.decision.outcome === 'audit-failed' || (key.audit.all === true && res.decision.outcome !== 'INCOMPLETE'))) atomicWriteJsonSync(statePath, { outcome: res.decision.outcome, at: key.seed });
   console.log(`step-back-replay score --pilot meta-ab: ${String(res.decision.outcome).toUpperCase()} (${res.decision.why})${scope ? ` [scope: ${scope.scope}; T2 excluded: ${scope.excludedTriggers?.T2 ?? 'n/a'}]` : ''}`);
   return ['INCOMPLETE', 'audit-failed'].includes(res.decision.outcome) ? 1 : 0; // keep/off/inconclusive/invalid are RESULTS (0); an unfinished score is not
 }
