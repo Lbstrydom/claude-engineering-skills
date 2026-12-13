@@ -52,8 +52,10 @@ test('Phase 9: a null / non-object entry is REJECTED, never a TypeError past the
 
 test('Phase 5: reconcile targets and normalized updates carry the selected row id through', () => {
   const targets = selectReconcileTargets([{ id: 'row-7', finding_fingerprint: 'a', remediation_state: 'pending' }], new Map([['a', 'fixed']]));
-  assert.deepEqual(targets, [{ fingerprint: 'a', state: 'fixed', id: 'row-7' }]);
-  assert.equal(normalizeRemediationUpdates(targets).valid[0].id, 'row-7');
+  assert.deepEqual(targets, [{ fingerprint: 'a', state: 'fixed', id: 'row-7', observedState: 'pending' }]);
+  const [valid] = normalizeRemediationUpdates(targets).valid;
+  assert.equal(valid.id, 'row-7');
+  assert.equal(valid.observedState, 'pending');
 });
 
 test('normalizeRemediationUpdates tolerates a non-array input', () => {

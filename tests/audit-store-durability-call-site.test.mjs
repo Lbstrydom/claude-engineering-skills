@@ -636,6 +636,7 @@ describe('a declined write is `skipped`, not `lost`', () => {
     // with the justification, because "not a decline" is a claim.
     const FAILURES = {
       'write-failed': 'the statement ran and the store rejected it',
+      superseded: 'applied:true — a drained completion older than the one on the row has nothing left to write',
       'run-row-absent': 'the UPDATE ran and matched no row — attempted, not declined',
       'no-persistable-rows': 'terminal success: the payload maps to zero rows on every attempt',
       'no-rows': 'terminal success: the payload maps to zero rows on every attempt',
@@ -703,6 +704,13 @@ describe('final gate (A+B+C union diff)', () => {
     // embedding lookup must all be the same expression.
     const uses = [...(src + read('scripts/lib/store/runs-findings-results.mjs')).matchAll(/fingerprintOf\(/g)];
     assert.ok(uses.length >= 5, `every fingerprint site must route through the oracle (found ${uses.length})`);
+  });
+
+  test('a wrapped code is scoped like a bare one', async () => {
+    const { isConnectionScoped } = await import('../scripts/lib/durable-write.mjs');
+    const wrap = (code) => new Error('recordX failed', { cause: Object.assign(new Error('inner'), { code }) });
+    assert.equal(isConnectionScoped(wrap('40P01')), false, 'a deadlock is about the artifact');
+    assert.equal(isConnectionScoped(wrap('08006')), true);
   });
 
   test('G4 — the connection classifier sees EAI_AGAIN and capacity limits', async () => {

@@ -80,7 +80,11 @@ const TRANSIENT_MESSAGE_SUBSTRINGS = [
  * @returns {NormalizedStoreError}
  */
 export function normalizePostgresError(err, _context) {
-  const code = err?.code || '';
+  // Store functions rethrow as `new Error(…, { cause })`, which puts the code a level down.
+  // A recognised SQLSTATE or network code anywhere in the chain outranks a wrapper's own code.
+  const codes = [];
+  for (let cur = err, seen = new Set(); cur && !seen.has(cur); cur = cur.cause) { seen.add(cur); if (cur.code) codes.push(String(cur.code)); }
+  const code = codes.find((c) => RETRYABLE_NETWORK_CODES.has(c) || /^[0-9A-Z]{5}$/.test(c)) || codes[0] || '';
   const msg = err?.message || '';
 
   // (1) Node syscall codes
