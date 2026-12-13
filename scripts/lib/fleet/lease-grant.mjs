@@ -5,7 +5,7 @@
  * @module scripts/lib/fleet/lease-grant
  */
 import { LIMITS, SECOND_SLOT, admissionCheck, classifyHeavy, ms } from './lease-model.mjs';
-import { activeRuns, holdsSlot, reclaimableIdleMin, slotRecords, slotsEnabled, toDormant } from './lease-slots.mjs';
+import { activeRuns, holdsSlot, isAwake, reclaimableIdleMin, slotRecords, slotsEnabled, toDormant } from './lease-slots.mjs';
 import { endTurn } from './lease-turns.mjs';
 
 /**
@@ -20,30 +20,50 @@ export function pickSlot(lease, req, { mineSlot, cur, forMin, now, probe }) {
   }
   const adm = admissionCheck(lease, req.identity, forMin, now, probe);
   if (adm.ok) {
-    if (activeRuns(lease, now, probe) < (lease.heavySlots ?? 1)) return { ok: true, slot: 'heavy' };
-    return { ok: false, code: 'held', reason: `a reclaimed run that has started working again still counts (${(lease.dormant ?? []).map((d) => `${d.holder} (${d.repo})`).join(', ')})` };
+    const running = activeRuns(lease, now, probe);
+    if (running === 0) return { ok: true, slot: 'heavy' };
+    if (running >= (lease.heavySlots ?? 1)) {
+      return { ok: false, code: 'held', reason: `a run already in progress counts (${[...slotRecords(lease).map((r) => r.rec), ...(lease.dormant ?? [])].map((d) => `${d.holder} (${d.repo})`).join(', ')})` };
+    }
+    // The primary is free but another run is still going (an expired primary, or a reclaimed run that woke): it is a second run.
+    const room = headroom(lease, req, { now, probe });
+    return room.ok ? { ok: true, slot: 'heavy' } : room;
   }
   return adm.code === 'held' ? secondSlot(lease, req, { adm, forMin, now, probe }) : adm;
 }
 
-/** The second slot: another repo's live primary, a free second record, and MEASURED headroom taken after the others launched. */
-function secondSlot(lease, req, { adm, forMin, now, probe }) {
-  const no = (code, why) => ({ ok: false, code, reason: `${adm.reason}; no second slot: ${why}` });
-  const first = lease.heavy;
-  if (!slotsEnabled(lease) || !first || classifyHeavy(first, now, probe).state !== 'held' || first.repoKey === req.identity.repoKey) return adm;
-  if (lease.heavy2 && classifyHeavy(lease.heavy2, now, probe).verdict !== 'pid-dead') return no('held', `held by ${lease.heavy2.holder} (${lease.heavy2.repo})`);
-  if (activeRuns(lease, now, probe) >= 2) return no('held', 'a reclaimed run that has started working again already counts');
-  const windows = admissionCheck({ ...lease, heavy: null }, req.identity, forMin, now, probe);
-  if (!windows.ok) return windows;
+/** May a run be added beside those already going? One run per repo, and MEASURED headroom taken after every one launched. */
+function headroom(lease, req, { now, probe, prefix = '' }) {
+  const no = (code, why) => ({ ok: false, code, reason: `${prefix}${why}` });
+  const others = [
+    ...slotRecords(lease).map((r) => r.rec).filter((r) => classifyHeavy(r, now, probe).verdict !== 'pid-dead'),
+    ...(lease.dormant ?? []).filter((d) => isAwake(d, now)),
+  ];
+  if (others.some((r) => r.repoKey === req.identity.repoKey)) return no('held', 'this repo already has a run in progress');
   const room = probe.hostRoom;
   if (!room || room.verdict !== 'room') return no('held', room?.reasons?.join('; ') || 'host headroom not measured');
-  if (!first.launchedAt) return no('holder-unmeasured', `${first.holder} has not reported when its job started`);
-  const starts = [first.launchedAt, ...(lease.dormant ?? []).map((d) => d.awakeAt)].filter(Boolean).map(ms);
+  const unstarted = others.find((r) => !r.launchedAt);
+  if (unstarted) return no('holder-unmeasured', `${unstarted.holder} has not reported when its job started`);
+  const starts = others.flatMap((r) => [r.launchedAt, r.awakeAt]).filter(Boolean).map(ms);
   const measuredAt = room.measuredAt.getTime();
   if (now.getTime() - measuredAt > SECOND_SLOT.maxReadingAgeMs || measuredAt < Math.max(...starts) + SECOND_SLOT.settleMs) {
     return no('host-stale', 'the host reading does not yet cover the run already started; it is measured again on the next try');
   }
-  return { ok: true, slot: 'heavy2' };
+  return { ok: true };
+}
+
+/** The second slot: another repo's live primary and a free second record, then the headroom proof. */
+function secondSlot(lease, req, { adm, forMin, now, probe }) {
+  const prefix = `${adm.reason}; no second slot: `;
+  const no = (why) => ({ ok: false, code: 'held', reason: `${prefix}${why}` });
+  const first = lease.heavy;
+  if (!slotsEnabled(lease) || !first || classifyHeavy(first, now, probe).state !== 'held' || first.repoKey === req.identity.repoKey) return adm;
+  if (lease.heavy2 && classifyHeavy(lease.heavy2, now, probe).verdict !== 'pid-dead') return no(`held by ${lease.heavy2.holder} (${lease.heavy2.repo})`);
+  if (activeRuns(lease, now, probe) >= 2) return no('a reclaimed run that has started working again already counts');
+  const windows = admissionCheck({ ...lease, heavy: null }, req.identity, forMin, now, probe);
+  if (!windows.ok) return windows;
+  const room = headroom({ ...lease, heavy2: null }, req, { now, probe, prefix });
+  return room.ok ? { ok: true, slot: 'heavy2' } : room;
 }
 
 /**

@@ -132,3 +132,37 @@ describe('an idle holder is not reclaimed for the same repo', () => {
     assert.equal(decideAcquire(l, req({ repoKey: A.repoKey, holder: 'x' }), NOW, probeAt()).ok, false);
   });
 });
+
+describe('a grant that adds a run needs the same proof, whichever record it takes', () => {
+  const expiredPrimary = () => lease({
+    heavy: record(A, { pid: 99, expiresAt: at(-1).toISOString() }), // dead pid: takeover allowed
+    heavy2: record(B, { pid: 43, token: '2222222222222222' }),
+  });
+  const askC = (hostRoom) => decideAcquire(expiredPrimary(), req(C), NOW, probeAt(hostRoom));
+
+  it('refuses to fill a taken-over primary while the second run goes on, without headroom', () => {
+    assert.equal(askC().ok, false);
+    assert.equal(askC(room(NOW, 'no-room')).ok, false);
+  });
+
+  it('grants it when headroom was measured', () => {
+    const d = askC(room(NOW));
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.slot, 'heavy');
+  });
+
+  it('a forced release takes the expired primary, not the caller\'s own live second slot', () => {
+    const d = decideRelease(expiredPrimary(), { identity: B, repo: 'o/b', force: true, reason: 'gone' }, NOW, probeAt());
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.released.holder, A.holder);
+    assert.equal(d.lease.heavy.holder, B.holder);
+  });
+
+  it('a repo yields its turn while another repo holds a slot', () => {
+    const l = lease({ heavy: record(B), turn: { repoKey: A.repoKey, repo: 'o/a', startedAt: at(-10).toISOString(), endsAt: at(50).toISOString(), lastReleasedAt: at(-1).toISOString() } });
+    const d = decideRelease(l, { identity: A, repo: 'o/a', endTurn: true }, NOW, probeAt());
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.turnYielded, true);
+    assert.equal(d.lease.heavy.holder, B.holder);
+  });
+});

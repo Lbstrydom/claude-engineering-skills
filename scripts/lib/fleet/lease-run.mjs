@@ -430,7 +430,8 @@ async function runUnderLeaseOnce(opts, job) {
     // The workload's own start time (never the grant's): a second run is admitted only on a host reading taken after it.
     if (!signalled) {
       const started = runDecision(transact, dir, (lease) => decideLaunched(lease, { identity, token }, now()));
-      if (started.status !== 'decided') log(`the job's start time was not recorded (${started.reason}); no second run is admitted beside it`);
+      const why = started.status !== 'decided' ? started.reason : started.decision.ok ? null : started.decision.reason;
+      if (why) log(`the job's start time was not recorded (${why}); no second run is admitted beside it`);
     }
     result = signalled ? {} : await job({ token, attach, signal: abort.signal });
   } catch (e) { threw = true; thrown = e; }

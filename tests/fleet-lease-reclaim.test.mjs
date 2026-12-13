@@ -101,3 +101,13 @@ describe('the reclaimed run', () => {
     assert.equal(settleQueue(woke, at(1), dead).dormant.length, 1);
   });
 });
+
+describe('a reclaimed run whose sampling fails', () => {
+  it('counts again once its last good sample is stale, however fresh its beat', () => {
+    const d = decideAcquire(idleHolder(), req(B), NOW, probeAt());
+    let l = d.lease;
+    for (let m = 1; m <= 5; m += 1) l = decideHeartbeat(l, { identity: A, token: '1111111111111111' }, at(m), { ceilingAt: at(600) }).lease;
+    const c = decideAcquire(l, req(C), at(5), probeAt(room(at(5))));
+    assert.equal(c.ok, false, c.reason);
+  });
+});

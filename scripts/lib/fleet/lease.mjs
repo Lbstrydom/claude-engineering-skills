@@ -30,7 +30,7 @@ import {
 import { ciRunningReason } from './lease-ci-marker.mjs';
 import { treeIdleMs } from './lease-beat.mjs';
 import { pickSlot, reclaimFrom } from './lease-grant.mjs';
-import { findByToken, normalizeSlots, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
+import { findByToken, holdsSlot, normalizeSlots, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
 import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
@@ -325,9 +325,9 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   if (badId) return badId;
   const base = normalizeSlots(settleQueue(lease, now, probe));
   const keep = (r) => (base === lease ? r : { ...r, lease: base });
-  let slot = slotOf(base, req.identity);
-  // A forced release is for an EXPIRED slot: the second one when only that one has expired.
-  if (!slot && req.force && base.heavy2 && classifyHeavy(base.heavy, now, probe).state !== 'expired') slot = 'heavy2';
+  // A forced release is for an EXPIRED slot, so it takes that one even when the caller holds another, live one.
+  const expired = req.force ? slotRecords(base).find((r) => classifyHeavy(r.rec, now, probe).state === 'expired')?.slot : undefined;
+  const slot = expired ?? slotOf(base, req.identity);
   const cur = slot ? base[slot] : base.heavy;
   if (req.force && (typeof req.reason !== 'string' || req.reason.trim() === '' || !checkNote(req.reason))) {
     return refuse('bad-request', `--force needs --reason (at most ${LIMITS.noteMax} characters, no control characters)`);
@@ -345,7 +345,7 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
     const entry = jentry(now, 'released', req, { forced: false, job: { kind: parked.kind, until: parked.expiresAt }, reclaimed: true });
     return { ok: true, lease: settleQueue(appendJournal(removeDormant(base, req.identity, parked.token), entry), now, probe), released: parked, reclaimed: true };
   }
-  if (!cur) {
+  if (!cur || (!slot && !req.force && req.endTurn && ownTurn && !holdsSlot(base, req.identity.repoKey))) {
     // A FREE slot does not make `--end-turn` a no-op: the repo's turn is between jobs, and yielding it is the only way a waiting
     // repo gets in before the turn times out (2026-10-19: a free slot kept another repo refused for ~55 minutes).
     if (req.endTurn && !req.force && ownTurn && !turnKept) {
@@ -374,8 +374,10 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
 
 /** `release --force --dormant <holder@repo>`: a person has judged a reclaimed run gone. */
 function forceDormant(base, req, now) {
-  const gone = (base.dormant ?? []).filter((d) => `${d.holder}@${d.repo}` === req.dormant);
+  const label = (d) => `${d.holder}@${d.repo}`;
+  const gone = (base.dormant ?? []).filter((d) => req.dormant === label(d) || req.dormant === `${label(d)}#${d.repoKey}`);
   if (!gone.length) return refuse('free', `no reclaimed run ${JSON.stringify(req.dormant)} is recorded`);
+  if (gone.length > 1) return refuse('bad-request', `${JSON.stringify(req.dormant)} names ${gone.length} runs; pick one: ${gone.map((d) => `${label(d)}#${d.repoKey}`).join(', ')}`);
   const ev = { at: now.toISOString(), kind: 'forced-release', by: `${req.identity.holder}@${req.repo}`, reason: clip(`${req.reason.trim()} [reclaimed run ${req.dormant}]`) };
   return { ok: true, lease: appendEvent({ ...base, dormant: base.dormant.filter((d) => !gone.includes(d)) }, ev), released: gone[0], event: ev };
 }

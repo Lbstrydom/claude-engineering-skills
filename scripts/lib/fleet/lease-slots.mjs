@@ -35,7 +35,8 @@ export function normalizeSlots(lease) {
 }
 
 /** Is this dormant run counted? It showed activity, or its runner stopped beating (which proves nothing about its job). */
-export const isAwake = (rec, now) => rec.awakeAt !== undefined || !rec.beat || now.getTime() - ms(rec.beat.at) > 3 * LIMITS.heartbeatMs;
+export const isAwake = (rec, now) => rec.awakeAt !== undefined || !rec.beat || now.getTime() - ms(rec.beat.at) > 3 * LIMITS.heartbeatMs
+  || now.getTime() - ms(rec.beat.sampledAt ?? rec.beat.at) > 3 * LIMITS.heartbeatMs;
 
 /** Heavy runs the machine is actually carrying: live slot records (an expired one with a dead pid is gone) plus awake dormant runs. */
 export function activeRuns(lease, now, probe) {
@@ -82,6 +83,7 @@ export function removeDormant(lease, id, token) {
  * and the primary is another repo's (N2: one slot per repo).
  */
 export function resumeSlot(lease, rec) {
+  if (holdsSlot(lease, rec.repoKey)) return null;
   if (!lease.heavy) return 'heavy';
   if (slotsEnabled(lease) && !lease.heavy2 && lease.heavy.repoKey !== rec.repoKey) return 'heavy2';
   return null;
