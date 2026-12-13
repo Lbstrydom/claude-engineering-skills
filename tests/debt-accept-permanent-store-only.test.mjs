@@ -53,3 +53,17 @@ test('an over-long rationale cuts the PRIOR text, never the new one', () => {
   assert.equal(row.deferredRationale.length, 4000);
   assert.ok(row.deferredRationale.startsWith(long));
 });
+
+test('a store row carries timestamptz columns as Date objects; the base row must hold ISO strings the ledger schema accepts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'debt-acc-'));
+  const ledgerPath = path.join(dir, 'tech-debt.json');
+  try {
+    const live = { ...storeRow, topicId: 'storeonly0002', deferredAt: new Date('2026-11-01T00:00:00.000Z'), reviewDeadline: new Date('2027-01-01T00:00:00.000Z') };
+    const raw = acceptanceBaseRow('store', live, []);
+    assert.equal(raw.deferredAt, '2026-11-01T00:00:00.000Z');
+    assert.equal(raw.reviewDeadline, '2027-01-01T00:00:00.000Z');
+    const ctx = selectEventSource({ repoId: null, cloudEnabled: false });
+    const res = await persistDebtEntries(ctx, [buildAcceptedPermanentEntry(raw, { rationale: 'deliberate acceptance', approver: 'a' }, '2026-12-13T00:00:00.000Z', 4000)], { ledgerPath });
+    assert.deepEqual(res.rejected, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
