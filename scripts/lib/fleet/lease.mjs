@@ -912,10 +912,10 @@ export function nextLines(read, now, { cmd = 'fleet', repoKey, probe = defaultPr
  * `treeIdleMs` (its heartbeats said so); a live pid with no such measurement is never called stuck, because a launcher's own
  * flat CPU once nearly got a working 2-hour suite forced (consumer report 2026-11-15). The decision stays a person's.
  */
-export function forceSuggestion(s, { cmd = 'fleet' } = {}) {
+export function forceSuggestion(s, { cmd = 'fleet', view = null } = {}) {
   if (!s?.measured) return null;
   const idleOf = (v) => (v.heavy.state === 'expired' && v.heavy.verdict !== 'pid-dead' ? treeIdleMs(v.holder, new Date(v.holder.beat?.at ?? 0)) : null);
-  const idle = slotView(s).map(idleOf).find((n) => n !== null && n >= LIMITS.treeIdleMs);
+  const idle = (view ? [view] : slotView(s)).map(idleOf).find((n) => n !== null && n >= LIMITS.treeIdleMs);
   if (idle === undefined) return null;
   return `its whole process tree used no CPU for ${Math.round(idle / MIN)} min — that can be a run blocked on I/O or a lock, not only a hung one (\`${cmd} lease status\` shows the tree). If a person confirms it is hung: \`${cmd} lease release --force --reason "<why>"\``;
 }
@@ -934,7 +934,7 @@ export function stuckLines(s, { cmd = 'fleet' } = {}) {
   if (refusals < LIMITS.stuckRefusals) return [];
   const h = stuck.holder;
   const longest = s.waiters.reduce((a, w) => ((w.refusals ?? 0) > (a.refusals ?? 0) ? w : a), s.waiters[0]);
-  const force = forceSuggestion(s, { cmd });
+  const force = forceSuggestion(s, { cmd, view: stuck });
   const tail = force ?? `whether it is still working is not measured here — \`${cmd} lease status\` shows its process tree and CPU`;
   return [`FYI for the user/coordinator, not an action for this session: the ${stuck.label} is blocked — ${h.holder} (${h.repo}) expired at ${hhmmOf(new Date(h.expiresAt))}${h.pid !== undefined ? `, pid ${h.pid}` : ''} (${stuck.heavy.reason}); ${longest.repo} has been refused ${refusals} times since ${hhmmOf(new Date(longest.since))}; ${tail}`];
 }

@@ -34,6 +34,6 @@ export function heavyStartVerdict({ slot, ciMarkers, host, waiters = [], thisRep
   const mayStart = reasons.length === 0;
   const policy = 'an unmeasured signal is not held back (fails open, by design)';
   const gap = unmeasured.length ? ` [unmeasured: ${unmeasured.join('; ')} - ${policy}]` : '';
-  const line = `may start heavy now: ${mayStart ? (second ? 'yes (slot 2)' : 'yes') : 'no'} - ${mayStart ? `${second ? 'second slot free and the host has headroom' : 'slot free'}, no CI marker holds back, host not busy` : reasons.join('; ')}${gap}`;
+  const line = `may start heavy now: ${mayStart ? (second ? 'yes (slot 2)' : 'yes') : 'no'} - ${mayStart ? `${second ? 'second slot admitted' : 'slot free'}, no CI marker holds back, host not busy` : reasons.join('; ')}${gap}`;
   return { mayStart, reasons, unmeasured, policy, line };
 }
