@@ -16,7 +16,7 @@ import { isPathSensitive, redactSecrets } from '../sensitive-egress-gate.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
 import { resolveModel, refreshModelCatalog } from '../model-resolver.mjs';
-import { RawExtractionItemSchema } from './schema.mjs';
+import { RawExtractionItemSchema, withAssertion } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
 import { estimateTokens } from '../repo-context.mjs';
 
@@ -88,8 +88,9 @@ export function mergeRequirements(runResults, totalRuns) {
   });
   return clusters.map((c) => {
     const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+    const whole = c.rep.assertion.trim();
     const merged = {
-      assertion: c.rep.assertion.trim().slice(0, 200),
+      assertion: whole,
       kind: c.rep.kind,
       checkable: c.items.some((i) => i.checkable === true),
       provenance: uniq(c.items.flatMap((i) => (i.provenance || []).map((p) => JSON.stringify({
@@ -104,8 +105,9 @@ export function mergeRequirements(runResults, totalRuns) {
       confidence: c.runs.size >= totalRuns ? 'high' : 'low',
     };
     if (merged.provenance.length === 0) merged.provenance = [{ file: c.rep.provenance?.[0]?.file || 'unknown', anchor: '' }];
-    merged.id = assignId(merged);
-    return merged;
+    // Identity keeps its original 200-character basis, so clipping re-ids nothing.
+    merged.id = assignId({ ...merged, assertion: whole.slice(0, 200) });
+    return withAssertion(merged, whole);
   });
 }
 

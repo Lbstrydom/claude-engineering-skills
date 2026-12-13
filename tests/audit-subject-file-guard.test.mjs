@@ -6,7 +6,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditSubjectFileGuard, readFilesAsContextDetailed, renderedNoFileBodies } from '../scripts/lib/audit-scope.mjs';
+import { auditSubjectFileGuard, readFilesAsContextDetailed, renderedNoFileBodies, collectAuditSubjectFiles } from '../scripts/lib/audit-scope.mjs';
+import { withRequestCost, costFromUsage } from '../scripts/lib/model-pricing.mjs';
 
 test('refuses when a scoped audit reads 0 subject files (the field-test #A1 case)', () => {
   const msg = auditSubjectFileGuard({ scopeMode: 'diff', subjectFileCount: 0, hasFileFilter: true, foundCount: 5, referencedCount: 7 });
@@ -47,4 +48,19 @@ test('an all-sensitive subject renders a NON-empty string yet no file body (the 
 
 test('full-repo scope is exempt (reads broadly even with 0 plan-resolved subject files)', () => {
   assert.equal(auditSubjectFileGuard({ scopeMode: 'full', subjectFileCount: 0, hasFileFilter: false, foundCount: 0, referencedCount: 0 }), null);
+});
+
+test('a shared-only change has an audit subject', () => {
+  const subject = collectAuditSubjectFiles({ backend: [], frontend: [], shared: ['lib/shared.mjs'] });
+  assert.deepEqual([...subject], ['lib/shared.mjs']);
+  assert.equal(auditSubjectFileGuard({ scopeMode: 'diff', subjectFileCount: subject.size, hasFileFilter: true }), null);
+});
+
+test('a single-call reply carries its price; an unpriced model stays null', () => {
+  const usage = { input_tokens: 1000, output_tokens: 100 };
+  const priced = withRequestCost(usage, 'gpt-5.5');
+  assert.equal(priced.costUsd, costFromUsage(usage, 'gpt-5.5').totalUsd);
+  assert.ok(priced.costUsd > 0);
+  assert.equal(withRequestCost(usage, 'no-such-model').costUsd, null);
+  assert.equal(withRequestCost({ ...usage, costUsd: 7 }, 'gpt-5.5').costUsd, 7);
 });

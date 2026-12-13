@@ -1,6 +1,6 @@
 # Plan: REDUCE decides by reference, MAP findings survive byte for byte
 - **Date**: 2026-11-28
-- **Status**: In Progress
+- **Status**: Complete (#544)
 - **Author**: Claude + Louis
 - **Scope**: backend — stack `js-ts`
 - **Target domain(s)**: `audit-orchestration`, `shared-lib`

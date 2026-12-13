@@ -4,24 +4,65 @@
  * a closure module spawns (recursively, with their own closures).
  *
  * A module imported by a gate is code the verdict depends on; so is a script a gate SPAWNS, which no import graph sees.
- * Subprocess helpers are found as string literals (`scripts/x.mjs`, or `join(..., 'scripts', 'x.mjs')`) in a closure
+ * Subprocess helpers are found as string literals (`scripts/x.mjs` in the raw text, or `join(..., 'scripts', 'x.mjs')` in the syntax tree) in a closure
  * module that mentions a process-spawning call. Computed paths are not followed - the residual, named in the doc.
  *
  * @module scripts/lib/gate-provenance/protected-set
  */
+import path from 'node:path';
+import { parse } from '@babel/parser';
 import { collectImportClosure } from '../module-graph.mjs';
 
 // ANY way of reaching child_process: a static import (named, aliased, namespace or default), require, or a dynamic import.
 const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:node:)?child_process['"]/;
 const SCRIPT_LITERAL = /['"`]((?:\.\/)?scripts\/[A-Za-z0-9_./-]+\.mjs)['"`]/g;
-const JOIN_LITERAL = /['"`]scripts['"`]\s*,\s*['"`]([A-Za-z0-9_./-]+\.mjs)['"`]/g;
+const SCRIPTS_HEAD = /^(?:\.\/)?scripts(?:\/|$)/;
+
+/** A string literal's value, a template with no substitution included; null for anything computed. */
+function literalValue(node) {
+  if (node?.type === 'StringLiteral') return node.value;
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked;
+  return null;
+}
+
+/**
+ * Script paths spelled as SEVERAL literals: the arguments of a call (`join(root, 'scripts', 'lib', 'a.mjs')`) or the
+ * elements of an array. Read from the syntax tree, so comments and string contents cannot bend it. Every prefix that names
+ * a `.mjs` is a candidate: a later `'..'` can move the path, and protecting one file too many is the safe direction.
+ */
+function splitPathScripts(content) {
+  const ast = parse(content, { sourceType: 'module', errorRecovery: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, attachComment: false });
+  const out = [];
+  const read = (list) => {
+    const values = list.map(literalValue);
+    for (let i = 0; i < values.length; i++) {
+      if (values[i] === null || !SCRIPTS_HEAD.test(values[i])) continue;
+      const parts = [];
+      for (let j = i; j < values.length && values[j] !== null; j++) {
+        parts.push(values[j]);
+        const joined = path.posix.normalize(parts.join('/'));
+        if (joined.endsWith('.mjs')) out.push(joined);
+      }
+    }
+  };
+  const stack = [ast.program];
+  while (stack.length) {
+    const node = stack.pop();
+    if (Array.isArray(node.arguments)) read(node.arguments);
+    if (node.type === 'ArrayExpression') read(node.elements);
+    for (const child of Object.values(node)) {
+      for (const c of Array.isArray(child) ? child : [child]) if (c && typeof c.type === 'string') stack.push(c);
+    }
+  }
+  return out;
+}
 
 /** Existing repo scripts named by a module that imports child_process (any binding). */
 export function subprocessScripts(content, repoFiles) {
   if (typeof content !== 'string' || !CHILD_PROCESS.test(content)) return [];
   const out = new Set();
   for (const m of content.matchAll(SCRIPT_LITERAL)) out.add(m[1].replace(/^\.\//, ''));
-  for (const m of content.matchAll(JOIN_LITERAL)) out.add(`scripts/${m[1]}`);
+  for (const p of splitPathScripts(content)) out.add(p);
   return [...out].filter((p) => repoFiles.has(p));
 }
 

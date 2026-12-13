@@ -25,21 +25,8 @@ jobs:
     timeout-minutes: 15
     environment: production
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '22'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run tests
-        run: npm test
-
+      # FIRST, so the checkout below can be of the requested tag: a dispatch run otherwise tests and packages whatever
+      # ref the workflow was started from, and publishes it under the tag typed into the input.
       - name: Determine tag
         id: tag
         # The dispatch input is DATA: it reaches the shell through the environment, never by interpolating the
@@ -56,15 +43,35 @@ jobs:
           fi
           # The WHOLE value must match: `[[ =~ ]]` anchors on the string, where `grep -E` anchors on each LINE and would
           # accept `v1.2.3<newline>tag=v9.9.9` because one of its lines is a valid tag.
-          TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$'
+          TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.+-]+)?$'
           if ! [[ "$TAG" =~ $TAG_RE ]]; then
             echo "refusing release tag that is not vMAJOR.MINOR.PATCH[-suffix]" >&2
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
       - name: Build manifest
         run: node scripts/build-manifest.mjs
+
+      # BEFORE the checksums, so the archive is in the signed and attested file map.
+      - name: Create skills bundle tarball
+        run: tar -czf skills-bundle.tar.gz skills/ scripts/install-skills.mjs skills.manifest.json
 
       - name: Build checksums
         env:
@@ -91,6 +98,7 @@ jobs:
             'scripts/install-skills.mjs',
             'scripts/build-manifest.mjs',
             'skills.manifest.json',
+            'skills-bundle.tar.gz',
           ];
           // Every listed path is REQUIRED: readFileSync throws on a missing one, so a renamed or deleted script fails
           // the release instead of being silently dropped from checksums.json (it was: check-skill-updates.mjs).
@@ -109,9 +117,6 @@ jobs:
           fs.writeFileSync('checksums.json', JSON.stringify(checksums, null, 2));
           console.log('checksums.json written with', Object.keys(files).length, 'files');
           " --input-type=module
-
-      - name: Create skills bundle tarball
-        run: tar -czf skills-bundle.tar.gz skills/ scripts/install-skills.mjs skills.manifest.json
 
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

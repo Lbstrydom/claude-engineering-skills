@@ -61,17 +61,24 @@ export const COUPLING_CONCERN_CATEGORY = 'Coupling concern';
  * untouched — matched by exact category, not by `is_mechanical` (one mechanical
  * category legitimately carries `is_mechanical:false`).
  *
+ * Origin, not spelling, grants the namespace: only the architecture pass (which
+ * reads the domain map) keeps its categories; any other producer is demoted even
+ * when it copies a mechanical category verbatim or formats the prefix differently.
+ *
  * Pure; returns a new object when it relabels, the same reference otherwise.
  * @param {{category?: string}} f
+ * @param {{fromArchitecturePass?: boolean}} [origin]
  * @returns {object}
  */
-export function normalizeArchCategory(f) {
+export function normalizeArchCategory(f, { fromArchitecturePass = false } = {}) {
   const cat = f?.category;
-  if (typeof cat !== 'string') return f;
-  if (!cat.startsWith('[Architecture]')) return f;
-  if (MECHANICAL_ARCH_CATEGORIES.has(cat)) return f;
+  if (fromArchitecturePass || typeof cat !== 'string') return f;
+  if (!ARCH_PREFIX_RE.test(cat)) return f;
   return { ...f, category: COUPLING_CONCERN_CATEGORY };
 }
+
+/** `[Architecture]`, `[ architecture - boundary]`, `Architecture: …` — every spelling of the reserved prefix. */
+const ARCH_PREFIX_RE = /^\s*(?:\[\s*architecture\b[^\]]*\]|architecture\s*:)/i;
 
 /**
  * Compute a stable fingerprint for a finding.
