@@ -266,7 +266,7 @@ function markNested(dir, token) {
  */
 function takeNestedFailures(dir, token, { treeStopped }) {
   let names;
-  try { names = fs.readdirSync(dir).filter((n) => n.startsWith(nestedPrefix(token))); } catch (e) { return [`the nested-run marks could not be listed (${e.code})`]; }
+  try { names = fs.readdirSync(dir).filter((n) => n.startsWith(nestedPrefix(token))); } catch (e) { return e.code === 'ENOENT' ? [] : [`the nested-run marks could not be listed (${e.code})`]; } // no directory holds no marks
   const reasons = [];
   for (const n of names) {
     const file = path.join(dir, n);
