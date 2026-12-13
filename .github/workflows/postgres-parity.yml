@@ -91,6 +91,7 @@ on:
       # ship-trains Phase 2: the binding query's real-Postgres suite; its name matches
       # no glob above, and scripts/lib/store/** does not cover the test file itself.
       - 'tests/ship-train-provenance.db.test.mjs'
+      - 'tests/solo-control-unit-scope.db.test.mjs'
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
@@ -167,6 +168,7 @@ on:
       # ship-trains Phase 2: the binding query's real-Postgres suite; its name matches
       # no glob above, and scripts/lib/store/** does not cover the test file itself.
       - 'tests/ship-train-provenance.db.test.mjs'
+      - 'tests/solo-control-unit-scope.db.test.mjs'
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
@@ -369,6 +371,7 @@ jobs:
             tests/ship-nudge-keyset-db.test.mjs \
             tests/nudge-row-effective-mode-db.test.mjs \
             tests/ship-train-provenance.db.test.mjs \
+            tests/solo-control-unit-scope.db.test.mjs \
             tests/store-debt-cloud-validation.test.mjs \
             tests/store-finding-write-db.test.mjs \
             tests/store-ownership-db.test.mjs \

@@ -20,18 +20,18 @@ export const DISCOVER_COMMITS_SQL = `SELECT DISTINCT ON (ar.id) ar.id, ar.commit
 
 /**
  * External-arm (A/B/C) findings for a commit set, one row per (commit, arm, canonical_id). The pick among re-audits is
- * DETERMINISTIC: newest audit run first, then run id and fingerprint as a total order — an ORDER BY of only the DISTINCT ON
+ * DETERMINISTIC and per audit UNIT (audited_sha, audited_tree), so two rounds on one HEAD stay apart: newest audit run first, then run id and fingerprint as a total order — an ORDER BY of only the DISTINCT ON
  * keys leaves which re-audit's row survives to the planner.
  */
-export const EXTERNAL_FINDINGS_SQL = `SELECT DISTINCT ON (v.commit_sha, v.arm, v.canonical_id)
-            v.commit_sha, v.arm, v.severity, v.outcome, v.canonical_id, v.finding_fingerprint,
+export const EXTERNAL_FINDINGS_SQL = `SELECT DISTINCT ON (v.commit_sha, v.audited_sha, v.audited_tree, v.arm, v.canonical_id)
+            v.commit_sha, v.audited_sha, v.audited_tree, v.arm, v.severity, v.outcome, v.canonical_id, v.finding_fingerprint,
             af.category, af.primary_file, af.detail_snapshot AS detail
        FROM model_ab_finding_scores v
        JOIN audit_runs ar ON ar.id = v.run_id
        LEFT JOIN audit_findings af
               ON af.run_id = v.run_id AND af.finding_fingerprint = v.finding_fingerprint
       WHERE v.stage_type = $1 AND v.commit_sha = ANY($2::text[]) AND v.arm IN ('A','B','C')
-      ORDER BY v.commit_sha, v.arm, v.canonical_id, ar.created_at DESC, v.run_id DESC, v.finding_fingerprint`;
+      ORDER BY v.commit_sha, v.audited_sha, v.audited_tree, v.arm, v.canonical_id, ar.created_at DESC, v.run_id DESC, v.finding_fingerprint`;
 
 async function defaultQuery(sql, params) {
   const { query } = await import('../db/query.mjs');

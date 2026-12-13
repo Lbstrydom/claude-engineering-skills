@@ -103,6 +103,7 @@ import { loadRecipientPolicy, resolveAndAuthorize } from './lib/solo-control/pol
 import { loadCorpus, entriesEligibleForRecipient } from './lib/solo-control/corpus.mjs';
 import { computeCallId, computeSpendId, appendLedgerRow } from './lib/solo-control/ledger.mjs';
 import { discoverCommits, partitionDiscoveredRows, fetchExternalFindings } from './lib/solo-control/store-queries.mjs';
+import { scopeExternalToUnits } from './lib/solo-control/unit-scope.mjs';
 import { fingerprintVerdict, retryBudgetVerdict, budgetStopMiss, usageComplete, usageUnknownFor } from './lib/solo-control/cell-guards.mjs';
 import { canonicaliseRemoteUrl } from './lib/repo-identity.mjs';
 import { costFromUsage, PRICING_VERSION } from './lib/model-pricing.mjs';
@@ -1824,11 +1825,9 @@ async function cmdMerge() {
   //   --medium-sample <N> a stratified, capped, seeded sample of N MEDIUM-only
   //                       clusters (commit x multi-arm strata), Horvitz-Thompson-
   //                       weightable in `score`.
-  // Converged design from /brainstorm --with-gemini (2026-07-06): HIGH-only was
-  // found structurally biased by both external models (the solo arms emit ~2.3x
-  // the apparatus's MEDIUM volume, so excluding MEDIUM hides exactly the tier
-  // where arm discipline differs most) — but full HIGH+MEDIUM was ~3.2x the
-  // adjudication volume (899 clusters short of ~1930). This is the middle design.
+  // Converged design from /brainstorm --with-gemini (2026-07-06): HIGH-only was found structurally biased by both external
+  // models (solo arms emit ~2.3x the apparatus's MEDIUM volume, hiding the tier where arm discipline differs most), but
+  // full HIGH+MEDIUM was ~3.2x the adjudication volume (899 clusters short of ~1930). This is the middle design.
   const sevSet = new Set((argOption('severity', 'high').split(',').map((x) => x.trim().toUpperCase())));
   const inScope = (sev) => sevSet.has(String(sev || '').toUpperCase());
   const wantKdCandidates = hasFlag('kd-candidates');
@@ -1843,7 +1842,9 @@ async function cmdMerge() {
   // Uniform blind rows. `detail` is truncated to ONE length for every arm so
   // verbosity/style can't leak arm identity (brainstorm: finding-style mismatch).
   const DETAIL_CAP = 220;
-  const ext = await fetchExternalFindings(commits, STAGE_TYPE);
+  const unitScoped = scopeExternalToUnits(await fetchExternalFindings(commits, STAGE_TYPE), soloRuns, { allowConflation: hasFlag('allow-unit-conflation') }); // commit_sha is shared by rounds on one HEAD: scope to the audited unit, refuse conflation
+  unitScoped.logs.forEach((l) => log(l)); if (unitScoped.refuse) process.exit(4);
+  const ext = unitScoped.rows;
   const extACommits = new Set(ext.filter((e) => e.arm === 'A').map((e) => e.commit_sha));
 
   // Coverage preflight (§12.4 / R2-H1): a covered commit with NO apparatus (arm A)

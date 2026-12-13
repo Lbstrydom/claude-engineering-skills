@@ -296,6 +296,9 @@ export const ISOLATED_SUITE_FILES = Object.freeze([
   // Two edits, always: this list AND postgres-parity.yml (run list, and the
   // path filter of BOTH triggers, since the name matches no glob there).
   'tests/ship-train-provenance.db.test.mjs',
+  // Enrolled 2026-12-13 (docs/plans/solo-control-unit-rekey.md): the view's audited identity columns and the unit-keyed
+  // external-findings query, on real Postgres. Two edits, always: this list AND postgres-parity.yml (run list + both path filters).
+  'tests/solo-control-unit-scope.db.test.mjs',
 ]);
 
 /**
