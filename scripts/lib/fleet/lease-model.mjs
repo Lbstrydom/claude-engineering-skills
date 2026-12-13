@@ -46,6 +46,12 @@ export const LIMITS = Object.freeze({
    *  the run's ceiling (`--timeout`, else `heartbeatMaxMs`). A tree idle for `treeIdleMs` stops renewing, so only a lost or hung run
    *  ever expires — and a person, never a waiter, decides to force it. */
   heartbeatMs: MIN, heartbeatRenewMs: 10 * MIN, heartbeatMaxMs: 12 * HOUR, treeIdleMs: 30 * MIN,
+  /** A `lease run` whose tree used no CPU this long (and whose sampling is healthy) may be preempted by another repo, when
+   *  `heavySlots` is 2. derived: a test suite or gate grows CPU or changes its process set on nearly every 1-minute beat, and
+   *  API-bound work never takes the slot, so only a network call sits quiet inside one. Plan fleet-lease-two-slots D4. */
+  reclaimIdleMs: 10 * MIN,
+  /** Reclaimed runs tracked at once; a full list refuses further reclaim. */
+  maxDormant: 4,
   /** Past this many refusals of one waiter on an expired slot, `fleet next` and the checkpoint footer name the holder. */
   stuckRefusals: 20,
   /** `lease run` processes waiting in one repo's entry: at most this many; one that has not polled for `runnerStaleMs` is gone
@@ -61,6 +67,22 @@ export const LIMITS = Object.freeze({
 export const PRIORITIES = Object.freeze(['normal', 'high']);
 export const PRIORITY_RANK = Object.freeze({ normal: 0, high: 1 });
 export const rankOf = (p) => PRIORITY_RANK[p ?? 'normal'] ?? 0;
+
+/**
+ * When a SECOND heavy run may start (plan fleet-lease-two-slots-and-idle-reclaim D3). Every figure is `derived` from 2026-12-13
+ * measurements on the dev box (i9-13900K, 32 threads; `os.cpus()` kernel busy, 5 s windows), and env-overridable.
+ */
+export const SECOND_SLOT = Object.freeze({
+  /** Background with no heavy holder was p90 24.8% (n=49); one AIO gate added +31 points at the median (19.0 -> 50.2%) and
+   *  reached 84-94% in its heavy phases. 60% admits beside a run in its quiet phases and refuses beside a busy one. */
+  cpuMaxPct: 60,
+  /** The first slot's floor (4096 MB) plus one heavy suite's commit (~10 GB, measured 2026-12-05). */
+  memMinFreeMb: 14_336,
+  /** The host reading must be taken this long after the other run's launch: one gate reached 90% CPU about 30 s after start. */
+  settleMs: 2 * 60_000,
+  /** ... and be at most this old when the decision is made (3 s sample plus at most the 10 s lock wait, with margin). */
+  maxReadingAgeMs: 20_000,
+});
 
 export class LeaseConfigError extends Error {
   constructor(message) { super(message); this.name = 'LeaseConfigError'; }
@@ -126,9 +148,13 @@ const HeavySchema = z.object({
   holder: label, repoKey: hex(12), repo: label, kind: z.enum(KINDS), note: note.optional(),
   scope: name, pid: z.number().int().positive().optional(), token: hex(16), startedAt: iso, expiresAt: iso,
   noteAt: iso.optional(),
+  /** When the workload itself started (never the grant): set just before the job runs, refreshed by `attach`. */
+  launchedAt: iso.optional(),
   /** The last `lease run` heartbeat: when, the tree's CPU then, and when that CPU last moved (absent = never measured). */
-  beat: z.object({ at: iso, cpuMs: z.number().nonnegative().optional(), procs: z.string().max(64).optional(), sampledAt: iso.optional(), cpuMovedAt: iso.optional(), renewing: z.boolean() }).passthrough().optional(),
+  beat: z.object({ reclaimAware: z.boolean().optional(), at: iso, cpuMs: z.number().nonnegative().optional(), procs: z.string().max(64).optional(), sampledAt: iso.optional(), cpuMovedAt: iso.optional(), renewing: z.boolean() }).passthrough().optional(),
 }).passthrough().refine((h) => Date.parse(h.startedAt) <= Date.parse(h.expiresAt), { message: 'startedAt is after expiresAt' });
+/** A reclaimed run, held WHOLE so it can become a slot record again. `awakeAt`: it showed activity and is counted. */
+const DormantSchema = HeavySchema.and(z.object({ reclaimedAt: iso, awakeAt: iso.optional() }).passthrough());
 const GapSchema = z.object({ from: iso, until: iso, toRepoKey: hex(12).optional(), toRepo: label.optional(), grantedAt: iso, by: name }).passthrough()
   .refine((g) => Date.parse(g.from) < Date.parse(g.until), { message: 'gap from is not before until' })
   .refine((g) => (g.toRepoKey === undefined) === (g.toRepo === undefined), { message: 'a gap names its recipient by BOTH toRepoKey and toRepo, or neither' });
@@ -181,7 +207,9 @@ export const LeaseSchema = z.object({
   schemaVersion: z.literal(LEASE_SCHEMA_VERSION),
   heavy: HeavySchema.nullable(), windows: z.array(WindowSchema), peakHours: z.array(PeakSchema), events: z.array(EventSchema),
   journal: z.array(JournalSchema).optional(), waiters: z.array(WaiterSchema).optional(),
-  turn: TurnSchema.optional(), slotFreedAt: iso.optional(), turnMin: z.number().int().min(LIMITS.minTurnMin).max(LIMITS.maxTurnMin).optional(),
+  turn: TurnSchema.optional(),
+  // The second slot (plan fleet-lease-two-slots-and-idle-reclaim D1): ADDITIVE, so an older checkout preserves them unread.
+  heavy2: HeavySchema.nullable().optional(), heavySlots: z.number().int().min(1).max(2).optional(), dormant: z.array(DormantSchema).optional(), slotFreedAt: iso.optional(), turnMin: z.number().int().min(LIMITS.minTurnMin).max(LIMITS.maxTurnMin).optional(),
 }).passthrough();
 
 export const emptyLease = () => ({ schemaVersion: LEASE_SCHEMA_VERSION, heavy: null, windows: [], peakHours: [], events: [] });
@@ -526,7 +554,7 @@ export function usesNamedGap(lease, repoKey, now, end) {
 export function resolveRepoLabel(lease, label0) {
   const seen = new Map();
   const add = (key, repo) => { if (key && repo === label0) seen.set(key, repo); };
-  if (lease.heavy) add(lease.heavy.repoKey, lease.heavy.repo);
+  for (const h of [lease.heavy, lease.heavy2, ...(lease.dormant ?? [])]) if (h) add(h.repoKey, h.repo);
   for (const w of lease.windows) add(w.repoKey, w.repo);
   for (const w of lease.waiters ?? []) add(w.repoKey, w.repo);
   // A journal entry's repoKey is the ACTOR. It names the window's repo only when actor and owner are the same repo: an

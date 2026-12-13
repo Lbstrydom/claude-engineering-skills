@@ -1,0 +1,103 @@
+/**
+ * @fileoverview Reclaiming a slot whose holder's process tree is CPU-idle (plan docs/plans/fleet-lease-two-slots-and-idle-reclaim.md D4).
+ * Only a measured, sustained idleness of a run that can report it wakes up again; the reclaimed run is never forgotten.
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { LIMITS, decideAcquire, decideHeartbeat, decideRelease, settleQueue } from '../scripts/lib/fleet/lease.mjs';
+import { A, B, C, NOW, at, idleBeat, lease, probeAt, record, req, room } from './helpers/fleet-slots-world.mjs';
+
+const idleMin = LIMITS.reclaimIdleMs / 60_000;
+const idleHolder = (beat = idleBeat(idleMin)) => lease({ heavy: record(A, { beat }) });
+const askB = (l, extra) => decideAcquire(l, req(B), NOW, probeAt(extra));
+
+describe('what may be reclaimed', () => {
+  it('a holder idle for the whole window gives its slot to another repo, kept as dormant', () => {
+    const d = askB(idleHolder(idleBeat(idleMin + 2)));
+    // slot 2 first: room is unmeasured here, so the reclaim is what grants
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.lease.heavy.holder, B.holder);
+    assert.equal(d.lease.dormant.length, 1);
+    assert.equal(d.lease.dormant[0].holder, A.holder);
+    assert.equal(d.reclaimed.idleMin, idleMin + 2);
+    assert.ok(d.lease.events.some((e) => e.kind === 'taken-over'));
+    assert.ok(d.lease.journal.some((e) => e.mode === 'reclaimed'));
+  });
+
+  it('prefers the free second slot over reclaiming', () => {
+    const d = askB(idleHolder(), room(NOW));
+    assert.equal(d.slot, 'heavy2');
+    assert.equal(d.lease.dormant, undefined);
+  });
+
+  const no = (name, l) => it(name, () => assert.equal(askB(l).ok, false));
+  no('not before the window is over', idleHolder(idleBeat(idleMin - 1)));
+  no('not a runner that does not say it can report back (old checkout)', idleHolder(idleBeat(idleMin, { aware: false })));
+  no('not when the sample is stale', idleHolder({ ...idleBeat(idleMin), sampledAt: at(-5).toISOString() }));
+  no('not when the runner has stopped beating', idleHolder({ ...idleBeat(idleMin), at: at(-5).toISOString() }));
+  const noPid = record(A, { beat: idleBeat(idleMin) });
+  delete noPid.pid;
+  no('not a holder with no recorded pid', lease({ heavy: noPid }));
+  no('not with slots switched off', { ...idleHolder(), heavySlots: 1 });
+});
+
+describe('the reclaimed run', () => {
+  const reclaimed = () => askB(idleHolder()).lease;
+  // With the second slot taken by C, a woken run has nowhere to go and stays dormant.
+  const full = () => ({ ...reclaimed(), heavy2: record(C, { pid: 43, token: '3333333333333333' }) });
+  const beat = (l, cpuMs, now) => decideHeartbeat(l, { identity: A, token: '1111111111111111', cpuMs, procs: '42' }, now, { ceilingAt: at(600) });
+
+  it('is told it is dormant, and stays uncounted while idle', () => {
+    const d = beat(reclaimed(), 5000, at(1));
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.dormant, true);
+    assert.equal(d.heavy.awakeAt, undefined);
+  });
+
+  it('counts again once it moves, so nobody is added beside two runs', () => {
+    const woke = beat(full(), 9000, at(1));
+    assert.equal(woke.lease.dormant[0].awakeAt, at(1).toISOString());
+    const c = decideAcquire(woke.lease, req(C), at(1), probeAt(room(at(1))));
+    assert.equal(c.ok, false, 'two holders and an awake reclaimed run: nobody else');
+  });
+
+  it('takes a free second slot at once: it was already being counted', () => {
+    const d = beat(reclaimed(), 9000, at(1));
+    assert.equal(d.resumed, true);
+    assert.equal(d.lease.heavy2.holder, A.holder);
+  });
+
+  it('takes a freed slot back ahead of the queue', () => {
+    let l = beat(full(), 9000, at(1)).lease;
+    l = decideRelease(l, { identity: B, repo: 'o/b', token: l.heavy.token }, at(2), probeAt()).lease;
+    const d = beat(l, 9500, at(3));
+    assert.equal(d.resumed, true);
+    // C moved up into the primary when B left, so A takes the second slot.
+    assert.equal(d.lease.heavy.holder, C.holder);
+    assert.equal(d.lease.heavy2.holder, A.holder);
+    assert.equal(d.lease.dormant.length, 0);
+    assert.equal(d.lease.heavy2.launchedAt, at(1).toISOString());
+  });
+
+  it('its release drops the record and is never a failed release', () => {
+    const d = decideRelease(reclaimed(), { identity: A, repo: 'o/a', token: '1111111111111111' }, at(1), probeAt());
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.reclaimed, true);
+    assert.equal(d.lease.dormant.length, 0);
+    assert.equal(d.lease.heavy.holder, B.holder);
+  });
+
+  it('a person can remove it with a reason', () => {
+    const d = decideRelease(reclaimed(), { identity: C, repo: 'o/c', force: true, reason: 'gone', dormant: 'chip-a@o/a' }, at(1), probeAt());
+    assert.equal(d.ok, true, d.reason);
+    assert.equal(d.lease.dormant.length, 0);
+    assert.equal(d.lease.events.at(-1).kind, 'forced-release');
+  });
+
+  it('is dropped automatically only when its pid is proved dead while it is idle', () => {
+    const dead = { scope: 'win32:box', isPidAlive: () => false };
+    assert.equal(settleQueue(reclaimed(), NOW, dead).dormant.length, 0);
+    const woke = beat(full(), 9000, at(1)).lease;
+    assert.equal(settleQueue(woke, at(1), dead).dormant.length, 1);
+  });
+});

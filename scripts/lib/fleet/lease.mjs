@@ -28,6 +28,9 @@ import {
   KINDS, LIMITS, MIN, PRIORITIES, WINDOW_KINDS, admissionCheck, appendEvent, appendJournal, badIdentity, byOf, checkNote, ciRunningOf, hostBusyOf, classifyHeavy, clip, defaultProbe, emptyLease, endWait, episodeOf, hex, hhmm, hhmmOf, iso, jentry, isRunnerRequest, journalRefusal, sameRunner, leasePaths, ms, name, note, openWait, parseWhen, pruneWindows, rankOf, refuse, resolveRepoLabel, sameIdentity, usesNamedGap, withdrawRunner,
 } from './lease-model.mjs';
 import { ciRunningReason } from './lease-ci-marker.mjs';
+import { treeIdleMs } from './lease-beat.mjs';
+import { pickSlot, reclaimFrom } from './lease-grant.mjs';
+import { findByToken, normalizeSlots, removeDormant, slotOf, slotRecords } from './lease-slots.mjs';
 import { ciPrecedence, endTurn, settleQueue, startTurn, turnActive, turnMinOf, turnRule } from './lease-turns.mjs';
 
 // The public surface is unchanged by the split: everything `lease.mjs` exported before still comes from here.
@@ -35,6 +38,7 @@ export {
   LEASE_SCHEMA_VERSION, LEASE_FILE, LEASE_LOCK, KINDS, PRIORITIES, WINDOW_KINDS, EVENT_KINDS, LIMITS, LeaseConfigError, machineDir, repoKeyOf, repoLabel, currentScope, LeaseSchema, emptyLease, leasePaths, readLease, writeLease, transactLease, parseWhen, classifyHeavy, defaultProbe, appendEvent, appendJournal, pruneWindows, conflictingWindows, admissionCheck, usesNamedGap,
 } from './lease-model.mjs';
 export { settleQueue } from './lease-turns.mjs';
+export { decideHeartbeat, treeIdleMs } from './lease-beat.mjs';
 
 /**
  * Decide an `acquire`. Order: bad request, window conflict, then the slot rules (plan D4).
@@ -49,7 +53,7 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   const forMin = req.forMin ?? LIMITS.defaultForMin;
   const end = new Date(now.getTime() + forMin * MIN);
   // Validated; now settle time-driven state, then evaluate against the settled lease (plan D3b, three stages).
-  const base = settleQueue(lease, now, probe);
+  const base = normalizeSlots(settleQueue(lease, now, probe));
   const keep = (r) => (base === lease ? r : { ...r, lease: base });
   /**
    * A refusal that means "someone else has the slot": this repo is now waiting, unless the list is full - or unless the caller
@@ -65,17 +69,19 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
     if (!o.queued) return { ...refuse(code, reason), queued: false, queueFull: true, ...extra, lease: journalRefusal(base, req, 'acquire', code, now, { job: { kind, forMin } }) };
     return { ...refuse(code, reason), queued: true, ...extra, lease: o.lease };
   };
-  const cur = base.heavy;
+  // The caller's own record, wherever it is; else the primary (what every other request is judged against first).
+  const mineSlot = slotOf(base, req.identity);
+  const cur = mineSlot ? base[mineSlot] : base.heavy;
   const cls = classifyHeavy(cur, now, probe);
   // A RUN must be the only run (plan D7, audit R1 H3): two `sync:pr` runs for one consumer share the holder `sync-pr`, so a
   // plain acquire would rotate the first's token and let both go. `exclusive` refuses a slot this identity already holds
   // while its job may still run, and treats an expired one with a dead pid as a takeover; a direct acquire is unchanged.
-  if (req.exclusive && cur && sameIdentity(cur, req.identity)) {
+  if (req.exclusive && mineSlot) {
     if (cls.state === 'held') return keep(refuse('held', `this session (${cur.holder}) already holds the slot until ${cur.expiresAt}: another run is in progress`));
     if (cls.verdict === 'pid-alive') return keep(refuse('expired-pid-alive', `this session's previous lease expired at ${cur.expiresAt}, but ${cls.reason}; it cannot be granted`));
     if (cls.verdict === 'unverifiable') return keep(refuse('unverifiable', `this session's previous lease expired at ${cur.expiresAt} but ${cls.reason}; if a person has confirmed the job is gone: release --force --reason "<why>"`));
   }
-  const mine = cur && sameIdentity(cur, req.identity) && !req.exclusive;
+  const mine = Boolean(mineSlot) && !req.exclusive;
   // D12 (finding 8182): identity is (repo, holder), so two sessions of one checkout that share the derived name are the SAME identity.
   // A token-less acquire of a LIVE slot the identity holds would "rotate" the first session's token and hand it the other's job
   // (storyline 2026-10-15 18:45Z: a worker's acquire replaced the coordinator's CI hold; its release then freed the slot mid-CI).
@@ -84,15 +90,21 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
     return keep(refuse('held', `this holder (${cur.holder}) already holds the slot until ${hhmmOf(new Date(cur.expiresAt))}; to extend it pass --token (the one acquire printed); if another session uses the same name, give it its own --id`));
   }
 
-  // Stage 1 of the decision proper: the non-turn question (windows with their granted gaps, then the slot).
-  const adm = admissionCheck(base, req.identity, forMin, now, probe);
-  if (!adm.ok) return waitRefusal(adm.code, adm.reason);
+  // Stage 1 of the decision proper: WHERE could this run go (windows with their granted gaps, then the slots).
+  const pick = pickSlot(base, req, { mineSlot, cur, forMin, now, probe });
+  if (!pick.ok) {
+    const reclaimed = mineSlot ? null : reclaimFrom(base, req, now, probe, decideAcquire);
+    return reclaimed ?? waitRefusal(pick.code, pick.reason);
+  }
+  const target = pick.slot;
+  const second = target === 'heavy2';
 
   let event;
-  if (cur && mine) {
+  if (mine) {
     if (req.token !== undefined && req.token !== cur.token) return keep(refuse('stale-token', 'the supplied token is not the current one for this slot (a stale fence)'));
-  } else if (cur) {
-    event = { at: now.toISOString(), kind: 'taken-over', by: `${req.identity.holder}@${req.repo}`, reason: clip(`${cur.holder} (${cur.repo}) expired at ${cur.expiresAt}; ${cls.reason}`) };
+  } else if (base[target]) {
+    const old = base[target];
+    event = { at: now.toISOString(), kind: 'taken-over', by: `${req.identity.holder}@${req.repo}`, reason: clip(`${old.holder} (${old.repo}) expired at ${old.expiresAt}; ${classifyHeavy(old, now, probe).reason}`) };
   }
 
   // Stage 2: the turn rule decides a FRESH grant. A renewal or rotation is the same running job, never a new one.
@@ -101,34 +113,38 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
   // Stage 2a'' (plan fleet-lease-host-load-aware §2.2): a host measured SATURATED before this decision holds back every fresh grant,
   // CI included - starting heavy work into a saturated host is the failure being fixed. Fresh grants only: a renewal is the same
   // running job, so nothing live is preempted. The repo stays queued (`waitRefusal`), so its place in the turn order is kept.
-  if (!(cur && mine)) {
+  if (!mine) {
     const host = hostBusyOf(probe);
     if (host) return waitRefusal('host-busy', `the host is saturated: ${host.reasons.join('; ')} - a fresh heavy run waits for capacity`);
   }
   // Stage 2a' (plan fleet-lease-ci-running-marker D4): a same-host CI job that declared itself with a marker file (it has no lease
   // tooling) holds back every fresh non-CI grant from ANY repo. Fresh grants only, so a live holder is never preempted.
-  if (!(cur && mine) && req.ci !== true) {
+  if (!mine && req.ci !== true) {
     const marked = ciRunningOf(probe, now);
     if (marked.length) return waitRefusal('ci-running', ciRunningReason(marked));
   }
   // Stage 2a (plan fleet-lease-ci-cross-repo-holdback D2): a waiting same-host CI job goes before every repo's fresh grant, and a
   // CI request is ordered among CI jobs only. Fresh grants only: a renewal never reads it, so nothing live is preempted.
-  const ci = cur && mine ? null : ciPrecedence(base, req, now, probe);
+  // The second slot is judged as if the primary were free: the question is who is next, not whether slot 1 is taken.
+  const view = second ? { ...base, heavy: null } : base;
+  const ci = mine ? null : ciPrecedence(view, req, now, probe);
   if (ci && !ci.ok) return waitRefusal('ci-waiting', ci.reason);
   if (ci) {
     basis = 'ci';
     turnBasis = 'ci';
-  } else if (!(cur && mine)) {
-    const tr = turnRule(base, req, now, probe, { namedGap: usesNamedGap(base, req.identity.repoKey, now, end) });
+  } else if (!mine) {
+    // For the second slot the primary's repo cannot also take this one (one slot per repo), so it is not in this queue.
+    const queue = second ? { ...view, waiters: (view.waiters ?? []).filter((w) => w.repoKey !== base.heavy.repoKey) } : view;
+    const tr = turnRule(queue, req, now, probe, { namedGap: usesNamedGap(base, req.identity.repoKey, now, end), secondSlot: second });
     if (!tr.ok) return waitRefusal('turn', tr.reason);
-    basis = tr.basis;
-    turnBasis = tr.basis;
+    basis = second ? 'second-slot' : tr.basis;
+    turnBasis = second ? null : tr.basis;
     // Stage 2b (plan fleet-lease-orphan-waiters-and-priority D4): INSIDE the repo, a waiting run of higher priority goes first -
     // the train ahead of its sessions' targeted runs. Only a live (settled, so not reaped) runner of another holder that could
     // take the slot now counts; cross-repo order is the turn rule's alone.
-    const ahead = higherWaiting(base, req, now, probe);
+    const ahead = higherWaiting(view, req, now, probe);
     if (ahead) return waitRefusal('priority', `a ${ahead.priority}-priority run of this repo (${ahead.holder}, waiting since ${hhmmOf(new Date(ahead.since))}) goes first`);
-  } else {
+  } else if (!second) {
     // D11 (finding 20ec): a renewal or rotation is the same running job, so it never starts a turn (the budget counts from the
     // turn's FIRST grant) - but it must not outlive the repo's turn while another repo waits. It is judged by the same rule as a fresh
     // grant, on a projection of the settled lease in which only THIS job's own occupancy is removed: on the real lease every
@@ -152,9 +168,9 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
     grantEnd = turnEndsAt;
     capped = { requestedMin: forMin, grantedMin: Math.max(1, Math.ceil((grantEnd.getTime() - now.getTime()) / MIN)), turnEndsAt: grantEnd.toISOString(), waiting: rivals.sort((a, b) => ms(a.since) - ms(b.since))[0].repo };
   }
-  const renewed = Boolean(cur && mine && req.token !== undefined);
-  const rotated = Boolean(cur && mine && req.token === undefined);
-  const fresh = {
+  const renewed = mine && req.token !== undefined;
+  const rotated = mine && req.token === undefined;
+  const record = {
     holder: req.identity.holder, repoKey: req.identity.repoKey, repo: req.repo, kind,
     ...(req.note !== undefined ? { note: req.note, noteAt: now.toISOString() } : {}),
     scope: probe.scope, ...(req.pid !== undefined ? { pid: req.pid } : {}),
@@ -169,22 +185,26 @@ export function decideAcquire(lease, req, now, probe = defaultProbe()) {
       ...(req.kind !== undefined ? { kind } : {}), ...(req.note !== undefined ? { note: req.note, noteAt: now.toISOString() } : {}),
       ...(req.pid !== undefined ? { pid: req.pid, scope: probe.scope } : {}),
     }
-    : fresh;
-  let next = pruneWindows({ ...base, heavy }, now);
+    : record;
+  let next = pruneWindows({ ...base, [target]: heavy }, now);
   if (event) next = appendEvent(next, event);
+  if (req.reclaimed) {
+    next = appendEvent(next, { at: now.toISOString(), kind: 'taken-over', by: `${req.identity.holder}@${req.repo}`, reason: clip(`reclaimed from ${req.reclaimed.holder} (${req.reclaimed.repo}): its process tree used no CPU for ${req.reclaimed.idleMin} min`) });
+  }
   const served = (base.waiters ?? []).find((w) => w.repoKey === req.identity.repoKey);
   // Only a FRESH grant serves the repo's wait: a renewal or rotation grants nothing new, so a sibling job's wait stays open (D11).
   if (served && basis !== 'same-job') next = serveWait(next, served, req, now, probe.scope);
-  // A gap or a CI grant interrupts the queue's order: neither starts nor extends a turn (plan fleet-lease-ci-cross-repo-holdback D3).
-  if (basis !== 'same-job' && basis !== 'gap' && basis !== 'ci') {
+  // A gap, a CI grant or a second-slot grant interrupts the queue's order: none starts or extends a turn.
+  if (basis !== 'same-job' && basis !== 'gap' && basis !== 'ci' && basis !== 'second-slot') {
     if (turnActive(base, req.identity.repoKey, now)) { const { lastReleasedAt, ...t } = next.turn; next = { ...next, turn: t }; } else next = startTurn(next, req, now);
   }
   next = appendJournal(next, jentry(now, 'acquired', req, {
-    mode: event ? 'taken-over' : renewed ? 'renewed' : rotated ? 'rotated' : 'granted', basis,
+    mode: req.reclaimed ? 'reclaimed' : event ? 'taken-over' : renewed ? 'renewed' : rotated ? 'rotated' : 'granted', basis,
+    ...(req.reclaimed ? { reclaimed: req.reclaimed } : {}),
     job: { kind: heavy.kind, forMin: capped ? capped.grantedMin : forMin, until: heavy.expiresAt }, ...(capped ? { capped: { from: capped.requestedMin, to: capped.grantedMin, waiting: capped.waiting } } : {}), ...(served ? { episode: episodeOf(served) } : {}),
   }));
   next = settleQueue(next, now, probe);
-  return { ok: true, lease: next, heavy, renewed, rotated, basis, ...(capped ? { capped } : {}), ...(event ? { event } : {}) };
+  return { ok: true, lease: next, heavy, slot: target, renewed, rotated, basis, ...(capped ? { capped } : {}), ...(event ? { event } : {}), ...(req.reclaimed ? { reclaimed: req.reclaimed } : {}) };
 }
 
 /**
@@ -241,7 +261,10 @@ export function decideReentry(lease, req, now, probe = defaultProbe()) {
   const bad = badIdentity(req);
   if (bad) return bad;
   if (typeof req.token !== 'string' || !/^[0-9a-f]{16}$/.test(req.token)) return refuse('bad-request', 'the inherited lease token is not a lease token');
-  const cur = lease.heavy;
+  const found = findByToken(lease, req.identity, req.token);
+  // A run reclaimed while idle is still the same job: its own nested runs go on inside it.
+  if (found?.dormant) return { ok: true, heavy: found.rec };
+  const cur = found ? lease[found.slot] : lease.heavy;
   if (!cur) return refuse('free', 'nothing holds the slot, so the inherited token is from a lease that has ended');
   if (!sameIdentity(cur, req.identity)) return refuse('not-holder', `the slot is held by ${cur.holder} (${cur.repo}), not by this identity (${req.identity.holder})`);
   if (cur.token !== req.token) return refuse('stale-token', 'the inherited token is not the current one for this slot (that lease ended)');
@@ -274,12 +297,23 @@ export function decideWithdrawRunner(lease, req, now, probe = defaultProbe(), { 
 /** `attach --pid`: the holder records the long-lived job's pid after launching it. */
 export function decideAttach(lease, req, now, probe = defaultProbe()) {
   if (!Number.isInteger(req.pid) || req.pid <= 0) return refuse('bad-request', '--pid must be a positive whole number');
-  const cur = lease.heavy;
+  const slot = slotOf(lease, req.identity);
+  const cur = slot ? lease[slot] : lease.heavy;
   if (!cur) return refuse('free', 'nothing is held, so there is nothing to attach a pid to');
-  if (!sameIdentity(cur, req.identity)) return refuse('not-holder', `the slot is held by ${cur.holder} (${cur.repo}), not by this session`);
+  if (!slot) return refuse('not-holder', `the slot is held by ${cur.holder} (${cur.repo}), not by this session`);
   if (req.token !== undefined && req.token !== cur.token) return refuse('stale-token', 'the supplied token is not the current one for this slot (a stale fence)');
   if (classifyHeavy(cur, now, probe).state !== 'held') return refuse('expired', 'the lease has expired; acquire it again before attaching a pid');
-  return { ok: true, lease: { ...lease, heavy: { ...cur, pid: req.pid, scope: probe.scope } }, heavy: { ...cur, pid: req.pid, scope: probe.scope } };
+  // The job's child has just been spawned: that is when its load starts.
+  const attached = { ...cur, pid: req.pid, scope: probe.scope, launchedAt: now.toISOString() };
+  return { ok: true, lease: { ...lease, [slot]: attached }, heavy: attached };
+}
+
+/** `lease run`, immediately before it starts the job: the workload's own start time (never the grant's). Fenced by token. */
+export function decideLaunched(lease, req, now) {
+  const found = findByToken(lease, req.identity, req.token);
+  if (!found?.slot) return refuse('not-holder', 'this run no longer holds a slot');
+  const heavy = { ...lease[found.slot], launchedAt: now.toISOString() };
+  return { ok: true, lease: { ...lease, [found.slot]: heavy }, heavy };
 }
 
 /** The one sentence every surface (CLI, `lease run`, sync:pr) prints when `--end-turn` was downgraded (D9). */
@@ -289,9 +323,12 @@ export const turnKeptText = (turnKept, repo, cmdName = 'fleet') => `--end-turn n
 export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const badId = badIdentity(req);
   if (badId) return badId;
-  const base = settleQueue(lease, now, probe);
+  const base = normalizeSlots(settleQueue(lease, now, probe));
   const keep = (r) => (base === lease ? r : { ...r, lease: base });
-  const cur = base.heavy;
+  let slot = slotOf(base, req.identity);
+  // A forced release is for an EXPIRED slot: the second one when only that one has expired.
+  if (!slot && req.force && base.heavy2 && classifyHeavy(base.heavy, now, probe).state !== 'expired') slot = 'heavy2';
+  const cur = slot ? base[slot] : base.heavy;
   if (req.force && (typeof req.reason !== 'string' || req.reason.trim() === '' || !checkNote(req.reason))) {
     return refuse('bad-request', `--force needs --reason (at most ${LIMITS.noteMax} characters, no control characters)`);
   }
@@ -301,6 +338,13 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const ownTurn = base.turn && base.turn.repoKey === req.identity.repoKey;
   const sameRepoWaiter = ownTurn && req.endTurn && !req.force ? (base.waiters ?? []).find((w) => w.repoKey === req.identity.repoKey) : undefined;
   const turnKept = sameRepoWaiter ? { reason: 'same-repo-waiting', since: sameRepoWaiter.since } : undefined;
+  if (req.force && req.dormant !== undefined) return forceDormant(base, req, now);
+  // This run's slot was reclaimed while it was idle: releasing drops the record kept for it. Never a failed release.
+  const parked = !slot && !req.force ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity) && (req.token === undefined || d.token === req.token)) : undefined;
+  if (parked) {
+    const entry = jentry(now, 'released', req, { forced: false, job: { kind: parked.kind, until: parked.expiresAt }, reclaimed: true });
+    return { ok: true, lease: settleQueue(appendJournal(removeDormant(base, req.identity, parked.token), entry), now, probe), released: parked, reclaimed: true };
+  }
   if (!cur) {
     // A FREE slot does not make `--end-turn` a no-op: the repo's turn is between jobs, and yielding it is the only way a waiting
     // repo gets in before the turn times out (2026-10-19: a free slot kept another repo refused for ~55 minutes).
@@ -311,10 +355,10 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   }
   const mine = sameIdentity(cur, req.identity);
   const releasedEntry = (forced) => jentry(now, 'released', req, { forced, job: { kind: cur.kind, until: cur.expiresAt }, ...(req.endTurn ? { endTurn: true } : {}), ...(turnKept ? { turnKept: turnKept.reason } : {}) });
-  const freed = { heavy: null, slotFreedAt: now.toISOString() };
+  const freed = { [slot ?? 'heavy']: null, slotFreedAt: now.toISOString() };
   if (mine) {
     if (req.token !== undefined && req.token !== cur.token) return keep(refuse('stale-token', 'the supplied token is not the current one for this slot (a stale fence)'));
-    let next = appendJournal({ ...base, ...freed }, releasedEntry(false));
+    let next = appendJournal(normalizeSlots({ ...base, ...freed }), releasedEntry(false));
     // The repo's turn survives the release for the between-jobs gap (its batch), unless it yields the turn outright.
     if (next.turn && next.turn.repoKey === req.identity.repoKey) {
       next = req.endTurn && !turnKept ? endTurn(next, 'yield', now, byOf(req)) : { ...next, turn: { ...next.turn, lastReleasedAt: now.toISOString() } };
@@ -325,7 +369,15 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const cls = classifyHeavy(cur, now, probe);
   if (cls.state === 'held') return keep(refuse('live', `the lease of ${cur.holder} (${cur.repo}) has not expired (until ${cur.expiresAt}); a live lease is never forced`));
   const ev = { at: now.toISOString(), kind: 'forced-release', by: `${req.identity.holder}@${req.repo}`, reason: clip(`${req.reason.trim()} [${cls.verdict}: ${cls.reason}]`) };
-  return { ok: true, lease: settleQueue(appendJournal(appendEvent({ ...base, ...freed }, ev), releasedEntry(true)), now, probe), released: cur, event: ev };
+  return { ok: true, lease: settleQueue(appendJournal(appendEvent(normalizeSlots({ ...base, ...freed }), ev), releasedEntry(true)), now, probe), released: cur, event: ev };
+}
+
+/** `release --force --dormant <holder@repo>`: a person has judged a reclaimed run gone. */
+function forceDormant(base, req, now) {
+  const gone = (base.dormant ?? []).filter((d) => `${d.holder}@${d.repo}` === req.dormant);
+  if (!gone.length) return refuse('free', `no reclaimed run ${JSON.stringify(req.dormant)} is recorded`);
+  const ev = { at: now.toISOString(), kind: 'forced-release', by: `${req.identity.holder}@${req.repo}`, reason: clip(`${req.reason.trim()} [reclaimed run ${req.dormant}]`) };
+  return { ok: true, lease: appendEvent({ ...base, dormant: base.dormant.filter((d) => !gone.includes(d)) }, ev), released: gone[0], event: ev };
 }
 
 /**
@@ -403,9 +455,9 @@ export function decideAnnounce(lease, req, now, probe = defaultProbe()) {
   // A window over a slot ANOTHER repo holds is the 2026-10-14 08:06Z race: acquire refuses a slot into a window, so announce
   // must refuse a window over a slot. An expired slot whose job may still run (pid alive or unverifiable) still counts, with
   // no end. `--over-held` records a window that is ALREADY running (a dispatched CI cannot be un-dispatched), acknowledged.
-  const h = pruned.heavy;
   let overHeld;
-  if (h && h.repoKey !== req.identity.repoKey) {
+  for (const { rec: h } of slotRecords(pruned)) {
+    if (overHeld || h.repoKey === req.identity.repoKey) continue;
     const cls = classifyHeavy(h, now, probe);
     const open = cls.state === 'expired' && cls.verdict !== 'pid-dead';
     if (cls.state === 'held' || open) {
@@ -751,59 +803,6 @@ const beatText = (h, now) => {
   const idleTxt = idle !== null && idle >= MIN ? `, tree idle ${Math.round(idle / MIN)} min` : '';
   return h.beat.renewing ? ` [last lease run heartbeat ${hhmmOf(new Date(h.beat.at))}${idleTxt}]` : ` [renewal stopped: tree idle ${Math.round((idle ?? 0) / MIN)} min]`;
 };
-
-/**
- * How long the holder's process tree has used no CPU, per its `lease run` heartbeats (ms), or null when nothing measured it:
- * no heartbeat, or CPU never read. The idle clock runs from the last beat that saw CPU move; past the last beat it is not
- * extended (a runner that stopped beating proves nothing about its tree).
- */
-export function treeIdleMs(heavy, now) {
-  const b = heavy?.beat;
-  if (!b || !b.cpuMovedAt) return null;
-  // Measured up to the last beat that actually SAMPLED the tree: a beat whose sample failed proves nothing about idleness.
-  return Math.max(0, Math.min(now.getTime(), ms(b.sampledAt ?? b.at)) - ms(b.cpuMovedAt));
-}
-
-/**
- * `lease run`'s heartbeat (fenced by token): record the job tree's CPU and, while the tree is not idle for `treeIdleMs`,
- * renew the lease to now + `heartbeatRenewMs`, never past `ceilingAt`. A long run therefore never reads EXPIRED; a run whose
- * whole tree has gone quiet stops renewing and expires, where a PERSON can judge it (`lease status`). Never takes or frees the
- * slot, never journals: one entry a minute would flood the ring.
- * @param {{identity: object, token: string, cpuMs?: number|null}} req
- * @param {Date} now
- * @param {{ceilingAt: Date}} opts
- */
-export function decideHeartbeat(lease, req, now, { ceilingAt }) {
-  const cur = lease.heavy;
-  if (!cur) return refuse('free', 'nothing is held');
-  if (!sameIdentity(cur, req.identity)) return refuse('not-holder', `the slot is held by ${cur.holder} (${cur.repo}), not by this run`);
-  if (req.token !== cur.token) return refuse('stale-token', 'this run\'s token is no longer the slot\'s (it was released or forced)');
-  const at = now.toISOString();
-  const prev = cur.beat;
-  // A beat whose sample failed keeps the last GOOD sample (audit R2 M4): dropping it would make the next good sample read as
-  // "first seen" and restart the idle clock, so a run whose sampling flickers could never be judged idle.
-  const sampled = Number.isFinite(req.cpuMs);
-  if (!sampled && prev) {
-    // `sampledAt` pinned to the last sampled beat (falling back to that beat's own time), so the idle clock never advances here.
-    const beat = { ...prev, at, sampledAt: prev.sampledAt ?? prev.at, renewing: prev.renewing };
-    const want = Math.min(now.getTime() + LIMITS.heartbeatRenewMs, ceilingAt.getTime());
-    const expiresAt = beat.renewing && want > ms(cur.expiresAt) ? new Date(want).toISOString() : cur.expiresAt;
-    return { ok: true, lease: { ...lease, heavy: { ...cur, expiresAt, beat } }, heavy: { ...cur, expiresAt, beat }, renewed: expiresAt !== cur.expiresAt, renewing: beat.renewing };
-  }
-  const cpu = sampled ? req.cpuMs : undefined;
-  const procs = typeof req.procs === 'string' ? req.procs : undefined;
-  // Activity is CPU that grew OR a tree whose membership changed: a worker that starts and exits between two beats takes its CPU
-  // out of the total with it (the total can even fall), but it changes the set of processes (audit R1 H7/H10).
-  const moved = cpu !== undefined && (prev?.cpuMs === undefined || cpu > prev.cpuMs || (procs !== undefined && procs !== prev.procs));
-  const cpuMovedAt = moved ? at : prev?.cpuMovedAt;
-  const beat = { at, ...(cpu !== undefined ? { cpuMs: cpu, sampledAt: at } : {}), ...(procs !== undefined ? { procs } : {}), ...(cpuMovedAt ? { cpuMovedAt } : {}), renewing: true };
-  const idle = treeIdleMs({ beat }, now);
-  beat.renewing = !(idle !== null && idle >= LIMITS.treeIdleMs);
-  const want = Math.min(now.getTime() + LIMITS.heartbeatRenewMs, ceilingAt.getTime());
-  const expiresAt = beat.renewing && want > ms(cur.expiresAt) ? new Date(want).toISOString() : cur.expiresAt;
-  const heavy = { ...cur, expiresAt, beat };
-  return { ok: true, lease: { ...lease, heavy }, heavy, renewed: expiresAt !== cur.expiresAt, renewing: beat.renewing };
-}
 
 const describeEntry = (e) => {
   const t = (iso) => hhmmOf(new Date(iso));

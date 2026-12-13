@@ -15,6 +15,7 @@
 import {
   LIMITS, admissionCheck, appendJournal, ciRunningOf, hostBusyOf, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
 } from './lease-model.mjs';
+import { holdsSlot, reapDormant, slotRecords } from './lease-slots.mjs';
 
 export const turnMinOf = (lease) => lease.turnMin ?? LIMITS.defaultTurnMin;
 
@@ -63,7 +64,7 @@ export function endTurn(lease, reason, now, by = 'settle') {
  */
 export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, by = 'work-gone') {
   const none = { lease, turnEnded: false, windowsCleared: 0, windowsKept: 0 };
-  if (lease.heavy?.repoKey === repoKey) return none;
+  if (holdsSlot(lease, repoKey)) return none;
   if ((lease.waiters ?? []).some((w) => w.repoKey === repoKey)) return none;
   let next = lease;
   let windowsCleared = 0;
@@ -100,9 +101,9 @@ function settleTurn(lease, now, probe) {
   // clock. An EXPIRED lease is not proof the job stopped (#243 D4), so the slot's own classification decides: only a
   // dead recorded pid, or a slot nobody holds, counts. Expired-but-alive or unverifiable means the job may still run.
   if (!turn.lastReleasedAt) {
-    const h = cur.heavy;
+    const h = slotRecords(cur).find((r) => r.rec.repoKey === turn.repoKey)?.rec;
     let at = null;
-    if (!h || h.repoKey !== turn.repoKey) at = cur.slotFreedAt && ms(cur.slotFreedAt) >= ms(turn.startedAt) ? cur.slotFreedAt : turn.startedAt;
+    if (!h) at = cur.slotFreedAt && ms(cur.slotFreedAt) >= ms(turn.startedAt) ? cur.slotFreedAt : turn.startedAt;
     else if (classifyHeavy(h, now, probe).verdict === 'pid-dead') at = h.expiresAt;
     if (at !== null) {
       turn = { ...turn, lastReleasedAt: at };
@@ -171,7 +172,7 @@ function settleOffers(lease, now, probe, depth = 0) {
  * nothing changed.
  */
 export function settleQueue(lease, now, probe = defaultProbe()) {
-  let next = reapRunners(lease, now, probe);
+  let next = reapDormant(reapRunners(lease, now, probe), now, probe);
   const stale = (next.waiters ?? []).filter((w) => now.getTime() - ms(w.since) > LIMITS.maxWaitMs);
   if (stale.length) {
     next = { ...next, waiters: next.waiters.filter((w) => !stale.includes(w)) };
@@ -189,13 +190,14 @@ export function settleQueue(lease, now, probe = defaultProbe()) {
  * longer cannot take the slot right now (backfill), and is told whose turn it is otherwise.
  * @returns {{ok: true, basis: string} | {ok: false, reason: string, first: string}}
  */
-export function turnRule(lease, req, now, probe, { namedGap = false } = {}) {
+export function turnRule(lease, req, now, probe, { namedGap = false, secondSlot = false } = {}) {
   const repoKey = req.identity.repoKey;
   const waiters = lease.waiters ?? [];
   if (namedGap) return { ok: true, basis: 'gap' };
-  if (turnActive(lease, repoKey, now)) return { ok: true, basis: 'in-turn' };
+  // The second slot is not the turn's: neither the in-turn privilege nor the incumbent's precedence applies, only the queue.
+  if (!secondSlot && turnActive(lease, repoKey, now)) return { ok: true, basis: 'in-turn' };
   const t = lease.turn;
-  if (t && t.repoKey !== repoKey && waiters.length > 0 && turnActive(lease, t.repoKey, now)) {
+  if (!secondSlot && t && t.repoKey !== repoKey && waiters.length > 0 && turnActive(lease, t.repoKey, now)) {
     const { busy, lastBusy } = busyOf(lease, t, now);
     const between = !busy && lastBusy !== null ? ` (between jobs since ${hhmmOf(new Date(lastBusy))}; it keeps the slot for a ${Math.round(LIMITS.batchGapMs / 60_000)}-minute gap, then the queue moves)` : '';
     return { ok: false, first: t.repo, reason: `it is ${t.repo}'s turn until ${hhmmOf(new Date(t.endsAt))}${between}` };

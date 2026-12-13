@@ -44,15 +44,18 @@ export function consumerLeaseHold(repoPath, { env = process.env, now = new Date(
   }
   const r = read(dir);
   if (r.state === 'unreadable') return { refuse: false, note: `machine lease unreadable (${r.reason}): cannot tell whether a gate or train is running in this consumer` };
-  const heavy = r.lease?.heavy;
-  if (!heavy) return { refuse: false }; // a free slot answers the question for EVERY repository: no need to identify this one
+  // Every run the lease tracks: both slots, and a run reclaimed while idle (its job is still there).
+  const records = [r.lease?.heavy, r.lease?.heavy2].filter(Boolean);
+  const parked = r.lease?.dormant ?? [];
+  if (!records.length && !parked.length) return { refuse: false }; // a free machine answers for EVERY repository: no need to identify this one
   const id = identify(repoPath);
   if (!id) return { refuse: false, note: 'could not identify this consumer repository, so the machine lease was not checked against it' };
-  if (heavy.repoKey !== id.repoKey) return { refuse: false };
-  const cls = classifyHeavy(heavy, now, probe);
-  // An expired slot whose pid is still alive is a job that overran its lease, not a free slot.
-  if (cls.state !== 'held' && cls.verdict !== 'pid-alive') return { refuse: false };
-  const until = cls.state === 'held' ? `until ${heavy.expiresAt}` : `expired at ${heavy.expiresAt}, but ${cls.reason}`;
+  // An expired record whose pid is still alive is a job that overran its lease, not a free slot.
+  const live = records.map((rec) => ({ rec, cls: classifyHeavy(rec, now, probe) })).find(({ rec, cls }) => rec.repoKey === id.repoKey && (cls.state === 'held' || cls.verdict === 'pid-alive'));
+  const reclaimed = live ? null : parked.find((rec) => rec.repoKey === id.repoKey);
+  if (!live && !reclaimed) return { refuse: false };
+  const heavy = live?.rec ?? reclaimed;
+  const until = !live ? 'its slot was reclaimed while idle; the job is still tracked' : live.cls.state === 'held' ? `until ${heavy.expiresAt}` : `expired at ${heavy.expiresAt}, but ${live.cls.reason}`;
   return {
     refuse: true,
     reason: `${heavy.holder} holds the machine lease for this repository (${heavy.kind}${heavy.note ? `: ${heavy.note}` : ''}, ${until}). `

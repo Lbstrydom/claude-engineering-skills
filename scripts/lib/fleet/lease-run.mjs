@@ -26,11 +26,11 @@
  */
 import { withCiMarkers } from './lease-ci-marker.mjs';
 import {
-  LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideReentry, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
+  LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideLaunched, decideReentry, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
   validateAcquireRequest,
 } from './lease.mjs';
 import { launcherChain, processTreeActivity, readProcessTableAsync } from './lease-cpu.mjs';
-import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
+import { hostAssessmentFor, hostGateFromEnv, withHost } from './lease-host.mjs';
 import { isPidAlive } from '../file-lock.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,7 +65,7 @@ export const processSignals = {
 };
 
 /** Retrying can help for these refusals; `unverifiable` needs a person, so waiting would only hide it. */
-const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running', 'host-busy']);
+const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running', 'host-busy', 'host-stale', 'holder-unmeasured']);
 
 /**
  * Has the process that launched this runner gone? The chain (parent and up to two further ancestors, `launcherChain`) is read
@@ -341,6 +341,7 @@ async function runUnderLeaseOnce(opts, job) {
     if (waitMin > 0 && hostGate && attempt > 0 && now().getTime() >= deadline) return giveUp({ ran: false, outcome: 'not-granted', code: last.code, reason: last.reason, queued: last.queued === true }, true);
     const measuredFrom = now().getTime();
     const host = await Promise.race([hostAssessmentFor(hostGate, { budgetMs: waitMin > 0 ? Math.max(0, deadline - now().getTime()) : undefined, signal: abort.signal, log, state: hostSaid }), stopped.then(() => null)]);
+    const measuredAt = now();
     if (signalled) return giveUp({ ran: false, outcome: 'not-granted', code: 'stopped', reason: `stopped by ${signalled} while waiting for the slot`, signalled, queued: false }, false);
     // A wait that began, whose host reading CROSSED its deadline, ends here whatever the last refusal was (code audit R1 H5): it is
     // never admitted late. A poll that lands exactly on the deadline still makes its one final attempt, as before.
@@ -348,7 +349,7 @@ async function runUnderLeaseOnce(opts, job) {
       const why = last ?? { code: 'host-busy', reason: 'the host reading finished after the wait ran out', queued: false };
       return giveUp({ ran: false, outcome: 'not-granted', code: why.code, reason: why.reason, queued: why.queued === true }, attempt > 0);
     }
-    const out = runDecision(transact, dir, (lease) => decideAcquire(lease, req, now(), withHostBusy(probe, host)));
+    const out = runDecision(transact, dir, (lease) => decideAcquire(lease, req, now(), withHost(probe, host, measuredAt)));
     // After a refusal registered this runner, an error still withdraws it (keeping the repo's place): a library caller such as
     // sync:pr lives on, so its pid would read alive and hold a stale runner for runnerStaleMs (audit R3 M2).
     if (out.status === 'error') {
@@ -389,6 +390,7 @@ async function runUnderLeaseOnce(opts, job) {
   const ceilingAt = new Date(now().getTime() + (ceilingMin ? ceilingMin * 60_000 : LIMITS.heartbeatMaxMs));
   let beating = heartbeatMs > 0;
   let stoppedSaid = false;
+  let reclaimSaid = false;
   let failing = false; // one line per streak of failed beats, not one a minute
   // Every outcome is handled, and nothing escapes the timer callback (audit R1 H5/H6): a refused beat (released, forced, another
   // holder) stops beating; an error (lock contention, an unreadable lease, a throw) is said once and retried on the next tick —
@@ -406,6 +408,12 @@ async function runUnderLeaseOnce(opts, job) {
       if (!out.decision.ok) { beating = false; log(`heartbeat stopped: ${out.decision.reason}`); return; }
       if (failing) log('heartbeat recorded again');
       failing = false;
+      if (out.decision.dormant && !reclaimSaid) {
+        reclaimSaid = true;
+        const h = out.decision.heavy;
+        log(`the slot was RECLAIMED by ${h.reclaimedBy} after ${h.idleMin} min with no CPU in this job's process tree; the job keeps running and is still counted - it takes a slot back as soon as one is free`);
+      }
+      if (out.decision.resumed) { reclaimSaid = false; log('this job is running again and has taken a slot back'); }
       if (!out.decision.renewing && !stoppedSaid) { stoppedSaid = true; log(`the job's process tree has used no CPU for ${Math.round(LIMITS.treeIdleMs / 60_000)} minutes: the lease is no longer renewed and will expire (it may be blocked on I/O or a lock); the job keeps running`); }
     } catch (e) {
       if (!failing) log(`heartbeat failed (${e?.message ?? e}); retrying each minute`);
@@ -419,6 +427,11 @@ async function runUnderLeaseOnce(opts, job) {
     // INSIDE the protected lifecycle — signals are installed and the release below follows it — and is never fatal.
     if (onGranted) { try { await onGranted(grant); } catch { /* a warning that cannot be computed is no reason not to run */ } }
     // A stop signal during it: the job never starts, and the slot is released below like any other stop.
+    // The workload's own start time (never the grant's): a second run is admitted only on a host reading taken after it.
+    if (!signalled) {
+      const started = runDecision(transact, dir, (lease) => decideLaunched(lease, { identity, token }, now()));
+      if (started.status !== 'decided') log(`the job's start time was not recorded (${started.reason}); no second run is admitted beside it`);
+    }
     result = signalled ? {} : await job({ token, attach, signal: abort.signal });
   } catch (e) { threw = true; thrown = e; }
   beating = false;

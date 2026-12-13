@@ -22,7 +22,7 @@ import { runChild, describeSpawnFailure } from './lease-spawn.mjs';
 import { cpuSaturationLine, machineCpu, pinnedCpu, sampleTree } from './lease-cpu.mjs';
 import { HostLoadConfigError, assessHostLoad, hostGateDisabled, measureAndAssess } from '../host-load.mjs';
 import { heavyStartVerdict } from './lease-verdict.mjs';
-import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
+import { hostAssessmentFor, hostGateFromEnv, withHost } from './lease-host.mjs';
 import { repoIdentity } from './lease-identity.mjs';
 
 // Re-exported: callers that imported it from here keep working (it moved to lease-identity.mjs to keep its closure small).
@@ -283,8 +283,8 @@ function liveRenewal(dir, repo, flags, ctx) {
   const token = text(flags['--token']);
   if (token === undefined) return false;
   const read = readLease(dir);
-  const h = read.lease?.heavy;
-  return Boolean(h && h.token === token && h.repoKey === repo.repoKey && h.holder === String(selfId(ctx, flags)) && ctx.now.getTime() < Date.parse(h.expiresAt));
+  const holder = String(selfId(ctx, flags));
+  return [read.lease?.heavy, read.lease?.heavy2].some((h) => h && h.token === token && h.repoKey === repo.repoKey && h.holder === holder && ctx.now.getTime() < Date.parse(h.expiresAt));
 }
 
 /** The host gate from `env`, with an unusable host-load variable reported as the argument error it is. */
@@ -388,7 +388,7 @@ export function cmdLease(ctx, flags, positionals) {
         ...base, kind: text(flags['--kind']), forMin: wholeNumber(flags, '--for'), pid: wholeNumber(flags, '--pid'),
         token: text(flags['--token']), note: text(flags['--note']),
       };
-      decide = (lease) => decideAcquire(lease, req, ctx.now, withHostBusy(probe, ctx.host));
+      decide = (lease) => decideAcquire(lease, req, ctx.now, withHost(probe, ctx.host, ctx.now));
       describe = (d) => {
         const h = d.heavy;
         const warn = [];

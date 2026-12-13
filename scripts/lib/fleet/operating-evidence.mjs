@@ -86,7 +86,7 @@ export function measureLeaseSharing({ root, commonDir, exec, now }, deps = {}) {
   const t = now.getTime();
   const others = new Set();
   const l = res.lease;
-  if (l.heavy && l.heavy.repoKey !== ownKey) others.add(l.heavy.repo);
+  for (const h of [l.heavy, l.heavy2, ...(l.dormant ?? [])]) if (h && h.repoKey !== ownKey) others.add(h.repo);
   for (const w of l.windows) if (w.repoKey !== ownKey) others.add(w.repo);
   for (const e of l.events) {
     if (t - Date.parse(e.at) > LEASE_EVENT_FRESH_MS) continue;
