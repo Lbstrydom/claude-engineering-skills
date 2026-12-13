@@ -327,7 +327,9 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const base = normalizeSlots(settleQueue(lease, now, probe));
   const keep = (r) => (base === lease ? r : { ...r, lease: base });
   // A forced release is for an EXPIRED slot, so it takes that one even when the caller holds another, live one.
-  const expired = req.force ? slotRecords(base).find((r) => classifyHeavy(r.rec, now, probe).state === 'expired')?.slot : undefined;
+  const goneFirst = { 'pid-dead': 0, unverifiable: 1, 'pid-alive': 2 };
+  const expired = req.force ? slotRecords(base).map((r) => ({ ...r, cls: classifyHeavy(r.rec, now, probe) })).filter((r) => r.cls.state === 'expired')
+    .sort((a, b) => Number(!sameIdentity(a.rec, req.identity)) - Number(!sameIdentity(b.rec, req.identity)) || goneFirst[a.cls.verdict] - goneFirst[b.cls.verdict])[0]?.slot : undefined;
   const slot = expired ?? slotOf(base, req.identity);
   const cur = slot ? base[slot] : base.heavy;
   if (req.force && (typeof req.reason !== 'string' || req.reason.trim() === '' || !checkNote(req.reason))) {
@@ -341,7 +343,8 @@ export function decideRelease(lease, req, now, probe = defaultProbe()) {
   const turnKept = sameRepoWaiter ? { reason: 'same-repo-waiting', since: sameRepoWaiter.since } : undefined;
   if (req.force && req.dormant !== undefined) return forceDormant(base, req, now);
   // This run's slot was reclaimed while it was idle: releasing drops the record kept for it. Never a failed release.
-  const parked = !slot && !req.force ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity)) : undefined;
+  const byToken = !req.force && req.token !== undefined ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity) && d.token === req.token) : undefined;
+  const parked = byToken ?? (!slot && !req.force ? (base.dormant ?? []).find((d) => sameIdentity(d, req.identity)) : undefined);
   if (parked && req.token !== undefined && parked.token !== req.token) return keep(refuse('stale-token', 'the supplied token is not the one of the reclaimed run (a stale fence)'));
   if (parked) {
     const entry = jentry(now, 'released', req, { forced: false, job: { kind: parked.kind, until: parked.expiresAt }, reclaimed: true });

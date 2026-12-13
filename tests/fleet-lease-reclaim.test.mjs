@@ -132,3 +132,23 @@ describe('a reclaimed run is still a run', () => {
     assert.equal(endTurnWorkGone(l, A.repoKey, at(1)).turnEnded, false);
   });
 });
+
+describe('release finds the right record', () => {
+  const reclaimed = () => decideAcquire(idleHolder(), req(B), NOW, probeAt()).lease;
+
+  it('the reclaimed run\'s token releases it although its identity holds a slot again', () => {
+    const l = { ...reclaimed(), heavy2: record(A, { pid: 43, token: '5555555555555555' }) };
+    const d = decideRelease(l, { identity: A, repo: 'o/a', token: '1111111111111111' }, at(1), probeAt());
+    assert.equal(d.reclaimed, true);
+    assert.equal(d.lease.heavy2.token, '5555555555555555');
+  });
+
+  it('a forced release with two expired records takes the provably dead one', () => {
+    const l = lease({
+      heavy: record(A, { expiresAt: at(-1).toISOString() }),
+      heavy2: record(B, { pid: 99, token: '2222222222222222', expiresAt: at(-1).toISOString() }),
+    });
+    const d = decideRelease(l, { identity: C, repo: 'o/c', force: true, reason: 'gone' }, NOW, probeAt());
+    assert.equal(d.released.holder, B.holder);
+  });
+});

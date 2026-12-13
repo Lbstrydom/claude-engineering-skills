@@ -24,7 +24,7 @@ A `lease run` whose process tree has used no CPU for 10 minutes (measured by its
 from another repository. The job is not stopped. It logs that it was reclaimed, stays listed as `dormant`, counts again as
 soon as its tree does anything, and takes a slot back as soon as one is free. Its `release` succeeds. A runner from an older
 checkout is never reclaimed. A person removes a dormant entry that is certainly gone with
-`fleet lease release --force --reason "<why>" --dormant <holder@repo>`.
+`fleet lease release --force --reason "the process is gone" --dormant "chip-a@owner/repo"`, naming the line `lease status` shows.
 
 ## Older checkouts
 
