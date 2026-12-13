@@ -42,25 +42,27 @@ describe('debt capture', () => {
 });
 
 describe('outbox drains', () => {
-  it('drains annotations when the report drain throws', async () => {
-    const out = await drainBothOutboxes({
-      drainOutbox: async () => { throw new Error('boom'); },
-      drainAnnotationOutbox: async () => ({ drained: 2, rejected: 0, failed: 0 }),
-    }, { repoRoot: '.' });
-    assert.equal(out.reports.error, 'boom');
-    assert.equal(out.annotations.drained, 2);
-  });
+  for (const [thrown, error] of [[new Error('boom'), 'boom'], ['down', 'down'], [null, 'unknown error']]) {
+    it(`drains annotations when the report drain rejects with ${error}`, async () => {
+      const out = await drainBothOutboxes({
+        drainOutbox: () => Promise.reject(thrown),
+        drainAnnotationOutbox: async () => ({ drained: 2, rejected: 0, failed: 0 }),
+      }, { repoRoot: '.' });
+      assert.equal(out.reports.error, error);
+      assert.equal(out.annotations.drained, 2);
+    });
+  }
 });
 
 describe('bundle stamp', () => {
-  it('two stamps with no commit, this one older, warn', () => {
+  for (const commitSha of [undefined, '', ' ']) it(`two stamps naming no commit (${JSON.stringify(commitSha)}), this one older, warn`, () => {
     const root = tmp('stamp-');
     try {
       const main = path.join(root, 'main');
       const wt = path.join(root, 'wt');
       for (const [dir, generatedAt] of [[main, '2026-12-13T00:00:00Z'], [wt, '2026-12-01T00:00:00Z']]) {
         fs.mkdirSync(path.join(dir, 'scripts', '.claude-skills'), { recursive: true });
-        fs.writeFileSync(path.join(dir, 'scripts', '.sync-manifest.json'), JSON.stringify({ generatedAt }));
+        fs.writeFileSync(path.join(dir, 'scripts', '.sync-manifest.json'), JSON.stringify({ generatedAt, commitSha }));
       }
       const warning = staleBundleWarning({ scriptDir: path.join(wt, 'scripts', '.claude-skills') }, {
         top: () => ({ ok: true, dir: wt }),

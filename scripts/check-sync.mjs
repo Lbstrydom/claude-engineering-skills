@@ -189,5 +189,5 @@ checkSync().catch(err => {
   // empty stdout, a bare exit 3, and nothing naming what failed. stderr also
   // keeps stdout clean for the JSON envelope, per the project's --out convention.
   process.stderr.write(`\n  [ERROR] ${err.message}\n\n`);
-  process.exit(3);
+  return finishAndExit(3);
 });

@@ -26,7 +26,7 @@ function readStamp(file) {
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8'));
     const at = Date.parse(j.generatedAt);
-    return { ok: true, commitSha: typeof j.commitSha === 'string' ? j.commitSha : null, at: Number.isFinite(at) ? at : null };
+    return { ok: true, commitSha: typeof j.commitSha === 'string' && j.commitSha.trim() ? j.commitSha.trim() : null, at: Number.isFinite(at) ? at : null };
   } catch (e) { return { ok: false, reason: e.code === 'ENOENT' ? 'missing' : 'unreadable' }; }
 }
 

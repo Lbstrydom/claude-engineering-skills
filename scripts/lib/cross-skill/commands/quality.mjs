@@ -60,8 +60,10 @@ export async function drainBothOutboxes(m, { repoRoot, recordFn, annotateFn }) {
   const attempt = async (drain) => {
     try { return await drain(); }
     catch (err) {
-      process.stderr.write(`  [upstream] outbox drain failed: ${err.message}\n`);
-      return { drained: 0, rejected: 0, failed: 0, error: err.message };
+      // Anything can be thrown; the failure must still be a non-empty string the caller's error check sees.
+      const error = String(err?.message || err || 'unknown error');
+      process.stderr.write(`  [upstream] outbox drain failed: ${error}\n`);
+      return { drained: 0, rejected: 0, failed: 0, error };
     }
   };
   return {
