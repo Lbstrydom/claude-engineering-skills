@@ -17,7 +17,7 @@
 - [x] (2026-12-13) Phase 6 — solo-control human work, resume, usage
 - [x] (2026-12-13) Phase 7 — strict input parsing leftovers
 
-**Stopping point**: all phases committed; next: union code audit, final review, full suite, PR.
+**Stopping point**: audited (two rounds) and approved by the final review; next: PR, CI, merge by the coordinator, then close the 20 fixed ledger entries.
 
 ## Surprises & Discoveries
 
@@ -38,7 +38,7 @@
 
 ## Outcomes & Retrospective
 
-Not shipped yet.
+The union audit found a second egress hole the plan missed: `git -C` alone never treats an unchanged file as a copy source, so a copied `.env` was sent as an addition. Fixed with `--find-copies-harder -l0`. Final review: APPROVE with four LOW notes, not acted on (second fence scanner in the intent-drift check; a `null` sync manifest throws; `--device ""` falls back to the default; three fixes lack a case in the older test files).
 
 ## Idempotence and Recovery
 
