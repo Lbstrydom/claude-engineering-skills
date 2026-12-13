@@ -806,6 +806,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "a8b53b6b-6651-41ad-b46a-63626a69556a",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/cruise-options.test.mjs"
+      },
+      "recordedAt": "2026-12-13T22:04:15.444Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "aa0298f2-4405-4d80-878c-0358731d172c",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
