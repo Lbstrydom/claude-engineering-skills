@@ -62,8 +62,21 @@ export function appendDebtEventsLocal(events, eventsPath = DEFAULT_DEBT_EVENTS_P
 
   // O_APPEND guarantees atomic per-line append on POSIX and Windows for lines
   // under PIPE_BUF (4KB). Event lines are well below that ceiling.
-  fs.appendFileSync(absPath, lines.join('\n') + '\n', { encoding: 'utf-8', flag: 'a' });
+  // An interrupted write can leave a partial last line; start on a new one so this event is not glued onto it.
+  fs.appendFileSync(absPath, (endsMidLine(absPath) ? '\n' : '') + lines.join('\n') + '\n', { encoding: 'utf-8', flag: 'a' });
   return written;
+}
+
+function endsMidLine(absPath) {
+  let fd;
+  try { fd = fs.openSync(absPath, 'r'); } catch (err) { if (err.code === 'ENOENT') return false; throw err; }
+  try {
+    const { size } = fs.fstatSync(fd);
+    if (size === 0) return false;
+    const last = Buffer.alloc(1);
+    fs.readSync(fd, last, 0, 1, size - 1);
+    return last[0] !== 0x0a;
+  } finally { fs.closeSync(fd); }
 }
 
 // ── Local JSONL replay ──────────────────────────────────────────────────────
@@ -118,7 +131,7 @@ export function readDebtEventsLocal(eventsPath = DEFAULT_DEBT_EVENTS_PATH) {
 export function deriveMetricsFromEvents(events) {
   const metrics = new Map();
   // Sort by timestamp to handle out-of-order cloud reads:
-  const sorted = [...events].sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
+  const sorted = [...events].sort((a, b) => (Date.parse(a.ts) || 0) - (Date.parse(b.ts) || 0));
   for (const evt of sorted) {
     if (evt.event === 'reconciled') continue;
     if (!evt.topicId) continue;

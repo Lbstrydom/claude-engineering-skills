@@ -8,6 +8,7 @@
 
 import './lib/help-guard-run.mjs'; import './lib/load-env.mjs';
 import path from 'node:path';
+import { finishAndExit } from './lib/cli-io.mjs';
 import { generateRepoProfile } from './lib/context.mjs';
 
 const JSON_MODE = process.argv.includes('--json');
@@ -179,7 +180,7 @@ function finish(report) {
   }
 
   const exitCode = report.verdict === 'SYNCING' ? 0 : 1;
-  process.exit(exitCode);
+  return finishAndExit(exitCode);
 }
 
 checkSync().catch(err => {

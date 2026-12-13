@@ -50,7 +50,8 @@ export function staleBundleWarning({ scriptDir }, { top = repoToplevel, common =
   const theirs = readStamp(path.join(mainRoot, MANIFEST));
   if (!theirs.ok) return null; // nothing to compare against: the main checkout has no stamp either
   if (!mine.ok) return missingStampWarning(t.dir, mine.reason, theirs.commitSha, remedies);
-  if (mine.commitSha === theirs.commitSha) return null;
+  // Two stamps that name no commit are not the same bundle: they are compared by time alone, below.
+  if (mine.commitSha !== null && mine.commitSha === theirs.commitSha) return null;
   if (mine.at !== null && theirs.at !== null && mine.at >= theirs.at) return null; // newer or equal here
   return `fleet: this worktree's synced tooling (${String(mine.commitSha ?? '?').slice(0, 12)}) is older than the main checkout's (${String(theirs.commitSha ?? '?').slice(0, 12)}) — run ${HYDRATE_HINT}`;
 }

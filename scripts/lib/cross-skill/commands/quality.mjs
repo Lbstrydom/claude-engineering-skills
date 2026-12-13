@@ -55,6 +55,21 @@ async function currentStoreFingerprint() {
   }
 }
 
+/** Drain reports and annotations independently: one queue failing never leaves the other unattempted. */
+export async function drainBothOutboxes(m, { repoRoot, recordFn, annotateFn }) {
+  const attempt = async (drain) => {
+    try { return await drain(); }
+    catch (err) {
+      process.stderr.write(`  [upstream] outbox drain failed: ${err.message}\n`);
+      return { drained: 0, rejected: 0, failed: 0, error: err.message };
+    }
+  };
+  return {
+    reports: await attempt(() => m.drainOutbox({ repoRoot, recordFn })),
+    annotations: await attempt(() => m.drainAnnotationOutbox({ repoRoot, annotateFn })),
+  };
+}
+
 export async function qualityCmd(ctx) {
   const sub = ctx.verb;
   if (!sub) {
@@ -181,12 +196,9 @@ export async function upstreamCmd(ctx) {
       ...(a.error || b.error ? { error: a.error ?? b.error } : {}),
     });
     try {
-      const reports = await m.drainOutbox({
+      const { reports, annotations } = await drainBothOutboxes(m, {
         repoRoot,
         recordFn: async (p) => ctx.deps.recordUpstreamIssue({ ...p, repoId: p.repoId ?? await scopedRepoId() }),
-      });
-      const annotations = await m.drainAnnotationOutbox({
-        repoRoot,
         annotateFn: (a) => ctx.deps.recordUpstreamIssueAnnotation(a),
       });
       // final-review-credit-queue fp 9dcb036a — quarantined envelopes are

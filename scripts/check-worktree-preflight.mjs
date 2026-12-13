@@ -29,7 +29,7 @@
  * @module scripts/check-worktree-preflight
  */
 import path from 'node:path';
-import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
+import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import {
   EXEMPTIONS,
   checkSkill,
@@ -97,7 +97,7 @@ function main() {
       remedies,
       recipes,
     }, null, 2)}\n`);
-    process.exit(ok ? 0 : 1);
+    return finishAndExit(ok ? 0 : 1);
   }
 
   if (!recipes.ok) {
@@ -171,7 +171,7 @@ function main() {
       + `${D}Why this is gated: docs/runbooks/consumer-adoption.md §"Linked git worktrees"${X}\n`,
     );
   }
-  process.exit(ok ? 0 : 1);
+  return finishAndExit(ok ? 0 : 1);
 }
 
 const invokedDirectly = isInvokedAsScript(import.meta.url);
@@ -182,7 +182,7 @@ if (invokedDirectly) {
   } catch (err) {
     if (err instanceof ArgvError || err?.code === 'ARGV_ERROR') {
       process.stderr.write(`${err.message}\n`);
-      process.exit(2);
+      await finishAndExit(2);
     }
     throw err;
   }
