@@ -107,7 +107,8 @@ export function extractTimingReport(text) {
   const abandon = () => { if (run) found = null; run = null; };
   for (const line of t.split(/\r?\n/)) {
     const m = CHUNK_LINE.exec(line);
-    if (!m) continue;
+    // A chunk header that does not parse is a newer attempt cut short, never a line to skip over.
+    if (!m) { if (/test-timing-json#\d+\/\d+\//.test(line)) { run = null; found = null; } continue; }
     const i = Number(m[1]);
     const n = Number(m[2]);
     const sha = m[3];

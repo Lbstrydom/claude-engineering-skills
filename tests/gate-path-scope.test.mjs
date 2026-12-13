@@ -314,6 +314,9 @@ describe('acknowledged computed imports keep their targets current', () => {
     const computed = [...new Set(named.filter((p) => !own.includes(p)))].sort();
     // Changing this list means re-judging the acknowledgement: can a new target change what a pill proves?
     assert.ok(Object.hasOwn(POISON_ACKS, rel), 'the acknowledgement this pins still exists');
+    const args = [...src.matchAll(/\bsourceOnly\(([^)]*)\)/g)].map((m) => m[1].trim());
+    assert.equal(args.length, 3, 'a new call is a new edge to judge');
+    for (const a of args) assert.match(a, /^'\.\.?\/[^']+\.mjs'$/, 'a target built from variables cannot be reviewed here');
     assert.deepEqual(computed, ['scripts/lib/consumer-repos.mjs', 'scripts/lib/doctor/store-reachability.mjs', 'scripts/lib/upstream/store-discovery.mjs']);
   });
 });

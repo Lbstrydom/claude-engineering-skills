@@ -13,7 +13,7 @@ const DSN = process.env.AUDIT_DB_TEST_URL;
 
 describe('findExposedGrants (live catalog)', { skip: !DSN && 'AUDIT_DB_TEST_URL unset' }, () => {
   let client;
-  const tables = ['rls_probe_public', 'rls_probe_role', 'rls_probe_column', 'rls_probe_member', 'rls_probe_private'];
+  const tables = ['rls_probe_public', 'rls_probe_role', 'rls_probe_column', 'rls_probe_member', 'rls_probe_setrole', 'rls_probe_private'];
 
   before(async () => {
     assertDisposableDbUrl(DSN);
@@ -31,6 +31,10 @@ describe('findExposedGrants (live catalog)', { skip: !DSN && 'AUDIT_DB_TEST_URL 
     await client.query('GRANT INSERT ON public.rls_probe_role TO authenticated');
     await client.query('GRANT SELECT (secret) ON public.rls_probe_column TO anon');
     await client.query('GRANT DELETE ON public.rls_probe_member TO rls_probe_group');
+    // Reachable only by SET ROLE: the membership passes no privileges on by inheritance.
+    await client.query('CREATE ROLE rls_probe_setonly');
+    await client.query('GRANT rls_probe_setonly TO authenticated WITH INHERIT FALSE, SET TRUE');
+    await client.query('GRANT UPDATE ON public.rls_probe_setrole TO rls_probe_setonly');
   });
 
   after(async () => {
@@ -49,6 +53,7 @@ describe('findExposedGrants (live catalog)', { skip: !DSN && 'AUDIT_DB_TEST_URL 
     assert.deepEqual(await hits('rls_probe_role'), ['authenticated:INSERT']);
     assert.deepEqual(await hits('rls_probe_column'), ['anon:SELECT']);
     assert.deepEqual(await hits('rls_probe_member'), ['anon:DELETE']);
+    assert.deepEqual(await hits('rls_probe_setrole'), ['authenticated:UPDATE']);
   });
 
   it('control: a table nobody was granted reports nothing', async () => {

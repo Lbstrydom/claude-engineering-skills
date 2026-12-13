@@ -24,7 +24,7 @@
 // A `/` starts a regex literal where an expression may start: at the beginning, after an operator or opening bracket,
 // or after a keyword that takes an expression. Anywhere else it is division.
 function opensRegex(out, last) {
-  if (last === '' || '(,=:[!&|?{};+-*%<>~^'.includes(last)) return true;
+  if (last === '' || '(,=:[!&|?{;+-*%<>~^'.includes(last)) return true;
   return /(?:^|[^\w$.])(?:return|typeof|case|in|of|delete|void|throw|new|else|do|yield|await)\s*$/.test(out.slice(-12));
 }
 
@@ -44,12 +44,15 @@ export function stripComments(src) {
   let out = '';
   // The last non-blank character of CODE kept so far: it decides whether a `/` opens a regex literal or divides.
   let last = '';
+  // One entry per open `${` of a template literal: the `{` depth inside it, so its closing `}` returns to the template.
+  const braces = [];
   let i = 0;
   let quote = null; // "'" | '"' | '`' when inside a literal
   while (i < src.length) {
     const c = src[i], next = src[i + 1];
     if (quote) {
       if (c === '\\') { out += c + (next ?? ''); i += 2; continue; }
+      if (quote === '`' && c === '$' && next === '{') { braces.push(0); quote = null; last = '{'; out += c + next; i += 2; continue; }
       if (c === quote) { quote = null; last = c; }
       out += c; i++; continue;
     }
@@ -72,6 +75,10 @@ export function stripComments(src) {
       if (end !== -1) { out += src.slice(i, end); i = end; last = '/'; continue; }
     }
     out += c; i++;
+    if (braces.length) {
+      if (c === '{') braces[braces.length - 1]++;
+      else if (c === '}' && braces[braces.length - 1]-- === 0) { braces.pop(); quote = '`'; }
+    }
     if (!/\s/.test(c)) last = c;
   }
   return out;

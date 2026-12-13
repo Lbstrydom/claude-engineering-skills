@@ -87,10 +87,12 @@ export async function findExposedGrants(db, tableNames) {
       FROM t
       CROSS JOIN pg_roles r
       CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p(priv)
+      -- every role it can act as: itself and each role it is a member of, inherited or only reachable by SET ROLE
+      JOIN pg_roles g ON pg_has_role(r.oid, g.oid, 'MEMBER')
      WHERE r.rolname IN ('anon','authenticated')
-       AND (has_table_privilege(r.oid, t.oid, p.priv)
+       AND (has_table_privilege(g.oid, t.oid, p.priv)
             OR CASE WHEN p.priv IN ('SELECT','INSERT','UPDATE','REFERENCES')
-                    THEN has_any_column_privilege(r.oid, t.oid, p.priv) ELSE false END)
+                    THEN has_any_column_privilege(g.oid, t.oid, p.priv) ELSE false END)
     UNION
     SELECT t.relname::text, 'PUBLIC', a.privilege_type
       FROM t CROSS JOIN LATERAL aclexplode(t.relacl) a

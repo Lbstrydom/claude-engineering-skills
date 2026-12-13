@@ -165,5 +165,6 @@ describe('extractTimingReport — a later report that lost its first chunk', () 
     const orphan = encodeTimingChunks(report())[0].replace('#1/1/', '#2/2/');
     assert.match(orphan, /#2\/2\//, 'control: the chunk index was rewritten');
     assert.equal(extractTimingReport(`${whole}\n${orphan}`), null);
+    assert.equal(extractTimingReport(`${whole}\ntest-timing-json#1/2/abcdef12: `), null, 'a header with no payload');
   });
 });

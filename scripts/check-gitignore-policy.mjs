@@ -32,6 +32,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
@@ -161,10 +163,20 @@ export function nextBaseline(findings, previous) {
 
 /** @returns {Set<string>|null} null = no file. A file that exists and does not parse THROWS: it is not "no baseline". */
 function readBaseline(file) {
-  if (!fs.existsSync(file)) return null;
-  const keys = JSON.parse(fs.readFileSync(file, 'utf-8')).keys;
+  let text;
+  // Only ENOENT is "no baseline": a file that exists and cannot be read must not look like a first run.
+  try { text = fs.readFileSync(file, 'utf-8'); } catch (err) { if (err?.code === 'ENOENT') return null; throw err; }
+  const keys = JSON.parse(text).keys;
   if (!Array.isArray(keys)) throw new Error('no `keys` array');
   return new Set(keys);
+}
+
+/** Did git ever record this path? Outside the repo, or with no git, there is no history to contradict `--init`. */
+function wasEverCommitted(file) {
+  const rel = path.relative(REPO, file);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  const r = spawnSync('git', ['log', '-1', '--format=%H', '--', rel], { cwd: REPO, encoding: 'utf-8', windowsHide: true, env: sanitizeGitEnv(REPO) });
+  return r.status === 0 && r.stdout.trim() !== '';
 }
 
 function main() {
@@ -197,6 +209,10 @@ function main() {
       process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)}. Restore it from git; only a repo's first baseline takes --init.\n`);
       process.exit(2);
     }
+    if (baseline === null && wasEverCommitted(baselinePath)) {
+      process.stderr.write(`gitignore-policy: ${path.relative(REPO, baselinePath)} is in git history, so this is not a first baseline — restore it.\n`);
+      process.exit(2);
+    }
     const next = nextBaseline(findings, baseline);
     if (next.refused.length) {
       process.stderr.write(`gitignore-policy: refusing to grow the baseline — declare these instead:\n`);
@@ -214,7 +230,7 @@ function main() {
   }
 
   if (baseline === null) {
-    process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — run --update-baseline --init.\n`);
+    process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)} — restore it from git (a repo's first one: --update-baseline --init).\n`);
     process.exit(reportOnly ? 0 : 2);
   }
 

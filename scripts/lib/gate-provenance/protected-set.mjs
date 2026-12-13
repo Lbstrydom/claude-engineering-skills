@@ -9,6 +9,7 @@
  *
  * @module scripts/lib/gate-provenance/protected-set
  */
+import path from 'node:path';
 import { collectImportClosure } from '../module-graph.mjs';
 
 // ANY way of reaching child_process: a static import (named, aliased, namespace or default), require, or a dynamic import.
@@ -28,7 +29,8 @@ export function subprocessScripts(content, repoFiles) {
     const segments = [...m[2].matchAll(JOIN_SEGMENT)].map((s) => s[1]);
     // The script is the argument that ends in `.mjs`; anything after it is an argument of the spawned command.
     const end = segments.findIndex((s) => s.endsWith('.mjs'));
-    if (end !== -1) out.add([m[1], ...segments.slice(0, end + 1)].join('/'));
+    // Normalised: `join()` resolves `..` and `.`, so the spawned file is the resolved one.
+    if (end !== -1) out.add(path.posix.normalize([m[1], ...segments.slice(0, end + 1)].join('/')));
   }
   return [...out].filter((p) => repoFiles.has(p));
 }

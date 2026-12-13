@@ -174,6 +174,8 @@ test('the tag step treats a dispatch input as DATA: a command substitution never
   assert.equal(good.status, 0, good.stderr);
   assert.equal(good.tag, 'v1.2.3');
 
+  for (const tag of ['v1.2.3-rc-1', 'v1.2.3+build.1']) assert.equal(runTagStep({ EVENT_NAME: 'push', GITHUB_REF: `refs/tags/${tag}` }).tag, tag);
+
   const pushed = runTagStep({ EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v2.0.0-rc.1' });
   assert.equal(pushed.status, 0, pushed.stderr);
   assert.equal(pushed.tag, 'v2.0.0-rc.1');

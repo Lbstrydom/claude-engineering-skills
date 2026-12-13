@@ -20,3 +20,13 @@ test('division is not a regex, and a regex after `return` is', () => {
 test('a removed block comment keeps its newlines', () => {
   assert.equal(stripComments('a();/* 1\n2\n3 */\nb();').split('\n').length, 4);
 });
+
+test('a comment inside a template interpolation is removed and the template closes where it really closes', () => {
+  const out = stripComments("const t = `${ /* ` */ 1 } /*`;\nemit(env);\n// */\n");
+  assert.match(out, /emit\(env\)/);
+  assert.equal(stripComments("`${ {a:1}.a }` // gone"), "`${ {a:1}.a }` ");
+});
+
+test('division after an object literal does not swallow the comment that follows', () => {
+  assert.equal(stripComments('const x = {} / 2; // guard(').includes('guard'), false);
+});
