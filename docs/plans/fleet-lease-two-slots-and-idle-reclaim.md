@@ -331,7 +331,7 @@ a reclaimed run, the `dormant` list (accounting, wake, take-back, reaping), the 
 slot" → the slots and how slot 2 is admitted), the lease runbook (reclaim, old-runner messages, rollout), the coordinator playbook
 (enable after re-sync). Files: `scripts/lib/fleet/lease.mjs` (modify), `scripts/lib/fleet/lease-verdict.mjs` (modify),
 `scripts/lib/fleet/lease-cmd.mjs` (modify), `skills/fleet/references/participant-rules.md` (modify),
-`skills/fleet/references/lease-run.md` (modify), `skills/fleet/references/coordinator-playbook.md` (modify),
+`skills/fleet/references/lease-run.md` (modify), `skills/fleet/references/lease-slots.md` (create), `skills/fleet/SKILL.md` (modify),
 `tests/fleet-heavy-verdict.test.mjs` (modify), `tests/fleet-lease-cli.test.mjs` (modify).
 
 **Close-out (not a phase)**: `npm run skills:regenerate`, `npm run skills:size:gate`, `npm run size:ratchet:gate`,
