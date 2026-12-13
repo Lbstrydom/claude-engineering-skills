@@ -215,6 +215,7 @@ export function assessIndexFreshness({ run, indexCommit }) {
   const def = resolveDefaultBranch({ run });
   if (!def.ok) return unknown(def.detail);
   const tip = authoritativeTip(run, def.tips);
+  if (tip === null) return unknown(`git could not decide whether local ${def.name} is ahead of its remote`, def.name);
   const short = tip.replace(/^refs\/(?:remotes|heads)\//, '');
   const result = (state, behind, detail) => ({ state, behind, defaultBranch: def.name, tip, detail });
 
@@ -248,15 +249,29 @@ export function assessIndexFreshness({ run, indexCommit }) {
   return result('behind', behind, `${behind} commit${behind === 1 ? '' : 's'} behind ${short}`);
 }
 
-/** `tips` is remote-tracking first; the local ref wins only when it provably contains that. */
+/**
+ * Which of `tips` (remote-tracking first) the index is measured against. The
+ * local ref wins only when it provably contains the remote one. A probe git
+ * could not answer — or a "no" a shallow clone cannot prove — is `null`: falling
+ * back to origin there would read an index behind local main as current.
+ *
+ * @returns {string|null}
+ */
 function authoritativeTip(run, tips) {
   const [remote, local] = tips;
   if (!local) return remote;
   const contains = (from, to) => {
     const res = run(['merge-base', '--is-ancestor', from, to]);
-    return !execFailed(res) && res.status === 0;
+    return execFailed(res) || (res.status !== 0 && res.status !== 1) ? null : res.status === 0;
   };
-  return contains(remote, local) && !contains(local, remote) ? local : remote;
+  const ahead = contains(remote, local);
+  const behind = contains(local, remote);
+  if (ahead === null || behind === null) return null;
+  if (behind) return remote;
+  if (ahead) return local;
+  // Neither contains the other: diverged, unless the history is simply not there.
+  const shallow = run(['rev-parse', '--is-shallow-repository']);
+  return !execFailed(shallow) && shallow.status === 0 && String(shallow.stdout ?? '').trim() === 'false' ? remote : null;
 }
 
 /**

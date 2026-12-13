@@ -36,8 +36,12 @@ export function disownedPattern({ disowned, ownedFiles, repoRoot, cwd = process.
   if (!disowned || disowned.size === 0) return null;
   const ownedDirs = new Set();
   for (const file of ownedFiles) {
-    const parts = posix(path.relative(repoRoot, file)).split('/');
-    for (let i = 1; i < parts.length; i++) ownedDirs.add(parts.slice(0, i).join('/'));
+    // Deepest first, stopping at a known directory: its ancestors are already in.
+    let dir = path.posix.dirname(posix(path.relative(repoRoot, file)));
+    while (dir !== '.' && !ownedDirs.has(dir)) {
+      ownedDirs.add(dir);
+      dir = path.posix.dirname(dir);
+    }
   }
   const roots = new Set();
   for (const rel of disowned) {
@@ -46,8 +50,25 @@ export function disownedPattern({ disowned, ownedFiles, repoRoot, cwd = process.
     while (i < parts.length && ownedDirs.has(parts.slice(0, i).join('/'))) i++;
     roots.add(parts.slice(0, i).join('/'));
   }
-  const alternatives = [...roots].map((r) => escapeRegex(posix(path.relative(cwd, path.join(repoRoot, r)))));
+  const alternatives = [...roots].map((r) => {
+    const rel = posix(path.relative(cwd, path.join(repoRoot, r)));
+    // cwd at or under the disowned root: its files report as bare names no prefix can cover.
+    if (/^(?:(?:\.\.)(?:\/|$))*$/.test(rel)) throw new Error(`cwd is inside the disowned tree ${r} — run from the repository root`);
+    return escapeRegex(rel);
+  });
   return `^(?:${alternatives.join('|')})(?:/|$)`;
+}
+
+/** `.git` here or in any parent — asked of the disk, because this runs when git itself could not answer. */
+function insideCheckout(dir) {
+  let current = path.resolve(dir);
+  // lstat: a dangling `.git` link is still a checkout, and `existsSync` follows it.
+  while (!fs.lstatSync(path.join(current, '.git'), { throwIfNoEntry: false })) {
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+  return true;
 }
 
 /**
@@ -78,7 +99,7 @@ async function loadRuleSet(repoRoot, log) {
 export async function buildCruiseOptions({
   repoRoot, disowned = null, ownedFiles = [], ownershipDegraded = false, log = () => {}, cwd,
 }) {
-  if (ownershipDegraded && fs.existsSync(path.join(repoRoot, '.git'))) {
+  if (ownershipDegraded && insideCheckout(repoRoot)) {
     throw new Error('ownership of this checkout could not be determined, so the import graph is not '
       + 'built — an unfiltered cruise would parse every ignored file');
   }

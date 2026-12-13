@@ -69,6 +69,28 @@ describe('extract: the cruise never reads a disowned tree', () => {
     assert.match(stderr, /ownership/);
   });
 
+  it('a root NESTED inside a checkout counts as a checkout', async () => {
+    const repo = tmpRepo({ 'pkg/scripts/a.mjs': 'export const a = 1;\n' });
+    await assert.rejects(
+      buildCruiseOptions({ repoRoot: path.join(repo, 'pkg'), ownershipDegraded: true }),
+      /ownership/,
+    );
+  });
+
+  it('a dangling .git link still marks a checkout', async () => {
+    const repo = tmpRepo({ 'scripts/a.mjs': 'export const a = 1;\n' }, { git: false });
+    fs.symlinkSync(path.join(repo, 'gone'), path.join(repo, '.git'), 'junction');
+    await assert.rejects(buildCruiseOptions({ repoRoot: repo, ownershipDegraded: true }), /ownership/);
+  });
+
+  it('a tracked file that matches an ignore pattern stays in the graph; its untracked neighbour does not', () => {
+    const repo = tmpRepo({ ...FILES, 'scripts/sessions/kept.mjs': "import '../b.mjs';\n" });
+    execFileSync('git', ['add', '-f', 'scripts/sessions/kept.mjs'], { cwd: repo });
+    const { imports, coverage } = extract(repo);
+    assert.ok(imports.includes('scripts/sessions/kept.mjs>scripts/b.mjs'), imports.join());
+    assert.equal(coverage.edges.disowned, 0);
+  });
+
   it('a tree that is not a checkout is cruised as before', () => {
     const { imports, coverage } = extract(tmpRepo(FILES, { git: false }));
     assert.equal(coverage.outcome, 'ok');
@@ -101,12 +123,38 @@ describe('disownedPattern', () => {
     assert.ok(new RegExp(p).test('../vendor/a.js'));
   });
 
+  it('refuses a cwd inside a disowned tree, where no relative pattern can cover it', () => {
+    assert.throws(() => build(['sessions/a.js'], owned('src/a.js'), path.join(root, 'sessions')), /disowned/);
+    assert.throws(() => build(['sessions/a.js'], owned('src/a.js'), path.join(root, 'sessions', 'deep')), /disowned/);
+  });
+
   it('is null when there is nothing to exclude or ownership was not asked', () => {
     assert.equal(build([], owned('a.js')), null);
     assert.equal(disownedPattern({ disowned: null, ownedFiles: [], repoRoot: root }), null);
   });
 
-  it('drives the real cruise with 20,000 interleaved paths', async () => {
+  it('cruises a populated tree of interleaved owned and disowned directories', async (t) => {
+    const files = {};
+    for (let i = 0; i < 300; i++) {
+      files[`scripts/d${i}/gen.mjs`] = 'export const g = 1;\n';
+      files[`scripts/m${i}/gen.mjs`] = 'export const g = 1;\n';
+      files[`scripts/m${i}/own.mjs`] = 'export const o = 1;\n';
+    }
+    const repo = tmpRepo(files);
+    const rels = Object.keys(files);
+    const started = Date.now();
+    const options = await buildCruiseOptions({
+      repoRoot: repo, disowned: new Set(rels.filter((r) => r.endsWith('gen.mjs'))),
+      ownedFiles: rels.filter((r) => r.endsWith('own.mjs')).map((r) => path.join(repo, r)), cwd: process.cwd(),
+    });
+    const { cruise } = await import('dependency-cruiser');
+    const result = await cruise([path.join(repo, 'scripts')], options);
+    assert.equal(result.output.modules.length, 300);
+    assert.ok(result.output.modules.every((m) => m.source.endsWith('own.mjs')));
+    t.diagnostic(`900 files cruised-or-excluded in ${Date.now() - started}ms, heap ${Math.round(process.memoryUsage().heapUsed / 1e6)}MB`);
+  });
+
+  it('builds a 20,000-path pattern the real cruise accepts', async () => {
     const disowned = [];
     const mine = [];
     for (let i = 0; i < 10_000; i++) {

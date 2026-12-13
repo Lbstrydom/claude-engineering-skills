@@ -228,6 +228,19 @@ describe('index freshness — how far the active index trails the default branch
     assert.equal(f.behind, 1);
   });
 
+  for (const [name, failingPair] of [['remote-in-local', 0], ['local-in-remote', 1]]) {
+    it(`a failed ancestry probe (${name}) is UNKNOWN, never "origin is the tip"`, () => {
+      const atOrigin = git(['rev-parse', 'origin/main']).trim();
+      commit(clone, 'a.txt', 'unpushed\n', 'unpushed');
+      const real = runnerFor(clone);
+      let probes = 0;
+      const run = (args) => (args[0] === 'merge-base' && probes++ === failingPair
+        ? { status: null, error: new Error('spawn ETIMEDOUT'), stdout: '' } : real(args));
+      const f = assessIndexFreshness({ run, indexCommit: atOrigin });
+      assert.equal(f.state, 'unknown', f.detail);
+    });
+  }
+
   it('a shallow clone AT the tip is current — equality needs no history', () => {
     const shallow = path.join(root, 'shallow-tip');
     makeCheckedGit(() => root)(['clone', '-q', '--depth', '1', `file://${remote.replace(/\\/g, '/')}`, shallow]);
