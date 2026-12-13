@@ -8,6 +8,19 @@
  *
  * @module scripts/lib/store/run-scope
  */
+import { one } from '../db/query.mjs';
+
+/**
+ * Whether `repoId` may write to `runId`: true when no repoId was supplied, or the run is that repo's.
+ * A run's `repo_id` never changes, so a preceding SELECT is sound. Query errors propagate.
+ * @param {string} runId
+ * @param {string|null|undefined} repoId
+ * @returns {Promise<boolean>}
+ */
+export async function runOwnedBy(runId, repoId) {
+  if (repoId == null) return true;
+  return !!(await one('SELECT 1 AS ok FROM audit_runs WHERE id = $1 AND repo_id = $2', [runId, repoId]));
+}
 
 /**
  * Pass names of populations that are NOT the audit ledger's: the final reviewer's two roles (adjudicated by

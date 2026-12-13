@@ -1,7 +1,7 @@
 /**
  * @fileoverview DB-integration proof for `recordFindings`'s NOT-NULL
  * write-boundary guard (`filterPersistableRows` in
- * scripts/lib/store/runs-findings.mjs). No existing test in this repo calls
+ * scripts/lib/store/runs-findings/record-findings.mjs). No existing test in this repo calls
  * `recordFindings` against a live database, so the pure-filter unit tests
  * (tests/store-finding-verification-persistence.test.mjs) prove the FILTER
  * decision in isolation but not that `recordFindings` actually persists
@@ -31,7 +31,7 @@ const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 // already uses. A loose /missing/i match (round-4 code-audit L1) would pass
 // against any producer-defect marker text, not just this exact one.
 const MISSING_CATEGORY_MARKER = (() => {
-  const src = fs.readFileSync('scripts/lib/store/runs-findings.mjs', 'utf8');
+  const src = fs.readFileSync('scripts/lib/store/runs-findings/record-findings.mjs', 'utf8');
   const m = src.match(/const MISSING_CATEGORY_MARKER = '([^']+)'/);
   assert.ok(m, 'precondition: MISSING_CATEGORY_MARKER is declared in the module');
   return m[1];

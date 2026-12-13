@@ -15,6 +15,7 @@
  */
 
 import { one, many, updateWhere, query, withTx } from '../../db/query.mjs';
+import { isSentinel } from '../../model-resolver.mjs';
 import { isCloudEnabled } from '../repo.mjs';
 import { describeSchemaFault } from '../../db/errors.mjs';
 
@@ -133,7 +134,9 @@ export async function getActiveSnapshot(repoId) {
     // catch would leave the NEXT schema drift equally silent.
     const note = describeSchemaFault(err, 'getActiveSnapshot');
     if (note) process.stderr.write(note);
-    return null;
+    // Rethrown: null means "no snapshot", and a caller told that on a query fault
+    // publishes a partial index or reports nothing to compare.
+    throw err;
   }
 }
 
@@ -142,7 +145,12 @@ export async function getActiveSnapshot(repoId) {
  * `model` MUST be a concrete provider id (never a sentinel string).
  */
 export async function setActiveEmbeddingModel({ repoId, model, dim }) {
-  if (!model || !dim) throw new Error('model and dim are both required');
+  if (typeof model !== 'string' || !model || model !== model.trim() || isSentinel(model)) {
+    throw new Error(`setActiveEmbeddingModel: model must be a concrete provider id (got ${JSON.stringify(model)})`);
+  }
+  if (!Number.isInteger(dim) || dim <= 0) {
+    throw new Error(`setActiveEmbeddingModel: dim must be a positive integer (got ${JSON.stringify(dim)})`);
+  }
   if (!await isCloudEnabled()) return { written: false, cloud: false };
   let updated;
   try {
