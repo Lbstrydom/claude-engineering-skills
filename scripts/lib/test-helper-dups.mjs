@@ -34,7 +34,7 @@ const shapeOf = (node) => JSON.stringify(node, (key, value) => {
 /**
  * Top-level `const X = init` declarations of `src` (exported or not).
  * Throws on a file that does not parse: an unread file must never pass.
- * @returns {{name: string, shape: string, size: number, start: number, line: number}[]}
+ * @returns {{name: string, shape: string, exported: boolean, start: number, line: number}[]}
  */
 export function topLevelConsts(src) {
   const { program } = parse(src, { sourceType: 'unambiguous', allowReturnOutsideFunction: true });
@@ -44,17 +44,17 @@ export function topLevelConsts(src) {
     if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') continue;
     for (const d of decl.declarations) {
       if (d.id.type !== 'Identifier' || !d.init) continue;
-      out.push({ name: d.id.name, shape: shapeOf(d.init), size: d.init.end - d.init.start, start: d.start, line: d.loc.start.line });
+      out.push({ name: d.id.name, shape: shapeOf(d.init), exported: stmt !== decl, start: d.start, line: d.loc.start.line });
     }
   }
   return out;
 }
 
-/** Consolidated helpers: every non-trivial const declared after the section marker. */
+/** Consolidated helpers: every EXPORTED const declared after the section marker (a private one cannot be imported). */
 export function consolidatedHelpers(fixturesSrc) {
   const at = fixturesSrc.indexOf(SECTION_MARKER);
   if (at < 0) throw new Error(`fixtures.mjs lost its "${SECTION_MARKER}" marker`);
-  return topLevelConsts(fixturesSrc).filter((c) => c.start > at && c.size >= 20);
+  return topLevelConsts(fixturesSrc).filter((c) => c.start > at && c.exported);
 }
 
 /** Copies of `helpers` in `src`: `[{name, helper, line}]`. */

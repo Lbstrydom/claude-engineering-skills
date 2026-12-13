@@ -35,7 +35,7 @@ Code Trace: `tests/helpers/fixtures.mjs` (already home to `SHA`, `useTempDirs`, 
 ## Sustainability Notes
 
 New helper copies are caught under any local name. Adding a helper = add an export after the marker in `fixtures.mjs`
-(an initialiser of 20+ chars is auto-covered).
+(every exported const there is covered).
 
 ## File-Level Plan
 

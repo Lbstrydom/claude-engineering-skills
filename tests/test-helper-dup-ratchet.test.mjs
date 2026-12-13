@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { consolidatedHelpers, findCopies, listTestFiles, topLevelConsts } from '../scripts/lib/test-helper-dups.mjs';
+import { consolidatedHelpers, findCopies, listTestFiles, topLevelConsts, SECTION_MARKER } from '../scripts/lib/test-helper-dups.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES = path.join(REPO, 'tests/helpers/fixtures.mjs');
@@ -44,6 +44,11 @@ describe('test-helper duplication ratchet', () => {
     const own = topLevelConsts("const h = () => 'a b and more text';");
     assert.equal(findCopies("const x = () => 'a b and more text';", own).length, 1);
     assert.deepEqual(findCopies("const x = () => 'a  b and more text';", own), []);
+  });
+
+  it('the governed set is the exported consts, however short, and no private one', () => {
+    const fixtures = `// ${SECTION_MARKER}\nconst prefix = 'shared-test-prefix-value';\nexport const inc = (x) => x + 1;\n`;
+    assert.deepEqual(consolidatedHelpers(fixtures).map((h) => h.name), ['inc']);
   });
 
   it('a file that does not parse fails loudly instead of passing unread', () => {
