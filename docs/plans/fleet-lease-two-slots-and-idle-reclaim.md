@@ -413,6 +413,7 @@ criterion C below is the backstop.
     awake dormant) and rely on the slot helpers and `normalizeSlots`; the audit must see the seam between them.
 - **Cluster B** — Phases 4-5 — fix-gate: final
   - Coupling: the legacy proof and the status/verdict/docs read the on-disk shape Cluster A fixed.
+  - Additional files: `scripts/lib/fleet/argv.mjs` (modify), `scripts/fleet.mjs` (modify), `scripts/lib/prepush-step.mjs` (modify)
 - **Final gate**: consolidated Gemini review over the union diff.
 
 ## Audit trail
