@@ -87,3 +87,11 @@ test('R3-M6: the suggested --step-back command carries the current --dir and --p
   const line = s.lines.find((l) => l.startsWith('A signal fired'));
   assert.match(line, /--sid '[^']+' --mode code .*--dir '\/tmp\/my audit' --plan 'docs\/plans\/x\.md' --step-back/);
 });
+
+test('the suggested command single-quotes sid, --dir and --plan: a $(...) or backtick value is inert text', async () => {
+  const s = await buildCheckpointSection({ ...base, sid: 'a$(touch pwned)b', round: 4, auditDir: '/tmp/`id`/x', planFile: 'docs/$(rm -rf x).md' });
+  const line = s.lines.find((l) => l.startsWith('A signal fired'));
+  assert.ok(line.includes("--sid 'a$(touch pwned)b'"), line);
+  assert.ok(line.includes("--dir '/tmp/`id`/x'"), line);
+  assert.ok(line.includes("--plan 'docs/$(rm -rf x).md'"), line);
+});
