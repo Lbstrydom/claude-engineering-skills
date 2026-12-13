@@ -53,7 +53,7 @@ test('legacy perCommit without unitKey falls back to sha (no scoping)', () => {
 test('the external query selects and de-duplicates by unit identity', () => {
   assert.match(EXTERNAL_FINDINGS_SQL, /v\.audited_sha/);
   assert.match(EXTERNAL_FINDINGS_SQL, /v\.audited_tree/);
-  assert.match(EXTERNAL_FINDINGS_SQL, /DISTINCT ON \(v\.commit_sha, v\.audited_sha, v\.audited_tree, v\.arm, v\.canonical_id\)/);
+  assert.match(EXTERNAL_FINDINGS_SQL, /DISTINCT ON \(ar\.repo_id, v\.commit_sha, v\.audited_sha, v\.audited_tree, v\.arm, v\.canonical_id\)/);
 });
 
 test('pass-through commits keep one row per (commit, arm, canonical): the newest audit run, as before units', () => {

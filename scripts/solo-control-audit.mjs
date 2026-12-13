@@ -291,7 +291,7 @@ async function cmdRun() {
   } catch (err) { log(`FATAL: ${err.message}`); process.exit(2); }
   const { commits, covered } = plan;
   const requestedCommitShas = units.map((u) => u.commitSha);
-  const out = resumedOut(prior, { force, fresh: { armLabel: label, model, modelArg, stageType: STAGE_TYPE, generatedFor: requestedCommitShas, findings: [], perCommit: [] }, rerunShas: commits.map((u) => u.commitSha), patch: { model, modelArg, generatedFor: [...new Set([...(prior?.generatedFor || []), ...requestedCommitShas])] } });
+  const out = resumedOut(prior, { force, fresh: { armLabel: label, model, modelArg, stageType: STAGE_TYPE, generatedFor: requestedCommitShas, findings: [], perCommit: [] }, rerunShas: commits.map((u) => ({ sha: u.commitSha, unitKey: u.resumeKey })), patch: { model, modelArg, generatedFor: [...new Set([...(prior?.generatedFor || []), ...requestedCommitShas])] } });
   out.armLabel = label;
   out.manifest = { ...(out.manifest || {}), resolvedModel: model, recipient, systemFingerprint: (out.manifest && out.manifest.systemFingerprint) || null };
 
@@ -341,6 +341,7 @@ async function cmdRun() {
   for (const unit of commits) {
     const sha = unit.commitSha; // display/label — the join key `cmdMerge`/`fetchExternalFindings` expect, unchanged
     const short = sha.slice(0, 8);
+    const ledgerUnit = unit.mode === 'discovered' ? unit.resumeKey : null; // manual commits keep their cell ids
     const root = locateCommit(unit.auditedSha || sha);
     if (!root) { log(`  ${short}: NOT FOUND in any local repo root — skipped`); out.perCommit.push({ sha, unitKey: unit.resumeKey, state: 'not-found' }); continue; }
     if (unit.mode === 'discovered' && !treeExists(root, unit.auditedTree)) {
@@ -395,7 +396,7 @@ async function cmdRun() {
           // so score drops it cohort-wide), and the run stops. Never spent past.
           budgetHit = budgetBreached(budgetUsd);
           if (budgetHit) {
-            recordCall({ arm: label, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: rep, resolvedModel: model, recipient, usage: null, state: 'provider-error' });
+            recordCall({ arm: label, unit: ledgerUnit, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: rep, resolvedModel: model, recipient, usage: null, state: 'provider-error' });
             break cells;
           }
           const beforeRetry = (u, noUsage) => retryBudgetVerdict(readLedger(CALL_LEDGER_PATH), budgetUsd, u, model, costFromUsage, { replyWithoutUsage: noUsage });
@@ -420,7 +421,7 @@ async function cmdRun() {
             fingerprintDrift = true;
           }
           recordCall({
-            arm: label, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: rep,
+            arm: label, unit: ledgerUnit, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: rep,
             resolvedModel: model, recipient, usage: r.usage, state: cellState, usageUnknown: usageUnknownFor(r, fp),
           });
           if (r.budgetStop) { budgetHit = budgetBreached(budgetUsd) || { spentUsd: 0, reason: 'unmeasured', unmeasured: 1, complete: false }; break cells; }
@@ -656,7 +657,7 @@ async function cmdApparatus() {
       repoBasename = pregate.repo || null;
       try { const gRoot = locateCommit(sha); if (!gRoot) throw new Error('commit not locatable — repo identity unknown'); authorizeAll([gptModel, gateModel], repoIdentityFor(gRoot), recipientPolicy); }
       catch (err) { log(`  ${short}: POLICY REFUSED (${err.message}) — skipped, not sent`); out.perCommit.push({ sha, repo: repoBasename, state: 'policy-refused', error: err.message }); continue; }
-      const credited = creditSharedPassRows(sha, label);
+      const credited = creditSharedPassRows(sha, label, pregate.spendIds ?? null);
       log(`  ${short}: gate-only, reusing pre-gate (${collected.length} finding(s), verified sha256; ${credited} shared 5-pass cell(s) credited to ${label})`);
     } else {
       const root = locateCommit(sha);
@@ -680,6 +681,11 @@ async function cmdApparatus() {
       passChunks = chunks.length;
       log(`  ${short}: ${repoBasename} · ${ext.diff.length} chars · ${chunks.length} chunk(s)`);
       const raw = [];
+      const spendIds = [];
+      // A regeneration removes the old artifact before it pays for anything: an interrupted run leaves none, and
+      // --gate-only then refuses instead of gating over a union the latest rows do not describe.
+      const writesPregate = label === PREGATE_BASE_ARM;
+      if (writesPregate) fs.rmSync(pregatePath(sha), { force: true });
       for (const passName of PASSES) {
         for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
           const chunk = chunks[chunkIndex];
@@ -698,15 +704,15 @@ async function cmdApparatus() {
           // credits itself via creditSharedPassRows (see its docstring for the
           // hardcoded-list bug this replaced). aggregateBudgetSpent still counts
           // the call once, by callId.
-          recordCall({ arm: label, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: 0, resolvedModel: gptModel, recipient: 'openai', usage: r.usage, state: r.state ?? 'ok' });
+          spendIds.push(recordCall({ arm: label, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: 0, resolvedModel: gptModel, recipient: 'openai', usage: r.usage, state: r.state ?? 'ok' }).spendId);
           for (const f of r.findings) raw.push(f);
         }
       }
       collected = dedupeFindings(raw); // "deduped 5-pass union" per plan §7
       // Write the immutable pre-gate artifact BEFORE calling any gate.
       gateDiff = ext.diff;
-      atomicWriteFileSync(pregatePath(sha), JSON.stringify({
-        sha, repo: repoBasename, files: ext.files, findings: collected, passChunks, findingsSha256: findingsDigest(collected), gptModel, generationFailedCells: genFailed,
+      if (writesPregate) atomicWriteFileSync(pregatePath(sha), JSON.stringify({
+        sha, repo: repoBasename, files: ext.files, findings: collected, passChunks, spendIds, findingsSha256: findingsDigest(collected), gptModel, generationFailedCells: genFailed,
         gateContext: gateDiff, gateContextScope: 'full', gateContextSha256: sha256hex(gateDiff), writtenAt: new Date().toISOString(),
       }, null, 2));
     }

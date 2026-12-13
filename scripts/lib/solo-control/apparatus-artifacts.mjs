@@ -73,8 +73,8 @@ export const pregatePath = (sha) => path.join(OUT_DIR, `S-pregate-${PREGATE_BASE
  * Returns the number of cells credited (0 when A never recorded any — the
  * gate arm is then honestly `partial` for this commit, never padded).
  */
-export function creditSharedPassRows(sha, label) {
-  const credits = sharedPassCreditRows(readLedger(CALL_LEDGER_PATH), { commit: sha, baseArm: PREGATE_BASE_ARM, label });
+export function creditSharedPassRows(sha, label, spendIds = null) { // null: an artifact written before it named its calls
+  const credits = sharedPassCreditRows(readLedger(CALL_LEDGER_PATH), { commit: sha, baseArm: PREGATE_BASE_ARM, label, spendIds });
   for (const row of credits) appendLedgerRow(CALL_LEDGER_PATH, row);
   return credits.length;
 }

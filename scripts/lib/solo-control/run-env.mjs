@@ -106,6 +106,11 @@ export function repoIdentityFor(root) {
   return canonicaliseRemoteUrl(tryGit(root, ['config', '--get', 'remote.origin.url'])?.trim() || null);
 }
 
+/** The `owner/repo` slug of the local root holding `commit`'s origin remote, the spelling `audit_repos.name` uses. */
+export function repoSlugFor(root) {
+  return repoIdentityFor(root)?.split('/').slice(-2).join('/') ?? null;
+}
+
 /**
  * Append one row to the shared exp-5 call ledger (docs/plans/reviewer-cost-
  * value-experiment.md §2) — every provider call this file makes for exp-5
@@ -139,11 +144,11 @@ export function refusedFor(models, root, policy) {
   try { authorizeAll(models, repoIdentityFor(root), policy); return null; } catch (err) { return err.message; }
 }
 
-export function recordCall({ arm, sharedBy = null, commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, recipient, usage, state, usageUnknown = false }) { // usageUnknown: a reply CAME BACK billed but reported no usable usage → a usage-bearing, unpriced row (unmeasured), never null
-  const callId = computeCallId({ commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel });
+export function recordCall({ arm, sharedBy = null, unit = null, commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, recipient, usage, state, usageUnknown = false }) { // usageUnknown: a reply CAME BACK billed but reported no usable usage → a usage-bearing, unpriced row (unmeasured), never null
+  const callId = computeCallId({ commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, unit });
   const priced = usage && !usageUnknown ? costFromUsage(usage, resolvedModel) : null;
   return appendLedgerRow(CALL_LEDGER_PATH, {
-    callId, spendId: computeSpendId(callId), arm, sharedBy, commit, repeat: repeatIndex, chunk: chunkIndex, pass, purpose,
+    callId, spendId: computeSpendId(callId), arm, sharedBy, commit, unit, repeat: repeatIndex, chunk: chunkIndex, pass, purpose,
     resolvedModel, recipient,
     usage: usageUnknown ? {} : usage ? { input_tokens: usage.input_tokens ?? usage.prompt_tokens ?? 0, output_tokens: usage.output_tokens ?? usage.completion_tokens ?? 0 } : null,
     costUsd: priced?.priced && !priced.unmeterable ? priced.totalUsd : null,

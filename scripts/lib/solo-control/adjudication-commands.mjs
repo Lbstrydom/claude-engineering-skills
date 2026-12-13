@@ -16,7 +16,7 @@ import {
   refusedFor,
   listSFindings,
   STAGE_TYPE,
-  CALL_LEDGER_PATH,
+  CALL_LEDGER_PATH, repoSlugFor
 } from './run-env.mjs';
 import {
   positiveInt,
@@ -225,6 +225,12 @@ export async function cmdJudgeGpt() {
  * so re-audits of the same commit don't inflate an arm's count.
  */
 
+/** The repository a commit's external rows must come from, or null when it cannot be told. */
+function targetRepoFor(commit) {
+  const root = locateCommit(commit);
+  return root ? repoSlugFor(root) : null;
+}
+
 export async function cmdMerge() {
   // Re-running merge REPLACES the canonical sheet: hours of human labels, proofs and cluster edits vanish. Refuse before any (paid) clustering.
   if (!hasFlag('overwrite-labeled') && fs.existsSync(BLIND_CSV)) {
@@ -285,7 +291,7 @@ export async function cmdMerge() {
   // Uniform blind rows. `detail` is truncated to ONE length for every arm so
   // verbosity/style can't leak arm identity (brainstorm: finding-style mismatch).
   const DETAIL_CAP = 220;
-  const unitScoped = scopeExternalToUnits(await fetchExternalFindings(commits, STAGE_TYPE), soloRuns, { allowConflation: hasFlag('allow-unit-conflation') }); // commit_sha is shared by rounds on one HEAD: scope to the audited unit, refuse conflation
+  const unitScoped = scopeExternalToUnits(await fetchExternalFindings(commits, STAGE_TYPE), soloRuns, { allowConflation: hasFlag('allow-unit-conflation'), targetFor: targetRepoFor }); // commit_sha is shared by rounds on one HEAD: scope to the audited unit, refuse conflation
   unitScoped.logs.forEach((l) => log(l)); if (unitScoped.refuse) process.exit(4);
   const ext = unitScoped.rows;
   const extACommits = new Set(ext.filter((e) => e.arm === 'A').map((e) => e.commit_sha));
@@ -575,7 +581,8 @@ export async function cmdScore() {
   if (hasFlag('decide')) {
     const rows = readLedger(CALL_LEDGER_PATH);
     const arms = decisionArms(result.arms, armMeta); // every arm in the merged sheet, including a completed arm that found nothing
-    const expectedCellsFor = (commit, arm) => armFiles[arm]?.perCommit?.find((c) => c.sha === commit && c.state === 'ran')?.expectedCells ?? null;
+    const expectedCellsFor = (commit, arm) => (unit) => armFiles[arm]?.perCommit
+      ?.findLast((c) => c.sha === commit && c.state === 'ran' && (!unit || c.unitKey === unit))?.expectedCells ?? null;
     const { kept, dropped } = commitsCompleteForAllArms(rows, arms, commits, expectedCellsFor);
     const keptSet = new Set(kept);
     const rowsKept = rows.filter((r) => keptSet.has(r.commit));
