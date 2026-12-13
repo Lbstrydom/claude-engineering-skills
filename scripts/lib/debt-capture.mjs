@@ -22,6 +22,12 @@ import { scanForSecrets, redactFields, redactSecrets } from './secret-patterns.m
 import { resolveOwner } from './owner-resolver.mjs';
 import { compactRunKey } from './run-key.mjs';
 
+/** The files a finding is about; an EMPTY `affectedFiles` is no answer, so the primary file still counts. */
+function filesOf(finding) {
+  if (finding.affectedFiles?.length) return finding.affectedFiles;
+  return finding._primaryFile ? [finding._primaryFile] : [];
+}
+
 /**
  * Check whether a finding should be marked sensitive.
  *   Path check: any affectedFile matches isSensitiveFile()
@@ -34,7 +40,7 @@ export function computeSensitivity(finding) {
   const reasons = [];
 
   // Path-based check
-  const files = finding.affectedFiles || (finding._primaryFile ? [finding._primaryFile] : []);
+  const files = filesOf(finding);
   const sensitiveFiles = files.filter(f => isSensitiveFile(path.basename(f)));
   if (sensitiveFiles.length > 0) {
     reasons.push(`path:${sensitiveFiles.join(',')}`);
@@ -134,7 +140,7 @@ export function buildDebtEntry(finding, captureArgs) {
     category: cleaned.category || '',
     section: cleaned.section || '',
     detailSnapshot: (cleaned.detail || '').slice(0, DETAIL_SNAPSHOT_MAX),
-    affectedFiles: finding.affectedFiles || (finding._primaryFile ? [finding._primaryFile] : []),
+    affectedFiles: filesOf(finding),
     affectedPrinciples: finding.affectedPrinciples || (finding.principle ? [finding.principle] : []),
     pass: finding._pass || 'unknown',
     classification: finding.classification || null,
@@ -191,7 +197,7 @@ export function buildDebtEntry(finding, captureArgs) {
  */
 export function suggestDeferralCandidate(finding, { changedFiles = [] } = {}) {
   // If finding is in-scope and HIGH → must-fix, not candidate
-  const files = finding.affectedFiles || (finding._primaryFile ? [finding._primaryFile] : []);
+  const files = filesOf(finding);
   const inScope = files.some(f => changedFiles.some(cf => f.includes(cf) || cf.includes(f)));
 
   if (inScope && finding.severity === 'HIGH') {

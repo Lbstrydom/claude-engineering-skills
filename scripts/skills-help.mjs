@@ -19,7 +19,7 @@
  * @module scripts/skills-help
  */
 import fs from 'node:fs';
-import { ArgvError } from './lib/cli-io.mjs';
+import { ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { loadAllSkills, resolveSkillsRoot, SKILL_ROOT_CANDIDATES } from './lib/skills-index.mjs';
 import { assertRepoRoot } from './lib/assert-repo-root.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -179,7 +179,7 @@ async function main() {
     }
     throw err;
   }
-  if (args.help) { process.stdout.write(HELP_TEXT); process.exit(0); }
+  if (args.help) { process.stdout.write(HELP_TEXT); return finishAndExit(0); }
 
   const all = loadAllSkills();
 
@@ -210,7 +210,7 @@ async function main() {
     process.stdout.write(output);
     if (!output.endsWith('\n')) process.stdout.write('\n');
   }
-  process.exit(0);
+  return finishAndExit(0);
 }
 
 const isMain = isInvokedAsScript(import.meta.url);

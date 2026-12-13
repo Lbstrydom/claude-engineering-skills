@@ -21,6 +21,7 @@
  */
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import path from 'node:path';
+import { finishAndExit } from './lib/cli-io.mjs';
 import { lintSkill } from './lib/skill-refs-parser.mjs';
 
 const SKILLS_DIR = path.resolve('skills');
@@ -70,7 +71,7 @@ function main() {
   }
 
   process.stdout.write(`\n${B}check-skill-refs:${X} ${G}${passed} passed${X}, ${failed ? R : ''}${failed} failed${X}\n`);
-  process.exit(failed > 0 ? 1 : 0);
+  return finishAndExit(failed > 0 ? 1 : 0);
 }
 
 main();
