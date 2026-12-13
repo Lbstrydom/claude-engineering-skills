@@ -1,4 +1,5 @@
 # Experiment 7 — gpt-6.1-sol vs gpt-6-sol vs gpt-5.6-sol for the GPT auditor
+<!-- population: not-store-derived — every figure is from provider usage returned to the eval harness or a scratch probe on a pinned fixture; the store holds only the three screen runs as metrics -->
 
 **Date**: 2026-10-01 · **Role**: auditor (the 5-pass GPT generator) · **Question**:
 should `gpt-6.1-sol` be the GPT auditor, replacing the operator's local
@@ -69,6 +70,8 @@ same alternative bug, so the corpus is not discriminating between these models.
 | KD-018 (`2f577183`) — override looked up by `cand.id` before the frozen-id remap (`ledger.mjs:141`) | plausible | plausible | plausible |
 
 n=3, one rater. It licenses "not worse", nothing stronger.
+
+**Instrument defects found here, since fixed** ([plan](../plans/model-eval-instrument-defects.md), debt `6b2c88f77144`): raw per-case outputs now persist on every tier under `.audit/model-eval/`; a candidate that resolves to the baseline route is refused; identical arm scores report `UNDISTINGUISHABLE`. The corpus ceiling itself is unchanged.
 
 ## 2. Cost
 
