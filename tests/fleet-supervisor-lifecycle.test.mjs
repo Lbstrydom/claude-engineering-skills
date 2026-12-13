@@ -21,11 +21,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { spawnExec } from '../scripts/lib/fleet/checks.mjs';
 import { REAP_WIN_ORPHANS_JS } from '../scripts/lib/fleet/reap.mjs';
 import { cleanupFleetRoots, tmpRoot } from './helpers/fleet-repo.mjs';
+import { pidAlive as alive } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
 const IS_WIN = process.platform === 'win32';
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const settle = async (pid, ms = 5000) => { const end = Date.now() + ms; while (alive(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 100)); return alive(pid); };
 const killQuietly = (pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
 const waitFor = async (file, ms = 5000) => { const end = Date.now() + ms; while (!fs.existsSync(file) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); return fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8').trim()) : null; };

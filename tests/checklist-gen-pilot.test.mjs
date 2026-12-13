@@ -12,14 +12,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { buildChecklistText } from '../scripts/lib/checklist/gen.mjs';
 import { replayWindow, kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
-import { useTempDirs } from './helpers/fixtures.mjs';
+import { useTempDirs, readLf } from './helpers/fixtures.mjs';
 
 // Every temp dir this file makes is removed when it finishes.
 const mkTmp = useTempDirs(after);
 
 
 const REPO = path.resolve(import.meta.dirname, '..');
-const read = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const read = readLf;
 
 // Gate contract: checklist-gen-check-detects-a-hand-edit (scripts/gate-contracts/checklist-gen-check.json)
 test('regeneration is byte-identical to the committed .audit-loop/checklist.json', () => {

@@ -11,9 +11,10 @@ import os from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describeFinalGate, WEAKER_CHECK_SENTENCE, AZURE_PAIRING_SENTENCE } from '../scripts/lib/final-review/gate-label.mjs';
+import { readerOf } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
+const read = readerOf(REPO);
 
 describe('describeFinalGate', () => {
   test('labels by role + resolved provider, never by the artefact name', () => {

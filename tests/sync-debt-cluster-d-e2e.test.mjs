@@ -19,10 +19,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { stripAnsi as strip } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = 'scripts/.sync-manifest.json';
-const strip = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 const sha = (buf) => `sha256:${createHash('sha256').update(buf).digest('hex')}`;
 
 let tmp;

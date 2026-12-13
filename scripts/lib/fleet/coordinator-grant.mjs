@@ -53,21 +53,37 @@ const MARKER_PREFIX = '<!-- grant: coordinator-ship-batch';
 const fold = (s) => String(s).replace(/\r\n/g, '\n').replace(SINCE_RE, 'Since <DATE>:').replace(/[ \t]+$/gm, '');
 
 /**
- * Is line `i` inside a fenced code block? CommonMark rules: a fence opens with 3+ backticks or tildes (up to 3 spaces of indent),
- * and closes only with the SAME character, at least as many of them, and nothing after. A different character or a shorter
- * run inside an open fence is text, so `` ``` `` ... `~~~` ... marker is still fenced.
+ * A line (outside a code fence) that could OPEN a CommonMark HTML block: `<tag`, `</tag`, `<?`, `<!X`, `<![CDATA[`. A comment opener
+ * `<!--` is not one; comments have their own check. Deciding where such a block ENDS means re-implementing CommonMark's seven block
+ * kinds and their interaction with fences, which three audit rounds kept finding one more hole in. So the reader does not try: any
+ * such line above the marker refuses (fail closed), and the operator moves the grant above it or removes the HTML.
  */
-function fencedAt(lines, upTo) {
+const HTML_OPENER = /^ {0,3}<(?:\/?[A-Za-z]|\?|!(?!--))/;
+
+/**
+ * What is line `upTo` inside, and what HTML could be above it? CommonMark fence rules: a fence opens with 3+ backticks or tildes (up
+ * to 3 spaces of indent), and closes only with the SAME character, at least as many of them, and nothing after. A different
+ * character or a shorter run inside an open fence is text, so `` ``` `` ... `~~~` ... marker is still fenced.
+ * @returns {{fenced: boolean, prose: string[], htmlAt: number}} `prose` = lines before `upTo` outside any fence; `htmlAt` = the
+ *   1-based line of the first HTML-block opener among them, or 0
+ */
+function containerAt(lines, upTo) {
   let open = null;
+  let htmlAt = 0;
+  const prose = [];
   for (let i = 0; i < upTo; i++) {
-    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-    if (!m) continue;
+    const line = lines[i];
+    const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (open) {
+      if (m && m[1][0] === open.ch && m[1].length >= open.len && m[2].trim() === '') open = null;
+      continue;
+    }
     // CommonMark: the info string of a BACKTICK fence may not contain a backtick, so such a line is not an opener at all.
-    if (!open && m[1][0] === '`' && m[2].includes('`')) continue;
-    if (!open) open = { ch: m[1][0], len: m[1].length };
-    else if (m[1][0] === open.ch && m[1].length >= open.len && m[2].trim() === '') open = null;
+    if (m && !(m[1][0] === '`' && m[2].includes('`'))) { open = { ch: m[1][0], len: m[1].length }; continue; }
+    prose.push(line);
+    if (!htmlAt && HTML_OPENER.test(line)) htmlAt = i + 1;
   }
-  return open !== null;
+  return { fenced: open !== null, prose, htmlAt };
 }
 
 /**
@@ -88,10 +104,12 @@ export function parseShipBatchGrant(text) {
   if (exact.length + stray.length > 1) return { ok: false, code: 'grant-mismatch', reason: `the grant marker appears ${exact.length + stray.length} times: refusing an ambiguous grant` };
   const mi = exact[0];
   // A fence still open at the marker (by the CommonMark rules above) makes it an EXAMPLE, not a grant.
-  if (fencedAt(lines, mi)) return { ok: false, code: 'grant-mismatch', reason: 'the grant marker sits inside a code fence: an example, not a grant' };
+  const { fenced, prose, htmlAt } = containerAt(lines, mi);
+  if (fenced) return { ok: false, code: 'grant-mismatch', reason: 'the grant marker sits inside a code fence: an example, not a grant' };
   // ...and so does an HTML comment opened earlier and closed by the marker's own `-->`.
-  const before = lines.slice(0, mi).join('\n');
+  const before = prose.join('\n');   // a `<!--` shown inside a closed fence is literal text, not an open comment
   if (before.lastIndexOf('<!--') > before.lastIndexOf('-->')) return { ok: false, code: 'grant-mismatch', reason: 'the grant sits inside an HTML comment: not a grant' };
+  if (htmlAt) return { ok: false, code: 'grant-mismatch', reason: `an HTML block opener sits above the grant (line ${htmlAt}): the reader cannot prove the section is top-level Markdown, so move the grant above it or remove the HTML` };
   const hi = lines.lastIndexOf(GRANT_HEADING, mi);
   if (hi < 0) return { ok: false, code: 'grant-mismatch', reason: `the section heading ${JSON.stringify(GRANT_HEADING)} is not above the marker` };
   // The grant is the WHOLE section: nothing but blank lines may follow the marker before the next heading (a restriction added

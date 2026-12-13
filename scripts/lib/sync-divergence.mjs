@@ -53,6 +53,8 @@
 import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import path from 'node:path';
+import fs from 'node:fs';
 
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 import { shellQuoteSingle } from './shell-quote.mjs';
@@ -639,6 +641,30 @@ function staleRemedies(stale, repoPath) {
 }
 
 /**
+ * DIAGNOSTIC only (no decision reads it): what the source's `shallow` file holds at this instant, to identify its writer. Carries
+ * oids, size and times, never a path (sensitive-path rules). Never throws; a file it cannot read is said so.
+ */
+function describeShallowFile(sourceRoot, run) {
+  try {
+    const r = run(['rev-parse', '--git-path', 'shallow']);
+    if (r.error || r.status !== 0) return { exists: null, code: 'shallow-path-unknown' };
+    // Only the line ending git printed is removed: a directory name may itself end in a space.
+    const file = path.resolve(sourceRoot, String(r.stdout).replace(/\r?\n$/, ''));
+    // ONE descriptor for facts and content, so a concurrent replace cannot pair one file's times with another's oids. Bounded read.
+    const fd = fs.openSync(file, 'r');
+    try {
+      const st = fs.fstatSync(fd);
+      const buf = Buffer.alloc(Math.min(st.size, 4096));
+      const n = fs.readSync(fd, buf, 0, buf.length, 0);
+      const oids = buf.toString('utf-8', 0, n).split('\n').filter((l) => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(l));
+      return { exists: true, size: st.size, mtime: st.mtime.toISOString(), ageMs: Math.round(Date.now() - st.mtimeMs), total: st.size > n ? null : oids.length, truncated: st.size > n, oids: oids.slice(0, 5) };
+    } finally { fs.closeSync(fd); }
+  } catch (err) {
+    return err?.code === 'ENOENT' ? { exists: false } : { exists: null, code: err?.code ?? 'unknown' };
+  }
+}
+
+/**
  * Run-scoped answer to "is this file's content an EARLIER version of what upstream ships at this path?" (proposal 2221).
  *
  * A consumer's snapshot that is merely OUT OF DATE (disk equals upstream's version from two syncs ago, so it no longer equals the
@@ -694,6 +720,8 @@ export function createPriorUpstreamResolver({
       const err = String(r.stderr ?? '');
       const kind = /dubious ownership/i.test(err) ? 'dubious-ownership' : /not a git repository/i.test(err) ? 'not-a-git-repository' : /permission denied|EACCES/i.test(err) ? 'permission-denied' : err.trim() ? 'other' : 'none';
       stats.shallowProbe = { status: r.status ?? null, stdout: String(r.stdout ?? '').trim().slice(0, 40), error: r.error?.code ?? null, stderrKind: kind };
+      // Read NOW: whoever wrote it may remove it before the abort block prints (flake a64c1d9e0b7f, writer unknown).
+      if (stats.shallowProbe.stdout === 'true') stats.shallowProbe.shallowFile = describeShallowFile(sourceRoot, run);
     }
     return complete;
   }

@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import * as L from '../scripts/lib/fleet/lease.mjs';
 import * as R from '../scripts/lib/fleet/lease-run.mjs';
+import { leaseOk as ok, repoOfAB as repoOf } from './helpers/fixtures.mjs';
 
 const { LeaseSchema, decideAcquire, decideRelease, emptyLease, readLease, transactLease } = L;
 
@@ -22,10 +23,8 @@ const aliveProbe = { scope: SCOPE, isPidAlive: () => true };
 const runProbe = { scope: SCOPE, isPidAlive: (pid) => pid === 4242 };
 const A = { repoKey: 'aaaaaaaaaaaa', holder: 'sync-pr' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'main' };
-const repoOf = (id) => (id.repoKey.startsWith('a') ? 'o/a' : 'o/b');
 const T = (hm) => new Date(`2026-10-15T${hm}:00.000Z`);
 const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), ...extra });
-const ok = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
 const acq = (lease, id, extra, when) => decideAcquire(lease, q(id, { newToken: '1111111111111111', pid: 1, ...extra }), T(when), probe);
 
 let dir;

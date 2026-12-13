@@ -4,10 +4,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeEffect, coveredAccounts } from '../scripts/lib/friction/retro/effect.mjs';
+import { isoOfMs as iso } from './helpers/fixtures.mjs';
 
 const DAY = 86_400_000;
 const T = Date.parse('2026-10-01T00:00:00Z');
-const iso = (ms) => new Date(ms).toISOString();
 const FP = 'aaaaaaaaaaaaaaaa';
 const decision = { identity: `fingerprint:${FP}`, evidenceFingerprints: [FP], fingerprintVersion: 1 };
 const active = { status: 'active', at: iso(T), provenance: 'github-merge-commit' };

@@ -79,6 +79,7 @@ This is the list to read when asking "what is in flight?".
 | [the base-lag restore must not manufacture a divergence](./sync-refused-manifest-base.md) | `Approved` |  |
 | [sync-to-repos debt cluster (16 still-present defects)](./sync-to-repos-debt-cluster.md) | `Approved` |  |
 | [Telemetry linkage as a structural contract](./telemetry-linkage-structural.md) | `In Progress` |  |
+| [Test-Helper Consolidation + Duplication Ratchet](./test-helper-consolidation.md) | `In Progress` |  |
 | [make `npm test` hang-proof (a per-test stall limit and an idle watchdog)](./test-runner-hang-guard.md) | `In Progress` | implemented and audited on branch claude/wonderful-vaughan-7cdb0c; PR open, merge pending |
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
@@ -377,6 +378,7 @@ source comments that no docs linter sees — stays valid.
 | [Self-Hosted Runner Management (optional, machine-aware)](./self-hosted-runner-management.md) | `Complete` | implemented 2026-08-23 across three clusters: `4a6f85ae`… |
 | [Remove the legacy fallback from the tiered-SHADOW path](./shadow-no-legacy-fallback.md) | `Complete` | implemented 2026-07-17 via `/cycle --autonomous`. Plan-audit: 3 GPT rounds (7 findings, all fixed) + Gemini… |
 | [Shadow write-gate + orchestrator smoke execution](./shadow-write-gate-and-orchestrator-smoke.md) | `Complete` |  |
+| [record the writer of `.git/shallow` when flake a64c1d9e0b7f hits](./shallow-writer-diagnostics.md) | `Complete` | shipped in the PR that adds this plan (diagnostics only; debt a64c1d9e0b7f stays open) |
 | [Shared cloud-config file for consumer repos](./shared-cloud-config.md) | `Complete` |  |
 | [Shared-Env Loading Root-Fix + Contract Guard (+ cache-seed experiment record)](./shared-env-loading-root-fix.md) | `Complete` |  |
 | [ship-commit refuses an audit marker that describes another branch's code](./ship-commit-marker-provenance.md) | `Complete` | shipped in #262 (status reconciled against merged PRs 2026-10-25) |
@@ -396,6 +398,7 @@ source comments that no docs linter sees — stays valid.
 | [Symbol-Index / Arch-Memory Pipeline Reliability Hardening](./symbol-index-pipeline-reliability-hardening.md) | `Complete` | all 5 execution clusters (A-E) built and audited via `/cycle --autonomous` on 2026-07-27; consolidated… |
 | [a closed sync PR must not strand the manifest — adopt, and count refusals honestly](./sync-closed-sync-pr-adoption.md) | `Complete` |  |
 | [Sync contract batch (cluster B)](./sync-contract-batch-b.md) | `Complete` | implemented 2026-10-25; audit-plan 3 rounds (Gemini APPROVE), audit-code 5 rounds + Gemini APPROVE (round 2) |
+| [sync journal precondition, fresh managed-block write, future-receipt refusal](./sync-journal-and-managed-block-write-order.md) | `Complete` | shipped in the PR that adds this plan (audit-code converged, Gemini final gate approve) |
 | [Sync output drift classification](./sync-output-drift-classification.md) | `Complete` | `/audit-code` converged 2026-09-10… |
 | [Sync ownership from content, not a tracked artifact](./sync-ownership-from-content.md) | `Complete` | all sections (§0 rollback detection, §A content-derived ownership, §B untrack consumer manifest) implemented… |
 | [sync-pr supersedes an older open sync PR](./sync-pr-supersede-open-sync-pr.md) | `Complete` | shipped in #230, #238, #242 (status reconciled against merged PRs 2026-10-25) |
@@ -406,6 +409,7 @@ source comments that no docs linter sees — stays valid.
 | [Tech Debt Wave 2 — Responsibility Splits & Safety Fixes](./tech-debt-wave-2.md) | `Complete` | shipped — `scripts/shared.mjs` god-module split into focused `scripts/lib/*.mjs` files: `code-analysis.mjs`,… |
 | [Tech Debt Wave 3 — Lint Modernization + Cognitive-Complexity Sweep](./tech-debt-wave-3.md) | `Complete` | all 5 PRs shipped 2026-04-27 |
 | [Test-Campaign Controls — heartbeat, audit canary, close-out claims check, `/plan --campaign`](./test-campaign-controls.md) | `Complete` | shipped in #329, #332 and #333 (canary 11/11). Optional: make `AUDIT_CANARY` on by default… |
+| [tests must not queue on the machine's real fleet lease](./test-lease-isolation.md) | `Complete` |  |
 | [Tiered Testing Doctrine + Egress/Relocation Behavioral-Gap Backfill](./testing-doctrine-and-egress-relocation-gaps.md) | `Complete` |  |
 | [Tier-1 tooling fixes (from the wine-cellar-app session feedback)](./tier1-tooling-fixes.md) | `Complete` | 2026-06-28 — /audit-code GPT R3 PASS; Gemini R2 APPROVE |
 | [Decompose `tiered-pipeline.mjs` and `refresh.mjs::main()` God-Modules](./tiered-pipeline-refresh-god-module-decomposition.md) | `Complete` | implemented autonomously via `/cycle --autonomous` (both clusters), audited… |

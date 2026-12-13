@@ -47,3 +47,11 @@ The ABORT block of the sync now appends `(prior-upstream history: {logCalls, blo
    The suite's history-dependent DIAGNOSTIC ("f3b37321 is among the last 100 versions of the path") passed in the failing run, which argues against this, but it checks the repository history, not the exact git invocation the sync made.
 2. git version or git configuration on the runner.
 3. Timing or co-scheduling under that shard plan.
+
+## Recurrences and the second instrument (2026-12-13, #653)
+
+The subtest failed twice on #653 (heads `ec3b5267`, `596bb0fd`, run `49097951374` shard 3, plan `d3c8aa7808a8`) with `nullWhy: history-incomplete`,
+`logCalls: 0`, `shallowProbe {status 0, stdout "true"}`: the probe itself succeeded and said shallow, while subtest 2 of the same suite, seconds earlier,
+needed complete history and passed. Two `node:22` container runs of that shard (git trace2 on every process, a 10 ms watcher on the checkout's
+`.git/shallow`, once with GitHub as origin on the PR merge ref) never produced the file. The writer is unknown. `shallowProbe.shallowFile`
+(oids, mtime, age) and the test's `a64c1d9e0b7f shallow diagnostics` block now record it: read the commit subject first.

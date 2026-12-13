@@ -15,12 +15,13 @@ import path from 'node:path';
 import * as L from '../scripts/lib/fleet/lease.mjs';
 import * as R from '../scripts/lib/fleet/lease-run.mjs';
 import { LIMITS, withRunner } from '../scripts/lib/fleet/lease-model.mjs';
+import { leaseOk as ok, probeFor } from './helpers/fixtures.mjs';
 
 const { LeaseSchema, decideAcquire, decideAnnounce, decideRelease, emptyLease } = L;
 
 const SCOPE = 'win32:box';
 /** Pids in `alive` are running; every other pid is dead. */
-const probeOf = (...alive) => ({ scope: SCOPE, isPidAlive: (p) => alive.includes(p) });
+const probeOf = probeFor(SCOPE);
 const Y = { repoKey: 'aaaaaaaaaaaa', holder: 'main' };       // a developer's local repo
 const Z = { repoKey: 'bbbbbbbbbbbb', holder: 'main' };       // another local repo, holding the slot at first
 const X = { repoKey: 'cccccccccccc', holder: 'gha' };        // the self-hosted runner's checkout
@@ -31,7 +32,6 @@ const repoOf = (id) => LABEL[id.repoKey[0]];
 const T = (hm) => new Date(`2026-11-28T${hm}:00.000Z`);
 const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), forMin: 30, ...extra });
 const run = (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
-const ok = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
 const waiterOf = (lease, id) => (lease.waiters ?? []).find((w) => w.repoKey === id.repoKey);
 const valid = (lease) => { const r = LeaseSchema.safeParse(lease); assert.equal(r.success, true, JSON.stringify(r.error?.issues)); return lease; };
 const ZTOKEN = 'bbbbbbbbbbbbbbbb';

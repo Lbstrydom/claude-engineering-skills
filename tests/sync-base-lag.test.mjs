@@ -21,10 +21,9 @@ import { spawnRunner } from '../scripts/lib/sync-pr.mjs';
 import { spawnRunner as spawnRunnerDirect } from '../scripts/lib/sync-base-lag.mjs';
 import { seedInstalledDeps, runSyncCli, whySyncFailed } from './helpers/consumer-fixture.mjs';
 import { git } from './lib/hook-test-helpers.mjs';
-import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
+import { mkdtemp, rmrf, stripAnsi } from './helpers/fixtures.mjs';
 
 const tmpDir = mkdtemp;
-const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 
 // ── A. the decision table ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('classifyBaseLag', () => {

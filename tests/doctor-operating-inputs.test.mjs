@@ -10,12 +10,13 @@ import {
 } from '../scripts/lib/doctor/operating-inputs.mjs';
 import { TIER_PROTOCOL_MARKER } from '../scripts/lib/test-tier.mjs';
 import { writeSuiteRunRecord, gitCommonDir } from '../scripts/lib/suite-run-record.mjs';
+import { isoAgoFrom } from './helpers/fixtures.mjs';
 
 const made = [];
 after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 const tmp = (p = 'op-inputs-') => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p))); made.push(d); return d; };
 const NOW = new Date('2026-10-14T12:00:00.000Z');
-const iso = (msAgo) => new Date(NOW.getTime() - msAgo).toISOString();
+const iso = isoAgoFrom(NOW);
 const HOUR = 3_600_000;
 
 describe('classifyRunsOn: one label policy, no prefix guessing', () => {

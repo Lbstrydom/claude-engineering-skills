@@ -11,7 +11,6 @@ import { execFileSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { buildSnapshot, loadSide, computeProtected, runGate } from '../scripts/lib/gate-provenance/snapshot.mjs';
 
-const rm = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 const REG = {
   version: 1,
   files: [
@@ -433,6 +432,7 @@ test('a supplied base install is linked instead of installing again', () => {
 
 // ── CLI ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 import { spawnSync } from 'node:child_process';
+import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 const CLI = path.resolve(import.meta.dirname, '..', 'scripts', 'gate-provenance.mjs');
 const cli = (args, cwd, env = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', env: { ...sanitizeGitEnv(cwd), ...env } });

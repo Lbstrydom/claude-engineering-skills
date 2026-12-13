@@ -82,6 +82,14 @@
       ]
     },
     {
+      "path": ".test-helper-dup-baseline.json",
+      "kind": "set-of-allowances",
+      "knownFields": [
+        "_comment",
+        "tolerated"
+      ]
+    },
+    {
       "path": ".skill-consumer-refs-baseline.json",
       "kind": "set-of-allowances",
       "knownFields": [

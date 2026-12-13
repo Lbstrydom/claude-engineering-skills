@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { stripAnsi as strip } from './helpers/fixtures.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const execFileAsync = promisify(execFile);
@@ -49,7 +50,6 @@ const SUBJECT = '.claude/skills/plan/SKILL.md';
 const RETIRED = 'scripts/.claude-skills/lib/retired-by-upstream.mjs';
 const MANIFEST = 'scripts/.sync-manifest.json';
 
-const strip = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 const sha = (buf) => 'sha256:' + createHash('sha256').update(buf).digest('hex');
 
 let tmp;

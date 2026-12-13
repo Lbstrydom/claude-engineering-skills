@@ -14,6 +14,8 @@
  *
  * @module tests/helpers/fleet-repo
  */
+import { TEST_MACHINE_DIR } from './test-machine-dir.mjs';
+export { TEST_MACHINE_DIR };
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -158,14 +160,6 @@ function shimDirFor(dir) {
  * @param {object} [extra] env overrides
  * @param {{prependPath?: string[], basePath?: string[]}} [opts] `basePath` replaces the inherited PATH entries (tests)
  */
-/**
- * A throwaway machine-lease directory for this test process. `fleet` reads and writes ONE lease shared by every repo
- * on the machine (`FLEET_MACHINE_DIR`, default `~/.claude-fleet`); a test that inherited the default would read a real
- * gate slot, so its output would depend on what else the machine is doing. Never created unless a test writes a lease.
- */
-export const TEST_MACHINE_DIR = path.join(os.tmpdir(), `fleet-machine-test-${process.pid}`);
-process.on('exit', () => { try { fs.rmSync(TEST_MACHINE_DIR, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best effort */ } });
-
 export function scrubbedEnv(extra = {}, { prependPath = [], basePath } = {}) {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (/^GIT_/i.test(k)) delete env[k];

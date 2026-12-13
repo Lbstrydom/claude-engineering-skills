@@ -10,8 +10,8 @@ import {
 } from '../scripts/lib/ship-train/verify.mjs';
 import { gatherThinness, thinnessLine, THINNESS_CHILD_TIMEOUT_MS } from '../scripts/lib/ship-train/commands.mjs';
 import { FAILED_FILES_MARKER, parseFailedFilesPayload } from '../scripts/lib/failed-files-marker.mjs';
+import { oidOf as oid } from './helpers/fixtures.mjs';
 
-const oid = (c) => c.repeat(40);
 const M = FAILED_FILES_MARKER;
 const header = (tier, n) => `--- fleet: tier ${tier} attempt ${n} at 2026-11-13T07:00:00.000Z ---`;
 const logOf = (...sections) => sections.map(([tier, n, body]) => `\n${header(tier, n)}\n${body}\n`).join('');

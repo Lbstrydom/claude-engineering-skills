@@ -17,8 +17,8 @@ import { chunkLargeFile } from '../scripts/lib/code-analysis.mjs';
 import { readFilesAsAnnotatedContext, parseDiffText } from '../scripts/lib/diff-annotation.mjs';
 import { commentPrefixFor } from '../scripts/lib/file-taxonomy.mjs';
 import { countFindings } from '../scripts/audit-loop.mjs';
+import { coverageStats as stats } from './helpers/fixtures.mjs';
 
-const stats = (o = {}) => ({ requested: 0, full: [], headTruncated: [], budgetOmitted: [], unreadable: [], sensitiveExcluded: [], redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o });
 
 describe('a state outside the closed tool vocabulary is not "not applicable" (R1-M18)', () => {
   it('an unknown state counts as failed, so it can never hide behind an optimistic non-result', () => {

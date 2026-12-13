@@ -12,7 +12,6 @@ import { ev, oracleOf, requiredEvidence } from './helpers/fleet-ci-evidence-fx.m
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { git } from './helpers/git.mjs';
 import { cleanupFleetRoots } from './helpers/fleet-repo.mjs';
@@ -24,6 +23,7 @@ import {
   splitCommitMessage, aiTrailerMultiset, readBackReasons, runShippedHeadChild, partitionMembers, buildShipBatch,
   approveShipBatch, resumeShipBatch, writeShipBatch, SHIP_BATCH_SCHEMA, CHILD_SCHEMA, admitMember, readShipBatch, ciDecisionFor, admitShipBatchMember,
 } from '../scripts/lib/fleet/ship-batch.mjs';
+import { trackedMkdtemp } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
@@ -35,7 +35,7 @@ const MSG = [
 
 const tmpDirs = [];
 after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const mkTmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmpDirs.push(d); return d; };
+const mkTmp = trackedMkdtemp(tmpDirs);
 
 // ---- (1) pure ----------------------------------------------------------------------------------------------------------------
 describe('splitCommitMessage: lossless', () => {

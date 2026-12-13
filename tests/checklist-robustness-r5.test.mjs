@@ -7,23 +7,22 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { parseUnifiedDiff } from '../scripts/lib/checklist/match.mjs';
 import { loadChecklist } from '../scripts/lib/checklist/schema.mjs';
 import { getChecklistContext } from '../scripts/lib/checklist/context.mjs';
 import { replayWindow, kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
 import { seenPrsIn, SEEN_WINDOWS } from '../scripts/lib/checklist/frozen.mjs';
+import { checklistEntry as E, gitSanitized as git, trackedMkdtemp } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const PILOT = path.join(REPO, 'scripts', 'checklist-pilot.mjs');
 const CLI = path.join(REPO, 'scripts', 'checklist.mjs');
 const TMP = [];
-const mk = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); TMP.push(d); return d; };
+const mk = trackedMkdtemp(TMP);
 after(() => { for (const d of TMP) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
 function repo(files = { 'a.txt': 'x\n' }) {
   const dir = mk('checklist-r5-');
   git(dir, 'init', '-q', '-b', 'main'); git(dir, 'config', 'user.email', 't@x.test'); git(dir, 'config', 'user.name', 't'); git(dir, 'config', 'core.autocrlf', 'false');
@@ -32,7 +31,6 @@ function repo(files = { 'a.txt': 'x\n' }) {
   return dir;
 }
 const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
-const E = (id, trigger) => ({ id, trigger, check: `check ${id}`, incident: 'i', control: { path: 'x', text: 'y' } });
 
 // ── 1: M1 / M9 ─────────────────────────────────────────────────────────────
 test('a PR whose evaluation is INCOMPLETE is excluded from the statistics and from never-fired, and counted separately', () => {

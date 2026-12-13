@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import {
   classifyRecordState, parseFloorMarker, renderFloorMarker, prNumberFromEntryName, isFloorEntryName, parsePrMarkers, listingStart, RECHECK_DAYS,
 } from '../scripts/lib/ship-record/state.mjs';
+import { oidOf as sha } from './helpers/fixtures.mjs';
 
-const sha = (c) => c.repeat(40);
 const FLOOR = { file: '2026-11-10-000000-record-floor.md', ok: true, mergedThrough: '2026-11-10T00:00:00Z', covered: [10, 11] };
 const pr = (number, mergedAt, c) => ({ number, mergedAt, mergeCommit: c ? sha(c) : null, headRefName: 'b', url: '' });
 const base = (extra = {}) => ({ markerPresent: true, floors: [FLOOR], merged: { ok: true, complete: true, prs: [] }, baseMarkers: [], inBand: new Map(), ...extra });

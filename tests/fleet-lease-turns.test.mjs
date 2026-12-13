@@ -7,6 +7,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../scripts/lib/fleet/lease.mjs';
+import { leaseOk as ok } from './helpers/fixtures.mjs';
 
 const { LIMITS, LeaseSchema, decideAcquire, decideAnnounce, decideRelease, decideWait, emptyLease, settleQueue, summarise, renderStatus, nextLines } = L;
 
@@ -26,7 +27,6 @@ const rel = (lease, id, extra, when) => decideRelease(lease, q(id, extra), T(whe
 const ann = (lease, id, extra, when) => decideAnnounce(lease, q(id, { kind: 'ci', newId: 'abcd', ...extra }), T(when), probe);
 const wait = (lease, id, extra, when) => decideWait(lease, q(id, extra), T(when), probe);
 const grant = (lease, id, extra, when) => L.decideGrant(lease, q(id, extra), T(when), probe);
-const ok = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
 const lastAcquired = (l) => [...l.journal].reverse().find((e) => e.kind === 'acquired');
 const kinds = (l) => l.journal.map((e) => e.kind);
 const turnEnded = (l) => l.journal.filter((e) => e.kind === 'turn-ended').map((e) => e.reason);

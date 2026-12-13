@@ -14,8 +14,8 @@ import {
 } from '../scripts/lib/ship-train/commands.mjs';
 import { composeSquashMessage } from '../scripts/lib/ship-train/provenance.mjs';
 import { ArgvError } from '../scripts/lib/cli-io.mjs';
+import { oidOf as oid } from './helpers/fixtures.mjs';
 
-const oid = (c) => c.repeat(40);
 const BASE = oid('e');
 const RUN = 'bd49abc4-243e-42cc-85ec-e5d14328841d';
 const REPO = 'Lbstrydom/claude-engineering-skills';

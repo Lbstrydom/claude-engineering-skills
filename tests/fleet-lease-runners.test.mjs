@@ -16,22 +16,21 @@ import * as R from '../scripts/lib/fleet/lease-run.mjs';
 import { LIMITS, withRunner, reapRunners } from '../scripts/lib/fleet/lease-model.mjs';
 import { launcherChain } from '../scripts/lib/fleet/lease-cpu.mjs';
 import { leaseRunResult } from '../scripts/lib/fleet/lease-cmd.mjs';
+import { leaseOk as ok, repoOfAB as repoOf, probeFor } from './helpers/fixtures.mjs';
 
 const { LeaseSchema, decideAcquire, decideRelease, decideWait, decideWithdrawRunner, emptyLease, readLease, settleQueue } = L;
 
 const SCOPE = 'win32:box';
 /** Pids in `alive` are running; every other pid is dead. */
-const probeOf = (...alive) => ({ scope: SCOPE, isPidAlive: (p) => alive.includes(p) });
+const probeOf = probeFor(SCOPE);
 const A = { repoKey: 'aaaaaaaaaaaa', holder: 'main' };
 const TRAIN = { repoKey: 'aaaaaaaaaaaa', holder: 'train' };
 const CHIP = { repoKey: 'aaaaaaaaaaaa', holder: 'chip-1' };
 const CHIP2 = { repoKey: 'aaaaaaaaaaaa', holder: 'chip-2' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'main' };
-const repoOf = (id) => (id.repoKey.startsWith('a') ? 'o/a' : 'o/b');
 const T = (hm) => new Date(`2026-11-27T${hm}:00.000Z`);
 const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), forMin: 30, ...extra });
 const run = (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
-const ok = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
 const waiterOf = (lease, repoKey = 'aaaaaaaaaaaa') => (lease.waiters ?? []).find((w) => w.repoKey === repoKey);
 const valid = (lease) => { const r = LeaseSchema.safeParse(lease); assert.equal(r.success, true, JSON.stringify(r.error?.issues)); return lease; };
 /** B holds the slot from 08:00 for 60 minutes. */

@@ -58,8 +58,8 @@ describe('sync .gitattributes EOL pins', () => {
       'must derive the pins rather than inline a hand-kept list');
     assert.ok(src.includes('eolPins.uncovered'),
       'must act on the uncovered set — a derivation nobody checks is a list with extra steps');
-    assert.ok(src.includes('writeConsumerFile(repo.path, LAYOUT_CONSTANTS.GITATTRIBUTES_PATH, gaPreview.content)'),
-      'must write the .gitattributes block through the contained seam');
+    assert.ok(src.includes('[LAYOUT_CONSTANTS.GITATTRIBUTES_PATH, gaLines]') && src.includes('applyManagedBlock(') && src.includes('writeConsumerFile(repo.path, rel, text)'),
+      'must write the .gitattributes block, recomputed from a fresh read, through the contained seam');
   });
 });
 

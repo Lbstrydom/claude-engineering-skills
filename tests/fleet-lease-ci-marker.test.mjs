@@ -21,6 +21,7 @@ import { LIMITS, MACHINE_DIR_ENV, MACHINE_DIR_NAME, currentScope, defaultProbe, 
 import { settleQueue } from '../scripts/lib/fleet/lease-turns.mjs';
 import { cleanupFleetRoots, FLEET_CLI } from './helpers/fleet-repo.mjs';
 import { world } from './helpers/fleet-lease-world.mjs';
+import { leaseOk as ok, probeFor } from './helpers/fixtures.mjs';
 
 const { decideAcquire, decideRelease, decideWait, emptyLease } = L;
 
@@ -32,7 +33,7 @@ after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: tr
 const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'lease-ci-marker-')); tmpDirs.push(d); return d; };
 
 const SCOPE = 'win32:box';
-const probeOf = (...alive) => ({ scope: SCOPE, isPidAlive: (p) => alive.includes(p) });
+const probeOf = probeFor(SCOPE);
 /** A probe that reports `marks` as the honoured CI markers. */
 const marked = (base, marks) => ({ ...base, ciRunning: () => marks });
 const MARK = { file: '/m/1-1-0000000000000000.json', state: 'live', honoured: true, repo: 'o/ci', pid: 4242, since: '2026-11-29T08:00:00.000Z', startedAt: '2026-11-29T08:00:00.000Z', reason: 'running' };
@@ -46,7 +47,6 @@ const LABEL = { a: 'o/y', b: 'o/z', c: 'o/x', d: 'o/w' };
 const T = (hm) => new Date(`2026-11-29T${hm}:00.000Z`);
 const q = (id, extra = {}) => ({ identity: id, repo: LABEL[id.repoKey[0]], forMin: 30, ...extra });
 const run = (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
-const ok = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
 const ZTOKEN = 'bbbbbbbbbbbbbbbb';
 const heldByZ = (now = T('08:00'), probe = probeOf(900)) => ok(decideAcquire(emptyLease(), q(Z, { forMin: 60, pid: 900, newToken: ZTOKEN }), now, probe));
 

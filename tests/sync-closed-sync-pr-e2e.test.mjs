@@ -19,18 +19,18 @@ import { createHash } from 'node:crypto';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
 import { createFakeGh } from './helpers/fake-gh.mjs';
+import { readerOf, stripAnsi } from './helpers/fixtures.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_REL = 'tests/fixtures/expected-schema.json'; // raw-copied, with history: the prior-upstream oracle can answer
 const DST_REL = '.audit-loop/expected-schema.json';
 const SYNC_BRANCH = 'chore/sync-c105ed00';
 const GITHUB_URL = 'https://github.com/acme/consumer.git';
-const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 const sourceBlob = (rev) => execFileSync('git', ['-C', REPO_ROOT, 'show', `${rev}:${SRC_REL}`], { encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024 });
 const SOURCE_IS_SHALLOW = execFileSync('git', ['-C', REPO_ROOT, 'rev-parse', '--is-shallow-repository'], { encoding: 'utf-8' }).trim() === 'true';
 
 let tmp; let consumer; let fake; let tip; let older; let current;
-const read = (rel) => fs.readFileSync(path.join(consumer, rel), 'utf-8');
+const read = readerOf(() => consumer);
 const lastSync = () => JSON.parse(read('.sync-receipt.json')).recentSyncs[0];
 const sync = () => runSyncCli(['--target-path', consumer, '--no-prompt'], { env: fake.env });
 const githubHead = () => git(['rev-parse', 'origin/main'], consumer).trim(); // GitHub's default-branch head = the local bare origin's main
