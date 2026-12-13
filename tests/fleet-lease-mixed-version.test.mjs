@@ -31,7 +31,7 @@ before(async () => {
   }
   old = await import(pathToFileURL(path.join(DEST, 'scripts', 'lib', 'fleet', 'lease.mjs')).href);
 });
-after(() => fs.rmSync(DEST, { recursive: true, force: true }));
+after(() => fs.rmSync(DEST, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
 
 /** New code writes `state` to a lease directory; the old code reads it back. */
 function oldReads(state) {
