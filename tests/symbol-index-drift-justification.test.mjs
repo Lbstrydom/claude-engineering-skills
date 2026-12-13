@@ -78,9 +78,9 @@ describe('drift.mjs — PRAGMA_CANDIDATE_POOL_CAP (docs/plans/refactor-symbol-in
       'zero is a real measured total, not an unknown — it must not be swallowed by the guard');
   });
 
-  it('no duplicated literal: exactly one raw "10000" in drift.mjs — the constant\'s own definition (§1c one-sided-edit guard)', () => {
+  it('no duplicated literal: exactly one raw "20000" in drift.mjs — the constant\'s own definition (§1c one-sided-edit guard)', () => {
     const src = fs.readFileSync(path.join(process.cwd(), 'scripts', 'symbol-index', 'drift.mjs'), 'utf-8');
-    const literalOccurrences = (src.match(/\b10000\b/g) || []).length;
+    const literalOccurrences = (src.match(/\b20000\b/g) || []).length;
     assert.equal(literalOccurrences, 1, 'every use site must reference PRAGMA_CANDIDATE_POOL_CAP instead of re-typing the number');
   });
 });
