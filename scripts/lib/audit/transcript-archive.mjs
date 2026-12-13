@@ -195,7 +195,6 @@ export function sourceIsVolatile(absSrc, mainRoot) {
   return canonicalPathKey(own) !== canonicalPathKey(mainRoot);
 }
 
-// @duplicate-justification: target=scripts/lib/nav/schema.mjs:sha256 reason=nav-audit is not an allowed dependency of audit-orchestration (.audit-loop/domain-map.json allowedDeps), and 65 files in this repo construct sha256 digests locally rather than sharing a wrapper — a 1-line crypto call is not a shared abstraction here
 
 /**
  * Write `body` to `target` ONLY if `target` does not exist, with no
