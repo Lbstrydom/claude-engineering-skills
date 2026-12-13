@@ -194,12 +194,14 @@ export function assessPublishEligibility({ run, override = false }) {
  * <index>..<tip>` is also 0 when the index is AHEAD of the tip (published from
  * a feature branch that contains it), which is exactly the snapshot the guard
  * exists to keep out. So:
- *   index === tip                       → `current`
+ *   index === tip                       → `current` (needs no history)
  *   index is an ancestor of tip         → `behind` (N = rev-list --count)
  *   anything else (ahead, diverged)     → `off-branch`
  *   shallow clone / commit absent / git
  *   could not run / no default branch   → `unknown` (never `current`)
- * The tip is `origin/<default>` first — a local branch of the same name can be stale.
+ * The tip is `origin/<default>` as last fetched — a local branch of the same
+ * name can be stale — EXCEPT when the local branch strictly contains it
+ * (unpushed commits on the default branch, which the guard lets publish).
  *
  * @param {object} opts
  * @param {Function} opts.run - git runner (`makeGitRunner(repoRoot)`); injectable
@@ -212,15 +214,9 @@ export function assessIndexFreshness({ run, indexCommit }) {
   if (!indexCommit) return unknown('the active snapshot carries no commit');
   const def = resolveDefaultBranch({ run });
   if (!def.ok) return unknown(def.detail);
-  const tip = def.tips[0];
+  const tip = authoritativeTip(run, def.tips);
   const short = tip.replace(/^refs\/(?:remotes|heads)\//, '');
   const result = (state, behind, detail) => ({ state, behind, defaultBranch: def.name, tip, detail });
-
-  const shallow = run(['rev-parse', '--is-shallow-repository']);
-  if (execFailed(shallow) || shallow.status !== 0) return result('unknown', null, 'git could not report whether this clone is shallow');
-  if (String(shallow.stdout ?? '').trim() === 'true') {
-    return result('unknown', null, 'this clone is shallow, so its history cannot prove where the index sits');
-  }
 
   const sha = (rev) => {
     const r = run(['rev-parse', '--verify', '--quiet', `${rev}^{commit}`]);
@@ -228,10 +224,18 @@ export function assessIndexFreshness({ run, indexCommit }) {
     return r.status === 0 ? { ok: true, sha: String(r.stdout ?? '').trim() } : { ok: false, detail: null };
   };
   const index = sha(indexCommit);
-  if (!index.ok) return result('unknown', null, index.detail ?? `${String(indexCommit).slice(0, 8)} is not in this clone's history`);
   const head = sha(tip);
+  // Equality needs no history, so it is answered before the shallow refusal.
+  if (index.ok && head.ok && index.sha === head.sha) return result('current', 0, `at the tip of ${short}`);
+
+  const shallow = run(['rev-parse', '--is-shallow-repository']);
+  if (execFailed(shallow) || shallow.status !== 0) return result('unknown', null, 'git could not report whether this clone is shallow');
+  if (String(shallow.stdout ?? '').trim() === 'true') {
+    return result('unknown', null, 'this clone is shallow, so its history cannot prove where the index sits');
+  }
+
+  if (!index.ok) return result('unknown', null, index.detail ?? `${String(indexCommit).slice(0, 8)} is not in this clone's history`);
   if (!head.ok) return result('unknown', null, head.detail ?? `${short} does not resolve`);
-  if (index.sha === head.sha) return result('current', 0, `at the tip of ${short}`);
 
   const anc = run(['merge-base', '--is-ancestor', index.sha, head.sha]);
   if (execFailed(anc) || (anc.status !== 0 && anc.status !== 1)) return result('unknown', null, 'git could not decide ancestry');
@@ -242,6 +246,17 @@ export function assessIndexFreshness({ run, indexCommit }) {
   const behind = !execFailed(count) && count.status === 0 ? Number.parseInt(String(count.stdout ?? '').trim(), 10) : Number.NaN;
   if (!Number.isInteger(behind) || behind < 1) return result('unknown', null, 'git rev-list returned no usable count');
   return result('behind', behind, `${behind} commit${behind === 1 ? '' : 's'} behind ${short}`);
+}
+
+/** `tips` is remote-tracking first; the local ref wins only when it provably contains that. */
+function authoritativeTip(run, tips) {
+  const [remote, local] = tips;
+  if (!local) return remote;
+  const contains = (from, to) => {
+    const res = run(['merge-base', '--is-ancestor', from, to]);
+    return !execFailed(res) && res.status === 0;
+  };
+  return contains(remote, local) && !contains(local, remote) ? local : remote;
 }
 
 /**
