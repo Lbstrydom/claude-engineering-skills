@@ -79,7 +79,7 @@ export function parseGroups(text) {
 
 /** Extract a `Token: value` from a comment block. */
 function token(comment, name) {
-  const m = comment.match(new RegExp(`^${name}:\\s*(.+)$`, 'mi'));
+  const m = comment.match(new RegExp(`^${name}:[ \\t]*(\\S.*)$`, 'mi'));
   return m ? m[1].trim() : null;
 }
 

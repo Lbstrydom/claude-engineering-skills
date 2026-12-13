@@ -37,7 +37,9 @@ const DEFAULT_DOC = 'docs/architecture-intent.md';
  */
 export function extractDomainMapDomains(domainMapJson) {
   const parsed = JSON.parse(domainMapJson);
-  const rules = Array.isArray(parsed?.rules) ? parsed.rules : [];
+  // A `rules` of the wrong shape must not read as "no domains declared", which passes the check.
+  if (parsed?.rules !== undefined && !Array.isArray(parsed.rules)) throw new Error('domain map: `rules` is not an array');
+  const rules = parsed?.rules ?? [];
   return new Set(rules.map((r) => r.domain).filter((d) => typeof d === 'string' && d.length > 0));
 }
 
@@ -50,7 +52,17 @@ export function extractDomainMapDomains(domainMapJson) {
  * @returns {Set<string>}
  */
 export function extractDocDomains(docMarkdown) {
-  const lines = docMarkdown.split(/\r?\n/);
+  // A heading inside a fenced block is an example, not a section: blank those lines before looking for any heading.
+  let fence = null;
+  const lines = docMarkdown.split(/\r?\n/).map((line) => {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+      return '';
+    }
+    if (marker) { fence = marker; return ''; }
+    return line;
+  });
   let start = -1;
   for (let i = 0; i < lines.length; i++) {
     if (/^##\s+Domains\s*$/.test(lines[i])) { start = i; break; }

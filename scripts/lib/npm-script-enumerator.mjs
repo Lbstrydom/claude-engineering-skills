@@ -53,7 +53,9 @@ function findSyncedMarkdownFiles(consumerRoot) {
   } catch (err) {
     return { ok: false, error: `manifest parse failed: ${err.message}` };
   }
-  const mdKeys = Object.keys(manifest.files || {}).filter((k) => k.endsWith('.md'));
+  // No file list means nothing would be scanned, which would read as "no script targets missing".
+  if (Object.keys(manifest.files || {}).length === 0) return { ok: false, error: `manifest lists no files: ${manifestPath}` };
+  const mdKeys = Object.keys(manifest.files).filter((k) => k.endsWith('.md'));
   return { ok: true, mdKeys, manifest };
 }
 

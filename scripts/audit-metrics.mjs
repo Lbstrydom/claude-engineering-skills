@@ -25,7 +25,16 @@ const G = '\x1b[32m', Y = '\x1b[33m', R = '\x1b[31m', D = '\x1b[2m', B = '\x1b[1
 
 const args = process.argv.slice(2);
 const JSON_MODE = args.includes('--json');
-const DAYS = Number.parseInt(args[args.indexOf('--days') + 1] || '30', 10) || 30;
+let DAYS = 30;
+
+/** `--days N`: absent means 30; anything but a positive integer is an error, never silently 30. */
+export function parseDays(argv) {
+  const at = argv.indexOf('--days');
+  if (at === -1) return 30;
+  const value = argv[at + 1] ?? '';
+  if (!/^[1-9]\d*$/.test(value)) throw new Error(`--days needs a positive integer, got ${JSON.stringify(value)}`);
+  return Number(value);
+}
 
 // ── Data Fetching ───────────────────────────────────────────────────────────
 
@@ -208,5 +217,7 @@ async function main() {
 // `computeLocalMetrics` are also imported by the dashboard telemetry
 // collector, and importing must not trigger the CLI.
 if (isInvokedAsScript(import.meta.url)) {
+  try { DAYS = parseDays(args); }
+  catch (err) { console.error(err.message); process.exit(1); }
   main().catch(err => { console.error(err.message); process.exit(1); });
 }
