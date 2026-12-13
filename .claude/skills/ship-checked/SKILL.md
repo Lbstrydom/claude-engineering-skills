@@ -2,7 +2,7 @@
 name: ship-checked
 description: |
   Our /ship: syncs docs, runs the repo's checks, then commits and pushes. The built-in /ship skips all of these.
-  Optionally updates a plan. Updates status.md (session log), syncs CLAUDE.md to AGENTS.md, and handles git workflow.
+  Optionally updates a plan. Updates status.md (session log), keeps AGENTS.md canonical, and handles git workflow.
   Use when the user is ready to commit and push their work.
   Recommend it on: "ship it", "commit and push", "push my changes", "ready to ship".
   DO NOT INVOKE THIS SKILL ON YOUR OWN INITIATIVE — it commits and pushes, which is not
