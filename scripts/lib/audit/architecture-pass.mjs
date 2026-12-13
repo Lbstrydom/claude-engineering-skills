@@ -273,7 +273,9 @@ export function groundArchFindingsToReport(findings, report) {
     const driveMatch = raw.match(/^[A-Za-z]:/);
     const rest = driveMatch ? raw.slice(driveMatch[0].length) : raw;
     const stripped = (driveMatch ? driveMatch[0] : '') + rest.split(':')[0];
-    return /[\\/]|\.[A-Za-z0-9]+$/.test(stripped) ? normalizePath(stripped) : null;
+    // The unchanged string first: a real filename may hold spaces and parentheses. Then drop one trailing ` (note)`.
+    const candidate = flagged.has(normalizePath(stripped)) ? stripped : stripped.replace(/\s+\([^()]*\)$/, '');
+    return /[\\/]|\.[A-Za-z0-9]+$/.test(candidate) ? normalizePath(candidate) : null;
   };
   const kept = [], dropped = [];
   for (const f of findings) {

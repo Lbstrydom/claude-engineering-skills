@@ -37,7 +37,6 @@
  */
 
 // dotenv loaded by lib/config.mjs (worktree-safe discovery)
-import fs from 'node:fs';
 import { z } from 'zod';
 import { ProducerFindingSchema, WiringIssueSchema } from '../schemas.mjs';
 import {
@@ -74,6 +73,8 @@ import {
   PassFindingsSchema,
 } from './map-reduce-scheduler.mjs';
 import { finalizeRun } from './run-finalization.mjs';
+import { readDiffFile } from './diff-input.mjs';
+import { READ_BUDGETS } from './read-budgets.mjs';
 import {
   PASS_BACKEND_RUBRIC,
   PASS_FRONTEND_RUBRIC,
@@ -280,25 +281,11 @@ async function runLegacyProductionAuditImpl(ctx) {
   let diffLinesChanged = null;
   let diffFilesChanged = null;
   if (diffFile) {
-    try {
-      const diffContent = fs.readFileSync(diffFile, 'utf-8');
-      const lines = diffContent.split('\n');
-      diffLinesChanged = lines.filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---')).length;
-      diffFilesChanged = (diffContent.match(/^diff --git/mg) || []).length || changedFiles.length;
-    } catch (err) {
-      // --diff was EXPLICITLY passed but is unreadable. Don't warn-and-proceed (Gemini
-      // gate): silently degrading a targeted R2+ audit to no-annotation — or, for the
-      // `base..HEAD` range-misuse, auditing the wrong scope — is the quasi-silent
-      // failure A1 exists to kill. The user signalled intent by passing --diff; fail
-      // fast so they fix the invocation (a unified-diff FILE, not a git range).
-      const looksLikeRange = /\.\.|^[0-9a-f]{7,40}$/i.test(String(diffFile));
-      throw new Error(
-        `--diff "${diffFile}" is not a readable file (${err.code || err.message}). ` +
-        (looksLikeRange
-          ? `It looks like a git RANGE — --diff expects a unified-diff FILE: \`git diff base..HEAD > d.patch\` then \`--diff d.patch --changed <files>\`.`
-          : `Pass a readable unified-diff file, or omit --diff.`)
-      );
-    }
+    // `ctx.diffText` is the context builder's snapshot; a caller that builds its own ctx has none.
+    const diffContent = ctx.diffText ?? readDiffFile(diffFile);
+    const lines = diffContent.split('\n');
+    diffLinesChanged = lines.filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---')).length;
+    diffFilesChanged = (diffContent.match(/^diff --git/mg) || []).length || changedFiles.length;
   }
   if (diffFilesChanged == null && changedFiles.length > 0) diffFilesChanged = changedFiles.length;
 
@@ -421,7 +408,7 @@ async function runLegacyProductionAuditImpl(ctx) {
     if (guardMsg) throw new Error(guardMsg);
     if ((scopeMode !== 'full' || fileFilter) && subjectFiles.size > 0) {
       // The string cannot show an empty render (footers for omitted/sensitive files are non-empty); the stats can.
-      const { context: probe, stats: probeStats } = readFilesAsContextDetailed([...subjectFiles], { maxPerFile: 200, maxTotal: 4000 });
+      const { context: probe, stats: probeStats } = readFilesAsContextDetailed([...subjectFiles], READ_BUDGETS['subject-probe']);
       if (!probe || !probe.trim() || renderedNoFileBodies(probeStats)) {
         throw new Error(`audit aborted — ${subjectFiles.size} file(s) resolved but assembled to EMPTY implementation context (unreadable / sensitive-filtered / oversized); refusing to emit a verdict over an empty prompt.`);
       }
@@ -484,7 +471,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   const lineFocusBlock = focusBlock + LINE_ANCHOR_BLOCK + RENDER_MARKER_BLOCK; // ProducerFindingSchema passes only (+ render markers, audit-render-cut-markers D3); architecture/duplication/adjacency keep focusBlock
 
   // Read shared files ONCE — reuse across passes that need them
-  const sharedContext = shared.length > 0 ? renderFor('shared-context', shared, { maxPerFile: 6000, maxTotal: 20000 }, false) : '';
+  const sharedContext = shared.length > 0 ? renderFor('shared-context', shared, READ_BUDGETS['shared-context'], false) : '';
 
   // Estimate base context size (targeted context per pass, not full CLAUDE.md)
   const baseContextChars = 2000 + fileListContext.length + historyBlock.length; // ~2000 for targeted CLAUDE.md
@@ -498,7 +485,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   // (which has a stderr side effect on the repo-profile-skip branch).
   const runStructure = shouldRunPass('structure');
   if (runStructure) {
-    const structureFiles = renderFor('structure', found, { maxPerFile: 2000, maxTotal: 30000 }, false);
+    const structureFiles = renderFor('structure', found, READ_BUDGETS.structure, false);
     const structureContextChars = baseContextChars + structureFiles.length;   // sized by what is sent (hunk-window plan D11)
     const structureLimits = computePassLimits(structureContextChars, 'low');
     process.stderr.write(`\n── Wave 1: Structure + Wiring (parallel, reasoning: low) ──\n`);
@@ -532,7 +519,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   const runWiring = shouldRunPass('wiring');
   if (runWiring) {
     const wiringFiles = found.filter(f => f.includes('/api/') || f.includes('/routes/'));
-    const wiringCode = `${renderFor('wiring', wiringFiles, { maxPerFile: 8000, maxTotal: 60000 }, false)}\n\n## Shared Files\n${sharedContext}`;
+    const wiringCode = `${renderFor('wiring', wiringFiles, READ_BUDGETS.wiring, false)}\n\n## Shared Files\n${sharedContext}`;
     const wiringContextChars = baseContextChars + wiringCode.length;
     const wiringLimits = computePassLimits(wiringContextChars, 'low');
     wave1Promises.push(
@@ -604,7 +591,7 @@ async function runLegacyProductionAuditImpl(ctx) {
             }), openaiConfig.backendMaxFilesPerUnit, { renderFor, coverageRecorder })
           );
         } else {
-          const beRoutesCode = `${renderFor('be-routes', effectiveRoutes, { maxPerFile: 8000, maxTotal: 60000 }, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
+          const beRoutesCode = `${renderFor('be-routes', effectiveRoutes, READ_BUDGETS['be-routes'], !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
           const limits = computePassLimits(baseContextChars + beRoutesCode.length, 'high');
           process.stderr.write(`  be-routes: ${effectiveRoutes.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
           wave2Promises.push(
@@ -651,7 +638,7 @@ async function runLegacyProductionAuditImpl(ctx) {
             }), openaiConfig.backendMaxFilesPerUnit, { renderFor, coverageRecorder })
           );
         } else {
-          const beServicesCode = renderFor('be-services', effectiveServices, { maxPerFile: 8000, maxTotal: 80000 }, !!(isR2Plus && diffMap));
+          const beServicesCode = renderFor('be-services', effectiveServices, READ_BUDGETS['be-services'], !!(isR2Plus && diffMap));
           const limits = computePassLimits(baseContextChars + beServicesCode.length, 'high');
           process.stderr.write(`  be-services: ${effectiveServices.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
           wave2Promises.push(
@@ -698,7 +685,7 @@ async function runLegacyProductionAuditImpl(ctx) {
           }), openaiConfig.backendMaxFilesPerUnit, { renderFor, coverageRecorder })
         );
       } else {
-        const backendCode = `${renderFor('backend', effectiveBackend, { maxPerFile: 8000, maxTotal: 80000 }, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
+        const backendCode = `${renderFor('backend', effectiveBackend, READ_BUDGETS.backend, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
         const limits = computePassLimits(baseContextChars + backendCode.length, 'high');
         process.stderr.write(`  backend: ${effectiveBackend.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
         wave2Promises.push(
@@ -754,7 +741,7 @@ async function runLegacyProductionAuditImpl(ctx) {
         }), openaiConfig.frontendMaxFilesPerUnit, { renderFor, coverageRecorder })
       );
     } else {
-      const frontendCode = `${renderFor('frontend', effectiveFrontend, { maxPerFile: 10000, maxTotal: 80000 }, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
+      const frontendCode = `${renderFor('frontend', effectiveFrontend, READ_BUDGETS.frontend, !!(isR2Plus && diffMap))}\n\n## Shared Files\n${sharedContext}`;
       const limits = computePassLimits(baseContextChars + frontendCode.length, 'high');
       process.stderr.write(`  frontend: ${effectiveFrontend.length} files → ${limits.maxTokens} tok / ${(limits.timeoutMs/1000).toFixed(0)}s\n`);
       wave2Promises.push(
@@ -819,7 +806,7 @@ async function runLegacyProductionAuditImpl(ctx) {
         unitLabel,
       }), Infinity, { changedFileSet, renderFor, coverageRecorder });
     } else {
-      const sustainCode = renderFor('sustainability', sustainFiles, { maxPerFile: 4000, maxTotal: 60000 }, !!(isR2Plus && diffMap));
+      const sustainCode = renderFor('sustainability', sustainFiles, READ_BUDGETS.sustainability, !!(isR2Plus && diffMap));
       const sustainContextChars = baseContextChars + sustainCode.length;
       const sustainLimits = computePassLimits(sustainContextChars, 'medium');
       process.stderr.write(`  ${sustainFiles.length} files → ${sustainLimits.maxTokens} tok / ${(sustainLimits.timeoutMs/1000).toFixed(0)}s\n`);
@@ -861,7 +848,7 @@ async function runLegacyProductionAuditImpl(ctx) {
     process.stderr.write(`\n── Wave 4: Quickfix design-shortcuts (reasoning: low) ──\n`);
     const PASS_QUICKFIX_SYSTEM_LOCAL = getPassPrompt('quickfix');
     const qfRubric = PASS_QUICKFIX_SYSTEM_LOCAL;  // pass full prompt for low-reasoning consistency
-    const qfCode = renderFor('quickfix', qfFiles, { maxPerFile: 4000, maxTotal: 60000 }, !!(isR2Plus && diffMap));
+    const qfCode = renderFor('quickfix', qfFiles, READ_BUDGETS.quickfix, !!(isR2Plus && diffMap));
     const qfContextChars = baseContextChars + qfCode.length;
     const qfLimits = computePassLimits(qfContextChars, 'low');
     process.stderr.write(`  ${qfFiles.length} files → ${qfLimits.maxTokens} tok / ${(qfLimits.timeoutMs/1000).toFixed(0)}s\n`);

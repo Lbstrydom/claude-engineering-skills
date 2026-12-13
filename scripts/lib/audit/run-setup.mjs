@@ -54,7 +54,10 @@ export async function setUpAuditRun({
     // Cluster A (§2.1): resolve the STABLE audit_repos.id via repo_uuid identity
     // (not the volatile content fingerprint that fragmented B1). The returned
     // repoRowId is what every child table's repo_id FK stores.
-    const repoRef = await resolveRepoForStore({ profile: repoProfile }).catch(() => null);
+    const repoRef = await resolveRepoForStore({ profile: repoProfile }).catch((err) => {
+      process.stderr.write(`  [learning] repo identity unresolved: ${err?.message || err}\n`);
+      return null;
+    });
     cloudRepoId = repoRef?.repoRowId ?? null;
     if (cloudRepoId) {
       // Best-effort commit + branch capture — anchors the audit run to a code state.
@@ -150,7 +153,9 @@ export async function setUpAuditRun({
             outcome: null, ...allPassesPropensity(PASS_NAMES.length, ctx?.auditedTree),
           });
           _learningInstallHooks({ insertLearningDecision, backfillLearningOutcome, isCloudEnabled });
-        } catch { /* validation failure — best-effort telemetry */ }
+        } catch (err) {
+          process.stderr.write(`  [learning] pass_selection telemetry failed (non-blocking): ${err?.message || err}\n`);
+        }
       }
     }
   }

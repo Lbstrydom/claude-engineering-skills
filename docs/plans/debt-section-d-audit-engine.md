@@ -90,7 +90,7 @@ Design principles: one owner per decision (#2, #5), split by responsibility (#2,
 
 ### 7a. Contracts
 
-**Diff input** (`readDiffFile`). No `--diff`: `null`, nothing read. A readable empty file: the empty string, as today. A missing or unreadable path: throw. The context builder reads once, before any provider call or store write; both paths use that snapshot. The legacy path reads the file itself only when `ctx.diffText` is `undefined` (library callers that build their own ctx).
+**Diff input** (`readDiffFile`). No `--diff`: `null`, nothing read. A readable empty file: the empty string, as today. A missing or unreadable path: throw. The context builder reads before any provider call or store write, so an unreadable diff fails there for both paths. The legacy path reads the file itself only when `ctx.diffText` is `undefined` (library callers that build their own ctx).
 
 **Failure effects** (Phase 2). No failure changes from nonfatal to fatal except the diff read.
 

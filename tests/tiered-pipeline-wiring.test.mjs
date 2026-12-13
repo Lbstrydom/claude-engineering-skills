@@ -50,9 +50,11 @@ describe('buildAuditRunContext — diffText wiring (2026-07-15, Stage-0-always-r
     assert.equal(ctx.diffText, null);
   });
 
-  test('an unreadable diffFile degrades to diffText:null instead of throwing — the legacy path\'s own read is the authoritative loud failure', async () => {
-    const ctx = await buildAuditRunContext({ openai: { fake: true }, planContent: 'x', changedFiles: [], diffFile: path.join(os.tmpdir(), 'does-not-exist-12345.patch') });
-    assert.equal(ctx.diffText, null);
+  test('an unreadable diffFile rejects: the tiered pipeline never reaches the legacy read', async () => {
+    await assert.rejects(
+      () => buildAuditRunContext({ openai: { fake: true }, planContent: 'x', changedFiles: [], diffFile: path.join(os.tmpdir(), 'does-not-exist-12345.patch') }),
+      /is not a readable file/,
+    );
   });
 });
 

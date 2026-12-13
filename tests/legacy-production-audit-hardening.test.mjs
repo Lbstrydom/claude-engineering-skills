@@ -1241,29 +1241,13 @@ describe('an unreadable --diff file: legacy path fails loud, context-builder fai
     );
   });
 
-  it('buildAuditRunContext degrades diffText to null AND logs a distinguishing message for an unreadable --diff (deliberate fail-open, no longer silent)', async () => {
+  it('buildAuditRunContext rejects the same unreadable --diff, so the tiered path cannot run on no diff', async () => {
     const missingPath = path.join(os.tmpdir(), `lpa-missing-diff-ctx-${process.pid}-${Date.now()}.patch`);
     assert.equal(fs.existsSync(missingPath), false, 'precondition: the path must not exist');
-
-    let stderrOutput = '';
-    const originalWrite = process.stderr.write.bind(process.stderr);
-    process.stderr.write = (chunk) => { stderrOutput += chunk; return true; };
-    let result;
-    try {
-      result = await buildAuditRunContext({
-        openai: undefined,
-        planContent: '# fixture plan\n',
-        diffFile: missingPath,
-        changedFiles: [],
-      });
-    } finally {
-      process.stderr.write = originalWrite;
-    }
-
-    assert.equal(result.diffText, null, 'an unreadable --diff must degrade diffText to null (fail-open by design here)');
-    assert.equal(result.diffFile, missingPath, 'the original diffFile path is still carried through unchanged');
-    assert.match(stderrOutput, /--diff .*unreadable/, 'the degrade must be logged, not silent');
-    assert.match(stderrOutput, /degraded to null/);
+    await assert.rejects(
+      () => buildAuditRunContext({ openai: undefined, planContent: '# fixture plan\n', diffFile: missingPath, changedFiles: [] }),
+      /--diff .* is not a readable file/,
+    );
   });
 });
 

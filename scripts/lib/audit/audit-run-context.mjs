@@ -3,13 +3,13 @@
  *
  * @module scripts/lib/audit/audit-run-context
  */
-import fs from 'node:fs';
 import { classifyProviderReadiness } from './provider-readiness.mjs';
 import { tieredAuditConfig } from '../config.mjs';
 import { createOpenRouterClient } from '../openai-client.mjs';
 import { createAnthropicClient } from '../anthropic-client.mjs';
 import { ossStructuredCall } from '../oss-structured-output.mjs';
 import { createGeminiReviewSubprocessAdapters } from './final-adjudication.mjs';
+import { readDiffFile } from './diff-input.mjs';
 
 // ── Context builder (tiered-recall pipeline Phase 11, audit-plan fix M1) ──
 
@@ -67,6 +67,11 @@ export async function buildAuditRunContext(cliArgs) {
     // never reads either field, so this is purely additive.
     commitSha = null, workingTreeDirty = false,
   } = cliArgs;
+
+  // Read once, before any provider call or store write, and fail here: the tiered path never reaches the legacy
+  // audit's own read, and Stage 0 treats a null diff as "no diff", not "unreadable diff". Stage 0's anchor check needs
+  // this text (`if (!diffText) return 'unverifiable'`).
+  const diffText = diffFile ? readDiffFile(diffFile) : null;
 
   // Only construct the tiered-pipeline-only provider handles when the
   // tiered pipeline can actually RUN — as the gating path (`pipelineEnabled`)
@@ -145,42 +150,6 @@ export async function buildAuditRunContext(cliArgs) {
       geminiCleanRegionCall = adapters.cleanRegionCall;
     } catch (err) {
       process.stderr.write(`  [ctx] gemini adjudication adapters unavailable (non-blocking — the tiered pipeline fails fast with a clear cause if Stage 2 is reached): ${err.message}\n`);
-    }
-  }
-
-  // Load-bearing for the tiered pipeline's Stage 0 evidence-triage
-  // (evidence-triage.mjs `verifyAnchor`: `if (!diffText) return
-  // 'unverifiable'`) — found 2026-07-15 after the first real shadow
-  // observations landed: `diffText` was read in 3 places across
-  // discovery-portfolio.mjs/tiered-pipeline.mjs/evidence-triage.mjs but
-  // never ASSIGNED anywhere in the whole codebase, so every single
-  // commission-type finding's anchor was unconditionally unverifiable —
-  // Stage 0 rejected 100% of candidates on every one of the first 4 real
-  // `complete` shadow runs (10-18 raw candidates, 0 verified, every time;
-  // not model-recall noise — deterministic). `runLegacyProductionAudit`
-  // never needed this (it re-reads `diffFile` itself, independently, for
-  // its own line/file-count metadata just above) — this is purely
-  // additive for tiered/shadow consumers, changes nothing for the legacy
-  // path. Best-effort, NEVER throws: a genuinely broken `--diff` is
-  // already validated loudly, with a detailed error, by the legacy path's
-  // own read a few hundred lines above — duplicating that failure mode
-  // here (which runs for EVERY audit, tiered or not, before either path
-  // has started) would turn a currently-recoverable-by-legacy state into
-  // a hard crash for runs that never even reach the tiered pipeline.
-  let diffText = null;
-  if (diffFile) {
-    try {
-      diffText = fs.readFileSync(diffFile, 'utf-8');
-    } catch (err) {
-      // Still fail-open — the comment above says why throwing HERE would crash
-      // runs that never reach the tiered pipeline — but no longer silent. The
-      // "legacy path surfaces it loudly" claim is true TODAY only because the
-      // legacy read runs for every audit; when the tiered pipeline runs instead
-      // (`AUDIT_TIERED_PIPELINE_ENABLED`), nothing else reads this file and
-      // `diffText: null` reaches adjacency-detector / evidence-triage as an
-      // ABSENT diff rather than an unreadable one. One line makes those two
-      // states distinguishable in the log without changing control flow.
-      process.stderr.write(`  [ctx] --diff "${diffFile}" unreadable (${err.code || err.message}) — diffText degraded to null\n`);
     }
   }
 
