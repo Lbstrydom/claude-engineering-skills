@@ -34,6 +34,7 @@ import * as fleetEvents from '../store/fleet-events.mjs';
 import * as findingDisposition from '../store/finding-disposition.mjs';
 import * as ownModelLedger from '../store/own-model-ledger.mjs';
 import * as workItemLinkage from '../store/work-item-linkage.mjs';
+import * as runRepoId from '../store/run-repo-id.mjs';
 import { getCloudState, getCloudInitFailure } from '../store/client-state.mjs';
 
 function compose(...modules) {
@@ -64,5 +65,6 @@ export const STORE_PORT = compose(
   findingDisposition,
   ownModelLedger,
   workItemLinkage,
+  runRepoId,
   { getCloudState, getCloudInitFailure },
 );

@@ -2,12 +2,10 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { CheckOutputSchema } from '../scripts/lib/fleet/checks.mjs';
 import { lines, CONFIG, repoTemplate } from './helpers/budget-crossing-repo.mjs';
+import { runGateCli as cli } from './helpers/budget-crossing-repo.mjs';
 
-const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'budget-crossing-gate.mjs');
 const repos = [];
 after(() => { for (const r of repos) r.cleanup(); });
 
@@ -23,7 +21,6 @@ const template = repoTemplate((r) => {
   r.commit('second raise', '2026-11-20T12:00:00Z');
 });
 function repo() { const r = template(); repos.push(r); return r; }
-const cli = (cwd, args, input) => spawnSync(process.execPath, [CLI, ...args], { cwd, input, encoding: 'utf8' });
 
 test('a second crossing exits 1 and names the census command and the override line', () => {
   const r = repo();

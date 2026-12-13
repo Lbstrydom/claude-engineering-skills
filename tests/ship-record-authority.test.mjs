@@ -13,13 +13,13 @@ import { fileURLToPath } from 'node:url';
 import { evaluateRecordCommit, planChangeIsRecordOnly } from '../scripts/lib/ship-record/authority.mjs';
 import { renderInitReadme } from '../scripts/lib/ship-record/entry.mjs';
 import { formatTrailerBlock, AI_TRAILER_KEYS } from '../scripts/lib/commit-trailers.mjs';
+import { reasonOf } from './helpers/ship-preauth.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LINE = '- 2026-11-16: merged #5 (abababababab) — recorded by ship-record catch-up <!-- ship-record pr=5 -->';
 const DEC = { ok: true, decision: { id: 'dec-20261116000000-abcd', scope: 'record-catchup' } };
 const entry = (rel, text = '## 2026-11-16 — x\n', extra = {}) => ({ rel, atHead: 'absent', kind: 'regular', oldText: null, newText: text, ...extra });
 const good = (paths, extra = {}) => evaluateRecordCommit({ gate: 'not-run', flags: {}, decision: DEC, paths, ...extra });
-const reasonOf = (v, id) => v.conditions.find((c) => c.id === id).reason;
 
 describe('planChangeIsRecordOnly', () => {
   const plan = '# P\n\n## Implementation Log\n- old\n\n## Out of Scope\n- y\n';

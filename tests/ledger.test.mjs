@@ -37,6 +37,7 @@ import {
   classifyLedgerEntry,
   batchWriteLedger,
 } from '../scripts/lib/ledger.mjs';
+import { ledgerOf } from './helpers/fixtures.mjs';
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 
@@ -65,8 +66,6 @@ function entry(over = {}) {
     ...over,
   };
 }
-
-const ledgerOf = (...entries) => ({ version: 1, entries });
 
 // The threshold is env-driven; pin it so these tests describe the module, not
 // whatever the ambient environment happens to be.

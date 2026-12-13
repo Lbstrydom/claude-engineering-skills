@@ -14,7 +14,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -25,9 +24,9 @@ import { buildOwnedSourceTailsFromConsumerManifest } from '../scripts/lib/sync-r
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
 import { rmRetry as rm, stripAnsi } from './helpers/fixtures.mjs';
 import { shallowReport } from './helpers/shallow-diagnostics.mjs';
+import { sha256Hex as sha } from '../scripts/lib/audit/step-back-replay.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ───────────────────────── 1. the resolver, deterministic ─────────────────────────
 describe('createPriorUpstreamResolver - rendered earlier versions (rewritten destinations)', () => {

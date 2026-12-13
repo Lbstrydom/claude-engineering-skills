@@ -8,8 +8,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../scripts/lib/fleet/lease.mjs';
 import { leaseOk as ok } from './helpers/fixtures.mjs';
+import { requestsFor, acquirerFor } from './helpers/fleet-lease-world.mjs';
 
-const { LIMITS, LeaseSchema, decideAcquire, decideAnnounce, decideRelease, decideWait, emptyLease, settleQueue, summarise, renderStatus, nextLines } = L;
+const { LIMITS, LeaseSchema, decideAnnounce, decideRelease, decideWait, emptyLease, settleQueue, summarise, renderStatus, nextLines } = L;
 
 const day = '2026-10-14';
 const T = (hm) => new Date(`${day}T${hm.length === 5 ? `${hm}:00` : hm}.000Z`);
@@ -20,9 +21,9 @@ const B = { repoKey: 'bbbbbbbbbbbb', holder: 'main' };
 const C = { repoKey: 'cccccccccccc', holder: 'main' };
 const D = { repoKey: 'dddddddddddd', holder: 'main' };
 const repoOf = (id) => ({ a: 'o/a', b: 'o/b', c: 'o/c', d: 'o/d' }[id.repoKey[0]]);
-const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), ...extra });
+const q = requestsFor(repoOf);
 
-const acq = (lease, id, extra, when) => decideAcquire(lease, q(id, { newToken: '1111111111111111', pid: 1, ...extra }), T(when), probe);
+const acq = acquirerFor(q, T, probe);
 const rel = (lease, id, extra, when) => decideRelease(lease, q(id, extra), T(when), probe);
 const ann = (lease, id, extra, when) => decideAnnounce(lease, q(id, { kind: 'ci', newId: 'abcd', ...extra }), T(when), probe);
 const wait = (lease, id, extra, when) => decideWait(lease, q(id, extra), T(when), probe);

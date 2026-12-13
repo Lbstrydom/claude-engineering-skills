@@ -8,7 +8,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,8 +16,8 @@ import { pathToFileURL } from 'node:url';
 import {
   BASE_STATE, ACTION, decideAction, describeReason, createPriorUpstreamResolver,
 } from '../scripts/lib/sync-divergence.mjs';
+import { sha256Hex as sha } from '../scripts/lib/audit/step-back-replay.mjs';
 
-const sha = (s) => createHash('sha256').update(s).digest('hex');
 const diverged = { baseState: BASE_STATE.DIVERGED, overrideActive: false, allowOverwriteDiverged: false };
 const committed = { tracked: true, matchesHead: true, staleSyncRef: null };
 

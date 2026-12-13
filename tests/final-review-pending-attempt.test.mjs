@@ -12,6 +12,7 @@ import {
   PENDING_REVIEWS_RELPATH, writeFinalReviewMarker,
 } from '../scripts/lib/final-review-marker.mjs';
 import { GATE_EVIDENCE_RELPATH } from '../scripts/lib/audit/gate-evidence.mjs';
+import { quietly as quiet } from './helpers/fixtures.mjs';
 
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const TREE = 'ca77e929e43535fdee278229eed00a08cde80f59';
@@ -22,7 +23,6 @@ const withRepo = (fn) => {
   fs.writeFileSync(path.join(d, GATE_EVIDENCE_RELPATH), JSON.stringify({ runId: RUN, sid: 's', round: 4, auditedSha: 'a'.repeat(40), auditedTree: TREE, auditedBranch: 'claude/x', ts: '2026-10-15T07:00:00.000Z' }));
   try { return fn(d); } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 };
-const quiet = (fn) => { const orig = console.error; console.error = () => {}; try { return fn(); } finally { console.error = orig; } };
 const approve = { verdict: 'APPROVE', gateDisposition: 'approve' };
 const concerns = { verdict: 'CONCERNS', gateDisposition: 'approve_with_debt' };
 const record = (d, result, pending) => quiet(() => recordFinalReviewMarker({ auditMode: 'code', result, repoRoot: d, reviewedEvidence: readGateEvidenceSnapshot(d), pending }));

@@ -20,6 +20,7 @@ import {
   matchFinalReviewMarker, boundFinalReviewDisposition, FINAL_REVIEW_DISPOSITIONS,
 } from '../scripts/lib/final-review-marker.mjs';
 import { formatTrailerBlock, composeFinalMessage, findReservedTrailers } from '../scripts/lib/commit-trailers.mjs';
+import { failedIds as failing } from './helpers/ship-preauth.mjs';
 
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const OTHER_RUN = '11111111-2222-4333-8444-555555555555';
@@ -37,7 +38,6 @@ const GOOD = () => ({
 });
 
 const only = (v, id) => v.conditions.find((c) => c.id === id);
-const failing = (v) => v.conditions.filter((c) => !c.ok).map((c) => c.id);
 
 describe('evaluatePreauthorisedShip: all conditions hold', () => {
   it('passes, reporting one satisfied row per condition', () => {

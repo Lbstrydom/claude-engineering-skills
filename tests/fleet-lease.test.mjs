@@ -14,6 +14,7 @@ import {
   renderStatus, repoKeyOf, repoLabel, summarise, transactLease, writeLease, LeaseSchema,
 } from '../scripts/lib/fleet/lease.mjs';
 import { minutesAfter } from './helpers/fixtures.mjs';
+import { rmRetry as rmDir } from './helpers/fixtures.mjs';
 
 const NOW = new Date('2026-10-13T20:00:00.000Z');
 const at = minutesAfter(NOW);
@@ -24,7 +25,6 @@ const alive = new Set();
 const probe = { scope: SCOPE, isPidAlive: (p) => alive.has(p) };
 const T1 = '1111111111111111';
 const T2 = '2222222222222222';
-const rmDir = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 
 let dir;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-lease-')); alive.clear(); });

@@ -20,13 +20,13 @@ import { ancestorsFirst, orderAncestorsFirst } from '../scripts/lib/fleet/land.m
 import { ConfigError, parseFleetConfig, resolveGitTimeoutMs } from '../scripts/lib/fleet/config.mjs';
 import { DecisionSchema } from '../scripts/lib/fleet/decisions.mjs';
 import { outcomeLine } from '../scripts/lib/test-outcome-marker.mjs';
+import { ran } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
 const GUARD_LINE = outcomeLine({ testsFailed: 0, guards: [{ id: 'slow-test-budget', kind: 'policy' }] });
 const FAIL_LINE = outcomeLine({ testsFailed: 1, guards: [] });
 const counter = (dir, name) => `require('fs').appendFileSync('${fwd(path.join(dir, `${name}.ran`))}','x')`;
-const ran = (dir, name) => (fs.existsSync(path.join(dir, `${name}.ran`)) ? fs.readFileSync(path.join(dir, `${name}.ran`), 'utf8').length : 0);
 /** A tier whose RUNNER writes `lines` to fleet's outcome file (as run-tests.mjs does) and exits 1. */
 const writeOutcome = (lines) => `const o=process.env.FLEET_TEST_OUTCOME_FILE;if(o)require('fs').writeFileSync(o,${JSON.stringify(lines.join('\n') + '\n')})`;
 const redTier = (dir, name, lines, extra = {}) => ({ name, command: ['node', '-e', `${counter(dir, name)};${writeOutcome(lines)};process.exit(1)`], ...extra });

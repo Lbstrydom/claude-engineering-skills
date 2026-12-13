@@ -14,6 +14,7 @@ import { parseCsv } from '../scripts/lib/solo-control/csv.mjs';
 import { budgetVerdict, sheetPairingProblems, rowSig, findingsDigest } from '../scripts/lib/solo-control/hardening-guards.mjs';
 import { runGptJudgeBatch } from '../scripts/lib/solo-control/judge.mjs';
 import { _internals as soloCtl } from '../scripts/solo-control-audit.mjs';
+import { refusingPolicy } from './helpers/solo-control.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const HEAD = spawnSync('git', ['-C', REPO_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
@@ -30,11 +31,6 @@ function cli(cwd, args, extraEnv = {}) {
   const r = spawnSync('node', [path.join(REPO_ROOT, 'scripts/solo-control-audit.mjs'), ...args], { cwd, encoding: 'utf8', env });
   return { out: `${r.stdout || ''}${r.stderr || ''}`, status: r.status };
 }
-const refusingPolicy = (dir) => {
-  const p = path.join(dir, 'policy.json');
-  fs.writeFileSync(p, JSON.stringify({ version: 2, repos: { 'github.com/nobody/else': ['openai', 'gemini', 'openrouter', 'anthropic'] } }));
-  return { SOLO_CONTROL_RECIPIENT_POLICY_PATH: p };
-};
 
 describe('csv strictness', () => {
   test('text after a closing quote is a corrupt cell, not a silently merged one', () => {

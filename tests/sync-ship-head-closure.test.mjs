@@ -14,9 +14,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { getSyncClosure } from '../scripts/lib/sync-inventory.mjs';
 import { sourceRelToDestRel } from '../scripts/lib/sync-path-map.mjs';
+import { forwardSlashes as norm } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const norm = (p) => String(p).replace(/\\/g, '/');
 const GENERATED_ABSENT_OK = new Set(['scripts/.sync-manifest.json']);
 const missing = [];
 const NEW_MODULES = [

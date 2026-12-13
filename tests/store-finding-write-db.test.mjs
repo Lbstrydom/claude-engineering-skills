@@ -62,6 +62,94 @@ describe('write-boundary transaction abort (DB integration)', { skip }, () => {
     await closePool();
   });
 
+  // ── debt cluster: read faults, final-review atomicity, run ownership ──────
+  // docs/plans/debt-cluster-runs-findings-snapshots.md
+
+  const finding = (hash) => ({ _hash: hash, severity: 'HIGH', category: 'test', section: 'a.mjs', detail: 'x', _bucket: null });
+  const countByHash = async (hash) => Number((await q.one(
+    'SELECT COUNT(*)::int AS n FROM audit_findings WHERE run_id = $1 AND finding_fingerprint = $2', [runId, hash])).n);
+
+  test('getActiveSnapshot rejects on a query fault instead of reading as "no snapshot"', async () => {
+    const { getActiveSnapshot } = await import('../scripts/lib/store/arch/snapshots.mjs');
+    await assert.rejects(getActiveSnapshot('not-a-uuid'), /uuid/i);
+  });
+
+  test('final review: a failed metadata write keeps the findings and reports verdictPersisted:false', async () => {
+    const { recordFinalReviewFindings } = await import('../scripts/lib/store/runs-findings.mjs');
+    const fp = `fr-meta-${crypto.randomUUID().slice(0, 8)}`;
+    const res = await recordFinalReviewFindings(runId, { primary: [finding(fp)], primaryRan: true, verdict: 'NOT_A_VERDICT', repoId });
+    assert.equal(res.findingsRecorded, true);
+    assert.equal(res.verdictPersisted, false);
+    assert.equal(await countByHash(fp), 1);
+  });
+
+  test('final review: a transaction left unusable reports findingsRecorded:false, never a silent rollback', async () => {
+    const { recordFinalReviewFindings } = await import('../scripts/lib/store/runs-findings.mjs');
+    const fp = `fr-abort-${crypto.randomUUID().slice(0, 8)}`;
+    await q.query(`CREATE OR REPLACE FUNCTION dc_kill() RETURNS trigger LANGUAGE plpgsql AS
+      'BEGIN PERFORM pg_terminate_backend(pg_backend_pid()); RETURN NEW; END'`);
+    await q.query(`CREATE TRIGGER dc_kill BEFORE UPDATE ON audit_runs FOR EACH ROW WHEN (NEW.id = '${runId}') EXECUTE FUNCTION dc_kill()`);
+    // The killed backend also emits 'error' on the checked-out client; unheard, node reports it as an uncaughtException.
+    const { getPool } = await import('../scripts/lib/db/client.mjs');
+    const pool = await getPool();
+    const swallow = (client) => client.once('error', () => {});
+    pool.on('acquire', swallow);
+    try {
+      const res = await recordFinalReviewFindings(runId, { primary: [finding(fp)], primaryRan: true, verdict: 'APPROVE', repoId });
+      assert.equal(res.findingsRecorded, false);
+      assert.equal(res.verdictPersisted, false);
+    } finally {
+      pool.off('acquire', swallow);
+      await q.query('DROP TRIGGER dc_kill ON audit_runs');
+      await q.query('DROP FUNCTION dc_kill()');
+    }
+    assert.equal(await countByHash(fp), 0);
+  });
+
+  test('a foreign repoId writes nothing on each guarded run-id writer', async () => {
+    const m = await import('../scripts/lib/store/runs-findings.mjs');
+    const fp = `own-${crypto.randomUUID().slice(0, 8)}`;
+    const own = { repoId: otherRepoId };
+    assert.equal((await m.recordFindings(runId, [finding(fp)], 'merged', 1, own)).reason, 'foreign-run');
+    assert.equal((await m.recordRunComplete(runId, { rounds: 7 }, own)).reason, 'foreign-run');
+    assert.equal((await m.updateRunMeta(runId, { geminiVerdict: 'REJECT' }, own)).reason, 'foreign-run');
+    assert.equal((await m.recordPassStats(runId, 'foreign-pass', { raised: 1 }, 1, own)).reason, 'foreign-run');
+    assert.equal((await m.updatePassStatsPostDeliberation(runId, { p: { accepted: 1, dismissed: 0 } }, own)).reason, 'foreign-run');
+    const fr = await m.recordFinalReviewFindings(runId, { primary: [finding(fp)], primaryRan: true, verdict: 'APPROVE', ...own });
+    assert.deepEqual([fr.findingsRecorded, fr.verdictPersisted, fr.reason], [false, false, 'foreign-run']);
+    assert.equal((await m.adjudicateFinalReviewFinding(runId, fp, 'accepted', own)).reason, 'foreign-run');
+    assert.equal((await m.recordFinalReviewFix(runId, fp, own)).reason, 'foreign-run');
+    assert.equal(await countByHash(fp), 0);
+    const run = await q.one('SELECT rounds, gemini_verdict FROM audit_runs WHERE id = $1', [runId]);
+    assert.notEqual(run.rounds, 7);
+    assert.notEqual(run.gemini_verdict, 'REJECT');
+  });
+
+  test('the owning repoId writes the whole final review', async () => {
+    const { recordFinalReviewFindings } = await import('../scripts/lib/store/runs-findings.mjs');
+    const fp = `fr-own-${crypto.randomUUID().slice(0, 8)}`;
+    const res = await recordFinalReviewFindings(runId, { primary: [finding(fp)], primaryRan: true, verdict: 'APPROVE', repoId });
+    assert.deepEqual([res.findingsRecorded, res.verdictPersisted], [true, true]);
+    assert.equal((await q.one('SELECT gemini_verdict FROM audit_runs WHERE id = $1', [runId])).gemini_verdict, 'APPROVE');
+  });
+
+  test("an omitted remediationState keeps the finding's value on the event row; supplied wins; invalid rolls back", async () => {
+    const fp = `rs-${crypto.randomUUID().slice(0, 8)}`;
+    const ins = await q.one(
+      `INSERT INTO audit_findings (run_id, finding_fingerprint, pass_name, severity, category, remediation_state)
+       VALUES ($1, $2, 'merged', 'HIGH', 'test', 'planned') RETURNING id`, [runId, fp]);
+    const event = { adjudicationOutcome: 'accepted', adjudicatorKind: 'pipeline', ruling: 'sustain', round: 1 };
+    const latest = async () => (await q.one(
+      'SELECT remediation_state FROM finding_adjudication_events WHERE finding_id = $1', [ins.id])).remediation_state;
+    assert.deepEqual(await recordAdjudicationEvent(runId, fp, event), { ok: true });
+    assert.equal(await latest(), 'planned');
+    assert.deepEqual(await recordAdjudicationEvent(runId, fp, { ...event, remediationState: 'fixed' }), { ok: true });
+    assert.equal(await latest(), 'fixed');
+    const bad = await recordAdjudicationEvent(runId, fp, { ...event, remediationState: 'nonsense' });
+    assert.equal(bad.reason, 'db-error');
+    assert.equal(await latest(), 'fixed');
+  });
+
   // ── Phase 7: persistKeptEmbeddings' isCallerTx contract ──────────────────
 
   test('isCallerTx:true — a thrown DB error is isolated via SAVEPOINT and does NOT roll back a sibling statement (round-5 audit M1)', async () => {
@@ -654,6 +742,16 @@ describe('store writers report what the database wrote (DB integration)', { skip
     await exec('DELETE FROM audit_repos WHERE id = $1', [repoId]);
     const { closePool } = await import('../scripts/lib/db/client.mjs');
     await closePool();
+  });
+
+  test('debt cluster: a failing ownership check returns each writer\'s receipt, never a rejection', async () => {
+    const bad = { repoId: 'not-a-uuid' };   // the ownership SELECT itself raises 22P02
+    const stats = await mod.recordPassStats(runId, 'p4-own', { raised: 1 }, 1, bad);
+    assert.deepEqual([stats.applied, stats.reason, stats.error?.code], [false, 'write-failed', '22P02']);
+    const written = await mod.recordFindings(runId, [{ severity: 'LOW', category: 'c', section: 's', detail: 'd', _hash: fpOf() }], 'merged', 1, bad);
+    assert.deepEqual([written.applied, written.reason, written.error?.code], [false, 'write-failed', '22P02']);
+    const post = await mod.updatePassStatsPostDeliberation(runId, { 'p4-own': { accepted: 1, dismissed: 0 } }, bad);
+    assert.deepEqual([post.updated, post.attempted, post.reason], [0, 1, 'write-failed']);
   });
 
   test('a7784f0daee4: a suppressed projection makes the reconcile report `partial`, with the true count', async () => {

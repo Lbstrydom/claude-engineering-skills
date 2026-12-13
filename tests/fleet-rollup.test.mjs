@@ -24,13 +24,13 @@ import { approveSerial } from '../scripts/lib/fleet/serial.mjs';
 import { parseRollupManifest } from '../scripts/lib/fleet/rollup.mjs';
 import { AI_TRAILER_KEYS, parseMessageTrailers } from '../scripts/lib/commit-trailers.mjs';
 import { trackedMkdtemp } from './helpers/fixtures.mjs';
+import { fleetDirOf } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
 const tmpDirs = [];
 after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 const mkTmp = trackedMkdtemp(tmpDirs);
-const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
 const RULES_JSON = [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }] } }];
 const parseSelect = (v) => String(v).split(',');
 const hasAi = (message) => { const t = parseMessageTrailers(message); return (t.isTrailerBlock ? t.trailers : []).some((x) => AI_TRAILER_KEYS.includes(x.key)); };

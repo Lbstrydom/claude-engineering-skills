@@ -2,18 +2,14 @@ import { describe, it } from 'node:test';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {
-  buildCoverageReport, createCoverageRecorder, validateCoverage, formatCoverageSuffix, projectCoverageForReview,
+  buildCoverageReport, validateCoverage, formatCoverageSuffix, projectCoverageForReview,
 } from '../scripts/lib/audit/file-coverage.mjs';
 import { evaluateConvergenceWithDetectors } from '../scripts/lib/audit/convergence.mjs';
 import { coverageStats as stats } from './helpers/fixtures.mjs';
+import { recorderFor as rec } from './helpers/coverage.mjs';
 
 // Cluster A (docs/plans/prepush-convergence-cluster-a.md, Phase 1): an EMPTY measurement universe must not read as a
 // complete, passing one. 5c16 (plan/full scope: changed=[] by design) and 70b5 (a diff with no implementation files).
-const rec = (passes) => {
-  const r = createCoverageRecorder();
-  for (const [name, { completed, stats: st }] of Object.entries(passes)) { r.recordRead(name, st); r.markPass(name, completed); }
-  return r;
-};
 const build = (over = {}) => buildCoverageReport({ changed: [], existsOnDisk: () => true, readText: () => null, ...over });
 const CLEAN = { high: 0, medium: 0, quickFix: 0 };
 const DETECTORS = { blocked: false, checked: 0 };

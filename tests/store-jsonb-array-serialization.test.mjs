@@ -71,7 +71,7 @@ test('WHERE predicates are NOT serialized (text[]/array equality must stay raw)'
 const TEXT_ARRAY_WRITERS = {
   'scripts/lib/store/repo.mjs': 'focus_areas',
   'scripts/lib/store/security.mjs': 'affected_paths',
-  'scripts/lib/store/runs-findings.mjs': 'map_reduce_passes',
+  'scripts/lib/store/runs-findings/run-lifecycle.mjs': 'map_reduce_passes',
 };
 for (const [file, col] of Object.entries(TEXT_ARRAY_WRITERS)) {
   test(`${file}: text[] column "${col}" stays wrapped in pgArray()`, () => {

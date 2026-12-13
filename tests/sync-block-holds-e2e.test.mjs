@@ -30,6 +30,7 @@ import { promisify } from 'node:util';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
 import { stripAnsi } from './helpers/fixtures.mjs';
+import { lastSyncOf } from './helpers/consumer-fixture.mjs';
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
@@ -46,7 +47,7 @@ const abs = (rel) => path.join(consumer, rel);
 const read = (rel) => fs.readFileSync(abs(rel), 'utf-8');
 const write = (rel, body) => { fs.mkdirSync(path.dirname(abs(rel)), { recursive: true }); fs.writeFileSync(abs(rel), body, 'utf-8'); };
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
-const lastSync = () => JSON.parse(read('.sync-receipt.json')).recentSyncs[0];
+const lastSync = lastSyncOf(read);
 const commit = (msg) => { git(['add', '-A'], consumer); git(['commit', '-q', '-m', msg, '--no-gpg-sign', '--allow-empty'], consumer); };
 const sync = async () => { const r = await runSyncCli(['--target-path', consumer, '--no-prompt']); return { ...r, text: stripAnsi(r.out) }; };
 const overrides = (doc) => write('.sync-overrides.json', `${JSON.stringify({ version: 1, ...doc }, null, 2)}\n`);
