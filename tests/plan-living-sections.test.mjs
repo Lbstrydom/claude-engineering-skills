@@ -11,7 +11,7 @@ import {
 
 const CLI = fileURLToPath(new URL('../scripts/plan-record.mjs', import.meta.url));
 const cleanup = [];
-after(() => { for (const d of cleanup) fs.rmSync(d, { recursive: true, force: true }); });
+after(() => { for (const d of cleanup) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 
 const PLAIN = '# Plan: X\n- **Date**: 2026-12-13\n\n## 1. Context\ntext\n';
 

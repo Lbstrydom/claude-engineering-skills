@@ -32,7 +32,7 @@ before(() => {
   execFileSync('git', ['add', 'a.mjs', 'b.mjs'], { cwd: dir });
   process.chdir(dir);
 });
-after(() => { process.chdir(previous); fs.rmSync(dir, { recursive: true, force: true }); });
+after(() => { process.chdir(previous); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 
 describe('ruling re-check, end to end', () => {
   it('releases the finding whose ruling subject is gone and keeps the other suppressed', () => {

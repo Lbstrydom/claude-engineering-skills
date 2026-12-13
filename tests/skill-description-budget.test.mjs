@@ -36,7 +36,7 @@ describe('description budget', () => {
       fs.writeFileSync(path.join(dir, '.skill-description-budget.json'), '{"files":{"total":500}}');
       assert.equal(run().status, 0);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   });
 
