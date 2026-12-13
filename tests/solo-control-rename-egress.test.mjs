@@ -56,3 +56,42 @@ describe('solo-control diff extraction: renames across the sensitive boundary', 
     check(out);
   });
 });
+
+describe('solo-control diff extraction: a copy of an unchanged sensitive file', () => {
+  let dir; let base;
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+  const write = (name, text) => fs.writeFileSync(path.join(dir, name), text);
+
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'copy-egress-'));
+    git('init', '-q');
+    git('config', 'user.email', 't@example.invalid');
+    git('config', 'user.name', 't');
+    git('config', 'core.autocrlf', 'false');
+    write('.env', body(`${MARKER}_COPY`));
+    write('plain.mjs', body('plain'));
+    git('add', '.env', 'plain.mjs');
+    git('commit', '-qm', 'base');
+    base = git('rev-parse', 'HEAD');
+    write('settings.mjs', body(`${MARKER}_COPY`)); // .env itself is not touched
+    write('plain.mjs', `${body('plain')}changed=1\n`);
+    git('add', 'settings.mjs', 'plain.mjs');
+    git('commit', '-qm', 'copy out');
+  });
+  after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+
+  const check = (out) => {
+    assert.ok(!out.diff.includes(MARKER), 'the copied content may not reach the diff');
+    assert.match(out.diff, /changed=1/, 'the ordinary file is still extracted');
+    assert.deepEqual(out.files, ['plain.mjs']);
+    assert.deepEqual(out.skippedSensitive.map((s) => s.split(' ')[0]).sort(), ['.env', 'settings.mjs']);
+  };
+
+  it('for a committed change (git show)', () => check(extractDiff(dir, git('rev-parse', 'HEAD'))));
+  it('for an audited tree (git diff)', () => check(extractAuditedDiff(dir, { auditedSha: base, auditedTree: git('rev-parse', 'HEAD^{tree}') })));
+  // A large change must not push git over its rename limit and silently turn copy detection off.
+  it('when the configured rename limit is tiny', () => {
+    git('config', 'diff.renameLimit', '1');
+    check(extractDiff(dir, git('rev-parse', 'HEAD')));
+  });
+});

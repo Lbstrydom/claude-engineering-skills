@@ -44,8 +44,13 @@ export function treeExists(root, tree) {
   return tryGit(root, ['cat-file', '-e', `${tree}^{tree}`]) !== null;
 }
 
-/** Rename AND copy detection, for the inventory and the content diff alike, so both see the same records. */
-const DETECT = ['-M', '-C'];
+/**
+ * Rename AND copy detection, for the inventory and the content diff alike, so both see the same records.
+ * `-C` alone only considers files the change modified, so a copy of an UNCHANGED `.env` read as a plain addition and was
+ * sent; `--find-copies-harder` considers every file. `-l0` lifts the rename limit, past which git drops detection silently.
+ * A copy edited below git's similarity threshold still reads as an addition: redaction and the egress gate cover that.
+ */
+const DETECT = ['-M', '-C', '--find-copies-harder', '-l0'];
 
 /**
  * Shared tail of `extractDiff`/`extractAuditedDiff`: take the range's name-status inventory, drop every record with a
