@@ -19,6 +19,8 @@ import { evaluatePreauthorisedShip } from '../scripts/lib/ship-preauth.mjs';
 import { stampGateDisposition } from '../scripts/lib/final-review/round-gate.mjs';
 import { quietly as quiet } from './helpers/fixtures.mjs';
 
+const edits = (paths) => paths.map((path) => ({ status: 'M', path }));
+
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const TREE = 'ca77e929e43535fdee278229eed00a08cde80f59';
 const OTHER_TREE = '4ca9f5a05945f5495eae1f6b4128406a3af46ab9';
@@ -33,7 +35,7 @@ const writeEvidence = (d, extra = {}) => fs.writeFileSync(path.join(d, GATE_EVID
 /** The facts under which the consumer accepts everything except the final review. */
 const consumerFacts = (d, evidence) => ({
   gate: 'converged', convergence: { roundConvergedAfter: 4 }, evidence, currentBranch: 'claude/x',
-  finalReview: readFinalReviewMarker(d), changedPaths: ['scripts/a.mjs'],
+  finalReview: readFinalReviewMarker(d), changes: edits(['scripts/a.mjs']),
 });
 
 describe('recordFinalReviewMarker (producer) feeding evaluatePreauthorisedShip (consumer)', () => {
