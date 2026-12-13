@@ -72,3 +72,27 @@ test('a store row carries timestamptz columns as pg text or Date; the base row m
     assert.equal(row.reviewDeadline, '2027-01-01T00:00:00.000Z');
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });
+
+// A row exactly as readDebtEntriesCloud returned it live for 9c47089ed37b on 2026-12-13 (text trimmed): derived from the store, not hand-written.
+const LIVE_ROW = {
+  source: 'debt', topicId: '9c47089ed37b', semanticHash: '2b276acc', severity: 'HIGH', category: '[Sustainability] Durability Guarantee Gap',
+  section: 'scripts/lib/durable-write.mjs — serialization-failure', detailSnapshot: 'When payload fingerprinting cannot serialize a value',
+  affectedFiles: ['scripts/lib/durable-write.mjs'], affectedPrinciples: ['Durability guarantees must hold on error paths'], pass: 'Sustainability',
+  classification: null, classificationUnavailableReason: 'not-provided-by-capture-source', deferredReason: 'out-of-scope',
+  deferredAt: '2026-09-27 16:44:57.979+00', deferredRun: 'audit-code-ff0927', deferredRationale: 'Pre-existing durableWrite serialization fallback.',
+  owner: '@Lbstrydom', contentAliases: [], sensitive: false,
+};
+
+test('a row as the live store returned it persists once accepted, and sub-millisecond text keeps its precision', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'debt-acc-'));
+  const ledgerPath = path.join(dir, 'tech-debt.json');
+  try {
+    const raw = acceptanceBaseRow('store', LIVE_ROW, []);
+    assert.equal(raw.deferredAt, '2026-09-27T16:44:57.979Z');
+    assert.equal(acceptanceBaseRow('store', { ...LIVE_ROW, deferredAt: '2026-11-01 00:00:00.123456+00' }, []).deferredAt, '2026-11-01T00:00:00.123456Z');
+    const ctx = selectEventSource({ repoId: null, cloudEnabled: false });
+    const res = await persistDebtEntries(ctx, [buildAcceptedPermanentEntry(raw, { rationale: 'deliberate acceptance', approver: 'a' }, '2026-12-13T00:00:00.000Z', 4000)], { ledgerPath });
+    assert.deepEqual(res.rejected, []);
+    assert.equal(readPersistedDebtEntries(ledgerPath).find((e) => e.topicId === '9c47089ed37b').deferredReason, 'accepted-permanent');
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});

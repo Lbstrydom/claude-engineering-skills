@@ -409,6 +409,9 @@ export function pickDebtEntry(topicId, { local = [], store = null } = {}) {
 const TIMESTAMP_FIELDS = new Set(['deferredAt', 'approvedAt', 'reviewDeadline']);
 const toIsoTimestamp = (v) => {
   if (v == null) return v;
+  // UTC pg text is re-spelled, never parsed: a Date would cut microseconds to milliseconds.
+  const utc = typeof v === 'string' && v.match(/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d+)?)(?:Z|\+00(?::?00)?)$/);
+  if (utc) return `${utc[1]}T${utc[2]}Z`;
   const d = v instanceof Date ? v : new Date(v);
   return Number.isNaN(d.getTime()) ? v : d.toISOString();
 };
