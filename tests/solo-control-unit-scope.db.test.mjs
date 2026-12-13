@@ -16,8 +16,8 @@ const hex = (c) => c.repeat(40);
 describe('unit identity on model_ab_finding_scores (DB integration)', { skip }, () => {
   let q, repoId, savedUrl;
   const runs = [];
-  const HEAD = hex('1');
-  const STAGE = `solo-unit-${crypto.randomUUID().slice(0, 8)}`;
+  const HEAD = crypto.randomBytes(20).toString('hex'); // isolates this suite's rows
+  const STAGE = 'audit-code'; // audit_runs_stage_type_chk allows no invented value
 
   before(async () => {
     const client = await import('../scripts/lib/db/client.mjs');
