@@ -5,6 +5,7 @@
  * @module scripts/lib/audit/diff-input
  */
 import fs from 'node:fs';
+import { decodeDiffBytes } from '../file-io.mjs';
 
 /**
  * @param {string} diffFile a unified-diff file path, as passed to `--diff`
@@ -13,7 +14,7 @@ import fs from 'node:fs';
  */
 export function readDiffFile(diffFile) {
   try {
-    return fs.readFileSync(diffFile, 'utf-8');
+    return decodeDiffBytes(fs.readFileSync(diffFile)); // PowerShell's `>` writes UTF-16
   } catch (err) {
     const looksLikeRange = /\.\.|^[0-9a-f]{7,40}$/i.test(String(diffFile));
     throw new Error(

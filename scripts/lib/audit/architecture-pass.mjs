@@ -272,8 +272,11 @@ export function groundArchFindingsToReport(findings, report) {
     // sentinel-based approach also embedded literal NUL bytes in the source).
     const driveMatch = raw.match(/^[A-Za-z]:/);
     const rest = driveMatch ? raw.slice(driveMatch[0].length) : raw;
+    // The unchanged string first: a real filename may hold spaces, parentheses or (off Windows) a colon.
+    const whole = (driveMatch ? driveMatch[0] : '') + rest;
+    if (flagged.has(normalizePath(whole))) return normalizePath(whole);
     const stripped = (driveMatch ? driveMatch[0] : '') + rest.split(':')[0];
-    // The unchanged string first: a real filename may hold spaces and parentheses. Then drop one trailing ` (note)`.
+    // Then drop one trailing ` (note)`.
     const candidate = flagged.has(normalizePath(stripped)) ? stripped : stripped.replace(/\s+\([^()]*\)$/, '');
     return /[\\/]|\.[A-Za-z0-9]+$/.test(candidate) ? normalizePath(candidate) : null;
   };

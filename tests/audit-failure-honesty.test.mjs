@@ -20,6 +20,14 @@ describe('readDiffFile', () => {
       assert.equal(readDiffFile(p), '');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
+  it('decodes the UTF-16 patch PowerShell writes', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diff-input-'));
+    try {
+      const p = path.join(dir, 'u16.patch');
+      fs.writeFileSync(p, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('diff --git a/x b/x\n', 'utf16le')]));
+      assert.match(readDiffFile(p), /^diff --git/);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
   it('throws for a missing file, and says so when the argument looks like a git range', () => {
     assert.throws(() => readDiffFile(path.join(os.tmpdir(), 'no-such.patch')), /not a readable file/);
     assert.throws(() => readDiffFile('main..HEAD'), /git RANGE/);

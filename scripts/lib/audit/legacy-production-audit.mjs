@@ -37,13 +37,14 @@
  */
 
 // dotenv loaded by lib/config.mjs (worktree-safe discovery)
+import path from 'node:path';
 import { z } from 'zod';
 import { ProducerFindingSchema, WiringIssueSchema } from '../schemas.mjs';
 import {
   renderedNoFileBodies,
   readFilesAsContextDetailed,
   normalizePath,
-  parseDiffFile,
+  parseDiffContent,
   extractPlanPaths,
   mergeScopeFiles,
   classifyFiles,
@@ -280,9 +281,10 @@ async function runLegacyProductionAuditImpl(ctx) {
   // Count diff lines for metadata (lines starting with + or - but not +++ / ---)
   let diffLinesChanged = null;
   let diffFilesChanged = null;
+  // One snapshot of the patch: the counts here and the hunk map below must describe the same text.
+  // `ctx.diffText` is the context builder's; a caller that builds its own ctx has none.
+  const diffContent = diffFile ? ctx.diffText ?? readDiffFile(diffFile) : null;
   if (diffFile) {
-    // `ctx.diffText` is the context builder's snapshot; a caller that builds its own ctx has none.
-    const diffContent = ctx.diffText ?? readDiffFile(diffFile);
     const lines = diffContent.split('\n');
     diffLinesChanged = lines.filter(l => (l.startsWith('+') || l.startsWith('-')) && !l.startsWith('+++') && !l.startsWith('---')).length;
     diffFilesChanged = (diffContent.match(/^diff --git/mg) || []).length || changedFiles.length;
@@ -349,7 +351,7 @@ async function runLegacyProductionAuditImpl(ctx) {
 
   // A supplied --diff is the hunk evidence in EVERY round: R1 renders its windows (plain reader, R1 rubric — no
   // suppression); R2+ alone also annotates with it. Keyed on the declared diff, never the round (audit-hunk-window-coverage D7).
-  const diffMap = diffFile ? parseDiffFile(diffFile) : null;
+  const diffMap = diffFile ? parseDiffContent(diffContent, path.basename(diffFile)) : null;
   // Every pass's reads are measured here (`_coverage`); `renderFor` is byte-identical to the readers it replaces.
   const { recorder: coverageRecorder, renderFor } = startCoverage({ getDiffMap: () => diffMap, plain: readFilesAsContextDetailed, annotated: readFilesAsAnnotatedContextDetailed, setChunkingObserver, coverageChanged, changedFiles, fileFilter });
   const {
