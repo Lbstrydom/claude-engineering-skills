@@ -57,7 +57,10 @@ export function endRepoWorkGone(ctx, { clearCi = false } = {}) {
 export function cancelRepoWorkGone(ctx) {
   try {
     const common = gitCommonDir(ctx.cwd);
-    if (!common.ok) return;
+    if (!common.ok) {
+      process.stderr.write('fleet: no git common dir; a pending work-gone mark was not cancelled\n');
+      return;
+    }
     const repoKey = repoKeyOf(common.dir);
     const dir = machineDir(ctx.env);
     // The common case has no mark: read without taking the machine lock.

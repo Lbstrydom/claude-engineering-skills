@@ -492,13 +492,14 @@ export function cmdClaim(ctx, flags) {
       : { gen: cur.gen, ready: cur.ready, waitingOn: cur.waitingOn, knownOverlaps: cur.knownOverlaps, createdAt: cur.createdAt, state: cur.state, startOid: cur.startOid,
         source: stack && cur.source.kind === 'branch' ? { ...cur.source, baseRef: stack.name } : cur.source };
     if (flags['--host-session'] !== undefined) writeHost(ctx.dir, { id, hostSession: flags['--host-session'], at: stamp });
+    // Before the record is written: no release may apply a stale work-gone while the new session already exists.
+    if (fresh) cancelRepoWorkGone(ctx);
     const record = t.writeSession({
       schemaVersion: 1, rev: cur ? cur.rev + 1 : 1, id, ...base,
       worktree: fresh ? bind.worktree : (cur.worktree ?? (bind.explicit ? bind.worktree : null)), intent, paths: claimPaths,
       waitingOn: applyWaiting(base.waitingOn, waiting), knownOverlaps: [...base.knownOverlaps, ...known],
       leaseExpiresAt: leaseIso(ctx), updatedAt: stamp,
     });
-    if (fresh) cancelRepoWorkGone(ctx);
     return { verdict: overriding ? { ...verdict, overridden: true } : verdict, mode, record, stack };
   });
   if (!tx.ok) return lockFailed();
@@ -689,6 +690,7 @@ function adoptOnce(ctx, flags, positionals) {
       if (v.verdict === 'refused') return { verdict: v };
       if (v.verdict === 'warn') warnings.push({ id: t.id, conflicts: v.conflicts });
       const stamp = nowIso(ctx);
+      if (!added.length) cancelRepoWorkGone(ctx);
       const rec = tr.writeSession({
         schemaVersion: 1, rev: cur ? cur.rev + 1 : 1, id: t.id,
         source: t.source ?? { kind: 'branch', branch: t.branch, repo: null, prNumber: null, headRepo: null, headRef: t.branch, baseRef: base },
@@ -697,7 +699,6 @@ function adoptOnce(ctx, flags, positionals) {
       });
       added.push(rec.id);
     }
-    if (added.length) cancelRepoWorkGone(ctx);
     return { added, skipped, warnings };
   });
   if (!tx.ok) return lockFailed();
@@ -913,13 +914,13 @@ export function cmdStart(ctx, tasks) {
       }
       // 3. One transaction writes every record.
       const stamp = nowIso(ctx);
+      cancelRepoWorkGone(ctx);
       const records = plan.map((p) => t.writeSession({
         schemaVersion: 1, rev: 1, id: p.branch,
         source: { kind: 'branch', branch: p.branch, repo: null, prNumber: null, headRepo: null, headRef: p.branch, baseRef: ctx.config.baseBranch },
         worktree: p.dir, intent: p.task, paths: p.paths, state: 'working', gen: 1, startOid: base.oid, waitingOn: [], ready: null,
         knownOverlaps: [], leaseExpiresAt: leaseIso(ctx), updatedAt: stamp, createdAt: stamp,
       }));
-      cancelRepoWorkGone(ctx);
       return { records };
     } catch (e) {
       for (const p of [...made].reverse()) removeChip(ctx, p);
