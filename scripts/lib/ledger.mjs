@@ -14,6 +14,7 @@ import { normalizePath, atomicWriteFileSync } from './file-io.mjs';
 import { retrySync } from './retry-transient-fs.mjs';
 import { LedgerEntrySchema, BatchLedgerEntrySchema, Stage1MechanicalLedgerEntrySchema } from './schemas.mjs';
 import { semanticId } from './findings.mjs';
+import { computeFixLifecycleUpdates } from './fix-lifecycle.mjs';
 // The rulings block is an outbound provider payload and the GPT audit pass path
 // has no egress gate of its own — `buildRulingsBlock` redacts at its render
 // point. Import is shared-lib → shared-lib (no cycle: sensitive-egress-gate
@@ -569,12 +570,16 @@ export function matchesLedgerEntry(f, d, { threshold }) {
  * @param {object} opts
  * @param {string[]} [opts.changedFiles] - Files changed since last round
  * @param {string[]} [opts.impactSet] - Files in the impact set
+ * @param {(entry: object) => ({survives: string, evidence: string}|null)} [opts.recheck] -
+ *   verdict on whether a ruling's cited code is still there (`ruling-recheck.mjs`).
+ *   `no` keeps the finding; `yes`/`uncertain` label the suppressed record.
+ *   Hard-suppress is never vetoed. Omitted: behaviour is unchanged.
  * @returns {{kept: object[], suppressed: object[], reopened: object[],
  *            reopenTelemetry: {total: number, declared: number,
  *                              undeclaredOnDismissal: number,
  *                              relitigationSuppressed: number}}}
  */
-export function suppressReRaises(findings, ledger, { changedFiles = [], impactSet = [] } = {}) {
+export function suppressReRaises(findings, ledger, { changedFiles = [], impactSet = [], recheck = null } = {}) {
   // Threshold calibrated from real audit data — paraphrased re-raises score 0.3-0.6, new findings <0.2
   const threshold = parseFloat(process.env.SUPPRESS_SIMILARITY_THRESHOLD || '0.35');
 
@@ -604,6 +609,11 @@ export function suppressReRaises(findings, ledger, { changedFiles = [], impactSe
 
   const reopenTelemetry = {
     total: 0, declared: 0, undeclaredOnDismissal: 0, relitigationSuppressed: 0,
+    ...(recheck ? { rulingStale: 0 } : {}),
+  };
+  const ruled = (entry) => {
+    const v = entry && recheck?.(entry);
+    return v ? { rulingSurvives: v.survives, rulingEvidence: v.evidence } : {};
   };
 
   /**
@@ -642,6 +652,7 @@ export function suppressReRaises(findings, ledger, { changedFiles = [], impactSe
         matchedSource: 'ruling-count',
         concernId: concern.id,
         reason: hardSuppressReason(concern),
+        ...ruled(concern.latest),
       });
       continue;
     }
@@ -701,7 +712,17 @@ export function suppressReRaises(findings, ledger, { changedFiles = [], impactSe
         && (bestMatch.source || 'session') !== 'stage1-mechanical';
       const relitigation = requireDeclaration && isJudgmentDismissal && !f._reopenDeclared;
 
-      if (scopeDirectlyChanged && !relitigation) {
+      // A fixed or verified entry keeps its mechanical reopen: regression
+      // detection does not depend on the re-check.
+      const reopens = scopeDirectlyChanged && !relitigation;
+      const verdict = ruled(bestMatch);
+      const remediated = bestMatch.remediationState === 'fixed' || bestMatch.remediationState === 'verified';
+      if (!reopens && !remediated && verdict.rulingSurvives === 'no') {
+        f._rulingStale = true;
+        f._priorRuling = { topicId: bestMatch.topicId, survives: 'no', evidence: verdict.rulingEvidence };
+        reopenTelemetry.rulingStale += 1;
+        kept.push(f);
+      } else if (reopens) {
         f._reopened = true;
         f._matchedTopic = bestMatch.topicId;
         f._matchScore = bestScore;
@@ -726,6 +747,7 @@ export function suppressReRaises(findings, ledger, { changedFiles = [], impactSe
           // moment the wording is improved — the exact prose→code seam this
           // session kept closing.
           relitigationDeclined: true,
+          ...verdict,
           reason: 'Matches dismissed entry; scope changed but the re-raise cited no '
             + 'changed line invalidating the ruling (declared=no)',
         });
@@ -740,6 +762,7 @@ export function suppressReRaises(findings, ledger, { changedFiles = [], impactSe
           matchScore: bestScore,
           matchedSource: src,
           reason,
+          ...verdict,
         });
       }
     } else {
@@ -755,7 +778,7 @@ export function suppressReRaises(findings, ledger, { changedFiles = [], impactSe
   // Put the prior ruling ON the finding the adjudicator triages, so linking a
   // re-raise (`sameConcernAs`) needs no search of the ledger.
   const byTopic = new Map(resolved.map(d => [d.topicId, d]));
-  for (const m of nearMisses) m.finding._priorRuling = { topicId: m.matchedTopic, score: m.matchScore, category: byTopic.get(m.matchedTopic)?.category ?? null };
+  for (const m of nearMisses.filter((n) => !n.finding._rulingStale)) m.finding._priorRuling = { topicId: m.matchedTopic, score: m.matchScore, category: byTopic.get(m.matchedTopic)?.category ?? null };
   const concernTelemetry = summariseConcernRound({ suppressed, nearMisses, index: concernIndex, reopenTelemetry });
   return { kept, suppressed, reopened, reopenTelemetry, nearMisses, concernTelemetry };
 }
@@ -849,7 +872,7 @@ function byDismissalPriority(a, b) {
  * @param {string[]} [impactSet] - Files in the impact set
  * @returns {string} Formatted rulings block for system prompt
  */
-export function buildRulingsBlock(ledgerPath, passName, impactSet = []) {
+export function buildRulingsBlock(ledgerPath, passName, impactSet = [], { staleTopicIds = null } = {}) {
   if (!ledgerPath) return '';
   const absPath = path.resolve(ledgerPath);
   if (!fs.existsSync(absPath)) {
@@ -905,7 +928,8 @@ export function buildRulingsBlock(ledgerPath, passName, impactSet = []) {
   const deferred = entries.filter(e => e.ruling === 'defer' && !isRemediated(e));
   const deferredIds = new Set(deferred.map(e => e.topicId));
 
-  const dismissed = entries.filter(e => e.adjudicationOutcome === 'dismissed' && !deferredIds.has(e.topicId));
+  // A dismissal whose cited code is gone no longer states a disproof that holds.
+  const dismissed = entries.filter(e => e.adjudicationOutcome === 'dismissed' && !deferredIds.has(e.topicId) && !staleTopicIds?.has(e.topicId));
   const adjusted = entries.filter(e => e.adjudicationOutcome === 'severity_adjusted' && !deferredIds.has(e.topicId));
   const fixed = entries.filter(isRemediated);
 
@@ -1155,69 +1179,8 @@ export function finalizeLedgerOutcomes(adjudicationResult) {
 
 // ── Fix Lifecycle (pending↔fixed↔regressed) — docs/plans/remediation-state-fix-lifecycle.md ──
 
-/** Build the immutable-identity transition payload (§Decision B). */
-function buildLifecycleUpdate(action, e, round) {
-  return {
-    action,                                      // 'mark-fixed' | 'mark-regressed'
-    topicId: e.topicId,                          // ledger addressing (apply side)
-    findingFingerprint: e.semanticHash || semanticId(e), // DB addressing (audit_findings.finding_fingerprint)
-    pass: e.pass ?? null,
-    primaryFile: (Array.isArray(e.affectedFiles) && e.affectedFiles[0]) || null,
-    resolvedRound: round,
-  };
-}
-
-/**
- * PURE. Compute the fix-lifecycle transitions a round-diff implies — mirrors
- * `finalizeLedgerOutcomes`'s "return a plan the caller applies" contract, but
- * keyed on the (ledger × current findings × changedFiles) round-diff rather
- * than a Stage-2 adjudication result.
- *
- * Two evidence-gated transitions, both requiring the entry be a `session` entry
- * whose scope actually changed this round (the "work happened" guard against a
- * flaky non-re-emission):
- *   - **A1 `pending|regressed → fixed`**: adjudicationOutcome ∈ {accepted,
- *     severity_adjusted}, and NO current finding still matches the entry.
- *   - **A2 `fixed|verified → regressed`**: SOME current finding still matches.
- *
- * "Still raised?" uses `matchesLedgerEntry` — the SAME matcher suppression uses
- * — so the lifecycle can never disagree with what the audit report shows.
- *
- * @param {object} ledger - parsed adjudication ledger
- * @param {object[]} currentFindings - this round's findings (post-suppression)
- * @param {string[]} changedFiles - files changed since the prior round
- * @param {number} round - current round number → resolvedRound
- * @returns {{updates: Array<object>}}
- */
-export function computeFixLifecycleUpdates(ledger, currentFindings, changedFiles = [], round) {
-  const threshold = parseFloat(process.env.SUPPRESS_SIMILARITY_THRESHOLD || '0.35');
-  const changedSet = new Set((changedFiles || []).map(normalizePath));
-  const entries = Array.isArray(ledger?.entries) ? ledger.entries : [];
-  const findings = Array.isArray(currentFindings) ? currentFindings : [];
-  const updates = [];
-
-  for (const e of entries) {
-    if ((e.source || 'session') !== 'session') continue;          // A1.3 — session only
-    const scopeChanged = Array.isArray(e.affectedFiles) &&
-      e.affectedFiles.some(af => changedSet.has(normalizePath(af)));
-    if (!scopeChanged) continue;                                   // both transitions need work evidence
-
-    const stillRaised = findings.some(f => matchesLedgerEntry(f, e, { threshold }));
-
-    const realOpen = e.adjudicationOutcome === 'accepted' || e.adjudicationOutcome === 'severity_adjusted';
-    const a1Eligible = e.remediationState === 'pending' || e.remediationState === 'regressed';
-    if (realOpen && a1Eligible && !stillRaised) {                  // A1: → fixed
-      updates.push(buildLifecycleUpdate('mark-fixed', e, round));
-      continue;
-    }
-
-    const a2Eligible = e.remediationState === 'fixed' || e.remediationState === 'verified';
-    if (a2Eligible && stillRaised) {                               // A2: → regressed
-      updates.push(buildLifecycleUpdate('mark-regressed', e, round));
-    }
-  }
-  return { updates };
-}
+export { computeFixLifecycleUpdates };
+export { coverageFromRecorder, formatVerdictBanner } from './fix-lifecycle.mjs';
 
 /**
  * Apply lifecycle updates to the ledger under a lock, **conditionally**: each

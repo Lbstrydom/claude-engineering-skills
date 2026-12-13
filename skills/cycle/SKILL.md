@@ -127,9 +127,7 @@ Optional flags:
 - `--persona-url <url>` — explicit persona-test target. Use this for a repo that
   only sets `PERSONA_TEST_APP_URL` for CI/PR-preview but runs a normal local dev
   server otherwise (Step 5 would silently skip without it — see Step 5).
-- `--no-uxlock` — skip /ux-lock (use when no UI changes shipped)
-- `--no-ship` — stop after audit; don't commit or push
-- `--max-rounds N` — pass through to /audit-plan and /audit-code
+- `--no-uxlock` / `--no-ship` / `--max-rounds N` — see Usage
 - `--autonomous` (alias `--implement`) — **opt-in**: autonomously implement + audit each §11 cluster, or the whole plan as one unit when it has no §11 block (Step 3 table). Step 7 stays the human's `/ship-checked`.
 - `--ship` — with `--autonomous`: Step 7 may push + open ONE PR, never merge. Absent, nothing is pushed or published.
 - `--cluster <ID>` — implement/audit a single declared cluster (human resume path).
@@ -178,6 +176,12 @@ landed yet. **Read it and decide by hand** whether to proceed, hold, or
 sequence with whoever owns the other plan — this only makes the note visible,
 it cannot know whether proceeding anyway is actually safe.
 → `references/orchestration-rationale.md` §Step 0.5 — read when the check's purpose is questioned.
+
+---
+
+## Step 0.6 — Living record (autonomous)
+
+Scaffold, checkpoint and resume the plan's record → `references/clustered-execution.md` §Living record.
 
 ---
 

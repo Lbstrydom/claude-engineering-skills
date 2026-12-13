@@ -243,6 +243,23 @@ export function runPlaywrightJson(opts) {
 }
 
 /**
+ * Did the final attempt fail because an `expect` evaluated and did not hold, or
+ * because the run could not get that far (launch, navigation, fixture, timeout)?
+ * The JSON report does not keep `matcherResult` everywhere, so the assertion's
+ * own message is the second witness.
+ * @returns {'assertion'|'execution'|null}
+ */
+function failureKindOf(result) {
+  if (result.status !== 'failed') return null;
+  const errors = [result.error, ...(result.errors || [])].filter(Boolean);
+  // eslint-disable-next-line no-control-regex
+  // Anchored at a line start: a source excerpt (`> 12 |  await expect(…`) or a call log is not an assertion.
+  const asserted = errors.some(e => e.matcherResult
+    || /^(?:Error: )?(?:Timed out \S+ waiting for )?expect(?:\.soft|\.poll)?\(/m.test(String(e.message || '').replace(/\u001b\[[0-9;]*m/g, '')));
+  return asserted ? 'assertion' : 'execution';
+}
+
+/**
  * Flatten a Playwright JSON report into per-test results. Walks the
  * suites→specs→tests tree and returns one entry per test with its source file,
  * final status (last attempt wins for flaky retries), duration, and any
@@ -264,6 +281,9 @@ export function flattenReport(report) {
           file: spec.file || file,
           title: spec.title || test.title || '',
           status: last.status || test.status || 'unknown',
+          expectedStatus: test.expectedStatus || 'passed',
+          flaky: (last.status === 'passed') && results.slice(0, -1).some(r => r.status !== 'passed' && r.status !== 'skipped'),
+          failureKind: failureKindOf(last),
           durationMs: results.reduce((s, r) => s + (r.duration || 0), 0),
           criterionHash: ann ? (ann.description || ann.value || null) : null,
           errorMessage: last.error?.message ? String(last.error.message).slice(0, 500) : null,
@@ -335,9 +355,30 @@ export function mapCriteriaToItems(criteria, tests) {
       severity: c.severity, category: c.category, description: c.description,
       setupText: c.setup || null, assertText: c.assertion || null,
       passed, skipped, errorMessage, durationMs,
+      statuses: matches.map(m => ({ status: m.status, expectedStatus: m.expectedStatus ?? 'passed', failureKind: m.failureKind ?? null, flaky: !!m.flaky })),
     });
+    items.at(-1).verdict = criterionVerdict(items.at(-1));
+    items.at(-1).flaky = items.at(-1).statuses.some(t => t.flaky);
   }
   return { items, orphanTests };
+}
+
+/**
+ * What the run establishes about a criterion. `passed` says only that nothing
+ * failed; this says whether anything was actually shown.
+ *   - `still_broken`: an assertion evaluated and did not hold (one proof is proof);
+ *   - `fixed`: every matching test's final attempt really passed;
+ *   - `inconclusive`: no test, skipped, timeout, interrupted, an expected-failure
+ *     test, or a failure that never reached an assertion.
+ * @param {{statuses?: Array<{status: string, expectedStatus?: string, failureKind?: string|null}>}} item
+ * @returns {'fixed'|'still_broken'|'inconclusive'}
+ */
+export function criterionVerdict(item) {
+  const tests = item?.statuses ?? [];
+  const expected = (t) => (t.expectedStatus ?? 'passed') === 'passed';
+  if (tests.some(t => t.status === 'failed' && t.failureKind === 'assertion' && expected(t))) return 'still_broken';
+  if (tests.length > 0 && tests.every(t => expected(t) && (t.status === 'passed' || t.status === 'expected'))) return 'fixed';
+  return 'inconclusive';
 }
 
 /**

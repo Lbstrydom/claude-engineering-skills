@@ -32,7 +32,7 @@ import { buildCoverageReport, formatCoverageSuffix } from './file-coverage.mjs';
 import { semanticId } from '../findings.mjs';
 import {
   populateFindingMetadata, suppressReRaises,
-  computeFixLifecycleUpdates, applyLifecycleUpdates, generateTopicId, batchWriteLedger,
+  computeFixLifecycleUpdates, coverageFromRecorder, formatVerdictBanner, applyLifecycleUpdates, generateTopicId, batchWriteLedger,
 } from '../ledger.mjs';
 import { normalizePath } from '../file-io.mjs';
 import { listRepoFiles } from '../repo-inventory.mjs';
@@ -474,7 +474,7 @@ export async function assembleFindings(data) {
   const { line: lineResLine, renderArtifacts } = applyLineResolution(allFindings, { llmPrefixes: llmPassPrefixes(passRegistry), reader: createSnapshotReader({ auditedSha: data.ctx?.auditedSha ?? null }) }); process.stderr.write(lineResLine); // flags quotes across a renderer seam (audit-render-cut-markers D4)
 
   if (mergedLedger.entries.length > 0) {
-    let { kept, suppressed, reopened, reopenTelemetry, nearMisses, concernTelemetry } = suppressReRaises(allFindings, mergedLedger, { changedFiles, impactSet });
+    let { kept, suppressed, reopened, reopenTelemetry, nearMisses, concernTelemetry } = suppressReRaises(allFindings, mergedLedger, { changedFiles, impactSet, recheck: data.rulingRecheck ?? null });
 
     process.stderr.write(`\n═══════════════════════════════════════\n`);
     process.stderr.write(`  R${round} POST-PROCESSING\n`);
@@ -541,7 +541,7 @@ export async function assembleFindings(data) {
     // defect the cloud pass was lifted out to avoid.
 
     // Replace findings with kept + reopened only
-    reopenedSet = new Set(reopened);
+    reopenedSet = new Set([...reopened, ...kept.filter((f) => f._rulingStale)]); // stale-ruling releases are FP-exempt too
     allFindings.length = 0;
     allFindings.push(...kept, ...reopened);
 
@@ -575,7 +575,7 @@ export async function assembleFindings(data) {
         }
       }
       // Then compute + apply + project THIS round's fresh transitions.
-      const { updates } = computeFixLifecycleUpdates(mergedLedger, allFindings, changedFiles, round);
+      const { updates, verdicts } = computeFixLifecycleUpdates(mergedLedger, allFindings, changedFiles, round, { coverage: coverageFromRecorder(data.coverageInput?.recorder ?? null), recheck: data.rulingRecheck }); if (verdicts.length > 0) process.stderr.write(`  [lifecycle] verdicts: ${formatVerdictBanner(verdicts)}\n`);
       if (updates.length > 0) {
         const { committed } = applyLifecycleUpdates(ledgerFile, updates);
         if (committed.length > 0) {

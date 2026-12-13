@@ -299,12 +299,10 @@ Full template + translation rules: `references/verify-mode-generation.md`.
 
 ### Step V6 — Report
 
-Emit the satisfaction summary with pass/fail/**skipped** counts per severity +
-the list of failing P0 criteria. **A skipped P0/P1 is neither a pass nor a
-failure and must be rendered as its own line — never silently dropped**, since
-it is invisible to the `/ship-checked` gate by design (the store correctly excludes
-skipped items from `failing_p0_criteria`) and this report is the only place
-it can surface. Status rubric is a full precedence table, not three
+Emit pass/fail/**skipped** counts per severity, the `verdicts` (fixed / still_broken /
+inconclusive: `still_broken` alone is a proven failure; say so beside the status) and the failing P0 criteria.
+**A skipped P0/P1 is neither a pass nor a failure and must be rendered as its own
+line — never silently dropped**: `/ship-checked` excludes it, so only this report shows it. Status rubric is a full precedence table, not three
 independent conditions: `PLAN_NOT_SHIPPED` (any P0 failed) →
 `PLAN_PARTIAL` (any P0/P1 skipped, or any P1 failed) → `PLAN_SATISFIED` (all
 P0+P1 evaluated and passing). Full template + precedence table:

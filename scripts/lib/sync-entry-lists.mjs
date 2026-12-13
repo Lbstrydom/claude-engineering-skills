@@ -96,6 +96,8 @@ export const CORE_ENTRY = [
   // consumer-owned `.audit-loop/budget-crossings.json` (no sync list names it; absent = nothing measured, exit 2 under
   // --require-config). /ship-checked, /audit-code and /plan run it, and a `.fleet.json` check runs it at ready/land.
   'scripts/budget-crossing-gate.mjs',
+  // A plan's running record (check/scaffold/resume); /plan, /cycle and /audit-plan name it. Walker pulls lib/plan-living-sections.
+  'scripts/plan-record.mjs',
   // Affected-only pre-push tests for a consumer whose required CI runs on the same host (docs/plans/prepush-affected-tests.md).
   // Ships the TOOL only: the declaration is the consumer-owned `.audit-loop/prepush-tests.json` (no sync list names it;
   // absent = exit 2 NOT CONFIGURED). The consumer's .githooks/pre-push.local calls it in place of its full unit suite.

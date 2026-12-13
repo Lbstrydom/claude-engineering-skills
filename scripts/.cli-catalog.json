@@ -963,6 +963,10 @@
       "description": "Record a test run against a git-normalised content hash, then answer reusable / invalidated / unknown (never skips a test).",
       "category": "test"
     },
+    "scripts/plan-record.mjs": {
+      "description": "A plan's running record: check or scaffold the living sections, and report where a fresh session resumes.",
+      "category": "plans"
+    },
     "scripts/ux-lock-run.mjs": {
       "description": "Run locked regression specs and record regression_spec_runs (ship gate or ad hoc).",
       "category": "test"

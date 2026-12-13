@@ -60,6 +60,10 @@
   ],
   "ignoredCandidates": [
     {
+      "line": "`--no-uxlock` / `--no-ship` / `--max-rounds N` — see Usage",
+      "reason": "Usage pointer for three existing flags; no new gate claim."
+    },
+    {
       "line": "same base (`not-an-ancestor`, hard fail), which is where the exit code is.",
       "reason": "Continuation of the same sentence; same disposition. \"hard fail\" describes /audit-code's behaviour, not a gate /cycle enforces."
     },

@@ -144,6 +144,7 @@ export function buildConcernIndex(entries) {
     for (const i of idxs) {
       const e = members[i];
       g.count += 1;
+      g.latest = e;
       g.linked ||= Boolean(e.concernId);
       const cat = normaliseCategoryKey(e.category);
       for (const file of entryFiles(e)) g.keys.push(`${cat}|${file}`);

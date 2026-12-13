@@ -375,12 +375,10 @@ and status card format: `references/debt-capture.md`.
 ALL HIGH must be fixed. MEDIUM until ≤2 remain. LOW if mechanical.
 
 > **Read `finding.verification` before you triage on `finding.severity`.**
-> The deterministic existence gate resolves every "file/module X is missing"
-> claim against the real repo inventory and attaches a sibling `verification`
-> object. `finding.severity` is the model's ORIGINAL claim and is deliberately
-> never rewritten — so a **`verification.verification === 'refuted'`** finding
-> still reads `HIGH` in `findings[]` while the audit verdict has already
-> discounted it to `verdictSeverity: 'LOW'`.
+> The existence gate checks every "X is missing" claim against the repo inventory and
+> attaches `verification`. `finding.severity` is never rewritten, so a
+> **`verification.verification === 'refuted'`** finding still reads `HIGH` in
+> `findings[]` while the verdict counts it as `verdictSeverity: 'LOW'`.
 >
 > - `refuted` — **do not fix.** The cited file exists; the claim is a
 >   `--scope diff` context artefact. Fixing it means editing a file that was
@@ -434,7 +432,7 @@ After fixes, re-audit using R2+ mode (back to Step 2):
 4. Build `--passes` from file types
 5. Run R2+ audit with `--round <N> --ledger --diff --changed --files`
 
-Track finding churn using `_hash` fields: resolved / recurring / new.
+Track churn by `_hash` (resolved/recurring/new); "resolved" needs a verdict → `references/fix-verdict.md`.
 Card: `ROUND N → ROUND N+1 (R2+ mode) | H:x M:y L:z | New: n | Suppressed: s | Stable: k/2`.
 
 ### Step 5.0b — Re-run every detector at FULL scope (blocks convergence)
@@ -494,10 +492,7 @@ report card — read before printing a report with a non-`completed` row.
 `examined k of n`. The tool pre-pass likewise names each project's state (`ok` / `failed` / `timeout` / `deadline_exceeded` /
 `ambiguous_project` / `no_project` / `skipped_budget` / `no_tool`) in `_coverage.tools`; none of them is a clean lint.
 
-Identifiers are the real ones — `structure`/`wiring`/`backend`/`frontend`/
-`sustainability` (`scripts/lib/prompt-seeds.mjs`), `quickfix`/`duplication`/
-`adjacency` (`scripts/lib/audit-shadow.mjs`'s `MECHANICAL_WAVES`) — not
-invented labels. Every non-`completed` row carries a concrete reason in parentheses.
+Identifiers are the real pass and wave names, never invented labels. Every non-`completed` row carries a concrete reason in parentheses.
 
 **The `file coverage` row is rendered from the round's `_coverage` (`node -p` the result JSON; its `status`, `gate` and the
 one-line suffix the summary already printed).** `complete` → `completed`; `partial` → `uncovered` with the suffix as its
@@ -666,6 +661,7 @@ situations — read them only when the trigger applies.
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading $ARGUMENTS on a host that does not substitute it, or deciding what empty input means at a site. |
 | `references/round-recipes.md` | Step 1–2 detail — dirty-aware base rationale, diff-recipe stderr handling, R2+ scope rule, requirements rubric. | Resuming a partly-audited clustered build, OR the untracked-diff stderr log is non-empty, OR a `[stale]` requirements line appeared. |
 | `references/duplication-wave.md` | Duplication wave (Wave 5) — what it scans, the @duplicate-justification pragma, test-dir and orphan rules. | A `[Duplication]` finding is intentional, OR a pragma is not being honoured. |
+| `references/fix-verdict.md` | Deciding a prior finding is resolved - fixed, still_broken or inconclusive, and the three things that never prove a fix. | Step 5 — about to call a finding resolved. |
 | `references/r2-plus-mode.md` | R2+ audit mode — ledger rulings, diff annotations, smart pass selection, suppression. | Round ≥ 2 AND need to choose passes OR troubleshoot suppression. |
 | `references/triage-rubrics.md` | Step 3 rubrics in full — same-file independence (column/constraint + transaction) and the honest-deferral check. | Step 3 — about to defer a finding, especially one in a file the diff touches. |
 | `references/symbol-catalogue.md` | Step 0.5 — the --scope=full symbol-catalogue recipe: fetch, skip states, formatting. | `--scope=full`. |

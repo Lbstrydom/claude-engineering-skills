@@ -100,6 +100,18 @@
     {
       "line": "| `references/history-and-evidence.md` | The measured cases behind Step 2.5's RED proof, the Step 3 store diagnosis, and why nothing gates on verify today. | Step 2.5 RED/GREEN is ambiguous, OR the store's spec-run rows look empty, OR asked whether verify gates `/ship-checked`. |",
       "reason": "Rewrapped or condensed by the 2026-11-02 skill slim (docs/plans/skill-best-practice-alignment.md): agent-facing instruction text whose verbs (must, never, fails, refuse) direct the agent running the skill. It makes no enforcement claim beyond the gates this contract already binds."
+    },
+    {
+      "line": "Emit pass/fail/**skipped** counts per severity, the `verdicts` (fixed / still_broken /",
+      "reason": "Step V6 report-rendering instruction for the agent (skipped and three-way verdict lines); no tool enforces it and it claims no gate. The verdicts themselves are computed by criterionVerdict in scripts/lib/playwright-runner.mjs."
+    },
+    {
+      "line": "**A skipped P0/P1 is neither a pass nor a failure and must be rendered as its own",
+      "reason": "Step V6 report-rendering instruction for the agent (skipped and three-way verdict lines); no tool enforces it and it claims no gate. The verdicts themselves are computed by criterionVerdict in scripts/lib/playwright-runner.mjs."
+    },
+    {
+      "line": "line — never silently dropped**: `/ship-checked` excludes it, so only this report shows it. Status rubric is a full precedence table, not three",
+      "reason": "Step V6 report-rendering instruction for the agent (skipped and three-way verdict lines); no tool enforces it and it claims no gate. The verdicts themselves are computed by criterionVerdict in scripts/lib/playwright-runner.mjs."
     }
   ]
 }
