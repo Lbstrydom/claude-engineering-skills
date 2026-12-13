@@ -337,7 +337,7 @@ describe('prose about a guard is not a guard', () => {
   });
 
   it('stripComments does not fuse tokens across a removed block', () => {
-    assert.doesNotMatch(stripComments('assertKnown/* x */Flags('), /assertKnownFlags/);
+    assert.match(stripComments('const t = typeof/* x */assertKnownFlags;'), /typeof\s+assertKnownFlags/);
   });
 });
 

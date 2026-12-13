@@ -17,7 +17,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseGroups, validateGroup, keyFor, analyse, nextBaseline } from '../scripts/check-gitignore-policy.mjs';
+import { parseGroups, validateGroup, keyFor, analyse, nextBaseline, initRefusal, DEFAULT_BASELINE } from '../scripts/check-gitignore-policy.mjs';
 
 describe('parseGroups — comment blocks bind downward', () => {
   test('one comment block covers the contiguous rules beneath it', () => {
@@ -185,5 +185,21 @@ describe('--update-baseline without a baseline file', () => {
       assert.equal(run('--update-baseline', '--init').status, 0);
       assert.equal(fs.existsSync(baseline), true);
     } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+});
+
+describe('initRefusal — --init needs history that positively shows a first baseline', () => {
+  const inRepo = new URL(`../${DEFAULT_BASELINE}`, import.meta.url);
+  const git = (shallow, log) => (args) => (args[0] === 'rev-parse' ? shallow : log);
+  const ok = (stdout) => ({ status: 0, stdout });
+
+  test('git failing, a shallow clone and recorded history are each refused', async () => {
+    const { fileURLToPath } = await import('node:url');
+    const file = fileURLToPath(inRepo);
+    assert.match(initRefusal(file, git({ status: null }, ok(''))), /full clone/);
+    assert.match(initRefusal(file, git(ok('true\n'), ok(''))), /full clone/);
+    assert.match(initRefusal(file, git(ok('false\n'), { status: 128, stdout: '' })), /could not read/);
+    assert.match(initRefusal(file, git(ok('false\n'), ok('abc\n'))), /in git history/);
+    assert.equal(initRefusal(file, git(ok('false\n'), ok(''))), null, 'control');
   });
 });

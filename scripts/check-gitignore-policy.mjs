@@ -171,12 +171,22 @@ function readBaseline(file) {
   return new Set(keys);
 }
 
-/** Did git ever record this path? Outside the repo, or with no git, there is no history to contradict `--init`. */
-function wasEverCommitted(file) {
+/**
+ * May `--init` create this file as the repo's first baseline? Returns why not, or null. A path outside the repo has no
+ * history to contradict it; inside, only a full clone whose history git can read, and does not hold the path, qualifies.
+ *
+ * @param {string} file
+ * @param {(args: string[]) => {status: number|null, stdout?: string}} [git]
+ * @returns {string|null}
+ */
+export function initRefusal(file, git = (args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf-8', windowsHide: true, env: sanitizeGitEnv(REPO) })) {
   const rel = path.relative(REPO, file);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
-  const r = spawnSync('git', ['log', '-1', '--format=%H', '--', rel], { cwd: REPO, encoding: 'utf-8', windowsHide: true, env: sanitizeGitEnv(REPO) });
-  return r.status === 0 && r.stdout.trim() !== '';
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const shallow = git(['rev-parse', '--is-shallow-repository']);
+  if (shallow.status !== 0 || shallow.stdout.trim() !== 'false') return 'this is not a full clone git can read, so its history cannot show this is a first baseline';
+  const log = git(['log', '--all', '-1', '--format=%H', '--', rel]);
+  if (log.status !== 0) return 'git could not read its history';
+  return log.stdout.trim() === '' ? null : 'it is in git history, so this is not a first baseline — restore it';
 }
 
 function main() {
@@ -209,8 +219,9 @@ function main() {
       process.stderr.write(`gitignore-policy: no baseline at ${path.relative(REPO, baselinePath)}. Restore it from git; only a repo's first baseline takes --init.\n`);
       process.exit(2);
     }
-    if (baseline === null && wasEverCommitted(baselinePath)) {
-      process.stderr.write(`gitignore-policy: ${path.relative(REPO, baselinePath)} is in git history, so this is not a first baseline — restore it.\n`);
+    const refusal = baseline === null ? initRefusal(baselinePath) : null;
+    if (refusal) {
+      process.stderr.write(`gitignore-policy: not creating ${path.relative(REPO, baselinePath)}: ${refusal}.\n`);
       process.exit(2);
     }
     const next = nextBaseline(findings, baseline);
