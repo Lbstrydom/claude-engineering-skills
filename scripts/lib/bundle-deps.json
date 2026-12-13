@@ -14,7 +14,8 @@
       "name": "@babel/parser",
       "required": true,
       "importers": [
-        "scripts/.claude-skills/lib/ast.mjs"
+        "scripts/.claude-skills/lib/ast.mjs",
+        "scripts/.claude-skills/lib/strip-comments.mjs"
       ]
     },
     {

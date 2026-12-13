@@ -231,8 +231,8 @@ export function replayPositionals(args) {
 
 // `learning_decisions.repo_id` is `uuid REFERENCES audit_repos(id)`
 // (supabase/migrations/20260508120000_adaptive_learning_v1.sql). A non-UUID
-// reaches Postgres as 22P02, which readDecisionsPaginated swallows into an empty
-// page — so `--repo owner/repo` printed `ok:true sampleSize:0`, exit 0: a false
+// reaches Postgres as 22P02, which surfaces only as a read error. Before that read threw, it
+// was swallowed into an empty page, so `--repo owner/repo` printed `ok:true sampleSize:0`, exit 0: a false
 // zero. Refused here instead. (A private copy: the repo has four others, and a
 // shared home is outside this change — recorded as debt.)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

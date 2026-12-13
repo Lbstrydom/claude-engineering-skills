@@ -72,6 +72,8 @@ export const DESTRUCTIVE_SUITE_FILES = Object.freeze([
 // regression-spec-multi-finding-lock.test.mjs came to be committed and then
 // never executed by the DB job at all.
 export const ISOLATED_SUITE_FILES = Object.freeze([
+  // Runs inside one rolled-back transaction: `check-rls`'s exposure query against real catalog ACLs.
+  'tests/check-rls-grants-db.test.mjs',
   // Enrolled 2026-08-23 (docs/plans/meta-assess-store-backed-source.md, the
   // R2/M1 fix's own contract test): asserts fetchCloudMetrics's widened
   // findings/pass-stats SELECTs return every column the new outcome-source
@@ -227,6 +229,7 @@ export const ISOLATED_SUITE_FILES = Object.freeze([
   'tests/final-review-replay-db.test.mjs',
   'tests/graph-coverage-db.test.mjs',
   'tests/mark-findings-remediation.test.mjs',
+  'tests/store-contracts-db.test.mjs',
   'tests/on-conflict-scope-identity.test.mjs',
   'tests/persist-kept-embeddings.test.mjs',
   'tests/persona-outcomes-hash-backfill.test.mjs',

@@ -64,6 +64,52 @@ const FORMAT_JSON = process.argv.includes('--format=json') ||
 
 const G = '\x1b[32m', R = '\x1b[31m', Y = '\x1b[33m', D = '\x1b[2m', X = '\x1b[0m';
 
+/**
+ * Every way `anon` / `authenticated` can reach the named public tables: the privilege each role EFFECTIVELY holds
+ * (direct, through `PUBLIC`, through role membership, or on single columns), plus `PUBLIC` grants themselves, which
+ * expose a table even on a host that has neither role. Read from the catalogs, not
+ * `information_schema.role_table_grants`: that view omits grants made to `PUBLIC`, so a world-readable table read as
+ * unexposed and the gate passed.
+ *
+ * @param {{query: Function}} db  a pool or a client
+ * @param {string[]} tableNames
+ * @returns {Promise<Array<{table_name: string, grantee: string, privilege_type: string}>>}
+ */
+export async function findExposedGrants(db, tableNames) {
+  const { rows } = await db.query(
+    `
+    WITH t AS (
+      SELECT c.oid, c.relname, c.relacl
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND c.relname = ANY($1)
+    )
+    SELECT t.relname::text AS table_name, r.rolname::text AS grantee, p.priv AS privilege_type
+      FROM t
+      CROSS JOIN pg_roles r
+      CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p(priv)
+      -- every role it can act as: itself and each role it is a member of, inherited or only reachable by SET ROLE
+      JOIN pg_roles g ON pg_has_role(r.oid, g.oid, 'MEMBER')
+     WHERE r.rolname IN ('anon','authenticated')
+       AND (has_table_privilege(g.oid, t.oid, p.priv)
+            OR CASE WHEN p.priv IN ('SELECT','INSERT','UPDATE','REFERENCES')
+                    THEN has_any_column_privilege(g.oid, t.oid, p.priv) ELSE false END)
+    UNION
+    SELECT t.relname::text, 'PUBLIC', a.privilege_type
+      FROM t CROSS JOIN LATERAL aclexplode(t.relacl) a
+     WHERE a.grantee = 0
+    UNION
+    SELECT t.relname::text, 'PUBLIC', a.privilege_type
+      FROM t
+      JOIN pg_attribute att ON att.attrelid = t.oid AND NOT att.attisdropped
+      CROSS JOIN LATERAL aclexplode(att.attacl) a
+     WHERE a.grantee = 0
+    ORDER BY 1, 2, 3
+    `,
+    [tableNames],
+  );
+  return rows;
+}
+
 async function main() {
   const { getPool, closePool } = await import('./lib/db/client.mjs');
   const pool = await getPool();
@@ -99,18 +145,7 @@ async function main() {
 
     let grants = [];
     if (noRls.length > 0) {
-      const grantsQ = await pool.query(
-        `
-        SELECT table_name, grantee, privilege_type
-          FROM information_schema.role_table_grants
-         WHERE table_schema = 'public'
-           AND table_name = ANY($1)
-           AND grantee IN ('anon', 'authenticated', 'public', 'PUBLIC')
-         ORDER BY table_name, grantee, privilege_type
-        `,
-        [noRls.map((r) => r.table_name)]
-      );
-      grants = grantsQ.rows;
+      grants = await findExposedGrants(pool, noRls.map((r) => r.table_name));
     }
 
     if (FORMAT_JSON) {

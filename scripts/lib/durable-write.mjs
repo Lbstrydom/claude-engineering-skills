@@ -388,7 +388,8 @@ export function isConnectionScoped(err) {
   // serialisation failure as artifact-scoped explicitly.
   //
   // So discriminate on the SCOPE the code describes:
-  const code = String(err?.code || '');
+  // The classifier's code, not `err.code`: it finds one wrapped in a `cause`.
+  const code = String(normalizePostgresError(err).nativeCode || '');
   // NO CODE AT ALL is not "not a connection error" (verification gate G2).
   // `normalizePostgresError` deliberately supports legacy `pg` wrappers that
   // strip `err.code` by matching the message instead — measured: a bare
@@ -609,7 +610,7 @@ async function drainLocked({ repoRoot, cap, isConnectionError, isTracked }) {
       }
 
       try {
-        const res = await spec.replay(envelope.payload);
+        const res = await spec.replay(envelope.payload, { fromSpill: true });
         if (res?.applied === true) return true;
         // A clean "not applied" (cloud off mid-drain, a declining adapter) is
         // NOT the artifact's fault, so it does not consume the retry budget.

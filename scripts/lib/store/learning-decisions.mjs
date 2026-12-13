@@ -458,6 +458,7 @@ export async function readRecentFriction({ repoId, sinceMs = 7 * 24 * 60 * 60 * 
  * scripts/lib/learning/quickfix-stats.mjs.
  *
  * Plan §7 P3 — one of the 6 named exports the caller migrations consume.
+ * THROWS when a page fails: a short result must mean the data is short.
  *
  * @param {object} input
  * @param {string}      input.decisionType
@@ -499,8 +500,8 @@ export async function readDecisionsPaginated({
         params
       );
     } catch (err) {
-      process.stderr.write(`  [learning] readDecisionsPaginated error: ${err.message}\n`);
-      break;
+      // Never a partial (or empty) sample: a replay would report a comparison over it as measured.
+      throw new Error(`readDecisionsPaginated failed after ${rows.length} row(s): ${err.message}`, { cause: err });
     }
     if (page.length === 0) break;
     for (const r of page) rows.push(r);

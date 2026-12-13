@@ -4,7 +4,7 @@
  *
  * @module scripts/lib/store/runs-findings/run-lifecycle
  */
-import { many, one, insertReturning, updateWhere, pgArray } from '../../db/query.mjs';
+import { many, one, insertReturning, updateWhere, pgArray, withTx } from '../../db/query.mjs';
 import { isCloudEnabled } from '../repo.mjs';
 import { runOwnedBy } from '../run-scope.mjs';
 import { captureIdentityColumns, reconcileReusedRunLinkage } from '../capture-identity.mjs';
@@ -114,7 +114,21 @@ export async function recordRunStart(repoId, planFile, mode, { scopeMode, commit
  * Update a completed run with final stats + cost / cache telemetry.
  * Best-effort.
  */
-export async function recordRunComplete(runId, stats, { repoId } = {}) {
+/**
+ * What a drained completion may still write. `rounds` defaults to 1 on a run that never completed, so `total_duration_ms`
+ * (written only by completion) says one landed. A landed completion of this round or later keeps its totals; the one thing
+ * still taken from an equal round is an `incomplete` tally, so a lost write is not left reading as a clean run.
+ */
+function drainedPatch(cur, stats, update) {
+  if (cur.total_duration_ms == null) return update;
+  const rounds = Number.isInteger(stats.rounds) ? stats.rounds : 0;
+  if (cur.rounds < rounds) return update;
+  if (cur.rounds > rounds || update.run_status !== 'incomplete' || cur.run_status === 'incomplete') return null;
+  return { run_status: update.run_status, ...(update.write_outcomes !== undefined ? { write_outcomes: update.write_outcomes } : {}) };
+}
+
+// `fromSpill`: a drained artifact is an EARLIER completion; it must not overwrite one that landed since.
+export async function recordRunComplete(runId, stats, { repoId, fromSpill = false } = {}) {
   if (!runId) return { applied: false, rows: 0, reason: 'no-run-id' };
   if (!await isCloudEnabled()) return { applied: false, rows: 0, reason: 'cloud-off' };
   const update = {
@@ -185,7 +199,14 @@ export async function recordRunComplete(runId, stats, { repoId } = {}) {
   }
   try {
     if (!await runOwnedBy(runId, repoId)) return { applied: false, rows: 0, reason: 'foreign-run', error: new Error(`recordRunComplete: audit_runs ${runId} belongs to another repo`) };
-    const res = await updateWhere('audit_runs', update, { id: runId });
+    const write = async () => {
+      const cur = fromSpill ? await one('SELECT * FROM audit_runs WHERE id = $1 FOR UPDATE', [runId]) : null;
+      const patch = cur ? drainedPatch(cur, stats, update) : update;
+      return patch && updateWhere('audit_runs', patch, { id: runId });
+    };
+    const res = fromSpill ? await withTx(write) : await write();
+    // `applied` so the drain retires the artifact: there is nothing left for it to write.
+    if (res === null) return { applied: true, rows: 0, reason: 'superseded' };
     // An UPDATE that matched nothing is NOT a completed write. Postgres reports
     // success for a WHERE that selected zero rows, so a replayed completion
     // against a run row that never existed (or was deleted) would otherwise
