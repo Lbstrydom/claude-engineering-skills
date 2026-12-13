@@ -646,10 +646,10 @@ function staleRemedies(stale, repoPath) {
  */
 function describeShallowFile(sourceRoot, run) {
   try {
-    const r = run(['rev-parse', '--git-common-dir']);
-    if (r.error || r.status !== 0) return { exists: null, code: 'git-common-dir-unknown' };
+    const r = run(['rev-parse', '--git-path', 'shallow']);
+    if (r.error || r.status !== 0) return { exists: null, code: 'shallow-path-unknown' };
     // Only the line ending git printed is removed: a directory name may itself end in a space.
-    const file = path.resolve(sourceRoot, String(r.stdout).replace(/\r?\n$/, ''), 'shallow');
+    const file = path.resolve(sourceRoot, String(r.stdout).replace(/\r?\n$/, ''));
     // ONE descriptor for facts and content, so a concurrent replace cannot pair one file's times with another's oids. Bounded read.
     const fd = fs.openSync(file, 'r');
     try {

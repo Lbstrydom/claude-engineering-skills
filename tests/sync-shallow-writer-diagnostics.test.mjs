@@ -44,7 +44,7 @@ describe('the probe records the shallow file at the instant it says shallow', ()
       assert.deepEqual(p.shallowFile.oids, [oid]);
       assert.ok(Number.isFinite(p.shallowFile.ageMs) && typeof p.shallowFile.mtime === 'string');
       assert.ok(!JSON.stringify(p).includes(path.basename(tmp)), 'the checkout path must never be retained');
-    } finally { fs.rmSync(shallowPath()); }
+    } finally { fs.rmSync(shallowPath(), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 
   test('a complete repository records nothing extra (negative control)', () => {
@@ -56,7 +56,7 @@ describe('the probe records the shallow file at the instant it says shallow', ()
   test('"true" with no readable file is said, not invented', () => {
     const fake = (args) => (args.includes('--is-shallow-repository')
       ? { status: 0, stdout: Buffer.from('true\n') }
-      : { status: 0, stdout: Buffer.from('.git\n') });
+      : { status: 0, stdout: Buffer.from('.git/shallow\n') });
     const r = createPriorUpstreamResolver({ sourceRoot: tmp, git: fake });
     r.matches('p', sha('x'));
     assert.deepEqual(r.stats.shallowProbe.shallowFile, { exists: false });
@@ -70,7 +70,7 @@ describe('shallowReport: the test-side half', () => {
       const out = shallowReport(tmp, 'history-incomplete');
       assert.match(out, /writer-fixture subject/);
       assert.match(out, /git processes/);
-    } finally { fs.rmSync(shallowPath()); }
+    } finally { fs.rmSync(shallowPath(), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 
   test('reports the oids captured at the probe even when the file is already gone', () => {

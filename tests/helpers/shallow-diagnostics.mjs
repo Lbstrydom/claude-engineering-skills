@@ -40,7 +40,7 @@ export function summariseGitProcess(line) {
 export function shallowReport(root, output) {
   if (!/history-incomplete/.test(String(output))) return '';
   const git = (args) => run('git', ['-C', root, ...args], sanitizeGitEnv(root));
-  const file = attempt(() => path.resolve(root, git(['rev-parse', '--git-common-dir']).replace(/\r?\n$/, ''), 'shallow'));
+  const file = attempt(() => path.resolve(root, git(['rev-parse', '--git-path', 'shallow']).replace(/\r?\n$/, '')));
   const now = attempt(() => `mtime ${fs.statSync(file).mtime.toISOString()}`);
   // The oids the PROBE captured (printed in the abort block) come first: the file may be gone or replaced by now.
   const captured = /"oids":\[([^\]]*)\]/.exec(String(output))?.[1].match(/[0-9a-f]{40,64}/g) ?? [];
