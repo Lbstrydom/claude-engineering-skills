@@ -31,10 +31,10 @@ const { FalsePositiveTracker } = await import('../scripts/lib/findings-tracker.m
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isoOfMs as iso } from './helpers/fixtures.mjs';
 
 const HALF_LIFE = learningConfig.outcomeHalfLifeMs;
 const NOW = Date.parse('2026-07-17T12:00:00Z');
-const iso = (ms) => new Date(ms).toISOString();
 const FRESH = iso(NOW);                      // decays ~nothing
 const ANCIENT = iso(NOW - HALF_LIFE * 8);    // 8 half-lives → /256
 

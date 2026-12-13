@@ -31,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { readerOf, stripAnsi } from './helpers/fixtures.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO_ROOT, 'scripts', 'sync-to-repos.mjs');
@@ -50,8 +51,7 @@ async function sync(extra = [], root = consumer) {
 }
 
 // The CLI colours its output; every assertion below is about the WORDS.
-const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
-const read = (rel) => fs.readFileSync(path.join(consumer, rel), 'utf-8');
+const read = readerOf(() => consumer);
 const write = (rel, body) => fs.writeFileSync(path.join(consumer, rel), body, 'utf-8');
 /** The whole receipt FILE (v2: an envelope around a newest-first list). */
 const receiptFile = (root = consumer) => JSON.parse(fs.readFileSync(path.join(root, '.sync-receipt.json'), 'utf-8'));
@@ -492,20 +492,20 @@ describe('a second sync before the first is COMMITTED (upstream report 1fb43574)
     assert.equal('version' in migrated, false, 'the v1 envelope leaked into an entry');
   });
 
-  it('a FUTURE receipt version is refused, not overwritten', async () => {
+  it('a FUTURE receipt version refuses the target before any write', async () => {
     // The mirror of the defect: an older bundle must not replace a newer one's
-    // history with a shape it cannot merge. Declining is not a failure — the
-    // sync itself still succeeds, and says why the trace was not written.
+    // history with a shape it cannot merge. It cannot read that history either,
+    // so the rollback guard has nothing to judge: the target is refused.
     const future = { version: 99, recentSyncs: [], writtenBy: 'a newer bundle' };
     const bytes = `${JSON.stringify(future, null, 2)}\n`;
     fs.writeFileSync(path.join(second, '.sync-receipt.json'), bytes, 'utf-8');
     fs.rmSync(path.join(second, VICTIM_A), { recursive: true, maxRetries: 3, retryDelay: 50 });
 
     const out = await sync([], second);
-    assert.equal(out.code, 0, whySyncFailed(out));
+    assert.notEqual(out.code, 0, 'a history this bundle cannot read was proceeded past');
     assert.equal(fs.readFileSync(path.join(second, '.sync-receipt.json'), 'utf-8'), bytes,
       'an older bundle overwrote a newer receipt');
-    assert.match(stripAnsi(out.out), /receipt not written/);
-    assert.match(stripAnsi(out.out), /version 99/);
+    assert.match(stripAnsi(out.out), /version 99 is newer/);
+    assert.equal(fs.existsSync(path.join(second, VICTIM_A)), false, 'payload was written despite the refusal');
   });
 });

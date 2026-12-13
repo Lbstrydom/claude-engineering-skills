@@ -30,6 +30,7 @@ import { emptyLease, writeLease } from '../scripts/lib/fleet/lease-model.mjs';
 import { decideAcquire } from '../scripts/lib/fleet/lease.mjs';
 import { hasBash, git } from './lib/hook-test-helpers.mjs';
 import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
+import { pidAlive as alive } from './helpers/fixtures.mjs';
 
 const { HOOK_BODY } = _internals;
 const HAS_BASH = hasBash();
@@ -323,7 +324,6 @@ function runHook(local, source, stdin, env = {}) {
 }
 
 const argvOf = (local) => JSON.parse(fs.readFileSync(path.join(local, 'AUDIT_ARGV'), 'utf8'));
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 describe('the real hook - bounded, visible, fail-closed', () => {
   it('a hanging audit is killed with its children and the push is REFUSED naming step, time and lease holder', (t) => {

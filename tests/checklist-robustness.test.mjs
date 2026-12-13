@@ -9,13 +9,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { parseUnifiedDiff, unquoteGitPath, matchChecklist, matchEntries, readContained } from '../scripts/lib/checklist/match.mjs';
 import { loadChecklist } from '../scripts/lib/checklist/schema.mjs';
 import { getChecklistContext, withChecklistBlock, INJECT_ENV } from '../scripts/lib/checklist/context.mjs';
 import { replayWindow, sha256File } from '../scripts/lib/checklist/pilot.mjs';
 import { validateCliGateContract } from '../scripts/lib/gate-honesty/schema.mjs';
+import { checklistEntry as E, gitSanitized as git } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(REPO, 'scripts', 'checklist.mjs');
@@ -23,7 +24,6 @@ const TMP = [];
 const mk = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); TMP.push(d); return d; };
 after(() => { for (const d of TMP) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
 function repo(files = { 'a.mjs': 'x\n' }) {
   const dir = mk('checklist-rb-');
   git(dir, 'init', '-q', '-b', 'main'); git(dir, 'config', 'user.email', 't@x.test'); git(dir, 'config', 'user.name', 't'); git(dir, 'config', 'core.autocrlf', 'false');
@@ -31,7 +31,6 @@ function repo(files = { 'a.mjs': 'x\n' }) {
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'base (#1)');
   return dir;
 }
-const E = (id, trigger) => ({ id, trigger, check: `check ${id}`, incident: 'i', control: { path: 'x', text: 'y' } });
 const SYM = E('sym', { symbols: ['chargeCard'] });
 const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
 function trySymlink(target, link) { try { fs.symlinkSync(target, link); return true; } catch { return false; } }

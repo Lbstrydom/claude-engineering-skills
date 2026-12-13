@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { checkpointFor, buildCheckpointSection, renderPostSixDefault, STEP_BACK_CHECKPOINTS } from '../scripts/lib/audit/step-back-card.mjs';
 import { createStepBackProvider, STEP_BACK_ARM_MODELS } from '../scripts/lib/audit/step-back-provider.mjs';
+import { oidOf as S } from './helpers/fixtures.mjs';
 
-const S = (c) => c.repeat(40);
 const DIFF = ['--- a/a.mjs', '+++ b/a.mjs', '@@ -1 +1,3 @@', '-o', '+n1', '+n2', '+n3'].join('\n');
 const git = (args) => (args.includes('diff') ? { status: 0, stdout: DIFF } : { status: 0, stdout: '' });
 const f = (id, line) => ({ id, severity: 'HIGH', _primaryFile: 'a.mjs', affectedFiles: ['a.mjs'], line });
@@ -86,4 +86,12 @@ test('R3-M6: the suggested --step-back command carries the current --dir and --p
   const s = await buildCheckpointSection({ ...base, round: 4, auditDir: '/tmp/my audit', planFile: 'docs/plans/x.md' });
   const line = s.lines.find((l) => l.startsWith('A signal fired'));
   assert.match(line, /--sid '[^']+' --mode code .*--dir '\/tmp\/my audit' --plan 'docs\/plans\/x\.md' --step-back/);
+});
+
+test('the suggested command single-quotes sid, --dir and --plan: a $(...) or backtick value is inert text', async () => {
+  const s = await buildCheckpointSection({ ...base, sid: 'a$(touch pwned)b', round: 4, auditDir: '/tmp/`id`/x', planFile: 'docs/$(rm -rf x).md' });
+  const line = s.lines.find((l) => l.startsWith('A signal fired'));
+  assert.ok(line.includes("--sid 'a$(touch pwned)b'"), line);
+  assert.ok(line.includes("--dir '/tmp/`id`/x'"), line);
+  assert.ok(line.includes("--plan 'docs/$(rm -rf x).md'"), line);
 });

@@ -13,6 +13,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 import { stopTree } from '../scripts/lib/fleet/lease-spawn.mjs';
+import { pidAliveOrDenied as alive } from './helpers/fixtures.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const RUNNER = path.join(ROOT, 'scripts', 'run-tests.mjs');
@@ -40,7 +41,6 @@ function runRunner(args, env = {}) {
   });
 }
 
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
 /**
  * A pid file for the hang fixture, plus a cleanup that stops what it recorded only while it is still running. A pid the

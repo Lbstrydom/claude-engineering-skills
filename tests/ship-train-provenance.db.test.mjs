@@ -14,8 +14,8 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { findCodeRunCandidates, findCodeRunForRepo } from '../scripts/lib/store/train-provenance.mjs';
+import { oidOf as hex } from './helpers/fixtures.mjs';
 
-const hex = (c) => c.repeat(40);
 
 // The pure failure branches live in tests/ship-train-provenance.test.mjs.
 

@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { coverageStats as stats } from './helpers/fixtures.mjs';
 
 const { runFinalReview } = await import('../scripts/gemini-review.mjs');
 const { buildCoverageReport, createCoverageRecorder, projectCoverageForReview } = await import('../scripts/lib/audit/file-coverage.mjs');
@@ -30,10 +31,6 @@ const VALID_REVIEW = JSON.stringify({
   architectural_coherence: 'Strong', overall_reasoning: 'ok',
 });
 
-const stats = (o = {}) => ({
-  requested: 0, full: [], headTruncated: [], budgetOmitted: [], unreadable: [], sensitiveExcluded: [],
-  redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o,
-});
 
 function coverageFor(changed, read) {
   const r = createCoverageRecorder();

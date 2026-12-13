@@ -44,14 +44,14 @@ function between(startRe, endRe) {
 
 describe('manifest write is a commit point (defect 1)', () => {
   it('a failed manifest write increments the error counters', () => {
-    const region = between(/Commit point: write per-consumer manifest/, /Apply managed \.gitattributes/);
+    const region = between(/Commit point: write per-consumer manifest/, /Retire the old installer/);
     assert.match(region, /manifest write FAILED/, 'the failure must be reported loudly');
     assert.match(region, /repoErrors\+\+;\s*totalErrors\+\+/,
       'a sync whose ownership record did not land has NOT succeeded — it must count as an error');
   });
 
   it('success is recorded explicitly, not assumed', () => {
-    const region = between(/Commit point: write per-consumer manifest/, /Apply managed \.gitattributes/);
+    const region = between(/Commit point: write per-consumer manifest/, /Retire the old installer/);
     assert.match(region, /manifestWritten = true/,
       'the journal deletion below must key off an explicit success signal');
     // The flag must be initialised false so the failure path cannot read as success.
@@ -59,7 +59,7 @@ describe('manifest write is a commit point (defect 1)', () => {
   });
 
   it('the failure message tells the operator recovery is possible', () => {
-    const region = between(/Commit point: write per-consumer manifest/, /Apply managed \.gitattributes/);
+    const region = between(/Commit point: write per-consumer manifest/, /Retire the old installer/);
     assert.match(region, /journal is\s*\n?.*kept|journal[\s\S]{0,80}kept/i,
       'silence here is what made the original incident invisible');
   });

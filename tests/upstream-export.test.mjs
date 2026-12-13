@@ -14,11 +14,11 @@ import {
   exportReport, identityStrings, substituteIdentity, renderExportMarkdown,
   identityEntries, EXPORT_DIR, PUBLIC_WARNING, SLUG_RE,
 } from '../scripts/lib/upstream/export.mjs';
+import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'cross-skill.mjs');
 const dirs = [];
-const rm = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 afterEach(() => { while (dirs.length) rm(dirs.pop()); });
 
 function tmp() {

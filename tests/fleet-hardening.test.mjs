@@ -20,11 +20,11 @@ import { RegistryError } from '../scripts/lib/fleet/registry.mjs';
 import { GitUnavailableError, cmdClaim, headState, currentBranch } from '../scripts/lib/fleet/commands.mjs';
 import { ArgvError } from '../scripts/lib/cli-io.mjs';
 import { makeFleetRepo, tmpRoot, cleanupFleetRoots } from './helpers/fleet-repo.mjs';
+import { pidAliveOrDenied as alive } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
 const IS_WIN = process.platform === 'win32';
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 async function settle(pid, ms = 4000) {
   const end = Date.now() + ms;
   while (alive(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));

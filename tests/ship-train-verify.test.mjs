@@ -9,8 +9,8 @@ import {
   readAiTrailers, judgeSourceIdentity, checkClaimTruth, verifyTrain, publicationClearance, MAX_UPDATE_LINKS,
 } from '../scripts/lib/ship-train/verify.mjs';
 import { composeSquashMessage } from '../scripts/lib/ship-train/provenance.mjs';
+import { oidOf as oid } from './helpers/fixtures.mjs';
 
-const oid = (c) => c.repeat(40);
 const RUN = 'bd49abc4-243e-42cc-85ec-e5d14328841d';
 const PR_COMMITS = [{ oid: oid('1'), tree: oid('a') }, { oid: oid('2'), tree: oid('b') }];
 const run = (over = {}) => ({ id: RUN, auditedTree: oid('b'), auditedSha: oid('2'), roundConvergedAfter: 3, ...over });
