@@ -35,6 +35,18 @@ describe('scanOptOuts (sandbox-honesty)', () => {
     }
   });
 
+  it('a comment before an opt-out on its line does not make it count twice', () => {
+    const dir = mkdtemp('check-emit-exit-column-');
+    try {
+      gitInit(dir);
+      fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+      commit(dir, 'scripts/probe.mjs', "import { emit } from './lib/cli-io.mjs';\n/* note */ emit(env, { softFail: true, reason: 'x' });\nemit(a, { softFail: true, reason: 'y' }); emit(b, { softFail: true, reason: 'z' });\n", 'add');
+      assert.equal(scanOptOuts(dir).length, 3);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
   it('ignores an untracked file — only committed opt-outs count', () => {
     const dir = mkdtemp('check-emit-exit-honesty-');
     try {
