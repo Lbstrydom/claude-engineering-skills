@@ -56,23 +56,26 @@ export function endTurn(lease, reason, now, by = 'settle') {
   return appendJournal(rest, { ...turnEntry('turn-ended', turn, now, { reason }), by });
 }
 
-/**
- * The work a repo's turn (and CI windows) served is gone (its last session was retired): end the turn and, when `clearCi`
- * (merged evidence), clear the repo's own RUNNING CI windows (started, not expired; a future one is a reservation, not this work). Nothing happens while the repo holds the slot or has a
- * waiter - a job, or a sibling job, still exists. The two effects are independent: a window is cleared even when the turn
- * already expired, and the turn ends even when no window needs clearing. Never touches another repo's turn or windows.
- * @returns {{lease: object, turnEnded: boolean, windowsCleared: number, windowsKept: number, deferred?: 'holds-slot'|'waiter'}} `lease` is the SAME object when nothing applied; `deferred` says a turn or CI window was left because a job of this repo still exists; `windowsKept` counts the running CI windows left because `clearCi` was off.
- */
-export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, by = 'work-gone') {
-  const none = { lease, turnEnded: false, windowsCleared: 0, windowsKept: 0 };
-  // Deferred, not moot: only say so when there is something of this repo's left standing (a turn or a CI window).
-  const standing = lease.turn?.repoKey === repoKey || (lease.windows ?? []).some((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.until) > now.getTime());
-  const deferred = (why) => (standing ? { ...none, deferred: why } : none);
-  if (holdsSlot(lease, repoKey) || (lease.dormant ?? []).some((d) => d.repoKey === repoKey)) return deferred('holds-slot');
-  if ((lease.waiters ?? []).some((w) => w.repoKey === repoKey)) return deferred('waiter');
+const withoutWorkGone = (lease, repoKey) => {
+  if (!lease.workGone?.some((m) => m.repoKey === repoKey)) return lease;
+  const { workGone, ...rest } = lease;
+  const left = workGone.filter((m) => m.repoKey !== repoKey);
+  return left.length ? { ...rest, workGone: left } : rest;
+};
+/** A new job of the repo: what was recorded as gone is no longer all of its work. */
+export const cancelWorkGone = withoutWorkGone;
+
+const holdsOrDormant = (lease, repoKey) => holdsSlot(lease, repoKey) || (lease.dormant ?? []).some((d) => d.repoKey === repoKey);
+const hasWaiter = (lease, repoKey) => (lease.waiters ?? []).some((w) => w.repoKey === repoKey);
+const runningCi = (lease, repoKey, now) => (lease.windows ?? []).filter((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.from) <= now.getTime() && ms(w.until) > now.getTime());
+/** Is there a turn or an unexpired CI window of this repo left to end? */
+const standingFor = (lease, repoKey, now) => lease.turn?.repoKey === repoKey || (lease.windows ?? []).some((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.until) > now.getTime());
+
+/** End the turn and (with `clearCi`) the CI windows already running at `asOf`. No guards: the callers own them. */
+function applyWorkGone(lease, repoKey, now, { clearCi, asOf = now }, by) {
+  const mine = runningCi(lease, repoKey, now).filter((w) => ms(w.from) <= asOf.getTime());
   let next = lease;
   let windowsCleared = 0;
-  const mine = (lease.windows ?? []).filter((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.from) <= now.getTime() && ms(w.until) > now.getTime());
   const windowsKept = clearCi ? 0 : mine.length;
   if (clearCi && mine.length) {
     next = { ...next, windows: next.windows.filter((w) => !mine.includes(w)) };
@@ -83,7 +86,46 @@ export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, b
   }
   const turnEnded = Boolean(next.turn && next.turn.repoKey === repoKey);
   if (turnEnded) next = endTurn(next, 'work-gone', now, by);
-  return next === lease ? { ...none, windowsKept } : { lease: next, turnEnded, windowsCleared, windowsKept };
+  return { lease: next, turnEnded, windowsCleared, windowsKept };
+}
+
+/**
+ * The work a repo's turn (and CI windows) served is gone (its last session was retired): end the turn and, when `clearCi`
+ * (merged evidence), clear the repo's own RUNNING CI windows (started, not expired; a future one is a reservation, not this work).
+ * While the repo holds the slot nothing ends yet: the fact is recorded as `lease.workGone` and `settleQueue` applies it once
+ * the slot is freed (a new job cancels it). With a waiter a sibling job still exists, so nothing is recorded. The two effects
+ * are independent: a window is cleared even when the turn already expired, and the turn ends even when no window needs
+ * clearing. Never touches another repo's turn or windows.
+ * @returns {{lease: object, turnEnded: boolean, windowsCleared: number, windowsKept: number, deferred?: 'holds-slot'|'waiter'}} `lease` is the SAME object when nothing applied or was recorded; `deferred` says a turn or CI window was left because a job of this repo still exists; `windowsKept` counts the running CI windows left because `clearCi` was off.
+ */
+export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, by = 'work-gone') {
+  const none = { lease, turnEnded: false, windowsCleared: 0, windowsKept: 0 };
+  // Deferred, not moot: only say so when there is something of this repo's left standing (a turn or a CI window).
+  const standing = standingFor(lease, repoKey, now);
+  if (holdsOrDormant(lease, repoKey)) {
+    if (!standing) return none;
+    const prior = lease.workGone?.find((m) => m.repoKey === repoKey);
+    // A re-run keeps the FIRST moment: a CI window started since then was not running when the work was retired.
+    const mark = { repoKey, at: prior?.at ?? now.toISOString(), clearCi: clearCi || prior?.clearCi === true };
+    const rest = withoutWorkGone(lease, repoKey);
+    return { ...none, lease: { ...rest, workGone: [...(rest.workGone ?? []), mark] }, deferred: 'holds-slot' };
+  }
+  if (hasWaiter(lease, repoKey)) return standing ? { ...none, deferred: 'waiter' } : none;
+  const base = withoutWorkGone(lease, repoKey);
+  const r = applyWorkGone(base, repoKey, now, { clearCi }, by);
+  return r.lease === lease ? { ...none, windowsKept: r.windowsKept } : r;
+}
+
+/** Apply each recorded `workGone` whose repo no longer has a job; drop one a newer turn or an empty standing made moot. */
+function settleWorkGone(lease, now) {
+  let next = lease;
+  for (const m of lease.workGone ?? []) {
+    if (!standingFor(next, m.repoKey, now) || (next.turn?.repoKey === m.repoKey && ms(next.turn.startedAt) > ms(m.at))) next = withoutWorkGone(next, m.repoKey);
+    else if (!holdsOrDormant(next, m.repoKey) && !hasWaiter(next, m.repoKey)) {
+      next = applyWorkGone(withoutWorkGone(next, m.repoKey), m.repoKey, now, { clearCi: m.clearCi, asOf: new Date(m.at) }, 'settle').lease;
+    }
+  }
+  return next;
 }
 
 /** Start `req`'s repo's turn (ending another repo's first: a handover). */
@@ -172,8 +214,8 @@ function settleOffers(lease, now, probe, depth = 0) {
  * evaluated) and persisted even when the operation is then refused, because they are facts about time:
  * a waiting `lease run` whose pid is dead or that stopped polling is reaped (`reapRunners`); a waiter older than `maxWaitMs` expires; the turn ends on expiry or after `batchGapMs` between jobs; the first
  * waiter able to go is offered the slot or, after `claimMs` of continuous ability and not coming, lapses to the back.
- * Touches `waiters`, `turn` and `journal` only - never the slot or the windows - and returns the SAME object when
- * nothing changed.
+ * Touches `waiters`, `turn`, `journal` and `workGone` - never the slot, and the windows only to apply a recorded
+ * work-gone with merged evidence - and returns the SAME object when nothing changed.
  */
 export function settleQueue(lease, now, probe = defaultProbe()) {
   let next = reapDormant(reapRunners(lease, now, probe), now, probe);
@@ -182,6 +224,7 @@ export function settleQueue(lease, now, probe = defaultProbe()) {
     next = { ...next, waiters: next.waiters.filter((w) => !stale.includes(w)) };
     for (const w of stale) next = appendJournal(next, waitEndedEntry(w, 'expired', now, 'settle'));
   }
+  next = settleWorkGone(next, now);
   next = settleTurn(next, now, probe);
   next = settleOffers(next, now, probe);
   return next;

@@ -208,6 +208,8 @@ export const LeaseSchema = z.object({
   heavy: HeavySchema.nullable(), windows: z.array(WindowSchema), peakHours: z.array(PeakSchema), events: z.array(EventSchema),
   journal: z.array(JournalSchema).optional(), waiters: z.array(WaiterSchema).optional(),
   turn: TurnSchema.optional(),
+  // A repo's last session retired while it held the slot (debt a07cf3086bd5): applied when the slot frees. ADDITIVE.
+  workGone: z.array(z.object({ repoKey: hex(12), at: iso, clearCi: z.boolean() }).passthrough()).optional(),
   // The second slot (plan fleet-lease-two-slots-and-idle-reclaim D1): ADDITIVE, so an older checkout preserves them unread.
   heavy2: HeavySchema.nullable().optional(), heavySlots: z.number().int().min(1).max(2).optional(), dormant: z.array(DormantSchema).optional(), slotFreedAt: iso.optional(), turnMin: z.number().int().min(LIMITS.minTurnMin).max(LIMITS.maxTurnMin).optional(),
 }).passthrough();

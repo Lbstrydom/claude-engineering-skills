@@ -53,9 +53,13 @@ export function endRepoWorkGone(ctx, { clearCi = false } = {}) {
 export function workGoneLine(res, { cmd = 'fleet', id } = {}) {
   if (!res) return null;
   // A CI window left standing is said out loud (with why), even when the turn itself needed nothing: it still holds other repos off the slot.
-  const kept = res.windowsKept ? ` ${res.windowsKept} running CI window(s) were left (${res.keptReason ?? 'no merged evidence'}); clear one with \`${cmd} lease announce --clear-window <id>\` if its CI is moot.` : '';
+  const kept = res.windowsKept ? ` ${res.windowsKept} running CI window(s) were left (${res.keptReason ?? 'no merged evidence'}); if its CI is moot, find its id with \`${cmd} lease status\` and clear it with \`${cmd} lease announce --clear-window ID\`.` : '';
   if (res.lease === 'n/a') return kept ? `lease:${kept}` : null;
-  if (res.lease === 'deferred') return `lease: cleanup deferred (${res.reason === 'waiter' ? 'this repo has a job waiting' : 'this repo still holds the slot'}); the turn and any CI window stand. Once that job is done, \`${repairCommand(cmd, id)}\` ends them now`;
+  if (res.lease === 'deferred') {
+    return res.reason === 'waiter'
+      ? `lease: cleanup deferred (this repo has a job waiting); the turn and any CI window stand. Once that job is done, \`${repairCommand(cmd, id)}\` ends them now`
+      : 'lease: cleanup deferred (this repo still holds the slot); it applies when the slot is released, unless this repo starts a new job first';
+  }
   if (res.lease === 'failed') return `warning: the lease was not updated (${res.reason}); the release stands and the turn still expires on its own — re-run \`${repairCommand(cmd, id)}\` to retry`;
   const did = [res.turnEnded ? 'ended this repo\'s turn' : null, res.windowsCleared ? `cleared ${res.windowsCleared} CI window(s) (the work merged)` : null].filter(Boolean).join(' and ');
   return `lease: ${did} (no live session of this repo is left).${kept}`;
