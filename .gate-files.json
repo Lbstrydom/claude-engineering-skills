@@ -416,7 +416,7 @@
       "id": "gate-contracts",
       "argv": [
         "scripts/check-gate-contracts.mjs"
-      ]
+      ], "spawns": ["scripts/gemini-review.mjs"]
     }
   ]
 }

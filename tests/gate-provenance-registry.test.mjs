@@ -315,3 +315,16 @@ test('spawns: a registry gate may declare helpers the scanner cannot see; they j
   assert.equal(parseRegistry(JSON.stringify({ version: 1, files: [], gates: [{ id: 'g', argv: ['a.mjs'], spawnz: ['b.mjs'] }] })).ok, false, 'strict schema: a misspelt field is refused');
   assert.equal(parseRegistry(JSON.stringify({ version: 1, files: [], gates: [{ id: 'g', argv: ['a.mjs'], spawns: 'b.mjs' }] })).ok, false);
 });
+
+// Comments stripped: a closure module that merely MENTIONS a script in prose must not be what protects the reviewers.
+test('the auditor and the final reviewer are protected by declaration and imports, not by a comment', async () => {
+  const { loadSide, computeProtected } = await import('../scripts/lib/gate-provenance/snapshot.mjs');
+  const side = loadSide(ROOT, 'HEAD');
+  const bare = (p) => (p === REGISTRY_PATH ? fs.readFileSync(path.join(ROOT, p), 'utf8')
+    : readTracked(p)?.replace(/^\s*\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '') ?? null);
+  const stripped = { ...side, read: (p) => (side.set.has(p) ? bare(p) : null), registry: loaded.registry };
+  const prot = new Set(computeProtected(stripped, stripped).protectedPaths);
+  for (const f of ['scripts/openai-audit.mjs', 'scripts/lib/audit/tiered-pipeline.mjs', 'scripts/gemini-review.mjs', 'scripts/lib/final-review/transport.mjs']) {
+    assert.ok(prot.has(f), `${f} left the protected set`);
+  }
+});
