@@ -64,6 +64,11 @@
 - The file-coverage recorder already measured what each pass read whole, so Phase 5 needed no new
   seam (`coverageFromRecorder`, `scripts/lib/fix-lifecycle.mjs`).
 - A verdict store keyed by `topicId` collides across session and debt entries (cluster B audit R1 H1).
+- Rebasing onto origin/main (four merged PRs) rewrote every boundary SHA recorded in Progress and the stopping
+  points. Evidence: `git rebase origin/main` replayed 9 commits, 2026-12-13. `resume` fails closed on such a
+  record by design; a rebase mid-run needs a fresh checkpoint.
+- The local `npm run check` chains `npm test` and held the shared machine at 98% CPU without the fleet lease.
+  Evidence: coordinator message, 2026-12-13; stopped by hand. `check:static` had passed; the full suite runs in CI.
 
 ## Decision Log
 
@@ -116,6 +121,8 @@
   registration files (sync list, smoke set, CLI catalog).
 - **Cluster B** shipped `ruling-recheck.mjs` and the three-way verdict. Live on this branch's own R2:
   4 yes / 13 uncertain / 0 no over 1305 files in 513 ms.
+- Close-out: skills, size, gate-contract and docs gates fixed; `check:static` passed. Latency objective met by a
+  wide margin (re-check 513 ms measured in cluster B's R2 audit against a ~300 s code-audit round).
 
 ## Idempotence and Recovery
 
