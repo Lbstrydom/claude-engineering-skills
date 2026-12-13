@@ -392,6 +392,7 @@ source comments that no docs linter sees — stays valid.
 | [Symbol-Index / Arch-Memory Pipeline Reliability Hardening](./symbol-index-pipeline-reliability-hardening.md) | `Complete` | all 5 execution clusters (A-E) built and audited via `/cycle --autonomous` on 2026-07-27; consolidated… |
 | [a closed sync PR must not strand the manifest — adopt, and count refusals honestly](./sync-closed-sync-pr-adoption.md) | `Complete` |  |
 | [Sync contract batch (cluster B)](./sync-contract-batch-b.md) | `Complete` | implemented 2026-10-25; audit-plan 3 rounds (Gemini APPROVE), audit-code 5 rounds + Gemini APPROVE (round 2) |
+| [sync journal precondition, fresh managed-block write, future-receipt refusal](./sync-journal-and-managed-block-write-order.md) | `Complete` | shipped in the PR that adds this plan (audit-code converged, Gemini final gate approve) |
 | [Sync output drift classification](./sync-output-drift-classification.md) | `Complete` | `/audit-code` converged 2026-09-10… |
 | [Sync ownership from content, not a tracked artifact](./sync-ownership-from-content.md) | `Complete` | all sections (§0 rollback detection, §A content-derived ownership, §B untrack consumer manifest) implemented… |
 | [sync-pr supersedes an older open sync PR](./sync-pr-supersede-open-sync-pr.md) | `Complete` | shipped in #230, #238, #242 (status reconciled against merged PRs 2026-10-25) |

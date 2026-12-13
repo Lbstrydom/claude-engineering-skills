@@ -35,6 +35,7 @@ import { buildOwnedSourceTails } from './lib/sync-rewriter.mjs';
 import { BANNER_BODY } from './lib/sync-banner.mjs';
 import { describeEvidence } from './lib/sync-ownership.mjs';
 import { updateManagedBlock, parseGitignoreState } from './lib/sync-gitignore.mjs';
+import { beginJournal, applyManagedBlock } from './lib/sync-managed-write.mjs';
 import {
   BASE_STATE, ACTION, classifyAgainstBase, decideAction, describeReason, readDivergenceVcs, createPriorUpstreamResolver,
   eolInsensitiveEqual, formatRefusalReport,
@@ -973,6 +974,7 @@ async function main() {
     // Normalised here, so v1 (one object) and v2 (a list) answer the same
     // question the same way, and a FUTURE version is reported rather than read.
     const priorReceipt = readSyncReceipt(priorReceiptRaw);
+    if (priorReceipt.status === 'unsupported') { console.log(`  ${R}ABORT${X}  ${RECEIPT_PATH}: version ${priorReceipt.version} is newer than this bundle's v${RECEIPT_VERSION}; history unreadable — sync from a current bundle`); totalErrors++; console.log(''); continue; }
     if (priorReceipt.status === 'unreadable') { console.log(`  ${R}ABORT${X}  ${RECEIPT_PATH}: valid JSON but not a receipt — refusing to replace it`); totalErrors++; console.log(''); continue; }
     const priorReceiptHeld = new Map();
     for (const h of latestReceiptEntry(priorReceipt)?.overridesHeld || []) {
@@ -1033,9 +1035,7 @@ async function main() {
     const giRead = readConsumerFile(repo.path, LAYOUT_CONSTANTS.GITIGNORE_PATH);
     if (unusable(giRead, '.gitignore preflight')) { totalErrors++; console.log(''); continue; }
     const priorGitignore = giRead.state === 'present' ? giRead.content : null;
-    const giPreview = updateManagedBlock(
-      priorGitignore,
-      [
+    const giLines = [
         // The tooling dir is layout-derived, so it stays here; everything else
         // is in MANAGED_IGNORE_PATTERNS. The block's contents used to be split
         // between that constant and an inline list right here — so "what does
@@ -1051,8 +1051,8 @@ async function main() {
         // humans and not from us. Making the block `upstream ∪ declared` gives
         // the consumer a place to put the line that the sync will honour.
         ...renderGitignoreExtras(overridesDoc.gitignoreExtra),
-      ],
-    );
+      ];
+    const giPreview = updateManagedBlock(priorGitignore, giLines);
     if (giPreview.action === 'abort') {
       console.log(`  ${R}ABORT${X}  .gitignore preflight: ${giPreview.error}`);
       totalErrors++;
@@ -1088,7 +1088,8 @@ async function main() {
       console.log('');
       continue;
     }
-    const gaPreview = updateManagedBlock(priorGitattributes, renderEolPinLines(eolPins.pins));
+    const gaLines = renderEolPinLines(eolPins.pins);
+    const gaPreview = updateManagedBlock(priorGitattributes, gaLines);
     if (gaPreview.action === 'abort') {
       console.log(`  ${R}ABORT${X}  .gitattributes preflight: ${gaPreview.error}`);
       totalErrors++;
@@ -1190,17 +1191,25 @@ async function main() {
       continue;
     }
 
+    // ── Apply the managed blocks FIRST (so tooling is ignored before any payload lands, and a block that went unusable since
+    // preflight stops the target before any PAYLOAD or journal is written; a block already rewritten is idempotent and carries no ownership). Recomputed from a FRESH read, so an edit since preflight is
+    // kept; the read-to-rename window that remains is the atomic write's, not closable without an OS lock.
+    if (!DRY_RUN) {
+      let blockFailed = false;
+      for (const [rel, lines] of [[LAYOUT_CONSTANTS.GITATTRIBUTES_PATH, gaLines], [LAYOUT_CONSTANTS.GITIGNORE_PATH, giLines]]) {
+        const m = applyManagedBlock({ lines, read: () => readConsumerFile(repo.path, rel), write: (text) => writeConsumerFile(repo.path, rel, text) });
+        if (!m.ok) { console.log(`  ${R}ABORT${X}  ${rel} write failed: ${m.error}; no payload written`); blockFailed = true; break; }
+      }
+      if (blockFailed) { totalErrors++; console.log(''); continue; }
+    }
+
     // Pre-flight passed; write the in-progress journal so a crash here on
     // first-migration can be recognised next run.
+    // The journal is a PRECONDITION of the payload writes: a first sync killed mid-way has no manifest, and the journal is then
+    // its only ownership record. A target that cannot journal writes no payload (the managed blocks above are idempotent).
     if (!DRY_RUN) {
-      try {
-        writeConsumerFile(repo.path, LAYOUT_CONSTANTS.IN_PROGRESS_JOURNAL, JSON.stringify({
-          startedAt: new Date().toISOString(),
-          destinations: [...intendedWrites.keys()],
-        }, null, 2) + '\n');
-      } catch (err) {
-        console.log(`  ${Y}journal write failed${X}: ${err.message?.slice(0, 100)}`);
-      }
+      const j = beginJournal({ destinations: [...intendedWrites.keys()], write: (text) => writeConsumerFile(repo.path, LAYOUT_CONSTANTS.IN_PROGRESS_JOURNAL, text) });
+      if (!j.ok) { console.log(`  ${R}ABORT${X}  journal write failed: ${j.error}; no payload written`); totalErrors++; console.log(''); continue; }
     }
 
     // ── Per-file writes ────────────────────────────────────────────────────
@@ -1591,25 +1600,6 @@ async function main() {
       }
     }
 
-    // ── Apply managed .gitattributes block (EOL pins; preflight validated) ──
-    if (!DRY_RUN && gaPreview.action !== 'noop') {
-      try {
-        writeConsumerFile(repo.path, LAYOUT_CONSTANTS.GITATTRIBUTES_PATH, gaPreview.content);
-      } catch (err) {
-        console.log(`  ${R}.gitattributes write failed${X}: ${err.message?.slice(0, 120)}`);
-        repoErrors++; totalErrors++;
-      }
-    }
-
-    // ── Apply managed .gitignore block (preflight already validated) ───────
-    if (!DRY_RUN && giPreview.action !== 'noop') {
-      try {
-        writeConsumerFile(repo.path, LAYOUT_CONSTANTS.GITIGNORE_PATH, giPreview.content);
-      } catch (err) {
-        console.log(`  ${R}.gitignore write failed${X}: ${err.message?.slice(0, 120)}`);
-        repoErrors++; totalErrors++;
-      }
-    }
     // ── Retire the old installer's stale copilot-instructions block (never throws).
     // Its edit to a (usually tracked) consumer file is recorded in the receipt
     // below — a console line alone left it unattributable (upstream aac80849).
