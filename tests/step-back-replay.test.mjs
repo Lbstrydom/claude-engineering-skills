@@ -187,7 +187,7 @@ test('replay: no pack contains a topic first raised after its checkpoint, and th
 test('a checkpoint needs every round up to it: a missing middle result file withdraws it', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-gap-'));
   const spec = synthPr(dir, { pr: 1, sid: 'A', label: 'bad', lastRound: 6, finalEntries: [acc(1)] });
-  fs.rmSync(path.join(dir, 'A-r5-result.json'), { maxRetries: 3, retryDelay: 50 });
+  fs.rmSync(path.join(dir, 'A-r5-result.json'), { recursive: true, maxRetries: 3, retryDelay: 50 });
   const { dataset } = freezeDataset({ spec: { prs: [spec] } });
   assert.deepEqual(dataset.prs[0].checkpoints.map((c) => c.checkpoint), [3]);
 });

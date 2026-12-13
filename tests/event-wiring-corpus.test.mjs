@@ -795,7 +795,7 @@ describe('buildCorpus — worktree cache key', () => {
     const trace = path.join(os.tmpdir(), `ew-trace-${path.basename(repo)}.log`);
     buildCorpus({ repoPath: repo, env: { ...gitFixtureEnv(), GIT_TRACE: trace } });
     const n = fs.readFileSync(trace, 'utf8').split('\n').filter((l) => / git\b.*built-in:/.test(l)).length;
-    fs.rmSync(trace, { force: true, maxRetries: 3, retryDelay: 50 });
+    fs.rmSync(trace, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     return n;
   };
   const repoWith = (count) => {
