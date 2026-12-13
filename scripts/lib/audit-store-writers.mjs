@@ -206,7 +206,7 @@ export function registerAuditStoreWriters() {
   registerWriter('audit.runComplete', {
     schemaVersion: 1,
     rowKey: (row) => `${row.run_id}`,
-    replay: (payload) => receipt(recordRunComplete(payload.runId, payload.stats)),
+    replay: (payload, { fromSpill } = {}) => receipt(recordRunComplete(payload.runId, payload.stats, { fromSpill })),
   });
 
   // ── audit.convergenceState ────────────────────────────────────────────────
