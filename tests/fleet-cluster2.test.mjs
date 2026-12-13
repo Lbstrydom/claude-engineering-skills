@@ -72,9 +72,9 @@ describe('D1 endTurnWorkGone (pure)', () => {
     const r = endTurnWorkGone(leaseWith({ windows: [old] }), A, NOW, { clearCi: true });
     assert.equal(r.windowsCleared, 0);
   });
-  it('does nothing (the SAME object) while the repo holds the slot or has a waiter, or when there is nothing to end', () => {
+  it('only records the fact while the repo holds the slot, and does nothing (the SAME object) with a waiter, or when there is nothing to end', () => {
     const held = leaseWith({ turn: turnOf(A), heavy: { holder: 'h', repoKey: A, repo: 'o/a', kind: 'gate', startedAt: T0, expiresAt: '2026-10-13T21:00:00.000Z', scope: 's', token: 't' } });
-    assert.equal(endTurnWorkGone(held, A, NOW, { clearCi: true }).lease, held);
+    assert.deepEqual(endTurnWorkGone(held, A, NOW, { clearCi: true }).lease.workGone, [{ repoKey: A, at: T0, clearCi: true }]);
     const waiting = leaseWith({ turn: turnOf(A), waiters: [{ repoKey: A, repo: 'o/a', since: T0, forMin: 10 }] });
     assert.equal(endTurnWorkGone(waiting, A, NOW).lease, waiting);
     const empty = emptyLease();
