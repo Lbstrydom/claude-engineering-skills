@@ -8,6 +8,7 @@
 
 import './lib/help-guard-run.mjs'; import './lib/load-env.mjs';
 import path from 'node:path';
+import { finishAndExit } from './lib/cli-io.mjs';
 import { generateRepoProfile } from './lib/context.mjs';
 
 const JSON_MODE = process.argv.includes('--json');
@@ -179,7 +180,7 @@ function finish(report) {
   }
 
   const exitCode = report.verdict === 'SYNCING' ? 0 : 1;
-  process.exit(exitCode);
+  return finishAndExit(exitCode);
 }
 
 checkSync().catch(err => {
@@ -188,5 +189,5 @@ checkSync().catch(err => {
   // empty stdout, a bare exit 3, and nothing naming what failed. stderr also
   // keeps stdout clean for the JSON envelope, per the project's --out convention.
   process.stderr.write(`\n  [ERROR] ${err.message}\n\n`);
-  process.exit(3);
+  return finishAndExit(3);
 });

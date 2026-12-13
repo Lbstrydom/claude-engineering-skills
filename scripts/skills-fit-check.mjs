@@ -20,6 +20,7 @@ import path from 'node:path';
 import { detectShape } from './lib/fit-check/detect.mjs';
 import { applyRules, groupByLabel } from './lib/fit-check/rules.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
+import { finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
 const FIT_CHECK_REPORT_PATH = '.skills-fit-check.json';
@@ -148,7 +149,7 @@ function main() {
   }
   if (args.help) {
     process.stdout.write(HELP);
-    process.exit(0);
+    return finishAndExit(0);
   }
   const { exitCode, report, error } = runFitCheck(args);
   if (error) {
@@ -160,7 +161,7 @@ function main() {
   } else if (!args.quiet) {
     process.stdout.write(renderCard(report) + '\n');
   }
-  process.exit(exitCode);
+  return finishAndExit(exitCode);
 }
 
 const isMain = isInvokedAsScript(import.meta.url);

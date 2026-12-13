@@ -32,7 +32,7 @@ import path from 'node:path';
 // Adding a new consumer repo there auto-extends this script.
 import { CONSUMER_REPOS, resolveTargets } from './lib/consumer-repos.mjs';
 import { assertRepoRoot } from './lib/assert-repo-root.mjs';
-import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
+import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 // The generated hook's static unset list IS this baseline — one list, not two.
 import { GIT_LOCAL_ENV_VARS } from './lib/git-env-sanitize.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -964,7 +964,7 @@ function main() {
       ok: false,
       error: `No matching repos for --target ${targetName} (available: ${CONSUMER_REPOS.map(r => r.alias).join(', ')})`,
     }) + '\n');
-    process.exit(1);
+    return finishAndExit(1);
   }
 
   const results = targetRepos.map(installInRepo);
@@ -978,7 +978,7 @@ function main() {
   } else {
     process.stdout.write(JSON.stringify({ ok, results }) + '\n');
   }
-  process.exit(ok ? 0 : 1);
+  return finishAndExit(ok ? 0 : 1);
 }
 
 // Test-only surface (mirrors the file-io/shared.mjs `_internals` pattern).
@@ -991,7 +991,7 @@ if (isMain) {
   } catch (err) {
     if (err instanceof ArgvError || err?.code === 'ARGV_ERROR') {
       process.stderr.write(`${err.message}\n`);
-      process.exit(2);
+      await finishAndExit(2);
     }
     throw err;
   }
