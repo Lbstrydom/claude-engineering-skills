@@ -343,7 +343,7 @@ test('a join whose first literal is itself a path under scripts is followed', ()
   const src = "import { spawnSync } from 'node:child_process';\nspawnSync(process.execPath, [join(process.cwd(), 'scripts/lib', 'verify.mjs')]);\n"
     + "spawnSync(process.execPath, [join('scripts', 'lib', '..', 'up.mjs')]);\n"
     + "spawnSync(process.execPath, [join('scripts/', 'slash.mjs'), join('./scripts', 'dot.mjs')]);\n"
-    + "spawnSync(process.execPath, [join('scripts', /* helper */ 'noted.mjs')]);\n";
+    + "spawnSync(process.execPath, [join('scripts', /* \'other\' */ 'noted.mjs')]);\n";
   const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
   assert.deepEqual(c.helpers, ['scripts/dot.mjs', 'scripts/lib/verify.mjs', 'scripts/noted.mjs', 'scripts/slash.mjs', 'scripts/up.mjs']);
 });

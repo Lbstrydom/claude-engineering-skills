@@ -29,7 +29,8 @@ export function subprocessScripts(content, repoFiles) {
   const out = new Set();
   for (const m of content.matchAll(SCRIPT_LITERAL)) out.add(m[1].replace(/^\.\//, ''));
   for (const m of content.matchAll(JOIN_LITERAL)) {
-    const segments = [...m[2].matchAll(JOIN_SEGMENT)].map((s) => s[1]);
+    // Comments go first: quoted text inside one is not an argument.
+    const segments = [...m[2].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*\n/g, ' ').matchAll(JOIN_SEGMENT)].map((s) => s[1]);
     // The script is the argument that ends in `.mjs`; anything after it is an argument of the spawned command.
     const end = segments.findIndex((s) => s.endsWith('.mjs'));
     // Normalised: `join()` resolves `..` and `.`, so the spawned file is the resolved one.
