@@ -27,10 +27,10 @@
 - [x] (2026-12-13 14:00) Coordinator told before implementation; model switched to Sonnet.
 - [x] (2026-12-13 15:00) Cluster A — plan running record (Phases 1–2): 6 audit rounds, H:0 at R6.
 - [x] (2026-12-13 18:00) Cluster B — ruling re-check and fix verdict (Phases 3–5): 4 audit rounds, H:0 after triage.
-- [ ] Cluster C — verify verdict + description budget (Phases 6–7).
+- [x] (2026-12-13 20:00) Cluster C — verify verdict + description budget (Phases 6–7): 2 audit rounds, H:0 M:2 at R2.
 - [ ] Close-out, consolidated Gemini gate, PR opened, head sha sent to the coordinator.
 
-**Stopping point**: Cluster B gate-clear at ac1cbe65; next: Cluster C (Phases 6-7).
+**Stopping point**: Cluster C gate-clear at 158e9d5c; next: close-out.
 
 ## Surprises & Discoveries
 
