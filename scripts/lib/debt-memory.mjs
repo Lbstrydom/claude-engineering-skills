@@ -406,9 +406,16 @@ export function pickDebtEntry(topicId, { local = [], store = null } = {}) {
  * a store-only entry has none, so the store's own row is upserted into the cache with the acceptance applied.
  * The reader's `source:'debt'` is the ledger schema's own discriminant, so the row is kept whole.
  */
+const TIMESTAMP_FIELDS = new Set(['deferredAt', 'approvedAt', 'reviewDeadline']);
+const toIsoTimestamp = (v) => {
+  if (v == null) return v;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toISOString();
+};
+
 export function acceptanceBaseRow(where, entry, persistedRows = []) {
-  // pg returns timestamptz as Date; the ledger schema wants ISO strings (the first live run was rejected on this).
-  if (where === 'store') return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]));
+  // The store hands timestamptz columns back as pg text ("2026-09-27 16:44:57.979+00", measured on a live row) or as Date; the ledger schema wants ISO.
+  if (where === 'store') return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, TIMESTAMP_FIELDS.has(k) ? toIsoTimestamp(v) : v]));
   return persistedRows.find((e) => e.topicId === entry.topicId) ?? null;
 }
 

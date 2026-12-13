@@ -54,11 +54,11 @@ test('an over-long rationale cuts the PRIOR text, never the new one', () => {
   assert.ok(row.deferredRationale.startsWith(long));
 });
 
-test('a store row carries timestamptz columns as Date objects; the base row must hold ISO strings the ledger schema accepts', async () => {
+test('a store row carries timestamptz columns as pg text or Date; the base row must hold ISO strings the ledger schema accepts', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'debt-acc-'));
   const ledgerPath = path.join(dir, 'tech-debt.json');
   try {
-    const live = { ...storeRow, topicId: 'storeonly0002', deferredAt: new Date('2026-11-01T00:00:00.000Z'), reviewDeadline: new Date('2027-01-01T00:00:00.000Z') };
+    const live = { ...storeRow, topicId: 'storeonly0002', deferredAt: '2026-11-01 00:00:00.000+00' /* the pg text form, measured on a live store row */, reviewDeadline: new Date('2027-01-01T00:00:00.000Z') /* a Date is the other form a driver may return */ };
     const raw = acceptanceBaseRow('store', live, []);
     assert.equal(raw.deferredAt, '2026-11-01T00:00:00.000Z');
     assert.equal(raw.reviewDeadline, '2027-01-01T00:00:00.000Z');
