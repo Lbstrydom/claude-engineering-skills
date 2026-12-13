@@ -787,6 +787,9 @@ async function main() {
     };
     const controlsApplied = deriveControlsApplied(reconstructedControls, { branch, honoredDials: result.honoredDials, liveHashes });
 
+    // Raw per-case outputs persist on every tier, with or without --out (Category P: .audit/ is gitignored).
+    // BEFORE the store's terminal write: a failed local write must not leave a completed row with no evidence.
+    const rawOutputsPath = persistRawOutputs({ runId, tier: branch, perCaseOutputs: result.perCaseOutputs ?? null });
     // A budget stop is `stopped_budget`: terminal but not a success (so a
     // raised budget can resume the arm), carrying the cost it actually spent.
     const terminalBundle = result.budgetStop
@@ -796,14 +799,14 @@ async function main() {
       await updateEvalRunTerminal({ repoId: repoIdentity.repoUuid, runId: created.runId, expectedStatus: 'running', terminalBundle });
     }
 
-    // Raw per-case outputs persist on every tier, with or without --out (Category P: .audit/ is gitignored).
-    const rawOutputsPath = persistRawOutputs({ runId, tier: branch, perCaseOutputs: result.perCaseOutputs ?? null });
     const summaryLine = result.budgetStop
       ? `[model-eval-auditor] tier=${tier} BUDGET-STOPPED (${result.budgetStop.reason}) after ${result.budgetStop.casesCompleted}/${result.budgetStop.casesPlanned} case(s), spent=${result.budgetStop.spentUsd ?? 'unknown'}: INCONCLUSIVE, not scored runId=${runId}`
       : result.comparison
-        ? `[model-eval-auditor] tier=${tier} UNDISTINGUISHABLE: ${result.comparison.arms} arms scored identically on ${result.comparison.cases} case(s) (recall=${result.comparison.identical.recall}, falsePositiveRate=${result.comparison.identical.falsePositiveRate}); no verdict is reported runId=${runId} raw=${rawOutputsPath}`
+        ? `[model-eval-auditor] tier=${tier} UNDISTINGUISHABLE: ${result.comparison.arms} arms scored identically on ${result.comparison.cases} case(s) (recall=${result.comparison.identical.recall}, falsePositiveRate=${result.comparison.identical.falsePositiveRate}); the stored verdict (${result.verdict}) is not a ranking runId=${runId} raw=${rawOutputsPath}`
         : `[model-eval-auditor] tier=${tier} verdict=${result.verdict} nextAction=${result.nextAction} runId=${runId} raw=${rawOutputsPath}`;
-    writeOutput({ runId, tier, ...result, controlsApplied, rawOutputsPath }, outFile, summaryLine);
+    // An indistinguishable promotion run reports no verdict in the output either; the stored value is kept under its own name.
+    const reported = result.comparison ? { ...result, verdict: 'UNDISTINGUISHABLE', nextAction: null, storedVerdict: result.verdict, storedNextAction: result.nextAction } : result;
+    writeOutput({ runId, tier, ...reported, controlsApplied, rawOutputsPath }, outFile, summaryLine);
     // exitCode, not process.exit(): the stdout above must drain first.
     if (result.budgetStop) process.exitCode = BUDGET_STOPPED_EXIT_CODE;
   } catch (err) {

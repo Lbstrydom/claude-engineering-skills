@@ -1,4 +1,5 @@
 # Experiment 7 — gpt-6.1-sol vs gpt-6-sol vs gpt-5.6-sol for the GPT auditor
+<!-- population: not-store-derived — every figure is from provider usage returned to the eval harness or a scratch probe on a pinned fixture; the store holds only the three screen runs as metrics -->
 
 **Date**: 2026-10-01 · **Role**: auditor (the 5-pass GPT generator) · **Question**:
 should `gpt-6.1-sol` be the GPT auditor, replacing the operator's local

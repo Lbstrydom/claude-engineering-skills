@@ -318,9 +318,8 @@ function applyStampDivergence(results, divergence) {
  * @returns {object|null}
  */
 function comparisonOf(results) {
-  const scored = results.filter((r) => !r.skipped || r.ok);
-  if (scored.length < 2 || scored.some((r) => !r.ok)) return null;
-  return detectUndistinguishable(scored.map((r) => ({
+  if (results.length < 2 || results.some((r) => !r.ok)) return null;
+  return detectUndistinguishable(results.map((r) => ({
     armId: r.armId,
     metrics: r.result?.result?.metrics ?? null,
     cases: r.result?.result?.evidence?.selectedKdIds?.length ?? null,

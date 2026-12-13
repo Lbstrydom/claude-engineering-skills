@@ -9,6 +9,7 @@
  */
 
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { RunPreflightError } from './cli-shared.mjs';
@@ -28,9 +29,13 @@ const refOf = (r) => `${r.provider}:${r.deploymentId ?? r.resolvedModel}`;
  * @throws {RunPreflightError} reason `candidate_is_baseline`
  */
 export function assertDistinctRoutes(candidateRoute, baselineRoute) {
+  // A deployment IS the route where one exists (two labels for one deployment are one model);
+  // otherwise the resolved model is.
+  const bothDeployed = candidateRoute.deploymentId != null && baselineRoute.deploymentId != null;
   const same = candidateRoute.provider === baselineRoute.provider
-    && candidateRoute.resolvedModel === baselineRoute.resolvedModel
-    && (candidateRoute.deploymentId ?? null) === (baselineRoute.deploymentId ?? null);
+    && (bothDeployed
+      ? candidateRoute.deploymentId === baselineRoute.deploymentId
+      : candidateRoute.resolvedModel === baselineRoute.resolvedModel && (candidateRoute.deploymentId ?? null) === (baselineRoute.deploymentId ?? null));
   if (same) {
     throw new RunPreflightError('candidate_is_baseline',
       `candidate (${refOf(candidateRoute)}) resolves to the same route as the baseline (${refOf(baselineRoute)}) — the comparison would score a model against itself. `
@@ -51,7 +56,10 @@ export function detectUndistinguishable(arms) {
   if (nums.some((m) => !m || typeof m.recall !== 'number' || typeof m.falsePositiveRate !== 'number')) return null;
   const [first] = nums;
   if (!nums.every((m) => m.recall === first.recall && m.falsePositiveRate === first.falsePositiveRate)) return null;
-  const cases = arms.find((a) => typeof a.cases === 'number')?.cases ?? null;
+  // Equal rates over different case counts are not comparable evidence.
+  const counts = new Set(arms.map((a) => a.cases ?? null));
+  if (counts.size !== 1) return null;
+  const [cases] = counts;
   return { status: 'UNDISTINGUISHABLE', arms: arms.length, cases, identical: { recall: first.recall, falsePositiveRate: first.falsePositiveRate } };
 }
 
@@ -62,9 +70,13 @@ export function detectUndistinguishable(arms) {
  * @returns {string} path written
  */
 export function persistRawOutputs({ runId, tier, perCaseOutputs, dir = RAW_OUTPUT_DIR }) {
-  const safe = String(runId).replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '_');
+  const id = String(runId);
+  const safe = id.replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '_');
+  // The sanitising replace is many-to-one ('a/b' and 'a_b'); a hash suffix keeps the filename injective
+  // whenever the id was altered, so one run can never overwrite another's evidence.
+  const suffix = safe === id ? '' : `.${crypto.createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${safe}.raw.json`);
+  const file = path.join(dir, `${safe}${suffix}.raw.json`);
   atomicWriteFileSync(file, JSON.stringify({ runId, tier, perCaseOutputs: perCaseOutputs ?? null }, null, 2));
   return file;
 }

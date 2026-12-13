@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   assertDistinctRoutes, detectUndistinguishable, persistRawOutputs,
 } from '../scripts/lib/model-eval/instrument-guards.mjs';
+import { resolveCandidateRoute } from '../scripts/lib/model-eval/route-catalog.mjs';
 import { RunPreflightError } from '../scripts/lib/model-eval/cli-shared.mjs';
 import { _internals as auditorInternals } from '../scripts/model-eval-auditor.mjs';
 import { _internals as driverInternals } from '../scripts/lib/model-eval/manifest-driver.mjs';
@@ -75,4 +76,36 @@ test('manifest driver comparison: identical ok arms report UNDISTINGUISHABLE, di
   assert.equal(same.cases, 2);
   assert.equal(driverInternals.comparisonOf([ok('A', 0, 1), ok('B', 0.5, 1)]), null);
   assert.equal(driverInternals.comparisonOf([ok('A', 0, 1), { armId: 'B', ok: false }]), null);
+});
+
+test('assertDistinctRoutes: two labels for one deployment are one route; two deployments are not', () => {
+  assert.throws(() => assertDistinctRoutes(route({ deploymentId: 'd1', resolvedModel: 'x' }), route({ deploymentId: 'd1', resolvedModel: 'y' })), /candidate_is_baseline|same route/);
+  assert.doesNotThrow(() => assertDistinctRoutes(route({ deploymentId: 'd1' }), route({ deploymentId: 'd2' })));
+});
+
+test('assertDistinctRoutes on REAL resolved routes: latest-gpt against itself is refused, against another model is not (no provider call)', () => {
+  const spec = (value) => ({ role: 'auditor', candidateSpec: { kind: 'sentinel', value } });
+  const a = resolveCandidateRoute(spec('latest-gpt'));
+  assert.throws(() => assertDistinctRoutes(a, resolveCandidateRoute(spec('latest-gpt'))), (e) => e.reason === 'candidate_is_baseline');
+  const other = resolveCandidateRoute({ role: 'auditor', candidateSpec: { kind: 'pinned-model', value: a.resolvedModel === 'gpt-5.6-sol' ? 'gpt-6-sol' : 'gpt-5.6-sol' } });
+  assert.doesNotThrow(() => assertDistinctRoutes(other, a));
+});
+
+test('detectUndistinguishable: equal rates over different case counts are not comparable', () => {
+  assert.equal(detectUndistinguishable([arm('a', 0, 1, 4), arm('b', 0, 1, 10)]), null);
+});
+
+test('persistRawOutputs: ids that sanitise alike do not overwrite each other', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raw-out-'));
+  const one = persistRawOutputs({ runId: 'a/b', tier: 'tier-c', perCaseOutputs: { n: 1 }, dir });
+  const two = persistRawOutputs({ runId: 'a_b', tier: 'tier-c', perCaseOutputs: { n: 2 }, dir });
+  assert.notEqual(one, two);
+  assert.equal(JSON.parse(fs.readFileSync(one, 'utf8')).perCaseOutputs.n, 1);
+  assert.equal(JSON.parse(fs.readFileSync(two, 'utf8')).perCaseOutputs.n, 2);
+});
+
+test('manifest driver comparison: a failed third arm (skipped or run) makes the comparison null', () => {
+  const ok = (id) => ({ armId: id, ok: true, result: { result: { metrics: { recall: 0, falsePositiveRate: 1 }, evidence: { selectedKdIds: ['a'] } } } });
+  assert.equal(driverInternals.comparisonOf([ok('A'), ok('B'), { armId: 'C', skipped: true, ok: false }]), null);
+  assert.equal(driverInternals.comparisonOf([ok('A'), ok('B')]).status, 'UNDISTINGUISHABLE');
 });
