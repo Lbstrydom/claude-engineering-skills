@@ -58,6 +58,7 @@ This is the list to read when asking "what is in flight?".
 | [Own-model full capture — every audit call, every finding, every chip trajectory, from day one](./own-model-full-capture.md) | `Draft` |  |
 | [Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)](./own-model-pr-derived-work-items.md) | `Draft` |  |
 | [Performance checklist, step timings, performance-measurement reference](./performance-checklist-and-step-timings.md) | `In Progress` |  |
+| [plans keep a running record; a suppression re-checks its ruling against today's code](./plan-living-record-and-ruling-recheck.md) | `Approved` |  |
 | [Post-cap audit-delta routing (per-repo opt-in)](./post-cap-audit-delta-routing.md) | `Draft` |  |
 | [a telemetry path from a consumer whose store CES cannot reach](./private-store-telemetry-path.md) | `Approved` |  |
 | [REDUCE decides by reference, MAP findings survive byte for byte](./reduce-rehydrate-findings-by-ref.md) | `In Progress` |  |
