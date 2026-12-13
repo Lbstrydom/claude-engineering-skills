@@ -15,6 +15,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { hermeticGitEnv } from './helpers/git-bash.mjs';
 import { parseSummary } from '../scripts/lib/test-tier.mjs';
+import { IDLE_HOST_PIN } from '../scripts/lib/host-load.mjs';
+import { MACHINE_DIR_NAME } from '../scripts/lib/fleet/lease-model.mjs';
+import { TEST_MACHINE_DIR } from './helpers/test-machine-dir.mjs';
 import { writeFileIn as write } from './helpers/write-file.mjs';
 
 const REAL = path.resolve(import.meta.dirname, '..');
@@ -97,9 +100,13 @@ function gate(head, extraArgs = [], env = {}) {
   const markerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tier-markers-'));
   roots.push(markerDir);
   const summary = path.join(markerDir, 'summary.txt');
+  // A throwaway HOME: a run that lost its lease isolation writes there (and fails below), never to the real ~/.claude-fleet.
+  const home = path.join(markerDir, 'home');
+  fs.mkdirSync(home);
   const r = spawnSync(process.execPath, ['scripts/prepush-check.mjs', '--head', head, '--base', git(fx.repo, ['merge-base', 'origin/main', head]), '--summary-file', summary, ...extraArgs], {
-    cwd: fx.repo, encoding: 'utf8', timeout: 240_000, env: { ...hermeticGitEnv(), TIER_MARKER_DIR: markerDir, AUDIT_PREPUSH_TIER: '', ...env },
+    cwd: fx.repo, encoding: 'utf8', timeout: 240_000, env: { ...hermeticGitEnv(), HOME: home, USERPROFILE: home, FLEET_HOST_LOAD_PIN: IDLE_HOST_PIN, TIER_MARKER_DIR: markerDir, AUDIT_PREPUSH_TIER: '', ...env },
   });
+  assert.equal(fs.existsSync(path.join(home, MACHINE_DIR_NAME)), false, 'the run fell back to the HOME machine lease: the real ~/.claude-fleet would have been written');
   const ran = fs.existsSync(path.join(markerDir, 'ran.txt')) ? fs.readFileSync(path.join(markerDir, 'ran.txt'), 'utf8').split('\n').filter(Boolean).sort() : [];
   const out = `${r.stdout}\n${r.stderr}`;
   return { status: r.status, out, ran, summary: fs.existsSync(summary) ? fs.readFileSync(summary, 'utf8') : null };
@@ -112,6 +119,10 @@ describe('stage 0 (shadow): the default is the FULL suite, with the branch tier\
     const r = gate(head);
     assert.equal(r.status, 0, r.out);
     assert.deepEqual(r.ran, ALL, 'nothing was skipped');
+    // Positive control for the HOME check in gate(): this run did take a lease, and it landed in the test directory.
+    assert.match(r.out, /Taking the machine's heavy slot/);
+    const written = fs.readdirSync(TEST_MACHINE_DIR, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => fs.readFileSync(path.join(e.parentPath, e.name), 'utf8')).join('');
+    assert.ok(written.includes(`prepush:case-${n}`), 'this run wrote no lease entry to the test machine directory');
     assert.match(r.out, /test-tier\/v1 shadow: would skip 2 of 2 heavy file\(s\) \(0 reached by this diff\)/);
     assert.match(r.out, /static gates ok/);
     assert.deepEqual({ ...parseSummary(r.summary, head), base: 'x' }, { ok: true, tier: 'full', head, skipped: 0, base: 'x', reason: 'default' });
