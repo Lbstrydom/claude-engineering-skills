@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { acceptanceBaseRow, persistDebtEntries, selectEventSource } from '../scripts/lib/debt-memory.mjs';
+import { acceptanceBaseRow, buildAcceptedPermanentEntry, persistDebtEntries, selectEventSource } from '../scripts/lib/debt-memory.mjs';
 import { readDebtLedger, readPersistedDebtEntries } from '../scripts/lib/debt-ledger.mjs';
 
 // The shape readDebtEntriesCloud returns: a persisted row plus the reader's `source` tag.
@@ -29,12 +29,12 @@ test('a store-only entry yields its store row whole, keeping the source discrimi
   assert.equal(acceptanceBaseRow('local', { topicId: 'a' }, []), null, 'a cached entry with no persisted row stays an error');
 });
 
-test('end to end: a store-only row accepted as permanent lands in the ledger, approver and prior rationale kept', async () => {
+test('the acceptance is built by the production builder from the store row, then persisted: a store-only row accepted as permanent lands in the ledger, approver and prior rationale kept', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'debt-acc-'));
   const ledgerPath = path.join(dir, 'tech-debt.json');
   try {
     const raw = acceptanceBaseRow('store', storeRow, []);
-    const updated = { ...raw, deferredReason: 'accepted-permanent', approver: 'Louis Strydom', approvedAt: '2026-12-13T00:00:00.000Z', deferredRationale: 'deliberate\n--\nPrior deferral (out-of-scope): prior text' };
+    const updated = buildAcceptedPermanentEntry(raw, { rationale: 'deliberate acceptance', approver: 'Louis Strydom' }, '2026-12-13T00:00:00.000Z', 4000);
     const ctx = selectEventSource({ repoId: null, cloudEnabled: false });
     const res = await persistDebtEntries(ctx, [updated], { ledgerPath });
     assert.deepEqual(res.rejected, []);
@@ -45,4 +45,11 @@ test('end to end: a store-only row accepted as permanent lands in the ledger, ap
     assert.match(row.deferredRationale, /Prior deferral/);
     assert.equal(readDebtLedger({ ledgerPath, events: [] }).entries.some((e) => e.topicId === 'storeonly0001'), true);
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
+
+test('an over-long rationale cuts the PRIOR text, never the new one', () => {
+  const long = 'x'.repeat(3990);
+  const row = buildAcceptedPermanentEntry({ ...storeRow, deferredRationale: 'PRIOR'.repeat(50) }, { rationale: long, approver: 'a' }, 'now', 4000);
+  assert.equal(row.deferredRationale.length, 4000);
+  assert.ok(row.deferredRationale.startsWith(long));
 });
