@@ -344,3 +344,12 @@ export function snapshotDir(dir) {
   walk(dir);
   return out;
 }
+
+/** The `fleet` state directory inside a fixture repo's git common dir. */
+export const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
+
+/** A clock ten days ahead: past the fresh window for worktrees made seconds ago. */
+export const FUTURE = () => new Date(Date.now() + 10 * 86_400_000);
+
+/** How many characters the marker file `<name>.ran` holds in `dir`; 0 when it was never written. */
+export const ran = (dir, name) => (fs.existsSync(path.join(dir, `${name}.ran`)) ? fs.readFileSync(path.join(dir, `${name}.ran`), 'utf8').length : 0);

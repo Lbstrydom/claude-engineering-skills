@@ -13,7 +13,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { seedInstalledDeps, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { syncInto } from './helpers/consumer-fixture.mjs';
 
 const SUBJECT = '.claude/skills/fleet/references/chip-preamble.md'; // a rewritten destination, as in storyline
 const MANIFEST = 'scripts/.sync-manifest.json';
@@ -23,7 +24,7 @@ let tmp; let consumer;
 const abs = (rel) => path.join(consumer, rel);
 const readManifest = () => JSON.parse(fs.readFileSync(abs(MANIFEST), 'utf-8'));
 const lastSync = () => JSON.parse(fs.readFileSync(abs('.sync-receipt.json'), 'utf-8')).recentSyncs[0];
-const sync = () => runSyncCli(['--target-path', consumer, '--no-prompt']);
+const sync = syncInto(() => consumer);
 const commitAll = (msg) => { git(['add', '-A'], consumer); git(['commit', '-q', '-m', msg, '--no-gpg-sign', '--allow-empty'], consumer); };
 
 before(() => {

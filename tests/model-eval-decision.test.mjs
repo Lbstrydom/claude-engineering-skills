@@ -17,6 +17,7 @@ import { scoreGrade, combinePasses, withinCaseSpread, proposeReps, pairedBootstr
 import { runDecisionEval, projectMainCost } from '../scripts/lib/model-eval/decision/runner.mjs';
 import { renderSpotSample, parseSpotAgreement, drawSpotSample } from '../scripts/lib/model-eval/decision/spot-sample.mjs';
 import { main as decisionCli } from '../scripts/model-eval-decision.mjs';
+import { noEgress, fakeZodTextFormat } from './helpers/model-eval-decision.mjs';
 
 // ── fixtures ────────────────────────────────────────────────────────────────
 const CASE = Object.freeze({
@@ -50,9 +51,6 @@ function tmpCorpus(cases = [freshCase()]) {
   return dir;
 }
 const PH = { arm: 'a'.repeat(64), judge: 'b'.repeat(64) };
-
-const fakeZodTextFormat = (schema, name) => ({ type: 'json_schema', name, schema });
-const noEgress = () => {};
 
 function fakeAnthropic({ text = 'ARMTEXT a real race between the child exiting and the stdin write. Keep the test. ## Decision fix the code.', model = null, usage = { input_tokens: 3000, output_tokens: 800, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, stop_reason = 'end_turn', fail = false } = {}) {
   const calls = [];

@@ -11,6 +11,7 @@ import {
 } from '../scripts/lib/fleet/lease.mjs';
 import { LeaseSchemaV1 } from './fixtures/fleet-lease-v1-schema.mjs';
 import { repoOfAB as repoOf } from './helpers/fixtures.mjs';
+import { journalKinds } from './helpers/fleet-lease-world.mjs';
 
 const NOW = new Date('2026-10-14T08:00:00.000Z');
 const MIN = 60_000;
@@ -27,7 +28,6 @@ const ann = (lease, id, extra = {}, when = NOW) => decideAnnounce(lease, { ident
 const rel = (lease, id, extra = {}, when = NOW) => decideRelease(lease, { identity: id, repo: repoOf(id), ...extra }, when, probe);
 const wait = (lease, id, extra = {}, when = NOW) => decideWait(lease, { identity: id, repo: repoOf(id), ...extra }, when);
 const ok = (d) => { assert.equal(d.ok, true, JSON.stringify(d)); return d.lease; };
-const journalKinds = (l) => (l.journal ?? []).map((e) => e.kind);
 
 /** A lease where A holds the slot for `min` minutes from NOW (with a pid, so an expired slot is verifiable). */
 const heldByA = (min = 40, extra = {}) => ok(acq(emptyLease(), A, { forMin: min, pid: 4242, ...extra }));

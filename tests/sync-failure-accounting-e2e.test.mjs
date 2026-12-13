@@ -38,8 +38,9 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
-import { stripAnsi as strip } from './helpers/fixtures.mjs';
+import { seedInstalledDeps, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { syncAndStrip as sync } from './helpers/consumer-fixture.mjs';
+import { readJsonIn as readJson } from './helpers/fixtures.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const execFileAsync = promisify(execFile);
@@ -71,12 +72,6 @@ function makeConsumer(name) {
   return root;
 }
 
-async function sync(root, extra = []) {
-  const r = await runSyncCli(['--target-path', root, '--no-prompt', ...extra]);
-  return { ...r, text: strip(r.out) };
-}
-
-const readJson = (root, rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf-8'));
 const lastReceipt = (root) => readJson(root, '.sync-receipt.json').recentSyncs[0];
 
 /** Add a prior-manifest key, as if upstream had since retired a file we delivered. */

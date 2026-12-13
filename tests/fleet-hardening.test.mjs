@@ -21,6 +21,7 @@ import { GitUnavailableError, cmdClaim, headState, currentBranch } from '../scri
 import { ArgvError } from '../scripts/lib/cli-io.mjs';
 import { makeFleetRepo, tmpRoot, cleanupFleetRoots } from './helpers/fleet-repo.mjs';
 import { pidAliveOrDenied as alive } from './helpers/fixtures.mjs';
+import { killQuietly } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
@@ -30,7 +31,6 @@ async function settle(pid, ms = 4000) {
   while (alive(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
   return alive(pid);
 }
-const killQuietly = (pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
 
 /** A launcher that starts a long-lived grandchild (holding NO pipe), records its pid, then runs/exits. */
 function launcher(dir, { exitNow }) {

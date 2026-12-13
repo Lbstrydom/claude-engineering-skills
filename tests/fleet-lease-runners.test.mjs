@@ -17,8 +17,9 @@ import { LIMITS, withRunner, reapRunners } from '../scripts/lib/fleet/lease-mode
 import { launcherChain } from '../scripts/lib/fleet/lease-cpu.mjs';
 import { leaseRunResult } from '../scripts/lib/fleet/lease-cmd.mjs';
 import { leaseOk as ok, repoOfAB as repoOf, probeFor } from './helpers/fixtures.mjs';
+import { requestsFor, exclusiveRunsFor, validLease as valid } from './helpers/fleet-lease-world.mjs';
 
-const { LeaseSchema, decideAcquire, decideRelease, decideWait, decideWithdrawRunner, emptyLease, readLease, settleQueue } = L;
+const { decideAcquire, decideRelease, decideWait, decideWithdrawRunner, emptyLease, readLease, settleQueue } = L;
 
 const SCOPE = 'win32:box';
 /** Pids in `alive` are running; every other pid is dead. */
@@ -29,10 +30,9 @@ const CHIP = { repoKey: 'aaaaaaaaaaaa', holder: 'chip-1' };
 const CHIP2 = { repoKey: 'aaaaaaaaaaaa', holder: 'chip-2' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'main' };
 const T = (hm) => new Date(`2026-11-27T${hm}:00.000Z`);
-const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), forMin: 30, ...extra });
-const run = (id, pid, extra = {}) => q(id, { exclusive: true, pid, ...extra });
+const q = requestsFor(repoOf, { forMin: 30 });
+const run = exclusiveRunsFor(q);
 const waiterOf = (lease, repoKey = 'aaaaaaaaaaaa') => (lease.waiters ?? []).find((w) => w.repoKey === repoKey);
-const valid = (lease) => { const r = LeaseSchema.safeParse(lease); assert.equal(r.success, true, JSON.stringify(r.error?.issues)); return lease; };
 /** B holds the slot from 08:00 for 60 minutes. */
 const heldByB = () => ok(decideAcquire(emptyLease(), q(B, { forMin: 60, pid: 900, newToken: 'bbbbbbbbbbbbbbbb' }), T('08:00'), probeOf(900)));
 /** A's chip holds the slot from 08:00 (the targeted run the train waits behind). */

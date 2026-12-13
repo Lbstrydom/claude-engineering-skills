@@ -10,10 +10,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { FLEET_CLI, cleanupFleetRoots, runFleet, scrubbedEnv, tmpRoot } from './helpers/fleet-repo.mjs';
 import { T0, world } from './helpers/fleet-lease-world.mjs';
+import { rmRetry as rmDir } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
-
-const rmDir = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 
 describe('announced windows', () => {
   it('another repo\'s window refuses an overlapping acquire until it is shortened, or the window is cleared', () => {

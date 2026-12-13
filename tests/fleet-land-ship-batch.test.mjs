@@ -24,6 +24,7 @@ import {
   approveShipBatch, resumeShipBatch, writeShipBatch, SHIP_BATCH_SCHEMA, CHILD_SCHEMA, admitMember, readShipBatch, ciDecisionFor, admitShipBatchMember,
 } from '../scripts/lib/fleet/ship-batch.mjs';
 import { trackedMkdtemp } from './helpers/fixtures.mjs';
+import { fleetDirOf } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
@@ -219,7 +220,6 @@ describe('partitionMembers: only ship-ok members make the set', () => {
 });
 
 // ---- the repo-backed layers ----------------------------------------------------------------------------------------------------
-const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
 const RULES_JSON = [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }] } }];
 const msgOf = (k) => MSG.replace('feat: the thing', `feat: the thing ${k}`);
 

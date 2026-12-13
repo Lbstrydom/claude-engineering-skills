@@ -25,6 +25,7 @@ import { buildUi } from '../scripts/lib/dashboard/helpers.mjs';
 import sectionHome from '../scripts/lib/dashboard/sections/home.mjs';
 import { HomeSchema, ReferenceDataSchema, SourceStatusSchema, HOME_CAPS } from '../scripts/lib/dashboard/schema.mjs';
 import { makeMeasurement, MAX_NEEDS_ROWS, NOTHING_NEEDS_YOU } from '../scripts/lib/dashboard/home-model.mjs';
+import { okRunWith, homeOptionsFor } from './helpers/dashboard-home.mjs';
 
 const ASSETS = { css: '/* css */', js: '/* js */' };
 const ui = buildUi();
@@ -46,10 +47,7 @@ const OK_ENV = {
   upstream: { ok: true, cloud: true, rows: [], total: 0 },
   debt: { ok: true, verdict: 'measured', cloudTotal: 6, localTotal: 7, undrainedSpills: 0 },
 };
-const readerOf = ({ script, args }) => (path.basename(script) === 'debt-reconcile.mjs' ? 'debt'
-  : args[0] === 'list-unlocked-fixes' ? 'q1' : args[0] === 'list-unremediated-acceptances' ? 'q2'
-    : args[0] === 'final-review-pending' ? 'q3' : 'upstream');
-const okRun = async (a) => ({ exitCode: 0, stdout: JSON.stringify(OK_ENV[readerOf(a)]), aborted: false });
+const okRun = okRunWith(OK_ENV);
 /** Every reader exits 1 with a store-unreachable envelope: the shape the captured fixture records. */
 const unreachableRun = async () => ({ exitCode: 1, stdout: JSON.stringify({ ok: false, cloud: true, error: { code: 'CLOUD_UNREACHABLE', message: 'x' } }), aborted: false });
 
@@ -67,9 +65,7 @@ function mkRepo() {
   git(['commit', '-q', '-m', 'init'], repo);
   return repo;
 }
-const HOME_OPTS = (extra = {}) => ({
-  run: okRun, repo: 'owner/repo', plans: { active: [], completed: [] }, skills: new Array(17).fill({}), isSource: false, now: new Date('2026-10-06T12:00:00Z'), ...extra,
-});
+const HOME_OPTS = homeOptionsFor(okRun);
 
 /** A reference-data object that renders (the shape tests/dashboard.test.mjs uses), with `home` and `sources.home`. */
 function refData(home, sourceHome = { status: 'ok', detail: '' }) {

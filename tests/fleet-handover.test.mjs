@@ -7,7 +7,6 @@
  */
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,8 +21,6 @@ import { FLEET_CLI, cleanupFleetRoots, commitFile, makeFleetRepo, runFleet, scru
 import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
-
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 /** A config root holding one project's memory, a scheduled task and a settings file. */
 function seedConfig(root, { slug = 'c--GIT-demo', files = { 'MEMORY.md': '- index\n', 'a.md': 'alpha\n', 'sub/b.md': 'beta\n' }, task = 'weekly-check' } = {}) {

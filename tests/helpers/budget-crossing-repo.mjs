@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { gitFixtureEnv, makeRepoTemplate } from './fixtures.mjs';
 import { initTempRepo, cleanupTempRepo } from './worktree-guard-args.mjs';
@@ -60,3 +61,8 @@ export function repoTemplate(build) {
   });
   return () => makeRepo('bc-', instantiate('bc-'));
 }
+
+const GATE_CLI = fileURLToPath(new URL('../../scripts/budget-crossing-gate.mjs', import.meta.url));
+
+/** Run the budget-crossing gate CLI in `cwd`. */
+export const runGateCli = (cwd, args, input) => spawnSync(process.execPath, [GATE_CLI, ...args], { cwd, input, encoding: 'utf8' });

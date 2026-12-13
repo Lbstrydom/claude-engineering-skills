@@ -17,6 +17,7 @@ import { getChecklistContext, withChecklistBlock, INJECT_ENV } from '../scripts/
 import { replayWindow, sha256File } from '../scripts/lib/checklist/pilot.mjs';
 import { validateCliGateContract } from '../scripts/lib/gate-honesty/schema.mjs';
 import { checklistEntry as E, gitSanitized as git } from './helpers/fixtures.mjs';
+import { writeChecklist } from './helpers/fixtures.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const CLI = path.join(REPO, 'scripts', 'checklist.mjs');
@@ -32,7 +33,6 @@ function repo(files = { 'a.mjs': 'x\n' }) {
   return dir;
 }
 const SYM = E('sym', { symbols: ['chargeCard'] });
-const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
 function trySymlink(target, link) { try { fs.symlinkSync(target, link); return true; } catch { return false; } }
 const cli = (cwd, ...a) => { const r = spawnSync(process.execPath, [CLI, ...a], { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd) }); return { code: r.status, out: r.stdout, err: r.stderr }; };
 

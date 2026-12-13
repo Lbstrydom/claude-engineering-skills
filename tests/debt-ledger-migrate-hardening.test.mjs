@@ -24,6 +24,7 @@ import {
 } from '../scripts/lib/debt-ledger-files.mjs';
 import { _internals } from '../scripts/lib/debt-ledger-migration.mjs';
 import { gitFixtureEnv, gitInit, makeGitRunner, mkdtemp, rmrfBestEffort } from './helpers/fixtures.mjs';
+import { makeEntry, commitLedger } from './helpers/debt-migrate.mjs';
 
 const CLI = path.resolve(import.meta.dirname, '..', 'scripts', 'debt-ledger-migrate.mjs');
 const REINCLUDE = '.audit/*\n!.audit/tech-debt/\n';
@@ -31,16 +32,6 @@ const REINCLUDE = '.audit/*\n!.audit/tech-debt/\n';
 let dir;
 let git;
 let ledgerPath;
-
-function makeEntry(topicId, overrides = {}) {
-  return {
-    source: 'debt', topicId, semanticHash: `h-${topicId}`, severity: 'MEDIUM', category: 'test',
-    section: `src/${topicId}.js:1`, detailSnapshot: `details for ${topicId}`, affectedFiles: [`src/${topicId}.js`],
-    affectedPrinciples: [], pass: 'backend', deferredReason: 'out-of-scope', deferredAt: '2026-10-01T10:00:00.000Z',
-    deferredRun: 'r1', deferredRationale: `a sufficiently long rationale string for ${topicId}`, contentAliases: [],
-    sensitive: false, classificationUnavailableReason: 'not-provided-by-capture-source', ...overrides,
-  };
-}
 
 function cli(args, { cwd = dir, env = gitFixtureEnv() } = {}) {
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd, env, encoding: 'utf-8' });
@@ -51,11 +42,6 @@ function cli(args, { cwd = dir, env = gitFixtureEnv() } = {}) {
 function writeLegacy(entries) {
   fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
   fs.writeFileSync(ledgerPath, serializeLedgerForDisk({ version: 1, entries }));
-}
-function commitAll(message) {
-  git(['add', '-A']);
-  git(['add', '-f', '.audit/tech-debt.json']);
-  git(['commit', '-q', '-m', message]);
 }
 
 beforeEach(() => {
@@ -90,7 +76,7 @@ describe('one sanitised git environment', () => {
   test('an inherited GIT_INDEX_FILE does not change whether the legacy file is tracked', () => {
     fs.writeFileSync(path.join(dir, '.gitignore'), REINCLUDE);
     writeLegacy([makeEntry('topic-0001')]);
-    commitAll('legacy ledger');
+    commitLedger(git, 'legacy ledger');
     assert.equal(legacyTrackingState(ledgerPath), 'tracked', 'control: tracked without the variable');
     const saved = process.env.GIT_INDEX_FILE;
     process.env.GIT_INDEX_FILE = path.join(dir, 'no-such-index');
@@ -127,13 +113,13 @@ describe('reading the baseline', () => {
     // (b absent, d absent) -> apply, and resurrect X. The baseline never said what X was.
     fs.writeFileSync(path.join(dir, '.gitignore'), REINCLUDE);
     writeLegacy([makeEntry('topic-x', { severity: 'HIGH' }), makeEntry('topic-x', { severity: 'LOW' }), makeEntry('topic-a')]);
-    commitAll('base: duplicate x');
+    commitLedger(git, 'base: duplicate x');
     git(['checkout', '-q', '-b', 'stale']);
     writeLegacy([makeEntry('topic-x', { severity: 'HIGH' }), makeEntry('topic-a'), makeEntry('topic-c')]);
-    commitAll('stale: collapse x, add c');
+    commitLedger(git, 'stale: collapse x, add c');
     git(['checkout', '-q', 'main']);
     writeLegacy([makeEntry('topic-a')]);
-    commitAll('main: drop x');
+    commitLedger(git, 'main: drop x');
     const m = cli(['--json']);
     assert.equal(m.status, 0, m.stdout + m.stderr);
     spawnSync('sh', ['-c', m.report.stageCommand], { cwd: dir, env: gitFixtureEnv() });
@@ -157,7 +143,7 @@ describe('a tracked ledger never leaves entries behind in the legacy file', () =
   test('an unmigratable id refuses the whole migration; nothing is created or shrunk', () => {
     fs.writeFileSync(path.join(dir, '.gitignore'), REINCLUDE);
     writeLegacy([makeEntry('topic-0001'), makeEntry('has a space'), makeEntry('topic-0003')]);
-    commitAll('legacy ledger with one id that cannot be a filename');
+    commitLedger(git, 'legacy ledger with one id that cannot be a filename');
     const before = fs.readFileSync(ledgerPath, 'utf-8');
     const r = cli(['--json']);
     assert.equal(r.status, 1, r.stdout + r.stderr);
