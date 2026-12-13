@@ -9,6 +9,7 @@
  * beside `git --exec-path` instead, and name it in the result so a test can say
  * which runtime it measured.
  */
+import { TEST_MACHINE_DIR } from './test-machine-dir.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,6 +61,9 @@ export function hermeticGitEnv(extra = {}) {
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: emptyGlobalConfig,
     GIT_TERMINAL_PROMPT: '0',
+    // Children of a fixture repo (hooks, prepush-check) must not queue on the machine's real shared lease.
+    FLEET_MACHINE_DIR: TEST_MACHINE_DIR,
+    FLEET_LEASE_RUN_TOKEN: '',
     ...extra,
   };
 }
