@@ -25,12 +25,12 @@
 - [x] (2026-12-13 13:15) `/audit-plan` R3: 4 HIGH + 2 MEDIUM, all accepted (implementation-level: path anchors, recovery states, expected-failure tests, stat-first reads, scan-work bound, sampling eligibility). GPT rounds stopped at the 3-round default.
 - [x] (2026-12-13 13:30) Gemini final review (gemini-4-neon): **APPROVE**, gate `approve`, blocking 0, debt 2. Both debt items folded in (G1 budget file shape, G2 wiring through `legacy-production-audit.mjs` + `finalization-contract.mjs`).
 - [x] (2026-12-13 14:00) Coordinator told before implementation; model switched to Sonnet.
-- [ ] Cluster A — plan running record (Phases 1–2).
+- [x] (2026-12-13 15:00) Cluster A — plan running record (Phases 1–2): 6 audit rounds, H:0 at R6.
 - [ ] Cluster B — ruling re-check + fix verdict (Phases 3–5).
 - [ ] Cluster C — verify verdict + description budget (Phases 6–7).
 - [ ] Close-out, consolidated Gemini gate, PR opened, head sha sent to the coordinator.
 
-**Stopping point**: `/cycle --autonomous` started; next: Cluster A (Phases 1-2).
+**Stopping point**: Cluster A gate-clear at 9247823a; next: Cluster B (Phases 3-5). Full suite deferred to CI (CES runs it in Actions).
 
 ## Surprises & Discoveries
 
@@ -55,8 +55,16 @@
   `scripts/lib/sync-isolation-verify.mjs:72`, `CORE_ENTRY` in `scripts/lib/sync-entry-lists.mjs`
   (found at cycle preflight, 2026-12-13).
 
+- The audit kept finding real edge cases in `resume` (fenced examples, glob characters in plan names,
+  checkpoint without scaffold): six rounds for two small modules. Evidence:
+  `.audit/audit-code-A-*-r{1..6}-result.json` (R1 H8, R2 H3, R3 H1, R4 H1, R5 H4, R6 H0).
+- Round 6 is the cap, so its three accepted MEDIUM fixes are covered by tests and the consolidated
+  Gemini gate, not by a further audit round.
+
 ## Decision Log
 
+- **D8 — resume's recovery gate is `scaffoldRef..HEAD`.** Rejected: walking a chain of earlier
+  checkpoints, which each round showed needed its own verification (cluster A audit R2).
 - **D1 — The re-check is deterministic and needs no LLM call.** It extracts code anchors from the ruling's
   own text and checks them in process against the bytes the auditor reads, searching the canonical
   sensitive-filtered inventory once per round under anchor, file and byte budgets (excess → `uncertain`).
@@ -97,8 +105,9 @@
 
 ## Outcomes & Retrospective
 
-_Empty until Cluster A lands. Each cluster boundary adds what shipped, what was measured, and what the plan
-got wrong._
+- **Cluster A** shipped `plan-living-sections.mjs` + `plan-record.mjs` (20 tests), the `/plan` §0, `/cycle`
+  Step 0.6 and `/audit-plan` check lines, within the skill size ratchet. The plan missed three
+  registration files (sync list, smoke set, CLI catalog).
 
 ## Idempotence and Recovery
 
