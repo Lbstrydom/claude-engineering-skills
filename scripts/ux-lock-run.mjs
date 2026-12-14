@@ -97,18 +97,29 @@ function opt(name) {
   }
   return valueAfterFlagAt(rest, indices[0]);
 }
-function optAll(name) {
+export function valuesAfterFlag(argv, flagName) {
   const out = [];
-  rest.forEach((a, i) => { if (a === `--${name}` && rest[i + 1] != null) out.push(rest[i + 1]); });
+  argv.forEach((a, i) => {
+    const v = a === flagName ? valueAfterFlagAt(argv, i) : null;
+    if (v != null) out.push(v);
+  });
   return out;
+}
+function optAll(name) {
+  return valuesAfterFlag(rest, `--${name}`);
 }
 function flag(name) {
   return rest.includes(`--${name}`);
 }
 
+/** Thrown, not exited: a synchronous exit drops whatever a piped stdout has not flushed. The dispatch catch drains. */
+class CliExit extends Error {
+  constructor(exitCode) { super('cli exit'); this.exitCode = exitCode; }
+}
+
 function fail(code, message, exitCode = 2) {
   emit({ ok: false, error: { code, message } });
-  process.exit(exitCode);
+  throw new CliExit(exitCode);
 }
 
 /** Resolve the cloud repo row id, or null when cloud is off / unresolved. */
@@ -284,11 +295,13 @@ async function cmdSpec() {
 
   if (result.status === RUN_STATUS.PLAYWRIGHT_MISSING) {
     emit({ ok: false, status: result.status, error: { code: 'PLAYWRIGHT_MISSING', message: `Playwright not installed — run: ${playwrightInstallHint()}` } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
   if (result.status !== RUN_STATUS.OK) {
     emit({ ok: false, status: result.status, error: { code: 'RUN_FAILED', message: result.error } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
 
   // Group test results by repo-relative spec_path (plan §2.3 R2-M4).
@@ -453,11 +466,13 @@ async function cmdVerify() {
   const result = runPlaywrightJson({ specPaths: [specArg], baseUrl: url, cwd: repoRoot });
   if (result.status === RUN_STATUS.PLAYWRIGHT_MISSING) {
     emit({ ok: false, status: result.status, error: { code: 'PLAYWRIGHT_MISSING', message: `Playwright not installed — run: ${playwrightInstallHint()}` } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
   if (result.status !== RUN_STATUS.OK) {
     emit({ ok: false, status: result.status, error: { code: 'RUN_FAILED', message: result.error } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
 
   // Resolve every EXPECTED criterion + collect orphan tests (plan §2.3 coverage
@@ -639,5 +654,8 @@ async function main() {
 // how a test imports this module for its `valueAfterFlagAt` export — guard it,
 // or importing the module for that export would run the whole CLI.
 if (isInvokedAsScript(import.meta.url)) {
-  main().catch((err) => { process.stderr.write(`${err.stack || err.message}\n`); process.exit(3); });
+  main().catch(async (err) => {
+    if (err instanceof CliExit) { await finishAndExit(err.exitCode); return; }
+    process.stderr.write(`${err.stack || err.message}\n`); process.exit(3);
+  });
 }

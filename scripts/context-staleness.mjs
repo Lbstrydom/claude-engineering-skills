@@ -51,6 +51,14 @@ if (process.argv.includes('--selfcheck-relocation') && isInvokedAsScript(import.
 const git = (...args) =>
   execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] });
 
+/** A git that cannot run at all is a tool fault, never "this file has no history". */
+function rethrowToolFault(err) {
+  if (err?.code === 'ENOENT' || /not a git repository/i.test(String(err?.stderr ?? ''))) {
+    process.stderr.write(`context-staleness: git cannot run here (${err.code ?? 'not a git repository'}). Nothing compared.\n`);
+    process.exit(2);
+  }
+}
+
 function lineDatesFor(file) {
   try {
     const out = git('blame', '--line-porcelain', '--', file);
@@ -61,7 +69,7 @@ function lineDatesFor(file) {
       else if (l.startsWith('\t')) { dates.push(pending); pending = null; }
     }
     return dates;
-  } catch { return []; }
+  } catch (err) { rethrowToolFault(err); return []; }
 }
 
 const pathDateCache = new Map();
@@ -71,7 +79,7 @@ function pathDate(p) {
   try {
     const s = git('log', '-1', '--format=%cI', '--', p).trim();
     if (s) date = new Date(s);
-  } catch { /* untracked */ }
+  } catch (err) { rethrowToolFault(err); /* else untracked */ }
   pathDateCache.set(p, date);
   return date;
 }

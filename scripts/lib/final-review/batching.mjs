@@ -26,7 +26,7 @@
  * @module scripts/lib/final-review/batching
  */
 
-import { statSync, readFileSync } from 'node:fs';
+import { statSync, readFileSync, lstatSync, readlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { CHANGED_FILE_MAX_PER_FILE, FULL_CODE_MAX_CHARS } from './code-render.mjs';
 import { COVERAGE_STATES } from './code-coverage.mjs';
@@ -234,9 +234,19 @@ export function foldBatchResults(parts, provider) {
   };
 }
 
-/** Content fingerprint of a path: sha256 of its bytes, `absent` for a deleted file; any other read error throws. */
-function defaultFingerprint(p) {
-  try { return createHash('sha256').update(readFileSync(p)).digest('hex'); } catch (e) {
+/**
+ * Content fingerprint of a path: sha256 of its bytes, `link:<sha256 of the target string>` for a symlink (never followed: it
+ * can point at /dev/zero or outside the repo), `absent` for a deleted file; anything else that is not a regular file, or
+ * cannot be read, throws.
+ */
+export function defaultFingerprint(p, { lstat = lstatSync, readlink = readlinkSync, read = readFileSync } = {}) {
+  const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  try {
+    const st = lstat(p);
+    if (st.isSymbolicLink()) return `link:${sha(readlink(p))}`;
+    if (!st.isFile()) throw new Error('not a regular file');
+    return sha(read(p));
+  } catch (e) {
     // A deleted file has a stable fingerprint of its own. Any OTHER read failure means the bytes cannot be verified, and
     // an unverifiable file must stop the run rather than read as an unchanged one.
     if (e?.code === 'ENOENT') return 'absent';
