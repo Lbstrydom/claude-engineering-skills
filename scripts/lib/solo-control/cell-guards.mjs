@@ -51,10 +51,12 @@ export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn
 }
 
 /** Did the client give up waiting? The request had been sent, so the provider may bill it. A refusal carries a status. */
-export const isClientTimeout = (err) => !err?.status && /time[ds]?[ -]?out|AbortError/i.test(`${err?.name} ${err?.code} ${err?.message}`);
+export const isClientTimeout = (err) => !err?.status && [err, err?.cause, err?.cause?.cause]
+  .some((e) => /time[ds]?[ _-]?out|AbortError/i.test(`${e?.name} ${e?.code} ${e?.message}`));
 
-/** The most a timed-out attempt can have billed: every output token allowed, and input at 2 characters a token. */
-export const timedOutCeiling = (promptChars, maxTokens) => ({ input_tokens: Math.ceil(promptChars / 2), output_tokens: maxTokens });
+/** The most a timed-out attempt can have billed: every output token allowed, and one input token per prompt byte (a token is at
+ * least one byte) plus room for message framing. */
+export const timedOutCeiling = (prompt, maxTokens) => ({ input_tokens: Buffer.byteLength(prompt, 'utf8') + 1000, output_tokens: maxTokens });
 
 /** Price of the replies' usage plus the timed-out ceiling; null when the model cannot be priced (→ unmeasured). */
 export function priceCeiling(usage, timedOutUsage, resolvedModel, costFn) {

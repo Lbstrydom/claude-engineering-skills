@@ -139,7 +139,7 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
       // A provider/backend failure on ONE pass must NOT crash the whole run —
       // degrade to a conformance miss (0 findings) and move on.
       lastErr = (err?.message || String(err)).slice(0, 160);
-      if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system.length + user.length + JSON_RETRY_SUFFIX.length, maxTokens));
+      if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system + user + JSON_RETRY_SUFFIX, maxTokens));
       if (isPermanentClientError(err)) break;
       continue;
     }
@@ -212,7 +212,7 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
       resp = await client.chat.completions.create(params);
     } catch (err) {
       lastErr = (err?.error?.message || err?.message || String(err)).slice(0, 160);
-      if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system.length + user.length + JSON_RETRY_SUFFIX.length, maxTokens));
+      if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system + user + JSON_RETRY_SUFFIX, maxTokens));
       if (isPermanentClientError(err)) break;
       continue;
     }

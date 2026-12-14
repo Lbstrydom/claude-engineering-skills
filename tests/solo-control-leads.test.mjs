@@ -254,6 +254,16 @@ describe('6ed9d58d — a timed-out call was sent and may be billed: it counts ag
     const b = await _internals.runDeepseekPass(ds, 'deepseek-flash', _internals.PASSES[0], 'diff');
     assert.ok(b.timedOutUsage.output_tokens > 0);
   });
+  test('the input ceiling is at least one token per UTF-8 byte, so dense text cannot exceed it', async () => {
+    const diff = '漢'.repeat(4000);
+    const r = await _internals.runPass(client([timeout(), ok]), 'm', _internals.PASSES[0], diff);
+    assert.ok(r.timedOutUsage.input_tokens >= 12000, `${r.timedOutUsage.input_tokens}`);
+  });
+  test('a timeout named only on the cause (undici) counts too', async () => {
+    const wrapped = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+    const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
+    assert.ok(r.timedOutUsage);
+  });
   test('negative control: a refused request is not a timeout and counts nothing', async () => {
     const refused = Object.assign(new Error('bad request timeout field'), { status: 400 });
     const r = await _internals.runPass(client([refused]), 'm', _internals.PASSES[0], 'diff');
