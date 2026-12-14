@@ -301,11 +301,6 @@
       "note": "gate evaluator named as the implementation of a gate contract"
     },
     {
-      "path": "scripts/checklist-gen.mjs",
-      "kind": "opaque",
-      "note": "gate evaluator named as the implementation of a gate contract"
-    },
-    {
       "path": "scripts/generate-plans-index.mjs",
       "kind": "opaque",
       "note": "gate evaluator named as the implementation of a gate contract"
@@ -423,7 +418,6 @@
       "spawns": [
         "scripts/backlog-snapshot.mjs",
         "scripts/check-isolation-inventory.mjs",
-        "scripts/checklist.mjs",
         "scripts/lib/campaign/config.mjs",
         "scripts/lib/dashboard/collect-telemetry.mjs",
         "scripts/run-tests.mjs",

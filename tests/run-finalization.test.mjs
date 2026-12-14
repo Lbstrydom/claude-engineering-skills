@@ -71,4 +71,12 @@ describe('finalizeRun — coordinator composition, called directly (no wave orch
     delete data.round;
     await assert.rejects(() => finalizeRun(data, emptyWriteOutcomes()), /FinalizationData failed validation/);
   });
+
+  it('path rules the reviewer did not receive reach the round; a delivered or absent set does not', async () => {
+    for (const [status, expected] of [['partial', true], ['unmeasured', true], ['measured', false], ['absent', false]]) {
+      const pathRules = { status, omitted: [{ file: '.claude/rules/a.md', reason: 'over-budget' }] };
+      const { mergedResult } = await finalizeRun(minimalFinalizationData({ ctx: { pathRules } }), emptyWriteOutcomes());
+      assert.deepEqual(mergedResult._pathRules, expected ? pathRules : undefined, status);
+    }
+  });
 });

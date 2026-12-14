@@ -24,7 +24,8 @@
 import path from 'node:path';
 import { z } from 'zod';
 import { resolveAndClassify } from '../sensitive-paths.mjs';
-import { ChecklistFileSchema } from '../checklist/schema.mjs';
+import { parseRuleFile } from '../path-rules.mjs';
+import { globMatch } from '../glob-match.mjs';
 
 /** Closed v1 oracle registry (unknown id = a schema-validation divergence). */
 export const ORACLE_IDS = Object.freeze([
@@ -229,20 +230,17 @@ export const GateContractBaselineSchema = z.object({
   }).strict()),
 }).strict();
 
-/** `statedIn` spelling for a sentence that moved into a checklist entry's `check` text. */
-export const CHECKLIST_STATED_IN = /^\.audit-loop\/checklist\.json#([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+/** `statedIn` spelling for a sentence that moved into a path-scoped rule file. */
+export const RULE_STATED_IN = /^\.claude\/rules\/[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 
-/** @returns {string|null} the entry id when `statedIn` is a checklist reference, else null */
-export function checklistRefId(statedIn) {
-  const m = CHECKLIST_STATED_IN.exec(String(statedIn).replace(/\\/g, '/'));
-  return m ? m[1] : null;
-}
+/** @returns {boolean} whether `statedIn` names a rule file */
+export const isRuleStatedIn = (statedIn) => RULE_STATED_IN.test(String(statedIn).replace(/\\/g, '/'));
 
 /**
  * Closed source-authority policy (R3-H2 — the ONE shared check consumed by
  * the loader, the suite, and check-gate-contracts.mjs). `statedIn` is legal
  * ONLY as exactly `skills/<contractSkill>/SKILL.md`, exactly `AGENTS.md`, or a
- * checklist reference (`.audit-loop/checklist.json#<id>`; the id's existence is
+ * rule file (`.claude/rules/<name>.md`; the file's content and applicability are
  * verified by the per-gate check, not here).
  *
  * @param {string} statedIn — as declared in the contract
@@ -251,7 +249,7 @@ export function checklistRefId(statedIn) {
  */
 export function isApprovedStatedInSource(statedIn, contractSkill) {
   const norm = String(statedIn).replace(/\\/g, '/');
-  return norm === `skills/${contractSkill}/SKILL.md` || norm === 'AGENTS.md' || checklistRefId(norm) !== null;
+  return norm === `skills/${contractSkill}/SKILL.md` || norm === 'AGENTS.md' || isRuleStatedIn(norm);
 }
 
 /**
@@ -280,7 +278,7 @@ export function resolveContainedPath(relPath, repoRoot) {
  * @param {string} repoRoot
  * @returns {{ok: true, contract: object} | {ok: false, errors: string[]}}
  */
-export function validateGateContract(raw, repoRoot, { file } = {}) {
+export function validateGateContract(raw, repoRoot) {
   const parsed = GateContractSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) };
@@ -288,10 +286,9 @@ export function validateGateContract(raw, repoRoot, { file } = {}) {
   const contract = parsed.data;
   const errors = validateGates(contract.gates, {
     owner: contract.skill,
-    approvedStatedIn: `skills/${contract.skill}/SKILL.md, AGENTS.md or .audit-loop/checklist.json#<id>`,
+    approvedStatedIn: `skills/${contract.skill}/SKILL.md, AGENTS.md or .claude/rules/<name>.md`,
     isApproved: (s) => isApprovedStatedInSource(s, contract.skill),
     repoRoot,
-    file,
   });
   return errors.length === 0 ? { ok: true, contract } : { ok: false, errors };
 }
@@ -304,7 +301,7 @@ export function validateGateContract(raw, repoRoot, { file } = {}) {
  * rots. One loop means a rule added here — a new path containment check, a new drift test —
  * cannot apply to half the contracts, which is this plan's own defect class.
  */
-function validateGates(gates, { owner, approvedStatedIn, isApproved, repoRoot, file }) {
+function validateGates(gates, { owner, approvedStatedIn, isApproved, repoRoot }) {
   const errors = [];
   const seenIds = new Set();
 
@@ -342,63 +339,33 @@ function validateGates(gates, { owner, approvedStatedIn, isApproved, repoRoot, f
       }
     }
 
-    const checklistId = checklistRefId(gate.statedIn);
-    if (checklistId !== null) {
-      errors.push(...checkStatedInChecklist({ owner, gate, checklistId, repoRoot, file }));
-      continue;
-    }
-
     const statedAbs = path.resolve(repoRoot, gate.statedIn);
     if (!existsFile(statedAbs)) {
       errors.push(`[${owner}][${gate.id}] statedIn file does not exist: ${gate.statedIn}`);
     } else if (!fileTextContains(statedAbs, gate.stated)) {
       errors.push(`[${owner}][${gate.id}] stated "${gate.stated}" (${gate.statedIn}); not found verbatim — prose/contract have drifted`);
     }
+    if (isRuleStatedIn(gate.statedIn) && existsFile(statedAbs)) errors.push(...checkRuleApplies({ owner, gate, statedAbs }));
   }
 
   return errors;
 }
 
 /**
- * A gate whose sentence moved into a checklist entry: the entry must exist, be bound back to THIS gate (its `stated` and
- * the FULL `<contract file>#<gateId>` of its `gateContract`), and carry `stated` verbatim in its `check` text. The WHOLE
- * file goes through the checklist's strict schema first: a source whose other entries are malformed is not a source.
+ * A sentence that moved out of AGENTS.md into a rule file must still LOAD: the rule has to be path-scoped, and its
+ * `paths:` have to cover the gate's own implementation file. A floor, not proof of coverage (docs/reference/path-scoped-rules.md).
  */
-function checkStatedInChecklist({ owner, gate, checklistId, repoRoot, file: contractFile }) {
+function checkRuleApplies({ owner, gate, statedAbs }) {
   const tag = `[${owner}][${gate.id}]`;
-  const file = '.audit-loop/checklist.json';
-  const abs = path.resolve(repoRoot, file);
-  if (!existsFile(abs)) return [`${tag} statedIn ${gate.statedIn}: ${file} does not exist`];
-  const contained = resolveContainedPath(file, repoRoot);
-  if (!contained.ok) return [`${tag} statedIn ${gate.statedIn}: checklist path invalid (${contained.reason})`];
-  let json;
-  try { json = JSON.parse(fs.readFileSync(abs, 'utf-8')); } catch (e) {
-    return [`${tag} statedIn ${gate.statedIn}: ${file} is not readable JSON (${String(e.message).split('\n')[0]})`];
+  const parsed = parseRuleFile(fs.readFileSync(statedAbs, 'utf-8'));
+  if (parsed.kind !== 'scoped') {
+    return [`${tag} statedIn ${gate.statedIn}: the rule is ${parsed.kind === 'invalid' ? `invalid (${parsed.reason})` : 'unconditional (no `paths:`)'}; a gate sentence needs a path-scoped rule`];
   }
-  const parsed = ChecklistFileSchema.safeParse(json);
-  if (!parsed.success) {
-    return [`${tag} statedIn ${gate.statedIn}: ${file} fails the checklist schema (${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ')})`];
+  const impl = gate.implementation.replace(/\\/g, '/');
+  if (!parsed.paths.some((g) => globMatch(g, impl))) {
+    return [`${tag} statedIn ${gate.statedIn}: no \`paths:\` glob matches the implementation ${gate.implementation}, so the sentence would not load when the gate is edited`];
   }
-  const entries = parsed.data.entries;
-  const entry = entries.find((e) => e && e.id === checklistId);
-  if (!entry) return [`${tag} statedIn ${gate.statedIn}: no checklist entry with id "${checklistId}"`];
-  const errors = [];
-  // A suffix match would accept another contract's gate that happens to share an id, so the caller's contract file is part of the key.
-  // There is NO suffix fallback: a caller that cannot name the contract's file cannot verify the backlink, so it is refused.
-  if (!contractFile) {
-    return [`${tag} checklist-backed statedIn needs the contract's file as a path inside the repo (pass { file } to the validator; a contracts root outside the repo has none): the backlink cannot be verified without it`];
-  }
-  const wantLink = `${contractFile}#${gate.id}`;
-  if (entry.gateContract !== wantLink) {
-    errors.push(`${tag} checklist entry "${checklistId}" is not bound back to this gate (its gateContract must be "${wantLink}")`);
-  }
-  if (entry.stated !== gate.stated) {
-    errors.push(`${tag} checklist entry "${checklistId}" declares a different \`stated\` than the contract`);
-  }
-  if (typeof entry.check !== 'string' || !normaliseEol(entry.check).includes(normaliseEol(gate.stated))) {
-    errors.push(`${tag} stated "${gate.stated}" (${gate.statedIn}); not found verbatim in the entry's check text — prose/contract have drifted`);
-  }
-  return errors;
+  return [];
 }
 
 /**
@@ -422,7 +389,7 @@ export const CliGateContractSchema = z.object({
 }).strict();
 
 /** @returns {{ok: true, contract: object} | {ok: false, errors: string[]}} */
-export function validateCliGateContract(raw, repoRoot, { file } = {}) {
+export function validateCliGateContract(raw, repoRoot) {
   const parsed = CliGateContractSchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) };
@@ -430,10 +397,9 @@ export function validateCliGateContract(raw, repoRoot, { file } = {}) {
   const contract = parsed.data;
   const errors = validateGates(contract.gates, {
     owner: contract.gate,
-    approvedStatedIn: 'AGENTS.md or .audit-loop/checklist.json#<id>',
-    isApproved: (s) => String(s).replace(/\\/g, '/') === 'AGENTS.md' || checklistRefId(s) !== null,
+    approvedStatedIn: 'AGENTS.md or .claude/rules/<name>.md',
+    isApproved: (s) => String(s).replace(/\\/g, '/') === 'AGENTS.md' || isRuleStatedIn(s),
     repoRoot,
-    file,
   });
   return errors.length === 0 ? { ok: true, contract } : { ok: false, errors };
 }

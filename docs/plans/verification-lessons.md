@@ -341,6 +341,9 @@ of 44390039181 (`'<path>'` vs `'<msgfile>'`, 11-18) is a different symptom, not 
 
 ### 2.5 Phase 5 — diff-triggered checklist and the AGENTS.md kernel (#5, #11, #20)
 
+> **Superseded 2026-12-14**: the checklist was removed; path-scoped `.claude/rules` are the diff-selected tier
+> (`docs/plans/checklist-removal-path-rules.md`). The text below is the historical design.
+
 - **`.audit-loop/checklist.json`** (committed, per consumer; CES ships the tool and an empty file to consumers, and
   its own file here): entries `{id, trigger: {paths?: [glob], symbols?: [name], patterns?: [regex]}, check,
   incident, control: {path, text}, gateContract?: '<file>#<id>'}`. Zod-validated. `control` is the **positive control**:

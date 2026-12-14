@@ -1,0 +1,111 @@
+/**
+ * @fileoverview The one reader of path-scoped rule files (`.claude/rules/*.md`): the native Claude Code format,
+ * with the `applyTo` twin Copilot reads. Shared by the audit injection (`audit/path-rules-context.mjs`), the
+ * gate-contract `statedIn` check and the twins test, so they cannot disagree on what a valid rule is.
+ *
+ * A rule with no `paths:` is UNCONDITIONAL (Claude Code loads it every session); one with `paths:` is path-scoped.
+ * Everything that cannot be read, classified or parsed is named, never silently skipped: a load that lost a file is
+ * `unmeasured`, never a shorter clean one. Never throws.
+ *
+ * @module scripts/lib/path-rules
+ */
+import nodeFs from 'node:fs';
+import path from 'node:path';
+import { parse as parseYaml } from 'yaml';
+import { resolveAndClassify } from './sensitive-paths.mjs';
+
+export const RULES_DIR = '.claude/rules';
+export const LIMITS = Object.freeze({ files: 50, entries: 500, depth: 4, bytes: 64 * 1024 });
+const MAX_NAMED = 10;
+
+/** A glob in `paths:` must be a repo-relative pattern: no NUL, no leading `/`, no `..` segment. */
+const badGlob = (g) => typeof g !== 'string' || g.length === 0 || g.includes('\0') || g.startsWith('/') || g.split(/[\\/]/).includes('..');
+
+/**
+ * @param {string} text
+ * @returns {{kind: 'unconditional', body: string, data: object}
+ *   | {kind: 'scoped', body: string, paths: string[], data: object}
+ *   | {kind: 'invalid', reason: string}}
+ */
+export function parseRuleFile(text) {
+  const norm = String(text).replace(/\r\n/g, '\n').replace(/^﻿/, '');
+  if (!/^---[ \t]*\n/.test(norm)) return { kind: 'unconditional', body: norm, data: {} };
+  const m = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(norm);
+  if (!m) return { kind: 'invalid', reason: 'frontmatter opened with --- but never closed' };
+  let data;
+  try { data = parseYaml(m[1]) ?? {}; } catch (e) { return { kind: 'invalid', reason: `frontmatter is not valid YAML (${String(e.message).split('\n')[0]})` }; }
+  if (typeof data !== 'object' || Array.isArray(data)) return { kind: 'invalid', reason: 'frontmatter is not a mapping' };
+  const body = norm.slice(m[0].length);
+  if (data.paths === undefined || data.paths === null) return { kind: 'unconditional', body, data };
+  if (!Array.isArray(data.paths) || data.paths.length === 0 || data.paths.some(badGlob)) {
+    return { kind: 'invalid', reason: '`paths` must be a non-empty list of repo-relative globs' };
+  }
+  return { kind: 'scoped', body, paths: [...data.paths], data };
+}
+
+/** Name at most 10 failures, then count the rest. */
+export function describeProblems(problems) {
+  const named = problems.slice(0, MAX_NAMED).map((p) => `${p.file}: ${p.reason}`);
+  if (problems.length > MAX_NAMED) named.push(`… and ${problems.length - MAX_NAMED} more`);
+  return named.join('; ');
+}
+
+/** Walk the rules directory within the bounds. Directory symlinks are never followed. */
+function listRuleFiles(fs, repoRoot, problems) {
+  const files = [];
+  let entries = 0;
+  const walk = (dirRel, depth) => {
+    const list = fs.readdirSync(path.join(repoRoot, dirRel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const ent of list) {
+      entries += 1;
+      if (entries > LIMITS.entries) { problems.push({ file: RULES_DIR, reason: `more than ${LIMITS.entries} directory entries` }); return false; }
+      const rel = `${dirRel}/${ent.name}`;
+      if (ent.isDirectory()) {
+        if (depth >= LIMITS.depth) { problems.push({ file: rel, reason: `deeper than ${LIMITS.depth} levels` }); continue; }
+        try { if (!walk(rel, depth + 1)) return false; } catch (e) { problems.push({ file: rel, reason: `cannot list (${e.code ?? e.message})` }); }
+      } else if (ent.name.endsWith('.md')) {
+        if (files.length >= LIMITS.files) { problems.push({ file: RULES_DIR, reason: `more than ${LIMITS.files} rule files` }); return false; }
+        files.push(rel);
+      }
+    }
+    return true;
+  };
+  walk(RULES_DIR, 1);
+  return files;
+}
+
+/**
+ * @param {{repoRoot: string, fs?: typeof nodeFs}} opts - `fs` is injectable for tests
+ * @returns {{status: 'absent'|'measured'|'unmeasured', rules: {file: string, parsed: object}[], problems: {file: string, reason: string}[]}}
+ */
+export function loadPathRules({ repoRoot, fs = nodeFs }) {
+  const problems = [];
+  const rules = [];
+  let root;
+  let files;
+  try {
+    root = fs.realpathSync(repoRoot);
+    files = listRuleFiles(fs, root, problems);
+  } catch (e) {
+    if (e.code === 'ENOENT') return { status: 'absent', rules, problems };
+    problems.push({ file: RULES_DIR, reason: `cannot list (${e.code ?? e.message})` });
+    return { status: 'unmeasured', rules, problems };
+  }
+  for (const file of files) {
+    const fail = (reason) => problems.push({ file, reason });
+    try {
+      const abs = path.join(root, file);
+      const st = fs.lstatSync(abs);
+      if (st.isSymbolicLink()) { fail('is a symlink (a rule file must be a plain file)'); continue; }
+      const verdict = resolveAndClassify(file, { repoRoot: root, fs });
+      if (verdict.category === 'sensitive' || verdict.escapedRepo || verdict.resolutionFailed) { fail('refused by the sensitive-path classifier'); continue; }
+      if (st.size > LIMITS.bytes) { fail(`larger than ${LIMITS.bytes} bytes`); continue; }
+      const parsed = parseRuleFile(fs.readFileSync(abs, 'utf8'));
+      if (parsed.kind === 'invalid') { fail(parsed.reason); continue; }
+      rules.push({ file, parsed });
+    } catch (e) {
+      fail(`cannot read (${e.code ?? e.message})`);
+    }
+  }
+  return { status: problems.length ? 'unmeasured' : 'measured', rules, problems };
+}
