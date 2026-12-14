@@ -70,12 +70,21 @@ import { resolveScopeRepoId } from '../store/run-repo-id.mjs';
  * @param {{shadowConfig?: object, env?: object, azureActive?: boolean, resolve?: Function}} [deps]
  * @returns {{provider: string|null, model: string|null, family?: string, state: string}}
  */
-export function resolveShadow({
+export function resolveShadow(deps = {}) {
+  try {
+    return resolveShadowPlan(deps ?? {});
+  } catch (err) {
+    process.stderr.write(`  [shadow] could not resolve the shadow reviewer (${err?.message ?? err}) — skipped\n`);
+    return { provider: deps?.shadowConfig?.provider ?? shadowReviewConfig.provider ?? null, model: null, state: 'skipped-error' };
+  }
+}
+
+function resolveShadowPlan({
   shadowConfig = shadowReviewConfig,
   env = process.env,
   azureActive = azureConfig.active,
   resolve = resolveModel,
-} = {}) {
+}) {
   const raw = shadowConfig.provider;
   if (!raw) return { provider: null, model: null, state: 'skipped-unset' };
   // Azure guard (load-bearing): Claude/Fable/Mythos are not on Foundry.
