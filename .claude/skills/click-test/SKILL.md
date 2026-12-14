@@ -68,7 +68,7 @@ with usage. Duplicate flags → last wins, log a stderr warning.
 ## Phase 0b — Run Contract (recorded in report)
 
 **Before the first navigation, read `references/run-contract.md`** — record the run-contract table verbatim in the Phase 6 report.
-**Auth gate (every navigation, BEFORE the scan):** a cross-origin redirect, or a same-origin page with `[type=password]`, is `coverageStatus: "auth-required"` — never scan it, never log in (`references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.
+**Auth gate (every navigation, BEFORE the scan):** never scan or log into an `auth-required` route (defined once, `references/run-contract.md` §Auth-gated routes; `references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.
 
 ---
 

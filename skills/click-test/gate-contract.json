@@ -105,7 +105,7 @@
       "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     },
     {
-      "line": "**Auth gate (every navigation, BEFORE the scan):** a cross-origin redirect, or a same-origin page with `[type=password]`, is `coverageStatus: \"auth-required\"` — never scan it, never log in (`references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.",
+      "line": "**Auth gate (every navigation, BEFORE the scan):** never scan or log into an `auth-required` route (defined once, `references/run-contract.md` §Auth-gated routes; `references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.",
       "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     },
     {
