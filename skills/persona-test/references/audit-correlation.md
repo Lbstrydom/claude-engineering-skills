@@ -1,8 +1,13 @@
 ---
-summary: Pre-test audit enrichment + post-test persona↔audit correlation emission — full rules.
+summary: Audit correlation rules.
 ---
 
 # Audit Correlation Protocol
+
+The pre-test fetch is **read-only/idempotent** (re-run after a compaction). A
+manual `record-correlation` is **side-effecting**: never re-run or skip on
+inference; if this session's own output does not show it completed, stop and
+report.
 
 When `audit_link = true` and `repo_name` is set, persona-test reads recent
 audit findings to enrich exploration, then emits correlation rows that

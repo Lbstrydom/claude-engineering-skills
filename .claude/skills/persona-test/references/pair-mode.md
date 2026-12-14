@@ -1,5 +1,5 @@
 ---
-summary: Pair mode — Steps P1–P6, the Step P5 PAIR DIFF fence, overlap interpretation, Step P7 responses.
+summary: Pair mode steps and diff.
 ---
 
 # Pair mode (`--pair`) — detail
@@ -9,6 +9,14 @@ rule, the worse-of OVERALL) are here; Step P7 (the `link-persona-pair` command)
 is in SKILL.md. The report fence and the background follow the steps.
 
 ## Steps P1–P6
+
+<!-- host-contract: input-acquisition; grammar=subcommand; empty=default -->
+_This site: `subcommand` — absence of `--pair` is a normal single-persona run — do not infer pair mode from two persona names being mentioned._
+
+P1, P4 and P5 are **read-only/idempotent** (re-run after a compaction). P2, P3
+(browser runs that save sessions) and P7 are **side-effecting**: never re-run or
+skip on inference; if this session's own output does not show it completed, stop
+and report.
 
 Two opposed personas surface disjoint findings. See §Why pair mode exists, below.
 

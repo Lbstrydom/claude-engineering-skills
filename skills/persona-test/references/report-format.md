@@ -1,10 +1,39 @@
 ---
-summary: The Phase 5 report fence — header, FINDINGS, COVERAGE, STEP TIMINGS and OVERALL layout.
+summary: Phase 5 report fence.
 ---
 
 # Phase 5 — report fence
 
 The eligibility rules for OVERALL are in SKILL.md (Phase 5).
+Rendering is **read-only/idempotent** (re-run after a compaction).
+
+## Severity labels (Phase 4)
+
+| Code | Label | Rule |
+|---|---|---|
+| **P0** | BROKEN | Primary flow fails; user cannot complete their intent |
+| **P1** | DEGRADED | Flow completes but is confusing, slow, or missing clear feedback |
+| **P2** | COSMETIC | Visual / layout / polish issue; flow works |
+| **P3** | OBSERVATION | Not a bug — preference, suggestion, or informational note |
+
+An `authWallUntested` run with 0 P0s means "0 P0s on the public shell", not on
+the app. The eligibility cap is enforced in code too: `record-persona-session`
+stores `Needs work` for a claimed `Ready for users` whose payload fails any
+conjunct — including a MISSING `lifecycle`, which is unreported, not verified —
+and says so in the response's `verdictCap`.
+
+## Ordering and derivation
+
+Sort findings P0 first, ties by confidence descending. Every field in the
+COVERAGE block is rendered directly from the session work-record (Phase 3) —
+never recomposed here. `Reached` is `unique(pathname)` over `visitedSurfaces`;
+the step fraction is `stepCount.completed/cap`. For why `terminalReason` alone
+is not enough, plus a worked Reason line: `run-loop-detail.md` §Phase 5.
+
+If `audit_link = true` and Phase 0d candidates match the persona findings,
+append an **AUDIT CORRELATIONS** section mapping each P0/P1 to a possible
+root-cause audit finding. Keyword-matched — tag as "verify before assuming
+causation".
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

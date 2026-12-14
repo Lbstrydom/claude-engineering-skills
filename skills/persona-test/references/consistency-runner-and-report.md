@@ -1,10 +1,27 @@
 ---
-summary: Consistency-mode runner steps (Step C2), the Step C4 report fence with RIG BROKEN callout, and Step C5.
+summary: Consistency runner and report.
 ---
 
 # Consistency mode — runner steps and report fence
 
 Companion to `consistency-mode.md` (grammar, contradiction kinds, exit codes).
+
+Running the runner (Step C2) is **side-effecting** (drives the app, upserts
+candidate rows): never re-run or skip on inference; if this session's own output
+does not show it completed, stop and report. Reading the exit code and rendering
+the report are **read-only/idempotent** (re-run after a compaction).
+
+Authoritative spec: [consistency-contract.md](https://github.com/Lbstrydom/claude-engineering-skills/blob/main/docs/reference/consistency-contract.md).
+Full grammar, manifest schema, canary schema and flow details: [consistency-mode.md](consistency-mode.md).
+
+## Exit-code follow-ups (Step C3)
+
+- `0` — report success; surface contradictions count + any pending candidates.
+- `2` — surface the failureReason from the ledger; investigate manifest drift or attribute regression before running again.
+- `3` — surface failureReason; the rig itself needs fixing.
+- `4` — surface stderr; disk full / permission issue, distinct from rig findings.
+- `5` — suggest `npx playwright install chromium`; the runner emits this hint to stderr too.
+- `6` — an APP regression, NOT a rig issue. Surface the failing step + selector from the ledger.
 
 ## What the runner does (SKILL.md Step C2)
 

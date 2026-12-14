@@ -1,5 +1,5 @@
 ---
-summary: No-dispatch fallback — delegating a step inline, and the four invariants that survive it.
+summary: Delegating a step inline, and the invariants kept.
 ---
 
 # No-dispatch fallback — delegating inline

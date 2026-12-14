@@ -4,7 +4,7 @@ summary: Why /plan's authoring rules exist — Code Trace, repo-relative paths, 
 
 # Authoring rationale — measurements and history behind the rules
 
-`SKILL.md` keeps every rule, section requirement and command. This file holds
+`SKILL.md` and the phase files keep every rule, section requirement and command. This file holds
 the reasoning, examples and measured incidents behind them, moved verbatim.
 
 ## Token efficiency (why references load by scope)

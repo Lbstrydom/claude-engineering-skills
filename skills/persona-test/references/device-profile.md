@@ -1,12 +1,12 @@
 ---
-summary: Phase 1a detail — device prep contract shape, mobile tag semantics, viewport-only limits, MCP launch flags, pair mode.
+summary: Device emulation limits.
 ---
 
 # Device profile resolution — detail
 
-The resident Phase 1a steps (run `device-presets.mjs prep`, echo `logLine`,
+The Phase 1a steps (run `device-presets.mjs prep`, echo `logLine`,
 call `expectedFirstMcpCall` verbatim before the first navigate) are in
-SKILL.md. This file holds the why and the edges.
+`setup.md`. This file holds the why and the edges.
 
 ## Why it is required
 

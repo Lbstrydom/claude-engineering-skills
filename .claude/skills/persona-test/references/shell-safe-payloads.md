@@ -1,5 +1,5 @@
 ---
-summary: Why ADD and record-correlation payloads go through a Write-tool file, never a shell-quoted --json string.
+summary: Why payloads use a file.
 ---
 
 # Shell-safe payloads — why a file, never a quoted argument

@@ -1,5 +1,5 @@
 ---
-summary: Full consistency-mode grammar, manifest schema, canary schema, runner exit codes, contradiction kinds.
+summary: Consistency grammar.
 ---
 
 # Consistency Mode — Full Reference

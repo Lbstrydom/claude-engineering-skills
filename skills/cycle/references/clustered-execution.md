@@ -1,5 +1,5 @@
 ---
-summary: Step 3C detail — cluster-state schema, author-tier hint, scope-flag incident, 4a measurement, round-2 rationale.
+summary: Step 3C detail - state schema, living record, rationale.
 ---
 
 # Clustered execution — detail behind Step 3C
@@ -106,6 +106,9 @@ other cluster's resolutions from the `claude_resolutions` trail the reviewer
 sees.
 
 ## Living record at cluster boundaries
+
+`resume` is **read-only/idempotent**. `scaffold` and the checkpoint commits are **side-effecting**: never re-run or skip on
+inference; if this session's own output does not show it completed, stop and report.
 
 The plan file is the record a fresh session resumes from; `.audit/` state belongs to one
 worktree. A commit cannot carry its own sha, so the record is written in **separate boundary

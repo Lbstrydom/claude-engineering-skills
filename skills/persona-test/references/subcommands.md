@@ -1,8 +1,12 @@
 ---
-summary: The list and add sub-commands — usage, URL validation, the add payload file, roster output.
+summary: The list and add sub-commands.
 ---
 
 # Sub-commands: LIST and ADD
+
+LIST is **read-only/idempotent** (re-run after a compaction). ADD's
+`add-persona` is **side-effecting**: never re-run or skip on inference; if this
+session's own output does not show it completed, stop and report.
 
 ## Sub-command: LIST
 
