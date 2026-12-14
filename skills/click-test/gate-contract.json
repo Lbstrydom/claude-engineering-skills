@@ -129,7 +129,7 @@
       "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     },
     {
-      "line": "Read `references/dynamic-surface-scan.md` before the first click. **Never click a destructive trigger**: apply its safety classifier to every trigger first (delete/remove/reset/sign-out/cancel-subscription-class names, `data-destructive`, cross-origin or logout links, disabled controls) and log each skip with its reason.",
+      "line": "Read `references/dynamic-surface-scan.md` before the first click (trigger discovery, click/scan/close flow, safety classifier, `--max-triggers`). **Never click a destructive trigger**: apply its safety classifier to every trigger first (delete/remove/reset/sign-out/cancel-subscription-class names, `data-destructive`, cross-origin or logout links, disabled controls) and log each skip with its reason.",
       "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     },
     {
