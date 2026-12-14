@@ -391,6 +391,8 @@ test('a helper named inside a shell-command string joins the protected set', () 
     ['execSync(`node scripts/h.mjs --n ${n}`);', ['scripts/h.mjs']],
     ['execSync("cd a && bash scripts/x.sh");', ['scripts/x.sh']],
     ['execSync("scripts/x.sh --fast");', ['scripts/x.sh']],
+    ['execSync("NODE_ENV=test ./scripts/x.sh");', ['scripts/x.sh']],
+    ['execSync("cd a && CI=1 LANG= exec scripts/x.sh");', ['scripts/x.sh']],
     ['execSync("node.exe scripts\\\\h.mjs");', ['scripts/h.mjs']],
     ['execSync("node -r ./preload.cjs scripts/h.mjs");', ['scripts/h.mjs']],
     ['execSync("node --import ./bootstrap.mjs ./scripts/h.mjs");', ['scripts/h.mjs']],
@@ -411,6 +413,10 @@ test('a helper that is not .mjs joins the protected set, as a literal or split a
   for (const n of names) assert.deepEqual(subprocessScripts(`${CP}run("${n}");`, files), [n], n);
   assert.deepEqual(subprocessScripts(`${CP}run(join(root, "scripts", "c.sh"));`, files), ['scripts/c.sh']);
   assert.deepEqual(subprocessScripts(`${CP}run("scripts/data.json");`, files), [], 'data is not a helper');
+  const odd = new Set(['scripts/check+gate@2.mjs']);
+  for (const body of ['run("scripts/check+gate@2.mjs");', 'execSync("node scripts/check+gate@2.mjs");']) {
+    assert.deepEqual(subprocessScripts(CP + body, odd), [...odd], body);
+  }
   const c = closureOf({ 'scripts/g.mjs': `${CP}execSync("bash scripts/c.sh");`, 'scripts/c.sh': 'node scripts/never-parsed.mjs\n' });
   assert.deepEqual(c.helpers, ['scripts/c.sh']);
 });

@@ -10,7 +10,7 @@
  * (`'node scripts/x.mjs --f'`). The module counts as spawning when it loads child_process (or the hidden-window wrapper)
  * itself, or imports by relative path a module that does (a local wrapper such as `runScript`). A `.sh`/`.ps1` helper is
  * read for the scripts its command lines run. Residual, which `spawns[]`
- * in `.gate-files.json` covers: computed paths, scripts outside `scripts/`, and a wrapper two or more imports away.
+ * in `.gate-files.json` covers: computed paths, names with spaces inside a command string, scripts outside `scripts/`, and a wrapper two or more imports away.
  *
  * @module scripts/lib/gate-provenance/protected-set
  */
@@ -26,12 +26,14 @@ const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:nod
 const SPAWN_SPECIFIER = /^(?:(?:node:)?child_process|[.]{1,2}[/](?:[^/]+[/])*child-process[.]mjs)$/;
 const HELPER_EXT = '(?:mjs|cjs|js|sh|ps1|py)';
 const HELPER_PATH = new RegExp(`[.]${HELPER_EXT}$`);
-const SCRIPT_LITERAL = new RegExp(`['"\`]((?:[.]/)?scripts/[A-Za-z0-9_./-]+[.]${HELPER_EXT})['"\`]`, 'g');
+const SCRIPT_LITERAL = new RegExp(`['"\`]((?:[.]/)?scripts/[A-Za-z0-9_./+@-]+[.]${HELPER_EXT})['"\`]`, 'g');
 // A script inside a shell-command string. Flags are not parsed (a flag's value would have to be known per interpreter):
-// a command segment that names an interpreter protects EVERY script token in it; so does a segment that starts with one.
+// a command segment that names an interpreter protects EVERY script token in it; so does a segment that starts with one,
+// after any environment assignments and command prefixes (`NODE_ENV=test exec ./scripts/x.sh`).
 const INTERPRETER = /\b(?:node|bash|sh|pwsh|powershell|python3?|tsx)(?:[.]exe)?(?![A-Za-z0-9_./\\-])/;
 const COMMAND_SCRIPT = new RegExp(
-  `(?<![A-Za-z0-9_-]|[A-Za-z0-9_][./\\\\])(?:[.][/\\\\])?(scripts[/\\\\][A-Za-z0-9_./\\\\-]+[.]${HELPER_EXT})(?![A-Za-z0-9_-]|[./\\\\][A-Za-z0-9_])`, 'g');
+  `(?<![A-Za-z0-9_-]|[A-Za-z0-9_][./\\\\])(?:[.][/\\\\])?(scripts[/\\\\][A-Za-z0-9_./\\\\+@-]+[.]${HELPER_EXT})(?![A-Za-z0-9_-]|[./\\\\][A-Za-z0-9_])`, 'g');
+const BEFORE_EXECUTABLE = /^[\s"']*(?:(?:[A-Za-z_]\w*=[^\s"']*|env|exec|time|nohup|sudo)\s+)*["']?$/;
 const SHELL_HELPER = /[.](?:sh|ps1)$/;
 const SCRIPTS_HEAD = /^(?:\.\/)?scripts(?:\/|$)/;
 
@@ -104,7 +106,7 @@ function scriptsInCommand(text) {
   for (const segment of String(text).split(/[;&|()\n]/)) {
     const runs = INTERPRETER.test(segment);
     for (const m of segment.matchAll(COMMAND_SCRIPT)) {
-      if (runs || /^[\s"']*$/.test(segment.slice(0, m.index))) out.push(path.posix.normalize(m[1].replaceAll('\\', '/')));
+      if (runs || BEFORE_EXECUTABLE.test(segment.slice(0, m.index))) out.push(path.posix.normalize(m[1].replaceAll('\\', '/')));
     }
   }
   return out;
