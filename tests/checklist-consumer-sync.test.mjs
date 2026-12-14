@@ -52,7 +52,6 @@ test('nothing in the sync layout names the file: the checklist is neither a ship
   }
 });
 
-/** Evaluate a `const NAME = [ ... ];` array literal out of sync-to-repos.mjs (it is not exported, and the CLI cannot be imported to run). */
 test('the managed gitignore block and the untrack list cannot swallow a consumer\'s own checklist', () => {
   const dir = mkTmp(path.join(os.tmpdir(), 'checklist-ignore-'));
   const git = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', env: sanitizeGitEnv(dir) });
