@@ -21,9 +21,9 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 test('getRefreshRun: known columns accepted; unknown columns throw', async () => {
   const mod = await import('../scripts/lib/store/arch-memory.mjs');
-  // Cloud disabled in test env → known-good path returns null silently
+  // Cloud disabled, or no such run → null. Real UUIDs: a failed query now throws.
   // (repoId supplied — a missing one now throws, see the dedicated test below).
-  const ok = await mod.getRefreshRun('some-id', { repoId: 'some-repo', select: ['walk_start_commit', 'mode'] });
+  const ok = await mod.getRefreshRun('00000000-0000-0000-0000-000000000000', { repoId: '00000000-0000-0000-0000-000000000000', select: ['walk_start_commit', 'mode'] });
   assert.equal(ok, null);
 
   // Unknown column must throw with the column name in the message.
