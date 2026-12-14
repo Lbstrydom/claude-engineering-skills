@@ -153,21 +153,27 @@ Any failing conjunct → OVERALL `Needs work`, and the Reason line names
 `memory_enabled = false` → output `[Session not saved — memory disabled]` and stop.
 **Read `references/session-save-detail.md`** before saving.
 
+Write-tool to `.audit/session-SUFFIX.json` (`SUFFIX`: 8 hex):
+
+```json
+{
+"persona": "<persona>", "url": "<url>", "focus": "<focus|null>",
+"browserTool": "<driver> (<ok|degraded|blocked>)",
+"stepsTaken": <N>, "verdict": "<verdict>",
+"lifecycle": {"status": "<status>", "unchecked": [<step ids>]},
+"terminalReason": "<terminalReason>", "authState": "<authState>",
+"originPolicyResult": "<origin>",
+"p0Count": <n>, "p1Count": <n>, "p2Count": <n>, "p3Count": <n>,
+"avgConfidence": <0-1>, "findings": <JSON array>,
+"reportMd": "<report>", "debriefMd": "<debrief>",
+"commitSha": "<sha|omit>", "deploymentId": "<optional>",
+"repoName": "<repo|null>", "personaId": "<id|null>",
+"clickPath": <JSON array>
+}
+```
+
 ```bash
-node scripts/cross-skill.mjs record-persona-session --json '{
-  "persona": "<persona>", "url": "<url>", "focus": "<focus or null>",
-  "browserTool": "<browser_driver> (<ok|degraded|blocked>)",
-  "stepsTaken": <N>, "verdict": "<verdict>",
-  "lifecycle": {"status": "<status>", "unchecked": [<step ids>]},
-  "terminalReason": "<terminalReason>", "authState": "<authState>",
-  "originPolicyResult": "<originPolicyResult>",
-  "p0Count": <n>, "p1Count": <n>, "p2Count": <n>, "p3Count": <n>,
-  "avgConfidence": <0-1>, "findings": <JSON array>,
-  "reportMd": "<report>", "debriefMd": "<debrief>",
-  "commitSha": "<auto-detected if omitted>", "deploymentId": "<optional>",
-  "repoName": "<repo_name or null>", "personaId": "<persona_id or null>",
-  "clickPath": <JSON array>
-}'
+node scripts/cross-skill.mjs record-persona-session --payload-file .audit/session-SUFFIX.json
 ```
 
 Typed input values are never persisted. Later steps use `sessionId`, not `sessionKey`; report `statsReason` if `statsUpdated: false`.

@@ -58,11 +58,12 @@ cloud storage AND a resolved repo identity.
 
 ## Phase 1 — login-gated target
 
-First check whether the MCP session is already authenticated; if not and this
-is a repeat session, ask whether a `--storage-state` bootstrap exists. Seed it
-**before the MCP server connects** — `.mcp.json` is read once, so a mid-session
-seed is never re-read. → `references/run-loop-detail.md` §Phase 1 +
-`references/auth-bootstrap.md`.
+First check whether the MCP session is already authenticated; checking connects
+the server, and `.mcp.json` / storage state are read **only at connect**. So if
+it is not and this is a repeat session, ask whether a `--storage-state`
+bootstrap exists, seed it, then **reconnect the MCP server** and check again: a
+mid-session seed without a reconnect is never re-read. →
+`references/run-loop-detail.md` §Phase 1 + `references/auth-bootstrap.md`.
 
 ## Phase 1a — Device Profile Resolution
 
@@ -104,22 +105,46 @@ events, DPR — use `--mode consistency` for those), or the pair-mode device rul
 Service workers silently serve stale bundles, so a deployed fix reads as "not
 deployed". → `references/run-loop-detail.md` §Phase 1b.
 
+**Own apps only** (loopback or declared: `references/browser-tool-detection.md`
+§Own-app short-circuit). The script deletes every Cache Storage entry on the
+origin, offline user data included, so on any other origin skip it and log
+`[cache-bust] skipped (not an own app); fresh assets not guaranteed`.
+The script acts on whatever page is open: `browser_navigate({url})` first, and
+put the target's origin in `TARGET`.
+
 ```js
 // browser_evaluate
 (async () => {
-  const regs = await navigator.serviceWorker?.getRegistrations() ?? [];
-  await Promise.all(regs.map(r => r.unregister().catch(() => {})));
-  const keys = await caches?.keys() ?? [];
-  await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
-  return { unregistered: regs.length, cachesDeleted: keys.length };
+  const TARGET = 'https://the-app.example';   // origin of `url`
+  if (location.origin !== TARGET) return { unregistered: 0, cachesDeleted: 0, failed: [`wrong-origin ${location.origin}`] };
+  const failed = [];
+  const list = (get, label) => get().catch(() => { failed.push(label); return []; });
+  const remove = async (items, op, label) => (await Promise.all(items.map(async (item) => {
+    const ok = await op(item).catch(() => false);
+    if (!ok) failed.push(label(item));
+    return ok;
+  }))).filter(Boolean).length;
+  // Undefined on non-secure origins, and reading either can THROW where storage is blocked.
+  const read = (get, label) => { try { return get(); } catch { failed.push(label); return null; } };
+  const sw = read(() => navigator.serviceWorker, 'sw-blocked');
+  const store = read(() => globalThis.caches, 'caches-blocked');
+  const regs = sw ? await list(() => sw.getRegistrations(), 'list-sw') : [];
+  const keys = store ? await list(() => store.keys(), 'list-caches') : [];
+  return {
+    unregistered: await remove(regs, (r) => r.unregister(), (r) => `sw ${r.scope}`),
+    cachesDeleted: await remove(keys, (k) => store.delete(k), (k) => `cache ${k}`),
+    failed,
+  };
 })()
 ```
 
 Then `browser_navigate({url})` again to force a fresh fetch. If the evaluate
-returns `{unregistered: 0, cachesDeleted: 0}`, the page had no SW — proceed
+returns zero counts and an empty `failed`, the page had no SW — proceed
 without the reload. Log the result one-line:
-`[cache-bust] unregistered <n> SW, cleared <n> caches`.
+`[cache-bust] unregistered <n> SW, cleared <n> caches`, adding
+`, FAILED: <failed entries> (stale assets may remain)` when `failed` is not empty.
 
 **Don't** treat a non-zero `cachesDeleted` as a finding — caches are normal.
 The finding-worthy event is when a fix doesn't appear after cache-bust;
-that's a real deploy failure, not a caching artefact.
+that's a real deploy failure, not a caching artefact — unless `failed` was not
+empty, when stale assets are still a possible cause: say so.
