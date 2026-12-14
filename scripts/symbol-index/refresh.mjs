@@ -79,7 +79,7 @@ import { tagDomain, loadDomainRules, loadCoverageConfig } from '../lib/symbol-in
 import { graphVerdict } from '../lib/symbol-index/graph-verdict.mjs';
 import { assessExtractionCoverage, emptyIndexWarning } from '../lib/symbol-index/graph-coverage.mjs';
 import { DEFAULT_EXT_ALLOWLIST } from '../lib/sensitive-egress-gate.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../lib/child-process.mjs';
 import { assertRepoRoot } from '../lib/assert-repo-root.mjs';
 import { findRepoPragmas, resolvePragmasToDefinitions, PRAGMA_RESOLUTION_MAX_GAP_LINES } from '../lib/duplicate-justification-pragma.mjs';
 import { isDriftPathExempt } from '../lib/symbol-index/drift-path-exemptions.mjs';

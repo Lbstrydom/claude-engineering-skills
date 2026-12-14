@@ -34,7 +34,7 @@ import '../lib/load-env.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../lib/child-process.mjs';
 import { redactSecrets } from '../lib/secret-patterns.mjs';
 import { atomicWriteFileSync } from '../lib/file-io.mjs';
 import { retrySync } from '../lib/retry-transient-fs.mjs';

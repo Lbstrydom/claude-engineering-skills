@@ -28,7 +28,7 @@
  * @module scripts/lib/prepush-archive-lane
  */
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 import { redactSecrets, scanForSecrets } from './secret-patterns.mjs';
 import { classifyPath } from './sensitive-paths.mjs';

@@ -24,7 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { isInvokedAsScript } from './cli-entry.mjs';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 import { sha256Hex } from './canonical-hash.mjs';

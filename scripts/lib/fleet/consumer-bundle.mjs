@@ -12,7 +12,7 @@
  *
  * @module scripts/lib/fleet/consumer-bundle
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { quoteArg } from './shell-quote.mjs';
 
 export const SYNC_DRY_RUN_TIMEOUT_MS = 120_000;

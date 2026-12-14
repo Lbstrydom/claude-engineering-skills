@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync } from './child-process.mjs';
 import dotenv from 'dotenv';
 import { atomicWriteFileSync } from './file-io.mjs';
 

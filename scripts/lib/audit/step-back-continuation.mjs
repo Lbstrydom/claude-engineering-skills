@@ -20,7 +20,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync, execFileSync } from '../child-process.mjs';
 import { withCaseTree } from '../model-eval/case-tree.mjs';
 import { validateAuditRound, META_T2_ROUND } from './round-cap.mjs';
 import { metaTriggerFor, readMetaLog, metaLogPath, foldMetaLog } from './meta-review.mjs';

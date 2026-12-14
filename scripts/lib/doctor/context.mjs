@@ -15,7 +15,7 @@
  * @module scripts/lib/doctor/context
  */
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { findRepoRootFromScript } from '../assert-repo-root.mjs';
 
 /**

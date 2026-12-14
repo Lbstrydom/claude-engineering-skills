@@ -8,7 +8,7 @@
  *
  * @module scripts/lib/gate-provenance/authorize
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 
 export const LOOSENING_LABEL = 'gate-loosening';
 export const APPROVING_REVIEWER = 'Lbstrydom';

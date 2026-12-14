@@ -16,7 +16,7 @@
 import '../lib/load-env.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync, spawnSync } from 'node:child_process';
+import { execSync, spawnSync } from '../lib/child-process.mjs';
 import { atomicWriteFileSync } from '../lib/file-io.mjs';
 import { detectRepoStack } from '../lib/repo-stack.mjs';
 import { assertKnownFlags, ArgvError } from '../lib/cli-io.mjs';

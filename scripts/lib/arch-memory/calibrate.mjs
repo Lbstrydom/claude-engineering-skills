@@ -425,7 +425,7 @@ async function main() {
   // consultation the hook fires IS this CLI, so measuring it measures the
   // thing that matters. Cost is one subprocess per probe (~2-3s), which is
   // irrelevant for an on-demand calibration run.
-  const { execFileSync } = await import('node:child_process');
+  const { execFileSync } = await import('../child-process.mjs');
   const cliPath = path.resolve(new URL('../../cross-skill.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
 
   const results = [];

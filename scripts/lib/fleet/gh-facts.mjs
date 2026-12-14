@@ -15,7 +15,7 @@
  *
  * @module scripts/lib/fleet/gh-facts
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { runGit, headOf } from './git-facts.mjs';
 import { nowIso } from './format.mjs';
 import { isPlainObject } from '../cli-io.mjs';

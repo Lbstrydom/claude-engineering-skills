@@ -39,7 +39,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { createUpstreamOwnershipOracle } from './lib/upstream-ownership.mjs';

@@ -12,7 +12,7 @@
  *
  * @module scripts/lib/fleet/shared-surface
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import path from 'node:path';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { fileOverlap } from './overlap.mjs';

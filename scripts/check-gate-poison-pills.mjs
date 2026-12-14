@@ -39,7 +39,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fork, spawnSync } from 'node:child_process';
+import { fork, spawnSync } from './lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadCliGateContracts } from './lib/gate-honesty/loader.mjs';
 import { runWithConcurrency } from './lib/concurrency.mjs';

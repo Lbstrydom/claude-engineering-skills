@@ -32,7 +32,7 @@
 import './lib/load-env.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, emit, log } from './lib/cli-io.mjs';
 import { selectCampaignConfig } from './lib/campaign/config.mjs';
 import { createFixture, verifyFixture, removeFixture, resolveRevision } from './lib/pinned-worktree/manage.mjs';

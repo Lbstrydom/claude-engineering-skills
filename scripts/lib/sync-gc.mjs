@@ -32,7 +32,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 import { assertContainedDestination } from './install/safe-destination.mjs';
 import { OWNED_SIDECAR_RELATIVE_PATH } from './sync-owned-sidecar.mjs';

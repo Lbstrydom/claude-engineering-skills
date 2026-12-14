@@ -22,7 +22,7 @@
  * @module scripts/lib/duplicate-justification-pragma
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 /**
  * Language-agnostic suppression pragma. Matches any of this repo's real

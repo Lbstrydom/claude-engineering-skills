@@ -29,7 +29,7 @@
  *   0 — ran (whether or not a change was needed/applied)
  *   1 — could not determine the repo, `gh` missing/unauthed, or an API call failed
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, log as err } from './lib/cli-io.mjs';
 import { parseOriginRepo, strengthenRuleset, hasStatusCheckRatchet } from './lib/branch-protection.mjs';
 

@@ -35,7 +35,7 @@ import { resolveCloudConfig, localEnvPathsFor } from './lib/shared-cloud-config.
 // Composition layer: fleet's evidence providers are handed to the shared-lib probes through ctx, so doctor's measurement
 // code never imports fleet (domain-map: scripts -> fleet, justified there).
 import { fleetEvidence } from './lib/fleet/operating-evidence.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 

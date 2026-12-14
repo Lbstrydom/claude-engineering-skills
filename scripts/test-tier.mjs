@@ -40,7 +40,7 @@ import {
   SELECTOR_IDENTITY_FILES, TEST_TIER_VERSION, parseHeavyList, selectBranchTier, selectTier, summaryLine,
 } from './lib/test-tier.mjs';
 import { blobSha, changedFiles, committerTime, readFileAt, readTreeAt, resolveSelectionBase, selectorIdentity } from './lib/test-tier-git.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { sanitizeGitEnv } from './lib/git-env-sanitize.mjs';
 import { gitCommonDir } from './lib/suite-run-record.mjs';
 import { CI_VERDICT_EXIT, CI_VERDICT_VERSION, ciVerdict, classifyCiVerdict, gatherCiEvidence, parseVerdictTarget, runText } from './lib/ci-verdict.mjs';

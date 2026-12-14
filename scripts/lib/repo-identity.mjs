@@ -16,7 +16,7 @@
  * @module scripts/lib/repo-identity
  */
 
-import { execSync } from 'node:child_process';
+import { execSync } from './child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

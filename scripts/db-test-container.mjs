@@ -27,7 +27,7 @@
  *
  * @module scripts/db-test-container
  */
-import { spawn } from 'node:child_process';
+import { spawn } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

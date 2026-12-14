@@ -30,7 +30,7 @@
  * dispatch() returns {envelope, exitCode} and NEVER calls process.exit —
  * main() owns the process boundary, tests call dispatch in-process.
  */
-import { execSync } from 'node:child_process';
+import { execSync } from '../child-process.mjs';
 import { readFileSync } from 'node:fs';
 import { assertKnownFlags, ArgvError } from '../cli-io.mjs';
 import { getCommand, normalizeFlag, payloadFlags, UNIVERSAL_FLAGS } from './registry.mjs';

@@ -19,7 +19,7 @@
  *
  * @module scripts/lib/fleet/ledger-hook
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { resolveRepoIdentity } from '../repo-identity.mjs';
 import { submitLedgerEvent } from '../ledger/submit.mjs';
 import { ledgerDir, appendHookError, ledgerEnabled } from '../ledger/spool.mjs';

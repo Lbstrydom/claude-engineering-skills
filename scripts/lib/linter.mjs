@@ -35,7 +35,7 @@
  * @module scripts/lib/linter
  */
 
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from './child-process.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { normalizePath } from './file-io.mjs';

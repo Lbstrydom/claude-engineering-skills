@@ -20,7 +20,7 @@
  * @module scripts/gate-provenance
  */
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { resolvePushRange, describePushRange } from './lib/push-range.mjs';

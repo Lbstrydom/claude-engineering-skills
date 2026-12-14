@@ -27,7 +27,7 @@
  *
  * @module scripts/lib/push-range
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { isSafeGitRevision } from './vcs.mjs';
 
 /** Env vars the pre-push hook uses to hand the real range to the gates. */

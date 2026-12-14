@@ -18,7 +18,7 @@ import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { ensureAuditDeps } from './lib/install/deps.mjs';
 import { reportDeclaredBundleDeps } from './lib/install/bundle-deps.mjs';
 import {

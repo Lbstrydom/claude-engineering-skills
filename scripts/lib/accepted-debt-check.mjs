@@ -10,7 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import _traverse from '@babel/traverse';
 import { parseSource } from './ast.mjs';
 import { resolvesToNamedImport, resolvesToModuleBinding } from './import-binding.mjs';

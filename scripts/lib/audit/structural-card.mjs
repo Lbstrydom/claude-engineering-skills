@@ -29,7 +29,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from '../child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { normaliseCategoryKey, findingFiles, groupByLinkKeys } from '../concern-identity.mjs';
 import { normalizePath, atomicWriteFileSync } from '../file-io.mjs';
