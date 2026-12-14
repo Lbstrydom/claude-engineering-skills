@@ -139,8 +139,22 @@ const TARGETS = [
   {
     name: 'ledger',
     mutate: ['scripts/lib/ledger.mjs'],
-    tests: ['tests/ledger.test.mjs'],
-    floor: 19, goal: 70,
+    tests: [
+      'tests/ledger.test.mjs',
+      'tests/stage1-mechanical-ledger.test.mjs',
+      'tests/rulings-block-guard.test.mjs',
+      'tests/reopen-reason-durability.test.mjs',
+      'tests/r2-churn-defense.test.mjs',
+      'tests/ledger-single-writer.test.mjs',
+      'tests/ledger-lock-wait.test.mjs',
+      'tests/hard-suppress-requirement.test.mjs',
+      'tests/fix-lifecycle-predicate.test.mjs',
+      'tests/suppress-rereais-golden.test.mjs',
+      'tests/ledger-rulings.test.mjs',
+      'tests/ledger-writers.test.mjs',
+      'tests/debt-suppression.test.mjs',
+    ],
+    floor: 79, goal: 85,
     why: 'R2+ suppression — it decides whether a finding is SUPPRESSED or REOPENED, so a loose '
        + 'assertion here is silent loss INSIDE the audit loop. Added 2026-08-10 once the module '
        + 'got its first dedicated suite (debt bb15049a); that suite immediately found the '
