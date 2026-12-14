@@ -9,7 +9,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn } from '../child-process.mjs';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
