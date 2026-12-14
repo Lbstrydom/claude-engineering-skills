@@ -220,6 +220,39 @@ export { extractPlanPaths, mergeScopeFiles } from './plan-paths.mjs';
 /** A file's UTF-8 text, or null when it cannot be read for any reason. */
 export const readTextOrNull = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 
+/**
+ * A file's line count (`split('\n').length` of its text), read in fixed-size chunks so a huge file is never held in memory.
+ * Null when it cannot be read, is not a regular file, or is over `maxBytes` (about where a whole-file string read fails).
+ * Reads at most the size seen at open, so a file that keeps growing cannot hold the caller.
+ */
+export function countLinesOrNull(p, { chunkBytes = 64 * 1024, maxBytes = 512 * 1024 * 1024 } = {}) {
+  let fd;
+  try {
+    // Non-blocking, so opening a FIFO returns at once; the type is then read from the descriptor, not the path.
+    fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > maxBytes) return null;
+    let left = st.size;
+    // A virtual file reports size 0 and still has content: that is unknown, not one line.
+    if (left === 0) return fs.readSync(fd, Buffer.alloc(1), 0, 1, null) === 0 ? 1 : null;
+    const buf = Buffer.allocUnsafe(chunkBytes);
+    let lines = 1;
+    while (left > 0) {
+      const n = fs.readSync(fd, buf, 0, Math.min(chunkBytes, left), null);
+      if (n === 0) break; // truncated while reading
+      left -= n;
+      const chunk = buf.subarray(0, n);
+      for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, i + 1)) lines++;
+    }
+    return lines;
+  } catch {
+    return null;
+  } finally {
+    // A failed close does not undo a completed count, and must not escape the null contract.
+    if (fd !== undefined) try { fs.closeSync(fd); } catch { /* nothing to recover */ }
+  }
+}
+
 /** Two-space JSON plus a trailing newline, written atomically (the parent directory is created). */
 export const atomicWriteJsonSync = (file, value) => atomicWriteFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
