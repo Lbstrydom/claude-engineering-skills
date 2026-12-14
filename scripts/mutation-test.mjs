@@ -155,13 +155,13 @@ const TARGETS = [
       'tests/ledger-writers.test.mjs',
       'tests/debt-suppression.test.mjs',
     ],
-    floor: 79, goal: 85,
+    floor: 81, goal: 85,
     why: 'R2+ suppression — it decides whether a finding is SUPPRESSED or REOPENED, so a loose '
        + 'assertion here is silent loss INSIDE the audit loop. Added 2026-08-10 once the module '
        + 'got its first dedicated suite (debt bb15049a); that suite immediately found the '
        + 'hard-suppress counter dead, because the two sides of its category key were normalised '
        + 'differently. Exactly what a mutation seam exists to keep catching. '
-       + 'Floor 79 counts timeouts as survivors, not kills.',
+       + 'Floor 81 counts timeouts as survivors, not kills.',
   },
 ];
 
