@@ -9,11 +9,11 @@
  */
 
 /**
- * @param {() => unknown | Promise<unknown>} fn
- * @returns {Promise<{result: unknown, lines: string[], text: string}>} `result` is what `fn`
- *   returned; `lines` is each stderr write; `text` is them joined.
+ * Start capturing now and stop on demand, for a test that asserts on the text between steps.
+ *
+ * @returns {{lines: string[], text: () => string, restore: () => void}}
  */
-export async function captureStderr(fn) {
+export function startStderrCapture() {
   const original = process.stderr.write;
   const lines = [];
   // Honour both `write(chunk, callback)` and `write(chunk, encoding, callback)`: code under test
@@ -24,10 +24,20 @@ export async function captureStderr(fn) {
     if (typeof done === 'function') process.nextTick(done);
     return true;
   };
+  return { lines, text: () => lines.join(''), restore: () => { process.stderr.write = original; } };
+}
+
+/**
+ * @param {() => unknown | Promise<unknown>} fn
+ * @returns {Promise<{result: unknown, lines: string[], text: string}>} `result` is what `fn`
+ *   returned; `lines` is each stderr write; `text` is them joined.
+ */
+export async function captureStderr(fn) {
+  const capture = startStderrCapture();
   try {
     const result = await fn();
-    return { result, lines, text: lines.join('') };
+    return { result, lines: capture.lines, text: capture.text() };
   } finally {
-    process.stderr.write = original;
+    capture.restore();
   }
 }

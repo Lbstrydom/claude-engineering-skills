@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import {
   withFileLock, withFileLockSync, sleepSync, isPidAlive, LockTimeoutError, _internals,
 } from '../scripts/lib/file-lock.mjs';
+import { startStderrCapture } from './helpers/capture-stderr.mjs';
 
 // `withFileLock` (async) had no dedicated suite before this file — only
 // incidental coverage in tests/maintenance-checks.test.mjs. Phase 3 of
@@ -353,11 +354,12 @@ const writeAged = (text) => { fs.writeFileSync(lockPath, text); setMtime(OLD_MS)
 const agedOwner = (pid, token = 'tok') => writeAged(JSON.stringify({ pid, token }));
 const fsError = (code) => Object.assign(new Error(`injected ${code}`), { code });
 
-/** Capture stderr for the rest of the test; returns the live text. */
-function captureStderr() {
-  const chunks = [];
-  mock.method(process.stderr, 'write', (chunk) => { chunks.push(String(chunk)); return true; });
-  return () => chunks.join('');
+/** Capture stderr for the rest of the test (stopped in `afterEach`); returns the live text. */
+const captures = [];
+function watchStderr() {
+  const capture = startStderrCapture();
+  captures.push(capture);
+  return capture.text;
 }
 
 /** Replace one fs call on the LOCK path only: `plan(callNumber, real)` decides. */
@@ -386,7 +388,10 @@ function fakeClock(startMs = OLD_MS + 1) {
   return delays;
 }
 
-afterEach(() => mock.restoreAll());
+afterEach(() => {
+  mock.restoreAll();
+  while (captures.length) captures.pop().restore();
+});
 
 describe('file-lock / LockTimeoutError', () => {
   it('names the path and the holder', () => {
@@ -460,7 +465,7 @@ describe('file-lock / inspectLock', () => {
 
 describe('file-lock / safeRelease', () => {
   it('removes our own lock quietly', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeOwner(process.pid, 'mine');
     _internals.safeRelease(lockPath, 'mine');
     assert.equal(fs.existsSync(lockPath), false);
@@ -468,13 +473,13 @@ describe('file-lock / safeRelease', () => {
   });
 
   it('is quiet when the lock is already gone', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     _internals.safeRelease(lockPath, 'mine');
     assert.equal(err(), '');
   });
 
   it('keeps and reports a lock that is no longer ours', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeOwner(process.pid, 'theirs');
     _internals.safeRelease(lockPath, 'mine');
     assert.equal(fs.existsSync(lockPath), true);
@@ -482,7 +487,7 @@ describe('file-lock / safeRelease', () => {
   });
 
   it('keeps a corrupted lock even if it parses with our token', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     fs.writeFileSync(lockPath, '{"token":"mine"}');
     _internals.safeRelease(lockPath, 'mine');
     assert.equal(fs.existsSync(lockPath), true);
@@ -490,7 +495,7 @@ describe('file-lock / safeRelease', () => {
   });
 
   it('warns when the unlink fails, but not when the file vanished first', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeOwner(process.pid, 'mine');
     let code = 'ENOENT';
     mock.method(fs, 'unlinkSync', () => { throw fsError(code); });
@@ -511,13 +516,13 @@ describe('file-lock / forceRelease', () => {
   };
 
   it('counts an absent lock as released, quietly', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     assert.equal(release(), true);
     assert.equal(err(), '');
   });
 
   it('removes an aged corrupted lock and logs the reason', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeAged('garbage');
     assert.equal(release(null), true);
     assert.equal(fs.existsSync(lockPath), false);
@@ -525,7 +530,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('keeps a corrupted lock exactly at the age threshold', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeAged('garbage');
     mock.method(Date, 'now', () => OLD_MS + _internals.STALE_LOCK_MS);
     assert.equal(release(null), false);
@@ -533,7 +538,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('keeps a corrupted lock whose age cannot be read', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeAged('garbage');
     onLockCall('statSync', () => { throw fsError('EACCES'); });
     assert.equal(release(null), false);
@@ -541,21 +546,21 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('keeps a lock held by a live process, however old', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(process.pid);
     assert.equal(release(null), false);
     refused(err, 'owned');
   });
 
   it('removes an aged dead-owner lock with no snapshot to compare', () => {
-    captureStderr();
+    watchStderr();
     agedOwner(DEAD_PID);
     assert.equal(release(null), true);
     assert.equal(fs.existsSync(lockPath), false);
   });
 
   it('keeps a dead-owner lock that differs from the snapshot by pid or by token', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     assert.equal(release({ pid: DEAD_PID - 1, token: 'tok' }), false);
     assert.equal(release({ pid: DEAD_PID, token: 'other' }), false);
@@ -563,7 +568,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('keeps a dead-owner lock exactly at the age threshold', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     mock.method(Date, 'now', () => OLD_MS + _internals.STALE_LOCK_MS);
     assert.equal(release(), false);
@@ -571,7 +576,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('keeps a dead-owner lock whose age cannot be read', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     onLockCall('statSync', () => { throw fsError('EACCES'); });
     assert.equal(release(), false);
@@ -579,7 +584,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('keeps a lock that another process took between inspection and unlink', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     onLockCall('readFileSync', (n, real) => (n === 1 ? real() : JSON.stringify({ pid: process.pid, token: 'new' })));
     assert.equal(release(), false);
@@ -587,20 +592,22 @@ describe('file-lock / forceRelease', () => {
     assert.match(err(), /owner changed between inspection and unlink/);
   });
 
-  it('still releases when the re-read is half-shaped and the file is untouched', () => {
-    captureStderr();
-    for (const second of ['{"pid":1}', '{"token":"new"}', '{"pid":"1","token":"new"}', '{"pid":1,"token":2}']) {
+  // A half-shaped re-read carries no owner, so it must not be compared as one: the
+  // mtime check is what stops the release, and the warning says which check fired.
+  for (const second of ['{"pid":1}', '{"token":"new"}', '{"pid":"1","token":"new"}', '{"pid":1,"token":2}']) {
+    it(`does not read ${second} as a new owner`, () => {
+      const err = watchStderr();
       agedOwner(DEAD_PID);
       onLockCall('readFileSync', (n, real) => (n === 1 ? real() : second));
-      assert.equal(release(), true, second);
-      mock.restoreAll();
-      captureStderr();
-    }
-  });
+      onLockCall('statSync', (n, real) => (n === 3 ? { mtimeMs: OLD_MS + 1 } : real()));
+      assert.equal(release(), false);
+      assert.match(err(), /mtime changed between inspection and unlink/);
+    });
+  }
 
   // The third stat of the lock is the re-check just before the unlink.
   it('counts a lock that vanished at the re-check as released', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     onLockCall('statSync', (n, real) => { if (n === 3) throw fsError('ENOENT'); return real(); });
     assert.equal(release(), true);
@@ -608,7 +615,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('refuses when the re-check itself fails, naming the error', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     onLockCall('statSync', (n, real) => { if (n === 3) throw fsError('EACCES'); return real(); });
     assert.equal(release(), false);
@@ -617,7 +624,7 @@ describe('file-lock / forceRelease', () => {
   });
 
   it('tolerates the file vanishing at the unlink, and rethrows any other unlink error', () => {
-    captureStderr();
+    watchStderr();
     agedOwner(DEAD_PID);
     let code = 'ENOENT';
     mock.method(fs, 'unlinkSync', () => { throw fsError(code); });
@@ -691,12 +698,17 @@ describe('file-lock / withFileLock — async', () => {
 
   it('gets the lock once the holder lets go', async () => {
     writeOwner(process.pid);
-    setTimeout(() => fs.rmSync(lockPath), 30);
-    assert.equal(await withFileLock(lockPath, { maxWaitMs: 4000, retryBaseMs: 10 }, () => 'late'), 'late');
+    const held = lockPath;
+    const release = setTimeout(() => fs.rmSync(held), 30);
+    try {
+      assert.equal(await withFileLock(held, { maxWaitMs: 4000, retryBaseMs: 10 }, () => 'late'), 'late');
+    } finally {
+      clearTimeout(release);
+    }
   });
 
   it('recovers an aged dead-owner lock without backing off', async () => {
-    const err = captureStderr();
+    const err = watchStderr();
     // One mock per method: a second mock of Date.now is not fully restored.
     const delays = fakeClock(OLD_MS + _internals.STALE_LOCK_MS + 1);
     stale();
@@ -706,7 +718,7 @@ describe('file-lock / withFileLock — async', () => {
   });
 
   it('recovers an aged corrupted lock and says why', async () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeAged('garbage');
     assert.equal(await withFileLock(lockPath, {}, () => 'ran'), 'ran');
     assert.match(err(), /malformed lock file \(older than stale threshold\)/);
@@ -720,7 +732,7 @@ describe('file-lock / withFileLock — async', () => {
     ['an old lock with a live owner', JSON.stringify({ pid: process.pid, token: 't' }), 600_000],
   ]) {
     it(`does not attempt recovery of ${label}`, async () => {
-      const err = captureStderr();
+      const err = watchStderr();
       writeAged(text);
       mock.method(Date, 'now', () => OLD_MS + ageMs);
       await assert.rejects(withFileLock(lockPath, { maxWaitMs: 0 }, () => 'no'), LockTimeoutError);
@@ -735,7 +747,7 @@ describe('file-lock / withFileLock — async', () => {
   });
 
   it('recovers a stale lock only once per acquisition', async () => {
-    const err = captureStderr();
+    const err = watchStderr();
     stale();
     const realUnlink = fs.unlinkSync.bind(fs);
     mock.method(fs, 'unlinkSync', (p) => { realUnlink(p); stale(); });
@@ -744,7 +756,7 @@ describe('file-lock / withFileLock — async', () => {
   });
 
   it('keeps the recovery attempt when a force-release is declined', async () => {
-    const err = captureStderr();
+    const err = watchStderr();
     stale();
     // Read 2 is forceRelease's own inspection: the first attempt sees a new
     // owner and declines; the next pass sees the stale lock again.
@@ -775,14 +787,14 @@ describe('file-lock / withFileLockSync — attempts and stale boundaries', () =>
   }
 
   it('recovers an aged corrupted lock and says why', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeAged('garbage');
     assert.deepEqual(withFileLockSync(lockPath, {}, () => 'ran'), { ok: true, value: 'ran' });
     assert.match(err(), /malformed lock file \(older than stale threshold\)/);
   });
 
   it('names the dead pid when it recovers an owned lock', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     assert.equal(withFileLockSync(lockPath, {}, () => 1).ok, true);
     assert.match(err(), new RegExp(`: pid ${DEAD_PID} dead`));
@@ -795,7 +807,7 @@ describe('file-lock / withFileLockSync — attempts and stale boundaries', () =>
     ['an old lock with a live owner', JSON.stringify({ pid: process.pid, token: 't' }), 600_000],
   ]) {
     it(`does not attempt recovery of ${label}`, () => {
-      const err = captureStderr();
+      const err = watchStderr();
       writeAged(text);
       mock.method(Date, 'now', () => OLD_MS + ageMs);
       assert.equal(withFileLockSync(lockPath, {}, () => 'no').ok, false);
@@ -805,7 +817,7 @@ describe('file-lock / withFileLockSync — attempts and stale boundaries', () =>
   }
 
   it('recovers a stale lock only once', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     const realUnlink = fs.unlinkSync.bind(fs);
     mock.method(fs, 'unlinkSync', (p) => { realUnlink(p); agedOwner(DEAD_PID); });
@@ -814,7 +826,7 @@ describe('file-lock / withFileLockSync — attempts and stale boundaries', () =>
   });
 
   it('just retries when the lock age cannot be read', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     onLockCall('statSync', () => { throw fsError('EACCES'); });
     assert.equal(withFileLockSync(lockPath, {}, () => 'no').ok, false);
@@ -826,7 +838,7 @@ describe('file-lock — a lock that cannot be read is not treated as gone', () =
   const unreadable = () => mock.method(fs, 'readFileSync', () => { throw fsError('EACCES'); });
 
   it('forceRelease refuses it', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     unreadable();
     assert.equal(_internals.forceRelease(lockPath, 'because', null), false);
@@ -835,7 +847,7 @@ describe('file-lock — a lock that cannot be read is not treated as gone', () =
   });
 
   it('safeRelease keeps it and says so', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     writeOwner(process.pid, 'mine');
     unreadable();
     _internals.safeRelease(lockPath, 'mine');
@@ -844,7 +856,7 @@ describe('file-lock — a lock that cannot be read is not treated as gone', () =
   });
 
   it('forceRelease aborts when the age was unreadable at inspection', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     onLockCall('statSync', (n, real) => { if (n === 1) throw fsError('EACCES'); return real(); });
     assert.equal(_internals.forceRelease(lockPath, 'because', null), false);
@@ -859,7 +871,7 @@ describe('file-lock — recovery is bound to the owner that was judged stale', (
     n === 1 ? real() : JSON.stringify({ pid: DEAD_PID - 1, token: 'next' })));
 
   it('async: does not release the newcomer on the first judgement', async () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     swapOwner();
     await assert.rejects(withFileLock(lockPath, { maxWaitMs: 0 }, () => 'no'), LockTimeoutError);
@@ -868,7 +880,7 @@ describe('file-lock — recovery is bound to the owner that was judged stale', (
   });
 
   it('sync: does not release the newcomer on the first judgement', () => {
-    const err = captureStderr();
+    const err = watchStderr();
     agedOwner(DEAD_PID);
     swapOwner();
     assert.equal(withFileLockSync(lockPath, { attempts: 1 }, () => 'no').ok, false);
