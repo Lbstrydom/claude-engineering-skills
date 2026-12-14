@@ -84,21 +84,21 @@ export function recount({ replay, counts, entries }) {
   };
 }
 
-function flag(argv, name, fallback) {
-  const i = argv.indexOf(name);
+export function flag(argv, name, fallback) {
+  const i = argv.findLastIndex((a) => a === name || a.startsWith(`${name}=`));
   if (i === -1) return fallback;
-  const v = argv[i + 1];
+  const v = argv[i] === name ? argv[i + 1] : argv[i].slice(name.length + 1);
   if (!v || v.startsWith('--')) throw new Error(`${name} requires a value`);
   return v;
 }
 
 async function main() {
-  if (process.argv.includes('--selfcheck-relocation')) {
-    process.stdout.write('OK\n');
-    return 0;
-  }
   try {
     assertKnownFlags(process.argv, FLAGS, { cli: 'checklist-recount' });
+    if (process.argv.includes('--selfcheck-relocation')) {
+      process.stdout.write('OK\n');
+      return 0;
+    }
     const replayFile = flag(process.argv, '--replay-json');
     if (!replayFile) throw new Error('--replay-json <file> is required');
     const checklistFile = flag(process.argv, '--checklist', '.audit-loop/checklist.json');

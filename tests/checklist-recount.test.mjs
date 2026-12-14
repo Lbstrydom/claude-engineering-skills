@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recount } from '../scripts/checklist-recount.mjs';
+import { recount, flag } from '../scripts/checklist-recount.mjs';
 
 const entries = [{ id: 'a', check: 'Do X. Never do Y.' }, { id: 'b', check: 'Keep Z.' }];
 const counts = {
@@ -50,4 +50,12 @@ test('refuses input that would understate or misattribute a count', () => {
   bad({ replay: { ...replay, perPr: [{ ...pr(3), sha: 'x' }, { ...pr(3), sha: 'y' }] } }, /PR listed twice/);
   bad({ entries: [{ ...entries[0], checks: 3 }, entries[1]] }, /declares 3/);
   bad({ entries: [...entries, entries[1]] }, /has an id twice/);
+});
+
+test('a flag value is read in both spellings and never silently dropped', () => {
+  assert.equal(flag(['--counts=c.json'], '--counts', 'd'), 'c.json');
+  assert.equal(flag(['--counts', 'c.json'], '--counts', 'd'), 'c.json');
+  assert.equal(flag([], '--counts', 'd'), 'd');
+  assert.throws(() => flag(['--counts='], '--counts', 'd'), /requires a value/);
+  assert.throws(() => flag(['--counts', '--json'], '--counts', 'd'), /requires a value/);
 });
