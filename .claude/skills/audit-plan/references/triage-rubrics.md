@@ -4,6 +4,8 @@ summary: Step 3 rubrics in full — impact-test detail, grounding, test-premise 
 
 # Triage rubrics — full text
 
+Rubrics are read-only; the rebuttal and plan-outcomes commands are **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 Step 3 of `SKILL.md` keeps the triage table, the rules and a one-line form of each
 rubric below. This file holds the complete rubrics. Read the section you need when
 its condition applies.
@@ -78,8 +80,7 @@ or value as a gate or a finding; a wrong tier hint has zero execution impact.
 
 ## The rubrics Step 3 applies
 
-**Rubrics — apply each; full text in `references/triage-rubrics.md`, read the section
-when its condition holds:**
+**Rubrics — apply each when its condition holds:**
 - **Grounding** — a non-trivial plan (≥6 files, ≥2 subsystems, a dependency chain, or
   >1 sitting) whose §1 Code Trace lacks concrete `file:line` refs **and a call path** is
   **HIGH `ungrounded-plan`**; spot-check each "what exists today" claim a design

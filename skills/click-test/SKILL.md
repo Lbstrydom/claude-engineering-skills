@@ -38,6 +38,8 @@ Full flags and examples: `references/arguments.md`.
 > the Reference files table.** If that last line is not in your context (context
 > compaction keeps only the start of a skill), re-read
 > `.claude/skills/click-test/SKILL.md` in full before continuing — the later steps still apply.
+> After a compaction, find the step you were on; if its phase reference is not in your
+> context, re-read it.
 
 Walk every interactive element and assert the structural HTML contract (the mechanical sibling of `/persona-test`).
 
@@ -114,12 +116,7 @@ page could return anything from `browser_evaluate`):
 
 ## Phase 4b — Dynamic-surface Scan (`--with-modals` only)
 
-Read `references/dynamic-surface-scan.md` before the first click: it holds
-trigger discovery, the per-trigger click/scan/close flow, the destructive-trigger
-safety classifier and `--max-triggers`. Apply the classifier to each trigger
-before clicking it.
-
-Read `references/dynamic-surface-scan.md` before the first click. **Never click a destructive trigger**: apply its safety classifier to every trigger first (delete/remove/reset/sign-out/cancel-subscription-class names, `data-destructive`, cross-origin or logout links, disabled controls) and log each skip with its reason.
+Read `references/dynamic-surface-scan.md` before the first click (trigger discovery, click/scan/close flow, safety classifier, `--max-triggers`). **Never click a destructive trigger**: apply its safety classifier to every trigger first (delete/remove/reset/sign-out/cancel-subscription-class names, `data-destructive`, cross-origin or logout links, disabled controls) and log each skip with its reason.
 
 ---
 

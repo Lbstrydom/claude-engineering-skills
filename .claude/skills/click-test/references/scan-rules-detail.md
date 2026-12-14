@@ -174,11 +174,9 @@ would otherwise have been.
 so the count stays honest — 704 findings with 6 perceivable is a very different
 report from 704 undifferentiated ones.
 
-→ `references/scan-rules-detail.md` §Perceivability — the field incident,
-the release-scope note, and the canonical predicate source.
+See §Perceivability above for the field incident, the release-scope note and the canonical predicate source.
 
 ### Touch targets are measured over activating regions
 
 `small-touch-target` passes when any region that activates the control (its box
-or a label) is ≥24×24. → `references/scan-rules-detail.md` §Touch targets — read
-when a touch-target finding looks false.
+or a label) is ≥24×24. See §Touch targets above when a finding looks false.

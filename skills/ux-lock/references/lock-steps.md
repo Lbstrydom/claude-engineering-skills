@@ -79,7 +79,7 @@ failure wearing the opposite mask, and it is why step 2 says read the text.
 
 ## Step 3
 
-Steps 2.5/3 are **side-effecting** (they write spec rows): after a compaction, check the store before re-running.
+After a compaction: Steps 0–2 are **read-only/idempotent** (re-run). Step 2.5 (reverts the fix) and Step 3 (writes spec rows) are **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
 
 The spec is authored (Step 2). Execution and recording are now a single
 deterministic call — the runner runs `npx playwright test`, parses the JSON

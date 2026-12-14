@@ -4,6 +4,8 @@ summary: Phase 3 - device-pass contract and pass loop, per-route navigation, rea
 
 # Phase 3 — Crawl routes
 
+Navigation and scanning are **read-only/idempotent** (re-run after a compaction); Phase 4b clicks are **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 ### Get the device-pass contract (required; do not skip)
 
 Before any browser work, call:

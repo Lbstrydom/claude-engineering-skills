@@ -4,6 +4,8 @@ summary: Every brainstorm-round flag, the two-voice profile table, and arch / fo
 
 # Brainstorm-round flags
 
+**Read-only/idempotent** (re-run after a compaction).
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `--with-gemini` | — | Force the Gemini leg in; a no-op on the public default, meaningful on Azure |

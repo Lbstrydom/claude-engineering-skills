@@ -4,7 +4,7 @@ summary: VERIFY mode Steps V0-V5 - parse, resolve URL, generate the spec, run an
 
 # VERIFY mode steps
 
-Step V3–V5 writes rows (**side-effecting**): after a compaction, check the store before re-running.
+After a compaction: Steps V0–V2 are **read-only/idempotent** (re-run). Steps V3–V5 write rows and are **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
 
 ### Step V0 — Parse the plan
 

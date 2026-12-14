@@ -4,6 +4,8 @@ summary: Every click-test argument in full - URL, routes, scope, ready selector,
 
 # Arguments
 
+**Read-only/idempotent** (re-run after a compaction).
+
 ## Usage examples
 
 ```

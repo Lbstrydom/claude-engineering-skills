@@ -4,6 +4,8 @@ summary: Save mode - capturing a keeper insight from a prior round through the s
 
 # Step 5 — Save Mode (`/brainstorm save <sid> <round> "<insight>"`)
 
+A save is **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 User wants to capture a keeper insight from a prior round. Validate the
 sid and round exist (the helper checks too) then invoke the helper's
 `save` subcommand using the same stdin-file pattern as Step 2 (per

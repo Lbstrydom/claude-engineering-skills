@@ -91,14 +91,13 @@ so the scanner only fires it within the same `role` + parent region.
 
 ## Validation, aggregation and redaction (Phase 4, detail)
 
-The full result shape is in `references/scan-contract.md` — read it before
-validating. `findings` is capped at 999 (more is a scanner error).
+The full result shape is above; validate against it. `findings` is capped at 999 (more is a scanner error).
 
 If validation fails, classify the route as `coverageStatus: "scanner-error"`
 and skip its findings — never persist or report unvalidated output.
 
 **Aggregation**: under `--devices` or `--with-modals`, merge and dedupe results
-by the rules in `references/scan-contract.md` §Aggregation (they include a
+by the §Aggregation rules above (they include a
 matrix-mode severity downgrade for `small-touch-target`).
 
 **Redaction**: before printing or persisting any `snippet`, run it through

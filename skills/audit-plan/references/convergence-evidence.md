@@ -4,7 +4,7 @@ summary: Why the stop rules are what they are — acceptance-rate evidence, Gemi
 
 # Convergence evidence and outcome-recording fallback
 
-`SKILL.md` keeps the decision tables. This file holds the measurements behind them
+`SKILL.md` keeps the stop rules in short form. This file holds the decision tables, the measurements behind them
 and the rarely-needed manual fallback for Step 3.5b.
 
 ## Why acceptance rate, not finding count (Step 3)
@@ -81,8 +81,7 @@ dismissed 1 · deferred 0)`):
 | in between | Decide on finding *character* (below), not on counts. |
 
 The count is a **secondary backstop**, read with the rate (a rising HIGH count alone
-is not a stop signal — fixes create new surface; evidence in
-`references/convergence-evidence.md`):
+is not a stop signal — fixes create new surface; evidence in §Why acceptance rate above):
 
 | Condition | Action |
 |---|---|
@@ -102,7 +101,6 @@ round 2, if the disposition is still `blocked`:
 | **Implementation-completeness** (missing step, parameter placement, "specify X") | **STOP** — fold into the plan as captured items; hand off to `/cycle`'s **code** audit, which verifies them against real code (the right artifact) |
 | Rising **coherence/praise** + 1 nit/round | **STOP** — diminishing returns; record the nit, close the gate |
 
-Never a third round for rigor pressure or implementation detail (why:
-`references/convergence-evidence.md`). Record the stop decision (round count + why)
+Never a third round for rigor pressure or implementation detail. Record the stop decision (round count + why)
 in the plan's audit trail. Deliberation protocol and category-error handling:
 `references/gemini-gate.md`.

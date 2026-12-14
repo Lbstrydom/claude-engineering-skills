@@ -4,7 +4,7 @@ summary: Full Phase 6 output sample — finding entries, single-device and matri
 
 # Phase 6 output — full sample
 
-The block order and OVERALL VERDICT RULES stay resident in SKILL.md.
+The OVERALL VERDICT RULES stay resident in SKILL.md; the section order is below.
 This is the header layout and the full illustrative body.
 
 ```
@@ -88,8 +88,7 @@ OVERALL: <Broken | Broken+Incomplete | Has issues | Incomplete | Clean>
 
 ## Report sections in order
 
-Header: the Phase 0b run contract, verbatim (layout in
-`references/phase6-output-sample.md`).
+Header: the Phase 0b run contract, verbatim (layout above).
 
 Then, in order:
 - **FINDINGS (<total>)** — per finding `[P<n>] <kind> <subject>` then Device,
@@ -103,5 +102,3 @@ Then, in order:
 - **STEP TIMINGS** — the judge's output (§7).
 - **OVERALL** — `<Broken | Broken+Incomplete | Has issues | Incomplete | Clean>`
   plus a one-sentence Reason.
-
-→ `references/phase6-output-sample.md` — read before rendering, for the full sample.

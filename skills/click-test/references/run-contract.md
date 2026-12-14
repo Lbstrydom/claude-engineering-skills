@@ -4,6 +4,8 @@ summary: Phase 0b run contract - the defaults table recorded in every report, an
 
 # Phase 0b — Run contract
 
+**Read-only/idempotent** (re-run after a compaction).
+
 Capture these defaults at the start of each session and include them
 verbatim in the Phase 6 report so two runs against the same commit can be
 compared:

@@ -4,6 +4,8 @@ summary: Step 3 rendering - per-provider state table, warning and info lines, er
 
 # Step 3 — Rendering
 
+**Read-only/idempotent** (re-run after a compaction). The provider call behind it is **side-effecting** (paid): never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 State-driven rendering (the helper guarantees one of these states per
 provider):
 

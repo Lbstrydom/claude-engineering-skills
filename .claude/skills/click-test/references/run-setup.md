@@ -4,6 +4,8 @@ summary: Run setup — route resolution examples, device flags in full, and the 
 
 # Run setup — routes, devices, cache-bust
 
+Route and device resolution are read-only; the cache-bust is **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 ## Route resolution (Phase 0, item 2)
 
 Examples:
@@ -79,8 +81,7 @@ explicit `--force-cache-bust` flag — and even then, warn loudly on stderr.
 | External | Skip cache-bust. `--force-cache-bust` overrides with stderr warning |
 | Any driver without `evaluate` | Unreachable — click-test aborts `blocked` before this point (Phase 1) |
 
-When it runs, execute the script in `references/run-setup.md` §Cache-bust script
-(read it then), navigate to the URL again, and log the result line it gives.
+When it runs, execute §Cache-bust script above, navigate to the URL again, and log the result line it gives.
 
 Record `cacheBustMode: "own-app" | "forced" | "skipped-external" | "n/a"`
 in the run contract for the Phase 6 report.
