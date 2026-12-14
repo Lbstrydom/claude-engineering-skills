@@ -4,8 +4,8 @@ summary: Full Phase 6 output sample — finding entries, single-device and matri
 
 # Phase 6 output — full sample
 
-The header, block order and OVERALL VERDICT RULES stay resident in SKILL.md.
-This is the full illustrative body.
+The OVERALL VERDICT RULES stay resident in SKILL.md; the section order is below.
+This is the header layout and the full illustrative body.
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -70,3 +70,35 @@ DYNAMIC SURFACES (--with-modals)
 OVERALL: <Broken | Broken+Incomplete | Has issues | Incomplete | Clean>
   Reason: <one sentence>
 ```
+
+## Why the verdict precedence is shaped this way
+
+```
+  Coverage gaps do not hide issues — verdict 2 explicitly surfaces
+  the P1/P2 + gap combination rather than letting it fall through to
+  "Incomplete" (which would hide the discovered defects).
+
+  Notes:
+    - "Has issues" applies regardless of P1 vs P2; the count distinction lives
+      in the FINDINGS block, not the verdict.
+    - The verdict precedence is independent of coverage — a Broken+Incomplete
+      run with one P0 and one auth-required route is more severe than either
+      alone and gets its own label so /ship-checked can gate appropriately.
+```
+
+## Report sections in order
+
+Header: the Phase 0b run contract, verbatim (layout above).
+
+Then, in order:
+- **FINDINGS (<total>)** — per finding `[P<n>] <kind> <subject>` then Device,
+  Route, Via, Selector, Detail, Snippet (redacted).
+- **ROUTE COVERAGE** — one line per route: `<route> — <coverageStatus> —
+  <n> elements — <n> findings (P0:n, …)` or `skipped (<reason>)`; under
+  `--devices`, grouped per `device=<name> (<WxH>)` plus a **CROSS-DEVICE**
+  section (shared / desktop-only / mobile-only counts + one interpretation line).
+- **DYNAMIC SURFACES** (`--with-modals`) — per device+route: triggers total,
+  scanned, skipped-destructive, modal-stuck.
+- **STEP TIMINGS** — the judge's output (§7).
+- **OVERALL** — `<Broken | Broken+Incomplete | Has issues | Incomplete | Clean>`
+  plus a one-sentence Reason.

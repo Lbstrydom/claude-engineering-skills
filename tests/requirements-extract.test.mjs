@@ -54,10 +54,11 @@ describe('mergeRequirements', () => {
     assert.equal(solo.seenInRuns, 1);
     assert.equal(solo.confidence, 'low');
   });
-  it('never merges across different kinds even with similar text', () => {
+  // Same-file cross-kind matches DO merge (upstream e2a2aa6f): see requirements-extract-identity.test.mjs.
+  it('never merges across different kinds when the provenance files differ', () => {
     const merged = mergeRequirements([
-      [raw({ kind: 'security' })],
-      [raw({ kind: 'correctness' })],
+      [raw({ kind: 'security', provenance: [{ file: 'a.mjs', anchor: 'f' }] })],
+      [raw({ kind: 'correctness', provenance: [{ file: 'b.mjs', anchor: 'f' }] })],
     ], 2);
     assert.equal(merged.length, 2);
   });

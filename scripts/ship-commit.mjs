@@ -44,7 +44,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import {
   resolveExpectedIdentity,
   verifyHeadIdentity,
@@ -660,7 +660,7 @@ async function main() {
   // BEFORE any index or git mutation. A refusal is exit 2 with every refused condition named; there is no override.
   // AI-Final-Review: the result of the final review BOUND to the evidence AI-Run-ID comes from, read from its marker, never an input.
   const finalReviewRead = readFinalReviewMarker(repoRoot);
-  if (values.runId) values.finalReview = boundFinalReviewDisposition(evidence, finalReviewRead);
+  if (values.runId) Object.assign(values, { finalReview: boundFinalReviewDisposition(evidence, finalReviewRead), auditDepth: evidence.auditDepth });
   if (opts.preauthorised) {
     const branch = verifiedIdentity && verifiedIdentity.ref.kind === 'attached' ? verifiedIdentity.ref.name : null;
     const verdict = evaluatePreauthorisedShip({

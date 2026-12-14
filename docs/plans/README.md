@@ -26,6 +26,7 @@ This is the list to read when asking "what is in flight?".
 | [Out-of-diff audit noise — a pre-existing tag (8a) and changed-chunk scoping (1c)](./audit-out-of-diff-noise.md) | `In Progress` | 8a and the 1c mechanism are built (1c is OFF by default); the recall campaign below has not run, so 1c stays… |
 | [Audit routing on the Azure work profile — env layering, AUDIT_ROUTE, route line, bundle stamp](./audit-routing-azure-profile.md) | `In Progress` |  |
 | [Second-crossing rule for size budgets (census or split, not another raise)](./budget-second-crossing.md) | `Approved` | (Louis, 2026-12-05) — In Progress |
+| [Remove the diff-triggered checklist; path-scoped rules become the one diff-selected tier](./checklist-removal-path-rules.md) | `Approved` |  |
 | [One CI-evidence oracle for fleet landing (approve, serial, ship-batch, rollup)](./ci-evidence-oracle.md) | `Draft` |  |
 | [shard the CES full suite across parallel Actions jobs](./ci-full-suite-sharding.md) | `In Progress` |  |
 | [consumer-reported fixes, batch of 2026-12-06](./consumer-reports-2026-12-06.md) | `In Progress` | one PR, seven clusters |
@@ -58,7 +59,6 @@ This is the list to read when asking "what is in flight?".
 | [Harness Retro — promote recurring session failures into enforcement](./harness-retro.md) | `In Progress` |  |
 | [Automatic meta step-back at the audit round cap (plan + code)](./meta-step-back-at-cap.md) | `Approved` |  |
 | [Model-eval harness instrument defects (debt 6b2c88f77144)](./model-eval-instrument-defects.md) | `Approved` |  |
-| [Own-model full capture — every audit call, every finding, every chip trajectory, from day one](./own-model-full-capture.md) | `Draft` |  |
 | [Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)](./own-model-pr-derived-work-items.md) | `Draft` |  |
 | [Performance checklist, step timings, performance-measurement reference](./performance-checklist-and-step-timings.md) | `In Progress` |  |
 | [plans keep a running record; a suppression re-checks its ruling against today's code](./plan-living-record-and-ruling-recheck.md) | `In Progress` |  |
@@ -71,6 +71,7 @@ This is the list to read when asking "what is in flight?".
 | [A transactional commit boundary for `ship-commit`](./ship-commit-transaction.md) | `Draft` | not started; trigger-gated; Phase 1 answered in §2.1 and the cost widened |
 | [Ship record catch-up — /ship's RECORD half without its PUSH/MERGE authority](./ship-record-catchup.md) | `In Progress` |  |
 | [Ship trains — batched, impact-based `/ship --train`](./ship-trains.md) | `Approved` |  |
+| [Spine restructure of the 13 oversized skills + a hard SKILL.md cap](./skill-spine-restructure.md) | `Approved` |  |
 | [Solo-control hardening — pre-existing defects PR #413's audit found but did not touch](./solo-control-hardening.md) | `In Progress` | fixes implemented; audit and merge pending |
 | [Solo-control / model-eval leads — triage and fixes (2026-11-22)](./solo-control-leads-2026-11-22.md) | `In Progress` | fixes implemented; audit and merge pending |
 | [Solo-control external findings keyed by audit unit (debt e2500821a9ba)](./solo-control-unit-rekey.md) | `Draft` |  |
@@ -83,7 +84,7 @@ This is the list to read when asking "what is in flight?".
 | [Test-Helper Consolidation + Duplication Ratchet](./test-helper-consolidation.md) | `In Progress` |  |
 | [make `npm test` hang-proof (a per-test stall limit and an idle watchdog)](./test-runner-hang-guard.md) | `In Progress` | implemented and audited on branch claude/wonderful-vaughan-7cdb0c; PR open, merge pending |
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
-| [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` |  |
+| [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` | Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693 |
 | [visual-audit — fix the six wine-cellar-app upstream reports (determinism, gate output, provenance, reach, pinning)](./visual-audit-wine-reports-2026-12.md) | `Draft` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
 | [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
@@ -98,6 +99,7 @@ resume. Read this list when asking "what did we decide to defer?".
 | Plan | Status | Notes |
 |---|---|---|
 | [Score the final-review gate on the claims it already makes](./final-review-self-scoring-gate.md) | `Parked` | NO-GO, closed 2026-09-07. The §5 assumption was measured and does not hold; Features A/B/C are not built.… |
+| [Own-model full capture — every audit call, every finding, every chip trajectory, from day one](./own-model-full-capture.md) | `Parked` |  |
 
 ## Superseded / abandoned
 
@@ -155,6 +157,7 @@ source comments that no docs linter sees — stays valid.
 | [Plan — audit-clean.mjs traversal safety](./audit-cleanup-traversal-safety.md) | `Complete` |  |
 | [Duplication Audit Wave for /audit-code](./audit-code-duplication-wave.md) | `Complete` | shipped as commit `138dec8` (2026-07-14). Implemented via `/cycle --autonomous`… |
 | [Audit convergence metrics (item 8d)](./audit-convergence-metrics.md) | `Complete` | plan-audit 2 rounds, code-audit 3 rounds + Gemini final review APPROVE (2026-11-12) |
+| [Audit depth set by risk — a light code audit for low-risk diffs](./audit-depth-by-risk.md) | `Complete` |  |
 | [Audit-Effectiveness Experiment — cheap credible traction on "what's the cost-effective, high-quality code-audit setup"](./audit-effectiveness-experiment.md) | `Complete` | every §12.6 CLI this plan specifies was built… |
 | [Audit read windows that cover the change (upstream 58f4e3a5)](./audit-hunk-window-coverage.md) | `Complete` |  |
 | [Audit-Loop Reliability & Intelligence Improvements](./audit-loop-improvements.md) | `Complete` | shipped — reliability + intelligence improvements landed across `scripts/openai-audit.mjs`… |
@@ -368,6 +371,7 @@ source comments that no docs linter sees — stays valid.
 | [vcs-protocol Tech-Debt Cluster — Verification & Ledger Reconciliation](./refactor-vcs-protocol.md) | `Complete` | §4 ledger reconciliation executed 2026-08-01; no code change was ever proposed… |
 | [Visual-Audit Contract Validation Debt (2026-07-26 triage)](./refactor-visual-audit-contract-2026-07.md) | `Complete` | all 8 entries closed (7 via `visual-contract-semantic-validation.md`; `fa6e120c` 2026-08-09, see Closing Note) |
 | [Repo-Wide Reference-Integrity Gate](./reference-integrity-gate.md) | `Complete` | all three clusters implemented, converged, final-gated (consolidated Gemini APPROVE), and landed on `main`… |
+| [Memory that checks itself — reference liveness for memory notes and agent-context files](./reference-liveness-memory-check.md) | `Complete` |  |
 | [Remediation-State Fix-Lifecycle Writer (un-starve `unlocked_fixes` + the /ship missing-spec gate)](./remediation-state-fix-lifecycle.md) | `Complete` |  |
 | [Remediation-State Verification Reconciler (out-of-band, LLM-checked)](./remediation-state-verification-reconciler.md) | `Complete` |  |
 | [Repo-context budget honesty — sections fitted by priority, coverage reported](./repo-context-budget-honesty.md) | `Complete` |  |
@@ -459,6 +463,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit Summary — brainstorm-arch-context](./brainstorm-arch-context-audit-summary.md) |  |
 | [Audit summary: budget-crossing-adopted-elsewhere](./budget-crossing-adopted-elsewhere-audit-summary.md) |  |
 | [Audit summary: budget-second-crossing](./budget-second-crossing-audit-summary.md) |  |
+| [Code audit summary: checklist removal, path rules](./checklist-removal-path-rules-audit-summary.md) |  |
 | [Audit summary: cli-entry-guard-migration](./cli-entry-guard-migration-audit-summary.md) |  |
 | [`/audit-code` summary — `machine/git-autocrlf` probe (8620cfe8)](./consumer-friction-doctor-audit-summary.md) |  |
 | [Audit summary — consumer hydrate bootstrap hardening](./consumer-hydrate-bootstrap-hardening-audit-summary.md) |  |
@@ -496,6 +501,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary: REDUCE decides by reference (upstream aa0298f2)](./reduce-rehydrate-findings-by-ref-audit-summary.md) |  |
 | [Audit summary — arch-memory / symbol-index manifest transport](./refactor-arch-memory-symbol-index-2026-07-audit-summary.md) |  |
 | [Audit Summary — refactor-architecture-debt-remainder-2026-07](./refactor-architecture-debt-remainder-2026-07-audit-summary.md) |  |
+| [Code audit summary: reference liveness](./reference-liveness-memory-check-audit-summary.md) |  |
 | [Audit Summary — Requirements Layer](./requirements-layer-audit-summary.md) |  |
 | [Audit convergence summary — runs-findings write-boundary hardening](./runs-findings-write-boundary-hardening-audit-summary.md) |  |
 | [Audit Summary — symbol-index-bugs](./symbol-index-bugs-audit-summary.md) |  |

@@ -11,7 +11,7 @@
 
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 

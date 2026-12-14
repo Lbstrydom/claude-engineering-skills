@@ -54,7 +54,7 @@ export const UNIVERSAL_FLAGS = ['--help', '--selfcheck-relocation'];
 
 /** Payload-source flags derived from the payload declaration (audit R1-H2). */
 export function payloadFlags(payload) {
-  return (payload === 'json' || payload === 'both') ? ['--json', '--stdin'] : [];
+  return (payload === 'json' || payload === 'both') ? ['--json', '--stdin', '--payload-file'] : [];
 }
 
 /** Normalise a flag declaration to {name, kind}. */

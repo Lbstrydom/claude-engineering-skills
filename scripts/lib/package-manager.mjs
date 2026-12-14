@@ -182,6 +182,8 @@ function firstExisting(candidates) {
  * @returns {{bin: string, prefix: string[], viaCorepack: boolean, shell: boolean}}
  */
 export function packageManagerInvocation(pm) {
+  // The fallback below hands `pm` to a shell on Windows, so only a known name ever reaches it.
+  if (!['npm', 'pnpm', 'yarn', 'bun'].includes(pm)) throw new TypeError(`unknown package manager: ${JSON.stringify(pm)}`);
   const nodeDir = path.dirname(process.execPath);
 
   if (pm === 'npm') {

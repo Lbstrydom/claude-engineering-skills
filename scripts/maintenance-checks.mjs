@@ -67,7 +67,7 @@
 // config.mjs (not bare 'dotenv/config') so a shared ~/.audit-loop.env DSN is
 // picked up the same way cache-hitrate-check.mjs and every other CLI here does.
 import './lib/help-guard-run.mjs'; import './lib/config.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { findRepoRootFromScript } from './lib/assert-repo-root.mjs';
@@ -180,9 +180,8 @@ if (process.env.AUDIT_LOOP_STATE_DIR) {
  * the file pointer per entry below) can silently diverge until a manual run
  * fails. Revisit if that actually happens in practice.
  *
- * 8 entries as of accepted-debt's addition — docs/runbooks/local-maintenance-
- * checks.md quotes a "6 checks" count that predates it; CHECKS.length is
- * the source of truth here, not a hand-copied number.
+ * The runbook table (docs/runbooks/local-maintenance-checks.md) is held to
+ * these keys by tests/backlog-c4-three.test.mjs.
  */
 export const CHECKS = [
   {

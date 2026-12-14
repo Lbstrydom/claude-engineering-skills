@@ -8,7 +8,7 @@
  * @module scripts/lib/audit/hunk-evidence
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { normalizePath, readTextOrNull } from '../file-io.mjs';
 
 // The blob id git gives the working-tree file — its clean filters applied, so a CRLF checkout hashes as the patch did.

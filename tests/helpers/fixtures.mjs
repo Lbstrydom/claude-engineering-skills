@@ -536,9 +536,6 @@ export const coverageStats = (o = {}) => ({
   redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o,
 });
 
-/** A checklist entry fixture with placeholder incident/control. */
-export const checklistEntry = (id, trigger) => ({ id, trigger, check: `check ${id}`, incident: 'i', control: { path: 'x', text: 'y' } });
-
 /** `git` against a fixture repo with a sanitised env (strips GIT_DIR & co); returns raw stdout. */
 export const gitSanitized = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: sanitizeGitEnv(cwd), stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -584,9 +581,6 @@ export const probeFor = (scope) => (...alive) => ({ scope, isPidAlive: (p) => al
 
 /** Signal-kill `pid`, ignoring a process that is already gone. */
 export const killQuietly = (pid) => { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
-
-/** Write `.audit-loop/checklist.json` under `dir` with these entries. */
-export const writeChecklist = (dir, entries) => { fs.mkdirSync(path.join(dir, '.audit-loop'), { recursive: true }); fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries })); };
 
 /** `sha256:<hex>` of a string's bytes — the form sync manifests and receipts record. */
 export const sha256Tagged = (s) => `sha256:${crypto.createHash('sha256').update(Buffer.from(s)).digest('hex')}`;

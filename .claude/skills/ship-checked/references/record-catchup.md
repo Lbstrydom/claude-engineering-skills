@@ -1,5 +1,5 @@
 ---
-summary: Record catch-up — the ship record for PRs merged without it: one entry per PR, docs-only commit, human merge.
+summary: Ship record for PRs merged without it.
 ---
 
 # Record catch-up (`ship-record.mjs`)

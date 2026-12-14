@@ -12,7 +12,7 @@
  *
  * @module scripts/lib/ledger/gh-account
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { splitRepo } from './pr-sweep.mjs';
 
 /** The result when no account can see the repo. Never a pass: callers turn it into a non-zero exit. */

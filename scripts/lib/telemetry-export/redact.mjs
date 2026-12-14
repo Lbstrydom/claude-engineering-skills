@@ -39,7 +39,8 @@ export class ExportRefusedError extends Error {
 const SHAPES = Object.freeze([
   // A fully-qualified host name: label(s) + a purely alphabetic TLD. Timestamps (`.123Z`), versions
   // and hex digests cannot match: a TLD of letters only, 2+ long, bounded by a non-word char.
-  { category: 'hostname', re: /\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}\b/i },
+  // Letters are Unicode letters: an internationalised name (or its `xn--` form) is a host name too.
+  { category: 'hostname', re: /(?<![\p{L}\p{N}_])[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}])?)*\.(?:xn--[a-z0-9-]*[a-z0-9]|\p{L}[\p{L}\p{M}]+)(?![\p{L}\p{N}_])/iu },
   // IPv6: `::`-compressed forms (fe80::1, ::1, 2001:db8::8a2e:370:7334) and the full 8-group form. A clock time
   // (10:00:00) or an ISO timestamp has neither a `::` nor 8 groups, so it cannot match.
   { category: 'ipv6-address', re: /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})(?![\w:])/i },
@@ -74,7 +75,7 @@ function isPathedSourceFile(text, start, end) {
 
 function hostnameHit(text, prose) {
   if (!prose) return SHAPES[0].re.test(text);
-  const re = new RegExp(SHAPES[0].re.source, 'gi');
+  const re = new RegExp(SHAPES[0].re.source, 'giu');
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (!isPathedSourceFile(text, m.index, m.index + m[0].length)) return true;
   }

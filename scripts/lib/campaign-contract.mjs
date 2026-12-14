@@ -18,7 +18,7 @@
  */
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 export const CONTRACT_HEADING = '## Campaign Contract';
 export const MODE_LINE_RE = /^-\s*\*\*Mode\*\*:\s*campaign\b/im;

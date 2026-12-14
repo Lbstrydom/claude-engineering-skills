@@ -1,5 +1,5 @@
 ---
-summary: Why the run-loop rules exist — cloud probe, auth at connect, cache-bust, stateful missions, Ready-for-users.
+summary: Why the run-loop rules exist.
 ---
 
 # Run-loop detail — rationale behind the resident rules

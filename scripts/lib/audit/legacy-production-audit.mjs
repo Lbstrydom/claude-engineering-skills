@@ -53,7 +53,7 @@ import {
 import { collectAuditSubjectFiles } from '../audit-scope.mjs';
 import { startCoverage, makeCoverageInput } from './file-coverage.mjs';
 import { readFilesAsAnnotatedContextDetailed } from '../diff-annotation.mjs';
-import { withChecklistBlock } from '../checklist/context.mjs';
+import { withPathRulesBlock } from './path-rules-context.mjs';
 import { admittedRequiredPaths, widenScopeWithRequired } from './required-subjects.mjs';
 import { createRoundCanary } from './canary.mjs';
 import { setChunkingObserver } from '../code-analysis.mjs';
@@ -75,6 +75,7 @@ import {
   PassFindingsSchema,
 } from './map-reduce-scheduler.mjs';
 import { finalizeRun } from './run-finalization.mjs';
+import { describeDepth, resolveAuditDepth } from './audit-depth.mjs';
 import { readDiffFile } from './diff-input.mjs';
 import { READ_BUDGETS } from './read-budgets.mjs';
 import {
@@ -380,7 +381,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   let { historyBlock, fileListContext, requirementsRubric, reqTargets } = buildPromptContext({
     historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles,
   });
-  requirementsRubric = withChecklistBlock(requirementsRubric, { targetPaths: reqTargets, diffFile, baseDir: process.cwd() }, ctx); // verification-lessons Phase 5: same matcher as scripts/checklist.mjs
+  requirementsRubric = withPathRulesBlock(requirementsRubric, { targetPaths: reqTargets, baseDir: process.cwd() }, ctx); // .claude/rules tripwires for the files in scope
   // Wrapper: thread the requirements rubric into every pass prompt, and (AUDIT_CANARY=1 only) plant the known-answer canary.
   const roundCanary = createRoundCanary(process.env, { seed: `${round || 1}:${Date.now()}` });
   const passPrompt = (opts) => roundCanary.plant(buildCachePrompt({ ...opts, requirementsRubric, staleTopicIds }), opts);
@@ -422,13 +423,25 @@ async function runLegacyProductionAuditImpl(ctx) {
     process.stderr.write(`  File scope: ${fileFilter.length} files → ${scopedBackend.length} BE + ${scopedFrontend.length} FE in scope\n`);
   }
 
-  // Helper: should a pass run? Checks --passes filter + repo profile relevance
+  // How deep this round goes, from the risk of the change. On `ctx` so the round record and the gate evidence read it.
+  const depth = resolveAuditDepth({
+    changed: coverageChanged, excluded: coverageExcluded, subject: fileFilter, scopeMode, passFilter, requested: ctx.depthArg,
+  });
+  ctx.auditDepth = depth;
+  process.stderr.write(`  ${describeDepth(depth)}\n`);
+
+  // Helper: should a pass run? Checks --passes filter, the round's depth and repo profile relevance
   const shouldRunPass = (name) => {
     if (passFilter && !passFilter.includes(name)) return false;
+    if (depth.skippedPasses.includes(name)) {
+      process.stderr.write(`  ${name} SKIPPED (depth light)\n`);
+      return false;
+    }
     if (repoProfile?.passRelevance && repoProfile.passRelevance[name] === false) {
       process.stderr.write(`  ${name} SKIPPED (repo profile: not relevant${repoProfile.passSkips?.[name] ? ` — ${repoProfile.passSkips[name]}` : ''})\n`);
       return false;
     }
+    if (!depth.effectivePasses.includes(name)) depth.effectivePasses.push(name);
     return true;
   };
 

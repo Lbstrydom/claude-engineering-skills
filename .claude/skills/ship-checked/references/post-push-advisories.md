@@ -1,5 +1,5 @@
 ---
-summary: Steps 6.5-6.8's post-push advisories and the Step 7 close-out - incident history, kept out of the routine flow.
+summary: Steps 6.5-7 history and close-out.
 ---
 
 # Post-push advisories — incident history and design rationale
@@ -121,6 +121,10 @@ reader and writer resolve the durable location themselves, via the same
 `--git-common-dir` trick `skills:hydrate` uses: in a linked worktree the
 common dir's parent IS the main checkout, and the main checkout is the one
 tree guaranteed to outlive the session.
+
+**A note that is never drained.** If no further run happens, the notes simply
+sit there unread — an acceptable loss for advisory documentation (never a
+gate), not a reason to force a push now.
 
 **Why not re-open the pushed status.md entry.** status.md is append-only, and
 this step runs AFTER that entry's commit already landed: writing into it now

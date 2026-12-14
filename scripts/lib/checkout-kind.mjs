@@ -25,7 +25,7 @@
  * @module scripts/lib/checkout-kind
  */
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 import { resolveMainRoot } from './pinned-worktree/paths.mjs';
 

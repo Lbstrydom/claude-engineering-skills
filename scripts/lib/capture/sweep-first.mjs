@@ -8,7 +8,7 @@
  *
  * @module scripts/lib/capture/sweep-first
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 const CROSS_SKILL = fileURLToPath(new URL('../../cross-skill.mjs', import.meta.url));

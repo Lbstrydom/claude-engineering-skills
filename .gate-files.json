@@ -43,6 +43,18 @@
       "allowanceDefaultKey": "limitChars"
     },
     {
+      "path": ".hidden-spawn-baseline.json",
+      "kind": "numeric-cap",
+      "knownFields": [
+        "_description",
+        "total",
+        "ids"
+      ],
+      "allowanceKeys": [
+        "ids"
+      ]
+    },
+    {
       "path": ".stdout-flush-baseline.json",
       "kind": "numeric-cap",
       "knownFields": [
@@ -196,6 +208,10 @@
       "kind": "opaque"
     },
     {
+      "path": "scripts/check-hidden-spawns.mjs",
+      "kind": "opaque"
+    },
+    {
       "path": "scripts/check-emit-exit-agreement.mjs",
       "kind": "opaque"
     },
@@ -209,6 +225,10 @@
     },
     {
       "path": "scripts/check-windowed-views.mjs",
+      "kind": "opaque"
+    },
+    {
+      "path": "scripts/check-doc-citations.mjs",
       "kind": "opaque"
     },
     {
@@ -281,11 +301,6 @@
     },
     {
       "path": "scripts/debt-auto-capture.mjs",
-      "kind": "opaque",
-      "note": "gate evaluator named as the implementation of a gate contract"
-    },
-    {
-      "path": "scripts/checklist-gen.mjs",
       "kind": "opaque",
       "note": "gate evaluator named as the implementation of a gate contract"
     },
@@ -378,6 +393,12 @@
       ]
     },
     {
+      "id": "hidden-spawns",
+      "argv": [
+        "scripts/check-hidden-spawns.mjs"
+      ]
+    },
+    {
       "id": "emit-exit",
       "argv": [
         "scripts/check-emit-exit-agreement.mjs"
@@ -401,7 +422,6 @@
       "spawns": [
         "scripts/backlog-snapshot.mjs",
         "scripts/check-isolation-inventory.mjs",
-        "scripts/checklist.mjs",
         "scripts/lib/campaign/config.mjs",
         "scripts/lib/dashboard/collect-telemetry.mjs",
         "scripts/run-tests.mjs",

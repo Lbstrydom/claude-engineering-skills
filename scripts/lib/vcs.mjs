@@ -12,7 +12,7 @@
  * @module scripts/lib/vcs
  */
 
-import { execFileSync, execSync, spawnSync } from 'node:child_process';
+import { execFileSync, execSync, spawnSync } from './child-process.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

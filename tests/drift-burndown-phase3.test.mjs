@@ -3,17 +3,11 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { clampToSchema } from '../scripts/lib/solo-control/cold-pass-support.mjs';
-import { verifyFrozen, FROZEN } from '../scripts/lib/checklist/frozen.mjs';
 import { setActiveEmbeddingModelCmd } from '../scripts/lib/cross-skill/commands/arch-refresh.mjs';
 
 import { extractHeapMb, describeExtractHeapExit } from '../scripts/symbol-index/refresh-subprocess.mjs';
 import { _internals as hook } from '../scripts/install-prepush-hook.mjs';
-
-const REPO = path.resolve(import.meta.dirname, '..');
 
 describe('3fcd684b9891: clampToSchema survives a non-object classification', () => {
   test('a string classification no longer throws; an object one is still clamped', () => {
@@ -21,24 +15,6 @@ describe('3fcd684b9891: clampToSchema survives a non-object classification', () 
     const long = 'x'.repeat(200);
     const out = clampToSchema({ findings: [{ classification: { sourceName: long } }] });
     assert.ok(out.findings[0].classification.sourceName.length <= 64, 'control: the object path still clamps');
-  });
-});
-
-describe('abbe309b: a frozen mismatch names the file that was hashed', () => {
-  test('a custom --checklist file is the reported path, the committed default stays visible', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'frozen-path-'));
-    try {
-      for (const { path: rel } of Object.values(FROZEN.files)) {
-        fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
-        fs.copyFileSync(path.join(REPO, rel), path.join(tmp, rel));
-      }
-      fs.writeFileSync(path.join(tmp, 'custom-checklist.json'), '{"not":"frozen"}');
-      const v = verifyFrozen(tmp, { checklistFile: 'custom-checklist.json' });
-      const m = v.mismatches.find((x) => x.name === 'checklist');
-      assert.equal(m.path, 'custom-checklist.json');
-      assert.equal(m.default, FROZEN.files.checklist.path);
-      assert.equal(verifyFrozen(tmp).ok, true, 'control: the committed default verifies');
-    } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 

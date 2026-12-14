@@ -165,10 +165,8 @@ const GRANDFATHERED_EXEMPTIONS = [
   // rather than reading as clean when cloud is off under --gate.
   'node scripts/cross-skill.mjs upstream reconcile --gate --worksheet',
   // NEW gate, deliberately exempted (2026-11-28, block holds): the slot-marker lint. A pill was built, but a pilled gate
-  // must be AGENTS.md-stated, every AGENTS.md-stated gate needs a checklist entry, and .audit-loop/checklist.json is the
-  // FROZEN instrument of the checklist pilot (lib/checklist/frozen.mjs): adding an entry ends the freeze and restarts its
-  // confirmation window, a measurement decision this change does not take. Negative evidence: tests/check-skill-slots.test.mjs
-  // drives every failing exit with a clean control. Revisit at the next deliberate freeze re-pin.
+  // must have its sentence in AGENTS.md or a .claude/rules file. Negative evidence: tests/check-skill-slots.test.mjs
+  // drives every failing exit with a clean control. Pill it when the gate is next changed.
   'node scripts/check-skill-slots.mjs',
 ];
 
@@ -581,6 +579,8 @@ const MANDATORY = {
   // Added 2026-10-28 (docs/plans/own-model-telemetry-pr3.md): the offline capture-column coverage gate.
   'own-model:coverage:gate': ['own-model-coverage-gate-rejects-a-config-with-no-scan-boundary'],
   'gitignore:policy:gate': ['gitignore-policy-rejects-undeclared-rules'],
+  // Added 2026-12-14 with the gate (docs/plans/reference-liveness-memory-check.md): a dead `npm run` alias in AGENTS.md.
+  'docs:context-refs:gate': ['context-refs-rejects-a-dead-alias'],
   // Added 2026-08-12 with the emit() exit-code coupling (cross-skill-command-
   // registry §2b F4). Post-2026-07-31, so a pill is mandatory. The gate does not
   // re-check the runtime coupling — that is one seam, owned by

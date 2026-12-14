@@ -274,8 +274,60 @@
       "reason": "Skill-slimming resident form (Cluster B) of Step P7. Same link-persona-pair behaviour as the already-dispositioned 'A refusal exits 1 with a code naming it' line: enforced in the cross-skill command, contracted by the registry golden suite."
     },
     {
-      "line": "| `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file on stdin, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |",
-      "reason": "Reference-index row added by the Cluster B slim (the Summary column must byte-match the file's summary frontmatter). Points at the add-persona/record-correlation --stdin convention already dispositioned above; adds no gate."
+      "line": "| `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |",
+      "reason": "Reference-index row added by the Cluster B slim (the Summary column must byte-match the file's summary frontmatter). Points at the add-persona/record-correlation --payload-file convention already dispositioned above; adds no gate."
+    },
+    {
+      "line": "suffix, else the user's **current** message. Never inferred from surrounding",
+      "reason": "Input-acquisition rule (where arguments come from), condensed spine form of the already-dispositioned template line; agent parsing guidance, no exit code."
+    },
+    {
+      "line": "`--pair` → **Phase 7** (never inferred from two persona names)",
+      "reason": "Phase 0 routing instruction for the agent parsing arguments; no script exit to bind."
+    },
+    {
+      "line": "**0b**: persona + url required, else usage and STOP; never reuse an earlier URL. Unknown `--device` → fail.",
+      "reason": "Spine form of the Phase 0b required-argument and unknown-preset rule; agent-side argument parsing, no CLI for exploratory mode."
+    },
+    {
+      "line": "**Probe cloud state through the CLI, never `process.env`** (`memory_enabled` = probe `.cloud`).",
+      "reason": "Agent instruction on how to probe cloud state (moved rationale lives in references/setup.md); no exit code to assert."
+    },
+    {
+      "line": "A `degraded` run says so: missing capabilities, `[DEGRADED MODE]` banner, interaction and state-change stages **not-run**, partial capture `unverified` — never \"verified / 0 findings\".",
+      "reason": "Spine form of the degraded-run reporting rule; agent-authored report text, no exit code."
+    },
+    {
+      "line": "`lifecycle.status`: `verified` (all six), `partial` (list `unchecked`; caps the verdict) or `not-applicable` (no state change).",
+      "reason": "Spine form of the lifecycle status rule; the stored-verdict half is code-enforced and dispositioned under overall-verdict-boundary-cap."
+    },
+    {
+      "line": "**Login wall**: no bootstrap → P3 \"App requires login; test scope limited to public surface\", test public pages, `authState = 'auth-wall-untested'`; connect-time race → re-seed, no finding; re-seed fails → **P1** \"Auth bootstrap did not authenticate the session\"",
+      "reason": "Spine form of the login-wall branches; the model classifies the wall while driving the browser, no exit code."
+    },
+    {
+      "line": "Verdict = **exit code**, never stdout: `0` healthy · `2` rig-broken, **stop the pipeline** · `3` fatal-rig — manifest missing / canary invalid / Playwright disconnected · `4` ledger-persist-failed · `5` playwright-missing · `6` app-error (app, not rig).",
+      "reason": "Spine form of the consistency exit-code table; exit 3 is the executable consistency-fatal-rig-exit-3 gate, the rest are covered by the document-only consistency-exit-codes-live entry."
+    },
+    {
+      "line": "**P0** primary flow fails · **P1** confusing, slow or unclear feedback · **P2** cosmetic · **P3** observation.",
+      "reason": "Severity definitions the agent applies to its own findings; no exit code."
+    },
+    {
+      "line": "Typed input values are never persisted. Later steps use `sessionId`, not `sessionKey`; report `statsReason` if `statsUpdated: false`.",
+      "reason": "Spine form of the typed-input-values rule, contracted document-only as no-typed-input-values-persisted (enforced at the store boundary)."
+    },
+    {
+      "line": "A refusal exits 1 (`PARENT_NOT_FOUND` / `PARENT_NOT_OWNED`); cloud off → say the pairing was not persisted.",
+      "reason": "link-persona-pair (Step P7) behaviour, enforced in the cross-skill command and contracted by the registry golden suite."
+    },
+    {
+      "line": "| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | COVERAGE block. |",
+      "reason": "Reference-index row for the shared verification-discipline copy (summary byte-matches its frontmatter); adds no gate."
+    },
+    {
+      "line": "Always `browser_close`, even on abort",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     }
   ]
 }

@@ -51,7 +51,7 @@
  *
  * @module scripts/actions-runner-doctor
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import os from 'node:os';
 import { assertKnownFlags, ArgvError, emit, argOption, hasFlag, log as err } from './lib/cli-io.mjs';
 import { parseOriginRepo } from './lib/branch-protection.mjs';

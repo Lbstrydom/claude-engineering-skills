@@ -1,5 +1,5 @@
 ---
-summary: Why /ship-checked's own flow is shaped as it is — the explicit-invocation bar, numbering, and Steps 0.5b-6.8 rationale.
+summary: Why the flow is shaped so.
 ---
 
 # /ship-checked flow rationale — moved out of SKILL.md

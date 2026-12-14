@@ -4,8 +4,8 @@ summary: Bootstrap persona-reachability seeding, auth-gated --from-url drafting,
 
 # Bootstrap seeding and auth liveness
 
-SKILL.md Phase 0 keeps the bootstrap command, the `--storage-state` rule for
-auth-gated apps, and the `authLiveness` table. This file holds the detail.
+SKILL.md Phase 0 keeps the bootstrap command and the `--storage-state` rule for
+auth-gated apps. This file holds the detail, including the `authLiveness` table.
 
 ## Persona-reachability seeding
 
@@ -55,3 +55,21 @@ session is genuinely live:
   where an account menu usually sits inside a collapsed drawer.
 - Pick something **only an authenticated user sees** (account menu, sign-out
   control). A nav item that also renders logged-out proves nothing.
+
+## `authLiveness` values
+
+Resulting `authLiveness`, and what it does:
+
+| `--storage-state` | `authSentinel` | Observed | `authLiveness` | Effect |
+|---|---|---|---|---|
+| no | any | — | `n/a` | Normal unauthenticated run — **no degradation** |
+| yes | absent | — | `unverified` | Cannot confirm ⇒ degraded to `unverified` |
+| yes | declared | yes | `live` | Full authoritative verdicts |
+| yes | declared | no | `dead` | Degraded; refresh the token and re-run |
+| yes | declared | selector error | `unverified` | Authoring bug — never reported as `dead` |
+
+**Degradation** replaces authoritative `misplaced`/`missing` verdicts with
+`unverified` (reusing the v1.4 `unverifiableLayers` path) — the run reports that
+it could not tell, rather than asserting a scorecard for the wrong surface.
+Adding or changing `authSentinel` changes the contract digest, so a previously
+persisted verify result correctly reads stale and must be re-run.

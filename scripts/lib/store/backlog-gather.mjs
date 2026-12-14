@@ -25,7 +25,7 @@
  *
  * @module scripts/lib/store/backlog-gather
  */
-import { spawn } from 'node:child_process';
+import { spawn } from '../child-process.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSchemaFaultSqlstate } from '../db/errors.mjs';

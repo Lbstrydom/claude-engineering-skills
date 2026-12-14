@@ -1,5 +1,5 @@
 ---
-summary: How persona-test interacts with /ship-checked, /plan, and /audit-code/audit-plan — integration contracts.
+summary: Sibling-skill contracts.
 ---
 
 # Engineering Skills Interplay

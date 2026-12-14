@@ -1,5 +1,5 @@
 ---
-summary: Step 5.0c — a ceiling raised again within 30 days without a move, census, split or override is a HIGH finding.
+summary: Second ceiling raise.
 ---
 
 # Step 5.0c — Budget second crossing

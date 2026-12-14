@@ -78,6 +78,7 @@ codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md)
 - Keep `.env` and credential files out of anything sent to an external API: the secret leaves the machine and may be cached or indexed there
 - `lib/load-env.mjs`, not `import 'dotenv/config'` (it reads the cwd only)
 - One client per process: call `createAnthropicClient()` (cached) for Anthropic and create the OpenAI client once in `main()`, so a per-call client never bypasses the backend seam
+- Spawn through `scripts/lib/child-process.mjs`, never `node:child_process`: it hides the Windows console window (ratchet in `npm test`)
 - `file-taxonomy.mjs` to decide "which files are code" ([contract](docs/reference/file-coverage.md)), not a hand-kept extension list
 
 ## Dependencies (check versions before flagging issues)
@@ -480,7 +481,7 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 > [`gitignore-policy.md`](docs/reference/gitignore-policy.md).
 >
 > **An exit that stdout can reach must drain first.** On Windows a piped
-> `process.stdout` is asynchronous — `npm run x`, `x | tee` and every CI capture
+> `process.stdout` is asynchronous — an `npm run` script, a `| tee` and every CI capture
 > are pipes — so `process.exit()` **discards whatever has not flushed**, and a
 > truncated JSON envelope reads to its caller as a parse error blamed on the wrong
 > thing. Use **`await finishAndExit(code)`** ([cli-io.mjs](scripts/lib/cli-io.mjs))
@@ -525,9 +526,12 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 > `.audit-loop/budget-crossings.json`, and refuses a second crossing without a net-neutral move, a census, a split or
 > Louis's `Budgets-override:` line, which agents never write. [Reference](docs/reference/budget-second-crossing.md).
 >
+> **A path, alias or index link an agent-context file names must exist** (`npm run docs:context-refs:gate`, in
+> `check`); `npm run memory:check` reports the same rot in the local memory notes, report-only.
+>
 > **Skill markdown may not grow.** `npm run skills:size:gate` ratchets every
 > `skills/**/*.md` (and the canonical shared references, never the generated copies)
-> in characters against `.skill-size-baseline.json`: a file over 12,000 chars (≈3K
+> in characters against `.skill-size-baseline.json` (a `SKILL.md` has a hard cap: never baselined): a file over 12,000 chars (≈3K
 > tokens, the SKILL.md target nothing enforced) may not grow, one under it may not
 > cross, and a shrink fails until re-baselined. Move detail to `references/`.
 > [Measurement](docs/reference/ratchet-gates.md).

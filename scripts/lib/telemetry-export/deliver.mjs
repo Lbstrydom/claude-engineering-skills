@@ -25,7 +25,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { validateExport } from './schema.mjs';
 import { assertExportClean } from './redact.mjs';
 

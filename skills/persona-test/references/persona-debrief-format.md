@@ -1,8 +1,10 @@
 ---
-summary: Full persona debrief generation rules, tone guide, and output wrapper.
+summary: Debrief rules.
 ---
 
 # Persona Debrief — Generation Rules
+
+Writing the debrief is **read-only/idempotent** (re-run after a compaction).
 
 After the structured findings report (Phase 5), persona-test produces a
 **Persona Debrief** — a first-person narrative written entirely in the

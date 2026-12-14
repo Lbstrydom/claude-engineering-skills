@@ -34,7 +34,7 @@
  *
  * @module scripts/lib/pinned-worktree/paths
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import path from 'node:path';
 
 /**

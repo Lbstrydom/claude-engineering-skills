@@ -10,10 +10,10 @@
  * @module scripts/lib/audit/change-record
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { isAuditInfraFile } from '../audit-scope.mjs';
 import { parseDiffText } from '../diff-annotation.mjs';
-import { normalizePath, readTextOrNull } from '../file-io.mjs';
+import { countLinesOrNull, normalizePath } from '../file-io.mjs';
 import { parseNameStatusZ } from './file-coverage.mjs';
 
 
@@ -26,11 +26,11 @@ import { parseNameStatusZ } from './file-coverage.mjs';
  * @param {string[]} input.excludePatterns
  * @param {(files: string[], patterns: string[]) => string[]} input.applyExclusions
  * @param {typeof execFileSync} [input.run] injectable for tests
- * @param {(p: string) => string|null} [input.readText] injectable for tests (untracked files' line counts)
+ * @param {(p: string) => number|null} [input.countLines] injectable for tests (untracked files' line counts)
  * @returns {{changed: Array<{path: string, changeKind: string, renamedFrom: string|null, hunks?: object[]}>,
  *   excluded: {infra: string[], user: string[]}, candidates: string[], nameStatusError: string|null}}
  */
-export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowInfraScope, excludePatterns, applyExclusions, run = execFileSync, readText = readTextOrNull }) {
+export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowInfraScope, excludePatterns, applyExclusions, run = execFileSync, countLines = countLinesOrNull }) {
   const everyChanged = [...new Set([...diffChanged, ...untrackedFiles])];
 
   // Change KIND comes from git, never from filesystem presence. If the call fails (or its output is malformed) the SET is
@@ -46,7 +46,7 @@ export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowI
   }
   const byPath = new Map(nameStatus.map((r) => [r.path, r]));
   const untracked = new Set(untrackedFiles);
-  const hunksByPath = readChangeHunks({ baseSha, untrackedFiles, run, readText });
+  const hunksByPath = readChangeHunks({ baseSha, untrackedFiles, run, countLines });
   const changed = everyChanged.map((p) => {
     const rec = byPath.get(p) ?? { path: p, changeKind: untracked.has(p) ? 'untracked' : 'modified', renamedFrom: null };
     // `hunks` present = measured from the diff. Absent = unknown (diff unreadable, or no section for this path), which the
@@ -55,7 +55,10 @@ export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowI
     // or a section the parser did not recognise — so absence stays UNKNOWN (the hunk map then treats the file as
     // wholly changed), never a measured "no changed line" (code audit R2 H2/H3/H5). A null entry is unknown too.
     const measured = hunksByPath ? hunksByPath.get(normalizePath(p)) : null;
-    return Array.isArray(measured) ? { ...rec, hunks: measured } : rec;
+    const entry = Array.isArray(measured) ? { ...rec, hunks: measured } : rec;
+    // Without name-status a rename's source is lost: depth selection must not trust such an entry.
+    // The same holds for a tracked path name-status did not list (the tree moved between the two reads).
+    return nameStatusError || (!byPath.has(p) && !untracked.has(p)) ? { ...entry, kindKnown: false } : entry;
   });
 
   const infra = allowInfraScope ? [] : everyChanged.filter((f) => isAuditInfraFile(f));
@@ -103,15 +106,15 @@ export function readChangeDiff({ baseSha, run = execFileSync }) {
  * @returns {Map<string, Array<{startLine: number, lineCount: number}>|null>|null} keyed by normalised path; a null
  *   entry = that file's change is unknown; a null map = the diff could not be read at all
  */
-export function readChangeHunks({ baseSha, untrackedFiles = [], run = execFileSync, readText = readTextOrNull }) {
+export function readChangeHunks({ baseSha, untrackedFiles = [], run = execFileSync, countLines = countLinesOrNull }) {
   const diffMap = readChangeDiff({ baseSha, run });
   if (!diffMap) return null;
   const map = new Map([...diffMap].map(([k, v]) => [k, v.hunks]));
   for (const p of untrackedFiles) {
-    const text = readText(p);
+    const lineCount = countLines(p);
     // An unreadable untracked file is UNKNOWN (null), never a measured empty change ([]).
-    map.set(normalizePath(p), typeof text === 'string' ? [{ startLine: 1, lineCount: text.split('\n').length }] : null);
-    if (typeof text !== 'string') process.stderr.write(`  [coverage] ${p}: untracked file could not be read for its line count — its change is unknown\n`);
+    map.set(normalizePath(p), lineCount === null ? null : [{ startLine: 1, lineCount }]);
+    if (lineCount === null) process.stderr.write(`  [coverage] ${p}: untracked file could not be read for its line count — its change is unknown\n`);
   }
   return map;
 }

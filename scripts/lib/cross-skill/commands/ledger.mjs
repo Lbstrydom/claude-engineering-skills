@@ -18,7 +18,7 @@
  *
  * @module scripts/lib/cross-skill/commands/ledger
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../../child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CommandError } from '../dispatch.mjs';

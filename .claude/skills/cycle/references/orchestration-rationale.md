@@ -1,10 +1,11 @@
 ---
-summary: Why /cycle's linear steps are shaped as they are — inline dispatch, plan deps, empty-diff guard, persona URL, ship.
+summary: Why the linear steps are shaped as they are.
 ---
 
 # Orchestration rationale — the linear (non-cluster) steps
 
-`SKILL.md` keeps every step's rule and command resident. This file holds the
+`SKILL.md`, or the reference it names for that step, holds each step's rule and
+command. This file holds the
 reasoning and history behind them, moved verbatim. Read the section for the step
 whose rule is being questioned.
 
@@ -21,6 +22,18 @@ dependency on another plan's status, so two concurrent sessions each running
 a different plan could land in the wrong order with no warning (upstream
 report `f5ac366f`). A plan with no `Depends on:` line prints nothing to act
 on and costs one cheap local read.
+
+## Step 0.5 — what the check reads
+
+This reads the plan's own `- **Depends on**: <path>` lines (plan/SKILL.md
+Phase 7) — the structured form of a "wait for Cluster X to land first"
+coordination note — against each referenced plan's current `Status:` line.
+Exit is always 0 and the output goes to stderr only, so it never blocks the
+run; a printed `unmet` line means a declared ordering dependency has not
+landed yet. **Read it and decide by hand** whether to proceed, hold, or
+sequence with whoever owns the other plan — this only makes the note visible,
+it cannot know whether proceeding anyway is actually safe.
+See the previous section for why it exists.
 
 ## Step 3 — the SKIP_TO_CODE empty-implementation guard
 

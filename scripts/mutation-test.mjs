@@ -37,7 +37,7 @@
  *
  * @module scripts/mutation-test
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,7 +111,7 @@ const TARGETS = [
     name: 'sensitive-paths',
     mutate: ['scripts/lib/sensitive-paths.mjs'],
     tests: ['tests/sensitive-paths.test.mjs'],
-    floor: 68, goal: 85,
+    floor: 96, goal: 96,
     why: 'Tier-3 non-negotiable seam (AGENTS.md): a miss here ships credentials to a third-party '
        + 'LLM. Fail-closed classification is precisely the shape a loose assertion hides — '
        + '"returns sensitive" passes whether or not the reason was right.',
@@ -128,24 +128,40 @@ const TARGETS = [
     name: 'file-lock',
     mutate: ['scripts/lib/file-lock.mjs'],
     tests: ['tests/file-lock.test.mjs'],
-    floor: 31, goal: 70,
+    floor: 92, goal: 97,
     why: 'The module whose durability property could NOT be proven by racing it (see '
        + 'tests/quarantine-lock-containment.test.mjs for why). Mutation is the instrument that '
        + 'reaches what a race could not: it flips the stale-age comparison, the pid-liveness '
        + 'check and the TOCTOU abort conditions one at a time and asks whether any test notices. '
-       + 'Threshold is lower than the pure modules because several branches need a genuinely '
-       + 'abandoned lock or a filesystem fault to reach, and inflating it would buy fake tests.',
+       + 'Measured 97.05 on 2026-12-14 (was 33.17): the survivors left are equivalent mutants, '
+       + 'which no honest test can kill. Floor 92, not 97: 17 kills were timeouts, and '
+       + '378/407 = 92.87 is the score with those counted as survivors.',
   },
   {
     name: 'ledger',
     mutate: ['scripts/lib/ledger.mjs'],
-    tests: ['tests/ledger.test.mjs'],
-    floor: 19, goal: 70,
+    tests: [
+      'tests/ledger.test.mjs',
+      'tests/stage1-mechanical-ledger.test.mjs',
+      'tests/rulings-block-guard.test.mjs',
+      'tests/reopen-reason-durability.test.mjs',
+      'tests/r2-churn-defense.test.mjs',
+      'tests/ledger-single-writer.test.mjs',
+      'tests/ledger-lock-wait.test.mjs',
+      'tests/hard-suppress-requirement.test.mjs',
+      'tests/fix-lifecycle-predicate.test.mjs',
+      'tests/suppress-rereais-golden.test.mjs',
+      'tests/ledger-rulings.test.mjs',
+      'tests/ledger-writers.test.mjs',
+      'tests/debt-suppression.test.mjs',
+    ],
+    floor: 81, goal: 85,
     why: 'R2+ suppression — it decides whether a finding is SUPPRESSED or REOPENED, so a loose '
        + 'assertion here is silent loss INSIDE the audit loop. Added 2026-08-10 once the module '
        + 'got its first dedicated suite (debt bb15049a); that suite immediately found the '
        + 'hard-suppress counter dead, because the two sides of its category key were normalised '
-       + 'differently. Exactly what a mutation seam exists to keep catching.',
+       + 'differently. Exactly what a mutation seam exists to keep catching. '
+       + 'Floor 81 counts timeouts as survivors, not kills.',
   },
 ];
 

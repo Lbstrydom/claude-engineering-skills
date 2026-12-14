@@ -34,7 +34,7 @@
  * @module scripts/lib/sync-rollback-guard
  */
 
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { detectSourceRollback } from './sync-receipt.mjs';
 
 /**

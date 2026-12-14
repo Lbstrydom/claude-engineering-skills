@@ -42,6 +42,14 @@ is a parse error blamed on the wrong thing, not merely a lost tail.
 
 Plan: [stdout-flush-drain-gate.md](../plans/stdout-flush-drain-gate.md).
 
+## A spawned process is hidden by default
+
+On Windows a child of a console-less (detached) process opens a visible console
+window unless the spawn passes `windowsHide`. `scripts/lib/child-process.mjs`
+passes it by default. `tests/hidden-spawns.test.mjs` (in `npm test`; report with
+`npm run spawn:hidden:gate`) ratchets `.hidden-spawn-baseline.json`. A new direct use of child_process fails the gate,
+and so does an unrecorded shrink. A standalone hook passes `windowsHide: true` itself.
+
 ## Oversized files may not grow
 
 `npm run size:ratchet:gate` ratchets every `scripts/**` file already over 1000
@@ -76,8 +84,14 @@ tree fails the run.
 **The hard ceiling is the limit itself.** 12,000 chars is the documented ≤3K-token
 SKILL.md target at 4 chars/token. A file at or over it is baselined and may not grow
 (beyond a 200-char tolerance); a file under it is not baselined, so crossing it reads
-`NEW>LIMIT`. No absolute cap is possible: the census below fails the gate on its first
-push.
+`NEW>LIMIT`.
+
+**`skills/<name>/SKILL.md` has a hard cap** (2026-12-14): at or over the limit it fails
+as `OVER-CAP` whatever the baseline says, a baseline naming one is invalid, and no
+tolerance applies. A context compaction re-attaches only the first 5,000 tokens of a
+skill, so only a file that fits entirely keeps its later gates (characters are a
+proxy: 12,000 stays inside 5,000 tokens down to 2.4 characters per token)
+([plan](../plans/skill-spine-restructure.md) D2). Other files keep the ratchet.
 
 **The measurement that motivated it** (2026-10-14, `wc -c` at 8561d31f): 13 of 17
 SKILL.md files over 12,000 chars (`ship` 69,993; `persona-test` 59,449; `audit-code`

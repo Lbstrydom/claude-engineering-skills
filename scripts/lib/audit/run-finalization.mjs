@@ -125,8 +125,12 @@ export async function finalizeRun(data, writeOutcomes) {
 
   // Phase C: surface tool-pre-pass capability state
   mergedResult._toolCapability = toolCapability;
-  // The tripwire checklist could not be evaluated (invalid file, unreadable diff, an unreadable file): said on the round, never silent.
-  if (data.ctx?.checklist === 'unmeasured') mergedResult._checklist = 'unmeasured';
+  // The reviewer did not receive every applicable path rule (budget, or a file that could not be read): said on the round.
+  const pathRules = data.ctx?.pathRules;
+  if (pathRules?.status === 'partial' || pathRules?.status === 'unmeasured') mergedResult._pathRules = pathRules;
+
+  // Always written by the legacy runner, `full` included, so an absent `_depth` can only mean an older result.
+  if (data.ctx?.auditDepth) mergedResult._depth = data.ctx.auditDepth;
 
   // The per-file coverage ledger. It rides the round JSON so every consumer of the round — the stdout summary,
   // audit-loop, and (verbatim, via the transcript) the final reviewer — sees which changed files were and were

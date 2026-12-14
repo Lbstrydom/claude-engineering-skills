@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn } from '../child-process.mjs';
 import { pathToFileURL } from 'node:url';
 
 const PRELOAD = path.join(import.meta.dirname, 'preload.mjs');

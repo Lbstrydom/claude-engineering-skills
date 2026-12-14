@@ -22,7 +22,7 @@
  * missing exits non-zero.
  */
 import './lib/load-env.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';

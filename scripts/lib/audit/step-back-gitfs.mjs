@@ -16,7 +16,7 @@
  * @module scripts/lib/audit/step-back-gitfs
  */
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { classifyPath } from '../sensitive-paths.mjs';
 import { isImportScannable } from './step-back.mjs';
 

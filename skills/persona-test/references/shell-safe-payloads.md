@@ -1,11 +1,11 @@
 ---
-summary: Why ADD and record-correlation payloads go through a Write-tool file on stdin, never a shell-quoted --json string.
+summary: Why payloads use a file.
 ---
 
 # Shell-safe payloads — why a file, never a quoted argument
 
-Applies to `/persona-test add` (the `add-persona --stdin` recipe) and the
-Phase 6b manual-repair `record-correlation --stdin` recipe.
+Applies to `/persona-test add` (the `add-persona --payload-file` recipe) and the
+Phase 6b manual-repair `record-correlation --payload-file` recipe.
 
 ## ADD — why a file
 
@@ -18,22 +18,20 @@ Phase 6b manual-repair `record-correlation --stdin` recipe.
 > out of their own prose to satisfy a quoting rule. A file has no shell in the
 > loop, so the value stays the value.
 >
-> `--stdin` is the verified flag (probed 2026-09-02: it parses the payload and
-> reports validation errors, rather than refusing as unknown). Do not reach for
-> `--name`/`--description`/`--url` instead — those put the same free text back
-> on the command line and reintroduce exactly this defect.
+> Do not reach for `--name`/`--description`/`--url` instead — those put the
+> same free text back on the command line and reintroduce exactly this defect.
 
-The pipe form (`cat file | node … --stdin`) is used rather than `<`
-redirection because PowerShell does not support `<`; `cat | …` parses the same
-way in bash and PowerShell (`cat` is a built-in PowerShell alias for
-`Get-Content`).
+`--payload-file` is used rather than `cat file | node …`: Windows PowerShell 5.1
+decodes the file and re-encodes the pipe (ASCII by default), so a name such as
+`José` arrives corrupted. The CLI reads the path as UTF-8 itself. One file per
+invocation, so two concurrent sessions cannot submit each other's payload.
 
 ## Manual correlation repair — why a file
 
 **Never inline free text into a shell-quoted `--json '...'` string** — `matchRationale`
 and other text fields come from model-composed or persona-observed prose that
 can contain quotes or shell metacharacters. Always write the payload to a JSON file with the **Write tool** — never a
-shell heredoc (same convention as the `add-persona` recipe above) — and pipe
-it via `--stdin` (same convention as `/brainstorm`). Session artifacts live
+shell heredoc (same convention as the `add-persona` recipe above) — and pass
+its path via `--payload-file`. Session artifacts live
 under `.audit/`, never `/tmp/` (the two disagree on Windows — see the `.audit/`
 vs `/tmp/` note elsewhere in this repo).

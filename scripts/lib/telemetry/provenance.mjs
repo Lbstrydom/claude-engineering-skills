@@ -15,7 +15,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { resolveMainRoot } from '../pinned-worktree/paths.mjs';
 import { LAYOUT_CONSTANTS } from '../sync-path-map.mjs';

@@ -6,6 +6,7 @@
  * @module scripts/lib/solo-control/cell-guards
  */
 import { budgetVerdict } from './hardening-guards.mjs';
+import { RETRY_429_MAX_ATTEMPTS, nextRetryDelayMs, retryAfterMs } from '../robustness.mjs';
 
 /**
  * The DeepSeek alias-drift pin (plan §2/§8) for ONE cell that got a reply. `deepseek-flash` is an unversioned alias, so the
@@ -34,7 +35,11 @@ export function fingerprintVerdict({ recipient, pinned, got }) {
  * @param {{replyWithoutUsage?: boolean}} [opts] a reply CAME BACK but reported no usage: billable, price unknown → unmeasured
  * @returns {ReturnType<typeof budgetVerdict>}
  */
-export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn, { replyWithoutUsage = false } = {}) {
+export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn, { replyWithoutUsage = false, timedOutUsage = null } = {}) {
+  if (timedOutUsage) {
+    const costCeilingUsd = replyWithoutUsage ? null : priceCeiling(usage, timedOutUsage, resolvedModel, costFn);
+    return budgetVerdict([...rows, { callId: '__pending-retry__', costUsd: null, costCeilingUsd, usage: usage || {}, state: 'ok' }], budgetUsd);
+  }
   // A reply that came back reporting NO usage was still billed: represent it as usage-bearing and unpriced (→ unmeasured), never as "nothing came back".
   const noPrice = replyWithoutUsage && !usage; // never handed to costFn: an empty usage could price as $0
   if (noPrice) usage = {};
@@ -44,6 +49,37 @@ export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn
     usage, state: usage ? 'ok' : 'provider-error',
   };
   return budgetVerdict([...rows, pending], budgetUsd);
+}
+
+/** The SDK's own retries are off (they would hide a billed timeout); a 429 is refused unbilled, so it alone is retried here. */
+export async function retryOn429(call) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await call(); } catch (err) {
+      if (err?.status !== 429 || attempt >= RETRY_429_MAX_ATTEMPTS) throw err;
+      await new Promise((r) => setTimeout(r, nextRetryDelayMs({ category: 'http-429', attempt, retryAfter: retryAfterMs(err) })));
+    }
+  }
+}
+
+/** Did the client give up waiting? The request had been sent, so the provider may bill it. A refusal carries a status. */
+export const isClientTimeout = (err) => {
+  const chain = [];
+  for (let e = err; e && !chain.includes(e); e = e.cause) chain.push(e);
+  return !chain.some((e) => e.status) && chain.some((e) => /time[ds]?[ _-]?out|AbortError/i.test(`${e.name} ${e.code} ${e.message}`));
+};
+
+/** The most a timed-out attempt can have billed: every output token allowed, and one input token per prompt byte (a token is at
+ * least one byte) plus room for message framing. */
+export const timedOutCeiling = (prompt, maxTokens) => ({ input_tokens: Buffer.byteLength(prompt, 'utf8') + 1000, output_tokens: maxTokens });
+
+/** Price of the replies' usage plus the timed-out ceiling; null when the model cannot be priced (→ unmeasured). */
+export function priceCeiling(usage, timedOutUsage, resolvedModel, costFn) {
+  const both = {
+    input_tokens: (usage?.input_tokens ?? 0) + timedOutUsage.input_tokens,
+    output_tokens: (usage?.output_tokens ?? 0) + timedOutUsage.output_tokens,
+  };
+  const priced = costFn(both, resolvedModel);
+  return priced?.priced && !priced.unmeterable ? priced.totalUsd : null;
 }
 
 /** A reply's usage is MEASURED only when both token counts are present numbers: `{prompt_tokens: 1000}` alone used to read as a

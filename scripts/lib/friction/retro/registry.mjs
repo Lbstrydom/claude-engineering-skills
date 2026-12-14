@@ -23,7 +23,7 @@ import { normaliseSignalText } from './fingerprint.mjs';
 import { escapeRegExp } from '../../cli-io.mjs';
 
 export const REGISTRY_REL = path.join('.harness-retro', 'decisions.json');
-export const LAYERS = Object.freeze(['hook', 'gate', 'script', 'reference-doc', 'agents-md']);
+export const LAYERS = Object.freeze(['hook', 'gate', 'script', 'reference-doc', 'path-rule', 'agents-md']);
 export const FP_RE = /^[0-9a-f]{16}$/;
 export const IDENTITY_RE = /^(?:fingerprint:[0-9a-f]{16}|tripwire:[A-Za-z0-9_.-]+)$/;
 /** The runner collects `tests/*.test.mjs` (scripts/run-tests.mjs DEFAULT_DIRS). */

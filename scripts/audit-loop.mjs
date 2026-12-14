@@ -15,7 +15,7 @@
  *
  * Requires: OPENAI_API_KEY. Optional: GEMINI_API_KEY, ANTHROPIC_API_KEY, SUPABASE_AUDIT_URL.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -591,7 +591,7 @@ ${R}Round ${round} stopped at the round cap${X} — read the structural-or-stop 
       // Collect changed files from git (what was fixed since audit started)
       let changedSinceStart = [];
       try {
-        const { execFileSync: efs } = await import('node:child_process');
+        const { execFileSync: efs } = await import('./lib/child-process.mjs');
         changedSinceStart = efs('git', ['diff', '--name-only', 'HEAD~1'], {
           encoding: 'utf-8', timeout: 5000
         }).trim().split('\n').filter(Boolean);

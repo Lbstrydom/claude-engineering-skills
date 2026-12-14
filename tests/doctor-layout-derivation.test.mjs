@@ -28,6 +28,10 @@ async function bundleRootUnderLayout(layoutDir) {
     path.join(layoutDir, 'lib', 'assert-repo-root.mjs'),
   );
   fs.copyFileSync(
+    path.join(REPO_ROOT, 'scripts', 'lib', 'child-process.mjs'),
+    path.join(layoutDir, 'lib', 'child-process.mjs'),
+  );
+  fs.copyFileSync(
     path.join(REPO_ROOT, 'scripts', 'lib', 'doctor', 'context.mjs'),
     path.join(layoutDir, 'lib', 'doctor', 'context.mjs'),
   );

@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import { isMatch } from '../glob.mjs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { withFileLockSync } from '../file-lock.mjs';
 import { dependencySetChanged } from '../dependency-identity.mjs';
 import { provisionNodeModules, removeFixture } from '../pinned-worktree/manage.mjs';

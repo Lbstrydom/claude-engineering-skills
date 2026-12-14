@@ -24,7 +24,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { isInvokedAsScript } from './cli-entry.mjs';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 import { sha256Hex } from './canonical-hash.mjs';
@@ -34,7 +34,7 @@ export const HYDRATE_BOOTSTRAP_DEST = LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST;
 
 /**
  * The consumer-side `skills:hydrate` npm script, as documented in
- * `docs/runbooks/consumer-adoption.md` §"Linked git worktrees" → Remedy 1.
+ * `docs/runbooks/consumer-adoption/linked-worktrees.md` → Remedy 1.
  *
  * **One line that never changes (2026-11-28).** Until then this constant was a
  * ~1,200-char `node -e` one-liner: a second implementation of the hydrator living in each
@@ -67,13 +67,12 @@ export const CONSUMER_HYDRATE_NPM_SCRIPT = `"skills:hydrate": "node ${HYDRATE_BO
  * reaches the same reader. `checkSkill` pins `CONSUMER_HYDRATE_NPM_SCRIPT` in that
  * file byte-for-byte, so moving the recipe kept the anti-drift property.
  */
-export const MARKER_BLOCK = `> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> \`scripts/.claude-skills/\` is absent (\`git worktree add\` does not populate it),
-> so every command below that uses it dies on \`MODULE_NOT_FOUND\`. Run
-> \`npm run skills:hydrate\` first; if no such script exists,
-> \`references/worktree-preflight.md\` holds the entry to add (ask the user first:
-> it edits \`package.json\`). Keys are not copied: put them in
-> \`~/.audit-loop.env\`, which every worktree reads.`;
+export const MARKER_BLOCK = `> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored \`scripts/.claude-skills/\` tree is absent (\`git worktree add\` does
+> not populate it), so commands that use it die on \`MODULE_NOT_FOUND\`. Run
+> \`node ${LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC}\` first; if that file is absent,
+> \`references/worktree-preflight.md\` says how to get it. Keys are not copied:
+> put them in \`~/.audit-loop.env\`, which every worktree reads.`;
 
 /** The shared reference every in-scope skill carries, holding the hydrate recipe. */
 export const PREFLIGHT_REFERENCE = 'worktree-preflight.md';
@@ -103,26 +102,33 @@ export const PREFLIGHT_REFERENCE = 'worktree-preflight.md';
 export const MARKER_KEY = '**Worktree preflight**';
 
 /**
- * Every `npm run <script>` the marker block instructs the reader to run.
+ * Does the marker block run the hydrate bootstrap, BY PATH, and nothing else?
  *
- * Derived from `MARKER_BLOCK` rather than hard-coded, so a future edit to the
- * remedy cannot drift from what gets verified — the same reason the block is
- * one constant instead of 16 paragraphs.
+ * Synced content must not name a package-manager script (AGENTS.md, seven shapes #5):
+ * the sync rewrites a `node scripts/…` path into the consumer layout and cannot rewrite
+ * an alias, which exists only where a consumer added it by hand. So: no package-manager
+ * invocation in any spelling, and the only `node` command is the bootstrap itself — an
+ * unrelated script, or none at all, would leave the reader with no working remedy.
  *
- * @param {string} [block]
- * @returns {string[]} script names, de-duplicated, in order of appearance
+ * @param {string} rootDir
+ * @param {{block?: string, fileExists?: (p: string) => boolean}} [io]
+ * @returns {{ok: boolean, aliases: string[], paths: string[], missingPaths: string[]}}
  */
-export function markerNamedNpmScripts(block = MARKER_BLOCK) {
-  const names = [];
-  // Tolerates the backslash-escaped backticks the constant carries in source.
-  for (const m of block.matchAll(/npm run ([a-z0-9:_-]+)/gi)) {
-    if (!names.includes(m[1])) names.push(m[1]);
-  }
-  return names;
+export function checkMarkerCommand(rootDir, io = {}) {
+  const block = (io.block ?? MARKER_BLOCK).replaceAll('\\`', '`');
+  const exists = io.fileExists ?? fs.existsSync;
+  const aliases = [...block.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+[\w:-]+(?:\s+[\w:-]+)?/gi)].map((m) => m[0]);
+  const paths = [...block.matchAll(/`node\s+([^`]+)`/g)].map((m) => m[1].trim());
+  const missingPaths = paths.filter((p) => !exists(path.join(rootDir, p)));
+  const onlyBootstrap = paths.length > 0 && paths.every((p) => p === LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC);
+  return { ok: aliases.length === 0 && onlyBootstrap && missingPaths.length === 0, aliases, paths, missingPaths };
 }
 
+/** The package.json script names a consumer's hydrate entry uses, read off the documented recipe. */
+const REMEDY_SCRIPT_NAMES = Object.freeze(Object.keys(JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`)));
+
 /**
- * Does every script the marker names actually EXIST in `package.json`?
+ * Is the consumer's `skills:hydrate` entry (which hooks and fleet messages run) usable?
  *
  * **Why this is a gate and not a note** (added 2026-08-14). The marker check
  * above proves the block is PRESENT in all 16 skills. It never asked whether
@@ -151,7 +157,9 @@ export function markerNamedNpmScripts(block = MARKER_BLOCK) {
  * @param {string} rootDir
  * @param {{readPackageJson?: (dir: string) => object, fileExists?: (p: string) => boolean,
  *   headBlobState?: (dir: string, rel: string) => 'same'|'differs'|'absent'|null,
- *   headScripts?: (dir: string) => Record<string, unknown>|null}} [io] - injected for tests
+ *   headScripts?: (dir: string) => Record<string, unknown>|null,
+ *   ignoreBootstrapRevision?: boolean}} [io] - injected for tests; `ignoreBootstrapRevision` asks only whether HEAD
+ *   carries a bootstrap and the entry, not whether it carries this checkout's revision of the file (the sync's question)
  * @returns {{ok: boolean, missing: string[], circular: string[], stampless: string[], outdated: string[],
  *   bootstrapMissing: string[], bootstrapUncommitted: string[], bootstrapCommitUnknown: string[],
  *   stampCapability: object, checked: string[]}}
@@ -159,7 +167,7 @@ export function markerNamedNpmScripts(block = MARKER_BLOCK) {
 export function checkMarkerRemedies(rootDir, io = {}) {
   const read = io.readPackageJson
     ?? ((dir) => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8')));
-  const checked = markerNamedNpmScripts();
+  const checked = [...REMEDY_SCRIPT_NAMES];
   let scripts = {};
   try {
     scripts = read(rootDir)?.scripts ?? {};
@@ -199,7 +207,7 @@ export function checkMarkerRemedies(rootDir, io = {}) {
     const head = blob === null ? null : headScripts(rootDir);
     for (const name of runsBootstrap) {
       if (blob === null || head === null || head === undefined) bootstrapCommitUnknown.push(name);
-      else if (blob !== 'same' || resolveScriptAlias(head[name], head) !== resolveScriptAlias(scripts[name], scripts)) bootstrapUncommitted.push(name);
+      else if (blob === 'absent' || (blob !== 'same' && !io.ignoreBootstrapRevision) || resolveScriptAlias(head[name], head) !== resolveScriptAlias(scripts[name], scripts)) bootstrapUncommitted.push(name);
     }
   }
   const ok = [missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted].every((l) => l.length === 0);
@@ -260,7 +268,9 @@ function gitHeadScripts(dir) {
  *   (absent/unreadable is the probe's business)
  */
 export function circularHydrateEntry(name, repoPath, io = {}) {
-  const res = checkMarkerRemedies(repoPath, io);
+  // The sync has just written its own bootstrap revision and nothing has committed it yet: that is sync output, not a
+  // missing commit (false reports on wine-cellar-app and storyline, 2026-12-14). HEAD lacking the file or the entry still flags.
+  const res = checkMarkerRemedies(repoPath, { ignoreBootstrapRevision: true, ...io });
   const flagged = { circular: res.circular, stampless: res.stampless, outdated: res.outdated,
     bootstrapMissing: res.bootstrapMissing, bootstrapUncommitted: res.bootstrapUncommitted };
   return Object.values(flagged).some((l) => l.length > 0) ? { name, ...flagged } : null;
@@ -437,7 +447,7 @@ export const PENDING_NOTE_WRITE_RECIPE = 'node scripts/lib/worktree-preflight.mj
  * Closes the last two hand-copied spellings this subsystem had (2026-08-14):
  * `skills/ship-checked/SKILL.md` carries the pending-note path recipe twice — once
  * where Step 6.8 WRITES the file and once where Step 2 READS it — and
- * `docs/runbooks/consumer-adoption.md` carries the consumer `skills:hydrate`
+ * `docs/runbooks/consumer-adoption/linked-worktrees.md` carries the consumer `skills:hydrate`
  * one-liner. Nothing compared any of them.
  *
  * **N copies stay legal; disagreement does not.** Deliberately not "the recipe
@@ -467,7 +477,7 @@ export function checkDocumentedRecipes(rootDir, io = {}) {
     // subject claims a line only when no other subject's key appears on it.
     { file: 'skills/ship-checked/SKILL.md', marker: 'pending-note read', canonical: PENDING_NOTE_READ_RECIPE, needs: 'node scripts/lib/worktree-preflight.mjs' },
     { file: 'skills/ship-checked/SKILL.md', marker: 'pending-note write', canonical: PENDING_NOTE_WRITE_RECIPE, needs: 'node scripts/lib/worktree-preflight.mjs' },
-    { file: 'docs/runbooks/consumer-adoption.md', marker: '"skills:hydrate"', canonical: CONSUMER_HYDRATE_NPM_SCRIPT, needs: '"skills:hydrate"' },
+    { file: 'docs/runbooks/consumer-adoption/linked-worktrees.md', marker: '"skills:hydrate"', canonical: CONSUMER_HYDRATE_NPM_SCRIPT, needs: '"skills:hydrate"' },
   ];
   const mismatches = [];
   let checked = 0;

@@ -25,7 +25,7 @@ import { geminiClientOptions } from './lib/gemini-client.mjs';
 import './lib/load-env.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 
 import { assertKnownFlags, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';

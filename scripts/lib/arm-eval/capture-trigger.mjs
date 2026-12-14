@@ -21,7 +21,7 @@
  *
  * @module scripts/lib/arm-eval/capture-trigger
  */
-import { spawn } from 'node:child_process';
+import { spawn } from '../child-process.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readToggle } from './toggle.mjs';

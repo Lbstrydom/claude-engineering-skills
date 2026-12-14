@@ -62,7 +62,7 @@
  * @module scripts/run-tests
  */
 
-import './lib/help-guard-run.mjs'; import { spawn, spawnSync } from 'node:child_process';
+import './lib/help-guard-run.mjs'; import { spawn, spawnSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

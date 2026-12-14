@@ -25,7 +25,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { z } from 'zod';
 import { canonicalizeEol } from '../file-io.mjs';
 import { isInside } from './contracts.mjs';

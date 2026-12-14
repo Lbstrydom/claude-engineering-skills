@@ -23,7 +23,7 @@ import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import readline from 'node:readline';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 
 import {
   ingestSarif,

@@ -1,11 +1,17 @@
 ---
-summary: Step 1–2 detail — dirty-aware base rationale, diff-recipe stderr handling, R2+ scope rule, requirements rubric.
+summary: Steps 1-2 commands.
 ---
 
 # Round recipes — Step 1 and Step 2 detail
 
-The commands live in `SKILL.md`; this file holds why they are shaped the way
-they are. Read the section whose condition holds.
+Step 1–2 commands and why they are shaped the way they are.
+
+## Status cards (every step)
+
+Kickoff: `/audit-code — Starting | Plan: <path> | Max 6 rounds | SID: $SID`. Then a status card after every phase
+(compact format); never dump raw JSON; show every fix with file + line reference; batch all user decisions into one
+prompt; show pass timings from stderr. Cost: `cost ≈ (input × 2.5 + output × 10) / 1M`. `AUDIT_DB_URL` (optional)
+enables cloud learning.
 
 ## Dirty-aware base — the over-capture it prevents
 
@@ -69,10 +75,53 @@ uncovered target files surface as a `[requirements]` stderr line; if you
 see `[stale]`, run `node scripts/requirements.mjs extract --files <…>`
 then `reconcile` to refresh it. See `docs/plans/requirements-layer.md`.
 
-## Checklist (automatic)
+## Path rules (automatic)
 
-When `.audit-loop/checklist.json` exists the audit evaluates it with the SAME matcher as `node scripts/checklist.mjs` (the audit's own
-`--files` / `--diff`; patterns only from `--diff`) and records the fires, but appends the `<checklist>` block to the rubric ONLY under
-`AUDIT_CHECKLIST_INJECT=1` (observe-only by default: unset, the prompt is byte-identical). `[checklist] UNMEASURED` on stderr, and
-`_checklist: "unmeasured"` on the round, mean the checklist could not be evaluated (invalid file, unreadable diff or file); the audit
-continues without it. Each injected entry names its incident: check the diff does not repeat it. The file is consumer-owned.
+When the repo has `.claude/rules/*.md`, the audit appends the rule files whose `paths:` match the files in scope (the
+audit's own change list, else the plan-referenced files) to the rubric as `<path_rules>` (12,000 characters, whole files
+only). A rule file changed in the audit is left out and reviewed as code. `[path-rules] PARTIAL` (over budget) or
+`UNMEASURED` (a rule unreadable, invalid, a symlink or unredactable) on stderr, and `_pathRules` on the round, mean the
+reviewer did not receive every applicable rule. `AUDIT_PATH_RULES=0` turns it off.
+
+## Round 2+ diff
+
+Run in the same shell call as Step 2's `BASE=` line. Never `git diff --quiet` (it ignores untracked files). Use
+`--output`, never a PowerShell `>`. The untracked append is POSIX shell only (Git Bash on Windows), even on a
+Windows/Copilot host:
+
+```bash
+git diff --no-textconv --output=.audit/$SID-diff.patch "$BASE" -- .
+git ls-files --others --exclude-standard -z | xargs -0 -r -I{} git diff --no-index --no-color -- /dev/null "{}" >> .audit/$SID-diff.patch 2>.audit/$SID-untracked-diff-stderr.log || true
+cat .audit/$SID-untracked-diff-stderr.log   # non-empty = a real failure occurred, not the expected exit
+```
+
+**A non-empty stderr log is a genuine failure — check it before trusting the patch.**
+
+## Round 2+ variables
+
+Set these in the same shell call as Step 2's R2+ command. CHANGED = the exact files you edited this round,
+comma-separated, no globs: the CLI splits on commas, so a pattern reaches it literally.
+
+```bash
+CHANGED="scripts/openai-audit.mjs,tests/audit-skill-shell-recipes.test.mjs"
+FILES="$CHANGED"                            # + any dependent you also want in scope
+PASSES="sustainability"                     # e.g. sustainability,backend — per r2-plus-mode.md
+```
+
+## Step labels
+
+Choosing the scope and building the diff patch are read-only/idempotent (restart the patch from its first command).
+Each `openai-audit.mjs` run (Round 1 and Round 2+) is **side-effecting**: after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report. R2+ mode changes the prompt rubric and enables ledger-driven
+suppression; flag contract, pass selection and tool pre-pass: `r2-plus-mode.md`. A results card per round:
+`ROUND N AUDIT — <verdict> | H:x M:y L:z | Deduped: d | Cost: ~$… | Top: [H1] …`.
+
+GPT does not know what is new versus pre-existing — it flags everything in scope, so choose the scope deliberately:
+`diff` after implementing a phase, `plan` for a large refactor, `full` is slowest and catches cross-cutting issues.
+
+Until 2026-09-06 a requested `--scope full` ran as a diff audit and reported a clean result over a fraction of what was
+asked.
+
+Automatic waves need no flag: the requirements rubric and path rules (`.requirements/ledger.json` →
+`<requirements_rubric>`, matching `.claude/rules/*.md` → `<path_rules>`) and the duplication wave (Wave 5). Act on any `[stale]` or `[path-rules]` line. A `[Duplication]`
+finding that is intentional, a pragma not honoured, or turning the wave off: `duplication-wave.md`; an intentional
+duplicate takes a `@duplicate-justification` pragma above the declaration (never under `tests/`).

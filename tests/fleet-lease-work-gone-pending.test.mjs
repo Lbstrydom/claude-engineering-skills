@@ -5,6 +5,7 @@
 import { after, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import { decideAcquire, decideRelease, emptyLease, LeaseSchema, settleQueue } from '../scripts/lib/fleet/lease.mjs';
 import { endTurnWorkGone } from '../scripts/lib/fleet/lease-turns.mjs';
 import { cleanupFleetRoots } from './helpers/fleet-repo.mjs';
@@ -99,5 +100,39 @@ describe('a new session of the repo is new work (claimed, no lease acquire yet)'
     const claimed = w.runA(['claim', '--intent', 'next job', '--id', 'next-job']);
     assert.equal(claimed.status, 0, claimed.stdout + claimed.stderr);
     assert.equal(read().workGone, undefined);
+  });
+
+  it('a cancel that cannot take the lease lock is in the claim result with its repair, and re-claiming repairs it', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0);
+    assert.match(w.runA(['release']).stdout, /cleanup deferred/);
+    const read = () => JSON.parse(fs.readFileSync(w.leaseFile, 'utf8'));
+    const lockPath = path.join(path.dirname(w.leaseFile), 'lease.lock');
+    // A live holder (this test process): the claim's bounded wait runs out instead of reclaiming the lock.
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, token: 'held-by-test', acquiredAt: new Date().toISOString() }));
+    const args = ['claim', '--intent', 'next job', '--id', 'next-job'];
+    const claimed = w.runA(args);
+    assert.equal(claimed.status, 0, claimed.stdout + claimed.stderr);
+    assert.match(claimed.stdout, /pending work-gone mark was not cancelled .*re-run `.*claim --id next-job/);
+    assert.equal(read().workGone?.length, 1, 'the mark is still there: the warning is true');
+    fs.rmSync(lockPath, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
+    const again = w.runA(args);
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+    assert.doesNotMatch(again.stdout, /was not cancelled/);
+    assert.equal(read().workGone, undefined);
+  });
+  it('the residual until that repair: a release by the old holder ends the turn, and the new claim is untouched', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0);
+    assert.match(w.runA(['release']).stdout, /cleanup deferred/);
+    const read = () => JSON.parse(fs.readFileSync(w.leaseFile, 'utf8'));
+    const lockPath = path.join(path.dirname(w.leaseFile), 'lease.lock');
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, token: 'held-by-test', acquiredAt: new Date().toISOString() }));
+    assert.match(w.runA(['claim', '--intent', 'next job', '--id', 'next-job']).stdout, /was not cancelled/);
+    fs.rmSync(lockPath, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
+    assert.equal(w.runA(['lease', 'release']).status, 0);
+    assert.equal(read().turn, undefined, 'the stale mark applied: the turn ended');
+    assert.match(w.runA(['status']).stdout, /next-job/);
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0, 'the repo takes the slot again');
   });
 });

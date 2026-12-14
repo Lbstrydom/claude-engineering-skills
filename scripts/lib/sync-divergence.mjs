@@ -51,7 +51,7 @@
  */
 
 import { sanitizeGitEnv } from './git-env-sanitize.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';

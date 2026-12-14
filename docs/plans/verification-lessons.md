@@ -1,6 +1,6 @@
 # Plan: Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist
 - **Date**: 2026-11-21
-- **Status**: Approved
+- **Status**: Approved (Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; CLIs, CI workflow, audit pipeline, skill prose)
 - **Target domain(s)**: `audit-orchestration`, `install`, `shared-lib`, `skills-content`, `tests`
@@ -340,6 +340,9 @@ of 44390039181 (`'<path>'` vs `'<msgfile>'`, 11-18) is a different symptom, not 
   `docs/research/step-back-replay-2026-11.md`.
 
 ### 2.5 Phase 5 — diff-triggered checklist and the AGENTS.md kernel (#5, #11, #20)
+
+> **Superseded 2026-12-14**: the checklist was removed; path-scoped `.claude/rules` are the diff-selected tier
+> (`docs/plans/checklist-removal-path-rules.md`). The text below is the historical design.
 
 - **`.audit-loop/checklist.json`** (committed, per consumer; CES ships the tool and an empty file to consumers, and
   its own file here): entries `{id, trigger: {paths?: [glob], symbols?: [name], patterns?: [regex]}, check,

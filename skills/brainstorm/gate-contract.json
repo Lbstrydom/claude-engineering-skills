@@ -66,6 +66,46 @@
     {
       "line": "| `references/debate-round.md` | Step 3 debate rendering — the debate block template and the debateSkipped reasons and skipped-block template. | Step 3 — the helper JSON has a non-empty `debate` array or a non-null `debateSkipped`. |",
       "reason": "Rewrapped or condensed by the 2026-11-02 skill slim (docs/plans/skill-best-practice-alignment.md): agent-facing instruction text whose verbs (must, never, fails, refuse) direct the agent running the skill. It makes no enforcement claim beyond the gates this contract already binds."
+    },
+    {
+      "line": "**Whenever the topic concerns something that already exists, pass `--with-artifact <path>`** (do not paraphrase it into the topic). It is an **egress seam**: sensitive paths, symlinks resolving to sensitive targets and repo-escaping symlinks are refused, never sent; secrets are redacted; a refusal never aborts the round and is surfaced.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Run the helper with stdin redirected from the file (topic and output JSON stay in gitignored `.claude/tmp/`, never OS `/tmp`):",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Append the user's flags (`references/flags.md`); the helper validates them and auto-attaches architecture context, so forward `--with-arch` / `--no-arch` only when asked. Always pass `--sid $SID` (resume ledger).",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Before rendering, read `references/rendering.md`** — the per-state blocks, the info/warning lines and the debate block. Rules that hold regardless:",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Never silently drop an `artifactContext.refused` entry or a redaction notice.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "A non-null `debateSkipped` is rendered as skipped, never as nothing.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "insight with the `Write` tool and pipe them on stdin — never interpolate user-supplied content",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "No memory writes (save only when the user says \"save this\"); never rank the LLMs — present them as peers.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "| `references/rendering.md` | Step 3 rendering - per-provider state table, warning and info lines, error UX, debate block pointer. | Step 3 (mandatory). |",
+      "reason": "Reference-index table row (a Read-when or summary cell), not a gate: it names when to load a file."
+    },
+    {
+      "line": "| `references/debate-round.md` | Step 3 debate rendering — the debate block template and the debateSkipped reasons and skipped-block template. | Non-empty `debate` or non-null `debateSkipped`. |",
+      "reason": "Reference-index table row (a Read-when or summary cell), not a gate: it names when to load a file."
     }
   ]
 }

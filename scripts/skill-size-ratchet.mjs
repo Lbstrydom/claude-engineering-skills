@@ -20,6 +20,14 @@
  * **The hard ceiling falls out of the same rule.** A governed file that is under
  * the limit is not baselined, so crossing it reports `NEW>LIMIT`.
  *
+ * **A `SKILL.md` has a hard cap.** `skills/<name>/SKILL.md` at or over the limit
+ * fails whatever the baseline says, and a baseline naming one is invalid. The
+ * cap is in characters, a proxy: 12,000 stays inside 5,000 tokens down to 2.4
+ * characters per token. A
+ * context compaction re-attaches only the first 5,000 tokens of a skill, so a
+ * file that fits entirely is the only one whose later gates are sure to survive
+ * (docs/plans/skill-spine-restructure.md D2).
+ *
  * **What is governed.** Every `*.md` at any depth under `skills/` (the authoritative
  * `SKILL.md`, `references/**` and `examples/**`) plus the canonical shared
  * references under `docs/audit/shared-references/`. NEVER `.claude/skills/**`
@@ -67,6 +75,24 @@ export const GOVERNED_ROOTS = Object.freeze(['skills', 'docs/audit/shared-refere
 export const GROWTH_PHRASE = 'skill markdown may not grow';
 
 export const estimateTokens = (chars) => Math.ceil(chars / 4);
+
+/** Files that may never be at or over the limit, baselined or not. */
+export const HARD_CAP_PATTERN = /^skills\/[^/]+\/SKILL\.md$/;
+
+/** The entries of a size map that break the hard cap: a SKILL.md at or over the limit. */
+export const overCap = (current) => Object.entries(current)
+  .filter(([file, size]) => HARD_CAP_PATTERN.test(file) && size >= LIMIT_CHARS)
+  .map(([file, size]) => ({ file, size }));
+
+/** The shared baseline reader, plus this gate's own rule: no SKILL.md entry. */
+function readSkillBaseline(baselinePath) {
+  const state = readBaselineState(baselinePath);
+  // By name, whatever the recorded size: no SKILL.md entry is ever legitimate.
+  const named = state.kind === 'ok' ? Object.keys(state.files).filter((f) => HARD_CAP_PATTERN.test(f)) : [];
+  return named.length
+    ? { kind: 'invalid', reason: `a SKILL.md is never baselined, but it names ${named.join(', ')}` }
+    : state;
+}
 
 const toRel = (repoRoot, abs) => path.relative(repoRoot, abs).replace(/\\/g, '/');
 
@@ -154,6 +180,7 @@ Drift-only ratchet over skill markdown (skills/**/*.md and the canonical
 docs/audit/shared-references/**/*.md). A file at or above ${LIMIT_CHARS} chars (about 3K tokens)
 is baselined and may not grow; a file under the limit may not cross it; an
 improvement must be locked in so the baseline does not stay at the old high-water mark.
+A skills/<name>/SKILL.md has a hard cap: it fails at or over the limit and is never baselined.
 
 Options:
   --report              Report findings, always exit 0
@@ -188,13 +215,15 @@ Exit codes: 0=clean, 1=drift or an unmeasurable tree, 2=no/invalid baseline or b
   }
 
   if (update) {
-    const state = readBaselineState(baselinePath);
+    const state = readSkillBaseline(baselinePath);
     if (state.kind === 'invalid') {
       process.stderr.write(`skill-size-ratchet: refusing --update-baseline — the baseline at ${path.relative(REPO, baselinePath)} exists but is invalid (${state.reason}). Fix or delete it deliberately; nothing was written.\n`);
       await finishAndExit(2); return;
     }
     const prior = state.kind === 'ok' ? state.files : null;
-    const files = updatedBaseline(current, prior);
+    const capped = overCap(current);
+    const baselinable = Object.fromEntries(Object.entries(current).filter(([f]) => !HARD_CAP_PATTERN.test(f)));
+    const files = updatedBaseline(baselinable, prior);
     atomicWriteFileSync(baselinePath, `${JSON.stringify({
       _description: 'Character counts for skill markdown already at or over the size limit. Drift-only ratchet: '
         + 'see scripts/skill-size-ratchet.mjs. Regenerate deliberately with --update-baseline (ratchets down only).',
@@ -203,14 +232,17 @@ Exit codes: 0=clean, 1=drift or an unmeasurable tree, 2=no/invalid baseline or b
       files,
     }, null, 2)}\n`, 'utf-8');
     process.stdout.write(`skill-size-ratchet: baseline updated (${prior ? 'ratchet-down only' : 'bootstrap'}) — ${Object.keys(files).length} file(s) baselined.\n`);
-    const { grew, newOver } = prior ? diffAgainstBaseline(current, files) : { grew: [], newOver: [] };
+    const { grew, newOver } = prior ? diffAgainstBaseline(baselinable, files) : { grew: [], newOver: [] };
     for (const g of [...grew, ...newOver]) {
       process.stdout.write(`  NOT absorbed: ${g.file} (${g.now ?? g.size} chars) — move detail into references/, or hand-edit its entry in a reviewed commit.\n`);
     }
-    await finishAndExit(0); return;
+    for (const c of capped) {
+      process.stdout.write(`  OVER-CAP — not baselinable: ${c.file} (${c.size} chars) — move detail into references/.\n`);
+    }
+    await finishAndExit(capped.length ? 1 : 0); return;
   }
 
-  const baselineState = readBaselineState(baselinePath);
+  const baselineState = readSkillBaseline(baselinePath);
   const baseline = baselineState.kind === 'ok' ? baselineState.files : null;
   if (baseline === null) {
     // Fail closed: "cannot say" must never render as "clean". An INVALID baseline
@@ -221,8 +253,11 @@ Exit codes: 0=clean, 1=drift or an unmeasurable tree, 2=no/invalid baseline or b
     await finishAndExit(reportOnly ? 0 : 2); return;
   }
 
-  const { grew, newOver, shrank, dropped } = diffAgainstBaseline(current, baseline);
+  const capped = overCap(current);
+  const rest = Object.fromEntries(Object.entries(current).filter(([f]) => !HARD_CAP_PATTERN.test(f)));
+  const { grew, newOver, shrank, dropped } = diffAgainstBaseline(rest, baseline);
   const lines = [];
+  for (const c of capped) lines.push(`  OVER-CAP  ${c.file}: ${fmt(c.size)} (hard cap ${LIMIT_CHARS}, never baselined)`);
   for (const g of grew) lines.push(`  GREW      ${g.file}: ${g.was} → ${g.now} (+${g.now - g.was}) ${fmt(g.now)}`);
   for (const n of newOver) lines.push(`  NEW>LIMIT ${n.file}: ${fmt(n.size)} (limit ${LIMIT_CHARS})`);
   for (const s of shrank) lines.push(`  SHRANK    ${s.file}: ${s.was} → ${s.now} (−${s.was - s.now}) — lock it in`);
@@ -234,11 +269,12 @@ Exit codes: 0=clean, 1=drift or an unmeasurable tree, 2=no/invalid baseline or b
   }
 
   process.stdout.write(`skill-size-ratchet: ${lines.length} change(s)\n${lines.join('\n')}\n\n`);
-  if (grew.length || newOver.length) {
+  if (capped.length || grew.length || newOver.length) {
     process.stdout.write(`  Rule: ${GROWTH_PHRASE} past ${LIMIT_CHARS} chars (about 3K tokens), and a file already over it may not grow.\n`
       + '  Move detail into references/<topic>.md (progressive disclosure, docs/reference/skill-reference-format.md),\n'
       + '  or justify it and hand-edit the baseline entry in a reviewed commit\n'
-      + '  (--update-baseline only ratchets down, so it never absorbs growth).\n');
+      + '  (--update-baseline only ratchets down, so it never absorbs growth).\n'
+      + '  A SKILL.md has no such exception: it must be under the limit.\n');
   }
   if (shrank.length || dropped.length) {
     process.stdout.write('  Improvements must be locked in, or the ratchet stays at the old high-water mark:\n');

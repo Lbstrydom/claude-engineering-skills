@@ -217,6 +217,78 @@
     {
       "line": "| `references/meta-review.md` | Automatic meta-review at the round cap: triggers, guard, records, overrides, opt-out. | Exit 4 `META_*`, or a round admitted. |",
       "reason": "Continuation of the round-caps gate statement (the first line of the cap paragraph is the gate's `stated`; the sentence wraps across lines), pointing at the reference file, or the reference index row for it. Not a separate claim: the cap and exit 4 are bound executably by the round-caps cli-exit scenarios and tests/audit-round-cap-cli.test.mjs."
+    },
+    {
+      "line": "Generate the plan with `/plan` (`--scope=…` if detection is wrong) into `docs/plans/<name>.md`; skip for PLAN_AUDIT. No skill dispatch on this host → follow `.claude/skills/plan/SKILL.md` inline, then return here; blocked results must still reach this skill.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "# PLAN_FILE = the ONE plan path invoked, assigned verbatim (never a glob).",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Critical**: always pass `--mode plan`; without it, absent implementations get flagged.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Scope is decided by impact, not ownership.** A concern the design depends on is load-bearing: fold it into the plan (or state the assumption and how it is validated), **never silent-defer it**. A `defer` names the independence in one sentence; if you can't write it truthfully, it's load-bearing. Cited module/table the design reads or writes → `references/triage-rubrics.md` §Same-module independence.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Before triaging, read `references/triage-rubrics.md`** — grounding, test-premise lint, living record, campaign and §11 clustering rubrics. Their gates: an ungrounded non-trivial plan (no `file:line` refs and call path in §1) is **HIGH `ungrounded-plan`**; each `campaign-contract-check.mjs` problem is HIGH and exit 2 is never \"complete\"; a malformed §11 block that would build un-audited coupled code is HIGH; `author-tier:` is never a finding.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Rebutted HIGH and MEDIUM findings **always** go to GPT deliberation; LOW is Claude's call:",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Key on the ACCEPTANCE RATE, not the finding count** (printed by `write-ledger-entries`): **≥ ~⅔ accepted as fix-now → continue** (within the cap); **≤ ~⅓ → STOP** (rigor pressure); in between, or a rising HIGH count, judge by finding character. **STOP** when R2+ findings push for v2 features or parser deps. → `references/convergence-evidence.md` §decision tables.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Step 6 (final review) is MANDATORY** regardless of convergence; no silent skip: Gemini → Opus → an **independent adversarial review agent** → else `FINAL_GATE_SKIPPED`, never claiming full final-gate validation.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Read `references/ledger-format.md`**, then write ledger entries for every finding before Step 4 (they drive R2+ suppression). Write the `--triage` file with an editor, never a shell string.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Step 3.5b — record triage outcomes** (automatic). **Only if a `[finalize] WARN` line appeared**, run the fallback in `references/convergence-evidence.md` §Step 3.5b. `labelled: 0` with a non-zero `total` is a failure, never a pass. **Every round, also** record dismissed scope-pressure findings with `write-plan-outcomes.mjs` (command: `references/triage-rubrics.md` §Plan outcomes).",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Before Step 6, read `references/final-gate.md`** — build the transcript",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "(`build-audit-transcript.mjs`, never hand-assemble it), then run `gemini-review.mjs review` with",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Act on the code-computed `gateDisposition` (not the `verdict` word): `approve` → done. `approve_with_debt` → done; record each `release_blocking: false` finding in the plan's Remaining / debt section, never ask the user to override. `blocked` → deliberate on the blocking items, edit the plan, re-run as round 2 (`references/final-gate.md`).",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Hard cap: 2 Gemini rounds** (`--round 3` is refused). Still `blocked` after round 2: a concrete design defect → fix it and escalate to the user; detail or diminishing nits → **STOP** and fold into the plan. Record the stop decision. → `references/convergence-evidence.md` §Gemini stop table.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Status card per phase; never dump raw JSON; show plan edits with file + line; batch user decisions.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "| `references/final-gate.md` | Step 6 commands - building the transcript and running the final reviewer in plan mode with the run id. | Step 6 (mandatory). |",
+      "reason": "Reference-index table row (a Read-when or summary cell), not a gate: it names when to load a file."
+    },
+    {
+      "line": "| `references/convergence-evidence.md` | Why the stop rules are what they are — acceptance-rate evidence, Gemini-cap rationale, outcome-recording fallback. | A stop decision, or a `[finalize] WARN` at Step 3.5b. |",
+      "reason": "Reference-index table row (a Read-when or summary cell), not a gate: it names when to load a file."
+    },
+    {
+      "line": "| `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Step 6. |",
+      "reason": "Reference-index table row (a Read-when or summary cell), not a gate: it names when to load a file."
     }
   ]
 }

@@ -1,5 +1,5 @@
 ---
-summary: /ship-checked --train runbook — plan, land, verify, sync a batch of ship-ready PRs; refusals, overrides, recovery.
+summary: --train runbook.
 ---
 
 # `/ship-checked --train` — landing a batch of ship-ready PRs

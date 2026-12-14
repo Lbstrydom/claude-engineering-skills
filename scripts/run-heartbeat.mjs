@@ -28,7 +28,7 @@
  *
  * `--dir <path>` overrides the runs dir (tests). Plan: docs/plans/test-campaign-controls.md §2.1.
  */
-import { spawn } from 'node:child_process';
+import { spawn } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, argOption, hasFlag, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import {

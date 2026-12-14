@@ -8,6 +8,10 @@ import { formatCoverageSuffix, oneLine } from '../scripts/lib/coverage-format.mj
 import { waveRecord, waveEligibility } from '../scripts/lib/audit/wave-eligibility.mjs';
 import { getRuleMetadata } from '../scripts/lib/rule-metadata.mjs';
 import { buildChangeRecord } from '../scripts/lib/audit/change-record.mjs';
+import { countLinesOrNull } from '../scripts/lib/file-io.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { runTool, setExecFileSync, setExistsSync } from '../scripts/lib/linter.mjs';
 import { detectShape } from '../scripts/lib/fit-check/detect.mjs';
 import { applyRules } from '../scripts/lib/fit-check/rules.mjs';
@@ -86,7 +90,7 @@ describe('buildChangeRecord attaches new-side hunks per changed file', () => {
     return u0;
   };
   it('tracked files get their hunks, an unmentioned (binary) file stays unknown, an untracked file one whole-file hunk', () => {
-    const r = buildChangeRecord({ ...base, run, readText: (p) => (p === 'new.js' ? 'a\nb\nc' : null) });
+    const r = buildChangeRecord({ ...base, run, countLines: (p) => (p === 'new.js' ? 3 : null) });
     const by = Object.fromEntries(r.changed.map((c) => [c.path, c.hunks]));
     assert.deepEqual(by['a.js'], [{ startLine: 10, lineCount: 3 }, { startLine: 41, lineCount: 0 }]);
     assert.equal(by['img.png'], undefined, 'absent from the diff is unknown, never a measured empty change (code audit R2 H5)');
@@ -103,12 +107,12 @@ describe('buildChangeRecord attaches new-side hunks per changed file', () => {
     assert.deepEqual(r.changed[0].hunks, [{ startLine: 3, lineCount: 2 }]);
   });
   it('an untracked file that cannot be read stays UNKNOWN (no hunks), never a measured empty change', () => {
-    const r = buildChangeRecord({ ...base, run, readText: () => null });
+    const r = buildChangeRecord({ ...base, run, countLines: () => null });
     const rec = r.changed.find((c) => c.path === 'new.js');
     assert.equal('hunks' in rec, false);
   });
   it('a failed hunk read leaves `hunks` absent (unknown), never [] (which would mean "nothing changed")', () => {
-    const r = buildChangeRecord({ ...base, run: (cmd, args) => { if (args.includes('-U0')) throw new Error('ENOBUFS'); return 'M\0a.js\0M\0img.png\0'; }, readText: () => 'a' });
+    const r = buildChangeRecord({ ...base, run: (cmd, args) => { if (args.includes('-U0')) throw new Error('ENOBUFS'); return 'M\0a.js\0M\0img.png\0'; }, countLines: () => 1 });
     assert.ok(r.changed.every((c) => !('hunks' in c)));
   });
 });
@@ -134,5 +138,24 @@ describe('fit-check: a C#-only repo is not "no recognised stack" for /audit-code
   it('control: an unknown stack with no kinds is still PARTIAL', () => {
     const v = applyRules({ stack: 'unknown', stackKinds: [] }).find((x) => x.skill === '/audit-code');
     assert.equal(v.label, 'PARTIAL');
+  });
+});
+
+describe('countLinesOrNull counts without loading the file whole', () => {
+  it('matches split(newline).length across chunk boundaries, and reports an unreadable path as null', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'count-lines-'));
+    try {
+      for (const [i, text] of ['', 'a', 'a\n', '\n\n\n', 'ab\ncd\r\nefgh', 'é\né'].entries()) {
+        const file = path.join(dir, `f${i}`);
+        fs.writeFileSync(file, text);
+        assert.equal(countLinesOrNull(file, { chunkBytes: 3 }), text.split('\n').length, JSON.stringify(text));
+      }
+      assert.equal(countLinesOrNull(path.join(dir, 'absent')), null);
+      assert.equal(countLinesOrNull(dir), null);
+      const big = path.join(dir, 'big');
+      fs.writeFileSync(big, 'a\nb\n');
+      assert.equal(countLinesOrNull(big, { maxBytes: 3 }), null, 'over budget is unknown, never a partial count');
+      assert.equal(countLinesOrNull(big, { maxBytes: 4 }), 3);
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
