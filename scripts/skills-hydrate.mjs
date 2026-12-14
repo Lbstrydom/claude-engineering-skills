@@ -64,7 +64,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from './lib/child-process.mjs';
 
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { detectPackageManager, displayDlx } from './lib/package-manager.mjs';

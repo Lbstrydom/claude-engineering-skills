@@ -20,7 +20,7 @@
  * @module scripts/build-dashboard
  */
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { ArgvError, emit, ensureDir } from './lib/cli-io.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { collectReference } from './lib/dashboard/collect-reference.mjs';

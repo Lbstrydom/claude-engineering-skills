@@ -10,7 +10,7 @@
  *
  * @module scripts/lib/audit/target-identity
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { gitWorktreeTree, gitCommitSha, isSafeGitRevision } from '../vcs.mjs';
 
 /**

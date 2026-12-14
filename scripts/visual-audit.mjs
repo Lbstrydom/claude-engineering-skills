@@ -15,7 +15,7 @@
  *
  * @module scripts/visual-audit
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

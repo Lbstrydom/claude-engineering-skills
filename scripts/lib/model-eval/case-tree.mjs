@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { isSafeGitRevision } from '../vcs.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 

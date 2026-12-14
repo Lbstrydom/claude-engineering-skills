@@ -21,7 +21,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { canonicaliseRemoteUrl } from '../repo-identity.mjs';
 import { scanForLeaks } from '../telemetry-export/redact.mjs';

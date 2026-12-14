@@ -1188,7 +1188,7 @@ export async function runCheckDrift(pool, {
  * Plan: docs/plans/azure-work-profile.md §7 #12.
  */
 async function runEnsureLocal() {
-  const { spawnSync } = await import('node:child_process');
+  const { spawnSync } = await import('./lib/child-process.mjs');
   const isTTY = !!process.stdout.isTTY;
   const plat = process.platform;
 

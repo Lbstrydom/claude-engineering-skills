@@ -10,7 +10,7 @@
  * @module scripts/lib/audit/change-record
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { isAuditInfraFile } from '../audit-scope.mjs';
 import { parseDiffText } from '../diff-annotation.mjs';
 import { normalizePath, readTextOrNull } from '../file-io.mjs';

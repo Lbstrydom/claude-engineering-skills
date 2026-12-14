@@ -18,7 +18,7 @@
  * @module scripts/ship-record
  */
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { ArgvError, assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';

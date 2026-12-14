@@ -16,7 +16,7 @@
 import {
   derivePrWorkItemId, prEventId, workItemFromBranch, workItemFromPrBody, PR_SWEEP_SESSION_ID, DEFAULT_BRANCH_NAMES,
 } from './work-item.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { coordinatorFor } from '../fleet/ledger-hook.mjs';
 
 /** A merge also emits a CLOSED timeline event at (about) the merge time: that is the merge, not an abandonment. */

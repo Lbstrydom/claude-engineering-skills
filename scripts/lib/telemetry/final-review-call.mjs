@@ -16,7 +16,7 @@ import { bindRun, record, drain } from './llm-call-log.mjs';
 import { routeFor } from './llm-call-log.mjs';
 import { costFromUsage, PRICING_VERSION } from '../model-pricing.mjs';
 import { resolveWorkItemId } from '../ledger/work-item.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 
 /**
  * USD for one final-review call, priced the way the GPT path prices its aggregate

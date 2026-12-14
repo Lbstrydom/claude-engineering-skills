@@ -6,7 +6,7 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { spawnSync } from 'child_process';
+import { spawnSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 
 /** A fetch of an upstream commit may move a lot of history; bounded so a stalled network cannot hang a close (audit R1 M2/M9). */

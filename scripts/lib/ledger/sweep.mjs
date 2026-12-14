@@ -20,7 +20,7 @@
  *
  * @module scripts/lib/ledger/sweep
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { observationEventId } from './work-item.mjs';
 
 export const OBSERVATION_WINDOW_DAYS = 7;

@@ -20,7 +20,7 @@ import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 
 import { refreshModelCatalog } from './lib/model-resolver.mjs';

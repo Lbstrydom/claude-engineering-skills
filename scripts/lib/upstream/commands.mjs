@@ -17,7 +17,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { spawnSync } from 'child_process';
+import { spawnSync } from '../child-process.mjs';
 
 import {
   parseEnvelopeFrame, writeEnvelope as writeEnvelopeToDir, drainEnvelopes,

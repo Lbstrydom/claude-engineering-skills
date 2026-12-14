@@ -31,7 +31,7 @@
  *
  * @module scripts/install-git-hooks
  */
-import './lib/help-guard-run.mjs'; import { execFileSync } from 'node:child_process';
+import './lib/help-guard-run.mjs'; import { execFileSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

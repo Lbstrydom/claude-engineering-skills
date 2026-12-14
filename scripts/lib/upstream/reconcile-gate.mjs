@@ -31,7 +31,7 @@
  * @module scripts/lib/upstream/reconcile-gate
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 
 import { resolvePushRange, describePushRange } from '../push-range.mjs';
 import { readLedgerEntriesAtRef, DISPOSITION_LEDGER_PATH } from './disposition-ledger.mjs';

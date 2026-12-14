@@ -13,7 +13,7 @@
  * @module scripts/lib/plan-git-source
  */
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { isSafeGitRevision } from './vcs.mjs';
 
 const PLANS_DIR = 'docs/plans';

@@ -308,7 +308,7 @@ export async function listUnremediatedAcceptancesCmd(ctx) {
  */
 export async function recommendSkillsCmd(ctx) {
   const { recommendSkills, renderRecommendationCard } = await import('../../skill-recommender.mjs');
-  const { execSync } = await import('node:child_process');
+  const { execSync } = await import('../../child-process.mjs');
   const { readFileSync } = await import('node:fs');
   const csv = (s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : []);
 

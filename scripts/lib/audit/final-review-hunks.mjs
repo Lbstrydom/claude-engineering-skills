@@ -18,7 +18,7 @@
  * @module scripts/lib/audit/final-review-hunks
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import path from 'node:path';
 import { readChangeDiff } from './change-record.mjs';
 import { buildHunkMap } from './hunk-evidence.mjs';

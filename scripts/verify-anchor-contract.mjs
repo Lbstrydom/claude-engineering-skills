@@ -66,7 +66,7 @@
 
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { runTieredAuditPipeline } from './lib/audit/tiered-pipeline.mjs';
 import { TieredUnavailableError } from './lib/audit/discovery-fallback.mjs';

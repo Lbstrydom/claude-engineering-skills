@@ -4,7 +4,7 @@
  * into `unmeasured`, never into "nothing found". Plan: docs/plans/budget-second-crossing.md §2.2.
  * @module scripts/lib/budget-crossing/git
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { isSafeGitRevision } from '../vcs.mjs';
 
 export class GitReadError extends Error {}
