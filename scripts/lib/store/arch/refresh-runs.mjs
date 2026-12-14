@@ -208,21 +208,16 @@ export async function getRefreshRun(refreshId, { repoId, select } = {}) {
   if (!refreshId || !repoId) {
     throw new Error(`getRefreshRun: refreshId and repoId are both required (got refreshId=${JSON.stringify(refreshId)}, repoId=${JSON.stringify(repoId)})`);
   }
-  if (!await isCloudEnabled()) return null;
-  try {
-    return await one(
-      `SELECT ${cols} FROM refresh_runs WHERE id = $1 AND repo_id = $2 LIMIT 1`,
-      [refreshId, repoId]
-    );
-  } catch (err) {
-    // A schema fault here is NOT "no such run" — it means the assembled
-    // statement can never succeed (a column in GET_REFRESH_RUN_COLUMNS that
-    // the table lacks, exactly the defect the allowlist above documents).
-    // Still degrades to null, but says so.
-    const note = describeSchemaFault(err, 'getRefreshRun');
-    if (note) process.stderr.write(note);
+  // `null` means "cloud off" or "no such run", never "the query failed": a
+  // connection or schema fault propagates.
+  if (!await isCloudEnabled()) {
+    if (process.env.AUDIT_DB_URL) throw new Error('getRefreshRun: the configured store is unreachable');
     return null;
   }
+  return await one(
+    `SELECT ${cols} FROM refresh_runs WHERE id = $1 AND repo_id = $2 LIMIT 1`,
+    [refreshId, repoId]
+  );
 }
 
 /**

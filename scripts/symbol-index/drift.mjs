@@ -39,7 +39,7 @@ import { assessDriftMeasurability, renderUnmeasured } from '../lib/symbol-index/
 import { makeGitRunner } from '../lib/worktree-identity.mjs';
 import { assertRepoRoot } from '../lib/assert-repo-root.mjs';
 import { atomicWriteFileSync } from '../lib/file-io.mjs';
-import { assertKnownFlags, ArgvError } from '../lib/cli-io.mjs';
+import { assertKnownFlags, assertNoOperandsAfterTerminator, splitInlineValue, ArgvError, finishAndExit } from '../lib/cli-io.mjs';
 import { isInvokedAsScript } from '../lib/cli-entry.mjs';
 import {
   FloorArgError, resolveMinLines, readMinLinesFlag, buildFloorState, floorExitCode, renderFloorLines,
@@ -58,15 +58,20 @@ const KNOWN_FLAGS = ['--out', '--json', '--min-lines', '--selfcheck-relocation']
 
 function parseArgs(argv) {
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'arch:drift' });
-  const args = { out: null, json: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
-  for (let i = 2; i < argv.length; i++) {
-    if (argv[i] === '--out') {
+  assertNoOperandsAfterTerminator(argv, { cli: 'arch:drift' });
+  const args = { out: null, json: false, selfcheck: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
+  for (let i = 2; i < argv.length && argv[i] !== '--'; i++) {
+    const [flag, inline] = splitInlineValue(argv[i]);
+    if (inline !== null && flag !== '--out' && flag !== '--min-lines') {
+      throw new ArgvError(`arch:drift: ${flag} does not take a value; got ${argv[i]}`);
+    }
+    if (flag === '--out') {
       // round-1 M2: reject a missing/flag-looking value rather than
       // silently consuming the NEXT flag as the path (`--out --json` used
       // to set out="--json" and leave args.json false) — same idiom as
       // refresh-args.mjs's `--since-commit` guard.
-      const value = argv[i + 1];
-      if (!value || value.startsWith('--')) {
+      const value = inline ?? argv[i + 1];
+      if (!value || (inline === null && value.startsWith('--'))) {
         // ArgvError, not a bare Error (audit R4 M1): main() maps ArgvError to a
         // one-line usage diagnostic, and everything else to the fatal handler's
         // stack trace. Both already exit 2, so this is not a correctness fix —
@@ -75,9 +80,10 @@ function parseArgs(argv) {
         throw new ArgvError(`arch:drift: --out requires a non-empty path value (got ${JSON.stringify(value ?? null)})`);
       }
       args.out = value;
-      i++;
+      if (inline === null) i++;
     }
-    else if (argv[i] === '--json') args.json = true;
+    else if (flag === '--json') args.json = true;
+    else if (flag === '--selfcheck-relocation') args.selfcheck = true;
     else if (argv[i] === '--min-lines') { if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++; }
   }
   return args;
@@ -263,8 +269,6 @@ function reportUnmeasured({ deps, args, identity, snap, freshness, verdict }) {
 
 async function main(overrides = {}) {
   const deps = { ...DEFAULT_DEPS, argv: process.argv, ...overrides };
-  if (deps.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
-  assertRepoRoot(import.meta.url);
   let args;
   try {
     args = parseArgs(deps.argv);
@@ -274,6 +278,9 @@ async function main(overrides = {}) {
     if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); process.exit(2); }
     throw err;
   }
+  // After parsing (pure), so an unknown flag beside it is still refused.
+  if (args.selfcheck) { console.log('OK'); return finishAndExit(0); }
+  assertRepoRoot(import.meta.url);
   let resolvedFloor;
   try {
     resolvedFloor = resolveMinLines({ flag: args.minLinesFlag });
