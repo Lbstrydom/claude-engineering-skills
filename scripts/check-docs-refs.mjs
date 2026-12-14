@@ -320,6 +320,8 @@ export const BASELINE = new Set([
   // "fix". Marking it `<placeholder>` would be wrong: it is a real, exact path.
   'AGENTS.md→scripts/.sync-owned.json',
   'docs/runbooks/consumer-adoption.md→scripts/.sync-owned.json',
+  'docs/runbooks/consumer-adoption/runtime-and-layout.md→scripts/.sync-owned.json',
+  'docs/runbooks/consumer-adoption/updating.md→scripts/.sync-owned.json',
   'docs/reference/consumer-repo-layout.md→scripts/.sync-owned.json',
   // the AGENTS.md dossier holds the moved AGENTS.md text verbatim, so it cites the same path
   'docs/reference/agents-md-dossiers.md→scripts/.sync-owned.json',
@@ -381,7 +383,7 @@ export const BASELINE = new Set([
   // FALSE CLAIM ("drift detection runs on every PR") until 2026-07-31.
   'skills/ai-context-management/SKILL.md→.github/workflows/context-drift.yml',
   '.claude/skills/ai-context-management/SKILL.md→.github/workflows/context-drift.yml',
-  'docs/runbooks/consumer-adoption.md→scripts/foo.js',
+  'docs/runbooks/consumer-adoption/sync-internals.md→scripts/foo.js',
   'docs/reference/skill-surface-ownership.md→scripts/check-skill-updates.mjs',
   'docs/reference/skill-surface-ownership.md→scripts/lib/install/merge.mjs',
   'docs/reference/skill-surface-ownership.md→scripts/lib/install/gitignore.mjs',
@@ -393,7 +395,8 @@ export const BASELINE = new Set([
   'AGENTS.md→scripts/X.mjs',
   'README.md→scripts/X.mjs',
   'docs/reference/skill-surface-ownership.md→scripts/X.mjs',
-  'docs/runbooks/consumer-adoption.md→scripts/X.mjs',
+  'docs/runbooks/consumer-adoption/migration.md→scripts/X.mjs',
+  'docs/runbooks/consumer-adoption/sync-internals.md→scripts/X.mjs',
   'skills/ship-checked/SKILL.md→scripts/foo.mjs',
   'skills/ship-checked/SKILL.md→tests/foo.test.mjs',
   '.claude/skills/ship-checked/SKILL.md→scripts/foo.mjs',
@@ -405,9 +408,10 @@ export const BASELINE = new Set([
   // Consumer-side artefacts this repo describes but never contains: a transient
   // sync lockfile, a per-machine untracked repo list, and a consumer's own test
   // entry point. Never existed here and never will (verified via git log).
-  'docs/runbooks/consumer-adoption.md→scripts/.sync-in-progress.json',
-  'docs/runbooks/consumer-adoption.md→scripts/lib/consumer-repos.local.json',
-  'docs/runbooks/consumer-adoption.md→scripts/automated-tests.js',
+  'docs/runbooks/consumer-adoption/setup-and-deployment.md→scripts/.sync-in-progress.json',
+  'docs/runbooks/consumer-adoption/setup-and-deployment.md→scripts/lib/consumer-repos.local.json',
+  'docs/runbooks/consumer-adoption/linked-worktrees.md→scripts/lib/consumer-repos.local.json',
+  'docs/runbooks/consumer-adoption/migration.md→scripts/automated-tests.js',
   // Spec files /ux-lock GENERATES inside a consumer repo; the reference
   // documents the helper layout it emits, not a file that lives here.
   'skills/ux-lock/references/scope-and-limitations.md→tests/e2e/helpers/auth.js',

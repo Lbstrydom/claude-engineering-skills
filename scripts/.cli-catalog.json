@@ -895,6 +895,10 @@
     }
   },
   "entryPoints": {
+    "scripts/hydrate-bootstrap.mjs": {
+      "description": "Worktree hydrate: copy a consumer's gitignored synced tooling and its bundle stamp from the main checkout into a linked worktree (tracked, dependency-free).",
+      "category": "setup"
+    },
     "scripts/audit-delta.mjs": {
       "description": "Delta verify: audit only a small post-audit commit range (not a round), refusing over-size, out-of-scope, governance and unevidenced deltas; prints the Audit-Delta line.",
       "category": "audit"

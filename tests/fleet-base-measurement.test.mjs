@@ -161,15 +161,15 @@ describe('1. overlaps are measured from the fresher of the local base and its up
 describe('2. the participant block carries the hydrate step', () => {
   it('rendered block: step 0 hydrates, before the claim step', () => {
     const rules = renderParticipantRules('node scripts/.claude-skills/fleet.mjs');
-    const hydrate = rules.indexOf('npm run skills:hydrate');
+    const hydrate = rules.indexOf('node scripts/hydrate-bootstrap.mjs');
     assert.ok(hydrate > 0, rules);
     assert.ok(hydrate < rules.indexOf('claim --id'), 'hydrate comes before claim');
   });
   it('reference block: step 0 hydrates, before register', () => {
     const md = fs.readFileSync(RULES_MD, 'utf-8');
     const block = md.slice(md.indexOf('```'), md.lastIndexOf('```'));
-    assert.ok(block.indexOf('npm run skills:hydrate') > 0);
-    assert.ok(block.indexOf('npm run skills:hydrate') < block.indexOf('claim --id'));
+    assert.ok(block.indexOf('node scripts/hydrate-bootstrap.mjs') > 0);
+    assert.ok(block.indexOf('node scripts/hydrate-bootstrap.mjs') < block.indexOf('claim --id'));
   });
 });
 

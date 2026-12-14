@@ -820,6 +820,38 @@
     {
       "line": "blocks); it and a `--migrate` refused with `42501` → `references/migration-credentials.md`.",
       "reason": "Step 0.5g pointer to the consumers' store-drift card (npm run stores:drift), condensed when its detail moved to references/migration-credentials.md. Advisory by design: applying a migration to a consumer's production database is an operator decision, so it never blocks and there is no exit code to assert."
+    },
+    {
+      "line": "naming the resolution it attempted, and never as \"gate silent\".",
+      "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, the continuation of the already-contracted persona-gate-unmeasured-is-not-silent sentence; the card it introduced is in references/step-0-5-edge-cases.md."
+    },
+    {
+      "line": "four cases except a genuinely silent gate.",
+      "reason": "A read-this-reference pointer for Step 0.5a's conditional cases; it states no gate."
+    },
+    {
+      "line": "backlog. To re-run locked specs before the push (optional gate), use that",
+      "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, Step 0.5b's optional spec re-run: the model chooses to run it, so there is no ship-CLI exit to assert."
+    },
+    {
+      "line": "section too; a non-zero exit there is a `test-failure` block reason.",
+      "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, how the model records the optional spec re-run's failure in the ship event; agent behaviour, not a CLI refusal."
+    },
+    {
+      "line": "**`notYetDue` is in flight — never add it to `agedOut` or report it as a",
+      "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, a reading rule for Step 0.5e's payload, which is an instruction to the agent with no exit code."
+    },
+    {
+      "line": "touching `supabase/migrations/` (why: `references/pre-ship-gate-queries.md` §0.5g).",
+      "reason": "Pointer to why Step 0.5g's preflight is unconditional; the enforcement is ship-commit.mjs at Step 6.3."
+    },
+    {
+      "line": "lands; never your session scratchpad dir — `--message-file` refuses any path",
+      "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, Step 6.2's message-file route. The refusal is ship-commit.mjs's own path check, covered by its tests."
+    },
+    {
+      "line": "it. Never force a push for a note. Why:",
+      "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, Step 6.8's advisory pending note: agent behaviour with no exit code."
     }
   ]
 }

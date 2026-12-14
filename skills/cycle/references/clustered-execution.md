@@ -4,9 +4,9 @@ summary: Step 3C detail — cluster-state schema, author-tier hint, scope-flag i
 
 # Clustered execution — detail behind Step 3C
 
-`SKILL.md` keeps the loop, the commands, the classification table and every
-decision. This file holds the state-record schema and the measurements and
-rationale behind the rules, moved verbatim.
+`SKILL.md` keeps the loop and the commands; the classification table and gate
+rules are in `cluster-gates.md`. This file holds the state-record schema and the
+measurements and rationale behind the rules, moved verbatim.
 
 ## Cluster execution state — schema
 

@@ -17,13 +17,12 @@ description: |
 allowed-tools: Bash(node scripts/cross-skill.mjs preview-gate --format human)
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -67,32 +66,9 @@ golden-path workflow without thinking about it.
 > `.claude/skills/` tree but has no documented mechanism for one skill to
 > invoke another. Where a step below says "invoke `/x`", such a host instead
 > **opens `.claude/skills/x/SKILL.md` and follows it in place**, then returns here and
-> continues with the next step.
->
-> **Pass the delegated skill its arguments explicitly** — the plan path, the
-> sub-command, the flags. `/cycle` already holds those values, so this is
-> orchestrator-supplied input (rule 0 of `references/input-acquisition.md`),
-> not inference — omitting them deadlocks an inline cycle
-> (→ `references/orchestration-rationale.md` §No-dispatch — read when the reason is questioned).
->
-> **Four invariants survive the fallback, and a run that breaks one is not a
-> `/cycle` run:**
->
-> 1. **Step order** — the sequence below is unchanged; inlining is a change of
->    mechanism, never of order.
-> 2. **The Step 3 pause** — a default (non-`--autonomous`) cycle still stops at
->    the implementation gate. Inlining must not silently turn a paused cycle
->    into an autonomous one.
-> 3. **Skip flags** — `--no-persona`, `--no-uxlock`, `--no-ship` are honoured
->    identically.
-> 4. **Blocked propagation** — a `[BLOCKED]`, `AUDIT_NOT_RUN` or non-converged
->    result from an inlined skill reaches the Step 8 summary. It must not be
->    swallowed by the skill that ran inline.
->
-> **What inlining is NOT**: it is not a subagent and gets no fresh context, so
-> a long inlined skill consumes the parent conversation's budget. Say which
-> steps ran inline in the Step 8 summary, so a reader can tell a dispatched run
-> from an inlined one rather than assuming.
+> continues with the next step. **Read `references/no-dispatch.md` before the
+> first inlined step**: pass each skill its arguments explicitly, and keep the four
+> invariants (step order, the Step 3 pause, skip flags, blocked propagation).
 
 ---
 
@@ -189,13 +165,9 @@ Scaffold, checkpoint and resume the plan's record → `references/clustered-exec
 
 Validate the §11 block **before any execution** — `/cycle code <plan>`
 reaches here without having passed `/audit-plan`, so this is the
-execution-time safety net (the second of two validation layers). Check:
+execution-time safety net (the second of two validation layers).
 
-- **partition** — every §7b implementation phase in exactly one cluster; none omitted/duplicated; close-out outside the phase set;
-- **contiguous** ascending cluster ranges (grammar rule 1);
-- every `fix-gate` value in `{yes, final, none}`; `Coupling:` present on each cluster;
-- trailing `Final gate` line present;
-- **derived scope** (member `Files:` + tagged `Additional files:`) is non-empty and fully intent-tagged, validated **per cluster against that cluster's `gateStatus`** in the state record, NOT the global `/cycle` mode: a `pending`/absent cluster uses pre-implementation expectations (`(modify)`/`(delete)` resolve on disk; `(create)` has a resolvable parent dir, no collision, no sensitive-path); an `audited`/`gate-clear`/`stale` cluster uses post-implementation expectations (`(create)`/`(delete)` already done — no false collision on resume).
+Run the five checks in `references/cluster-gates.md` §Clustering preflight before any cluster work.
 
 **On any failure**: stop, present the defect, offer (1) correct the plan or
 (2) `--no-cluster` fallback to the single-audit path. Never silently
@@ -245,27 +217,11 @@ this step; its own remediation gate is Step R.
 
 - **No §11 block + default (no `--autonomous`)** → `/cycle` **pauses here** for
   the human to implement; output the "paused at implementation gate" card below.
-- **No §11 block + `--autonomous`** → **degenerate single-cluster autonomous path**
-  (do NOT silently fall back to the pause — that contradicts the explicit
-  `--autonomous`). A plan below the §7b Gate-1 / §11 threshold is small + cohesive by
-  construction, so treat its **entire** implementation as ONE implicit cluster and run
-  the Step 3C loop over it: implement → `/audit-code` over the **union diff** →
-  fix-gate to convergence → the **mandatory** consolidated Gemini gate (Step 3C.2) →
-  close-out → ship. Print one line up front so it's never silent:
-  `plan below the §11 threshold — implementing inline as a single unit (no clustering).`
-  The same within-cluster auto-fix authorization applies; a fix needing files outside
-  the plan's declared `§7`/`§7b` scope still **stops** for confirmation.
-- **§11 block + default (no `--autonomous`)** → still pauses, but prints the
-  cluster plan as implementation guidance and instructs the operator to
-  **implement only the next cluster**, then resume with `/cycle code <plan>
-  --cluster <ID>` (the `--cluster` arg is **required** on every human resume
-  — `/cycle` does not auto-divine the next cluster). On resume, Step 4 runs
-  the **per-cluster** audit (see Step 3C). If the operator implemented
-  several clusters at once (per-cluster isolation impossible), `/cycle` says
-  so and falls back to a single union-diff audit.
-- **§11 block + `--autonomous`** → enter **Step 3C** (the implement-and-audit
-  cluster loop). This is the explicit authorization that relaxes the
-  "never auto-fix" hard rule, scoped to within-cluster fixes.
+- **Before acting on a §11 block or `--autonomous`**, read
+  `references/cluster-gates.md` §Implementation gate bullets. With no §11 block,
+  `--autonomous` runs the whole plan as one cluster, never a silent pause. With a
+  §11 block and no `--autonomous`, the pause resumes with the **required**
+  `--cluster <ID>`.
 - **SKIP_TO_CODE empty-implementation guard (do this BEFORE auditing).**
   `code` assumes the human already implemented — but an *approved-but-unimplemented*
   plan (e.g. resumed straight after `/audit-plan`, zero commits since) yields an
@@ -340,86 +296,20 @@ node scripts/cycle-cluster-scope.mjs --base "$CLUSTER_START" --scope-file "$SCOP
      diff base. On a non-ancestor (a concurrent session moved HEAD), halt and
      report; never demote to the dirty-aware default (it widens the range).
      → `references/clustered-execution.md` §3a — read when the base check is questioned.
-   - **4a. The gate scores IN-CLUSTER findings only — otherwise no cluster but the last can ever pass** (→ `references/clustered-execution.md` §4a — read when in-cluster scoring is challenged). Classify every finding by the cluster owning its cited file — mechanical, from the derived scopes:
-
-     | Cited file is in… | Class | Effect on THIS gate |
-     |---|---|---|
-     | this cluster's derived scope | `in-cluster` | **gates** — fix it, pre-existing or not |
-     | a **later** cluster's derived scope | `deferred-declared` | does not gate; **must be zero at the final gate** |
-     | an **earlier** cluster's derived scope | `regression` | **gates** — that cluster is now `stale`; go to step 5 |
-     | **no** cluster's derived scope | `out-of-scope` | unchanged: fail closed per step 3 |
-
-     Three properties stop this becoming an escape hatch, and all three are load-bearing: **(1)** deferral is *bounded* — `deferred-declared` means "owned by a LATER cluster", and the final cluster has none, so the bucket is empty there by construction and every deferred completeness finding must be satisfied before Step 3C.2; **(2)** *"pre-existing" is still not a defer reason* — these buckets are about plan SCHEDULE, never authorship, so AGENTS.md's impact test applies unchanged to anything in-cluster; **(3)** the classification is *derived*, never argued — a finding cannot be talked into a friendlier bucket. **Every `deferred-declared` finding is listed in the cluster's hand-back summary with the cluster that owns it** — a deferral nobody can see is indistinguishable from a dismissal.
-   - **Convergence test scope — run the BROADEST suite, not unit-only (load-bearing for destructive clusters).** When "iterate to green" runs the project's tests at the cluster boundary, use the widest command the repo defines (`test:all` / `test:integration` / `test:e2e` — fall back to plain `test` / the full `node --test`), **never `test:unit` alone** (→ `references/clustered-execution.md` §Why the broadest test suite — read when a unit-only green is proposed). A cluster is "green" only when the integration tier passes; a `test:unit`-only green on a destructive cluster is a false-green and does **not** clear the fix-gate.
-4.5. **Finalize outcomes (deterministic capture — WS1)**: once the cluster's audit has converged AND its findings are triaged (the adjudication ledger carries terminal `accepted`/`dismissed`/`severity_adjusted` outcomes), call **once** per converged audit:
-   ```bash
-   node scripts/cross-skill.mjs finalize-outcomes --run-id "$CLOUD_RUN_ID" --ledger "$FINAL_LEDGER_JSON" --result "$FINAL_ROUND_RESULT_JSON"
-   ```
-   The `run-id` is the audit's `_cloudRunId` (on the `--out` JSON); → `references/clustered-execution.md` §4.5 — read when asked what it captures. Cloud-off → it no-ops with a hint; an unknown run-id is a hard error. Skip only when the audit produced no cloud run (cloud off).
-5. **After the loop**: if any `gate-clear` cluster went `stale`, **halt + summarize**; resume only with `--authorize-stale-reaudit`, which re-processes exactly the stale clusters (their out-of-scope reconciliation ignores files owned by *other* clusters, since later clusters legitimately committed since the old baseline). No autonomous loop-back.
+   - **4a. The gate scores IN-CLUSTER findings only** (`in-cluster` and `regression` gate; a later cluster's is `deferred-declared`, zero by the final gate; `out-of-scope` fails closed) — and a cluster is "green" only on the BROADEST test suite, never `test:unit` alone. Read `references/cluster-gates.md` from §4a to its end before the first cluster's fix-gate: the classification table, the test command, outcome capture and stale clusters.
+4.5. **Finalize outcomes** once per converged audit (`finalize-outcomes`, command in the same file).
+5. **After the loop**: if any `gate-clear` cluster went `stale`, **halt + summarize**; resume only with `--authorize-stale-reaudit`.
 
 ### Step 3C.1 — Close-out execution (autonomous)
 
-The loop only iterates §7b phases, so the plan's unclustered close-out
-(e.g. `npm run skills:regenerate` + `npm run skills:check`, build/codegen)
-would never run. After the last cluster clears and **before** the
-consolidated gate, parse and execute the plan's close-out step(s),
-surfacing failures. (Human path leaves close-out to the operator.)
+After the last cluster clears and **before** the consolidated gate, execute the
+plan's unclustered close-out step(s) → `references/consolidated-gate.md`.
 
 ### Step 3C.2 — Consolidated Gemini gate (closed loop, mandatory)
 
-**First, the deferrals come due.** Step 4a lets a cluster defer a finding that
-belongs to a *later* cluster; this is where that debt is settled, because there
-is no later cluster left. Before invoking the reviewer, re-check every
-`deferred-declared` finding accumulated across the run: each must now be
-satisfied (the file exists, the migration ran, the phase landed). **Any that
-remain are the plan's own §7b work, unimplemented** — halt and summarize rather
-than asking Gemini to bless an incomplete change set. This check is what makes
-4a a deferral instead of a dismissal, so it is not optional and not
-Gemini's job.
-
-After all clusters (+ close-out), run **one** Gemini review over the
-**union diff** — mandatory regardless of per-cluster GPT convergence, and a
-**closed loop** driven by the result's code-computed `gateDisposition` (not the
-verdict word): `approve` → done; `approve_with_debt` → done, capture the
-non-blocking findings with `node scripts/debt-auto-capture.mjs --final-review .audit/$SID-gemini-result.json`;
-`blocked` → deliberate, apply fixes scoped to the union diff (the per-cluster
-out-of-scope stop does NOT apply here — no active cluster; touched `gate-clear`
-clusters are flagged `stale` for the next run), **re-run as round 2** with
-`--round 2 --prior .audit/$SID-gemini-result.json` (the round-1 `--out`).
-**Max 2 consolidated rounds — a hard cap enforced by `gemini-review.mjs`,
-which refuses `--round 3`.** A round-2
-`blocked` is handed back to the user with its named blocking items (a concrete
-**design/correctness** defect: fix it, then escalate — see `gemini-gate.md`);
-**implementation-completeness** nits ("specify the store step", parameter
-placement) are non-blocking by definition and close as debt, since the classic
-`/audit-code` path (Step 4) already verified the code against the real
-implementation. Exit on `approve`/`approve_with_debt`, the capped stop, or
-explicit handback. Never replaced by GPT rebuttal.
-
-**Between consolidated rounds, apply `gemini-gate.md`'s Step 7.1 deliberation
-protocol exactly — this closed loop is the SAME one, not a second one.** For
-each `CONCERNS`/`REJECT` finding decide ACCEPT / PARTIAL / CHALLENGE (a
-CHALLENGE must cite evidence); fix the accepted findings; then **rebuild the
-transcript before re-running Gemini**, passing `--summary` describing what
-round 1 decided per finding — fixed, or challenged-and-why; without it round 2
-re-raises the same findings. → `references/clustered-execution.md` §3C.2 round 2 — read when round 2 repeats round 1.
-
-Invocation: build the
-transcript the way `/audit-code` does (`changed_files`=union file set,
-accumulated per-cluster findings as the `rounds[]` trail), then
-`node scripts/gemini-review.mjs review <target> <transcript.json> --batch --out …` (`--batch`: a union diff too big for one envelope) —
-reuse `/audit-code`'s transcript path, no new gate machinery. **Pass one
-`--ledger <path>` per cluster** (`.audit/$CLUSTER_SID-ledger.json` each) —
-`build-audit-transcript.mjs`'s `--ledger` flag is repeatable (mirroring
-`--result`); one ledger alone drops the other clusters' resolutions
-(→ `references/clustered-execution.md` §3C.2 one `--ledger` — read when a cluster's resolutions are missing). **Concrete transcript
-shape + the no-`GEMINI_API_KEY` degradation ladder (Opus fallback → independent
-adversarial agent over the union diff → only-then skip) are in
-`references/gemini-gate.md`** (the same contract /audit-code's Step 7 follows) — when no provider key is present, run the
-independent-agent substitute rather than skipping the mandatory gate. Generated
-`.claude/skills/**` copies are byte-verified by `skills:check`, not
-re-reviewed. Then continue to Step 5 (Step 7 still ends even a fully autonomous run in the blocked handoff).
+Read `references/consolidated-gate.md` before it. **One** review over the
+**union diff**, after every `deferred-declared` finding is re-checked as
+satisfied. **Max 2 consolidated rounds**; never replaced by GPT rebuttal.
 
 ---
 
@@ -466,50 +356,11 @@ Solo author-model control needs no `/cycle` action → `references/orchestration
 
 ## Step 5 — Persona Test (if scope ⊇ frontend, AND not --no-persona)
 
-Detect whether persona-test is applicable:
-- Skip if plan scope is `backend` only
-- Skip if `--no-persona` flag passed
-- Resolve the target URL in the same order `/persona-test` itself uses
-  (Phase 0b): `--persona-url` flag → `PERSONA_TEST_APP_URL` env → (in
-  `--autonomous` mode, where there's no human to ask) a running local dev
-  server if one is detectable, else skip (→ `references/orchestration-rationale.md`
-  §Step 5 — read when tempted to resolve from the env var alone). If no
-  target resolves by any of these, **do not skip silently** — print
-  `Step 5 skipped — persona-test has no target (PERSONA_TEST_APP_URL unset;
-  pass --persona-url <url> to run it)` in the Step 8 summary so the gap is
-  visible rather than assumed-away.
-
-### Step 5.0 — Deploy-topology gate (GREEN ≠ REALIZED #7)
-
-Before driving the browser, resolve whether persona-test can actually GATE here —
-**call the seam, don't re-decide in prose** (the decision is a tested function):
-
-```bash
-node scripts/cross-skill.mjs preview-gate --format human
-```
-
-Act on the directive:
-- **`[HALT]`** (`previewGateMode: pre_merge_required`) — a preview env exists and is the pre-merge check.
-  Run persona-test against the **preview `--url`** and **halt before merge/ship** until it passes;
-  do not let Step 7 ship on a failed/again-skipped persona run.
-- **`[WARN]`** (`post_merge_warning` — deploy-from-main / no preview) — surface the warning
-  prominently: persona-test here is **POST-HOC and cannot prevent prod exposure**; its P0/P1
-  findings are fast-follow, NOT a gate. Proceed, but say so in the Step 8 summary.
-- **`[OK]`** (`not_applicable`, default) — silent; proceed normally.
-
-Invoke `/persona-test <persona> <url>` — drives a browser as a registered
-persona, collects P0–P3 findings.
-
-**On verdict**:
-- 0 P0 findings AND OVERALL is `Ready for users` → proceed to Step 6
-- 0 P0 findings AND OVERALL is `Needs work` because of `authWallUntested`
-  (persona-test hit a login wall with no auth bootstrap configured — the
-  remedy is /persona-test's auth-bootstrap setup, not a /cycle step) → this is **not** a
-  clean pass; it means the run never reached the app's primary
-  authenticated surfaces. Surface this explicitly in the Step 8 summary
-  (don't silently read "0 P0" as "proceed") and proceed only as a WARN,
-  same posture as the `[WARN]` deploy-topology case above.
-- ≥1 P0 finding → present to user, recommend fix before ship; offer to feed findings back into a new `/audit-code` round (under `[HALT]`, a P0 **blocks** ship until fixed)
+Skip if plan scope is `backend` only, or if `--no-persona` flag passed.
+Otherwise read `references/persona-step.md` before this step: target URL order
+(a missing target is printed in the Step 8 summary, never skipped silently), the
+deploy-topology gate (`node scripts/cross-skill.mjs preview-gate --format human`;
+`[HALT]` blocks ship until persona-test passes), and verdict handling.
 
 ---
 
@@ -605,15 +456,19 @@ situations — read them only when the trigger applies.
 
 | File | Summary | Read when |
 |---|---|---|
+| `references/persona-step.md` | Step 5 — persona-test applicability, target URL, deploy-topology gate and verdict handling. | Step 5 applies — frontend in scope and no `--no-persona`. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | The no-dispatch fallback — passing an inlined skill its plan path, sub-command and flags as orchestrator-supplied input (rule 0). |
+| `references/no-dispatch.md` | No-dispatch fallback — delegating a step inline, and the four invariants that survive it. | The host has no skill-to-skill dispatch, before the first delegated step. |
 | `references/prerequisite-ladder.md` | Step 0 prerequisite ladder — absent helper bundle or auditor route, and reporting a run that did not happen. | Step 0 — an audit prerequisite did not resolve (helper scripts missing, no GPT route), OR about to report a run that degraded or did not happen. |
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Reporting a degraded or substituted run — §7's coverage rule, which the prerequisite ladder's census rows cite. |
+| `references/cluster-gates.md` | Cluster-mode rules: §11 preflight, gate bullets, 4a scoring, test scope, outcome capture, stale clusters. | `hasClustering` or `--autonomous` — before Step 0.7's checks, the Step 3 gate, or a cluster's fix-gate. |
+| `references/consolidated-gate.md` | Steps 3C.1 and 3C.2 — close-out execution and the consolidated final review over the union diff. | The last cluster has cleared (Step 3C.1 onwards). |
 | `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Autonomous mode's consolidated Gemini gate, OR no `GEMINI_API_KEY` (the ladder picks the substitute). |
 | `references/meta-review.md` | Automatic meta-review at the round cap: triggers, guard, records, overrides, opt-out. | Exit 4 `META_*`, or a round admitted. |
 | `references/remediate-mode.md` | REMEDIATE mode — fix triaged post-ship findings against an accepted plan without replaying the full cycle. | The mode is REMEDIATE (Step R), OR the user asks to skip /audit-plan because the plan is already accepted. |
 | `references/clustered-execution.md` | Step 3C detail — cluster-state schema, author-tier hint, scope-flag incident, 4a measurement, round-2 rationale. | Step 3C — first read/write of `.audit/cycle-cluster-state.json`, an `author-tier:` hint, OR a cluster's scope, class or gate is contested. |
 | `references/orchestration-rationale.md` | Why /cycle's linear steps are shaped as they are — inline dispatch, plan deps, empty-diff guard, persona URL, ship. | A linear step's rule (Steps 0–7, outside 3C) is questioned or looks safe to skip. |
 | `references/ci-wait.md` | Step 7 CI wait - every check on the pushed head, into the done report; no merging. | Step 7 - a PR was pushed; before the done report. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /cycle —

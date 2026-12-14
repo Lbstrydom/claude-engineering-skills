@@ -64,3 +64,12 @@ Exit `0` complete, `3` at least one item `failed` (INCOMPLETE: re-run), `2` bad 
 - v1 checks the stored artifact; it does not rebuild the evidence from the repo, so a forged pack with a recomputed hash is not
   caught (follow-up in the plan's Implementation Log).
 - The final-review `wrongly_dismissed` items keep their own protocol (`references/gemini-gate.md`).
+
+## Rebuttal (what verification does not settle)
+
+Send `inconclusive`, `over-cap` and `failed` items, and any verdict you still dispute, to rebuttal:
+
+```bash
+REBUTTAL_FILE=.claude/tmp/rebuttal.md   # the rebuttal text you wrote for the disputed finding(s)
+node scripts/openai-audit.mjs rebuttal "$PLAN_FILE" "$REBUTTAL_FILE" --out .audit/$SID-resolution.json 2>.audit/$SID-rebuttal-stderr.log
+```

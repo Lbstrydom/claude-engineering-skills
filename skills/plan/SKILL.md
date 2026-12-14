@@ -18,13 +18,12 @@ description: |
 allowed-tools: Bash(node scripts/cross-skill.mjs detect-stack)
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -98,7 +97,7 @@ Lazy reference loading by scope:
 ## Phase 0.5 — Architectural-memory Neighbourhood
 
 If the architectural memory is populated for this repo (a prior
-`npm run arch:refresh` succeeded), consult the symbol-index for near-duplicates BEFORE proposing new code:
+`node scripts/symbol-index/refresh.mjs` succeeded), consult the symbol-index for near-duplicates BEFORE proposing new code:
 
 ```bash
 node scripts/cross-skill.mjs get-neighbourhood --json '{
@@ -111,7 +110,7 @@ node scripts/cross-skill.mjs get-neighbourhood --json '{
 Inline the returned `markdown` field as **"Neighbourhood considered"**
 near the top of the plan output. Handle by state:
 
-- `cloud:false` or `repoRegistered:false` → emit literal `npm run arch:refresh` hint; proceed (nothing compared).
+- `cloud:false` or `repoRegistered:false` → emit literal `node scripts/symbol-index/refresh.mjs` hint; proceed (nothing compared).
 - `cloud:true, records:[]` → "No near-duplicates found — proceed" only if `coverage.status:"verified"`, else absence of evidence: search by hand.
 - `EMBEDDING_MISMATCH` / `RPC_ERROR` → emit `_consultation failed: <code>; plan proceeds without architectural context_`; continue.
 - `BAD_INPUT` → surface to user, abort plan generation.
@@ -639,6 +638,6 @@ in Phase 0 tells you which ones).
 | `references/budget-steering.md` | Phase 0.5d — steer new modules into a feature folder when a target domain is near its size ceiling. | Phase 0.5d printed a NEAR CEILING or SECOND CROSSING line. |
 | `references/living-record.md` | A plan's living record — the five sections, their field rules, and the bar that a fresh session resumes from the file. | Phase 6 §0 — writing the living record. |
 | `references/campaign.md` | Campaign mode — the C1-C12 contract an evaluation or test campaign plan must carry, and the dress-rehearsal gate. | `--campaign` was passed, OR the plan's output is a measurement (eval, test set, experiment). |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /plan —
