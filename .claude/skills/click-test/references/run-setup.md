@@ -47,9 +47,9 @@ evaluated. Always check `typeof` first:
 ```js
 // browser_evaluate
 (async () => {
-  // Set both: the origin of the owned `url` (a redirect can land elsewhere), and --force-cache-bust.
-  const TARGET = 'https://the-app.example', FORCED = false;
-  if (!FORCED && location.origin !== TARGET) return { unregistered: 0, cachesDeleted: 0, failed: [`wrong-origin ${location.origin}`] };
+  // The origin of `url`, own app or --force-cache-bust alike: a redirect can land on someone else's.
+  const TARGET = 'https://the-app.example';
+  if (location.origin !== TARGET) return { unregistered: 0, cachesDeleted: 0, failed: [`wrong-origin ${location.origin}`] };
   let unregistered = 0, cachesDeleted = 0;
   const failed = []; // what failed: "list-sw", "sw <scope>", "list-caches", "cache <name>"
   // Count what was removed, not what was found: both calls resolve to false on failure.
