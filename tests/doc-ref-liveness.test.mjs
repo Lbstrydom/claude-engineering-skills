@@ -151,6 +151,10 @@ describe('scanReferences verdicts', () => {
   it('pins never count toward the gated references', () => {
     assert.equal(gatedCount(scan('src/live.js:1 (deadbee)', { kinds: ['pin'] }).summary), 0);
   });
+  it('a pin budget breach makes the scan incomplete', () => {
+    const r = scan('src/live.js:1 (deadbee) src/live.js:2 (deadbee)', { limits: { ...LIMITS, citationsPerDocument: 1 } });
+    assert.ok(r.summary.incomplete.includes('pin-budget'));
+  });
   it('an input error makes the scan incomplete', () => {
     const r = scan('src/live.js', { inputErrors: [{ label: 'bad.md', reason: 'EACCES' }] });
     assert.equal(r.summary.complete, false);
@@ -198,6 +202,14 @@ describe('inputs', () => {
     };
     const r = readMemoryInputs(dir, { fs: swapping });
     assert.ok(r.inputErrors.some((e) => e.label === 'b.md' && e.reason === 'entry-changed'));
+  });
+  it('context inputs are bounded and read through the verified path', () => {
+    const big = readContextInputs(dir, { limits: { ...LIMITS, documentsPerRun: 1 } });
+    assert.ok(big.inputErrors.some((e) => e.label === 'CLAUDE.md' && e.reason === 'document-budget'));
+    fs.mkdirSync(path.join(dir, 'AGENTS.md'));
+    try {
+      assert.ok(readContextInputs(dir).inputErrors.some((e) => e.label === 'AGENTS.md' && e.reason === 'not-a-file'));
+    } finally { fs.rmdirSync(path.join(dir, 'AGENTS.md')); }
   });
   it('context inputs require AGENTS.md and CLAUDE.md', () => {
     const r = readContextInputs(REPO);

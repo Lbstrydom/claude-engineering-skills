@@ -14,31 +14,10 @@ import { execFileSync } from './child-process.mjs';
 import { LIMITS } from './doc-citations.mjs';
 
 export const MEMORY_DOCUMENTS_PER_RUN = 1000;
+/** Past this multiple of the budget the directory is not a memory dir; refuse it unlisted. */
+const ENTRY_CEILING_FACTOR = 10;
 const CONTEXT_REQUIRED = ['AGENTS.md', 'CLAUDE.md'];
 const CONTEXT_DIRS = ['.claude/rules', '.github/instructions'];
-
-export function readContextInputs(repoRoot, { fs = nodeFs, limits = LIMITS } = {}) {
-  const inputs = [];
-  const inputErrors = [];
-  let listed = [];
-  try {
-    listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limits.gitCallMs,
-    }).split('\0').filter((f) => f.endsWith('.md'));
-  } catch {
-    inputErrors.push({ label: CONTEXT_DIRS.join(', '), reason: 'list-failed' });
-  }
-  for (const rel of [...CONTEXT_REQUIRED, ...listed]) {
-    try {
-      const abs = path.join(repoRoot, rel);
-      if (fs.statSync(abs).size > limits.documentBytes) throw Object.assign(new Error('big'), { code: 'too-large' });
-      inputs.push({ label: rel, text: fs.readFileSync(abs, 'utf8') });
-    } catch (e) {
-      inputErrors.push({ label: rel, reason: e.code ?? 'read-failed' });
-    }
-  }
-  return { inputs, inputErrors };
-}
 
 /** Read one entry through one descriptor, only if it is still the file that was `lstat`ed. */
 function readVerified(fs, abs, limits) {
@@ -63,13 +42,44 @@ function readVerified(fs, abs, limits) {
   }
 }
 
+/** One verified read, filed as a snapshot or as an input error. */
+function readInto({ inputs, inputErrors }, fs, abs, label, limits) {
+  try {
+    const r = readVerified(fs, abs, limits);
+    if (r.reason) inputErrors.push({ label, reason: r.reason });
+    else inputs.push({ label, text: r.text });
+  } catch (e) {
+    inputErrors.push({ label, reason: e.code ?? 'read-failed' });
+  }
+}
+
+export function readContextInputs(repoRoot, { fs = nodeFs, limits = LIMITS } = {}) {
+  const inputs = [];
+  const inputErrors = [];
+  let listed = [];
+  try {
+    listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS], {
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limits.gitCallMs,
+    }).split('\0').filter((f) => f.endsWith('.md'));
+  } catch {
+    inputErrors.push({ label: CONTEXT_DIRS.join(', '), reason: 'list-failed' });
+  }
+  [...CONTEXT_REQUIRED, ...listed].forEach((rel, i) => {
+    if (i >= limits.documentsPerRun) inputErrors.push({ label: rel, reason: 'document-budget' });
+    else readInto({ inputs, inputErrors }, fs, path.join(repoRoot, rel), rel, limits);
+  });
+  return { inputs, inputErrors };
+}
+
 /** @returns {{inputs, inputErrors, entries: Set<string>}|null} null when the dir cannot be listed */
 export function readMemoryInputs(dir, { fs = nodeFs, limits = LIMITS, maxDocuments = MEMORY_DOCUMENTS_PER_RUN } = {}) {
   let root;
   let names;
   try {
     root = fs.realpathSync(dir);
-    names = fs.readdirSync(root).filter((n) => n.endsWith('.md')).sort();
+    names = fs.readdirSync(root).filter((n) => n.endsWith('.md'));
+    if (names.length > maxDocuments * ENTRY_CEILING_FACTOR) return null;
+    names.sort();
   } catch {
     return null;
   }
@@ -77,13 +87,7 @@ export function readMemoryInputs(dir, { fs = nodeFs, limits = LIMITS, maxDocumen
   const inputErrors = [];
   names.forEach((name, i) => {
     if (i >= maxDocuments) { inputErrors.push({ label: name, reason: 'document-budget' }); return; }
-    try {
-      const r = readVerified(fs, path.join(root, name), limits);
-      if (r.reason) inputErrors.push({ label: name, reason: r.reason });
-      else inputs.push({ label: name, text: r.text });
-    } catch (e) {
-      inputErrors.push({ label: name, reason: e.code ?? 'read-failed' });
-    }
+    readInto({ inputs, inputErrors }, fs, path.join(root, name), name, limits);
   });
   return { inputs, inputErrors, entries: new Set(names) };
 }

@@ -202,6 +202,8 @@ export function scanReferences(inputs, {
     summary.parsed.pin = pins.summary.citationsParsed;
     for (const k of ['ok', 'moved', 'drifted', 'unresolvable']) summary[k] += pins.summary[k];
     findings.push(...pins.findings.map((f) => ({ ...f, kind: 'pin' })));
+    // A pin VERDICT is report-only; a pin the budget never let us check is an unfinished scan.
+    if (pins.findings.some((f) => String(f.reason).endsWith('-budget'))) incomplete('pin-budget');
   }
 
   const vocab = kinds.includes('path') ? buildVocabulary(git, repoRoot, fs) : { ok: true, names: new Set(), rootNames: new Set() };
