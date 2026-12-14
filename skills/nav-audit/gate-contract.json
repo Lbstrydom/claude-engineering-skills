@@ -32,13 +32,6 @@
       "id": "gate-exit-1-on-regression",
       "kind": "document-only",
       "reason": "'With --gate, exit 1 only when a declared-intent regression appears on the changed surface' needs a fixture with an observed nav graph, a nav-contract.json declaring intent, AND a git diff producing a genuine regression on the changed surface — a multi-artifact setup that also depends on the diff-scope resolver. Constructing that deterministically is beyond a minimal cli-exit fixture; the two exit-2 tool-error paths are bound executably above, and this exit-1 path is document-only until (if ever) it earns a dedicated fixture."
-    },
-    {
-      "id": "unproven-auth-degrades-to-unverified",
-      "kind": "document-only",
-      "statedIn": "skills/nav-audit/SKILL.md",
-      "stated": "when it is not seen, verdicts **degrade to `unverified`**",
-      "reason": "The degradation is performed by scripts/nav-audit.mjs from live sentinel evidence; it needs a live app and a browser, so no cli-exit recipe in the closed registry can reach it."
     }
   ],
   "ignoredCandidates": [
@@ -93,6 +86,10 @@
     {
       "line": "| `examples/example-report.md` | A sample /nav-audit run: findings, destination table, mermaid drilldown, and the gate-vs-advisory split. | Output shape. |",
       "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Reference-index row describing the example report."
+    },
+    {
+      "line": "when it is not seen, verdicts **degrade to `unverified`** — never read them as `misplaced`/`missing`.",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Restates behaviour enforced by scripts/nav-audit.mjs from live sentinel evidence (needs a browser and live app, no cli-exit recipe); detail in references/bootstrap-and-auth.md."
     }
   ]
 }
