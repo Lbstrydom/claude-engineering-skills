@@ -180,10 +180,9 @@ const HYDRATION_PROBES = [
       const plan = computeHydrationPlan(ctx);
       // Round-5 audit M12: a package.json that exists but couldn't be
       // read/parsed is a repo-integrity problem, not "no package name" —
-      // surfacing it as unknown (rather than silently falling through to
-      // whatever plan.code a null name produced) tells the operator what's
-      // actually wrong instead of a possibly-unrelated hydration verdict.
-      if (plan.packageNameError) return { status: 'unknown', detail: plan.packageNameError };
+      // it FAILS the probe (an `unknown` passes --gate), rather than falling through to
+      // whatever hydration verdict a null name happens to produce.
+      if (plan.packageNameError) return { status: 'fail', detail: plan.packageNameError };
       if (plan.code === 'source-repo') return { status: 'not_applicable', detail: plan.message };
       if (plan.code === 'main-checkout') return { status: 'pass', detail: plan.message };
       if (plan.code === 'no-git' || plan.code === 'no-tooling-in-main' || plan.code === 'no-stamp') {
@@ -200,7 +199,7 @@ const HYDRATION_PROBES = [
     fix: CONSUMER_HYDRATE_NPM_SCRIPT,
     run(ctx) {
       const plan = computeHydrationPlan(ctx);
-      if (plan.packageNameError) return { status: 'unknown', detail: plan.packageNameError };
+      if (plan.packageNameError) return { status: 'fail', detail: plan.packageNameError };
       if (plan.code === 'source-repo') {
         return { status: 'not_applicable', detail: 'source repo — tooling is tracked, no remedy needed' };
       }
