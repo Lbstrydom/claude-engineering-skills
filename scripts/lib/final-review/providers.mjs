@@ -534,17 +534,20 @@ function assertAzureClaudeReady({ azure = azureConfig, env = process.env } = {})
  * @returns {string|null}
  */
 /**
- * A path made safe to paste into a suggested command. SINGLE quotes, because they are literal in BOTH a POSIX shell
- * and PowerShell (no `$` expansion, no escape character), which double quotes are not: inside them PowerShell expands
- * `$` and escapes with a backtick, so a backslash escape is not portable. An embedded `'` is doubled, PowerShell's
- * escape; a POSIX shell reads `'a''b'` as `ab`, so such a path is flagged as PowerShell-only rather than mis-shown.
- * A plain path is shown bare, as before.
+ * A path made safe to paste into a suggested command. SINGLE quotes are literal in both a POSIX shell and PowerShell (no
+ * `$` expansion), so they are used whenever the path holds no `'`. A path holding `'` is double-quoted when nothing in it
+ * expands inside double quotes; otherwise no one spelling serves both shells, and the host's shell decides: PowerShell
+ * doubles the quote, a POSIX shell closes, escapes and reopens. Never a note inside the string: it is pasted as part of
+ * the command. A plain path is shown bare.
  * @param {string} p
+ * @param {string} [platform]
  * @returns {string}
  */
-export function quoteForDisplay(p) {
-  if (!/[\s"'`$&|;<>(){}*?!#,@%^~[\]=]/.test(p)) return p;
-  return p.includes("'") ? `'${p.replaceAll("'", "''")}' (PowerShell quoting)` : `'${p}'`;
+export function quoteForDisplay(p, platform = process.platform) {
+  if (!/[\s"'`$&|;<>(){}*?!#,@%^~[\]=\\]/.test(p)) return p;
+  if (!p.includes("'")) return `'${p}'`;
+  if (!/[$`"\\!]/.test(p)) return `"${p}"`;
+  return platform === 'win32' ? `'${p.replaceAll("'", "''")}'` : `'${p.replaceAll("'", "'\\''")}'`;
 }
 
 export function describeAzureClaudeGap(azure, env = {}) {

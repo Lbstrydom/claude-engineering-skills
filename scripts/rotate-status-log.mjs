@@ -61,10 +61,17 @@ const ROOT_LOG = path.join(REPO, 'status.md');
  * content. Re-running after a partial apply is safe: an archive whose content
  * already matches is not a collision.
  *
- * @param {{repo: string, archives: Array<{month: string, path: string, body: string}>, rootBody: string}} args
- * @returns {{ok: true} | {ok: false, collisions: string[]}}
+ * `original` is the canonical status.md the conservation proof was run on: if the file no longer matches it, the proof is
+ * about some other content and nothing is written. It is re-checked just before the root write (there is no lock shared with
+ * other writers, so this narrows the window; it cannot close it).
+ *
+ * @param {{repo: string, archives: Array<{month: string, path: string, body: string}>, rootBody: string, original: string}} args
+ * @returns {{ok: true} | {ok: false, collisions: string[], stale?: boolean}}
  */
-export function applyRotation({ repo, archives, rootBody }) {
+export function applyRotation({ repo, archives, rootBody, original }) {
+  if (typeof original !== 'string') throw new TypeError('applyRotation: `original` (the proven status.md) is required');
+  const moved = () => canonicalize(fs.readFileSync(path.join(repo, 'status.md'), 'utf-8')) !== original;
+  if (moved()) return { ok: false, stale: true, collisions: [] };
   const archiveDir = path.join(repo, 'docs', 'status');
   const manifestPath = path.join(archiveDir, 'rotation-manifest.json');
   fs.mkdirSync(archiveDir, { recursive: true });
@@ -112,6 +119,7 @@ export function applyRotation({ repo, archives, rootBody }) {
   atomicWriteFileSync(manifestPath, `${JSON.stringify(existing, null, 2)}\n`);
 
   // Same reasoning as the archives: reproduce the original's own byte shape.
+  if (moved()) return { ok: false, stale: true, collisions: [] };
   atomicWriteFileSync(path.join(repo, 'status.md'), rootBody);
   return { ok: true };
 }
@@ -220,7 +228,13 @@ function main() {
     repo: REPO,
     archives: plan.map((p) => ({ month: p.month, path: p.path, body: byMonth.get(p.month).map((e) => e.body).join('\n') })),
     rootBody: [preamble, retainedBody].filter((s) => s !== '').join('\n'),
+    original,
   });
+  if (applied.stale) {
+    process.stderr.write('rotate-status-log: REFUSED — status.md changed while rotating. status.md was not replaced; re-run.\n');
+    process.exitCode = 1;
+    return;
+  }
   if (!applied.ok) {
     process.stderr.write(
       'rotate-status-log: REFUSED — these archives already exist with different content:\n'

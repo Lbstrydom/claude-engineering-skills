@@ -34,7 +34,7 @@ function makeRepo() {
 const args = (repo) => ({
   repo,
   archives: [{ month: '2026-08', path: 'docs/status/2026-08.md', body: ARCHIVE_BODY }],
-  rootBody: ROOT_NEW,
+  rootBody: ROOT_NEW, original: ROOT_OLD,
 });
 
 test('happy path: archive, manifest and the truncated root log are all written', () => {
