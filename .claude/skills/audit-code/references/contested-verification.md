@@ -1,5 +1,5 @@
 ---
-summary: Quoted-line verification of contested findings: flow, item states, exit codes.
+summary: Disputes.
 ---
 
 # Contested-finding verification

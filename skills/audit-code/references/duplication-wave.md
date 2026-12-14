@@ -1,5 +1,5 @@
 ---
-summary: Duplication wave (Wave 5) — what it scans, the @duplicate-justification pragma, test-dir and orphan rules.
+summary: Duplication wave.
 ---
 
 # Duplication wave (Wave 5, automatic)

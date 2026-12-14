@@ -1,5 +1,5 @@
 ---
-summary: Delta verify: a cheap audit of a small commit after the audit.
+summary: Post-audit small fix.
 ---
 
 # Delta verify — a small fix after the audit

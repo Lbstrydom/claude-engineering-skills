@@ -1,5 +1,5 @@
 ---
-summary: Pivot rule - findings recurring in one file or concern for 3 consecutive rounds mean rethink the design, not loop.
+summary: Recurring findings.
 ---
 
 # Pivot rule - an earlier exit with a rethink

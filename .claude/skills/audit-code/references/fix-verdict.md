@@ -1,5 +1,5 @@
 ---
-summary: Deciding a prior finding is resolved - fixed, still_broken or inconclusive, and the three things that never prove a fix.
+summary: Fix verdicts.
 ---
 
 # Is it fixed?

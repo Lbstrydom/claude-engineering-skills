@@ -1,5 +1,5 @@
 ---
-summary: Step 3.5b — the manual triage-outcome command, for when the automatic recording did not run.
+summary: Manual outcome command.
 ---
 
 # Recording triage outcomes by hand — Step 3.5b

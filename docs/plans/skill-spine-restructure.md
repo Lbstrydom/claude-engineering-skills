@@ -11,11 +11,11 @@
 - [x] Plan audited (`/audit-plan`) and approved (2026-12-14 18:10)
 - [x] Cluster A — convention doc + explain, investigate, fleet, nav-audit (PR open, audit converged) (PR #699)
 - [x] Cluster B — brainstorm, audit-plan, ux-lock, click-test (PR #700)
-- [ ] Cluster C — plan, cycle, persona-test
-- [ ] Cluster D — ship-checked
-- [ ] Cluster E — audit-code + the hard cap + debt resolution
+- [x] Cluster C — plan, cycle, persona-test (PR #702)
+- [x] Cluster D — ship-checked (PR #704)
+- [x] Cluster E — audit-code + the hard cap + debt resolution (PR #705)
 
-**Stopping point**: plan approved (approve_with_debt, both debt items folded in); next: Cluster A.
+**Stopping point**: all five clusters built; PR #705 awaiting merge.
 
 ## Surprises & Discoveries
 - The 2026-09 attempt on ship (`docs/plans/ship-skill-size-reduction.md`, CLOSE-OUT RESULT row) stopped at 66,002 chars because its rule kept "every command, every printed template" inline. That rule, not the content, made 12,000 unreachable. Evidence: the plan's own Testing Strategy row (`docs/plans/ship-skill-size-reduction.md:300 (6f43375e)`).

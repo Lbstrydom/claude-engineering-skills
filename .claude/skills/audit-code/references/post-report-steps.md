@@ -1,8 +1,12 @@
 ---
-summary: Steps 6.5–6.7 — telemetry dashboard, solo control, recommender ranking, cross-surface honesty clause.
+summary: Steps 6.5-6.7.
 ---
 
 # Steps 6.5–6.7 — after the report card
+
+Steps 6.5, 6.6 and 6.7 are read-only/idempotent (6.5 rewrites a gitignored local page). Step 6.5b
+(paid runs, store writes) is **side-effecting**: after a compaction, never re-run or skip on inference;
+if this session's own output does not show it completed, stop and report.
 
 ## Step 6.5 — Regenerate Telemetry Dashboard (advisory, source-repo only)
 
@@ -87,3 +91,19 @@ assertion / a declared `data-engine-claim` surface) and **nudge the author to de
 the value as a `data-engine-claim` surface** so persona-test `--mode consistency`
 verifies it at runtime. Affordance/intent judgements stay out of scope — this is only
 the "two surfaces must show the same number" check.
+
+## Step 6.6 — the command
+
+Suggest the FEW additional lenses that fit THIS
+change, grounded in the final-round audit result:
+
+```bash
+FINAL_ROUND=2   # the last round actually run
+node scripts/cross-skill.mjs recommend-skills --findings ".audit/$SID-r$FINAL_ROUND-result.json" --just-ran audit-code --format human
+```
+
+Print the card verbatim if non-empty; **if it's empty, say nothing** (silence is correct, not a failure).
+
+## Step 6.7 — when it applies
+
+The change adds a user-visible dynamic value another surface also shows, or a `derived-state-parity` finding was raised.
