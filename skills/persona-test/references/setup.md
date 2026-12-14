@@ -58,11 +58,12 @@ cloud storage AND a resolved repo identity.
 
 ## Phase 1 — login-gated target
 
-First check whether the MCP session is already authenticated; if not and this
-is a repeat session, ask whether a `--storage-state` bootstrap exists. Seed it
-**before the MCP server connects** — `.mcp.json` is read once, so a mid-session
-seed is never re-read. → `references/run-loop-detail.md` §Phase 1 +
-`references/auth-bootstrap.md`.
+First check whether the MCP session is already authenticated; checking connects
+the server, and `.mcp.json` / storage state are read **only at connect**. So if
+it is not and this is a repeat session, ask whether a `--storage-state`
+bootstrap exists, seed it, then **reconnect the MCP server** and check again: a
+mid-session seed without a reconnect is never re-read. →
+`references/run-loop-detail.md` §Phase 1 + `references/auth-bootstrap.md`.
 
 ## Phase 1a — Device Profile Resolution
 
@@ -107,19 +108,32 @@ deployed". → `references/run-loop-detail.md` §Phase 1b.
 ```js
 // browser_evaluate
 (async () => {
-  const regs = await navigator.serviceWorker?.getRegistrations() ?? [];
-  await Promise.all(regs.map(r => r.unregister().catch(() => {})));
-  const keys = await caches?.keys() ?? [];
-  await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
-  return { unregistered: regs.length, cachesDeleted: keys.length };
+  const failed = [];
+  const list = (get, label) => get().catch(() => { failed.push(label); return []; });
+  const remove = async (items, op, label) => (await Promise.all(items.map(async (item) => {
+    const ok = await op(item).catch(() => false);
+    if (!ok) failed.push(label(item));
+    return ok;
+  }))).filter(Boolean).length;
+  // Both globals are undefined on non-secure origins; `?.` alone still throws there.
+  const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+  const regs = sw ? await list(() => sw.getRegistrations(), 'list-sw') : [];
+  const keys = typeof caches !== 'undefined' ? await list(() => caches.keys(), 'list-caches') : [];
+  return {
+    unregistered: await remove(regs, (r) => r.unregister(), (r) => `sw ${r.scope}`),
+    cachesDeleted: await remove(keys, (k) => caches.delete(k), (k) => `cache ${k}`),
+    failed,
+  };
 })()
 ```
 
 Then `browser_navigate({url})` again to force a fresh fetch. If the evaluate
-returns `{unregistered: 0, cachesDeleted: 0}`, the page had no SW — proceed
+returns zero counts and an empty `failed`, the page had no SW — proceed
 without the reload. Log the result one-line:
-`[cache-bust] unregistered <n> SW, cleared <n> caches`.
+`[cache-bust] unregistered <n> SW, cleared <n> caches`, adding
+`, FAILED: <failed entries> (stale assets may remain)` when `failed` is not empty.
 
 **Don't** treat a non-zero `cachesDeleted` as a finding — caches are normal.
 The finding-worthy event is when a fix doesn't appear after cache-bust;
-that's a real deploy failure, not a caching artefact.
+that's a real deploy failure, not a caching artefact — unless `failed` was not
+empty, when stale assets are still a possible cause: say so.

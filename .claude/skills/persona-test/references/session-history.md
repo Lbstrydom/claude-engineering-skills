@@ -61,10 +61,17 @@ uncertain findings aren't evidence of a pattern.
 
 The `persistent_p0s` view derives from `persona_test_sessions` and is
 subject to the same service-role RLS post-20260507. Until a dedicated
-cross-skill subcommand wraps it, derive client-side from the
-`get-persona-sessions-by-url` result above: count P0 findings with the
-same `element` + `observed` substring across the returned sessions; flag
-those appearing in ≥2 sessions with confidence ≥0.7.
+cross-skill subcommand wraps it, derive client-side from a deeper URL read (the
+view groups by URL, so run this even when you used the repo view above; 3
+sessions miss older recurrences):
+
+```bash
+node scripts/cross-skill.mjs get-persona-sessions-by-url --url "https://your-app.example.com" --limit 20 --select findings,created_at
+```
+
+Count P0 findings with the same `element` + `observed` substring across those
+sessions; flag those appearing in ≥2 sessions with confidence ≥0.7, and say the
+read covered at most 20 sessions.
 
 ## Graceful degradation
 
