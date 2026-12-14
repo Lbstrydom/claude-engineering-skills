@@ -7,11 +7,19 @@
  * Changing any of the three is allowed and deliberate: it ends the freeze, and the confirmation window must then start after
  * the NEW freeze. Update the constants and the doc section together, never one alone.
  *
+ * RETIRED 2026-12-14 (Louis): the pilot failed the sensitivity re-score of #693, so nothing is pinned any more. The
+ * constants below are the historical record; `verifyFrozen` reports `retired` unless a caller passes `retired: null`.
+ *
  * @module scripts/lib/checklist/frozen
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+
+export const RETIRED = Object.freeze({
+  on: '2026-12-14',
+  reason: 'checklist pilot retired (Louis) after the FAIL re-score, checks max 18 vs 12, #693',
+});
 
 export const FROZEN = Object.freeze({
   frozenOn: '2026-11-22',
@@ -41,10 +49,11 @@ export function seenPrsIn(prs) {
 
 const sha = (abs) => createHash('sha256').update(fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n')).digest('hex');
 
-/** @returns {{ok: boolean, frozenOn: string, mismatches: Array<{name: string, path: string, default: string, expected: string, actual: string|null}>}} */
-export function verifyFrozen(repoRoot, { checklistFile } = {}) {
+/** @returns {{ok: boolean, frozenOn: string, retired?: object, mismatches: Array<{name: string, path: string, default: string, expected: string, actual: string|null}>}} */
+export function verifyFrozen(repoRoot, { checklistFile, retired = RETIRED, files = FROZEN.files } = {}) {
+  if (retired) return { ok: true, frozenOn: FROZEN.frozenOn, retired, mismatches: [] };
   const mismatches = [];
-  for (const [name, { path: rel, sha256 }] of Object.entries(FROZEN.files)) {
+  for (const [name, { path: rel, sha256 }] of Object.entries(files)) {
     let actual = null;
     // The checklist a run is actually GIVEN (`--checklist`) is the one that must be frozen, not merely the committed file.
     const readPath = name === 'checklist' && checklistFile ? checklistFile : rel;

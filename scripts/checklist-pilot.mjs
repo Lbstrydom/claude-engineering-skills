@@ -8,7 +8,7 @@
  *   node scripts/checklist-pilot.mjs --kernel [--checklist <file>] [--json]
  *   node scripts/checklist-pilot.mjs --controls [--checklist <file>] [--json]   (per-entry control/negative verdicts)
  *   node scripts/checklist-pilot.mjs --verify-frozen                            (sha256 of checklist, matcher and scoring code vs the pinned constants)
- *   add --confirmation to --replay: refuses to run unless the instrument is the frozen one
+ *   add --confirmation to --replay: the pilot is RETIRED, so the record it writes says so and confirms nothing
  *
  * `--skip 30` is the held-out window (the 30 PRs before the pilot window). Writes patches and a throwaway fires log under
  * `--out-dir` (default a temp dir), never the repo's `.audit/` log. Source-repo-only; read-only on the repo.
@@ -88,7 +88,8 @@ async function main() {
       if (confirmation) {
         const seen = seenPrsIn(out.perPr.map((p) => p.pr));
         if (seen.length) throw new Error(`--confirmation refused: the window overlaps PRs already seen (${seen.join(', ')}; the pilot window and the held-out window are not a confirmation)`);
-        out.confirmation = { tip, skip, count: size, prs: out.perPr.map((p) => p.pr), window: out.window };
+        const { retired } = verifyFrozen(repoRoot, { checklistFile });
+        out.confirmation = { tip, skip, count: size, prs: out.perPr.map((p) => p.pr), window: out.window, ...(retired && { retired }) };
       }
     } else if (modes[0] === '--incidents') {
       out = incidentReplay({ repoRoot, outDir, checklistFile });

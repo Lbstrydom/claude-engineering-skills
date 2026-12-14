@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { globMatch } from '../glob-match.mjs';
 import { resolvePushRange } from '../push-range.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';

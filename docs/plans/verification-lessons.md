@@ -1,6 +1,6 @@
 # Plan: Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist
 - **Date**: 2026-11-21
-- **Status**: Approved
+- **Status**: Approved (Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; CLIs, CI workflow, audit pipeline, skill prose)
 - **Target domain(s)**: `audit-orchestration`, `install`, `shared-lib`, `skills-content`, `tests`

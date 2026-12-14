@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { clampToSchema } from '../scripts/lib/solo-control/cold-pass-support.mjs';
+import { createHash } from 'node:crypto';
 import { verifyFrozen, FROZEN } from '../scripts/lib/checklist/frozen.mjs';
 import { setActiveEmbeddingModelCmd } from '../scripts/lib/cross-skill/commands/arch-refresh.mjs';
 
@@ -33,11 +34,14 @@ describe('abbe309b: a frozen mismatch names the file that was hashed', () => {
         fs.copyFileSync(path.join(REPO, rel), path.join(tmp, rel));
       }
       fs.writeFileSync(path.join(tmp, 'custom-checklist.json'), '{"not":"frozen"}');
-      const v = verifyFrozen(tmp, { checklistFile: 'custom-checklist.json' });
+      // The pilot is retired, so nothing is pinned any more: pin this copy to keep the mismatch record tested.
+      const files = Object.fromEntries(Object.entries(FROZEN.files).map(([name, { path: rel }]) => [name,
+        { path: rel, sha256: createHash('sha256').update(fs.readFileSync(path.join(tmp, rel), 'utf8').replace(/\r\n/g, '\n')).digest('hex') }]));
+      const v = verifyFrozen(tmp, { checklistFile: 'custom-checklist.json', retired: null, files });
       const m = v.mismatches.find((x) => x.name === 'checklist');
       assert.equal(m.path, 'custom-checklist.json');
       assert.equal(m.default, FROZEN.files.checklist.path);
-      assert.equal(verifyFrozen(tmp).ok, true, 'control: the committed default verifies');
+      assert.equal(verifyFrozen(tmp, { retired: null, files }).ok, true, 'control: the committed default verifies');
     } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });

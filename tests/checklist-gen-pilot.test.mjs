@@ -89,8 +89,8 @@ test('replayWindow takes PR squash commits first-parent from a pinned tip, honou
 
 test('kernelEstimate anchors every entry in AGENTS.md and the range is ordered', () => {
   const k = kernelEstimate({ repoRoot: REPO });
-  // These five sentences LEFT AGENTS.md for path-scoped rules (docs/plans/path-scoped-context.md). pilot.mjs is a frozen
-  // instrument (checklist/frozen.mjs), so it is not taught the new location; instead the test proves each one is
+  // These five sentences LEFT AGENTS.md for path-scoped rules (docs/plans/path-scoped-context.md). pilot.mjs was the
+  // frozen instrument (checklist/frozen.mjs, retired 2026-12-14), so it was not taught the new location; instead the test proves each one is
   // unanchored only because it moved: its anchor (copied from pilot.mjs ANCHORS) is in .claude/rules and not in AGENTS.md.
   // Any OTHER unanchored entry still fails here.
   const MOVED = {
