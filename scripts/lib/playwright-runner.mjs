@@ -27,7 +27,7 @@
  *
  * @module scripts/lib/playwright-runner
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';

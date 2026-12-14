@@ -26,7 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { atomicWriteFileSync } from '../file-io.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { GATE_EVIDENCE_RELPATH } from './gate-evidence.mjs';
 import { RUN_ID_RE } from '../commit-trailers.mjs';
 import { DELTA_LIMITS, buildDeltaRecord, deltaVerdict, evaluateDelta, formatDeltaNote } from './delta-verify.mjs';

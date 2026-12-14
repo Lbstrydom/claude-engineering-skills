@@ -23,7 +23,7 @@
  * @module scripts/lib/fleet/git-facts
  */
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { resolveBaseFreshness } from '../git-freshness.mjs';
 import { OID_PATTERN, OID_RE, isOid } from './contracts.mjs';

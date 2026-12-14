@@ -18,7 +18,7 @@
  * @module scripts/lib/friction/retro/repo-resolve
  */
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../../child-process.mjs';
 import { resolveRepoIdentity } from '../../repo-identity.mjs';
 
 const WORKTREE_SUFFIX_RE = /[\\/]\.claude[\\/]worktrees[\\/][^\\/]+(?:[\\/].*)?$/i;

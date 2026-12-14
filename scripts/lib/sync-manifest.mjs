@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import https from 'node:https';
-import { execSync } from 'node:child_process';
+import { execSync } from './child-process.mjs';
 import { z } from 'zod';
 import { atomicWriteFileSync } from './file-io.mjs';
 

@@ -46,7 +46,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from './lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { assertKnownFlags, ArgvError, argOption, hasFlag } from './lib/cli-io.mjs';
 // The ONE admission oracle. Imported, never restated — a second copy of the

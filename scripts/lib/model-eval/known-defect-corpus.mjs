@@ -17,7 +17,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { parseDiffFile } from '../diff-annotation.mjs';
 import { atomicWriteFileSync, normalizePath } from '../file-io.mjs';
 import { assertEgressSafe, isPathSensitive } from '../sensitive-egress-gate.mjs';

@@ -10,7 +10,7 @@
 
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 /**
  * Write a JSON object to stdout followed by a newline. The standard

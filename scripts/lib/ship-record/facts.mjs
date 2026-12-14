@@ -11,7 +11,7 @@
  *
  * @module scripts/lib/ship-record/facts
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { classifyGhFailure } from '../fleet/gh-facts.mjs';
 import { parseRollupManifest } from '../fleet/rollup.mjs';

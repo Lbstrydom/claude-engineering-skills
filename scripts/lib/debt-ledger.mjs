@@ -54,7 +54,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { atomicWriteFileSync } from './file-io.mjs';
 import { blockingSleep } from './retry-transient-fs.mjs';
 import { PersistedDebtEntrySchema, normalizeClassificationEnvelope } from './schemas.mjs';

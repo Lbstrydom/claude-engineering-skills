@@ -19,7 +19,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from './child-process.mjs';
 import { z } from 'zod';
 import { atomicWriteFileSync, canonicalizeEol } from './file-io.mjs';
 import { fmtMs, toShellExitCode } from './cli-io.mjs';

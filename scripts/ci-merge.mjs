@@ -38,7 +38,7 @@
  *
  * @module scripts/ci-merge
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { ArgvError, assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { ghEnvFor } from './lib/fleet/gh-account.mjs';

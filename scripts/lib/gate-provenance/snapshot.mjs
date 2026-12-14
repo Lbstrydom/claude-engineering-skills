@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync, execFileSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { isSafeGitRevision } from '../vcs.mjs';
 import { expandRegistry, gateEntryPoints, gateSpawns, parseRegistry, REGISTRY_PATH } from './registry.mjs';

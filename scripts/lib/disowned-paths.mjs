@@ -48,7 +48,7 @@
  *
  * @module scripts/lib/disowned-paths
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 /**
  * The ownership rule in force, as a DECLARED identity.

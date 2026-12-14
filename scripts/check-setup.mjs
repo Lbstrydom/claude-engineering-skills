@@ -716,7 +716,7 @@ function printJsonReport(report) {
 
 // ── Consistency-mode (Phase 6.5 — Playwright bootstrap probe) ────────────────
 
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from './lib/child-process.mjs';
 import { promisify } from 'node:util';
 import {
   detectPackageManager, packageManagerInvocation, execBinaryArgs,

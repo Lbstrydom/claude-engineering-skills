@@ -18,7 +18,7 @@
  */
 
 import './lib/load-env.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { classifyPath } from './lib/sensitive-paths.mjs';

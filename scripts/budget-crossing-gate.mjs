@@ -21,7 +21,7 @@
  */
 import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, finishAndExit, requiredFlagValue } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { defaultRunGit } from './lib/budget-crossing/git.mjs';

@@ -51,7 +51,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, finishAndExit, toShellExitCode } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { resolvePushRange, branchOwnedChangedFiles } from './lib/push-range.mjs';

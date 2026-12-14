@@ -42,7 +42,7 @@
  * @module scripts/lib/anthropic-client
  */
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from './child-process.mjs';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { resolveClaudeRouteFromEnv, auditClaudeRoute } from './azure-claude-route.mjs';

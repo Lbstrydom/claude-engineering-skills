@@ -811,7 +811,7 @@ async function main() {
     const allowlistBase = resolveAllowlistBase({ source: scopeResolution.source, explicitBase, resolve: (a) => resolveRangeSnapshot({ ...a, run: makeGitRunner(process.cwd()) }) }); if (allowlistBase) diffBase = allowlistBase;
     if (scopeResolution.source !== 'allowlist' && scopeMode === 'diff') {
       try {
-        const { execFileSync } = await import('node:child_process');
+        const { execFileSync } = await import('./lib/child-process.mjs');
         // Dirty-aware base resolution (only when --base was not explicit).
         // A dirty working tree means the operator is auditing UNCOMMITTED work
         // → base at HEAD so an already-committed (and usually already-audited)
@@ -919,7 +919,7 @@ async function main() {
     let ctxCommitSha = null;
     let ctxWorkingTreeDirty = false;
     try {
-      const { execFileSync } = await import('node:child_process');
+      const { execFileSync } = await import('./lib/child-process.mjs');
       ctxCommitSha = execFileSync('git', ['rev-parse', 'HEAD'], {
         encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000,
       }).trim() || null;
@@ -1131,7 +1131,7 @@ async function main() {
           if (planRepoId) {
             let commitSha = null, branch = null;
             try {
-              const { execFileSync } = await import('node:child_process');
+              const { execFileSync } = await import('./lib/child-process.mjs');
               commitSha = execFileSync('git', ['rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
               branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
             } catch { /* not a git repo */ }

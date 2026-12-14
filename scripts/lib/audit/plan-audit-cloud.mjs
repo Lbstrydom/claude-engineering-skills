@@ -74,7 +74,7 @@ export function planRunCostUsd(result, model = openaiConfig.model, usageOverride
 async function gitAnchor() {
   let commitSha = null, branch = null;
   try {
-    const { execFileSync } = await import('node:child_process');
+    const { execFileSync } = await import('../child-process.mjs');
     commitSha = execFileSync('git', ['rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
     branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
   } catch { /* not a git repo, or git not on PATH */ }

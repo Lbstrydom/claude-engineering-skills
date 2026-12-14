@@ -27,7 +27,7 @@
  * @module scripts/knip-gate
  */
 
-import './lib/help-guard-run.mjs'; import { execFileSync } from 'node:child_process';
+import './lib/help-guard-run.mjs'; import { execFileSync } from './lib/child-process.mjs';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';

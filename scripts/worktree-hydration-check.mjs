@@ -17,7 +17,7 @@ import path from 'node:path';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { HYDRATION_NOT_HYDRATED_EXIT } from './lib/prepush-hydration-block.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { resolveMainWorktree } from './skills-hydrate.mjs';
 import { assessHydration, formatNotRun } from './lib/worktree-hydration.mjs';
 
