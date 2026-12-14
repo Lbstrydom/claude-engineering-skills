@@ -83,7 +83,7 @@ node scripts/cross-skill.mjs list-unremediated-acceptances --limit 20 --after ey
 
 ### 0.5j — Budget second crossing (BLOCKS)
 
-After the last commit, run `node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --text-file .claude/tmp/pr-body.md`:
+Between commit and push (§6.3), run `node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --text-file .claude/tmp/pr-body.md`:
 exit 1 or 2 **stops the ship**. `references/budget-crossing.md`.
 
 ### 0.5h — Upstream queue (source-repo only)

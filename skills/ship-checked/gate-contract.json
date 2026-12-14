@@ -90,6 +90,20 @@
       "statedIn": "skills/ship-checked/SKILL.md",
       "stated": "`measured: false` means the gate asked nothing",
       "reason": "Step 0.5a, added 2026-09-07 after a consumer measured the gate printing `gate silent` — the phrase for *no session exists* — while holding 2 open P0, because `--repo \"$PERSONA_TEST_REPO_NAME\"` was a shell expansion the host never populated. The DATA half is mechanically enforced and tested, and this reason names it so the claim is not unbacked: `explicit-preferred` resolves `--repo` -> PERSONA_TEST_REPO_NAME -> ambient git identity -> `{measured:false, reason}` (scripts/lib/cross-skill/scope.mjs), the handlers make NO store call against an unresolved scope, and tests/cross-skill-scope-resolver.test.mjs + tests/cross-skill-store-calls.test.mjs pin both directions — including that a NAMED repo never consults the ambient checkout and an unknown one is still UNKNOWN_REPO. Document-only for the same reason as unit-test-lock-refuses-unverifiable-claims and step-0-5-gates-non-blocking: what is being contracted HERE is which CARD /ship-checked prints from that payload, cross-skill.mjs exits 0 for every subcommand by design, and `cli-exit` is the only oracle in a CLOSED scenario registry — asserting an exit code the command never produces would itself be the fake-check class this suite exists to catch."
+    },
+    {
+      "id": "migration-realization-blocks-ship",
+      "kind": "document-only",
+      "statedIn": "skills/ship-checked/SKILL.md",
+      "stated": "`node scripts/ship-commit.mjs --check-migrations` — on a block, apply migrations first.",
+      "reason": "Real gate enforced by ship-commit.mjs at Step 6.3 (database-state trigger, covered by tests/db-schema-realization-live.test.mjs)."
+    },
+    {
+      "id": "budget-second-crossing-stops-ship",
+      "kind": "document-only",
+      "statedIn": "skills/ship-checked/SKILL.md",
+      "stated": "exit 1 or 2 **stops the ship**. `references/budget-crossing.md`.",
+      "reason": "Real gate: scripts/budget-crossing-gate.mjs exits 1/2 and has its own tests."
     }
   ],
   "ignoredCandidates": [
@@ -886,16 +900,8 @@
       "reason": "Restates unremediated-acceptances-never-blocks."
     },
     {
-      "line": "`node scripts/ship-commit.mjs --check-migrations` — on a block, apply migrations first.",
-      "reason": "Real gate enforced by ship-commit.mjs at Step 6.3 (database-state trigger, covered by tests/db-schema-realization-live.test.mjs); no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
-    },
-    {
-      "line": "After the last commit, run `node scripts/budget-crossing-gate.mjs --base \"origin/$DEST\" --text-file .claude/tmp/pr-body.md`:",
+      "line": "Between commit and push (§6.3), run `node scripts/budget-crossing-gate.mjs --base \"origin/$DEST\" --text-file .claude/tmp/pr-body.md`:",
       "reason": "Command line of the Step 0.5j budget gate; the script name carries the verb."
-    },
-    {
-      "line": "exit 1 or 2 **stops the ship**. `references/budget-crossing.md`.",
-      "reason": "Real gate: scripts/budget-crossing-gate.mjs exits 1/2 and has its own tests; no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
     },
     {
       "line": "Never copy CLAUDE.md over AGENTS.md. Run `node scripts/check-context-drift.mjs --strict`.",

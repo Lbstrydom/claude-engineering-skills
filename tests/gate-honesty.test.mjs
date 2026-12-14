@@ -116,7 +116,7 @@ const PINNED_DOCUMENT_ONLY = {
   // audit. The rule constrains what the AGENT writes into the invocation, so there
   // is no /audit-code exit code to bind — same shape as ship/category-a-never-staged.
   // The skill TEXT is guarded by tests/skill-staging-instructions.test.mjs.
-  'audit-code': ['mechanical-vs-architectural-label', 'rigor-pressure-stop', 'detector-blocks-convergence', 'convergence-census-and-label', 'round-1-passes-the-selected-scope', 'coverage-gate-fail-incomplete', 'changed-lines-unread-blocks-convergence'],
+  'audit-code': ['mechanical-vs-architectural-label', 'rigor-pressure-stop', 'detector-blocks-convergence', 'convergence-census-and-label', 'round-1-passes-the-selected-scope', 'coverage-gate-fail-incomplete', 'changed-lines-unread-blocks-convergence', 'unresolved-prerequisite-never-proceeds', 'load-bearing-never-silent-defer', 'defer-never-because-larger', 'guard-proven-red-then-green', 'labelled-zero-is-a-failure', 'final-gate-skip-is-declared', 'final-review-two-round-cap', 'release-blocking-never-debt'],
   'visual-audit': ['partial-matrix-refusal', 'vlm-advisory-only'],
   'ai-context-management': ['never-write-without-confirmation'],
   explain: [],
@@ -180,7 +180,7 @@ const PINNED_DOCUMENT_ONLY = {
   // DISTINCT entry rather than a widening of its `passed` sibling: that entry's
   // claim is specifically about passed's evidence requirement, and one entry per
   // declared gate state keeps each claim independently traceable.
-  'ship-checked': ['gate-passed-refused-without-evidence', 'gate-converged-requires-verified-divergence', 'gate-no-tests-caps-the-verdict', 'category-a-never-staged', 'step-0-5-gates-non-blocking', 'unremediated-acceptances-never-blocks', 'unit-test-lock-refuses-unverifiable-claims', 'final-review-credit-advisory-exit-zero', 'upstream-queue-never-blocks', 'persona-gate-unmeasured-is-not-silent'],
+  'ship-checked': ['gate-passed-refused-without-evidence', 'gate-converged-requires-verified-divergence', 'gate-no-tests-caps-the-verdict', 'category-a-never-staged', 'step-0-5-gates-non-blocking', 'unremediated-acceptances-never-blocks', 'unit-test-lock-refuses-unverifiable-claims', 'final-review-credit-advisory-exit-zero', 'upstream-queue-never-blocks', 'persona-gate-unmeasured-is-not-silent', 'migration-realization-blocks-ship', 'budget-second-crossing-stops-ship'],
   // +1 cluster-start-ref-validated-on-use (worktree-identity-guards Phase 5):
   // document-only because /cycle delegates and emits no exit code of its own —
   // the enforcing refusal lives in the audit resolver and IS bound there.
@@ -332,7 +332,7 @@ describe('gate-honesty — real skills/', () => {
     //   has no exit code; the prose is pinned by tests/cycle-autonomous-ship-gate.test.mjs.
     // 61 -> 62: +1 nav-audit (unproven-auth-degrades-to-unverified, 2026-12-14, spine restructure): the
     //   degradation is performed by scripts/nav-audit.mjs from a live browser, so no cli-exit recipe reaches it.
-    assert.equal(totalDocOnly, 62); // +4 harness-retro (2026-11-16)
+    assert.equal(totalDocOnly, 72); // +4 harness-retro (2026-11-16) // 62 -> 72: +8 audit-code, +2 ship-checked rules that were filed as ignoredCandidates (debt 1ffb7c20, 94d26ba2)
     // was 57:   // +1 audit-code coverage-gate-fail-incomplete (file-coverage contract, 2026-09-30); +2 ux-lock, +5 ship, +4 cycle, +4 plan (Phase C final — ALL 15 contracted); +1 cycle cluster-start-ref (Phase 5); +2 ship: converged + no-tests cap (2026-09-04)
 
     const allSkillNames = listSkillNames(skillsRoot);
