@@ -55,14 +55,14 @@ For each route in `routes`:
    e. Time it as a `navigate` step (`references/performance-measurement.md` §7); each
       Phase 4b trigger attempted is an `action` step.
 3. **Route execution status** — independent of finding count. Record one of:
-   - `scanned` — readiness met AND scanner output validated. (May still have findings.)
-   - `auth-required` — landed on login (URL changed AND `[type=password]` present)
+   - `scanned` — set only after step 4's scanner output validates. (May still have findings.)
+   - `auth-required` — per `references/run-contract.md` §Auth-gated routes (the one definition)
    - `navigation-error` — `browser_navigate` threw (rendered app-level 404/500 pages
      count as `scanned` unless the tool exposes a real response status and it's 4xx/5xx)
    - `readiness-timeout` — readiness selector never matched within timeout
    - `scanner-error` — `browser_evaluate` threw or returned schema-invalid shape
    - `skipped-external-anchor` — route resolved to a different origin
-4. If readiness was met (no status above applies), run **Phase 4 — Static scan** (one pass per settled DOM state — see Reminders)
+4. If readiness was met and no `auth-required`, `navigation-error` or `skipped-external-anchor` status applies, run **Phase 4 — Static scan** (one pass per settled DOM state — see Reminders); then record `scanned`, or `scanner-error`
 5. If `with_modals` AND the scan output validated, run **Phase 4b — Dynamic-surface scan**
 6. Record findings tagged with `{device, route, coverageStatus, via}`; record per-route
    element counts and dynamic-surface counts in the run metrics (Phase 4 schema).

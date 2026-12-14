@@ -68,7 +68,7 @@ with usage. Duplicate flags → last wins, log a stderr warning.
 ## Phase 0b — Run Contract (recorded in report)
 
 **Before the first navigation, read `references/run-contract.md`** — record the run-contract table verbatim in the Phase 6 report.
-**Auth gate (every navigation, BEFORE the scan):** a cross-origin redirect, or a same-origin page with `[type=password]`, is `coverageStatus: "auth-required"` — never scan it, never log in (`references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.
+**Auth gate (every navigation, BEFORE the scan):** never scan or log into an `auth-required` route (defined once, `references/run-contract.md` §Auth-gated routes; `references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.
 
 ---
 
@@ -88,7 +88,7 @@ the chosen driver plus the capabilities matched.
 
 ## Phase 2 — Pre-flight Cache-bust (own-app only by default)
 
-Stale service workers mask real deploys. **Own-app hosts** (localhost, `*.railway.app`, `*.vercel.app`, `*.netlify.app`, `*.local`) → cache-bust unconditionally. **External hosts → do NOT** (it can log the operator out or destroy state) unless `--force-cache-bust`, with a loud warning.
+Stale service workers mask real deploys. **Own-app** (loopback, `*.local`, `*.internal`, or a URL the app or user declares; a `*.vercel.app`-style host alone proves nothing) → cache-bust unconditionally. **External hosts → do NOT** (it can log the operator out or destroy state) unless `--force-cache-bust`, with a loud warning.
 **Read `references/run-setup.md` §Cache-bust script** before running it, then re-navigate and record `cacheBustMode: "own-app" | "forced" | "skipped-external" | "n/a"`.
 
 ---
