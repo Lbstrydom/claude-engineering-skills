@@ -12,6 +12,7 @@ import nodeFs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from './child-process.mjs';
 import { LIMITS } from './doc-citations.mjs';
+import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 
 export const MEMORY_DOCUMENTS_PER_RUN = 1000;
 /** Past this multiple of the budget the directory is not a memory dir; refuse it unlisted. */
@@ -59,7 +60,7 @@ export function readContextInputs(repoRoot, { fs = nodeFs, limits = LIMITS } = {
   let listed = [];
   try {
     listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limits.gitCallMs,
+      cwd: repoRoot, env: sanitizeGitEnv(repoRoot), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limits.gitCallMs,
     }).split('\0').filter((f) => f.endsWith('.md'));
   } catch {
     inputErrors.push({ label: CONTEXT_DIRS.join(', '), reason: 'list-failed' });

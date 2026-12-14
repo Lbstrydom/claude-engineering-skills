@@ -40,6 +40,10 @@ after(() => {
 });
 
 describe('--agent-context --gating', () => {
+  it('answers for --repo-root even with an inherited GIT_DIR', () => {
+    context('src/a.js npm run ok\n');
+    assert.equal(run(['--agent-context', '--gating'], { GIT_DIR: path.join(MEM, 'not-a-repo') }).status, 0);
+  });
   it('passes on live references', () => {
     context('src/a.js npm run ok\n');
     assert.equal(run(['--agent-context', '--gating']).status, 0);

@@ -20,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from './child-process.mjs';
+import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 
 /** Bounds. A breach returns `unresolvable/<reason>`, never a silent skip. */
 export const LIMITS = Object.freeze({
@@ -143,6 +144,7 @@ export function createGitReader({ repoRoot, limits = LIMITS, now = () => Date.no
     return null;
   };
 
+  let gitEnv;
   const git = (args, { input, maxBuffer = limits.blobBytes } = {}) => {
     gitCalls++;
     return execFileSync(
@@ -152,6 +154,8 @@ export function createGitReader({ repoRoot, limits = LIMITS, now = () => Date.no
       ['-c', 'core.pager=cat', ...args],
       {
         cwd: repoRoot,
+        // Inside a hook, an inherited GIT_DIR would answer for another repository.
+        env: (gitEnv ??= sanitizeGitEnv(repoRoot)),
         timeout: limits.gitCallMs,
         maxBuffer,
         encoding: 'buffer',
