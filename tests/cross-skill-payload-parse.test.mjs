@@ -89,7 +89,7 @@ describe('--payload-file — the payload is read from disk, so no shell re-encod
       const file = path.join(dir, 'p.json');
       fs.writeFileSync(file, content);
       return await run(file);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   };
   const send = (file) => dispatch(argv('record-regression-spec', '--payload-file', file), { deps: stubDeps(), cloudGate: 'ready' });
 
