@@ -1,5 +1,5 @@
 ---
-summary: Sample full persona-test output — structured report + debrief fences and example content.
+summary: Sample full output.
 ---
 
 # Example — Full persona-test Output

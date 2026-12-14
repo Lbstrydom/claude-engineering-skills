@@ -1,8 +1,11 @@
 ---
-summary: Step 5 — persona-test applicability, target URL, deploy-topology gate and verdict handling.
+summary: Step 5 - target URL, deploy-topology gate, verdicts.
 ---
 
 # Step 5 — Persona Test
+
+Resolving the target and the preview gate are **read-only/idempotent**. A persona-test run (it writes to the app and the store) is
+**side-effecting**: never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
 
 Detect whether persona-test is applicable:
 - Skip if plan scope is `backend` only

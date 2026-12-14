@@ -4,7 +4,7 @@ summary: Render templates for the plan's context callouts — incident table, fr
 
 # Context callouts — render templates
 
-`SKILL.md` keeps each query command and the rule for when to render. This file
+The phase files keep each query command and the rule for when to render. This file
 holds the exact markdown to render, moved verbatim.
 
 ## Phase 0.5 — Domain column in the neighbourhood callout

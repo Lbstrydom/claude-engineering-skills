@@ -9,8 +9,8 @@
 
 ## Progress
 - [x] Plan audited (`/audit-plan`) and approved (2026-12-14 18:10)
-- [ ] Cluster A — convention doc + explain, investigate, fleet, nav-audit (PR open, audit converged)
-- [ ] Cluster B — brainstorm, audit-plan, ux-lock, click-test
+- [x] Cluster A — convention doc + explain, investigate, fleet, nav-audit (PR open, audit converged) (PR #699)
+- [x] Cluster B — brainstorm, audit-plan, ux-lock, click-test (PR #700)
 - [ ] Cluster C — plan, cycle, persona-test
 - [ ] Cluster D — ship-checked
 - [ ] Cluster E — audit-code + the hard cap + debt resolution

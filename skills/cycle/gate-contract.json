@@ -478,6 +478,146 @@
     {
       "line": "| `references/consolidated-gate.md` | Steps 3C.1 and 3C.2 — close-out execution and the consolidated final review over the union diff. | The last cluster has cleared (Step 3C.1 onwards). |",
       "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "Exit is always 0; on `unmet`, decide by hand.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Before Step 0.7, read `references/cluster-gates.md`**; run its §Clustering preflight checks.",
+      "reason": "Mandatory-read pointer to a phase reference; the gates it leads to are stated in their own lines."
+    },
+    {
+      "line": "**On any failure**: stop; offer a plan fix or `--no-cluster`. Never proceed with a malformed block.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "`CONCERNS` after final-review round 2 (cap) → ask: proceed, fix first, or stop.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "## Step 3 — Implementation gate",
+      "reason": "Step heading, not a gate."
+    },
+    {
+      "line": "**Before Step 3, read `references/implementation-gate.md`.** Default: **pause** for the human",
+      "reason": "Mandatory-read pointer to a phase reference; the gates it leads to are stated in their own lines."
+    },
+    {
+      "line": "Only SKIP_TO_CODE bypasses the gate; its **empty implementation diff** is never audited.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Before Step 3C, read `references/cluster-gates.md` and `references/clustered-execution.md` §Cluster execution state.**",
+      "reason": "Mandatory-read pointer to a phase reference; the gates it leads to are stated in their own lines."
+    },
+    {
+      "line": "Read state first, skip `gate-clear` clusters; for each other, in declared order:",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Implement** its phases; never merge across a declared boundary.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "No ref on resume → `--baseline-ref <sha>` or union-diff, never HEAD.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Audit** with this block, never hand-built flags; exit 4 `META_*` → `references/meta-review.md`.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "`emptyAllowlist: true` → the consolidated gate, never a vacuous pass. Each",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Fix-gate** (`yes`; `none` skips, `final` defers): `HIGH==0 && MEDIUM<=2 && quickFix==0` on",
+      "reason": "Operative form of the per-cluster fix-gate, contracted as document-only gate fix-gate-convergence-before-next-cluster; scoring detail is in references/cluster-gates.md."
+    },
+    {
+      "line": "IN-CLUSTER findings (`out-of-scope` fails closed; `deferred-declared` zero by the final gate) and the",
+      "reason": "Operative form of the per-cluster fix-gate, contracted as document-only gate fix-gate-convergence-before-next-cluster; scoring detail is in references/cluster-gates.md."
+    },
+    {
+      "line": "BROADEST test suite green, never `test:unit` alone. A fix outside cluster scope → **stop** and confirm.",
+      "reason": "Operative form of the per-cluster fix-gate, contracted as document-only gate fix-gate-convergence-before-next-cluster; scoring detail is in references/cluster-gates.md."
+    },
+    {
+      "line": "**Finalize outcomes** once per converged audit; a `stale` `gate-clear` cluster → **halt + summarize**,",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Before Step 3C.1, read `references/consolidated-gate.md`.** Run the plan's close-out step(s).",
+      "reason": "Mandatory-read pointer to a phase reference; the gates it leads to are stated in their own lines."
+    },
+    {
+      "line": "### Step 3C.2 — Consolidated Gemini gate (mandatory)",
+      "reason": "Step heading, not a gate."
+    },
+    {
+      "line": "**Max 2 rounds**; never replaced by GPT rebuttal.",
+      "reason": "Operative form of consolidated-gemini-gate-mandatory; the round cap itself is enforced by gemini-review.mjs."
+    },
+    {
+      "line": "**pauses for the human** unless `--autonomous`. R4's `scripts/cycle-cluster-scope.mjs` exits non-zero on any edit outside",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "Invoke `/audit-code <plan-file>` (`--scope=diff`, max 6 rounds, `HIGH==0 && MEDIUM<=2 && quickFix==0`).",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Before Step 5, read `references/persona-step.md`.** Never skip a missing target silently. Under",
+      "reason": "Mandatory-read pointer to a phase reference; the gates it leads to are stated in their own lines."
+    },
+    {
+      "line": "`node scripts/cross-skill.mjs preview-gate --format human` `[HALT]`, ship is blocked until persona-test passes.",
+      "reason": "Operative form of the preview halt, contracted as document-only gate preview-gate-halt-blocks-ship."
+    },
+    {
+      "line": "`Ship:` is BLOCKED unless the user ran `/ship-checked` this turn; never print an assumed commit sha.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Never auto-fix** or implement without user confirmation, except `--autonomous` within the active cluster.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "**Never skip `/audit-code`**, or `/audit-plan` outside SKIP_TO_CODE / REMEDIATE.",
+      "reason": "Spine restructure: condensed operative form of a rule enacted by the model following the skill; /cycle has no CLI exit code to bind. Detail lives in references/."
+    },
+    {
+      "line": "| `references/persona-step.md` | Step 5 - target URL, deploy-topology gate, verdicts. | Step 5 (mandatory). |",
+      "reason": "Reference-index row, not a gate: names a file and when to read it."
+    },
+    {
+      "line": "| `references/implementation-gate.md` | Step 3 - gate decision table, empty-diff guard, pause card. | Step 3 (mandatory). |",
+      "reason": "Reference-index row, not a gate: names a file and when to read it."
+    },
+    {
+      "line": "| `references/cluster-gates.md` | Cluster rules: preflight, loop, scoring, tests, outcomes. | Step 0.7 (mandatory). |",
+      "reason": "Reference-index row, not a gate: names a file and when to read it."
+    },
+    {
+      "line": "| `references/consolidated-gate.md` | Steps 3C.1-3C.2 - close-out and union-diff final review. | Step 3C.1 (mandatory). |",
+      "reason": "Reference-index row, not a gate: names a file and when to read it."
+    },
+    {
+      "line": "| `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Consolidated gate, or no `GEMINI_API_KEY`. |",
+      "reason": "Reference-index row, not a gate: names a file and when to read it."
+    },
+    {
+      "line": "**Before Step 3C.1, read `references/consolidated-gate.md`.** Run close-out.",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Read `references/consolidated-gate.md`. **One** review over the **union diff**, once every `deferred-declared` finding is satisfied.",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Max 2 rounds**; never a GPT rebuttal.",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     }
   ]
 }

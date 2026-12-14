@@ -139,6 +139,50 @@
     {
       "line": "`cloud:false` or `measured:false` → proceed without this signal; an empty `rows` is never \"no findings\".",
       "reason": "Phase 1 persona-history pre-step, condensed when its output-shape detail moved to references/context-callouts.md §Phase 1. Unchanged meaning: the measured:false and unscoped-store behaviour is enforced in scripts/lib/cross-skill/scope.mjs and pinned by tests/cross-skill-scope-resolver.test.mjs."
+    },
+    {
+      "line": "- **0.5b Target domains**: cross-domain and untagged-path warnings are heads-ups, not blocks.",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): operative form of the warnings-never-block-plan-generation document-only gate; a negative guarantee with no exit code."
+    },
+    {
+      "line": "- **0.5c Security incidents**: soft warning only — never blocks plan generation. A plan crossing a trust boundary they surface must carry a \"Security Considerations\" section.",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): operative form of the warnings-never-block-plan-generation document-only gate, plus the authoring rule for the Security Considerations section; no /plan exit code."
+    },
+    {
+      "line": "- **§7b phases** ONLY at Gate 1 (that same trigger); otherwise flat — never a lone \"Phase 1\".",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): operative form of the gate-1-phase-triggers and never-a-lone-phase-1 document-only gates."
+    },
+    {
+      "line": "- Write every path REPO-RELATIVE and never invent file references; self-check with `node scripts/lib/plan-paths.mjs` (report-only).",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): authoring instruction; the plan-paths self-check is report-only, exit 0 by design."
+    },
+    {
+      "line": "- **§10** asserts semantic DOM contracts only, never CSS classes or internal state. `/ux-lock verify` grades it: a report, not a gate.",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): authoring rule for criteria; see the section-10-graded-by-ux-lock-verify document-only gate (a report, not a gate)."
+    },
+    {
+      "line": "- **§11** ONLY when §7b fired AND there are ≥2 clusters (Gate 2), in the reference's exact grammar.",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): authoring condition the model applies to the produced plan (Gate 2); same class as gate-1-phase-triggers, no exit code."
+    },
+    {
+      "line": "With a mermaid block and the Mermaid MCP available, validate it and fix errors before persisting.",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): Phase 6.5 optional validation the model performs; /plan has no CLI exit to assert."
+    },
+    {
+      "line": "  is optional; say once that the block was not validated.",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): continuation of the Phase 6.5 MCP-not-available line; nothing blocks."
+    },
+    {
+      "line": "A plan that must not ship before another carries a structured `- **Depends on**:` line, read back by",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): authoring guidance for the Depends-on line; check-plan-status --check-deps is a nudge, never a gate."
+    },
+    {
+      "line": "| `references/phase-5-sustainability.md` | Phase 5 in detail - right-sizing gate, system-level questions, flexibility and UI checklists. | Phase 5 (mandatory). |",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): reference-index row (summary byte-matches the frontmatter); \"gate\" names the right-sizing authoring question, not a mechanical gate."
+    },
+    {
+      "line": "| `examples/mermaid-blocks.md` | Mermaid diagram templates — sequenceDiagram, graph, erDiagram, stateDiagram-v2 — one per scope. | Emitting a diagram. |",
+      "reason": "Spine restructure (skill-spine-restructure Cluster C): reference-index row; \"blocks\" is part of the file name, not a gate."
     }
   ]
 }

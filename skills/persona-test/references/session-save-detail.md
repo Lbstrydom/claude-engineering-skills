@@ -1,5 +1,5 @@
 ---
-summary: Phase 6/6b detail — session-id minting, clickPath edges, response fields, correlationSummary, manual repair.
+summary: Phase 6/6b fields and repair.
 ---
 
 # Session save + correlation summary — detail
@@ -7,6 +7,11 @@ summary: Phase 6/6b detail — session-id minting, clickPath edges, response fie
 The Phase 6 `record-persona-session` command, its payload, and the Phase 6b
 read rules stay resident in SKILL.md. This file holds the field semantics and
 history behind them, and the manual-repair steps.
+
+`record-persona-session` and `record-correlation` are **side-effecting**: never
+re-run or skip on inference; if this session's own output does not show it
+completed, stop and report. Reading the response is **read-only/idempotent**
+(re-run after a compaction).
 
 ## Session id — why the CLI mints it
 
@@ -155,6 +160,17 @@ open / submit):
 `targetText` is the control's visible label — typed input values stay out of
 the payload. Omit the field (not `[]`) if you tracked no path.
 See §`clickPath` edges above.
+
+## Reporting the summary (Phase 6b)
+
+Echo the counts — `candidates`, `route`, `fuzzy`, `missed`, `skippedExisting`,
+`malformed`, `writeFailed` — into the report.
+
+Use `record-correlation` **only** to:
+1. **Repair a false auto-emitted `audit_missed`** into a real match (supplying
+   a real `auditFindingId` retires the stale row automatically).
+2. **Emit `audit_false_positive` or `severity_overstated`** — human-judgment
+   types, never auto-emitted.
 
 ## Reading attempted and reason
 

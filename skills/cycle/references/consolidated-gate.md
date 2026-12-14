@@ -1,8 +1,12 @@
 ---
-summary: Steps 3C.1 and 3C.2 — close-out execution and the consolidated final review over the union diff.
+summary: Steps 3C.1-3C.2 - close-out and union-diff final review.
 ---
 
 # Close-out and the consolidated final review (Step 3C)
+
+Close-out commands, fixes and each review round are
+**side-effecting**: never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
+Rebuilding the transcript and re-checking deferrals are **read-only/idempotent** (re-run after a compaction).
 
 ## Step 3C.1 — Close-out execution (autonomous)
 

@@ -1,8 +1,10 @@
 ---
-summary: Post-session history readback — recurring-issue surface + cross-session pattern detection.
+summary: Session history readback.
 ---
 
 # Session History Readback
+
+Both queries are **read-only/idempotent** (re-run after a compaction).
 
 After saving the current session, surface patterns across prior sessions
 so the user notices trends they might miss.
