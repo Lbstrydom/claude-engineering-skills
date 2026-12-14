@@ -374,3 +374,55 @@ describe('code-audit round 1 fixes', () => {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 });
+
+describe('suppressed re-raises count towards recurrence (debt b74b6cf23c00)', () => {
+  const raise = () => code('Persistence recovery', 'src/a.js');
+  const sources = Object.fromEntries(['debt', 'recurring', 'triage', 'upstream', 'q2', 'proposals', 'arch'].map((n) => [n, { status: 'measured', items: [] }]));
+  const cardFor = (rounds) => {
+    const audit = clusterAuditRounds(rounds, 'code');
+    return assembleCard({ sid: 's', mode: 'code', round: 7, caps: { soft: 6, absolute: 8 }, audit, sources, archByCluster: { c1: { status: 'measured', items: [] } } });
+  };
+  const fromResults = (mode, results) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'card-sup-'));
+    results.forEach((r, i) => fs.writeFileSync(path.join(dir, `audit-${mode}-1-2-r${i + 1}-result.json`), JSON.stringify(r)));
+    const read = readAuditRounds({ sid: `audit-${mode}-1-2`, auditDir: dir });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    return read.rounds;
+  };
+
+  it('a concern raised once and suppressed later is recurrent, not rigour-polish (code-mode result shape)', () => {
+    const card = cardFor(fromResults('code', [
+      { findings: [raise()] },
+      { findings: [], _suppression: { suppressed: [{ finding: raise(), matchedTopic: 't1' }] } },
+    ]));
+    assert.equal(card.clusters[0].recurrence, 2);
+    assert.equal(card.clusters[0].suppressedReraises, 1);
+    assert.equal(card.clusters[0].verdict, 'local');
+  });
+  it('plan-mode results keep a count beside the suppressed findings, and those count too', () => {
+    const rounds = fromResults('plan', [
+      { findings: [raise()] },
+      { findings: [], _suppression: { kept: 0, suppressed: 1, reopened: 0, suppressedFindings: [raise()] } },
+    ]);
+    assert.equal(cardFor(rounds).clusters[0].recurrence, 2);
+  });
+  it('an unrelated suppressed concern does not raise another cluster', () => {
+    const card = cardFor([
+      { round: 1, findings: [raise()] },
+      { round: 2, findings: [], suppressed: 1, suppressedFindings: [code('Wire shape', 'src/z.js')] },
+    ]);
+    assert.equal(card.clusters[0].recurrence, 1);
+    assert.equal(card.clusters[0].verdict, 'polish');
+  });
+  it('a count with no stored keys reads unmeasured, never plain rigour-polish', () => {
+    const card = cardFor(fromResults('plan', [
+      { findings: [raise()] },
+      { findings: [], _suppression: { kept: 0, suppressed: 2, reopened: 0 } },
+    ]));
+    assert.equal(card.clusters[0].verdict, 'unmeasured');
+    assert.deepEqual(card.clusters[0].unmeasured, ['2 suppressed re-raises']);
+    const text = renderStructuralCard(card);
+    assert.match(text, /unmeasured \(2 suppressed re-raises\)/);
+    assert.doesNotMatch(text, /\bPOLISH\s+\[/);
+  });
+});
