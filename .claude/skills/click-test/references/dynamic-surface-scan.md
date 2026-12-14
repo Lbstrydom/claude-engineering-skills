@@ -69,7 +69,9 @@ click on a child activates its parents.
 - `role="link"` with `href` pointing to a different origin
 - An `href`, a `formaction` or the control's form `action` (`el.form`, which also
   covers a `form="id"` attribute) matches, **anywhere
-  in the URL**, tested after `decodeURIComponent` (undecodable → skip the trigger)
+  in the URL**, tested after `decodeURIComponent` is applied until the text stops
+  changing, at most 3 times (undecodable, or still changing after 3 → skip the
+  trigger; `%2564elete` is `delete` to a server that decodes twice)
   (so `/accounts/123/delete` counts, whatever the button is called):
   `/(delete|destroy|remove|purge|reset|sign[-_+\s]*out|log[-_+\s]*out|unsubscribe|cancel|deactivate|close[-_+\s]*account|drop|truncate|wipe)/i`
 - Its form has `method` or `_method` of `delete`
