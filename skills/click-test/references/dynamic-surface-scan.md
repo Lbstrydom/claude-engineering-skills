@@ -4,6 +4,8 @@ summary: Phase 4b — trigger discovery, per-trigger scan and close flow, destru
 
 # Phase 4b — Dynamic-surface Scan (`--with-modals` only)
 
+Trigger discovery is read-only; each click is **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 Modals mount duplicate IDs only while open, which the static scan cannot see
 (→ `references/scan-rules-detail.md` §Why `--with-modals` exists).
 
@@ -51,4 +53,16 @@ button[aria-controls], [role="combobox"]`.
 
 ### Safety classifier
 
-The destructive-trigger rules live in `SKILL.md` Phase 4b.
+Skip a trigger if **any** of these match (case-insensitive, accent-folded):
+
+- Accessible name (computed: `aria-label`, `aria-labelledby`, visible text,
+  `title` — in that order) matches `/^(delete|destroy|remove|purge|reset|sign\s*out|log\s*out|cancel\s*subscription|deactivate|close\s*account|drop|truncate|wipe)/i`
+- `data-destructive="true"` or `data-action` value matches the regex above
+- `role="link"` with `href` pointing to a different origin or matching
+  `/logout|signout|delete/i`
+- Inside a form whose `action` matches the destructive regex
+- `aria-disabled="true"` or `[disabled]` (don't click disabled controls)
+
+Log each skipped trigger with reason: `skipped-destructive: <accessible-name> (matched: <pattern>)`.
+
+**Deduplication**: two triggers are dupes when they share `(accessibleName, role, closest [role="dialog"]/section ancestor)`. Skip dupes after the first.

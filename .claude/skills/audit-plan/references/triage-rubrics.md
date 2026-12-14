@@ -4,6 +4,8 @@ summary: Step 3 rubrics in full — impact-test detail, grounding, test-premise 
 
 # Triage rubrics — full text
 
+Rubrics are read-only; the rebuttal and plan-outcomes commands are **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+
 Step 3 of `SKILL.md` keeps the triage table, the rules and a one-line form of each
 rubric below. This file holds the complete rubrics. Read the section you need when
 its condition applies.
@@ -75,3 +77,38 @@ re-validates fail-closed at execution time — this is the first of two
 layers.) The optional `author-tier:` sub-bullet is **advisory/observation-only**
 (`/cycle` records it, never routes on it) — do NOT treat its presence, absence,
 or value as a gate or a finding; a wrong tier hint has zero execution impact.
+
+## The rubrics Step 3 applies
+
+**Rubrics — apply each when its condition holds:**
+- **Grounding** — a non-trivial plan (≥6 files, ≥2 subsystems, a dependency chain, or
+  >1 sitting) whose §1 Code Trace lacks concrete `file:line` refs **and a call path** is
+  **HIGH `ungrounded-plan`**; spot-check each "what exists today" claim a design
+  decision rests on — a mis-described contract is HIGH; an unpinned `file:line` is LOW (ask for `path:line (sha)`).
+- **Test-premise lint** — "tests already cover X" with no executed command + result
+  attached is a build-time spike, not evidence: flag it. Naming a source/field must
+  also prove its semantics match the contract.
+- **Living record** — `node scripts/plan-record.mjs check --plan "$PLAN_FILE"`; a non-empty `missing` = one LOW finding naming them; any other failure means the check did not run.
+- **Campaign** (plan header has `- **Mode**: campaign`) — run `node scripts/campaign-contract-check.mjs "$PLAN_FILE"`;
+  each problem it prints is HIGH; exit 2 = it did not run, never read as complete.
+  It proves presence only: judge each control's adequacy yourself.
+- **§11 clustering** (plan has the block) — check partition, coupling soundness,
+  fix-gate placement, contiguous ordering, derived scope; a malformed block that would
+  make `/cycle` build on un-audited coupled code is HIGH. `author-tier:` is advisory —
+  never a finding.
+
+## Rebuttal command
+
+```bash
+REBUTTAL_FILE=.claude/tmp/rebuttal.md   # the rebuttal text you wrote for the disputed finding(s)
+node scripts/openai-audit.mjs rebuttal "$PLAN_FILE" "$REBUTTAL_FILE" --out .audit/$SID-resolution.json 2>.audit/$SID-rebuttal-stderr.log
+```
+
+## Plan outcomes command (Step 3.5b)
+
+Records dismissed scope-pressure findings into the LOCAL PlanFpTracker, so future plan audits suppress the recurring ones.
+
+```bash
+# --outcomes = THIS round's finding ids and actions (the two below are an example only)
+node scripts/write-plan-outcomes.mjs --result ".audit/$SID-r$ROUND-result.json" --outcomes '[{"id":"M3","action":"dismiss"},{"id":"H1","action":"fix-now"}]'
+```

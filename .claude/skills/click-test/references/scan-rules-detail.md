@@ -158,3 +158,25 @@ Confidence is not a click-test concept — assertions are deterministic. Either
 the DOM violates the contract or it doesn't. If runs vary across same
 URL + commit, something non-deterministic (A/B test, random ID generator,
 load-order race) is involved; flag that meta-finding itself.
+
+## Perceivability and touch targets (Phase 5, as stated in the skill)
+
+### Perceivability cap (2026-07-30)
+
+`push()` runs every finding through `__isPerceivable(el)` — one call site, so all
+13 kinds get it. A finding on an element that is not **rendered** in the captured
+state (`display:none`, `visibility:hidden`, `opacity:0`,
+`content-visibility:hidden`, `[inert]`, detached, or zero-size) is **demoted to
+P3** and tagged `perceivable:false`; `declaredSeverity` preserves what the kind
+would otherwise have been.
+
+**Filter the headline on `perceivable`,** and report capped findings separately
+so the count stays honest — 704 findings with 6 perceivable is a very different
+report from 704 undifferentiated ones.
+
+See §Perceivability above for the field incident, the release-scope note and the canonical predicate source.
+
+### Touch targets are measured over activating regions
+
+`small-touch-target` passes when any region that activates the control (its box
+or a label) is ≥24×24. See §Touch targets above when a finding looks false.
