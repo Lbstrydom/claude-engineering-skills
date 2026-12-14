@@ -51,12 +51,14 @@ if (process.argv.includes('--selfcheck-relocation') && isInvokedAsScript(import.
 const git = (...args) =>
   execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** A git that cannot run at all is a tool fault, never "this file has no history". */
+// The only git failures that MEAN "no history": the file is not in HEAD, or HEAD has no commit yet. Everything else (no git,
+// not executable, not a repo, dubious ownership, corruption) is a tool fault, never "this file has no history".
+const NO_HISTORY = /no such path|no such ref: HEAD|does not have any commits yet/i;
 function rethrowToolFault(err) {
-  if (err?.code === 'ENOENT' || /not a git repository/i.test(String(err?.stderr ?? ''))) {
-    process.stderr.write(`context-staleness: git cannot run here (${err.code ?? 'not a git repository'}). Nothing compared.\n`);
-    process.exit(2);
-  }
+  if (NO_HISTORY.test(String(err?.stderr ?? ''))) return;
+  const why = String(err?.stderr ?? '').trim().split('\n')[0] || err?.code || err?.message;
+  process.stderr.write(`context-staleness: git failed (${why}). Nothing compared.\n`);
+  process.exit(2);
 }
 
 function lineDatesFor(file) {
@@ -79,7 +81,7 @@ function pathDate(p) {
   try {
     const s = git('log', '-1', '--format=%cI', '--', p).trim();
     if (s) date = new Date(s);
-  } catch (err) { rethrowToolFault(err); /* else untracked */ }
+  } catch (err) { rethrowToolFault(err); /* else no commit yet */ }
   pathDateCache.set(p, date);
   return date;
 }

@@ -62,15 +62,16 @@ const ROOT_LOG = path.join(REPO, 'status.md');
  * already matches is not a collision.
  *
  * `original` is the canonical status.md the conservation proof was run on: if the file no longer matches it, the proof is
- * about some other content and nothing is written.
+ * about some other content and nothing is written. It is re-checked just before the root write (there is no lock shared with
+ * other writers, so this narrows the window; it cannot close it).
  *
- * @param {{repo: string, archives: Array<{month: string, path: string, body: string}>, rootBody: string, original?: string}} args
+ * @param {{repo: string, archives: Array<{month: string, path: string, body: string}>, rootBody: string, original: string}} args
  * @returns {{ok: true} | {ok: false, collisions: string[], stale?: boolean}}
  */
 export function applyRotation({ repo, archives, rootBody, original }) {
-  if (original !== undefined && canonicalize(fs.readFileSync(path.join(repo, 'status.md'), 'utf-8')) !== original) {
-    return { ok: false, stale: true, collisions: [] };
-  }
+  if (typeof original !== 'string') throw new TypeError('applyRotation: `original` (the proven status.md) is required');
+  const moved = () => canonicalize(fs.readFileSync(path.join(repo, 'status.md'), 'utf-8')) !== original;
+  if (moved()) return { ok: false, stale: true, collisions: [] };
   const archiveDir = path.join(repo, 'docs', 'status');
   const manifestPath = path.join(archiveDir, 'rotation-manifest.json');
   fs.mkdirSync(archiveDir, { recursive: true });
@@ -118,6 +119,7 @@ export function applyRotation({ repo, archives, rootBody, original }) {
   atomicWriteFileSync(manifestPath, `${JSON.stringify(existing, null, 2)}\n`);
 
   // Same reasoning as the archives: reproduce the original's own byte shape.
+  if (moved()) return { ok: false, stale: true, collisions: [] };
   atomicWriteFileSync(path.join(repo, 'status.md'), rootBody);
   return { ok: true };
 }
@@ -229,7 +231,7 @@ function main() {
     original,
   });
   if (applied.stale) {
-    process.stderr.write('rotate-status-log: REFUSED — status.md changed while rotating. Nothing written; re-run.\n');
+    process.stderr.write('rotate-status-log: REFUSED — status.md changed while rotating. status.md was not replaced; re-run.\n');
     process.exitCode = 1;
     return;
   }

@@ -26,7 +26,7 @@
  * @module scripts/lib/final-review/batching
  */
 
-import { statSync, readFileSync, lstatSync, readlinkSync } from 'node:fs';
+import { statSync, readFileSync, lstatSync, readlinkSync, openSync, fstatSync, closeSync, constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { CHANGED_FILE_MAX_PER_FILE, FULL_CODE_MAX_CHARS } from './code-render.mjs';
 import { COVERAGE_STATES } from './code-coverage.mjs';
@@ -235,11 +235,23 @@ export function foldBatchResults(parts, provider) {
 }
 
 /**
+ * The bytes of a regular file, read through ONE descriptor: opened without following a link or blocking on a FIFO (POSIX
+ * flags; Windows has neither) and checked with fstat, so a swap after the caller's lstat cannot redirect the read.
+ */
+function readRegularFile(p) {
+  const fd = openSync(p, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error('not a regular file');
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+}
+
+/**
  * Content fingerprint of a path: sha256 of its bytes, `link:<sha256 of the target string>` for a symlink (never followed: it
  * can point at /dev/zero or outside the repo), `absent` for a deleted file; anything else that is not a regular file, or
  * cannot be read, throws.
  */
-export function defaultFingerprint(p, { lstat = lstatSync, readlink = readlinkSync, read = readFileSync } = {}) {
+export function defaultFingerprint(p, { lstat = lstatSync, readlink = readlinkSync, read = readRegularFile } = {}) {
   const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
   try {
     const st = lstat(p);

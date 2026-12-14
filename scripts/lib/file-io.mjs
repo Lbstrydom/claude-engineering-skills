@@ -98,7 +98,10 @@ function followSymlinkStep(p, hops) {
   try { st = fs.lstatSync(p); } catch { return p; }
   if (!st.isSymbolicLink()) return p;
   if (hops === 0) throw new Error(`[file-io] symlink loop at ${p}`);
-  return followSymlinkStep(path.resolve(path.dirname(p), fs.readlinkSync(p)), hops - 1);
+  // A relative target is relative to the link's PHYSICAL directory, which differs when a parent is itself a link.
+  let dir = path.dirname(p);
+  try { dir = fs.realpathSync(dir); } catch { /* parent not there yet: the lexical one is all there is */ }
+  return followSymlinkStep(path.resolve(dir, fs.readlinkSync(p)), hops - 1);
 }
 
 export function atomicWriteFileSync(filePath, data, { mode, exclusive } = {}) {

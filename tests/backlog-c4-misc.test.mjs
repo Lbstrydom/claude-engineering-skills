@@ -125,8 +125,9 @@ describe('6279e863: a suggested path carries no prose inside the command', () =>
   it('quotes an apostrophe for both shells', () => {
     assert.equal(quoteForDisplay("o'brien/x.mjs"), '"o\'brien/x.mjs"');
   });
-  it('uses PowerShell doubling when double quotes would expand', () => {
-    assert.equal(quoteForDisplay("o'b$/x.mjs"), "'o''b$/x.mjs'");
+  it('follows the host shell when double quotes would expand', () => {
+    assert.equal(quoteForDisplay("o'b$/x.mjs", 'win32'), "'o''b$/x.mjs'");
+    assert.equal(quoteForDisplay("o'b$/x.mjs", 'linux'), "'o'\\''b$/x.mjs'");
   });
 });
 
