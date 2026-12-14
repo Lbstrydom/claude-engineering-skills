@@ -38,6 +38,19 @@ describe('classifyChangeRisk', () => {
     assert.equal(kind('scripts/lib/a.mjs'), 'source');
     for (const p of ['AGENTS.md', 'skills/x/SKILL.md', 'docs/audit/shared-references/a.md', 'package.json']) assert.equal(kind(p), 'source', p);
   });
+  it('classifies a symlink by the more restrictive of its two names', (t) => {
+    fs.mkdirSync(path.join(REPO, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(REPO, 'prod.mjs'), 'x');
+    const link = path.join(REPO, 'docs', 'alias.md');
+    try { fs.symlinkSync(path.join(REPO, 'prod.mjs'), link); } catch { return t.skip('symlinks unavailable'); }
+    try { assert.equal(kind('docs/alias.md'), 'source'); } finally { fs.unlinkSync(link); }
+    return undefined;
+  });
+  it('fails closed when a path cannot be inspected', () => {
+    const denied = { lstatSync: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } };
+    const d = resolve(['docs/a.md'], { classify: (p, o) => classifyChangeRisk(p, { ...o, fs: denied }) });
+    assert.match(d.reason, /classification-error/);
+  });
   it('sees through a symlink that escapes the repo', (t) => {
     const link = path.join(REPO, 'notes.md');
     try { fs.symlinkSync(os.tmpdir(), link); } catch { return t.skip('symlinks unavailable'); }
@@ -85,6 +98,10 @@ describe('resolveAuditDepth', () => {
     full({ classify: () => { throw new Error('boom'); } }, /classification-error/);
     full({ loadRules: () => { throw new Error('boom'); } }, /classification-error/);
   });
+  it('gives an invalid argument the full round', () => {
+    assert.match(resolve(['docs/a.md'], { requested: 'ful' }).reason, /invalid-depth/);
+    assert.equal(resolve(['docs/a.md'], { env: { AUDIT_DEPTH: 'light' } }).depth, 'full');
+  });
   it('labels an explicit --passes filter custom, never full', () => {
     assert.equal(resolve(['scripts/a.mjs'], { passFilter: ['structure'] }).depth, 'custom');
   });
@@ -94,7 +111,8 @@ describe('resolveAuditDepth', () => {
       const gates = [...src.slice(0, m.index).matchAll(/shouldRunPass\('([a-z-]+)'\)/g)];
       return gates.at(-1)?.[1];
     });
-    assert.ok(owners.length >= 3, `found only ${owners.length} high-reasoning call sites`);
+    // Exact, so a new high-reasoning call site fails here and gets looked at, however it is gated.
+    assert.equal(owners.length, 4, `high-reasoning call sites: ${owners.join(', ')}`);
     for (const pass of owners) assert.ok(LIGHT_SKIPPED_PASSES.includes(pass), `${pass} runs high and is not skipped by light`);
   });
 });
@@ -125,7 +143,7 @@ describe('the record of a round', () => {
   it('writes only a known depth to the gate evidence, and never defaults to full', () => {
     assert.equal(marker('light').auditDepth, 'light');
     assert.ok(!Object.hasOwn(marker(null), 'auditDepth'));
-    assert.ok(!Object.hasOwn(marker('deep'), 'auditDepth'));
+    assert.equal(marker('deep').auditDepth, 'unclassified');
   });
 
   const read = (auditDepth) => resolveEvidence({

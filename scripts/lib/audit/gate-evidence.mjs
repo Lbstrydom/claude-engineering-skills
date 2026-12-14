@@ -119,7 +119,9 @@ export function buildGateEvidence(input) {
     // Provenance, not a demotion: present ONLY on a round finished with `--resume`, so every other marker stays byte-identical.
     ...(resumed === true ? { resumed: true } : {}),
     // What the round ran. Absent means "not recorded", never "full".
-    ...(AUDIT_DEPTH_VALUES.includes(auditDepth) ? { auditDepth } : {}),
+    // A value this writer does not know is kept as `unclassified`: dropping it would read as an older marker.
+    ...(auditDepth === null || auditDepth === undefined ? {}
+      : { auditDepth: AUDIT_DEPTH_VALUES.includes(auditDepth) ? auditDepth : 'unclassified' }),
   };
 }
 

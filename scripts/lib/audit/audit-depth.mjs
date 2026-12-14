@@ -53,20 +53,29 @@ export const RISK_CLASSES = Object.freeze([
 const AUTO_LOW_RISK = new Set(['generated', 'doc']);
 
 /**
- * A live path is classified through its realpath, so an innocent name pointing at a secret is
- * seen; a deleted path or a rename source has nothing on disk and is classified by name.
+ * The names a changed path answers to: itself and, when it is on disk, the file it resolves to,
+ * so a symlink cannot borrow a low-risk name. Only a confirmed absence (a deletion, a rename
+ * source) is classified by name alone; any other filesystem error propagates and fails closed.
  */
-function categoryOf(rel, { repoRoot, fs }) {
-  let onDisk = true;
-  try { fs.lstatSync(path.resolve(repoRoot, rel)); } catch { onDisk = false; }
-  if (!onDisk) return classifyPath(rel);
+function namesOf(rel, { repoRoot, fs }) {
+  try {
+    fs.lstatSync(path.resolve(repoRoot, rel));
+  } catch (e) {
+    if (e.code !== 'ENOENT' && e.code !== 'ENOTDIR') throw e;
+    return [{ path: rel, category: classifyPath(rel) }];
+  }
   const r = resolveAndClassify(rel, { repoRoot, fs });
-  return r.escapedRepo || r.resolutionFailed ? 'sensitive' : r.category;
+  if (r.escapedRepo || r.resolutionFailed || r.category === 'sensitive') return [{ path: rel, category: 'sensitive' }];
+  const target = path.relative(fs.realpathSync(repoRoot), fs.realpathSync(path.resolve(repoRoot, rel))).replaceAll('\\', '/');
+  const own = { path: rel, category: r.category };
+  return target === rel ? [own] : [own, { path: target, category: classifyPath(target) }];
 }
 
+/** The most restrictive class any of the path's names falls in. */
 export function classifyChangeRisk(rel, { repoRoot, globs = [], fs = nodeFs }) {
-  const file = { path: rel.replaceAll('\\', '/'), category: categoryOf(rel, { repoRoot, fs }) };
-  return RISK_CLASSES.find((c) => c.match(file, { globs })).name;
+  const found = namesOf(rel.replaceAll('\\', '/'), { repoRoot, fs })
+    .map((file) => RISK_CLASSES.find((c) => c.match(file, { globs })));
+  return (found.find((c) => c.elevated) ?? found[0]).name;
 }
 
 const countsText = (counts) => Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ');
@@ -116,6 +125,8 @@ export function resolveAuditDepth({
     skippedPasses: depth === 'light' ? [...LIGHT_SKIPPED_PASSES] : [], effectivePasses: [],
   });
   if (passFilter?.length) return record('custom', 'explicit-passes');
+  // The CLI refuses these; a caller that skipped it gets the deep round, never `auto`.
+  if (!DEPTH_ARGS.includes(requested) || (env.AUDIT_DEPTH && env.AUDIT_DEPTH !== 'full')) return record('full', 'invalid-depth-argument');
   if (env.AUDIT_DEPTH === 'full' || requested === 'full') return record('full', 'forced');
   try {
     const d = decide({ changed, excluded, subject, scopeMode, requested, repoRoot, loadRules, classify });

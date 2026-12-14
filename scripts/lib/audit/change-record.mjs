@@ -57,7 +57,8 @@ export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowI
     const measured = hunksByPath ? hunksByPath.get(normalizePath(p)) : null;
     const entry = Array.isArray(measured) ? { ...rec, hunks: measured } : rec;
     // Without name-status a rename's source is lost: depth selection must not trust such an entry.
-    return nameStatusError ? { ...entry, kindKnown: false } : entry;
+    // The same holds for a tracked path name-status did not list (the tree moved between the two reads).
+    return nameStatusError || (!byPath.has(p) && !untracked.has(p)) ? { ...entry, kindKnown: false } : entry;
   });
 
   const infra = allowInfraScope ? [] : everyChanged.filter((f) => isAuditInfraFile(f));
