@@ -48,22 +48,30 @@ evaluated. Always check `typeof` first:
 // browser_evaluate
 (async () => {
   let unregistered = 0, cachesDeleted = 0;
+  const failed = []; // what failed: "list-sw", "sw <scope>", "list-caches", "cache <name>"
+  // Count what was removed, not what was found: both calls resolve to false on failure.
+  const remove = async (items, op, label) => (await Promise.all(items.map(async (item) => {
+    const ok = await op(item).catch(() => false);
+    if (!ok) failed.push(label(item));
+    return ok;
+  }))).filter(Boolean).length;
+  const miss = (label) => () => { failed.push(label); return []; };
   if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
-    const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
-    await Promise.all(regs.map(r => r.unregister().catch(() => {})));
-    unregistered = regs.length;
+    const regs = await navigator.serviceWorker.getRegistrations().catch(miss('list-sw'));
+    unregistered = await remove(regs, (r) => r.unregister(), (r) => `sw ${r.scope}`);
   }
   if (typeof caches !== 'undefined') {
-    const keys = await caches.keys().catch(() => []);
-    await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
-    cachesDeleted = keys.length;
+    const keys = await caches.keys().catch(miss('list-caches'));
+    cachesDeleted = await remove(keys, (k) => caches.delete(k), (k) => `cache ${k}`);
   }
-  return { unregistered, cachesDeleted };
+  return { unregistered, cachesDeleted, failed };
 })()
 ```
 
 Then `browser_navigate(url)` again to force a fresh fetch. Log result:
-`[cache-bust] unregistered <n> SW, cleared <n> caches (own-app)` or
+`[cache-bust] unregistered <n> SW, cleared <n> caches (<cacheBustMode>)`, or, when
+`failed` is non-empty, the same line ending `, FAILED: <failed entries> (stale
+assets may remain)` (say so in the report too), or
 `[cache-bust] skipped (external host; pass --force-cache-bust to override)`.
 
 ## Cache-bust rules (Phase 2)
@@ -77,8 +85,8 @@ explicit `--force-cache-bust` flag — and even then, warn loudly on stderr.
 
 | Hostname class | Default behaviour |
 |---|---|
-| Own-app (localhost / `*.railway.app` / `*.vercel.app` / `*.netlify.app` / `*.local`) | Cache-bust runs unconditionally |
-| External | Skip cache-bust. `--force-cache-bust` overrides with stderr warning |
+| Own-app: loopback, `*.local` / `*.internal`, or a URL this app declares (`PERSONA_TEST_APP_URL`, a registered persona's `appUrl`) or the user says is theirs | Cache-bust runs unconditionally |
+| External, including an undeclared `*.railway.app` / `*.vercel.app` / `*.netlify.app` host (shared hosting domains, not proof of ownership) | Skip cache-bust. `--force-cache-bust` overrides with stderr warning |
 | Any driver without `evaluate` | Unreachable — click-test aborts `blocked` before this point (Phase 1) |
 
 When it runs, execute §Cache-bust script above, navigate to the URL again, and log the result line it gives.

@@ -88,7 +88,7 @@ the chosen driver plus the capabilities matched.
 
 ## Phase 2 — Pre-flight Cache-bust (own-app only by default)
 
-Stale service workers mask real deploys. **Own-app hosts** (localhost, `*.railway.app`, `*.vercel.app`, `*.netlify.app`, `*.local`) → cache-bust unconditionally. **External hosts → do NOT** (it can log the operator out or destroy state) unless `--force-cache-bust`, with a loud warning.
+Stale service workers mask real deploys. **Own-app** (loopback, `*.local`, `*.internal`, or a URL the app or user declares; a `*.vercel.app`-style host alone proves nothing) → cache-bust unconditionally. **External hosts → do NOT** (it can log the operator out or destroy state) unless `--force-cache-bust`, with a loud warning.
 **Read `references/run-setup.md` §Cache-bust script** before running it, then re-navigate and record `cacheBustMode: "own-app" | "forced" | "skipped-external" | "n/a"`.
 
 ---
