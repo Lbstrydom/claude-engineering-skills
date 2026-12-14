@@ -699,7 +699,7 @@ describe('file-lock / withFileLock — async', () => {
   it('gets the lock once the holder lets go', async () => {
     writeOwner(process.pid);
     const held = lockPath;
-    const release = setTimeout(() => fs.rmSync(held), 30);
+    const release = setTimeout(() => fs.rmSync(held, { recursive: true, maxRetries: 3, retryDelay: 50 }), 30);
     try {
       assert.equal(await withFileLock(held, { maxWaitMs: 4000, retryBaseMs: 10 }, () => 'late'), 'late');
     } finally {
