@@ -105,6 +105,11 @@ events, DPR — use `--mode consistency` for those), or the pair-mode device rul
 Service workers silently serve stale bundles, so a deployed fix reads as "not
 deployed". → `references/run-loop-detail.md` §Phase 1b.
 
+**Own apps only** (loopback or declared: `references/browser-tool-detection.md`
+§Own-app short-circuit). The script deletes every Cache Storage entry on the
+origin, offline user data included, so on any other origin skip it and log
+`[cache-bust] skipped (not an own app); fresh assets not guaranteed`.
+
 ```js
 // browser_evaluate
 (async () => {
