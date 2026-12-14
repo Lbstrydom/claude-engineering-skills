@@ -115,11 +115,12 @@ function main() {
   }
 
   if (!command.ok) {
-    const code = command.aliases.length ? 'wtpf/marker-names-alias' : 'wtpf/marker-path-missing';
+    const code = command.aliases.length ? 'wtpf/marker-names-alias'
+      : command.missingPaths.length ? 'wtpf/marker-path-missing' : 'wtpf/marker-wrong-command';
     process.stdout.write(
       `${R}✗${X} MARKER_BLOCK ${D}${code} — the only command must be \`node scripts/hydrate-bootstrap.mjs\`, an existing file, with no package-manager script `
       + `(aliases: ${command.aliases.join(', ') || 'none'}; missing: ${command.missingPaths.join(', ') || 'none'}; `
-      + `paths named: ${command.paths.length}).${X}\n`,
+      + `paths named: ${command.paths.join(', ') || 'none'}).${X}\n`,
     );
     process.stderr.write(`${code} scripts/lib/worktree-preflight.mjs:MARKER_BLOCK\n`);
   }
