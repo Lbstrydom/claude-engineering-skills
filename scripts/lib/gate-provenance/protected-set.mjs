@@ -9,7 +9,7 @@
  * a whole string literal, several literals (`join(..., 'scripts', 'x.mjs')`), or inside a longer string
  * (`'node scripts/x.mjs --f'`, and equally a message that only mentions it: over-protection is the chosen direction). The module counts as spawning when it loads child_process (or the hidden-window wrapper)
  * itself, or imports by relative path a module that does (a local wrapper such as `runScript`). A `.sh`/`.ps1` helper is
- * read for the scripts its non-comment lines name. Residual, which `spawns[]`
+ * read for the scripts its non-comment lines name. A `.py` helper is protected but not read. Residual, which `spawns[]`
  * in `.gate-files.json` covers: computed paths, names with spaces inside a longer string, scripts outside `scripts/`, and a wrapper two or more imports away.
  *
  * @module scripts/lib/gate-provenance/protected-set
@@ -92,9 +92,14 @@ function splitPathScripts(ast) {
 /** The source with every comment blanked (offsets kept), and its syntax tree. */
 function withoutComments(content) {
   const ast = parse(content, { sourceType: 'module', errorRecovery: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, attachComment: false });
-  let code = content;
-  for (const c of [...ast.comments].reverse()) code = code.slice(0, c.start) + ' '.repeat(c.end - c.start) + code.slice(c.end);
-  return { ast, code };
+  // Joined once: rebuilding the source per comment is quadratic in a comment-heavy module.
+  const parts = [];
+  let at = 0;
+  for (const c of ast.comments) {
+    parts.push(content.slice(at, c.start), ' '.repeat(c.end - c.start));
+    at = c.end;
+  }
+  return { ast, code: parts.join('') + content.slice(at) };
 }
 
 /** Script paths named anywhere in a text. */
