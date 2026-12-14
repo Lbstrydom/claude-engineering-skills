@@ -45,6 +45,9 @@ this step; its own remediation gate is Step R.
   for an untracked one) and name the planned step one of them carries out; the
   paths the plan names say where to look first. **EMPTY** means you cannot name
   one: an unrelated edit or stray note is not an implementation, wherever it is.
+  Never open a sensitive path to decide this (`.env*`, keys, credentials, anything
+  under `.ssh/` or `.aws/`, or a file you cannot classify): leave it out, and do
+  not quote its name.
   If empty → **do NOT audit a no-op.** Tell the operator the plan looks
   unimplemented and offer the fork, naming the EXACT command for each side
   (adding `--autonomous` to a `code` run does nothing): (1) re-run as
