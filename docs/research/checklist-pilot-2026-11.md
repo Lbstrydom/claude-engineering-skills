@@ -209,7 +209,7 @@ Checks per PR equal entries fired in every column (nothing merged). v4 distribut
 
 **Lifted 2026-12-14 (pilot retired).** `--verify-frozen` now reports `retired` and pins nothing; the table below is the historical record.
 
-The instrument is frozen at this commit. Anything that decides a figure is pinned by sha256 (CRLF folded to LF) in `scripts/lib/checklist/frozen.mjs`; `npm run checklist:pilot -- --verify-frozen` reports any difference and `--replay --confirmation` refuses to run unless there is none (`tests/checklist-frozen.test.mjs`).
+Until retirement the instrument was frozen: anything that decides a figure was pinned by sha256 (CRLF folded to LF) in `scripts/lib/checklist/frozen.mjs`; `npm run checklist:pilot -- --verify-frozen` reported any difference and `--replay --confirmation` refused to run unless there was none (`tests/checklist-frozen.test.mjs`).
 
 | Part | File | sha256 |
 |---|---|---|

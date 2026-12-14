@@ -82,13 +82,18 @@ test('--confirmation after retirement still runs, and its record says the pilot 
   fs.writeFileSync(custom, JSON.stringify({ version: 1, entries: [E('x', { paths: ['a'] })] }));
   const r = spawnSync(process.execPath, [PILOT, '--replay', '--confirmation', '--tip', 'HEAD', '--count', '1', '--checklist', custom, '--out-dir', path.join(out, 'o')], { cwd: REPO, encoding: 'utf8' });
   assert.doesNotMatch(r.stderr, /not the frozen one/);
+  // HEAD's newest PR is past the seen windows, so a one-PR confirmation runs on any clone depth.
+  const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
+  const run = spawnSync(process.execPath, [PILOT, '--replay', '--confirmation', '--tip', head, '--count', '1', '--checklist', custom, '--out-dir', path.join(out, 'o3'), '--json'], { cwd: REPO, encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(JSON.parse(run.stdout).confirmation.retired.reason, /#693/);
   assert.equal(spawnSync(process.execPath, [PILOT, '--kernel', '--confirmation'], { cwd: REPO, encoding: 'utf8' }).status, 2, '--confirmation only applies to --replay');
   // The accepting half needs history reaching below PR 380; a shallow checkout has none, and `--skip -1` is not that case.
   const older = execFileSync('git', ['log', '--first-parent', '--format=%s', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).split('\n').map((l) => /\(#(\d+)\)$/.exec(l)?.[1]).filter(Boolean).map(Number).findIndex((n) => n < 380);
   if (older < 0) return t.skip('shallow history: no PR below 380, so the accepting half was not run (the refusal above was)');
   const ok = spawnSync(process.execPath, [PILOT, '--replay', '--confirmation', '--tip', execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(), '--skip', String(older), '--count', '1', '--out-dir', path.join(out, 'o2')], { cwd: REPO, encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.match(ok.stdout, /"retired":/);
+  assert.match(ok.stdout, /"retired":\s*\{/);
 });
 
 // ── item 5: no suffix fallback at the validator ─────────────────────────────

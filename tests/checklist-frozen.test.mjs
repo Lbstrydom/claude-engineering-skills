@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { FROZEN, verifyFrozen } from '../scripts/lib/checklist/frozen.mjs';
-import { spawnSync } from '../scripts/lib/child-process.mjs';
+import { execFileSync, spawnSync } from '../scripts/lib/child-process.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const TMP = [];
@@ -52,11 +52,14 @@ test('the instrument is seen to fail: a one-byte change to any of the three is r
   }
 });
 
-test('retired: --confirmation no longer refuses a drifted instrument', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'checklist-retired-'));
-  TMP.push(tmp);
+test('retired: --confirmation runs on the drifted instrument and its record says retired', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'checklist-retired-'));
+  TMP.push(out);
+  // Control: this repo's matcher and scoring code have moved off the historical pins.
+  assert.equal(verifyFrozen(REPO, { retired: null }).ok, false);
+  const tip = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
   const cli = path.join(REPO, 'scripts', 'checklist-pilot.mjs');
-  const r = spawnSync(process.execPath, [cli, '--replay', '--confirmation', '--tip', 'HEAD', '--out-dir', path.join(tmp, 'o')], { cwd: tmp, encoding: 'utf8' });
-  assert.doesNotMatch(r.stderr, /not the frozen one/);
-  assert.match(r.stderr, /full 40- or 64-hex/);
+  const r = spawnSync(process.execPath, [cli, '--replay', '--confirmation', '--tip', tip, '--count', '1', '--out-dir', path.join(out, 'o'), '--json'], { cwd: REPO, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(JSON.parse(r.stdout).confirmation.retired.reason, /#693/);
 });
