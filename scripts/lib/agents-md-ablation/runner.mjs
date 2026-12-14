@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync, execFileSync } from '../child-process.mjs';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { mulberry32 } from '../rng.mjs';
 import { GRADERS } from './graders.mjs';
 
