@@ -23,6 +23,7 @@ function repo(files) {
 
 describe('parseRuleFile', () => {
   test('no header, and a header without paths, are unconditional', () => {
+    assert.equal(parseRuleFile('---\n---\nbody').kind, 'unconditional');
     assert.equal(parseRuleFile('# Rule\ntext').kind, 'unconditional');
     assert.equal(parseRuleFile('---\ndescription: x\n---\ntext').kind, 'unconditional');
   });
@@ -65,8 +66,8 @@ describe('loadPathRules', () => {
   test('a directory that cannot be listed, or a file that cannot be read, is unmeasured', () => {
     const root = repo({ '.claude/rules/a.md': rule(['x/**']) });
     const boom = (code) => () => { throw Object.assign(new Error(code), { code }); };
-    assert.equal(loadPathRules({ repoRoot: root, fs: { ...fs, readdirSync: boom('EACCES') } }).status, 'unmeasured');
-    const r = loadPathRules({ repoRoot: root, fs: { ...fs, readFileSync: boom('EPERM') } });
+    assert.equal(loadPathRules({ repoRoot: root, fs: { ...fs, opendirSync: boom('EACCES') } }).status, 'unmeasured');
+    const r = loadPathRules({ repoRoot: root, fs: { ...fs, openSync: boom('EPERM') } });
     assert.equal(r.status, 'unmeasured');
     assert.match(r.problems[0].reason, /cannot read \(EPERM\)/);
   });
@@ -77,6 +78,11 @@ describe('loadPathRules', () => {
     assert.equal(r.status, 'unmeasured');
     assert.deepEqual(r.rules.map((x) => x.file), ['.claude/rules/a.md']);
     assert.match(r.problems[0].reason, /symlink/);
+  });
+  test('a dangling rules link is unmeasured, not absent', (t) => {
+    const root = repo({ '.claude/x.txt': '' });
+    try { fs.symlinkSync(path.join(root, 'gone'), path.join(root, '.claude/rules'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
+    assert.equal(loadPathRules({ repoRoot: root }).status, 'unmeasured');
   });
   test('a linked rules directory, a linked subdirectory and a non-file are unmeasured', (t) => {
     const root = repo({ 'elsewhere/a.md': rule(['x/**'], 'ALIASED'), '.claude/x.txt': '' });

@@ -31,10 +31,10 @@ const badGlob = (g) => typeof g !== 'string' || g.length === 0 || g.length > LIM
 export function parseRuleFile(text) {
   const norm = String(text).replace(/\r\n/g, '\n').replace(/^﻿/, '');
   if (!/^---[ \t]*\n/.test(norm)) return { kind: 'unconditional', body: norm, data: {} };
-  const m = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(norm);
+  const m = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(norm);
   if (!m) return { kind: 'invalid', reason: 'frontmatter opened with --- but never closed' };
   let data;
-  try { data = parseYaml(m[1]) ?? {}; } catch (e) { return { kind: 'invalid', reason: `frontmatter is not valid YAML (${String(e.message).split('\n')[0]})` }; }
+  try { data = parseYaml(m[1] ?? '') ?? {}; } catch (e) { return { kind: 'invalid', reason: `frontmatter is not valid YAML (${String(e.message).split('\n')[0]})` }; }
   if (typeof data !== 'object' || Array.isArray(data)) return { kind: 'invalid', reason: 'frontmatter is not a mapping' };
   const body = norm.slice(m[0].length);
   if (data.paths === undefined || data.paths === null) return { kind: 'unconditional', body, data };
@@ -42,6 +42,18 @@ export function parseRuleFile(text) {
     return { kind: 'invalid', reason: '`paths` must be a short, non-empty list of repo-relative globs' };
   }
   return { kind: 'scoped', body, paths: [...data.paths], data };
+}
+
+const pathExists = (fs, p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+
+/** Read through one descriptor, only if it is still the file that was classified (a swap in between is refused). */
+function readChecked(fs, abs, st) {
+  const fd = fs.openSync(abs, 'r');
+  try {
+    const now = fs.fstatSync(fd);
+    if (!now.isFile() || now.ino !== st.ino || now.dev !== st.dev || now.size > LIMITS.bytes) throw Object.assign(new Error('changed while being read'), { code: 'ECHANGED' });
+    return fs.readFileSync(fd, 'utf8');
+  } finally { fs.closeSync(fd); }
 }
 
 /** Name at most 10 failures, then count the rest. */
@@ -55,9 +67,20 @@ export function describeProblems(problems) {
 function listRuleFiles(fs, repoRoot, problems) {
   const files = [];
   let entries = 0;
+  /** Read at most the remaining allowance (plus one, to see it was exceeded), so a huge directory is never materialised. */
+  const list = (dirRel) => {
+    const dir = fs.opendirSync(path.join(repoRoot, dirRel));
+    const out = [];
+    try {
+      for (let ent = dir.readSync(); ent !== null; ent = dir.readSync()) {
+        out.push(ent);
+        if (entries + out.length > LIMITS.entries) break;
+      }
+    } finally { dir.closeSync(); }
+    return out.sort((a, b) => (a.name < b.name ? -1 : 1));
+  };
   const walk = (dirRel, depth) => {
-    const list = fs.readdirSync(path.join(repoRoot, dirRel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
-    for (const ent of list) {
+    for (const ent of list(dirRel)) {
       entries += 1;
       if (entries > LIMITS.entries) { problems.push({ file: RULES_DIR, reason: `more than ${LIMITS.entries} directory entries` }); return false; }
       const rel = `${dirRel}/${ent.name}`;
@@ -96,7 +119,8 @@ export function loadPathRules({ repoRoot, fs = nodeFs }) {
     }
     files = listRuleFiles(fs, root, problems);
   } catch (e) {
-    if (e.code === 'ENOENT') return { status: 'absent', rules, problems };
+    // A dangling link is ENOENT too, and is not the same as having no rules.
+    if (e.code === 'ENOENT' && !pathExists(fs, path.join(repoRoot, RULES_DIR))) return { status: 'absent', rules, problems };
     problems.push({ file: RULES_DIR, reason: `cannot list (${e.code ?? e.message})` });
     return { status: 'unmeasured', rules, problems };
   }
@@ -110,7 +134,7 @@ export function loadPathRules({ repoRoot, fs = nodeFs }) {
       const verdict = resolveAndClassify(file, { repoRoot: root, fs });
       if (verdict.category === 'sensitive' || verdict.escapedRepo || verdict.resolutionFailed) { fail('refused by the sensitive-path classifier'); continue; }
       if (st.size > LIMITS.bytes) { fail(`larger than ${LIMITS.bytes} bytes`); continue; }
-      const parsed = parseRuleFile(fs.readFileSync(abs, 'utf8'));
+      const parsed = parseRuleFile(readChecked(fs, abs, st));
       if (parsed.kind === 'invalid') { fail(parsed.reason); continue; }
       rules.push({ file, parsed });
     } catch (e) {
