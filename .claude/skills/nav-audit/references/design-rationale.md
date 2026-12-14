@@ -62,5 +62,4 @@ raises confidence against the live app.
 Static analysis cannot model arbitrary data-driven nav — `--verify` is where the
 authority lives; the static engine is kept for the pre-deploy gate + completeness
 (orphans/unreachable a live crawl never clicks into), and its graph is a set of
-**hypotheses, not truth** (~80% recall). → `references/design-rationale.md` §Why a
-static engine at all — read when asked why static analysis is kept beside `--verify`.
+**hypotheses, not truth** (~80% recall); why the static engine is kept: §Why a static engine at all, above.

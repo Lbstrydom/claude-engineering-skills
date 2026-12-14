@@ -4,8 +4,8 @@ summary: Bootstrap persona-reachability seeding, auth-gated --from-url drafting,
 
 # Bootstrap seeding and auth liveness
 
-SKILL.md Phase 0 keeps the bootstrap command, the `--storage-state` rule for
-auth-gated apps, and the `authLiveness` table. This file holds the detail.
+SKILL.md Phase 0 keeps the bootstrap command and the `--storage-state` rule for
+auth-gated apps. This file holds the detail, including the `authLiveness` table.
 
 ## Persona-reachability seeding
 
@@ -57,13 +57,6 @@ session is genuinely live:
   control). A nav item that also renders logged-out proves nothing.
 
 ## `authLiveness` values
-
-`--storage-state` alone does **not** prove you captured an authenticated app — an
-expired token yields a plausible scorecard of the **logged-out shell**. Declare an
-`authSentinel` (`selector` + optional `expectText`) in `nav-contract.json`: something
-**only an authenticated user sees**, counted only if actually RENDERED.
-→ `references/bootstrap-and-auth.md` §Declare an `authSentinel` — read when using
-`--verify --storage-state`, or authoring/debugging the sentinel.
 
 Resulting `authLiveness`, and what it does:
 
