@@ -199,8 +199,8 @@ verified document, five were correct when written and rotted afterwards.
 
 Cite append-newest-first files (`status.md`, changelogs, session logs) **by
 section header, never by line** — every new entry shifts every earlier line, so
-those citations begin decaying immediately. Cite an untracked or off-disk path
-as `git show <sha>:<path>`; it resolves to nothing for any other reader.
+those citations begin decaying immediately. Cite a committed-but-deleted path as
+`git show <sha>:<path>`; an untracked file is in no commit, so say so instead of citing it.
 
 → `references/verification-discipline.md` §1.
 

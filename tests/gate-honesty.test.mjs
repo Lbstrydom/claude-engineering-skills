@@ -136,7 +136,7 @@ const PINNED_DOCUMENT_ONLY = {
   'security-strategy': ['write-gated-on-round-trip-parse', 'never-include-real-secrets', 'never-inflate-threat-model', 'on-demand-non-blocking'],
   brainstorm: ['artifact-sensitive-path-refusal', 'exit-0-on-provider-failure'],
   'click-test': ['verdict-precedence', 'arg-validation-refusals', 'capability-abort', 'scanner-error-caps'],
-  'nav-audit': ['gate-exit-1-on-regression'],
+  'nav-audit': ['gate-exit-1-on-regression', 'unproven-auth-degrades-to-unverified'],
   // 3 -> 5 on 2026-08-11, both from the correlator field-name fix:
   // `finding-severity-literal-p0-p3` (the read side IS covered by
   // tests/persona-finding-severity-contract.test.mjs, but that is DETECTION at
