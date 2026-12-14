@@ -180,9 +180,8 @@ if (process.env.AUDIT_LOOP_STATE_DIR) {
  * the file pointer per entry below) can silently diverge until a manual run
  * fails. Revisit if that actually happens in practice.
  *
- * 8 entries as of accepted-debt's addition — docs/runbooks/local-maintenance-
- * checks.md quotes a "6 checks" count that predates it; CHECKS.length is
- * the source of truth here, not a hand-copied number.
+ * The runbook table (docs/runbooks/local-maintenance-checks.md) is held to
+ * these keys by tests/backlog-c4-three.test.mjs.
  */
 export const CHECKS = [
   {
