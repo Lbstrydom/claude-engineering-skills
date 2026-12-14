@@ -28,7 +28,7 @@ export const GATE_VALUES = Object.freeze(['passed', 'converged', 'waived', 'not-
  * against (ship-train verify), so adding a key here is the only edit a reader needs; a test pins the renderer to it.
  */
 export const AI_TRAILER_KEYS = Object.freeze([
-  'AI-Skill', 'AI-Models', 'AI-Gate', 'AI-Run-ID', 'AI-Work-Item', 'AI-Audited-Tree', 'AI-Final-Review', 'AI-Ship-Authority', 'AI-Decision',
+  'AI-Skill', 'AI-Models', 'AI-Gate', 'AI-Run-ID', 'AI-Work-Item', 'AI-Audited-Tree', 'AI-Audit-Depth', 'AI-Final-Review', 'AI-Ship-Authority', 'AI-Decision',
 ]);
 
 /**
