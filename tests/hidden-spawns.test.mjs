@@ -101,7 +101,7 @@ describe('spawn:hidden:gate', () => {
 
   it('FAILS on a new unhidden spawn, and on an unrecorded shrink', (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hidden-spawns-'));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
     fs.mkdirSync(path.join(root, 'scripts'));
     const run = () => cp.spawnSync(process.execPath, [GATE], { cwd: root, encoding: 'utf8', windowsHide: true });
     const offender = path.join(root, 'scripts', 'new.mjs');
@@ -118,7 +118,7 @@ describe('spawn:hidden:gate', () => {
     assert.equal(json.status, 1);
 
     fs.writeFileSync(path.join(root, '.hidden-spawn-baseline.json'), JSON.stringify({ ids: ['scripts/gone.mjs::import#1'] }));
-    fs.rmSync(offender);
+    fs.rmSync(offender, { recursive: true, maxRetries: 3, retryDelay: 50 });
     const shrunk = run();
     assert.equal(shrunk.status, 1);
     assert.match(shrunk.stderr, /ratchet DOWN/);
