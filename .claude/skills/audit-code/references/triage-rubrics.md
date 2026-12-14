@@ -1,5 +1,5 @@
 ---
-summary: Step 3 rubrics in full — same-file independence (column/constraint + transaction) and the honest-deferral check.
+summary: Deferral rubrics.
 ---
 
 # Triage rubrics — Step 3 detail

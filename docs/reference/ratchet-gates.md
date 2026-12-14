@@ -84,8 +84,13 @@ tree fails the run.
 **The hard ceiling is the limit itself.** 12,000 chars is the documented ≤3K-token
 SKILL.md target at 4 chars/token. A file at or over it is baselined and may not grow
 (beyond a 200-char tolerance); a file under it is not baselined, so crossing it reads
-`NEW>LIMIT`. No absolute cap is possible: the census below fails the gate on its first
-push.
+`NEW>LIMIT`.
+
+**`skills/<name>/SKILL.md` has a hard cap** (2026-12-14): at or over the limit it fails
+as `OVER-CAP` whatever the baseline says, a baseline naming one is invalid, and no
+tolerance applies. A context compaction re-attaches only the first 5,000 tokens of a
+skill, so only a file that fits entirely keeps its later gates
+([plan](../plans/skill-spine-restructure.md) D2). Other files keep the ratchet.
 
 **The measurement that motivated it** (2026-10-14, `wc -c` at 8561d31f): 13 of 17
 SKILL.md files over 12,000 chars (`ship` 69,993; `persona-test` 59,449; `audit-code`

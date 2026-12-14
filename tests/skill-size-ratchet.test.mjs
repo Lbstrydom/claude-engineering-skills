@@ -26,6 +26,7 @@ import { fileURLToPath } from 'node:url';
 import {
   collectSkillSizes, diffAgainstBaseline, charCount, estimateTokens,
   LIMIT_CHARS, TOLERANCE_CHARS, GROWTH_PHRASE, GOVERNED_ROOTS, DEFAULT_BASELINE,
+  HARD_CAP_PATTERN, overCap,
 } from '../scripts/skill-size-ratchet.mjs';
 import { readBaselineState, updatedBaseline } from '../scripts/lib/size-ratchet.mjs';
 
@@ -82,6 +83,72 @@ describe('diffAgainstBaseline — character units, shared core', () => {
     const r = diffAgainstBaseline(same, { ...same });
     assert.deepEqual([r.grew, r.newOver, r.shrank, r.dropped], [[], [], [], []]);
   });
+});
+
+describe('the hard cap — a SKILL.md is never baselined', () => {
+  test('the pattern matches every top-level SKILL.md and nothing else', () => {
+    assert.ok(HARD_CAP_PATTERN.test('skills/a/SKILL.md'));
+    for (const f of ['skills/a/references/r.md', 'skills/a/references/SKILL.md', 'docs/audit/shared-references/SKILL.md']) {
+      assert.ok(!HARD_CAP_PATTERN.test(f), f);
+    }
+  });
+
+  test('overCap lists SKILL.md entries of the measured map, at the limit included, with no tolerance', () => {
+    assert.deepEqual(
+      overCap({ 'skills/a/SKILL.md': LIMIT_CHARS, 'skills/a/references/r.md': LIMIT_CHARS * 2 }),
+      [{ file: 'skills/a/SKILL.md', size: LIMIT_CHARS }],
+    );
+  });
+
+  test('the gate refuses a baseline that names a SKILL.md, and an update leaves it untouched', () => withTmp((dir) => {
+    const p = path.join(dir, 'b.json');
+    const text = JSON.stringify({ files: { 'skills/a/SKILL.md': 20000 } });
+    fs.writeFileSync(p, text);
+    for (const args of [[], ['--update-baseline']]) {
+      const r = spawnSync(process.execPath, [SCRIPT, '--baseline', p, ...args], { encoding: 'utf8', cwd: REPO });
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /SKILL\.md is never baselined/);
+    }
+    assert.equal(fs.readFileSync(p, 'utf8'), text);
+  }));
+
+  test('no real SKILL.md is at or over the limit', () => {
+    assert.deepEqual(overCap(collectSkillSizes(REPO)), []);
+  });
+});
+
+describe('the hard cap — the CLI on a tree with an over-cap SKILL.md', () => {
+  /** A relocated copy of the CLI, so REPO resolves to the tmp tree. */
+  const inTree = (fn) => withTmp((root) => {
+    skeleton(root);
+    for (const d of ['scripts', 'package.json']) fs.cpSync(path.join(REPO, d), path.join(root, d), { recursive: true });
+    fs.symlinkSync(findModules(), path.join(root, 'node_modules'), 'junction');
+    put(root, 'skills/a/SKILL.md', filler(LIMIT_CHARS));
+    put(root, 'skills/a/references/r.md', filler(LIMIT_CHARS + 10));
+    const run = (...args) => spawnSync(process.execPath, [path.join(root, 'scripts', 'skill-size-ratchet.mjs'), ...args], { encoding: 'utf8', cwd: root });
+    fn(root, run);
+  });
+  const findModules = () => {
+    let dir = REPO;
+    while (!fs.existsSync(path.join(dir, 'node_modules', 'zod'))) dir = path.dirname(dir);
+    return path.join(dir, 'node_modules');
+  };
+
+  test('OVER-CAP fails the gate', () => inTree((root, run) => {
+    put(root, DEFAULT_BASELINE, JSON.stringify({ files: { 'skills/a/references/r.md': LIMIT_CHARS + 10 } }));
+    const r = run();
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /OVER-CAP\s+skills\/a\/SKILL\.md/);
+    assert.doesNotMatch(r.stdout, /NEW>LIMIT/, 'one line per file');
+  }));
+
+  test('a bootstrap writes the other files, never the SKILL.md, and exits 1', () => inTree((root, run) => {
+    const r = run('--update-baseline');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /OVER-CAP — not baselinable: skills\/a\/SKILL\.md/);
+    const files = JSON.parse(fs.readFileSync(path.join(root, DEFAULT_BASELINE), 'utf8')).files;
+    assert.deepEqual(Object.keys(files), ['skills/a/references/r.md']);
+  }));
 });
 
 describe('collectSkillSizes — what is governed', () => {
@@ -245,7 +312,7 @@ describe('the CLI against the real tree', () => {
   });
 
   test('DROPPED: a baselined file that is not over the limit → exit 1', () => {
-    const r = gate((m) => { m['skills/ghost/SKILL.md'] = 20000; return m; });
+    const r = gate((m) => { m['skills/ghost/references/r.md'] = 20000; return m; });
     assert.equal(r.status, 1);
     assert.match(r.stdout, /DROPPED/);
   });

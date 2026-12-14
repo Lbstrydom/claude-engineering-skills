@@ -221,7 +221,7 @@
       "id": "round-1-passes-the-selected-scope",
       "kind": "document-only",
       "statedIn": "skills/audit-code/SKILL.md",
-      "stated": "for `plan` or `full`. **Pass it; do not hardcode `diff` here.** This block read",
+      "stated": "**pass the chosen `$SCOPE`; do not hardcode `diff` here**",
       "reason": "An instruction to the AGENT composing Step 2's Round-1 invocation, so there is no /audit-code exit code to assert — the same disposition and the same shape as ship/category-a-never-staged. It is NOT unchecked prose: the SKILL TEXT side is guarded by tests/skill-staging-instructions.test.mjs ('the Round 1 invocation passes the SELECTED scope, not a literal'), which fails if the fenced invocation carries a literal --scope diff followed by a line continuation, or stops passing the resolved scope variable, and which refuses to pass vacuously if the invocation is renamed away. Added 2026-09-06 with the fix it guards: the block passed the literal --scope diff while the frontmatter advertises --scope diff|plan|full, so an explicitly requested full or plan audit ran as a diff audit — real provider spend, a clean-looking result over a fraction of what was asked for, and nothing in the output saying the scope had been dropped. The advertisement and the invocation sit 130 lines apart and each is locally correct, which is why the guard is mechanical rather than a note next to the mistake."
     },
     {
@@ -248,7 +248,7 @@
       "id": "changed-lines-unread-blocks-convergence",
       "kind": "document-only",
       "statedIn": "skills/audit-code/SKILL.md",
-      "stated": "| Summary line ends `— not convergence evidence` (changed lines, an unrecognised file type, or a `--require` subject not read in full) | **Not stable, whatever H/M/L say** — the change was not read (`changed-lines-unread` / `unrecognised-files-unreviewed` / `required-subjects-not-full`). Re-run short files with `--files`; too big alone → report not converged. Unrecognised type: `.auditignore` it or report upstream. Required subject: fix the read, never `.auditignore` it |",
+      "stated": "| Summary line ends `— not convergence evidence` | **Not stable, whatever H/M/L say**: re-run unread with `--files`, else report not converged (`references/convergence-report.md`) |",
       "reason": "Mechanically enforced AND wired (docs/plans/audit-hunk-window-coverage.md D9): evaluateConvergenceWithDetectors (scripts/lib/audit/convergence.mjs) returns `changed-lines-unread` when the round's `_coverage` measures changed lines no completed pass rendered (changedLinesUnreadTotal in scripts/lib/coverage-format.mjs), and `unrecognised-files-unreviewed` when a changed file of an unrecognised type was never sent to any pass (unreviewedUnrecognisedFiles, same module; upstream 57bd3de9; the verdict stays PASS); finding-assembly.mjs passes the ledger, run-persistence.mjs withholds round_converged_after (so AI-Gate passed/converged refuse) and run-finalization.mjs puts `_convergence` on the round JSON; formatAuditSummaryLine prints \"not convergence evidence\" beside the verdict. Pinned by tests/file-coverage.test.mjs (the oracle, incl. budget-omitted and policy-excluded files) and tests/coverage-orchestrator.test.mjs (end to end through the orchestrator). Document-only for the same reason as coverage-gate-fail-incomplete: the closed oracle registry has no ledger-fixture oracle. The same row now also covers `required-subjects-not-full` (docs/plans/copilot-feedback-item4.md Cluster A): evaluateConvergenceWithDetectors returns it when `_coverage.requiredSubjects.notFull` is non-empty (requiredSubjectsNotFull, scripts/lib/coverage-format.mjs), COVERAGE_CONVERGENCE_REASONS makes audit-loop refuse it, pinned by tests/required-subjects.test.mjs and tests/required-subjects-egress.test.mjs."
     },
     {
@@ -856,6 +856,106 @@
     {
       "line": "| `references/contested-verification.md` | Quoted-line verification of contested findings: flow, item states, exit codes. | Step 3 - a finding is disputed or re-raised after a dismissal, OR about to send a rebuttal. |",
       "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "`/audit-code <plan-file> [--scope diff|plan|full] [--require <paths>]` — `references/usage.md`.",
+      "reason": "usage synopsis; a flag name, not a rule"
+    },
+    {
+      "line": "**Before it, read `references/symbol-catalogue.md`.** Never fail the run.",
+      "reason": "pointer; the advisory never-fail note states no gate on the change under audit"
+    },
+    {
+      "line": "| Threshold NOT met, or new findings | Fix → re-audit (mechanical-only keeps stability) |",
+      "reason": "table row restating the re-audit loop; the threshold itself is convergence-threshold"
+    },
+    {
+      "line": "the card, never a retry; an opted-in meta-review may admit it.",
+      "reason": "continuation of the round-caps gate sentence"
+    },
+    {
+      "line": "> Fix the `Rejected entries:` and re-run; never shorten a rationale to fit 4000 chars.",
+      "reason": "continuation of debt-capture-partial-refusal"
+    },
+    {
+      "line": "| `references/prerequisite-ladder.md` | Step 0 prerequisite ladder — absent helper bundle or auditor route, and reporting a run that did not happen. | Step 0 fails. |",
+      "reason": "reference index row"
+    },
+    {
+      "line": "| `references/round-cap-and-structural-card.md` | Enforced GPT round cap (plan 3/5, code 6/8), exit 4 CAPPED, and the structural-or-stop card read at the cap. | Exit 4. |",
+      "reason": "reference index row"
+    },
+    {
+      "line": "| `references/meta-review.md` | Automatic meta-review at the round cap: triggers, guard, records, overrides, opt-out. | `META_*`. |",
+      "reason": "reference index row"
+    },
+    {
+      "line": "| `references/final-gate.md` | Step 7 commands. | Step 7 (mandatory). |",
+      "reason": "reference index row"
+    },
+    {
+      "line": "| `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Step 7.1. |",
+      "reason": "reference index row"
+    },
+    {
+      "line": "`$ARGUMENTS`: orchestrator input, else invocation suffix, else the **current** message. Never infer it from the conversation; empty → ask which plan and stop.",
+      "reason": "operative form of the empty input ask and stop rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
+    },
+    {
+      "line": "**Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).",
+      "reason": "operative form of the unresolved prerequisite never proceed rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
+    },
+    {
+      "line": "**R2+ scope is the diff**: never add `--scope`. `[Duplication]` **gates convergence like `quickfix`**. `INCOMPLETE` (lost passes) → `--resume`, else offer a higher timeout or partial results.",
+      "reason": "operative form of the r2 scope and duplication gate rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). What the agent passes on R2+ and how it reads the duplication wave and lost passes. The duplication finding gates through is_quick_fix in the convergence oracle already bound by convergence-threshold; the flag-passing and resume instructions are agent behaviour."
+    },
+    {
+      "line": "Out-of-scope, by impact not authorship: **load-bearing** (the change depends on that path) → `fix-now` or gate the feature, **never silent-defer**; independent → may defer. Same file is independent only with no shared column/constraint/invariant AND not the SAME transaction instance.",
+      "reason": "operative form of the load bearing never silent defer rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Triage is judgement on the model side; whether a cited path is load-bearing has no mechanical oracle."
+    },
+    {
+      "line": "A `defer` names root cause, rejected fix, residual risk, independence (`references/triage-rubrics.md`); untruthful → `fix-now`. **Never `defer` because the correct fix is merely larger.**",
+      "reason": "operative form of the defer never for size rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Judgement about why a finding was deferred; no oracle can read it."
+    },
+    {
+      "line": "`is_mechanical` → fix now. Else deliberate: HIGH/MEDIUM rebuttals ALWAYS go to GPT, LOW decided locally; first read `references/contested-verification.md`.",
+      "reason": "operative form of the rebuttal always gpt rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
+    },
+    {
+      "line": "skip): Gemini → Claude → **independent adversarial agent** → none: output `FINAL_GATE_SKIPPED`, don't claim full final-gate validation.",
+      "reason": "operative form of the final gate ladder rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Which reviewer the model falls back to is orchestration; a cli-exit recipe cannot assert that the agent ran a final gate."
+    },
+    {
+      "line": "Multi-file or `crossCutting` finding → a **structured** `detector` on the ledger entry, never a shell command; **its output IS the fix scope**.",
+      "reason": "operative form of the detector structured never shell rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). What the model writes onto a ledger entry; the fix-scope half is enforced by the detector re-run (detector-blocks-convergence)."
+    },
+    {
+      "line": "Automatic; `[finalize] WARN`, non-Claude-Code or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**",
+      "reason": "operative form of the labelled zero is failure rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). How the model reads the outcome count; the writer exits 0 by design (best-effort)."
+    },
+    {
+      "line": "**Step 4.5**: a new test/guard must **confirm RED** with the fix reverted, then GREEN.",
+      "reason": "operative form of the guard proven red then green rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
+    },
+    {
+      "line": "Exit 1 = blocked; 2 = ledger unreadable, \"no census happened\", never a pass. Each detector's own `globs`.",
+      "reason": "operative form of the detector exit 2 never pass rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). The detector CLI exit codes exist, but the closed cli-exit oracle cannot construct the ledger state; tests/audit-detector.test.mjs pins them."
+    },
+    {
+      "line": "`node scripts/budget-crossing-gate.mjs --base \"origin/$DEST\" --json` (`--pr` with a PR): `refused`/`unmeasured` → HIGH `[BudgetCrossing]`.",
+      "reason": "operative form of the budget crossing blocks convergence rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). The gate script owns its own result and tests; turning refused/unmeasured into a HIGH finding is the model writing the finding."
+    },
+    {
+      "line": "A `CENSUS` row per pass and wave; non-`completed` rows give a reason; unread changes are `ineligible`, never clean.",
+      "reason": "operative form of the census unread is ineligible rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Report composition by the agent; same disposition as convergence-census-and-label."
+    },
+    {
+      "line": "**Before Step 7, read `references/final-gate.md`.** Build the transcript with the builder (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**",
+      "reason": "operative form of the final review two round cap rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). gemini-review.mjs refuses --round 3; the closed cli-exit recipe needs a transcript fixture it cannot express, so it is stated here and not executed."
+    },
+    {
+      "line": "Release-blocking findings are never debt.",
+      "reason": "operative form of the release blocking never debt rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). debt-auto-capture excludes release-blocking findings; no oracle in the closed registry drives it from a review result."
     }
   ]
 }

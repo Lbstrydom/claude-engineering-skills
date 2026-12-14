@@ -531,7 +531,7 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 >
 > **Skill markdown may not grow.** `npm run skills:size:gate` ratchets every
 > `skills/**/*.md` (and the canonical shared references, never the generated copies)
-> in characters against `.skill-size-baseline.json`: a file over 12,000 chars (≈3K
+> in characters against `.skill-size-baseline.json` (a `SKILL.md` has a hard cap: never baselined): a file over 12,000 chars (≈3K
 > tokens, the SKILL.md target nothing enforced) may not grow, one under it may not
 > cross, and a shrink fails until re-baselined. Move detail to `references/`.
 > [Measurement](docs/reference/ratchet-gates.md).

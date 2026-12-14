@@ -1,5 +1,5 @@
 ---
-summary: Detector-first census — the ledger detector schema, disposition keys, and why Step 5.0b re-runs at full scope.
+summary: Detector schema.
 ---
 
 # Detector-first census — Step 3.7 and Step 5.0b detail

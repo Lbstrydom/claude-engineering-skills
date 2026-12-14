@@ -1,5 +1,5 @@
 ---
-summary: Step 4.5 — prove a new guard red-then-green: procedure, negative controls, vacuous-pass guard.
+summary: Red-then-green proof.
 ---
 
 # Proving a new guard — Step 4.5

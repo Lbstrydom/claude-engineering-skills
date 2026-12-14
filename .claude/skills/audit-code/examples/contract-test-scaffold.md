@@ -1,5 +1,5 @@
 ---
-summary: Contract-test scaffold — subject probe, negative control, vacuous-pass guard, disposition, retirement.
+summary: Test skeleton.
 ---
 
 # Contract-Test Scaffold

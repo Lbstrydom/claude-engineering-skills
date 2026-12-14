@@ -1,5 +1,5 @@
 ---
-summary: Step 6–7 detail — census bookkeeping, unread-change wave rows, example report card, RUN_ID history.
+summary: Report detail.
 ---
 
 # Convergence report and final-gate detail — Steps 6–7
@@ -118,3 +118,17 @@ profile. See `docs/plans/final-review-shadow-reviewer.md`.
 
 - Unrecognised file type: `.auditignore` it, or report upstream.
 - Required subject not read in full: fix the read; never `.auditignore` it.
+
+## Step 6 — card and labels
+
+Rendering the report is read-only/idempotent; saving the snapshot file is idempotent (rewrite it).
+
+Attempted-but-failed is a different thing from never-attempted (`verification-discipline.md` §7).
+
+Report card: `CONVERGED[ (<count> <kind> · … — see census)] — Round N | Final: H:x M:y L:z | Rounds | Time | Cost | Files changed | Remaining (accepted): [Mn]…`,
+then a `CENSUS` block — one `<identifier>  <state>  (<reason>)` row per pass, wave,
+`arch-memory` and `file coverage`.
+
+Identifiers are the real pass and wave names, never invented labels. The `file coverage` row is rendered from the
+round's `_coverage` (`node -p` the result JSON; `status`, `gate`, one-line suffix): `complete` → `completed`;
+`partial` → `uncovered` with the suffix as its reason. Copy the suffix, never paraphrase it: it names the files.
