@@ -115,7 +115,7 @@ describe('a new session of the repo is new work (claimed, no lease acquire yet)'
     assert.equal(claimed.status, 0, claimed.stdout + claimed.stderr);
     assert.match(claimed.stdout, /pending work-gone mark was not cancelled .*re-run `.*claim --id next-job/);
     assert.equal(read().workGone?.length, 1, 'the mark is still there: the warning is true');
-    fs.rmSync(lockPath, { force: true });
+    fs.rmSync(lockPath, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
     const again = w.runA(args);
     assert.equal(again.status, 0, again.stdout + again.stderr);
     assert.doesNotMatch(again.stdout, /was not cancelled/);
@@ -129,7 +129,7 @@ describe('a new session of the repo is new work (claimed, no lease acquire yet)'
     const lockPath = path.join(path.dirname(w.leaseFile), 'lease.lock');
     fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, token: 'held-by-test', acquiredAt: new Date().toISOString() }));
     assert.match(w.runA(['claim', '--intent', 'next job', '--id', 'next-job']).stdout, /was not cancelled/);
-    fs.rmSync(lockPath, { force: true });
+    fs.rmSync(lockPath, { force: true, recursive: true, maxRetries: 3, retryDelay: 50 });
     assert.equal(w.runA(['lease', 'release']).status, 0);
     assert.equal(read().turn, undefined, 'the stale mark applied: the turn ended');
     assert.match(w.runA(['status']).stdout, /next-job/);
