@@ -1,5 +1,5 @@
 ---
-summary: Step 6.7 - reading the final-review card: paging, the two ruling axes, stale shas, what each row offers.
+summary: Reading the final-review card.
 ---
 
 # Step 6.7 - working the final-review card

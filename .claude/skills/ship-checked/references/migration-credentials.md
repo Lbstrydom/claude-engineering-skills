@@ -1,5 +1,5 @@
 ---
-summary: Which role applies migrations, why the runtime DSN cannot, and where its credential belongs (never in .env).
+summary: Which role applies migrations.
 ---
 
 # Applying migrations: which role, and where its credential lives

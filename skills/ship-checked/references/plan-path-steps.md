@@ -1,5 +1,5 @@
 ---
-summary: Steps 5 and 5.8 - the plan update procedure and the pre-push overlap check against the default branch.
+summary: Steps 5 and 5.8: plan and overlap.
 ---
 
 # Steps 5 and 5.8 - both apply only when a plan path was passed to the skill

@@ -1,5 +1,5 @@
 ---
-summary: status.md session-log template + update rules + persona / UX status sections.
+summary: status.md entry template.
 ---
 
 # status.md — Format & Update Rules

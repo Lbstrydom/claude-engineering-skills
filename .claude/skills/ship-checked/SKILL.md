@@ -17,59 +17,24 @@ allowed-tools: Bash(node scripts/cross-skill.mjs detect-stack --include-env-mana
 
 # Ship: Sync Docs → Commit → Push
 
-> **This skill's last line is an end marker naming the skill between em-dashes, after
-> the Reference files table.** If that last line is not in your context (context
-> compaction keeps only the start of a skill), re-read
-> `.claude/skills/ship-checked/SKILL.md` in full before continuing — the later steps still apply.
+> The last line of this skill is an end marker naming it between em-dashes; if it is missing,
+> re-read `.claude/skills/ship-checked/SKILL.md`. After a compaction, find the step you were
+> on; if its phase reference is not in your context, re-read it.
 
-> **Explicit invocation only — this is a host-neutral requirement, not just a
-> frontmatter flag.** `disable-model-invocation: true` enforces it in Claude Code
-> and VS Code Copilot; other hosts are not guaranteed to, so it is stated here too:
->
-> **Do not start this skill because a message sounded like approval.** Start it
-> only when the user asked, in their own words this turn, for their work to be
-> committed and pushed. "Looks good, ship it" said about a plan, a diff or a
-> design is assent to the *idea*, not an instruction to push — answer it by
-> offering this skill, never by running it.
->
-> Every step below skips confirmation because the user chose to run this; a
-> self-invoked run would cite its own execution as consent.
-> → `references/flow-rationale.md` §Explicit invocation — read when deciding
-> whether a message is an invocation, or before changing this rule.
-
-> **Host built-in check.** Claude Code 2.1.330+ has its own `/ship`. If a user
-> typed that and it ran (a PR or watch with no `AI-*`
-> trailers), stop and tell the user: no gate ran.
-
-A single command that ensures all project documentation is current, then
-commits and pushes. Follow every step in order.
+> **Explicit invocation only** (host-neutral, not just frontmatter): run it only when the user asked this turn, in their own words,
+> to commit and push. "Looks good, ship it" about a plan or design is assent to the *idea*:
+> offer this skill, never run it. A built-in `/ship` run (no `AI-*` trailers) ran no gate: say so.
 
 ## Usage
 
-| `/ship-checked` + | Effect |
-|---|---|
-| (nothing) | sync docs + commit + push |
-| `docs/plans/<name>.md` | also update that plan before committing |
-| `--no-tests` | skip pre-push tests (override; logged in `ship_event`) |
-| `--ignore-p0` | push despite an unresolved persona-test P0 finding |
-| `--skip-ux-lock` | push despite an unlocked recent UI fix |
-| `--train [--waive n,…] [--allow-unaudited n,…] [--end-of-day]` | land a batch of ship-ready PRs in one action (see **Train mode**) |
-
-The three override flags are honoured only when the **user** passes them; see
-Step 0.5f's override handling. Never add one on the skill's own initiative to get
-past a red gate — that is the gate working.
-
-**Arguments**: `$ARGUMENTS` — optional path to a plan file to update
-(e.g., `docs/plans/<name>.md`).
+`/ship-checked [docs/plans/<name>.md] [--no-tests|--ignore-p0|--skip-ux-lock]` or `--train`.
+See `references/usage.md`. Never add an override flag yourself.
 
 <!-- host-contract: input-acquisition; grammar=path+flags; empty=default -->
 
-**Where `$ARGUMENTS` comes from** — orchestrator-supplied input first, else
-the host's verbatim invocation suffix, else the span of the user's **current**
-message naming this skill or its subject. Never inferred from surrounding
-conversation. This site is `path+flags`; on empty input, ship without updating a plan — that is the documented default. Never adopt a plan path mentioned earlier in the conversation.
-Full contract: `references/input-acquisition.md`.
-
+`$ARGUMENTS`: orchestrator input, else the invocation suffix, else the user's **current**
+message; never a path from earlier conversation. Empty → ship without updating a plan.
+`references/input-acquisition.md`.
 
 > **Worktree preflight** — in a linked git worktree of a consumer repo the
 > gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
@@ -78,861 +43,200 @@ Full contract: `references/input-acquisition.md`.
 > `references/worktree-preflight.md` says how to get it. Keys are not copied:
 > put them in `~/.audit-loop.env`, which every worktree reads.
 
-**Ship-specific, because here the wrong answer is silent instead of loud**: do not
-reach the tooling by `cd`-ing to the main checkout. `ship-commit.mjs` and
-`cross-skill.mjs` read HEAD, branch and `commit_sha` from cwd — from there they
-would commit and attribute the **wrong tree**, with no error. Phase 0's
-`detect-stack` is already one of these commands, so resolve this before it.
-
----
+Do not `cd` to the main checkout: these commands would commit the **wrong tree**, silently.
 
 ## Phase 0 — Repo Stack Detection
+
+**Before Phase 0, read `references/pre-ship-gates.md`.**
 
 ```bash
 node scripts/cross-skill.mjs detect-stack --include-env-manager
 ```
 
-Returns `{ stack, pythonFramework, environmentManager, detectedFrom }`.
-
-| `stack` | Behaviour |
-|---|---|
-| `js-ts` | Pre-push: `npm test`, linter + type-check + format if configured |
-| `python` | Pre-push: see `references/python-environment-discovery.md` — env wrapper + tool probe |
-| `mixed` | Run BOTH stacks' checks — required-tool absence in either blocks |
-| `unknown` | Skip stack-specific checks; proceed with universal git workflow |
-
-**Source repo, before the full push check:** `npm run guards:preflight` (about 1-2 min) runs the whole-suite guard tests and static checks that a targeted test run cannot reach, as the real checks and not copies. It is an early look, and the pre-push run still covers everything; a result marked INCOMPLETE is not a pass. Rationale: the source repo's test-cost runbook, section 0.
-
-Python framework (if detected) shapes status.md section titles — see
-`references/status-md-format.md`.
-
----
-
 ## Step 0.5 — Pre-Ship Gate Queries (non-blocking by default)
 
-Collect signals before proceeding so the ship_event emitted at the end
-is accurate. Best-effort — if a query fails, log and proceed. Sub-step order:
-`0.5a → 0.5b → 0.5e → 0.5g → 0.5j → 0.5h → 0.5i → 0.5f`, then the H2 Steps 0.5c and 0.5d.
-Incident history behind every rule below: `references/pre-ship-gate-queries.md`
-— read when debugging a nudge's behaviour, or before changing one.
+A failed query is logged, never a new blocker. Order: a, b, e, g, j, h, i, f, then 0.5c, 0.5d.
+**Before Step 0.5e, read `references/pre-ship-nudges.md`.**
 
-### 0.5a — Recent persona-test P0s for this repo
+### 0.5a — Persona-test P0s
 
-Run bare — the command resolves the repo itself (`--repo` -> `PERSONA_TEST_REPO_NAME` -> ambient `git remote`).
-**Never pass `--repo "$PERSONA_TEST_REPO_NAME"` as a shell expansion** — see
-`references/pre-ship-gate-queries.md` §0.5a for why.
+Never pass `--repo "$PERSONA_TEST_REPO_NAME"`. `measured: false` means the gate asked nothing:
+report UNMEASURED, never "gate silent".
 
-```bash
-node scripts/cross-skill.mjs persona-outcomes summary
-```
+### 0.5b — Unlocked fixes
 
-Returns `{ok, cloud, measured, scope:{mode,repoId,slug}, sessionId,
-sessionCreatedAt, persona, verdict, rawP0, rawP1, labeled: {closed,
-open_relabeled_fixed, open_relabeled_stale, unlabeled, pending_verification},
-openP0, openP1, pendingVerificationP0, pendingVerificationP1}`.
+`measured:false` is not a clean backlog; count `byMode.code`. To lock with a test,
+the writer refuses a missing path or empty rationale.
 
-**Check `measured` BEFORE reading any count** (same rule as Step 0.5b).
-`measured: false` means the gate asked nothing — report it as UNMEASURED,
-naming the resolution it attempted, and never as "gate silent".
+### 0.5e — Unremediated acceptances
 
-**Closed failure semantics — never a NEW blocker**:
-- `cloud: false` → proceed without the UX gate, exactly as today.
-- `measured: false` → print the UNMEASURED card, then proceed.
-- `sessionId: null` **with `measured: true`** → the gate is genuinely silent —
-  name the repo it resolved (`scope.slug`, `scope.mode`).
-- `ok: false` (a real store/query failure) → log one warning line and fall
-  back to the legacy raw read.
-- `pendingVerificationP0 > 0` → neither open nor clear: say so and proceed.
-
-The UNMEASURED card, the legacy read command and the pending line:
-`references/step-0-5-edge-cases.md` §0.5a — read it for any of the last
-four cases except a genuinely silent gate.
-
-Capture `openP0` + `openP1` (or the legacy fallback's `p0_count`/`p1_count`)
-as `open_p0_count`/`open_p1_count` for the ship_event record. If `openP0 > 0`
-(or the legacy fallback's `p0_count > 0`):
-
-```
-⚠ UX GATE (non-blocking)
-  Last persona test: "<persona>" — <N> days ago → <verdict> (P0: <n>, P1: <n>)
-  Unresolved P0s detected. These are user-visible broken flows.
-  Shipping anyway — consider fixing before next user-facing release.
-  Label fixed/dismissed P0s: node scripts/cross-skill.mjs persona-outcomes --worksheet
-```
-
-The worksheet line only appears when the PRIMARY read succeeded (the legacy
-fallback path has no outcome ledger to label against).
-
-### 0.5b — Fixes that lack a /ux-lock regression spec
-
-```bash
-node scripts/cross-skill.mjs list-unlocked-fixes
-```
-
-Returns `{ok, cloud, scope:{mode,repoId,slug}, measured, reason, rows, shown, total,
-byMode:{total,code,plan}, allAges, agedOut, agedOutByMode:{code,plan}, prePractice,
-practiceStart}`.
-
-**Check `measured` BEFORE reading any count.** `measured:false` means *nothing
-was measured* (`reason: repo-identity-unresolvable` / `cloud-off`) — the zeroes
-are "not applicable", **not** "no obligations". Report it as unmeasured; never
-render it as a clean backlog.
-
-**Watch `agedOut` — it should be 0**: non-zero means obligations expired from the
-14-day window (a real leak). `--all-ages` reads past the window
-(`references/step-0-5-edge-cases.md` §0.5b).
-
-**Never hand-derive a repo id** — pass no flag (ambient identity) or
-`--repo <owner/repo>`; `--repo-id` is verified against `audit_repos`, and an
-unresolvable one reports `measured:false` rather than an authoritative empty
-backlog.
-
-**Use `byMode.code` as `missing_spec_count` — NOT `rows.length`.** `rows` is
-capped at 20, and `byMode.plan` rows are section references for which **no lock
-of any kind can ever exist**.
-
-**`danglingLocks` — a recorded lock whose test file is no longer there.**
-`count: null` means the question went unasked — distinct from `0`. When
-`count > 0`, act on each sampled row
-(`references/step-0-5-edge-cases.md` §0.5b).
-
-Judge each row by `primary_file` before suggesting a fix (`/ux-lock` covers only
-DOM-facing fixes), if `byMode.code > 0`:
-
-```
-⚠ REGRESSION LOCK GATE (non-blocking)
-  <byMode.code> code fix(es) have no locked regression coverage
-  (+ <byMode.plan> plan finding(s), which cannot be locked — not an obligation):
-    • <primary_file>: <one-line detail>
-  These will silently regress under future refactors.
-  Backend/CLI/library fix → a unit or integration test IS the lock. Record it:
-    node scripts/cross-skill.mjs lock-with-test --worksheet
-  (reviewed queue; read the test before locking — a same-named file is not
-  proof of coverage, and the writer refuses a missing path or empty rationale).
-  UI/DOM-facing fix → /ux-lock; on React surfaces prefer a unit test unless
-  the contract genuinely needs a live DOM.
-```
-
-(The React caveat's history → `references/flow-rationale.md` §0.5b — read when
-deciding whether /ux-lock fits a React surface.)
-
-If `agedOutByMode.code > 0`, print the lost-obligations card as well
-(`references/step-0-5-edge-cases.md` §0.5b); do **not** print `prePractice` as a
-backlog. To re-run locked specs before the push (optional gate), use that
-section too; a non-zero exit there is a `test-failure` block reason.
-
-### 0.5e — Accepted findings that were never remediated
-
-**First, a capped auto-reconcile pass** (best-effort, never blocks, no
-override flag) — closes what the live-audit lifecycle's session/round/14-day
-bounds will never revisit on their own:
-
-```bash
-node scripts/remediation-reconcile.mjs --apply --cap 5 2>/dev/null
-```
-
-Swallow any failure like every other 0.5-step. Report its one-line summary
-alongside the nudge below: `Auto-reconciled: <resolved> verified
-(<mechanicallyResolved> of those by file-deletion, no LLM call), <stillPresent>
-still open, <uncertain> uncertain` — `resolved` already includes the
-mechanically-resolved count. `AUDIT_REMEDIATION_RECONCILE_ENABLED=false` opts
-out entirely; an absent Claude credential degrades to the free
-mechanical-resolution path only, never a failure.
-
-```bash
-node scripts/cross-skill.mjs list-unremediated-acceptances
-```
-
-Returns `{ok, cloud, scope:{mode,repoId,slug}, measured, reason, rows, shown,
-total, byMode:{total,code,plan}, allAges, agedOut, agedOutByMode:{code,plan},
-agedOutBySeverity:{HIGH,MEDIUM}, notYetDue, prePractice, practiceStart}`.
-
-**Check `measured` BEFORE reading the count** — identical contract to 0.5b.
-`measured:false` means *nothing was measured*; an empty `rows` then means "not
-applicable", **not** "no unremediated acceptances".
-
-**`notYetDue` is in flight — never add it to `agedOut` or report it as a
-backlog.** `agedOut` is a real leak; `prePractice` is not an obligation
-(bounds and `--all-ages`: `references/step-0-5-edge-cases.md` §0.5e).
-
-**Use `byMode.total` as `unremediated_count` — not `rows.length`** (capped
-at 20). `byMode.plan` rows depend on the plan's status:
-- **Plan still in flight** → real work; treat it as an obligation.
-- **Plan marked Complete** → write the class off: record it as `dismissed`
-  (the store has no "written off" state) with the real reasoning in
-  `status.md`. A write-off covers the *document* obligation only.
-
-`accepted` is not evidence of a fix, and a row can also be already fixed with
-nobody having written it down. Treat each row as a
-hypothesis about current code, verify it, then close it in the right
-direction (`--state fixed` or a dismissal) rather than assuming either.
-
-If `> 0`, print — never blocks, no override flag. **Show the first 5 rows as
-returned** (HIGH first, then oldest first — do not re-sort). To read past the
-default 20-row page, pass the payload's `nextCursor` back as `--after` (a keyset
-cursor — never `--offset`); `nextCursor: null` is the end
-(→ `references/flow-rationale.md` §0.5e — read when paging while closing rows):
+Never blocks, no override flag. Count `byMode.total`; print the UNREMEDIATED ACCEPTANCES
+card. Verify a row against code, then `close-finding` (not `final-review-record-fix`). Next page:
 
 ```bash
 node scripts/cross-skill.mjs list-unremediated-acceptances --limit 20 --after eyJ2IjoxLCJraW5kIjoidW5yZW1lZGlhdGVkIiwic2V2ZXJpdHlSYW5rIjowLCJhY2NlcHRlZEF0IjoiMjAyNi0wOS0xMyAxMDowMDowMC4wMDAwMDErMDAiLCJmaW5kaW5nSWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ
 ```
 
-```
-⚠ UNREMEDIATED ACCEPTANCES (non-blocking)
-  <byDisposition.open> open · <byDisposition.acceptedPermanent> permanently accepted
-  <n> finding(s) you accepted were never marked fixed (showing <=5):
-    • [<severity>] <primary_file> — accepted <days_open>d ago
-  Either remediate them, or close the loop honestly — per row:
-    node scripts/cross-skill.mjs close-finding --finding <audit_finding_id> \
-      --as fixed --commit <sha that fixed it>
-    (or --as dismissed / --as accepted-permanent, each with --reason "...")
-  Leaving them open is fine — leaving them open SILENTLY is what this catches.
-```
-
-**`byDisposition.acceptedPermanent` is a decision, not a backlog — print it,
-do not chase it.** Those rows are excluded from `open`/`total`; `open === total`
-always.
-
-If `agedOut > 0`, print the ceiling card as well, split by mode
-(`references/step-0-5-edge-cases.md` §0.5e).
-
-**Close rows with `close-finding`, by the row's `audit_finding_id`** — not
-`finalize-outcomes` (it needs a live round's `--ledger`/`--result`) and not
-`final-review-record-fix`, which only resolves final-review-pass rows and so
-answers `no-match` for an ordinary audit finding. `--as fixed` takes `--commit`;
-`--as dismissed` (not a defect, or
-a written-off plan section) and `--as accepted-permanent` (real, declined on
-the merits) take `--reason`. A finding outside this repo is refused.
-
-Judge the list before echoing it: an `audit_mode = 'plan'` row's `primary_file`
-is a plan SECTION reference, not a file — say so rather than printing it as a
-code path; a `remediation_state = 'planned'` row with a live plan is in flight —
-drop it from the printed list.
-
 ### 0.5g — Migration realization gate (ENFORCED by the binary, checked HERE too)
 
-**Run the read-only preflight now, before Steps 1–6.2's doc work and the
-pre-push hook's readiness suite** — not just at Step 6.3:
-
-```bash
-node scripts/ship-commit.mjs --check-migrations
-```
-
-- **The real enforcement stays at Step 6.3** — `ship-commit.mjs` performs the
-  check again inside the commit path and exits 2 there regardless of whether
-  this preflight ran. This early run is advisory, not a substitute gate.
-- **Unconditional when the cloud store is on** — NOT gated on the push range
-  touching `supabase/migrations/` (why: `references/pre-ship-gate-queries.md` §0.5g).
-- **Cloud off / unreachable / no ledger ⇒ silently skipped**, never a block.
-- **On a block**: run `node scripts/setup-postgres.mjs --migrate`, then
-  continue — Step 6.3 will pass without a retry once applied.
-
-**Source-repo only: also run `npm run stores:drift`** for the consumers' own stores and print it verbatim (never
-blocks); it and a `--migrate` refused with `42501` → `references/migration-credentials.md`.
+`node scripts/ship-commit.mjs --check-migrations` — on a block, apply migrations first.
 
 ### 0.5j — Budget second crossing (BLOCKS)
 
-Raise a cap only for a credible engineering reason. After the last commit, run `node scripts/budget-crossing-gate.mjs
---base "origin/$DEST" --text-file .claude/tmp/pr-body.md`: exit 1 or 2 **stops the ship**. → `references/budget-crossing.md`.
+After the last commit, run `node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --text-file .claude/tmp/pr-body.md`:
+exit 1 or 2 **stops the ship**. `references/budget-crossing.md`.
 
-### 0.5h — Upstream issue queue (advisory, source-repo only)
+### 0.5h — Upstream queue (source-repo only)
 
-**Source-repo-gated** — run ONLY when `package.json.name === "claude-engineering-skills"`.
-```bash
-npm run upstream:queues 2>/dev/null
-```
+Never blocks, and there is no override flag.
 
-Print its stdout verbatim — it renders the finished card, reading **every
-registered consumer's own store** (fingerprint plus consumer names, never a DSN
-or hostname).
-
-**Never blocks, and there is no override flag** — the queue is cloud state,
-not repo state; it always exits 0. **Read the `unqueried` / `no store` lines,
-and do not treat the count as complete when either is present** —
-`NOTHING WAS CHECKED` means an unasked question, not a clean queue.
-
-Triage is a separate act (owning store, FULL uuid, freshness):
-`references/upstream-triage.md` — read before closing any report. Incident history: `references/pre-ship-gate-queries.md` §0.5h.
-
-### 0.5i — Stalled comparison campaigns (advisory, source-repo only)
-
-**Source-repo-gated** — run ONLY when `package.json.name === "claude-engineering-skills"`.
-```bash
-node scripts/campaign.mjs stale 2>/dev/null
-```
-
-**Never blocks, no override flag** — collection state is cloud state the
-commit cannot change. Silent when no campaign is stalled, the store is
-unreachable, or a campaign has never collected at all (never-started is not
-stalled). Prints its own card; pass it through verbatim. Do **not** collect now
-because of it — collection is spend-bearing and revision-pinned, a deliberate
-scheduled act (`references/pre-ship-gate-queries.md` §0.5i).
+### 0.5i — Stalled campaigns (source-repo only, advisory)
 
 ### 0.5f — Override flags
 
-If `$ARGUMENTS` contains `--no-tests`, `--ignore-p0`, or `--skip-ux-lock`,
-
 <!-- host-contract: input-acquisition; grammar=path+flags; empty=default -->
-_This site: `path+flags` — **no flag means no override.** Each of these disables a gate, so they are read ONLY from the invocation — a conversation that merely mentions skipping tests must never become one._
 
-record which override is active — it goes into the ship_event.
+Override flags are read ONLY from the invocation; **no flag means no override.**
 
-(Why this is `0.5f`, not `0.5d`: `references/flow-rationale.md` §0.5f — read
-before renumbering any Step 0.5 sub-step.)
+## Step 0.5c — Architecture refresh (advisory)
 
----
-
-## Step 0.5c — Architectural Memory Refresh (advisory)
-
-If the architectural memory is configured for this repo (per the
-`docs/plans/architectural-memory.md` rollout), refresh the per-repo
-symbol-index and regenerate `docs/architecture-map.md` so the LOCAL map matches
-what's about to ship. The map itself is **never committed** — see below.
-
-```bash
-# Determine since-commit (last shipped). Use upstream/origin HEAD as a proxy
-# when no ship event has been recorded yet.
-LAST=$(git rev-parse "@{upstream}" 2>/dev/null || git rev-parse "HEAD~1")
-node scripts/symbol-index/refresh.mjs --since-commit "$LAST" || true
-node scripts/symbol-index/render-mermaid.mjs || true
-# NOTE: do NOT `git add docs/architecture-map.md` — it is gitignored (Category A).
-```
-
-**Nothing from this step is ever staged** (`docs/architecture-map.md` is Category A),
-and it **never blocks a ship**: every failure mode skips under `|| true`. →
-`references/architecture-and-dashboard-refresh.md` §0.5c — read when debugging it.
-
----
-
-## Step 0.5d — Regenerate the Local Dashboard (advisory, source-repo only)
-
-**Source-repo-gated** — run this ONLY when
-`package.json.name === "claude-engineering-skills"` (same gate as Step 6.0).
-Skip silently in consumer repos (→ `references/architecture-and-dashboard-refresh.md`
-§0.5d — read when a consumer asks to build its dashboard). Never blocks the ship.
-
-```bash
-node scripts/build-dashboard.mjs reference 2>&1
-```
-
-Run it WITHOUT `|| true` — read the exit code, never mask it. It regenerates the
-gitignored (Category A, never staged) `dashboard/index.html` + `telemetry.html`;
-non-zero means a degraded build → print a one-line heads-up and continue.
-
----
+## Step 0.5d — Dashboard (advisory, source-repo only)
 
 ## Step 1 — Assess What Changed
 
-Before updating docs, understand the current state:
+**Before Steps 1–5.8, read `references/docs-sync.md`.**
 
-1. `git status` — modified, added, untracked files
-2. `git diff --stat` — change summary
-3. `git diff` on key changed files — what was actually done
-4. `git log -5 --oneline` — recent commit style and context
+## Step 1.5 — Close-out claims check
 
-Build a mental model of: what features/fixes were implemented, which
-files were created vs modified, which area was affected, whether new
-patterns were established.
-
----
-
-## Step 1.5 — Close-out claims check (write-ups and status reports)
-
-When the change carries a write-up or status report — `docs/research/**`, a results
-doc, a `status.md` entry, a plan's status or audit trail with figures — every figure
-must trace to an artifact and carry `measured` / `derived` / `expected` with its
-command; every line citation is pinned (`node scripts/check-doc-citations.mjs <doc>`).
-An untraceable figure is fixed, or settled with `/investigate`, before the commit.
-Procedure: `references/claims-check.md`; repeat it over the status.md entry and plan
-update Steps 2 and 5 write. No write-up in the change → skip, and say so.
-
----
+**Read `references/claims-check.md`.** In a write-up or status report every figure is traced and
+labelled `measured` / `derived` / `expected`, citations pinned
+(`node scripts/check-doc-citations.mjs <doc>`); settle an untraceable one with `/investigate`
+before the commit. No write-up → say so.
 
 ## Step 2 — Update status.md
-
-Drain any consumer-verification notes a PRIOR ship left (Step 6.8 writes one
-instead of force-pushing a status.md-only commit). This is how such a note ever
-reaches git without a second push:
 
 ```bash
 node scripts/lib/worktree-preflight.mjs pending-note read
 ```
 
-It prints EVERY pending note, oldest first, each under an HTML comment naming
-its file — there can be more than one, because a ship does not happen after
-every note. Prepend them, in that order, as a single
-`### Consumer Verification (previous ship)` subsection above the new entry —
-see `references/status-md-format.md`. Then delete exactly the notes you just
-prepended, with the `pending-note clear --notes …` line the read printed for
-you. Pass those names verbatim: a note that arrived between the read and the
-clear must survive to the next drain, which is why `clear` refuses to delete
-everything it happens to find. (Where the notes live and why:
-`references/flow-rationale.md` §Step 2 — read when a note seems missing.)
-
-Write the session log entry. **If `docs/status/entries/README.md` exists, the
-entry is a NEW file there** (`<YYYY-MM-DD>-<HHMMSS>-<slug>.md`, UTC; `status.md`
-takes no new entry). Otherwise add it at the TOP of `status.md` (create the
-standard header if absent), newest first. Template, rules and optional sections
-(UX, Persona, Regression Lock, Plan Verify, Consumer Verification):
-`references/status-md-format.md`.
-
-### Step 2b — Backlog snapshot line (one command, advisory)
-
-Include a **`Backlog:`** line in the entry, so the standing queues are trended
-in the log instead of being rediscovered every few weeks:
-
-```bash
-node scripts/backlog-snapshot.mjs
-```
-
-Paste its single stdout line into the entry. It reads every queue itself, at one
-instant, read-only, and **writes nothing** — you insert the line as part of the
-entry you are already authoring. Never let a script write `status.md`.
-
-A queue it could not read renders **`unmeasured`**, never `0`. The command always
-exits 0; it is a nudge, never a gate. (Incident: `references/flow-rationale.md`
-§Step 2b.)
-
----
+With `docs/status/entries/README.md` the entry is a NEW file there, else top of `status.md`.
+**Before writing it, read `references/status-md-format.md`.**
 
 ## Step 3 — Update CLAUDE.md (if needed)
 
-Review whether the current session introduced anything that should be
-captured:
+## Step 4 — AGENTS.md ↔ CLAUDE.md alignment
 
-- [ ] New route files or API endpoints? → Backend Structure
-- [ ] New frontend modules? → Frontend Structure
-- [ ] New service patterns? → document the pattern
-- [ ] New env vars? → Environment Variables table
-- [ ] New conventions or rules? → Do / Do NOT sections
-- [ ] New test files or patterns? → Testing section
-
-Also check for outdated info — file structure descriptions, code
-examples, config values.
-
-**If changes needed**: edit CLAUDE.md, keeping existing style.
-**If no changes needed**: skip — do not make cosmetic edits.
-
----
-
-## Step 4 — Verify AGENTS.md ↔ CLAUDE.md alignment (do NOT mirror)
-
-**`AGENTS.md` is the canonical shared context** (every agent — Claude Code,
-Copilot, Cursor, Codex, Windsurf — reads it). **`CLAUDE.md` is a thin addendum**
-that `@./AGENTS.md`-imports it and holds only Claude-Code-only notes. They are
-**not** byte-mirrors.
-
-- **Do not copy `CLAUDE.md` over `AGENTS.md`** — a thin CLAUDE.md would overwrite
-  and destroy the canonical file.
-- Put **shared** content in `AGENTS.md`; **Claude-only** notes in `CLAUDE.md`.
-- Then run **`node scripts/check-context-drift.mjs --strict`** — it enforces the topology (CLAUDE.md
-  `@`-imports AGENTS.md, stays ≤ the line cap, only allowlisted Claude-only
-  headings, no shared-section drift). Fix any findings by moving shared content
-  to AGENTS.md — **never** by mirroring.
-- If a repo is still in the legacy full-mirror state (CLAUDE.md == AGENTS.md),
-  migrate it with **`/ai-context-management migrate`** (flips to AGENTS.md-canonical
-  + thin CLAUDE.md); do not hand-resolve.
-
----
+Never copy CLAUDE.md over AGENTS.md. Run `node scripts/check-context-drift.mjs --strict`.
 
 ## Step 5 — Update Plan (if plan path in arguments)
 
-Only when `$ARGUMENTS` contains a plan file path:
-
 <!-- host-contract: input-acquisition; grammar=path+flags; empty=default -->
-_This site: `path+flags` — no path means skip the plan update entirely; do not search for a plausible plan to update._
 
-**Then follow `references/plan-path-steps.md` §Step 5**: read the plan, compare
-it with the git diff, update `Status:` and the file-level table, append an
-Implementation Log entry and flag deviations. Resuming after a blocked
-`/cycle --autonomous` run? The plan path is required, not optional.
+No path → skip; never search for one. Else **read `references/plan-path-steps.md`**. Required after a blocked
+`/cycle --autonomous` run.
 
----
+## Step 5.8 — Overlap check
 
-## Step 5.5 — removed: no plan archive step
-
-A completed plan stays in `docs/plans/` as `Status: Complete`; never move it
-(`references/flow-rationale.md` §Step 5.5).
-
----
-
-## Step 5.8 — Pre-push staleness check (shared-repo overlap)
-
-Skip when the current branch is the repo's default branch (this bundle's own
-main-only convention — nothing to compare against) or when Step 5 found no
-plan path in `$ARGUMENTS` (no plan means no declared file scope to diff
-against).
-
-A different PR may have merged to the default branch first, touching files this
-run also touched. Run the overlap check in `references/plan-path-steps.md`
-§Step 5.8 before Step 6: an overlap pauses the ship (it does not stop it), and
-after resolving real overlap you re-run the full suite.
-
----
+With a plan path, off the default branch: overlap with it pauses the ship; after resolving a
+real one, re-run the full suite.
 
 ## Step 6 — Stage, Commit, Push
 
-### 6.0 Sync manifest — no action (source repo)
-
-**Do not `git add` `scripts/.sync-manifest.json` in the source repo** — it is
-gitignored Category A (timestamp + HEAD sha). Consumers track their **own**
-manifest. → `references/flow-rationale.md` §Step 6.0 — read when the manifest
-shows up as a change.
+**Before Step 6, read `references/commit-push.md`.** The invocation is the approval.
 
 ### 6.1 Stage
 
-Stage relevant files by name (be specific):
+By name. Never `.env`, credentials, `node_modules/` or generated files.
 
-```bash
-git add scripts/lib/*.mjs tests/*.test.mjs   # your changed source files
-git add status.md                    # or the new docs/status/entries/<file>.md
-git add CLAUDE.md AGENTS.md          # only if modified
-git add docs/plans/*.md              # only if plan was updated
-# NOTE: do NOT `git add scripts/.sync-manifest.json` in the source repo — it's
-# gitignored here (Category A; regenerated every sync). Consumers track their own.
-# NOTE: do NOT `git add dashboard/index.html` — it and dashboard/telemetry.html
-# are gitignored (Category A; rebuilt by Step 0.5d, never committed).
-```
+### 6.2 Provenance
 
-**Do not stage**: `.env`, credentials, `node_modules/`, temp/generated files — a staged secret stays in history after a revert.
-
-If untracked files look unintentional (temp, OS files), skip silently.
-Include all source, docs, tests, and config.
-
-### 6.2 Commit message + provenance values
-
-Follow project convention:
-
-```
-<type>: <concise description>
-
-<optional body with WHY if significant>
-```
-
-Types: `feat`, `fix`, `refactor`, `docs`, `style`, `test`, `chore`.
-Keep first line under 72 chars. Body explains WHY, not WHAT.
-
-**Pass the message as a file or on stdin** (not `-m`, no shell interpolation).
-**Prefer stdin** — `--message-file -` (use `-`, not `/dev/stdin`). The file
-route is `.claude/tmp/ship-commit-msg-<epoch>.txt`, deleted once the commit
-lands; never your session scratchpad dir — `--message-file` refuses any path
-outside `repoRoot`. Why: `references/commit-provenance-deep-dive.md`.
-
-Leave out any `AI-*` lines — the helper is their only writer and rejects
-them (`reserved-trailer`).
-
-Decide the provenance values (full convention: `docs/reference/commit-provenance.md`):
-- `--models` — comma list of models that participated this session
-  (e.g. `claude` alone; `claude,gemini,gpt` when the audit loop ran).
-- `--gate` — four values. The first two are **verified** (the helper queries the
-  run's `audit_runs` row); the last two are **declared**.
-  - `passed` — fresh evidence, the store says the run converged, **and the
-    committed tree IS the audited tree**.
-  - `converged` — the same evidence and the same store verdict, but the
-    **committed tree DIFFERS from the audited tree**. This is the
-    audited-then-remediated ship: the audit ran, its findings were accepted and
-    **fixed**, so the tree moved *because of the gate*. Not a bypass, and it must
-    not be labelled as one.
-  - `waived` — a declared disposition with no verified verdict: shipped past a
-    gate via `--ignore-p0`/`--no-tests`/etc., OR verification unavailable (cloud
-    off / run not found / run did not converge).
-  - `not-run` — no fresh evidence at all (docs-only ships).
-
-`passed` and `converged` clear the identical store bar and are mutually
-exclusive halves of one comparison — asking for one on the wrong tree state
-points at the other, and `--no-tests` always caps the verdict downward
-(`waived` or `not-run`), never up. `passed` is rare **by design** (Steps 2-5
-write status.md/CLAUDE.md between audit and commit, so even a clean audit
-usually lands on `converged`) — do not hand-write evidence or reorder a ship
-to chase it. `--no-run-id --gate not-run` disclaims a marker inherited from
-an unrelated prior audit. Full rationale for each value, `--no-run-id`, and
-the freshness rule: `references/commit-provenance-deep-dive.md`.
+Never hand-write `AI-*` lines. `--gate`: `passed`, `converged`, `waived`, `not-run`;
+a non-converged run refuses either and leaves `waived`.
+**`--no-tests` caps the gate.** With hooks skipped the helper forces `waived` or `not-run`.
 
 ### 6.3 Commit and push
 
-**The invocation IS the user's approval.** Proceed directly — no
-confirmation prompts.
-
 **Both of these are now REQUIRED, and `ship-commit` refuses without them.**
+(`--expect-head`, `--expect-branch` / `--expect-detached`; omit only after a FRESH audit.)
+**`--path` is MANDATORY, not conditional**, one per file.
 
-```bash
-# Capture the worktree identity ONCE, at the start of the ship (Step 0 if you
-# ran one), and pass that exact pair to every ship-commit invocation in the run.
-SHIP_HEAD=$(git rev-parse HEAD)
-SHIP_BRANCH=$(git symbolic-ref --quiet --short HEAD)   # empty ⇒ detached
-EPOCH=$(date +%s)
-MODELS="claude-opus-5-5,gpt-6.1-terra"   # the models that actually did the work this ship
-GATE=not-run                     # passed | converged | waived | not-run — see AI-Gate above
+Run the block in `references/commit-push.md` §6.3.
 
-node scripts/ship-commit.mjs --message-file ".claude/tmp/ship-commit-msg-$EPOCH.txt" --skill ship-checked --models "$MODELS" --gate "$GATE" --expect-head "$SHIP_HEAD" --expect-branch "$SHIP_BRANCH" --path scripts/lib/*.mjs --path tests/*.test.mjs
-git push origin "$SHIP_BRANCH"
-```
+Exit `2`: follow `AGENT FIX:` (max 2 retries); `1`: report, do not loop. On `post-commit-drift`
+**do not push.** No force push, no bare `git commit`. Report the undo command; merge only when the user said to (`references/ci-merge.md`).
 
-Identity is a precondition, not a warning: a concurrent session can move HEAD
-between your first command and your commit. **On a detached HEAD** pass
-`--expect-detached` instead of `--expect-branch` — a head with no ref
-disposition is `incomplete-expectation` → exit 2. You may omit both flags
-only when a FRESH audit ran this session; `pre-bundle-evidence` means pass them
-explicitly. Full rationale: `references/commit-provenance-deep-dive.md`.
+## Step 6.5 — Security memory refresh
 
-**Shared working tree — `--path` is MANDATORY, not conditional.** `ship-commit`
-refuses an unscoped commit outright: it cannot know whose staged entries the
-index holds, so it requires you to declare what you are shipping. There is no
-override flag, deliberately. Add one `--path <file>` per file you
-are shipping.
-
-It commits those paths only and leaves every other index entry staged. Do
-**not** fall back to a bare `git commit -- <paths>` — it drops the `AI-*`
-provenance trailers, which is exactly what this helper exists to prevent.
-
-**A directory is refused, not expanded** — pass each file, including for a
-deleted directory (`references/commit-provenance-deep-dive.md` §Step 6.3 scoping
-detail — read when a `--path` refusal surprises you).
-
-On `post-commit-drift` it exits 1 and prints a recovery command: **do not push.**
-
-Exit contract: `0` = committed (trailers appended). `2` = input rejected —
-fix exactly what the `AGENT FIX:` stderr lines say and re-invoke (max 2
-retries, then report). `1` = operational failure — report it; do not
-loop. **Fallback (stale consumer sync only)**: if the helper script does
-not exist on disk, fall back to `git commit -F <message-file>` and print
-one line: `provenance trailers skipped (helper unavailable — re-run npm
-run sync)`.
-
-If push fails (behind remote, etc.), inform the user and suggest the
-fix. Do not force push: it can overwrite commits others have pulled.
-
-**Undo note**: report `Pushed <old>..<new> to origin/<branch>; undo: git revert --no-edit -m 1 $(git rev-list --first-parent <old>..<new>)`
-(a new branch: close its PR).
-
-**CI on the pushed head**: `node scripts/ci-merge.mjs --pr <n> --wait-only` reports every check; add `--merge` only when the user said to merge (`references/ci-merge.md`).
-
-**Continuing work in the same worktree after a squash merge: rebase, never
-merge** — check mergeability before assuming a CI trigger is broken. Why, and
-the multi-commit caveat: `references/commit-provenance-deep-dive.md` §Continuing
-work after a squash merge.
-
----
-
-## Step 6.5 — Security Memory Refresh + Capture Hint (after successful push)
-
-If push succeeded AND `docs/security-strategy.md` exists in the repo,
-run the refresher to keep the Supabase index in sync with markdown (only ever
-publishes pushed state — R3-H3 design constraint). Surface the result line
-briefly.
+**Before Steps 6.5–7, read `references/post-push.md`.** Advisory, after a successful push, never prompting.
 
 ```bash
 node scripts/security-memory/refresh-incidents.mjs
 ```
 
-**Call the script by path, never `npm run security:refresh`** — that alias
-exists in the source repo only (`references/post-push-advisories.md` §6.5).
-
-After refresh, regex-match the HEAD commit subject against
-`/fix.*\bsecurity\b|\bcve\b|\bvuln\b|\bleak\b|\binjection\b|\bauth\b|\bxss\b|\bcsrf\b|\brce\b/i`
-(word-boundary-anchored on purpose). If matched, emit a single passive log line
-(NOT an interactive prompt — this skill runs to completion without asking, which
-is the whole contract in its `description`; a prompt here would strand the
-push mid-flight):
-
-```
-⚠ Security-relevant commit detected: "<subject>".
-  Run `/security-strategy add-incident from-commit <sha>` to draft an
-  incident memory entry from this fix.
-```
-
-The user reads this and decides whether to invoke `/security-strategy`
-themselves. No blocking, no prompt, no input.
-
-If `docs/security-strategy.md` doesn't exist → no-op (don't suggest
-bootstrap on every push; that's noise).
-
----
-
-## Step 6.6 — Friction closure (after successful push, advisory)
-
-Completes the friction-feedback loop (plan: `docs/plans/friction-feedback-loop.md`
-C10). This step surfaces friction notes that the just-pushed commit may have
-resolved, so a recurring papercut gets marked closed instead of recurring forever.
+## Step 6.6 — Friction closure
 
 <!-- host-contract: hook-rule; rule=friction-closure-after-push; portable=node scripts/cross-skill.mjs quality session-review; accelerator=.claude/hooks/UserPromptSubmit -->
 
-> **Rule (all hosts)** — after a successful push, pending friction notes are
-> surfaced once, and the step is accepted when the session-review command has
-> run and its output reported. **Portable path**: the command below, which is
-> in the sync closure and works everywhere. **Accelerator (Claude Code only)**:
-> a `UserPromptSubmit` hook injects `> Relevant prior friction` callouts during
-> the session and records a breadcrumb, so the notes are already in view.
->
-> On a host with no hooks the session-review call is usually empty — a correct
-> empty, never evidence that no friction existed. Why:
-> `references/post-push-advisories.md` §6.6.
+## Step 6.7 — Final-review credit
 
-If push succeeded, list pending injected-but-unlinked friction:
+Advisory: the reader always exits 0.
 
-```bash
-node scripts/cross-skill.mjs quality session-review
-```
+## Step 6.8 — Consumer-side verification
 
-For each pending note, emit a single passive line with the ready link command
-(NOT an interactive prompt — this skill runs to completion without asking, same as
-the Step 6.5 security hint):
-
-```
-⚠ Prior friction you were warned about: "<title>" (<memory_name>).
-  If this commit fixed it: node scripts/cross-skill.mjs quality link \
-    --memory <memory_name> --kind commit --ref <HEAD sha>
-```
-
-Cloud-off, no breadcrumb, or no pending notes → **no-op (silent)** — never noise.
-`quality link` is idempotent + local-first; the user decides whether to run it.
-Advisory; never blocks the ship.
-
----
-
-## Step 6.7 — Final-review credit (after successful push, advisory)
-
-**Run AFTER the commit lands**, so the sha handed to `--commit` is the real one.
-`$REPO` is the `owner/repo` slug (same value `LEARNING_REPO_NAME` uses — the
-bare repo name silently misses the lookup):
-
-```bash
-node scripts/cross-skill.mjs final-review-pending --repo "$REPO" --render --commit "$(git rev-parse --short HEAD)"
-```
-
-Print its stdout verbatim. That is the whole integration — the command renders
-the finished card, so there is nothing to parse and no formatting decision here.
-**Advisory only — the reader always exits 0** across its three result states
-(`ready` / `disabled` / `unavailable`), emitting empty output when cloud is off
-or nothing is pending. A missing label is not a reason to stop a ship. **You
-choose which finding a commit fixed** — the card infers none. When it lists items
-or an `axisConflicts` line, or you need more than one page, read
-`references/final-review-card.md`.
-
----
-
-## Step 6.8 — Consumer-side verification (after successful push, advisory)
-
-`git push` exiting 0 proves the transfer completed. **It proves nothing about
-the receiver's view** — and a generated artifact can pass every check against
-its *source* while the built output carries real defects. So fetch the thing
-back the way a consumer gets it, and check **that**.
-
-**A feature-branch push publishes nothing to consumers** (since 2026-10-10 the
-pre-push hook syncs only when the default branch is updated, so unmerged tooling
-never reaches them). For a branch/PR ship, the synced-bundle row is `unverified
-(blocked: not merged)` until the PR merges and the source repo re-syncs its
-consumers from an up-to-date default branch.
-
-Pick the row(s) this push actually produced:
+An unmerged branch publishes nothing to consumers: that bundle row is `unverified (blocked: not merged)`.
 
 | Artifact | Consumer-side retrieval | Subject check |
 |---|---|---|
-| the pushed commit | `git fetch`, then `git worktree add --detach "$VERIFY_DIR" "$PUSHED_SHA"`; in it, a frozen clean install (`npm ci`, or the repo's own package manager's equivalent), then `skills:hydrate` (the Worktree preflight above — it copies the gitignored tooling tree in, as the pre-push run had it), then **exactly the command the pre-push hook runs**. Do not inject the main checkout's `.env` into the test process (e.g. `NODE_OPTIONS="-r dotenv/config"`): children spawned with a cwd outside the tree inherit the preload and die on `MODULE_NOT_FOUND`. A bare `git clone` is valid only when no test reads the tooling tree — otherwise tests that need it skip, and the run reads green having run less. Remove the worktree afterwards | green **in the worktree**, with **both the passed and the skipped count equal to the pre-push run's** — a different skip count is a different suite, not a confirmation. Catches tracked-vs-ignored and case-only path faults invisible locally |
-| the synced consumer bundle | **authoritative**: `node scripts/.claude-skills/lib/sync-isolation-verify.mjs`, run *in the consumer's MAIN checkout* — note the `lib/` segment, it is a module rather than a top-level script. A linked worktree cannot answer this (`runGates` refuses one at `preflight` with exit 2 — why: `references/flow-rationale.md` §Step 6.8). `npm run sync:dry` from here is the pre-check, not the verdict | zero unexpected diffs; no orphans |
-| the skill manifest | re-derive from the pushed sha, not the working tree | regenerated bytes identical |
-
-**Write the outcome with `pending-note write` (body on stdin) — never by
-re-opening the status.md entry you just pushed** (status.md is append-only;
-this step runs AFTER that entry's commit already landed, so re-opening it
-means a second commit and a second push). Include in the file: the immutable
-locator (full sha / digest / bundle version), the retrieval command actually
-run, and the observed result. Write it with:
+| the pushed commit | `git fetch`; `git worktree add --detach "$VERIFY_DIR" "$PUSHED_SHA"`; frozen clean install, `skills:hydrate`, then **exactly the command the pre-push hook runs**. Do not inject the main checkout's `.env` into the tests. A bare `git clone` is valid only when no test reads the tooling tree. Remove the worktree after | green, **both the passed and the skipped count equal to the pre-push run's** |
+| the synced consumer bundle | `node scripts/.claude-skills/lib/sync-isolation-verify.mjs`, run *in the consumer's MAIN checkout*. A linked worktree cannot answer this | no unexpected diffs or orphans |
+| the skill manifest | re-derive from the pushed sha | identical bytes |
 
 ```bash
 node scripts/lib/worktree-preflight.mjs pending-note write
 ```
 
-It resolves the MAIN checkout itself (never hand-write the path) and stamps the
-filename with the shipped sha and the time; the **next** run's Step 2 drains
-it. Never force a push for a note. Why:
-`references/post-push-advisories.md` §6.8.
-
-**Three terminal states, and only three**: `verified`, `failed`, `unverified`.
-**`unverified` must name a concrete blocked prerequisite** — "no network in this
-environment", "no consumer checkout on this machine" — never a bare "not
-applicable". A missing prerequisite is a fact; an undefined *impossible* is an
-excuse. **Never inherit the producer-side green.**
-
-Advisory by construction: the push already happened, so this cannot block it —
-and per the gate-level rule, machine and remote state may advise where repo
-state may block. → `references/verification-discipline.md` §6.
-
----
+States: `verified`, `failed`, `unverified`. **`unverified` must name a concrete blocked prerequisite**,
+never bare "not applicable". **Never inherit the producer-side green.**
 
 ## Step 7 — Emit Ship Event (always)
 
-After commit + push completes (or is blocked), record the outcome:
-
-```bash
-node scripts/cross-skill.mjs record-ship-event --json '{
-  "outcome": "shipped" | "blocked" | "warned" | "overridden" | "aborted",
-  "blockReasons": ["test-failure","lint-failure","type-check-failure","format-failure","open-p0","missing-regression-spec","secrets-detected"],
-  "openP0Count": <from Step 0.5a>,
-  "openP1Count": <from Step 0.5a>,
-  "missingSpecCount": <from Step 0.5b>,
-  "overriddenByUser": <true if any override flag was used>,
-  "overrideFlag": "<e.g. --no-tests or null>",
-  "stackDetected": "js-ts" | "python" | "mixed" | "unknown",
-  "framework": "<fastapi|django|flask|null>",
-  "durationMs": <wall-clock ms from step 0.5 to now>
-}'
-```
-
-**Outcome semantics**:
-- `shipped` — everything passed, commit pushed
-- `warned` — shipped despite non-blocking warnings
-- `overridden` — user passed `--no-tests` or similar
-- `blocked` — blocking check failed, push did not occur
-- `aborted` — Claude aborted (secrets detected, nothing to commit, etc.)
-
-`blockReasons` is always an array — empty on `shipped`, populated otherwise.
-
-Fire-and-forget — do not block on output. If cloud mode is off, CLI
-prints `{"ok":true,"cloud":false}` and returns 0.
-
-**Close-out** (read-only): `references/post-push-advisories.md` §Close-out.
-
----
+Also when `blocked` or `aborted`.
 
 ## Train mode (`/ship-checked --train`)
 
-**Source-repo-gated** (`package.json.name === "claude-engineering-skills"`); consumers skip it. One run lands several audited, `fleet ready` PRs: one status entry,
-per-PR provenance, one combined test run, one consumer sync. **Plain `/ship-checked` stays human-invoked**; a repo coordinator holding the user's own standing grant may run the train itself, within hard limits (train-mode.md §Who runs what). The three flags are user-typed only. Runbook:
-`references/train-mode.md` (read it before running any verb of
-`node scripts/ship-train.mjs plan | message | land | verify | sync`).
-
-**PRs merged without this skill** (fleet land, `gh pr merge`): the record half, docs-only, merge stays human —
-`node scripts/ship-record.mjs`, `references/record-catchup.md`.
-
----
+**Source-repo-gated.** A coordinator needs the user's standing grant; its flags are user-typed only.
+**Before any verb of `node scripts/ship-train.mjs plan | message | land | verify | sync`, read
+`references/train-mode.md`.** PRs merged without this skill: `references/record-catchup.md` (merge stays human).
 
 ## Reference files
 
-This skill's canonical flow is above. The files below cover specialised
-situations — read them only when the trigger applies.
-
 | File | Summary | Read when |
 |---|---|---|
-| `references/architecture-and-dashboard-refresh.md` | Why the arch-map and dashboard pages are Category A, 0.5c's failure-mode matrix, and 0.5c/0.5d history. | Debugging Step 0.5c/0.5d (staging, a refresh that did not run), or a consumer asks to build its dashboard. |
-| `references/commit-provenance-deep-dive.md` | Step 6.2/6.3's AI-Gate and worktree-identity deep-dive — why each value/flag exists and the incidents behind them. | Debugging `--gate`/`--expect-head`/`--expect-branch`/`--path` behaviour, or before changing one. |
-| `references/flow-rationale.md` | Why /ship-checked's own flow is shaped as it is — the explicit-invocation bar, numbering, and Steps 0.5b-6.8 rationale. | A step's one-liner points here, or before changing that step's rule or its numbering. |
-| `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading $ARGUMENTS on a host that does not substitute it, or deciding what empty input means at a site. |
-| `references/migration-credentials.md` | Which role applies migrations, why the runtime DSN cannot, and where its credential belongs (never in .env). | Step 0.5g — a store is behind and `--migrate` is refused with `42501` (`must be owner of table …` / `permission denied for schema public`). |
-| `references/post-push-advisories.md` | Steps 6.5-6.8's post-push advisories and the Step 7 close-out - incident history, kept out of the routine flow. | Debugging Step 6.5-6.8's behaviour, changing one, walking Step 6.7's whole queue, or writing the close-out. |
-| `references/pre-ship-gate-queries.md` | Step 0.5's pre-ship nudges (0.5a/b/e/g/h/i) — the incident history behind each rule, kept out of the routine flow. | Debugging a Step 0.5 nudge's behaviour, or before changing one. |
-| `references/python-environment-discovery.md` | Python pre-push command discovery — env wrapper detection + per-tool probe order. | detect-stack returned `python` or `mixed` with Python files in the diff. |
-| `references/status-md-format.md` | status.md session-log template + update rules + persona / UX status sections. | Step 2 — creating status.md for the first time, OR appending UX / Persona / Regression-Lock / Plan-Verify sections. |
-| `references/train-mode.md` | /ship-checked --train runbook — plan, land, verify, sync a batch of ship-ready PRs; refusals, overrides, recovery. | `/ship-checked --train` was invoked, or the user asked to land several ready PRs together. |
-| `references/record-catchup.md` | Record catch-up — the ship record for PRs merged without it: one entry per PR, docs-only commit, human merge. | A PR merged without /ship-checked (`fleet status`: records). |
-| `references/upstream-triage.md` | Step 0.5h — triaging a consumer's upstream report: the owning store, the FULL uuid, and the freshness check. | Step 0.5h's card lists a report you are about to `ack`, `fix` or `wont-fix`. |
-| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 6.8 — the push succeeded and the artifact must be verified from the consumer side. |
-| `references/ci-merge.md` | ci-merge.mjs - wait on every check of the pushed head, reject red or UNSTABLE, update BEHIND, squash-merge. | A push opened or updated a PR: waiting on CI, or merging. |
-| `references/budget-crossing.md` | Step 0.5j — a size ceiling raised again within 30 days stops the ship without a move, census, split or override. | The change raises a size ceiling. |
-| `references/step-0-5-edge-cases.md` | Step 0.5a/b/e conditional cases - unmeasured card, legacy read, lost-window and ceiling cards, dangling locks. | A Step 0.5a/b/e payload is unmeasured or failed, shows aged-out or dangling rows, or you re-run locked specs. |
-| `references/plan-path-steps.md` | Steps 5 and 5.8 - the plan update procedure and the pre-push overlap check against the default branch. | `$ARGUMENTS` contains a plan file path (Steps 5 and 5.8). |
-| `references/final-review-card.md` | Step 6.7 - reading the final-review card: paging, the two ruling axes, stale shas, what each row offers. | Step 6.7's card lists items or an `axisConflicts` line, or you need more than one page. |
-| `references/claims-check.md` | Step 1.5 claims check — every figure in a write-up traces to an artifact and carries its provenance label. | Step 1.5 — the change carries a write-up, results doc or status report. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
+| `references/pre-ship-gates.md` | Phase 0 and Steps 0.5a-0.5b. | Phase 0 (mandatory). |
+| `references/pre-ship-nudges.md` | Steps 0.5e-0.5j, 0.5f, 0.5c, 0.5d. | Step 0.5e (mandatory). |
+| `references/claims-check.md` | Step 1.5: figure provenance. | Step 1.5 (mandatory). |
+| `references/docs-sync.md` | Steps 1-5.5: docs and status. | Step 1 (mandatory). |
+| `references/status-md-format.md` | status.md entry template. | Step 2 (mandatory). |
+| `references/plan-path-steps.md` | Steps 5 and 5.8: plan and overlap. | Step 5 (mandatory). |
+| `references/commit-push.md` | Steps 6.0-6.3: stage, commit, push. | Step 6 (mandatory). |
+| `references/post-push.md` | Steps 6.5-7: after the push. | Step 6.5 (mandatory). |
+| `references/usage.md` | Flags and arguments. | A flag. |
+| `references/train-mode.md` | --train runbook. | `--train`. |
+| `references/record-catchup.md` | Ship record for PRs merged without it. | A PR merged without this skill. |
+| `references/ci-merge.md` | CI wait and safe merge. | CI wait or merge. |
+| `references/budget-crossing.md` | Step 0.5j: second ceiling raise. | A ceiling rises. |
+| `references/step-0-5-edge-cases.md` | Step 0.5a/b/e conditional cases. | 0.5a/b/e unmeasured or aged out. |
+| `references/pre-ship-gate-queries.md` | Step 0.5 incident history. | A nudge is debugged. |
+| `references/upstream-triage.md` | Triaging upstream reports. | Closing an upstream report. |
+| `references/migration-credentials.md` | Which role applies migrations. | `--migrate` refused. |
+| `references/python-environment-discovery.md` | Python pre-push commands. | Python in the diff. |
+| `references/architecture-and-dashboard-refresh.md` | Step 0.5c/d background. | 0.5c/d fails. |
+| `references/commit-provenance-deep-dive.md` | AI-Gate and identity detail. | Provenance refusal. |
+| `references/final-review-card.md` | Reading the final-review card. | 6.7 lists items. |
+| `references/post-push-advisories.md` | Steps 6.5-7 history and close-out. | Close-out. |
+| `references/flow-rationale.md` | Why the flow is shaped so. | A rule is questioned. |
+| `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading arguments. |
+| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 6.8. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | No hydrate bootstrap. |
 
 — end of /ship-checked —

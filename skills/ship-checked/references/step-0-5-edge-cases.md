@@ -1,5 +1,5 @@
 ---
-summary: Step 0.5a/b/e conditional cases - unmeasured card, legacy read, lost-window and ceiling cards, dangling locks.
+summary: Step 0.5a/b/e conditional cases.
 ---
 
 # Step 0.5 - conditional cases

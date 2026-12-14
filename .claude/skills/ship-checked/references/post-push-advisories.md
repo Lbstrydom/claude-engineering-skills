@@ -1,5 +1,5 @@
 ---
-summary: Steps 6.5-6.8's post-push advisories and the Step 7 close-out - incident history, kept out of the routine flow.
+summary: Steps 6.5-7 history and close-out.
 ---
 
 # Post-push advisories — incident history and design rationale

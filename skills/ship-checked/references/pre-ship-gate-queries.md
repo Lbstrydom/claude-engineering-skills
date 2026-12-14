@@ -1,5 +1,5 @@
 ---
-summary: Step 0.5's pre-ship nudges (0.5a/b/e/g/h/i) — the incident history behind each rule, kept out of the routine flow.
+summary: Step 0.5 incident history.
 ---
 
 # Step 0.5's pre-ship gate queries — incident history and design rationale
