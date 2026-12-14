@@ -378,3 +378,78 @@ test('a script only a COMMENT mentions is not a spawned helper: protection never
   const prose = "// import { spawnSync } from 'node:child_process';\nexport const s = 'scripts/noted.mjs';\n";
   assert.deepEqual(protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? prose : 'export const x = 1;\n') }).helpers, [], 'nor does a commented-out import make a module a spawner');
 });
+
+// ── helper forms the literal scan used to miss: a command string, a non-.mjs helper, a local spawn wrapper ──────────────
+const CP = 'import { execSync } from "node:child_process";\n';
+const closureOf = (sources) => protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: new Set(Object.keys(sources)), readFile: (p) => sources[p] ?? null });
+
+test('a helper named inside a shell-command string joins the protected set', () => {
+  const files = new Set(['scripts/h.mjs', 'scripts/x.sh']);
+  for (const [body, want] of [
+    ['execSync("node scripts/h.mjs --flag");', ['scripts/h.mjs']],
+    ['execSync("node --no-warnings ./scripts/h.mjs");', ['scripts/h.mjs']],
+    ['execSync(`node scripts/h.mjs --n ${n}`);', ['scripts/h.mjs']],
+    ['execSync("cd a && bash scripts/x.sh");', ['scripts/x.sh']],
+    ['execSync("scripts/x.sh --fast");', ['scripts/x.sh']],
+    ['execSync("NODE_ENV=test ./scripts/x.sh");', ['scripts/x.sh']],
+    ['execSync(\'node --require "$(pwd)/preload.cjs" --trace-warnings scripts/h.mjs\');', ['scripts/h.mjs']],
+    ['execSync("(scripts/x.sh)");', ['scripts/x.sh']],
+    ['const note = "see scripts/h.mjs for why";', ['scripts/h.mjs']],
+    ['execSync("cd a && CI=1 LANG= exec scripts/x.sh");', ['scripts/x.sh']],
+    ['execSync("node.exe scripts\\\\h.mjs");', ['scripts/h.mjs']],
+    ['execSync("node -r ./preload.cjs scripts/h.mjs");', ['scripts/h.mjs']],
+    ['execSync("node --import ./bootstrap.mjs ./scripts/h.mjs");', ['scripts/h.mjs']],
+    ['execSync("node scripts/h.mjs scripts/x.sh");', ['scripts/h.mjs', 'scripts/x.sh']],
+    ['execSync(`"${process.execPath}" scripts/h.mjs`);', ['scripts/h.mjs']],
+  ]) assert.deepEqual(subprocessScripts(CP + body, files), want, body);
+  for (const body of [
+    'execSync("node scripts/h.mjs.bak");',
+    'execSync("node myscripts/h.mjs");',
+    '// execSync("node scripts/h.mjs");',
+  ]) assert.deepEqual(subprocessScripts(CP + body, files), [], body);
+});
+
+test('a helper that is not .mjs joins the protected set, as a literal or split across literals', () => {
+  const names = ['scripts/a.js', 'scripts/b.cjs', 'scripts/c.sh', 'scripts/d.ps1', 'scripts/e.py'];
+  const files = new Set([...names, 'scripts/data.json']);
+  for (const n of names) assert.deepEqual(subprocessScripts(`${CP}run("${n}");`, files), [n], n);
+  assert.deepEqual(subprocessScripts(`${CP}run(join(root, "scripts", "c.sh"));`, files), ['scripts/c.sh']);
+  assert.deepEqual(subprocessScripts(`${CP}run("scripts/data.json");`, files), [], 'data is not a helper');
+  const odd = new Set(['scripts/check+gate@2.mjs']);
+  for (const body of ['run("scripts/check+gate@2.mjs");', 'execSync("node scripts/check+gate@2.mjs");']) {
+    assert.deepEqual(subprocessScripts(CP + body, odd), [...odd], body);
+  }
+  const c = closureOf({ 'scripts/g.mjs': `${CP}execSync("bash scripts/c.sh");`, 'scripts/c.sh': 'node scripts/never-parsed.mjs\n' });
+  assert.deepEqual(c.helpers, ['scripts/c.sh']);
+});
+
+test('embedded: false reads whole literals only (the gate-scope walk)', () => {
+  const files = new Set(['scripts/h.mjs']);
+  assert.deepEqual(subprocessScripts(`${CP}execSync("node scripts/h.mjs");`, files, { embedded: false }), []);
+  assert.deepEqual(subprocessScripts(`${CP}run("scripts/h.mjs");`, files, { embedded: false }), ['scripts/h.mjs']);
+});
+
+test('a shell helper protects the scripts its lines name, not the ones it comments on', () => {
+  const c = closureOf({
+    'scripts/g.mjs': `${CP}execSync("bash scripts/c.sh");`,
+    'scripts/c.sh': '#!/bin/sh\n# node scripts/commented.mjs\nnode --no-warnings scripts/h.mjs\n',
+    'scripts/h.mjs': 'export const h = 1;\n',
+    'scripts/commented.mjs': 'export const c = 1;\n',
+  });
+  assert.deepEqual(c.helpers, ['scripts/c.sh', 'scripts/h.mjs']);
+});
+
+test('a helper passed to a local wrapper that spawns joins the protected set, one import away only', () => {
+  const sources = (wrapperLoad) => ({
+    'scripts/g.mjs': 'import { run } from "./lib/runner.mjs";\nrun("scripts/h.mjs");\n',
+    'scripts/lib/runner.mjs': `${wrapperLoad}\nexport const run = (p) => p;\n`,
+    'scripts/lib/child-process.mjs': 'import cp from "node:child_process";\nexport default cp;\n',
+    'scripts/h.mjs': 'export const h = 1;\n',
+  });
+  for (const load of ['import cp from "node:child_process";', 'import cp from "./child-process.mjs";']) {
+    assert.deepEqual(closureOf(sources(load)).helpers, ['scripts/h.mjs'], load);
+  }
+  assert.deepEqual(closureOf(sources('')).helpers, [], 'an import of a module that spawns nothing is not a wrapper');
+  const twoAway = { ...sources(''), 'scripts/lib/runner.mjs': 'export { run } from "./deeper.mjs";\n', 'scripts/lib/deeper.mjs': 'import cp from "node:child_process";\nexport const run = cp.spawn;\n' };
+  assert.deepEqual(closureOf(twoAway).helpers, [], 'the residual the module doc names');
+});

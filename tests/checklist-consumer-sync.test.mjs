@@ -19,6 +19,7 @@ import { sourceRelToDestRel } from '../scripts/lib/sync-path-map.mjs';
 import { CORE_ENTRY } from '../scripts/lib/sync-entry-lists.mjs';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { useTempDirs } from './helpers/fixtures.mjs';
+import { MANAGED_IGNORE_PATTERNS, UNTRACK_PATTERNS } from '../scripts/lib/sync-ignore-policy.mjs';
 
 // Every temp dir this file makes is removed when it finishes.
 const mkTmp = useTempDirs(after);
@@ -51,22 +52,12 @@ test('nothing in the sync layout names the file: the checklist is neither a ship
   }
 });
 
-/** Evaluate a `const NAME = [ ... ];` array literal out of sync-to-repos.mjs (it is not exported, and the CLI cannot be imported to run). */
-function arrayLiteral(name) {
-  const src = fs.readFileSync(path.join(REPO, 'scripts', 'sync-to-repos.mjs'), 'utf8');
-  const start = src.indexOf(`const ${name} = [`);
-  assert.ok(start >= 0, `${name} not found`);
-  const end = src.indexOf('\n];', start);
-  return new Function(`return ${src.slice(start + `const ${name} = `.length, end + 2)};`)();
-}
-
 test('the managed gitignore block and the untrack list cannot swallow a consumer\'s own checklist', () => {
   const dir = mkTmp(path.join(os.tmpdir(), 'checklist-ignore-'));
   const git = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8', env: sanitizeGitEnv(dir) });
   git('init', '-q');
-  for (const name of ['MANAGED_IGNORE_PATTERNS', 'UNTRACK_PATTERNS']) {
-    const patterns = arrayLiteral(name);
-    assert.ok(patterns.length > 5, `${name} parsed to something plausible`);
+  for (const [name, patterns] of Object.entries({ MANAGED_IGNORE_PATTERNS, UNTRACK_PATTERNS })) {
+    assert.ok(patterns.length > 5, `${name} holds something plausible`);
     fs.writeFileSync(path.join(dir, '.gitignore'), `${patterns.join('\n')}\n`);
     // Positive control: the same machinery DOES ignore a path the block names, so "not ignored" below is a finding.
     assert.equal(git('check-ignore', '-q', '.audit-loop/last-maintenance.json').status, 0, `${name}: control path should be ignored`);

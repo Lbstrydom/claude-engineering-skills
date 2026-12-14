@@ -11,11 +11,11 @@
     "scripts/lib/ledger.mjs": 1236,
     "scripts/lib/model-resolver.mjs": 1109,
     "scripts/lib/schemas.mjs": 1685,
-    "scripts/lib/store/campaign.mjs": 1804,
+    "scripts/lib/store/campaign.mjs": 1696,
     "scripts/lib/sync-isolation-verify.mjs": 1043,
     "scripts/lib/upstream/commands.mjs": 1090,
     "scripts/openai-audit.mjs": 1321,
     "scripts/setup-postgres.mjs": 1364,
-    "scripts/sync-to-repos.mjs": 1914
+    "scripts/sync-to-repos.mjs": 1801
   }
 }

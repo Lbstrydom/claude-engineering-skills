@@ -32,7 +32,7 @@ export function endRepoWorkGone(ctx, { clearCi = false } = {}) {
     // Marker-aware: this settle persists, so a held-back head must not lapse here either (plan fleet-lease-ci-running-marker D5).
     const probe = withCiMarkers(defaultProbe(), dir, { onUnmeasured: (why) => process.stderr.write(`fleet: same-host CI markers not read (${why}); nothing is held back for them\n`) });
     const tx = transactLease(dir, (read) => {
-      if (read.state === 'unreadable' || read.state === 'newer-version') return { value: { unusable: `the lease file is ${read.state}` } };
+      if (isUnusable(read)) return { value: { unusable: `the lease file is ${read.state}` } };
       const settled = settleQueue(read.lease, ctx.now, probe);
       const r = endTurnWorkGone(settled, repoKey, ctx.now, { clearCi }, 'fleet release');
       const next = r.lease === settled ? settled : settleQueue(r.lease, ctx.now, probe);
@@ -50,29 +50,46 @@ export function endRepoWorkGone(ctx, { clearCi = false } = {}) {
 }
 
 /**
- * A new session of this repo was registered: it is new work, so a recorded work-gone no longer describes the repo. Runs
- * inside the registry lock, like {@link endRepoWorkGone}. Never throws; a failure is said on stderr.
+ * A session of this repo was registered or re-claimed: the repo has live work, so a recorded work-gone no longer describes
+ * it. Runs inside the registry lock, like {@link endRepoWorkGone}. Never throws: a failure is RETURNED, because the mark
+ * left behind would end the repo's turn at a later release, and the caller has to say so. Accepted residual: a release
+ * that lands before the retry still applies the mark. It ends the turn (merged evidence: the CI windows too), never a
+ * claim, and the repo's next acquire takes the slot again; refusing the claim over a busy machine lock was judged worse.
  * @param {{cwd: string, env: object}} ctx
+ * @returns {{ok: true} | {ok: false, reason: string}}
  */
 export function cancelRepoWorkGone(ctx) {
   try {
     const common = gitCommonDir(ctx.cwd);
-    if (!common.ok) {
-      process.stderr.write('fleet: no git common dir; a pending work-gone mark was not cancelled\n');
-      return;
-    }
+    if (!common.ok) return { ok: false, reason: 'this checkout has no git common dir to attribute a lease to' };
     const repoKey = repoKeyOf(common.dir);
     const dir = machineDir(ctx.env);
     // The common case has no mark: read without taking the machine lock.
-    if (!readLease(dir).lease?.workGone?.some((m) => m.repoKey === repoKey)) return;
+    const peek = readLease(dir);
+    if (isUnusable(peek)) return { ok: false, reason: `the lease file is ${peek.state}` };
+    if (!peek.lease?.workGone?.some((m) => m.repoKey === repoKey)) return { ok: true };
     const tx = transactLease(dir, (read) => {
+      if (isUnusable(read)) return { value: { unusable: `the lease file is ${read.state}` } };
       const next = read.lease ? cancelWorkGone(read.lease, repoKey) : read.lease;
       return { value: {}, ...(next !== read.lease ? { write: next } : {}) };
     }, { maxWaitMs: WORKGONE_LOCK_WAIT_MS });
-    if (!tx.ok) process.stderr.write(`fleet: the lease's pending work-gone mark was not cancelled (${tx.reason})\n`);
+    if (!tx.ok) return { ok: false, reason: tx.reason };
+    return tx.value.unusable ? { ok: false, reason: tx.value.unusable } : { ok: true };
   } catch (e) {
-    process.stderr.write(`fleet: the lease's pending work-gone mark was not cancelled (${e.message})\n`);
+    return { ok: false, reason: e.message };
   }
+}
+
+const isUnusable = (read) => read.state === 'unreadable' || read.state === 'newer-version';
+
+/**
+ * The warning, with its repair, for a cancel that failed (null when it did not). Any later `claim` of this repo cancels again.
+ * @param {{ok: boolean, reason?: string}|null} res
+ * @param {{cmd?: string, ids: string[]}} opts the sessions that were just registered
+ */
+export function cancelFailedLine(res, { cmd = 'fleet', ids }) {
+  if (!res || res.ok) return null;
+  return `warning: the lease's pending work-gone mark was not cancelled (${res.reason}); a later release could end this repo's turn while ${ids.join(', ')} is working — re-run \`${cmd} ${renderCommand(['claim', '--id', ids[0]])} --intent ...\` to retry`;
 }
 
 /** The one line a release prints about the lease step (null when there is nothing to say). */
