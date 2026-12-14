@@ -9,9 +9,8 @@ payload puts you in that case. Everything here is non-blocking unless it says ot
 
 ## 0.5a - persona gate: unmeasured, failed read, pending verification
 
-**Check `measured` BEFORE reading any count** (same rule as Step 0.5b).
-`measured: false` means the gate asked nothing — report it as UNMEASURED,
-naming the resolution it attempted, and never as "gate silent":
+`pre-ship-gates.md` §0.5a holds the rules; these are their cards and commands.
+On `measured: false`:
 
 ```
 ⚠ UX GATE — UNMEASURED (<reason>)
@@ -20,21 +19,14 @@ naming the resolution it attempted, and never as "gate silent":
   Scope it: node scripts/cross-skill.mjs persona-outcomes summary --repo owner/name
 ```
 
-**Closed failure semantics — never a NEW blocker**:
-- `cloud: false` → proceed without the UX gate, exactly as today.
-- `measured: false` → print the UNMEASURED card above, then proceed.
-- `sessionId: null` **with `measured: true`** → the gate is genuinely silent —
-  name the repo it resolved (`scope.slug`, `scope.mode`).
-- `ok: false` (a real store/query failure) → log one warning line and fall
-  back to the legacy raw read, same `measured`/`scope` fields:
+- `ok: false` legacy raw read, same `measured`/`scope` fields:
   ```bash
   node scripts/cross-skill.mjs get-persona-sessions-by-repo     --limit 1 --p0-only     --select persona,focus,verdict,p0_count,p1_count,created_at,debrief_md
   ```
   (uses that session's raw `p0_count`/`p1_count` as `open_p0_count`/`open_p1_count`).
 
-**`pendingVerification*` is neither open nor clear** — a `fixed` label from the
-very session being read has no newer evidence either way. When
-`pendingVerificationP0 > 0`, print one line and proceed:
+Pending-verification line (a `fixed` label from the very session being read
+has no newer evidence either way):
 
 ```
   <n> P0 fix(es) awaiting verification — re-run /persona-test to confirm.
