@@ -422,6 +422,17 @@ describe('suppressed re-raises count towards recurrence (debt b74b6cf23c00)', ()
     assert.equal(card.audit.unclusteredReraises, 1);
     assert.match(renderStructuralCard(card), /1 suppressed re-raise\(s\) matched no cluster/);
   });
+  it('re-raises link through each other: a re-raise that bridges two files carries the next round in', () => {
+    const at = (...files) => ({ ...code('Persistence recovery', files[0]), section: files.join(', '), affectedFiles: files });
+    const audit = clusterAuditRounds([
+      { round: 1, findings: [at('src/a.js')] },
+      { round: 2, findings: [], suppressed: 1, suppressedFindings: [at('src/a.js', 'src/b.js')] },
+      { round: 3, findings: [], suppressed: 1, suppressedFindings: [at('src/b.js')] },
+    ], 'code');
+    assert.equal(audit.clusters[0].recurrence, 3);
+    assert.equal(audit.clusters[0].findingCount, 1);
+    assert.equal(audit.unclusteredReraises, 0);
+  });
   it('plan mode links a suppressed re-raise through its section anchor', () => {
     const planned = (category, section) => ({ category, section, severity: 'MEDIUM', detail: 'd' });
     const audit = clusterAuditRounds([

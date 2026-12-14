@@ -125,21 +125,26 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
     }
     return keys;
   };
-  const groups = groupByLinkKeys(items, linkKeys);
+  // A suppressed re-raise is grouped WITH the live findings, so it links through other re-raises too. One that cannot be
+  // keyed (no category, or nothing to place it by) is only counted.
   let unkeyedSuppressed = 0;
   const reraises = [];
   for (const r of rounds) {
     const stored = r.suppressedFindings || [];
     let keyed = 0;
     for (const f of stored) {
-      const keys = f?.category ? linkKeys({ f, files: cardFilesOf(f, mode, fileIndex) }) : [];
-      if (keys.length) { reraises.push({ round: r.round, keys }); keyed += 1; }
+      const item = f?.category ? { f, round: r.round, files: cardFilesOf(f, mode, fileIndex), suppressed: true } : null;
+      if (item && linkKeys(item).length) { reraises.push(item); keyed += 1; }
     }
     unkeyedSuppressed += Math.max(0, Math.max(r.suppressed || 0, stored.length) - keyed);
   }
+  const all = [...items, ...reraises];
+  const grouped = groupByLinkKeys(all, linkKeys).map((idxs) => idxs.map((i) => all[i]));
+  const groups = grouped.filter((g) => g.some((x) => !x.suppressed));
+  const unclusteredReraises = grouped.filter((g) => !groups.includes(g)).reduce((n, g) => n + g.length, 0);
 
-  const clusters = groups.map((idxs, n) => {
-    const members = idxs.map((i) => items[i]);
+  const clusters = groups.map((group, n) => {
+    const members = group.filter((x) => !x.suppressed);
     const catCounts = new Map();
     const files = new Set();
     const sev = { HIGH: 0, MEDIUM: 0, LOW: 0 };
@@ -150,9 +155,7 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
       if (sev[f.severity] !== undefined) sev[f.severity] += 1;
       roundSet.add(round);
     }
-    const memberKeys = new Set(members.flatMap(linkKeys));
-    const linked = reraises.filter((x) => x.keys.some((k) => memberKeys.has(k)));
-    for (const x of linked) roundSet.add(x.round);
+    for (const x of group) roundSet.add(x.round);
     const label = [...catCounts.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]?.[0] ?? '(uncategorised)';
     const maxSeverity = Object.keys(sev).filter((k) => sev[k] > 0).sort((a, b) => SEVERITY_RANK[b] - SEVERITY_RANK[a])[0] ?? 'LOW';
     return {
@@ -163,7 +166,7 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
       rounds: [...roundSet].sort((a, b) => a - b),
       recurrence: roundSet.size,
       findingCount: members.length,
-      suppressedReraises: linked.length,
+      suppressedReraises: group.length - members.length,
       unkeyedSuppressed,
       severities: sev,
       maxSeverity,
@@ -189,11 +192,9 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
     .map(([file, s]) => ({ file, rounds: [...s].sort((a, b) => a - b) }))
     .sort((a, b) => b.rounds.length - a.rounds.length || a.file.localeCompare(b.file));
 
-  const clusterKeys = new Set(items.flatMap(linkKeys));
-
   return {
     clusters,
-    unclusteredReraises: reraises.filter((x) => !x.keys.some((k) => clusterKeys.has(k))).length,
+    unclusteredReraises,
     roundStats,
     cleanRate: roundStats.length ? roundStats.filter((r) => r.clean).length / roundStats.length : null,
     avgFindingsPerRound: later.length ? later.reduce((n, r) => n + r.total, 0) / later.length : null,
