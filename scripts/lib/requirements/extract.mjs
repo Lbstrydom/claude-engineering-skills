@@ -16,7 +16,7 @@ import { isPathSensitive, redactSecrets } from '../sensitive-egress-gate.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
 import { resolveModel, refreshModelCatalog } from '../model-resolver.mjs';
-import { RawExtractionItemSchema, withAssertion } from './schema.mjs';
+import { ASSERTION_MAX, REQUIREMENT_KINDS, RawExtractionItemSchema, withAssertion } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
 import { estimateTokens } from '../repo-context.mjs';
 
@@ -37,6 +37,8 @@ yet confirmed intent.
 Rules — each requirement:
 - ONE sentence, a CHECKABLE assertion an automated audit could verify
   true/false against a future diff.
+- at most ${ASSERTION_MAX} characters: anything longer is CUT and can no longer be
+  checked. Split a longer rule into two complete requirements.
 - NOT mechanical/low-level ("imports zod"). NOT vague ("must be secure").
 - kind: one of security | safety | correctness | behavioural | persistence.
 - checkable: true if an automated audit could verify it.
@@ -55,6 +57,11 @@ function normalizeAssertion(a) {
   return String(a).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.;,]+$/, '').trim();
 }
 
+/** The words that flip or bound a rule: two assertions differing here are not one rule. */
+function polarity(a) {
+  return (normalizeAssertion(a).match(/\b(?:not|never|no|nor|without|cannot)\b|n't\b|\d+/g) || []).sort().join(' ');
+}
+
 /** Content-seeded id: REQ-<kind>-<hash8> over kind + assertion + provenance files. */
 export function assignId(c) {
   const provFiles = (c.provenance || []).map((p) => p.file).sort().join('|');
@@ -66,7 +73,11 @@ export function assignId(c) {
 
 /**
  * Merge raw extraction items across runs. Two items are "the same" when
- * `kind` matches AND assertion jaccard ≥ MERGE_THRESHOLD. The survivor's
+ * assertion jaccard ≥ MERGE_THRESHOLD AND `kind` matches. The label also varies
+ * between runs, so a different kind still matches when all of these hold: the
+ * cluster has nothing from this run (one run's two items are two rules), they
+ * share a provenance file, and they agree on negations and numbers. The kind is
+ * then the first in `REQUIREMENT_KINDS`, so run order cannot change it. The survivor's
  * `seenInRuns` counts distinct runs it appeared in (audit: spike found a
  * single run misses ~1 real invariant).
  *
@@ -79,8 +90,13 @@ export function mergeRequirements(runResults, totalRuns) {
   runResults.forEach((items, runIdx) => {
     for (const it of items || []) {
       if (!it || !it.assertion || !it.kind) continue;
-      let c = clusters.find((cl) => cl.rep.kind === it.kind
-        && jaccardSimilarity(normalizeAssertion(cl.rep.assertion), normalizeAssertion(it.assertion)) >= MERGE_THRESHOLD);
+      const similar = clusters.filter((cl) =>
+        jaccardSimilarity(normalizeAssertion(cl.rep.assertion), normalizeAssertion(it.assertion)) >= MERGE_THRESHOLD);
+      const files = new Set((it.provenance || []).map((p) => p.file));
+      let c = similar.find((cl) => cl.items.some((i) => i.kind === it.kind))
+        ?? similar.find((cl) => !cl.runs.has(runIdx)
+          && polarity(cl.rep.assertion) === polarity(it.assertion)
+          && cl.items.some((i) => (i.provenance || []).some((p) => files.has(p.file))));
       if (!c) { c = { rep: it, runs: new Set(), items: [] }; clusters.push(c); }
       c.runs.add(runIdx);
       c.items.push(it);
@@ -91,7 +107,7 @@ export function mergeRequirements(runResults, totalRuns) {
     const whole = c.rep.assertion.trim();
     const merged = {
       assertion: whole,
-      kind: c.rep.kind,
+      kind: REQUIREMENT_KINDS.find((k) => c.items.some((i) => i.kind === k)) ?? c.rep.kind,
       checkable: c.items.some((i) => i.checkable === true),
       provenance: uniq(c.items.flatMap((i) => (i.provenance || []).map((p) => JSON.stringify({
         file: String(p.file || ''), anchor: String(p.anchor || '').slice(0, 200),
