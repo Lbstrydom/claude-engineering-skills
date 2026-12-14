@@ -54,6 +54,16 @@ def _docstring_nodes(tree):
     }
 
 
+def _reads_doc(tree, docstrings):
+    """True when anything outside a docstring names ``__doc__`` (``exec(__doc__)``)."""
+    return any(
+        (isinstance(n, ast.Name) and n.id == "__doc__")
+        or (isinstance(n, ast.Attribute) and n.attr == "__doc__")
+        or (isinstance(n, ast.Constant) and isinstance(n.value, str) and "__doc__" in n.value and id(n) not in docstrings)
+        for n in ast.walk(tree)
+    )
+
+
 def _mentions_of(tree, word):
     """How many times ``word`` appears as an identifier or string in the WHOLE
     tree: names in any context, attribute names, import names and aliases,
@@ -64,6 +74,8 @@ def _mentions_of(tree, word):
     ``sys.modules[__name__].__all__``) surfaces as one more mention."""
     count = 0
     docstrings = _docstring_nodes(tree)
+    if _reads_doc(tree, docstrings):
+        docstrings = set()  # a docstring can then be executed, so it counts like any string
     for node in ast.walk(tree):
         if id(node) in docstrings:
             continue  # prose: it can neither rebind nor reach the name

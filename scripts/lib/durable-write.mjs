@@ -158,12 +158,15 @@ function fingerprintFor(writerId, payload, spec) {
 }
 
 /**
- * The copy of a payload that may sit on disk (`spill/`, `lost/`, `rejected/` — the last two never drain): finding details quote
- * source lines, so secrets are redacted. The live attempt still gets the original. A clean payload is returned unchanged.
+ * Finding details quote source lines, so secrets are redacted ONCE, before both the live attempt and the envelope: a replay then
+ * writes exactly what the first attempt would have, and no secret sits in `spill/`, `lost/` or `rejected/` (the last two never
+ * drain). A clean payload is returned unchanged; one that cannot be serialised never reaches disk and is left to fail below.
  */
-function redactForDisk(payload) {
-  const { redacted, count } = redactObject(JSON.parse(JSON.stringify(payload)), { depth: 64 });
-  return count > 0 ? redacted : payload;
+function redactPayload(payload) {
+  try {
+    const { redacted, count } = redactObject(JSON.parse(JSON.stringify(payload)), { depth: 64 });
+    return count > 0 ? redacted : payload;
+  } catch { return payload; }
 }
 
 /**
@@ -183,7 +186,7 @@ function redactForDisk(payload) {
  * @param {{repoRoot?: string}} [opts]
  * @returns {Promise<{outcome:'written'|'spilled'|'lost'|'skipped', writerId:string, error?:string}>}
  */
-export async function durableWrite(writerId, payload, { repoRoot = process.cwd() } = {}) {
+export async function durableWrite(writerId, rawPayload, { repoRoot = process.cwd() } = {}) {
   const spec = _registry.get(writerId);
   if (!spec) {
     // Programmer error, not a store failure: a write nobody can replay is
@@ -193,6 +196,8 @@ export async function durableWrite(writerId, payload, { repoRoot = process.cwd()
       + `Register it in scripts/lib/audit-store-writers.mjs (registered: ${registeredWriters().join(', ') || 'none'}).`,
     );
   }
+
+  const payload = redactPayload(rawPayload);
 
   // The fingerprint is derived by serialising the payload, so a payload that
   // cannot be serialised (a cycle, a BigInt) throws HERE — before any store
@@ -224,7 +229,7 @@ export async function durableWrite(writerId, payload, { repoRoot = process.cwd()
     writerId,
     schemaVersion: spec.schemaVersion,
     enqueuedAt: new Date().toISOString(),
-    payload: redactForDisk(payload),
+    payload,
   };
 
   // Admission cap (decision 4). Checked BEFORE the write-ahead envelope, so a

@@ -41,6 +41,9 @@ describe('183242b9: resolveShadow never throws', () => {
     assert.equal(r.state, 'skipped-error');
     assert.equal(r.model, null);
   });
+  it('survives a null deps argument', () => {
+    assert.equal(typeof resolveShadow(null).state, 'string');
+  });
 });
 
 describe('2a60cc4b: packageManagerInvocation never hands an arbitrary string to a shell', () => {
@@ -66,7 +69,7 @@ describe('2c6a79e3: a corrupt package.json fails the gate', () => {
 });
 
 describe('bbddaf16: a spilled envelope carries no secret', () => {
-  it('redacts the payload written to disk, not the one replayed now', async () => {
+  it('redacts once, so the live attempt and the envelope carry the same payload', async () => {
     const key = `sk-proj-${'A1b2C3d4'.repeat(6)}`;
     let replayed;
     registerWriter('c4.redact', {
@@ -82,7 +85,7 @@ describe('bbddaf16: a spilled envelope carries no secret', () => {
     const text = fs.readFileSync(path.join(spill, file), 'utf8');
     assert.ok(!text.includes(key), 'key on disk');
     assert.equal(JSON.parse(text).payload.n, 1);
-    assert.ok(replayed.detail.includes(key));
+    assert.deepEqual(JSON.parse(text).payload, replayed);
   });
 });
 
@@ -104,6 +107,9 @@ describe('c48987cc: a docstring that mentions __all__ does not hide a literal __
   it('trusts the literal past module, class and function docstrings', { skip }, () => {
     const src = '"""This module defines __all__."""\n__all__ = ["a"]\n\ndef f():\n    """Not in __all__."""\n\nclass C:\n    "see __all__"\n';
     assert.deepEqual(literalAll(src), ['a']);
+  });
+  it('counts docstrings again when the file reads __doc__', { skip }, () => {
+    assert.equal(literalAll('"""__all__.append(\'b\')"""\n__all__ = ["a"]\nexec(__doc__)\n'), null);
   });
   it('still distrusts a string that could reach it', { skip }, () => {
     assert.equal(literalAll('__all__ = ["a"]\nexec("__all__.append(\'b\')")\n'), null);

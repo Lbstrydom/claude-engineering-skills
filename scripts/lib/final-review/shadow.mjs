@@ -72,10 +72,10 @@ import { resolveScopeRepoId } from '../store/run-repo-id.mjs';
  */
 export function resolveShadow(deps = {}) {
   try {
-    return resolveShadowPlan(deps);
+    return resolveShadowPlan(deps ?? {});
   } catch (err) {
     process.stderr.write(`  [shadow] could not resolve the shadow reviewer (${err?.message ?? err}) — skipped\n`);
-    return { provider: deps.shadowConfig?.provider ?? shadowReviewConfig.provider ?? null, model: null, state: 'skipped-error' };
+    return { provider: deps?.shadowConfig?.provider ?? shadowReviewConfig.provider ?? null, model: null, state: 'skipped-error' };
   }
 }
 
