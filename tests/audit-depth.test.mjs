@@ -46,6 +46,15 @@ describe('classifyChangeRisk', () => {
     try { assert.equal(kind('docs/alias.md'), 'source'); } finally { fs.unlinkSync(link); }
     return undefined;
   });
+  it('does not let a doc name hide a test', (t) => {
+    fs.mkdirSync(path.join(REPO, 'docs'), { recursive: true });
+    fs.mkdirSync(path.join(REPO, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(REPO, 'tests', 'a.test.mjs'), 'x');
+    const link = path.join(REPO, 'docs', 't.md');
+    try { fs.symlinkSync(path.join(REPO, 'tests', 'a.test.mjs'), link); } catch { return t.skip('symlinks unavailable'); }
+    try { assert.equal(kind('docs/t.md'), 'test'); } finally { fs.unlinkSync(link); }
+    return undefined;
+  });
   it('fails closed when a path cannot be inspected', () => {
     const denied = { lstatSync: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } };
     const d = resolve(['docs/a.md'], { classify: (p, o) => classifyChangeRisk(p, { ...o, fs: denied }) });
@@ -122,6 +131,7 @@ describe('--depth', () => {
     assert.equal(parseDepthArg([], {}).requested, 'auto');
     assert.equal(parseDepthArg(['--depth', 'light'], {}).requested, 'light');
     assert.ok(parseDepthArg(['--depth'], {}).error);
+    assert.ok(parseDepthArg(['--depth=full'], {}).error);
     assert.ok(parseDepthArg(['--depth', 'light', '--depth', 'full'], {}).error);
     assert.ok(parseDepthArg(['--depth', 'ful'], {}).error);
     assert.ok(parseDepthArg([], { AUDIT_DEPTH: 'light' }).error);

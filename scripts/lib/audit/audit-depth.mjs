@@ -75,7 +75,8 @@ function namesOf(rel, { repoRoot, fs }) {
 export function classifyChangeRisk(rel, { repoRoot, globs = [], fs = nodeFs }) {
   const found = namesOf(rel.replaceAll('\\', '/'), { repoRoot, fs })
     .map((file) => RISK_CLASSES.find((c) => c.match(file, { globs })));
-  return (found.find((c) => c.elevated) ?? found[0]).name;
+  // Elevated first, then a class that needs asking (`test`): a doc name must not hide either.
+  return (found.find((c) => c.elevated) ?? found.find((c) => !AUTO_LOW_RISK.has(c.name)) ?? found[0]).name;
 }
 
 const countsText = (counts) => Object.entries(counts).map(([k, n]) => `${n} ${k}`).join(', ');
@@ -146,6 +147,8 @@ export const stampTieredDepth = (result) => Object.assign(result, {
  * @returns {{requested: string}|{error: string}}
  */
 export function parseDepthArg(args, env = process.env) {
+  // Unread, `--depth=full` would fall through to `auto`.
+  if (args.some((a) => a.startsWith('--depth='))) return { error: '--depth takes its value as the next argument, not after "="' };
   const i = args.indexOf('--depth');
   // A second one would be ignored, so `--depth light --depth full` would run light.
   if (i !== args.lastIndexOf('--depth')) return { error: '--depth given more than once' };
