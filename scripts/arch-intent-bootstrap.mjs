@@ -12,7 +12,8 @@
  *   3. NEVER writes `allowedDeps: {}` — that's "everything forbidden" which
  *      is an operator's explicit choice, not a sensible default.
  *
- * Idempotent. Exit 0 on success or no-op. Non-zero only on fs errors.
+ * Idempotent. Exit 0 on success or no-op (already populated). Non-zero when a
+ * requested baseline could not be written.
  *
  * Usage:
  *   node scripts/arch-intent-bootstrap.mjs                       # template + null allowedDeps
@@ -27,13 +28,14 @@ import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { detectRepoStack } from './lib/repo-stack.mjs';
 import { loadArchIntentConfig } from './lib/arch-intent/load-config.mjs';
-import { inventoryFiles } from './lib/arch-intent/adapter-contract.mjs';
+import { inventoryFiles, loadAdapter } from './lib/arch-intent/adapter-contract.mjs';
+import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { VENDOR_DOMAIN } from './lib/arch-intent/domain-resolver.mjs';
 
 const REPO_ROOT = process.cwd();
 const TEMPLATE_PATH = path.join(REPO_ROOT, 'docs/architecture-intent.template.md');
 const LIVE_DOC_PATH = path.join(REPO_ROOT, 'docs/architecture-intent.md');
-const DOMAIN_MAP_PATH = path.join(REPO_ROOT, '.audit-loop/domain-map.json');
+const DOMAIN_MAP = '.audit-loop/domain-map.json';
 
 function log(msg) { process.stdout.write(`  [arch-intent-bootstrap] ${msg}\n`); }
 
@@ -52,25 +54,35 @@ async function copyTemplate() {
   return true;
 }
 
-async function generateBaseline() {
-  if (!fs.existsSync(DOMAIN_MAP_PATH)) {
-    log(`ERROR: ${path.relative(REPO_ROOT, DOMAIN_MAP_PATH)} not found — create it with rules first, then re-run bootstrap`);
-    return false;
+/**
+ * Seed `allowedDeps` from the observed import graph. All-or-nothing: an adapter
+ * that exists but fails to load or run throws, so no partial baseline (which
+ * would read every missing stack's edge as a violation) is ever written.
+ *
+ * @param {string} [repoRoot]
+ * @param {{load?: typeof loadAdapter}} [deps]
+ * @returns {Promise<boolean>} true when written, false when already populated
+ * @throws when a requested baseline cannot be written
+ */
+export async function generateBaseline(repoRoot = REPO_ROOT, { load = loadAdapter } = {}) {
+  const domainMapPath = path.join(repoRoot, DOMAIN_MAP);
+  if (!fs.existsSync(domainMapPath)) {
+    throw new Error(`baseline NOT written: ${DOMAIN_MAP} not found — create it with rules first, then re-run bootstrap`);
   }
-  const domainMap = loadArchIntentConfig(REPO_ROOT);
-  if (domainMap.allowedDeps !== null && Object.keys(domainMap.allowedDeps).length > 0) {
+  const domainMap = loadArchIntentConfig(repoRoot);
+  // `{}` is the operator's "everything forbidden"; only an ABSENT field is unset.
+  if (domainMap.allowedDeps !== null) {
     log(`SKIP: allowedDeps already populated (has ${Object.keys(domainMap.allowedDeps).length} keys)`);
     return false;
   }
 
-  const { stackKinds } = detectRepoStack(REPO_ROOT);
+  const { stackKinds } = detectRepoStack(repoRoot);
   if (stackKinds.length === 0) {
-    log(`ERROR: no detected stack — cannot run baseline. Supported: js-ts, python, java`);
-    return false;
+    throw new Error('baseline NOT written: no detected stack. Supported: js-ts, python, java');
   }
 
   log(`Detecting current import graph via stacks=[${stackKinds.join(', ')}]...`);
-  const { mapped } = await inventoryFiles(REPO_ROOT, domainMap);
+  const { mapped } = await inventoryFiles(repoRoot, domainMap);
   log(`Inventory: ${mapped.size} mapped files`);
 
   // Force allowedDeps={} so EVERY observed edge becomes a violation (the
@@ -82,20 +94,24 @@ async function generateBaseline() {
 
   // Run ALL detected stacks' adapters (M12 fix — was: only stackKinds[0])
   const baseline = {};
+  let analysed = 0;
   for (const stackKind of stackKinds) {
-    const adapterPath = `./lib/arch-intent/adapters/${stackKind}.mjs`;
-    let adapter;
-    try { adapter = await import(adapterPath); }
-    catch (err) {
-      log(`WARN: skipping stack ${stackKind}: ${err.message}`);
+    const { module: adapter, missing } = await load(stackKind);
+    if (missing) {
+      log(`WARN: skipping stack ${stackKind}: no adapter for it`);
       continue;
     }
-    const report = await adapter.default({ mapped, domainMap: probeMap, repoPath: REPO_ROOT });
+    analysed++;
+    const report = await adapter.default({ mapped, domainMap: probeMap, repoPath: repoRoot });
     log(`  ${stackKind}: ${report.violations.length} observed edges`);
     for (const v of report.violations) {
       if (!baseline[v.fromDomain]) baseline[v.fromDomain] = new Set();
       if (v.toDomain !== VENDOR_DOMAIN) baseline[v.fromDomain].add(v.toDomain);
     }
+  }
+  // `allowedDeps: {}` means "everything forbidden" — never write it by default.
+  if (analysed === 0 || Object.keys(baseline).length === 0) {
+    throw new Error(`baseline NOT written: no observed edges from ${analysed} analysed stack(s)`);
   }
   // Convert sets → sorted arrays for stable diffs
   const baselineMap = {};
@@ -106,9 +122,9 @@ async function generateBaseline() {
   // Read existing file (preserve top-level keys), update allowedDeps,
   // write atomically (M11 fix — bootstrap should not corrupt durable state
   // on a crash mid-write).
-  const raw = JSON.parse(fs.readFileSync(DOMAIN_MAP_PATH, 'utf-8'));
+  const raw = JSON.parse(fs.readFileSync(domainMapPath, 'utf-8'));
   raw.allowedDeps = baselineMap;
-  atomicWriteFileSync(DOMAIN_MAP_PATH, JSON.stringify(raw, null, 2) + '\n');
+  atomicWriteFileSync(domainMapPath, JSON.stringify(raw, null, 2) + '\n');
   // `report` is block-scoped to the adapter loop above; count the persisted edges instead
   // (the old reference threw a ReferenceError AFTER the baseline was written, exiting 1).
   const edgeCount = Object.values(baselineMap).reduce((n, arr) => n + arr.length, 0);
@@ -155,7 +171,9 @@ async function main() {
   log('Bootstrap complete');
 }
 
-main().catch(err => {
-  process.stderr.write(`bootstrap fatal: ${err.message}\n`);
-  process.exit(1);
-});
+if (isInvokedAsScript(import.meta.url)) {
+  main().catch(err => {
+    process.stderr.write(`bootstrap fatal: ${err.message}\n`);
+    process.exit(1);
+  });
+}

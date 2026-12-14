@@ -117,6 +117,13 @@ function main() {
 
   const verdict = envelope.coverage?.verdict
     ?? { status: GRAPH_STATUS.UNKNOWN, reason: 'not_measured' };
+  // A PRESENT verdict of `unknown` (stale, not measured, malformed) is the same
+  // "nothing was judged" as a missing one.
+  if (strictEnvelope && verdict.status === GRAPH_STATUS.UNKNOWN) {
+    log(`arch:coverage-gate: FAILED — the coverage verdict is UNKNOWN (${verdict.reason}) but ARCH_COVERAGE_REQUIRE_ENVELOPE=1.`);
+    log('  Nothing was judged. Re-run `npm run arch:refresh && npm run arch:render`.');
+    process.exit(2);
+  }
 
   // A verdict is a statement about the graph that was MEASURED, and `arch:render` reuses an envelope it did not
   // re-extract: the pre-push sandbox read one dated 63 days earlier and printed VERIFIED. Age is judged on the

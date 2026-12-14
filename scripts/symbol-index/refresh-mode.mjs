@@ -104,13 +104,19 @@ export function decideRefreshMode({ prior, anchorMissing, provenanceId, ownershi
  * `repoId` alone is sufficient input (round-2 plan-audit finding, overruled
  * via rebuttal: `getRefreshRun` never needs the in-progress `refreshId`).
  *
- * @param {{mode: string, sinceCommit: string|null, repoId: string, embedProfile: {provenanceId: string}, logOk: (s: string) => void}} args
+ * A failed anchor lookup THROWS: a database fault is not a missing anchor, and
+ * promoting on it would spend a full re-embed while reporting an ordinary one.
+ *
+ * @param {{mode: string, sinceCommit: string|null, repoId: string, embedProfile: {provenanceId: string}, logOk: (s: string) => void, store?: {getActiveSnapshot: Function, getRefreshRun: Function}}} args
  * @returns {Promise<{mode: string, sinceCommit: string|null, prior: object|null}>}
  */
-export async function finalizeRefreshMode({ mode, sinceCommit, repoId, embedProfile, logOk, ownershipRuleEpoch = null }) {
+export async function finalizeRefreshMode({
+  mode, sinceCommit, repoId, embedProfile, logOk, ownershipRuleEpoch = null,
+  store = { getActiveSnapshot, getRefreshRun },
+}) {
   let prior = null;
   if (mode === 'incremental') {
-    prior = await getActiveSnapshot(repoId);
+    prior = await store.getActiveSnapshot(repoId);
 
     // Nothing to copy forward from (new repo, or a pointer that names no run):
     // an incremental would publish only the touched files.
@@ -143,21 +149,19 @@ export async function finalizeRefreshMode({ mode, sinceCommit, repoId, embedProf
     let anchorMissing = false;
     if (!sinceCommit) {
       if (prior?.refreshId) {
-        try {
-          const priorRun = await getRefreshRun(prior.refreshId, {
-            repoId,
-            select: ['walk_start_commit'],
-          });
-          // Anchor on the prior run's START commit (its HEAD-at-open), NOT a
-          // HEAD-at-completion. This is deliberate: start-anchoring re-walks any
-          // commits that landed DURING the prior run's execution, so no commit
-          // can slip through the gap between two runs. End-anchoring would
-          // silently miss exactly those mid-run commits — a data-loss bug. A
-          // `walk_end_commit` column once existed for the end-anchor idea; it
-          // was never written (there is no correct use) and was dropped
-          // (migration 20260721150000). Do not reintroduce it.
-          sinceCommit = priorRun?.walk_start_commit || null;
-        } catch { /* fall through */ }
+        const priorRun = await store.getRefreshRun(prior.refreshId, {
+          repoId,
+          select: ['walk_start_commit'],
+        });
+        // Anchor on the prior run's START commit (its HEAD-at-open), NOT a
+        // HEAD-at-completion. This is deliberate: start-anchoring re-walks any
+        // commits that landed DURING the prior run's execution, so no commit
+        // can slip through the gap between two runs. End-anchoring would
+        // silently miss exactly those mid-run commits — a data-loss bug. A
+        // `walk_end_commit` column once existed for the end-anchor idea; it
+        // was never written (there is no correct use) and was dropped
+        // (migration 20260721150000). Do not reintroduce it.
+        sinceCommit = priorRun?.walk_start_commit || null;
       }
       anchorMissing = !sinceCommit;
     }
