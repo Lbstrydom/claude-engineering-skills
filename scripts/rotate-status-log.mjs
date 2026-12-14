@@ -230,7 +230,8 @@ function main() {
   });
   if (applied.stale) {
     process.stderr.write('rotate-status-log: REFUSED — status.md changed while rotating. Nothing written; re-run.\n');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   if (!applied.ok) {
     process.stderr.write(

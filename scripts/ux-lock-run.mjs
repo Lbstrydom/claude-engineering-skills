@@ -262,7 +262,8 @@ async function cmdSpec() {
   const runContext = opt('run-context') || 'manual';
   if (!RUN_CONTEXTS.includes(runContext)) {
     process.stderr.write(`  [ux-lock-run] invalid --run-context '${runContext}' — allowed: ${RUN_CONTEXTS.join(', ')}\n`);
-    process.exit(2);
+    await finishAndExit(2);
+    return;
   }
   const sourceKind = opt('source-kind') || 'manual';
   const noRegister = flag('no-register');
