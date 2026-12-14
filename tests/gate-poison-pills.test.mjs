@@ -168,7 +168,7 @@ const GRANDFATHERED_EXEMPTIONS = [
   // must be AGENTS.md-stated, every AGENTS.md-stated gate needs a checklist entry, and .audit-loop/checklist.json is the
   // FROZEN instrument of the checklist pilot (lib/checklist/frozen.mjs): adding an entry ends the freeze and restarts its
   // confirmation window, a measurement decision this change does not take. Negative evidence: tests/check-skill-slots.test.mjs
-  // drives every failing exit with a clean control. Revisit at the next deliberate freeze re-pin.
+  // drives every failing exit with a clean control. The freeze was lifted 2026-12-14 (pilot retired).
   'node scripts/check-skill-slots.mjs',
 ];
 
