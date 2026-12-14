@@ -1180,6 +1180,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "e2a2aa6f-7abe-4583-a3c5-f8699cf9507a",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/requirements-extract-identity.test.mjs"
+      },
+      "recordedAt": "2026-12-14T07:43:58.868Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "e5a067c3-a481-4451-a47a-4d5b106581f0",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
