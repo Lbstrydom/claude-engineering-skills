@@ -36,7 +36,7 @@ import {
 } from './unregistered.mjs';
 import { renderChipPrompt, renderOpenTrains } from './render-train.mjs';
 import { WaitingOnSchema, listTrains, probesDir, quarantine, transact } from './registry.mjs';
-import { cancelRepoWorkGone } from './lease-workgone.mjs';
+import { cancelFailedLine, cancelRepoWorkGone } from './lease-workgone.mjs';
 import { readySet, testedTogether, testedTogetherLine } from './tested-together.mjs';
 import { stackBaseFor, writeStackBase } from './stack-bases.mjs';
 import { stackAncestry } from './stack-ancestry.mjs';
@@ -493,14 +493,15 @@ export function cmdClaim(ctx, flags) {
         source: stack && cur.source.kind === 'branch' ? { ...cur.source, baseRef: stack.name } : cur.source };
     if (flags['--host-session'] !== undefined) writeHost(ctx.dir, { id, hostSession: flags['--host-session'], at: stamp });
     // Before the record is written: no release may apply a stale work-gone while the new session already exists.
-    if (fresh) cancelRepoWorkGone(ctx);
+    // Every written claim cancels, not only a new one: re-claiming is how a failed cancel is retried.
+    const cancel = cancelRepoWorkGone(ctx);
     const record = t.writeSession({
       schemaVersion: 1, rev: cur ? cur.rev + 1 : 1, id, ...base,
       worktree: fresh ? bind.worktree : (cur.worktree ?? (bind.explicit ? bind.worktree : null)), intent, paths: claimPaths,
       waitingOn: applyWaiting(base.waitingOn, waiting), knownOverlaps: [...base.knownOverlaps, ...known],
       leaseExpiresAt: leaseIso(ctx), updatedAt: stamp,
     });
-    return { verdict: overriding ? { ...verdict, overridden: true } : verdict, mode, record, stack };
+    return { verdict: overriding ? { ...verdict, overridden: true } : verdict, mode, record, stack, cancel };
   });
   if (!tx.ok) return lockFailed();
   const v = tx.value;
@@ -521,6 +522,7 @@ export function cmdClaim(ctx, flags) {
     ? `${id} is stacked on ${declaredBase.name}, which is no longer history of this branch (it moved on or was rewritten), and no fork point was recorded (the claim came before a commit of its own), so ${declaredBase.name}'s claim is judged like any other; restack onto ${declaredBase.name}, then re-run claim`
     : null;
   if (unanchored) process.stderr.write(`warning: fleet claim: ${unanchored}\n`);
+  const workGoneWarning = cancelFailedLine(v.cancel, { cmd: ctx.cmd, ids: [id] });
   const text = renderClaimVerdict(v.verdict, { id, cmd: ctx.cmd, measure: facts.base.measure, baseName: ctx.config.baseBranch, sharedConfig: ctx.config })
     + (!start.ok && v.mode === 'new' && v.record ? `
 warning: startOid not recorded — ${start.reason}` : '')
@@ -528,7 +530,8 @@ warning: startOid not recorded — ${start.reason}` : '')
     + (v.record ? `\n${v.mode === 'new' ? 'registered' : 'updated'} ${id} (gen ${v.record.gen}, rev ${v.record.rev}): ${v.record.intent}${v.verdict.overridden ? '\n  --override: recorded as a known overlap on both sessions' : ''}` : '')
     + (v.record ? bindingWarnings(v.record).map((w) => `\nwarning: ${w}`).join('') : '')
     + (broad.length ? `\nwarning: broad claim ${broad.join(', ')} — it overlaps every sibling that touches that folder and blocks them whether or not their files meet; claim the files you will edit (${ctx.cmd} claim --paths <those files>, which replaces this claim's paths)` : '')
-    + (v.record ? toolingWarningLine(ctx, v.record.worktree) : '');
+    + (v.record ? toolingWarningLine(ctx, v.record.worktree) : '')
+    + (workGoneWarning ? `\n${workGoneWarning}` : '');
   const good = v.verdict.verdict === 'ok' || v.verdict.verdict === 'warn' || v.verdict.overridden;
   return {
     ok: Boolean(good), code: good ? 'ok' : 'refused', id, mode: v.mode, verdict: v.verdict.verdict, overridden: Boolean(v.verdict.overridden),
@@ -538,6 +541,7 @@ warning: startOid not recorded — ${start.reason}` : '')
     ...(ambiguous ? { stackBaseAmbiguous: ancestry.ambiguous } : {}),
     ...(unanchored ? { stackBaseUnanchored: unanchored } : {}),
     ...(broad.length ? { broadPatterns: broad } : {}),
+    ...(workGoneWarning ? { workGoneWarning } : {}),
     conflicts: v.verdict.conflicts, ...(v.verdict.reason ? { reason: v.verdict.reason } : {}), ...(v.record ? { record: v.record } : {}), text,
   };
 }
@@ -683,6 +687,7 @@ function adoptOnce(ctx, flags, positionals) {
 
   const tx = transact(ctx.dir, (tr) => {
     const added = []; const skipped = []; const warnings = [];
+    let cancel = null;
     for (const t of targets) {
       const cur = tr.sessions.find((s) => s.id === t.id) ?? null;
       if (cur && !isTerminalState(cur.state)) { skipped.push({ id: t.id, reason: 'already tracked' }); continue; }
@@ -690,7 +695,7 @@ function adoptOnce(ctx, flags, positionals) {
       if (v.verdict === 'refused') return { verdict: v };
       if (v.verdict === 'warn') warnings.push({ id: t.id, conflicts: v.conflicts });
       const stamp = nowIso(ctx);
-      if (!added.length) cancelRepoWorkGone(ctx);
+      if (!added.length) cancel = cancelRepoWorkGone(ctx);
       const rec = tr.writeSession({
         schemaVersion: 1, rev: cur ? cur.rev + 1 : 1, id: t.id,
         source: t.source ?? { kind: 'branch', branch: t.branch, repo: null, prNumber: null, headRepo: null, headRef: t.branch, baseRef: base },
@@ -699,16 +704,18 @@ function adoptOnce(ctx, flags, positionals) {
       });
       added.push(rec.id);
     }
-    return { added, skipped, warnings };
+    return { added, skipped, warnings, cancel };
   });
   if (!tx.ok) return lockFailed();
   if (tx.value.verdict) return refused(tx.value.verdict.reason, { verdict: 'refused' });
-  const { added, skipped, warnings } = tx.value;
+  const { added, skipped, warnings, cancel } = tx.value;
   const lines = [];
   if (added.length) lines.push(`adopted: ${added.join(', ')}`);
   for (const s of skipped) lines.push(`skipped ${s.id}: ${s.reason}`);
   for (const w of warnings) lines.push(`WARN ${w.id}: overlaps ${w.conflicts.filter((c) => !c.hotOnly).map((c) => c.with).join(', ')} (advisory)`);
-  return ok({ added, skipped, warnings, text: lines.join('\n') || 'nothing to adopt' });
+  const workGoneWarning = added.length ? cancelFailedLine(cancel, { cmd: ctx.cmd, ids: added }) : null;
+  if (workGoneWarning) lines.push(workGoneWarning);
+  return ok({ added, skipped, warnings, ...(workGoneWarning ? { workGoneWarning } : {}), text: lines.join('\n') || 'nothing to adopt' });
 }
 
 // ── ready / touch ───────────────────────────────────────────────────────────
@@ -914,14 +921,14 @@ export function cmdStart(ctx, tasks) {
       }
       // 3. One transaction writes every record.
       const stamp = nowIso(ctx);
-      cancelRepoWorkGone(ctx);
+      const cancel = cancelRepoWorkGone(ctx);
       const records = plan.map((p) => t.writeSession({
         schemaVersion: 1, rev: 1, id: p.branch,
         source: { kind: 'branch', branch: p.branch, repo: null, prNumber: null, headRepo: null, headRef: p.branch, baseRef: ctx.config.baseBranch },
         worktree: p.dir, intent: p.task, paths: p.paths, state: 'working', gen: 1, startOid: base.oid, waitingOn: [], ready: null,
         knownOverlaps: [], leaseExpiresAt: leaseIso(ctx), updatedAt: stamp, createdAt: stamp,
       }));
-      return { records };
+      return { records, cancel };
     } catch (e) {
       for (const p of [...made].reverse()) removeChip(ctx, p);
       return { failure: e.message };
@@ -937,8 +944,9 @@ export function cmdStart(ctx, tasks) {
   }
   if (v.failure) return failed(`${v.failure} — every worktree created by this batch was removed and no record was written`);
   const chips = plan.map((p) => ({ id: p.branch, branch: p.branch, worktree: p.dir, task: p.task, paths: p.paths, startOid: base.oid }));
+  const workGoneWarning = cancelFailedLine(v.cancel, { cmd: ctx.cmd, ids: chips.map((c) => c.id) });
   return ok({
-    chips, baseOid: base.oid,
-    text: chips.map((c) => renderChipPrompt({ branch: c.branch, worktree: c.worktree, task: c.task, paths: c.paths, cmd: ctx.cmd })).join('\n\n'),
+    chips, baseOid: base.oid, ...(workGoneWarning ? { workGoneWarning } : {}),
+    text: [...chips.map((c) => renderChipPrompt({ branch: c.branch, worktree: c.worktree, task: c.task, paths: c.paths, cmd: ctx.cmd })), ...(workGoneWarning ? [workGoneWarning] : [])].join('\n\n'),
   });
 }
