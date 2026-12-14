@@ -619,6 +619,10 @@ describe('F4/F5 — a flag that is accepted must decide something', () => {
       for (const f of entry.flags ?? []) read.add(`--${normalizeFlag(f).name}`);
     }
 
+    // Payload-source flags are read by the registry dispatcher's parsePayload, not by this file.
+    const dispatchSrc = fs.readFileSync(new URL('../scripts/lib/cross-skill/dispatch.mjs', import.meta.url), 'utf8');
+    for (const m of dispatchSrc.matchAll(/rest\.indexOf\('(--[a-z0-9-]+)'\)/g)) read.add(m[1]);
+
     // Forwarded wholesale to another CLI, which reads them (see KNOWN_FLAGS).
     const FORWARDED = new Set(['--policy', '--baseline', '--since']);
     const declaredButUnread = [...known].filter((f) => !read.has(f) && !FORWARDED.has(f));

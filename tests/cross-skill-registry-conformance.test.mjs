@@ -124,7 +124,7 @@ describe('registry entries — every policy tuple is valid', () => {
       }
     }
     assert.deepEqual(payloadFlags('none'), [], 'payload none admits no payload flags');
-    assert.deepEqual(payloadFlags('json'), ['--json', '--stdin']);
+    assert.deepEqual(payloadFlags('json'), ['--json', '--stdin', '--payload-file']);
   });
 
   it('UNIVERSAL_FLAGS stays the measured minimal set', () => {

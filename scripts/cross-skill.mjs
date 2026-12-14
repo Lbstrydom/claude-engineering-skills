@@ -163,7 +163,7 @@ const [subcommand, ...rest] = process.argv.slice(2);
  */
 export const KNOWN_FLAGS = [
   // ── Global / payload ──────────────────────────────────────────────────────
-  '--json', '--stdin', '--help', '--selfcheck-relocation',
+  '--json', '--stdin', '--payload-file', '--help', '--selfcheck-relocation',
   // Registry introspection (conformance/ratchet suites read the running CLI's
   // registry-vs-legacy split through this; same family as selfcheck).
   '--inventory-json',

@@ -157,7 +157,9 @@ const REMEDY_SCRIPT_NAMES = Object.freeze(Object.keys(JSON.parse(`{${CONSUMER_HY
  * @param {string} rootDir
  * @param {{readPackageJson?: (dir: string) => object, fileExists?: (p: string) => boolean,
  *   headBlobState?: (dir: string, rel: string) => 'same'|'differs'|'absent'|null,
- *   headScripts?: (dir: string) => Record<string, unknown>|null}} [io] - injected for tests
+ *   headScripts?: (dir: string) => Record<string, unknown>|null,
+ *   ignoreBootstrapRevision?: boolean}} [io] - injected for tests; `ignoreBootstrapRevision` asks only whether HEAD
+ *   carries a bootstrap and the entry, not whether it carries this checkout's revision of the file (the sync's question)
  * @returns {{ok: boolean, missing: string[], circular: string[], stampless: string[], outdated: string[],
  *   bootstrapMissing: string[], bootstrapUncommitted: string[], bootstrapCommitUnknown: string[],
  *   stampCapability: object, checked: string[]}}
@@ -205,7 +207,7 @@ export function checkMarkerRemedies(rootDir, io = {}) {
     const head = blob === null ? null : headScripts(rootDir);
     for (const name of runsBootstrap) {
       if (blob === null || head === null || head === undefined) bootstrapCommitUnknown.push(name);
-      else if (blob !== 'same' || resolveScriptAlias(head[name], head) !== resolveScriptAlias(scripts[name], scripts)) bootstrapUncommitted.push(name);
+      else if (blob === 'absent' || (blob !== 'same' && !io.ignoreBootstrapRevision) || resolveScriptAlias(head[name], head) !== resolveScriptAlias(scripts[name], scripts)) bootstrapUncommitted.push(name);
     }
   }
   const ok = [missing, circular, stampless, outdated, bootstrapMissing, bootstrapUncommitted].every((l) => l.length === 0);
@@ -266,7 +268,9 @@ function gitHeadScripts(dir) {
  *   (absent/unreadable is the probe's business)
  */
 export function circularHydrateEntry(name, repoPath, io = {}) {
-  const res = checkMarkerRemedies(repoPath, io);
+  // The sync has just written its own bootstrap revision and nothing has committed it yet: that is sync output, not a
+  // missing commit (false reports on wine-cellar-app and storyline, 2026-12-14). HEAD lacking the file or the entry still flags.
+  const res = checkMarkerRemedies(repoPath, { ignoreBootstrapRevision: true, ...io });
   const flagged = { circular: res.circular, stampless: res.stampless, outdated: res.outdated,
     bootstrapMissing: res.bootstrapMissing, bootstrapUncommitted: res.bootstrapUncommitted };
   return Object.values(flagged).some((l) => l.length > 0) ? { name, ...flagged } : null;

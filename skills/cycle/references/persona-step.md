@@ -7,6 +7,10 @@ summary: Step 5 — persona-test applicability, target URL, deploy-topology gate
 Detect whether persona-test is applicable:
 - Skip if plan scope is `backend` only
 - Skip if `--no-persona` flag passed
+- Backend-only is not applicable. `--no-persona` is the user's explicit override:
+  still run Step 5.0, and under `[HALT]` say in the Step 8 summary that the
+  pre-merge persona gate was overridden by `--no-persona`. Any other way of not
+  running persona-test is judged by Step 5.0
 - Resolve the target URL in the same order `/persona-test` itself uses
   (Phase 0b): `--persona-url` flag → `PERSONA_TEST_APP_URL` env → (in
   `--autonomous` mode, where there's no human to ask) a running local dev
@@ -15,7 +19,8 @@ Detect whether persona-test is applicable:
   target resolves by any of these, **do not skip silently** — print
   `Step 5 skipped — persona-test has no target (PERSONA_TEST_APP_URL unset;
   pass --persona-url <url> to run it)` in the Step 8 summary so the gap is
-  visible rather than assumed-away.
+  visible rather than assumed-away. **Run Step 5.0 before accepting that skip**:
+  under `[HALT]` the preview `--url` is the target, and a skipped run blocks ship.
 
 ### Step 5.0 — Deploy-topology gate (GREEN ≠ REALIZED #7)
 
@@ -46,5 +51,7 @@ persona, collects P0–P3 findings.
   clean pass; it means the run never reached the app's primary
   authenticated surfaces. Surface this explicitly in the Step 8 summary
   (don't silently read "0 P0" as "proceed") and proceed only as a WARN,
-  same posture as the `[WARN]` deploy-topology case above.
+  same posture as the `[WARN]` deploy-topology case above. **Not under
+  `[HALT]`** (`pre_merge_required`): it is not a passing run there, so halt
+  before ship until an authenticated run passes.
 - ≥1 P0 finding → present to user, recommend fix before ship; offer to feed findings back into a new `/audit-code` round (under `[HALT]`, a P0 **blocks** ship until fixed)
