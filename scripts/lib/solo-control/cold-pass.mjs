@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ProducerFindingSchema } from '../schemas.mjs';
 import { PASS_PROMPTS } from '../prompt-seeds.mjs';
 import { REASONING_TIERS, clampToSchema, parseJsonLoose } from './cold-pass-support.mjs';
-import { budgetStopMiss, usageComplete } from './cell-guards.mjs';
+import { budgetStopMiss, isClientTimeout, timedOutCeiling, usageComplete } from './cell-guards.mjs';
 import { coldPassOutcome } from './hardening-guards.mjs';
 import { log } from '../cli-io.mjs';
 import { assertEgressSafe } from '../sensitive-egress-gate.mjs';
@@ -121,8 +121,10 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
   let gotReply = false; // did ANY attempt return a reply? none ⇒ a provider error, not a conformance miss
   let usageMissing = false; // a reply that reported no usage: the summed usage would be PARTIAL — null (unmeasured) beats a low price
   let usage = null; // accumulated over BOTH attempts — see sumUsage
+  let timedOut = null; // worst case of the attempts that timed out: sent, maybe billed, never measured
+  const late = () => (timedOut ? { timedOutUsage: timedOut } : {});
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing)) return budgetStopMiss(usageMissing ? null : usage, { replyWithoutUsage: usageMissing }); // the retry is a SECOND paid call: re-check the budget with the first attempt's cost
+    if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing, timedOut)) return budgetStopMiss(usageMissing ? null : usage, { replyWithoutUsage: usageMissing, ...late() }); // the retry is a SECOND paid call: re-check the budget with the first attempt's cost
     let resp;
     try {
       const params = {
@@ -137,6 +139,7 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
       // A provider/backend failure on ONE pass must NOT crash the whole run —
       // degrade to a conformance miss (0 findings) and move on.
       lastErr = (err?.message || String(err)).slice(0, 160);
+      if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system.length + user.length + JSON_RETRY_SUFFIX.length, maxTokens));
       if (isPermanentClientError(err)) break;
       continue;
     }
@@ -147,12 +150,12 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
     const parsed = clampToSchema(parseJsonLoose(text));
     const check = ColdPassSchema.safeParse(parsed);
     if (check.success) {
-      return { findings: check.data.findings, usage: usageMissing ? null : usage, rawText: text };
+      return { findings: check.data.findings, usage: usageMissing ? null : usage, rawText: text, ...late() };
     }
     lastErr = check.error?.issues?.map((i) => i.message).join('; ') || 'unparseable';
   }
   // usage is kept: a miss still billed every attempt that returned a reply.
-  return coldPassMiss(passName, lastErr, gotReply, usageMissing ? null : usage, {});
+  return coldPassMiss(passName, lastErr, gotReply, usageMissing ? null : usage, late());
 }
 
 /** The terminal return of a cold pass that never produced conformant JSON — a REPLY that did not conform is a
@@ -193,8 +196,10 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
   let gotReply = false; // see runPass
   let usageMissing = false;
   let usage = null; // accumulated over BOTH attempts — see sumUsage
+  let timedOut = null; // see runPass
+  const late = () => (timedOut ? { timedOutUsage: timedOut } : {});
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing)) return budgetStopMiss(usageMissing ? null : usage, { systemFingerprint: lastFingerprint, replyWithoutUsage: usageMissing });
+    if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing, timedOut)) return budgetStopMiss(usageMissing ? null : usage, { systemFingerprint: lastFingerprint, replyWithoutUsage: usageMissing, ...late() });
     let resp;
     const messages = [
       { role: 'system', content: system },
@@ -207,6 +212,7 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
       resp = await client.chat.completions.create(params);
     } catch (err) {
       lastErr = (err?.error?.message || err?.message || String(err)).slice(0, 160);
+      if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system.length + user.length + JSON_RETRY_SUFFIX.length, maxTokens));
       if (isPermanentClientError(err)) break;
       continue;
     }
@@ -219,9 +225,9 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
     const parsed = clampToSchema(parseJsonLoose(text));
     const check = ColdPassSchema.safeParse(parsed);
     if (check.success) {
-      return { findings: check.data.findings, usage: usageMissing ? null : usage, rawText: text, systemFingerprint: lastFingerprint };
+      return { findings: check.data.findings, usage: usageMissing ? null : usage, rawText: text, systemFingerprint: lastFingerprint, ...late() };
     }
     lastErr = check.error?.issues?.map((i) => i.message).join('; ') || 'unparseable';
   }
-  return coldPassMiss(passName, lastErr, gotReply, usageMissing ? null : usage, { systemFingerprint: lastFingerprint });
+  return coldPassMiss(passName, lastErr, gotReply, usageMissing ? null : usage, { systemFingerprint: lastFingerprint, ...late() });
 }

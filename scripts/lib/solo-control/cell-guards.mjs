@@ -34,7 +34,11 @@ export function fingerprintVerdict({ recipient, pinned, got }) {
  * @param {{replyWithoutUsage?: boolean}} [opts] a reply CAME BACK but reported no usage: billable, price unknown → unmeasured
  * @returns {ReturnType<typeof budgetVerdict>}
  */
-export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn, { replyWithoutUsage = false } = {}) {
+export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn, { replyWithoutUsage = false, timedOutUsage = null } = {}) {
+  if (timedOutUsage) {
+    const costCeilingUsd = replyWithoutUsage ? null : priceCeiling(usage, timedOutUsage, resolvedModel, costFn);
+    return budgetVerdict([...rows, { callId: '__pending-retry__', costUsd: null, costCeilingUsd, usage: usage || {}, state: 'ok' }], budgetUsd);
+  }
   // A reply that came back reporting NO usage was still billed: represent it as usage-bearing and unpriced (→ unmeasured), never as "nothing came back".
   const noPrice = replyWithoutUsage && !usage; // never handed to costFn: an empty usage could price as $0
   if (noPrice) usage = {};
@@ -44,6 +48,22 @@ export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn
     usage, state: usage ? 'ok' : 'provider-error',
   };
   return budgetVerdict([...rows, pending], budgetUsd);
+}
+
+/** Did the client give up waiting? The request had been sent, so the provider may bill it. A refusal carries a status. */
+export const isClientTimeout = (err) => !err?.status && /time[ds]?[ -]?out|AbortError/i.test(`${err?.name} ${err?.code} ${err?.message}`);
+
+/** The most a timed-out attempt can have billed: every output token allowed, and input at 2 characters a token. */
+export const timedOutCeiling = (promptChars, maxTokens) => ({ input_tokens: Math.ceil(promptChars / 2), output_tokens: maxTokens });
+
+/** Price of the replies' usage plus the timed-out ceiling; null when the model cannot be priced (→ unmeasured). */
+export function priceCeiling(usage, timedOutUsage, resolvedModel, costFn) {
+  const both = {
+    input_tokens: (usage?.input_tokens ?? 0) + timedOutUsage.input_tokens,
+    output_tokens: (usage?.output_tokens ?? 0) + timedOutUsage.output_tokens,
+  };
+  const priced = costFn(both, resolvedModel);
+  return priced?.priced && !priced.unmeterable ? priced.totalUsd : null;
 }
 
 /** A reply's usage is MEASURED only when both token counts are present numbers: `{prompt_tokens: 1000}` alone used to read as a
