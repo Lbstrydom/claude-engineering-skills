@@ -30,7 +30,7 @@ scan, check:
 
 click-test does not log in itself. If primary surfaces need a login,
 pre-authenticate the shared driver connection via `--storage-state` before
-running — see [`references/auth-bootstrap.md`](references/auth-bootstrap.md).
+running — see [`auth-bootstrap.md`](auth-bootstrap.md).
 The OVERALL verdict
 becomes at most `Incomplete` (never `Clean`) when any route is
 `auth-required`.
