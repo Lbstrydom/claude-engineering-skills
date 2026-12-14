@@ -133,7 +133,9 @@ export function clusterFindings(findings) {
 export function buildConcernIndex(entries) {
   const members = (entries || []).filter(countsTowardHardSuppress);
   const groups = groupByLinkKeys(members, (e) => [
-    `concern:${e.concernId || e.topicId}`,
+    // Both of an entry's names link it: another entry may point its `concernId` at this one's `topicId`
+    // even when this one already has a root of its own.
+    ...[e.concernId, e.topicId].filter(Boolean).map((id) => `concern:${id}`),
     ...entryFiles(e).map((file) => `catfile:${normaliseCategoryKey(e.category)}|${file}`),
   ]);
 
