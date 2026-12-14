@@ -134,12 +134,12 @@ node scripts/cycle-cluster-scope.mjs --base "$CLUSTER_START" --scope-file "$SCOP
 
 ### Step 3C.1 — Close-out execution (autonomous)
 
-**Before Step 3C.1, read `references/consolidated-gate.md`.** Run the plan's close-out step(s).
+**Before Step 3C.1, read `references/consolidated-gate.md`.** Run close-out.
 
 ### Step 3C.2 — Consolidated Gemini gate (mandatory)
 
-**One** review over the **union diff**, once every `deferred-declared` finding is satisfied.
-**Max 2 rounds**; never replaced by GPT rebuttal.
+Read `references/consolidated-gate.md`. **One** review over the **union diff**, once every `deferred-declared` finding is satisfied.
+**Max 2 rounds**; never a GPT rebuttal.
 
 ## Step R — Remediation (REMEDIATE mode only)
 

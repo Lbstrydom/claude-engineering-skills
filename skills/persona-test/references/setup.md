@@ -4,7 +4,7 @@ summary: Phases 0b-1b setup steps.
 
 # Run setup (Phases 0b to 1b)
 
-Every step here is **read-only/idempotent** (re-run after a compaction).
+Setup is **read-only/idempotent** (re-run after a compaction) except the Phase 1b cache-bust and navigation, which are **side-effecting** once exploration has started: never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
 
 ## Phase 0b — Parse Test Arguments
 

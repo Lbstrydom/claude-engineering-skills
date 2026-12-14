@@ -53,7 +53,7 @@ Full contract: `references/input-acquisition.md`.
 
 First word / flag:
 
-- `list` / `add` → **read `references/subcommands.md` first**, then STOP (no test phases)
+- `list` / `add` → **read `references/subcommands.md`**, run it, then STOP (no test phases)
 - `--mode consistency` → **Phase 3b**
 - `--pair` → **Phase 7** (never inferred from two persona names)
 - otherwise → **Phase 0b**
@@ -79,7 +79,7 @@ A `degraded` run says so: missing capabilities, `[DEGRADED MODE]` banner, intera
 
 ## Phases 2–3 — Mental model and exploration
 
-**Before Phase 2, read `references/explore-loop.md`.**
+**Before Phase 2, read `references/explore-loop.md`** and `references/session-save-detail.md` (`clickPath`).
 
 ### Safety policy (origin boundary)
 
@@ -87,7 +87,7 @@ A `degraded` run says so: missing capabilities, `[DEGRADED MODE]` banner, intera
 - **Never submit real payment info, real credentials, or PII**
 - **Destructive actions** (delete accounts, delete data) require a fake
   test-only context; if unavailable, SKIP the action and log it as "deferred"
-- Always call `browser_close` at the end, even if the session aborts
+- Always `browser_close`, even on abort
 
 ### Loop: 8–12 steps, Plan → Act → Reflect → Record
 
@@ -151,7 +151,7 @@ Any failing conjunct → OVERALL `Needs work`, and the Reason line names
 ## Phase 6 — Save Session to Memory
 
 `memory_enabled = false` → output `[Session not saved — memory disabled]` and stop.
-**Read `references/session-save-detail.md` before the first Act step** (`clickPath`) and before saving.
+**Read `references/session-save-detail.md`** before saving.
 
 ```bash
 node scripts/cross-skill.mjs record-persona-session --json '{
