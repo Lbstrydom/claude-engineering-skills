@@ -52,7 +52,9 @@ export function endRepoWorkGone(ctx, { clearCi = false } = {}) {
 /**
  * A session of this repo was registered or re-claimed: the repo has live work, so a recorded work-gone no longer describes
  * it. Runs inside the registry lock, like {@link endRepoWorkGone}. Never throws: a failure is RETURNED, because the mark
- * left behind would end the repo's turn at a later release, and the caller has to say so.
+ * left behind would end the repo's turn at a later release, and the caller has to say so. Accepted residual: a release
+ * that lands before the retry still applies the mark. It ends the turn (merged evidence: the CI windows too), never a
+ * claim, and the repo's next acquire takes the slot again; refusing the claim over a busy machine lock was judged worse.
  * @param {{cwd: string, env: object}} ctx
  * @returns {{ok: true} | {ok: false, reason: string}}
  */

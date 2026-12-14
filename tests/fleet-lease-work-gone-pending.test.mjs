@@ -121,4 +121,18 @@ describe('a new session of the repo is new work (claimed, no lease acquire yet)'
     assert.doesNotMatch(again.stdout, /was not cancelled/);
     assert.equal(read().workGone, undefined);
   });
+  it('the residual until that repair: a release by the old holder ends the turn, and the new claim is untouched', () => {
+    const w = world();
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0);
+    assert.match(w.runA(['release']).stdout, /cleanup deferred/);
+    const read = () => JSON.parse(fs.readFileSync(w.leaseFile, 'utf8'));
+    const lockPath = path.join(path.dirname(w.leaseFile), 'lease.lock');
+    fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, token: 'held-by-test', acquiredAt: new Date().toISOString() }));
+    assert.match(w.runA(['claim', '--intent', 'next job', '--id', 'next-job']).stdout, /was not cancelled/);
+    fs.rmSync(lockPath, { force: true });
+    assert.equal(w.runA(['lease', 'release']).status, 0);
+    assert.equal(read().turn, undefined, 'the stale mark applied: the turn ended');
+    assert.match(w.runA(['status']).stdout, /next-job/);
+    assert.equal(w.runA(['lease', 'acquire', '--for', '30']).status, 0, 'the repo takes the slot again');
+  });
 });
