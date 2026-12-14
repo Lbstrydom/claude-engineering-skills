@@ -185,11 +185,24 @@ const fakeSide = (registry, contents) => {
 };
 const regOf = (files, gates = []) => parseRegistry(JSON.stringify({ version: 1, files, gates })).registry;
 
-test('the hidden-window wrapper counts as child_process for spawn detection', () => {
+test('the hidden-window wrapper counts as child_process for spawn detection, in every import form', () => {
   const files = new Set(['scripts/x.mjs']);
-  const src = "import { spawn } from '../child-process.mjs';\nspawn(process.execPath, ['scripts/x.mjs']);";
-  assert.deepEqual(subprocessScripts(src, files), ['scripts/x.mjs']);
-  assert.deepEqual(subprocessScripts("// child-process.mjs\nconst a = 'scripts/x.mjs';", files), []);
+  const run = "\nspawn(process.execPath, ['scripts/x.mjs']);";
+  for (const load of [
+    "import { spawn } from '../child-process.mjs';",
+    "import { spawn } from './lib/child-process.mjs';",
+    "export { spawn } from '../../lib/child-process.mjs';",
+    "const { spawn } = require('./child-process.mjs');",
+    "const { spawn } = await import('./child-process.mjs');",
+    'const { spawn } = await import(`./child-process.mjs`);',
+    "import { spawn } from /* the wrapper that hides the window */\n  './child-process.mjs';",
+    'const { spawn } = await import(`node:child_process`);',
+  ]) assert.deepEqual(subprocessScripts(load + run, files), ['scripts/x.mjs'], load);
+  for (const other of [
+    "import { spawn } from './not-child-process.mjs';",
+    "// import { spawn } from './child-process.mjs';",
+    "const note = 'child-process.mjs';",
+  ]) assert.deepEqual(subprocessScripts(other + run, files), [], other);
 });
 
 test('aliased spawns: a module importing child_process under ANY binding that names a script literal spawns it', () => {
