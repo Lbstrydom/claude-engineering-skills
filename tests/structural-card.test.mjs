@@ -399,7 +399,7 @@ describe('suppressed re-raises count towards recurrence (debt b74b6cf23c00)', ()
     assert.equal(card.clusters[0].suppressedReraises, 1);
     assert.equal(card.clusters[0].verdict, 'local');
   });
-  it('plan-mode results keep a count beside the suppressed findings, and those count too', () => {
+  it('a numeric suppressed count beside stored findings is read, and those findings count too', () => {
     const rounds = fromResults('plan', [
       { findings: [raise()] },
       { findings: [], _suppression: { kept: 0, suppressed: 1, reopened: 0, suppressedFindings: [raise()] } },
@@ -413,6 +413,23 @@ describe('suppressed re-raises count towards recurrence (debt b74b6cf23c00)', ()
     ]);
     assert.equal(card.clusters[0].recurrence, 1);
     assert.equal(card.clusters[0].verdict, 'polish');
+  });
+  it('a placeable re-raise that matches no cluster is named on the card, not dropped', () => {
+    const card = cardFor([
+      { round: 1, findings: [] },
+      { round: 2, findings: [], suppressed: 1, suppressedFindings: [code('Wire shape', 'src/z.js')] },
+    ]);
+    assert.equal(card.audit.unclusteredReraises, 1);
+    assert.match(renderStructuralCard(card), /1 suppressed re-raise\(s\) matched no cluster/);
+  });
+  it('plan mode links a suppressed re-raise through its section anchor', () => {
+    const planned = (category, section) => ({ category, section, severity: 'MEDIUM', detail: 'd' });
+    const audit = clusterAuditRounds([
+      { round: 1, findings: [planned('Lock order', '§2.1 Locking')] },
+      { round: 2, findings: [], suppressed: 1, suppressedFindings: [planned('Another name', '§2.1 Locking')] },
+    ], 'plan');
+    assert.equal(audit.clusters[0].recurrence, 2);
+    assert.equal(audit.unclusteredReraises, 0);
   });
   it('a count with no stored keys reads unmeasured, never plain rigour-polish', () => {
     const card = cardFor(fromResults('plan', [

@@ -189,8 +189,11 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
     .map(([file, s]) => ({ file, rounds: [...s].sort((a, b) => a - b) }))
     .sort((a, b) => b.rounds.length - a.rounds.length || a.file.localeCompare(b.file));
 
+  const clusterKeys = new Set(items.flatMap(linkKeys));
+
   return {
     clusters,
+    unclusteredReraises: reraises.filter((x) => !x.keys.some((k) => clusterKeys.has(k))).length,
     roundStats,
     cleanRate: roundStats.length ? roundStats.filter((r) => r.clean).length / roundStats.length : null,
     avgFindingsPerRound: later.length ? later.reduce((n, r) => n + r.total, 0) / later.length : null,
@@ -299,7 +302,7 @@ export function assembleCard({ sid, mode, round, planFile, caps, audit, auditUnm
     generatedAt: now.toISOString(),
     audit: audit
       ? { roundsRead: audit.roundStats.length, cleanRate: audit.cleanRate, avgFindingsPerRound: audit.avgFindingsPerRound,
-          suppressedTotal: audit.suppressedTotal, roundStats: audit.roundStats, hotFiles: audit.hotFiles }
+          suppressedTotal: audit.suppressedTotal, unclusteredReraises: audit.unclusteredReraises, roundStats: audit.roundStats, hotFiles: audit.hotFiles }
       : null,
     auditUnmeasured,
     productivity,
@@ -345,6 +348,7 @@ export function renderStructuralCard(card) {
   } else {
     L.push(`This audit: UNMEASURED (${card.auditUnmeasured || 'no round results found'})`);
   }
+  if (card.audit?.unclusteredReraises) L.push(`${card.audit.unclusteredReraises} suppressed re-raise(s) matched no cluster below: those concerns have no row here`);
   const prod = renderCapProductivity(card.productivity, { round: card.round, caps });
   if (prod) L.push(prod);
   const srcText = Object.entries(card.sources).map(([n, s]) =>

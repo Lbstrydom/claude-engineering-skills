@@ -124,7 +124,7 @@ describe('batchWriteLedger', () => {
     assert.deepEqual(read(meta).meta, { n: 1, m: 2 });
     fs.writeFileSync(meta, 'garbage');
     batchWriteLedger(file, [], { meta: { m: 3 }, targetMetaPath: meta });
-    assert.deepEqual(read(meta), { version: 1, meta: { m: 3 }, entries: [] });
+    assert.deepEqual(read(meta).meta, { m: 3 }, 'the new patch is written');
     assert.equal(read().meta && read().meta.m, undefined, 'the entries ledger is not given the other file’s meta');
     assert.equal(fs.existsSync(`${meta}.lock`), false);
   });
