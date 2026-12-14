@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   writeLedgerEntry, writeStage1MechanicalLedgerEntry, batchWriteLedger, classifyLedgerEntry, applyLifecycleUpdates,
-  finalizeLedgerOutcomes, populateFindingMetadata, generateTopicId, computeImpactSet, matchesLedgerEntry,
+  finalizeLedgerOutcomes, populateFindingMetadata, generateTopicId, computeImpactSet, matchesLedgerEntry, suppressReRaises,
 } from '../scripts/lib/ledger.mjs';
 
 let dir; let file;
@@ -99,6 +99,20 @@ describe('batchWriteLedger', () => {
     put({ version: 1, entries: [{ junk: 2 }] });
     batchWriteLedger(file, []);
     assert.deepEqual(q().quarantined.map((x) => x.entry), [{ junk: 1 }, { junk: 2 }]);
+  });
+  it('prunes nothing when the quarantine cannot be written', () => {
+    fs.mkdirSync(`${file}.quarantine.json`);
+    put({ version: 1, entries: [{ topicId: 'junk' }] });
+    const r = batchWriteLedger(file, [batch('a')]);
+    assert.deepEqual(r.prunedResident, []);
+    assert.deepEqual(read().entries.map((x) => x.topicId), ['junk', 'a']);
+  });
+  it('refuses to write a ledger holding an entry with no topic id it could not quarantine', () => {
+    fs.mkdirSync(`${file}.quarantine.json`);
+    put({ version: 1, entries: [{ junk: 1 }] });
+    const before = fs.readFileSync(file, 'utf8');
+    assert.throws(() => batchWriteLedger(file, []), /Ledger integrity check failed: entry without topicId/);
+    assert.equal(fs.readFileSync(file, 'utf8'), before);
   });
   it('keeps a corrupt quarantine file aside instead of appending into it', () => {
     fs.writeFileSync(`${file}.quarantine.json`, 'not json');
@@ -227,6 +241,21 @@ describe('matchesLedgerEntry', () => {
     assert.equal(matchesLedgerEntry(f, { ...d, affectedFiles: undefined }, { threshold: 0 }), false);
     assert.equal(matchesLedgerEntry({ ...f, _pass: 'frontend' }, d, { threshold: 1 }), true, 'cross-pass ignores the same-pass threshold');
     assert.equal(matchesLedgerEntry({ ...f, _pass: 'frontend', detail: 'alpha omega sigma' }, d, { threshold: 0 }), false);
+  });
+});
+
+describe('suppressReRaises — a ruling whose cited code is gone', () => {
+  const raise = () => ({ category: 'c', section: 'a.js', detail: 'alpha beta gamma delta', _primaryFile: 'a.js', _pass: 'backend' });
+  const run = (remediationState) => suppressReRaises([raise()], { entries: [full('a', { section: 'a.js', detailSnapshot: 'alpha beta gamma delta', remediationState, adjudicationOutcome: 'dismissed' })] },
+    { recheck: () => ({ survives: 'no', evidence: 'gone' }) });
+  it('keeps an open one and marks it stale, but never a fixed or verified one', () => {
+    const open = run('pending');
+    assert.equal(open.kept[0]._rulingStale, true);
+    assert.deepEqual(open.kept[0]._priorRuling, { topicId: 'a', survives: 'no', evidence: 'gone' });
+    for (const state of ['fixed', 'verified']) {
+      const out = run(state);
+      assert.deepEqual([out.kept.length, out.suppressed.length], [0, 1], state);
+    }
   });
 });
 
