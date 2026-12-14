@@ -150,7 +150,6 @@
       "required": true,
       "importers": [
         "scripts/.claude-skills/check-model-freshness.mjs",
-        "scripts/.claude-skills/cross-skill.mjs",
         "scripts/.claude-skills/evolve-prompts.mjs",
         "scripts/.claude-skills/gemini-review.mjs",
         "scripts/.claude-skills/lib/anthropic-client.mjs",

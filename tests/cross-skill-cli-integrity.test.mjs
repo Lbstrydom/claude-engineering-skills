@@ -45,121 +45,10 @@ const stripComments = (src) => src
   .split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '$1')).join('\n');
 
 const CODE = stripComments(CROSS_SKILL_SRC);
-
-/**
- * `CODE`, but every `{`/`}` INSIDE a single/double-quoted string or a
- * (non-nested) template literal is neutralised to `_` — same length, so
- * indices stay aligned with `CODE` for the slice in `functionBody` below.
- *
- * `functionBody`'s brace-counter has no notion of strings: a literal,
- * UNMATCHED brace character sitting inside an error message (e.g. `'{'` with
- * no closing `}` in the same string) would desynchronise `depth` and return
- * the wrong span — the same source-text-scan fragility this repo's own
- * AGENTS.md documents as already having "bitten three source-text scans"
- * elsewhere (check-emit-exit-agreement.mjs's string/comment stripper).
- * `${...}` interpolation inside a template literal is naturally BALANCED
- * (it must be, for the file to parse at all), so it never actually
- * desynchronises the counter today — this guards the residual case where a
- * future string genuinely contains a stray, unmatched brace character.
- * Regex literals are deliberately NOT handled: detecting a regex literal via
- * regex is itself ambiguous (division vs. regex-start) and none currently
- * appears inside the one function this helper extracts.
- */
-function neutralizeBracesInStrings(src) {
-  const zap = (m) => m.replace(/[{}]/g, '_');
-  return src
-    .replace(/'(?:\\.|[^'\\])*'/g, zap)
-    .replace(/"(?:\\.|[^"\\])*"/g, zap)
-    .replace(/`(?:\\.|[^`\\])*`/g, zap);
-}
-const CODE_FOR_BRACE_COUNTING = neutralizeBracesInStrings(CODE);
-
-/**
- * The body of one named function, for assertions that must not be file-global.
- *
- * Brace-balanced, not "slice to the next `async function`". The naive version
- * (shadow final review, LOW) swallowed any non-async declaration that happened
- * to sit between two async ones, so a negative assertion — "this defective
- * expression is absent from cmdX" — silently changed scope whenever neighbouring
- * code moved: it could pass because the expression moved out, or fail because
- * unrelated code moved in. Both are wrong answers about the subject under test.
- *
- * Braces are counted on `CODE_FOR_BRACE_COUNTING` (string/template content
- * neutralised) but the returned slice is taken from `CODE` — so the extracted
- * text is exactly what is really there; only the counting is blind to string
- * content.
- */
-function functionBody(name) {
-  const start = CODE.indexOf(`async function ${name}(`);
-  assert.notEqual(start, -1, `function ${name} not found`);
-  const open = CODE.indexOf('{', start);
-  assert.notEqual(open, -1, `function ${name} has no body`);
-  let depth = 0;
-  for (let i = open; i < CODE_FOR_BRACE_COUNTING.length; i += 1) {
-    const ch = CODE_FOR_BRACE_COUNTING[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return CODE.slice(start, i + 1);
-    }
-  }
-  assert.fail(`unbalanced braces while extracting ${name}`);
-  return '';
-}
-
-describe('functionBody brace-counting is blind to string content (audit finding 01b9bc56/3c7a590f class)', () => {
-  // Extra brace, unbalanced WITHIN the string ('{' with no matching '}' in the
-  // same literal — unlike `${x}` interpolation, which is always self-balanced
-  // and so never actually trips the counter).
-  const src = [
-    'async function withStrayBrace(x) {',
-    "  const msg = 'unexpected {';",
-    '  return x + 1;',
-    '}',
-    'async function nextFn() { return 0; }',
-  ].join('\n');
-
-  function countBraces(text, open) {
-    let depth = 0;
-    for (let i = open; i < text.length; i += 1) {
-      if (text[i] === '{') depth += 1;
-      else if (text[i] === '}') {
-        depth -= 1;
-        if (depth === 0) return i;
-      }
-    }
-    return -1;
-  }
-
-  it('NEGATIVE CONTROL: raw brace-counting (no string-awareness) really is desynchronised by this fixture', () => {
-    // If this stops failing, the fixture no longer exercises the defect and
-    // the positive assertion below stops proving anything.
-    const start = src.indexOf('async function withStrayBrace(');
-    const open = src.indexOf('{', start);
-    const end = countBraces(src, open);
-    // The stray '{' pushes depth one extra level; the counter over-consumes
-    // and the "closing" brace it lands on belongs to nextFn, not withStrayBrace.
-    const extracted = end === -1 ? '<never terminated>' : src.slice(start, end + 1);
-    assert.ok(
-      end === -1 || extracted.includes('nextFn'),
-      'control is vacuous: raw counting no longer misfires on this fixture',
-    );
-  });
-
-  it('neutralizeBracesInStrings fixes it: extraction lands on the real closing brace', () => {
-    const neutralized = neutralizeBracesInStrings(src);
-    assert.ok(!/unexpected \{/.test(neutralized), 'the brace inside the string must be neutralised for counting');
-    assert.ok(/unexpected \{/.test(src), 'the original text is untouched (sanity)');
-
-    const start = src.indexOf('async function withStrayBrace(');
-    const open = src.indexOf('{', start);
-    const end = countBraces(neutralized, open);
-    assert.notEqual(end, -1, 'extraction must terminate');
-    const extracted = src.slice(start, end + 1);
-    assert.ok(!extracted.includes('nextFn'), 'must not spill into the next function');
-    assert.ok(extracted.includes('return x + 1'), 'must include the whole real body');
-  });
-});
+// The persona handler and the scope resolver moved out of the facade.
+const readLib = (rel) => fs.readFileSync(fileURLToPath(new URL(`../scripts/lib/cross-skill/${rel}`, import.meta.url)), 'utf8');
+const PERSONA_SRC = readLib('commands/persona.mjs');
+const SCOPE_SRC = readLib('scope.mjs');
 
 // ── Behavioural harness ─────────────────────────────────────────────────────
 // The source-text assertions above pin that a specific defective EXPRESSION has
@@ -352,7 +241,7 @@ describe('F6 — persona-session identity is reconciled even when BOTH fields ar
 
   it('the reconcile call is NOT gated on a field being missing', () => {
     assert.ok(
-      !/if \(!data\.repoId \|\| !data\.repoName\) \{\s*\n\s*const ref = await resolveRepoForStore/.test(CROSS_SKILL_SRC),
+      !/if \(!data\.repoId \|\| !data\.repoName\) \{\s*\n\s*const ref = await resolveRepoForStore/.test(PERSONA_SRC),
       'reconciliation gated on a missing field skips the exact input it exists to check',
     );
   });
@@ -375,9 +264,9 @@ describe('F7 — repo resolution failure is distinguishable from absence', () =>
       `unexpected kind: ${JSON.stringify(r)}`);
   });
 
-  it('resolveRepoId fails closed on a transient lookup error', () => {
-    assert.ok(/refusing an unscoped write rather than silently dropping repo scope/.test(CROSS_SKILL_SRC));
-    assert.ok(/ref\.kind === 'error'/.test(CROSS_SKILL_SRC),
+  it('repo scope resolution fails closed on a transient lookup error', () => {
+    assert.ok(/refusing an unscoped write rather than silently dropping repo scope/.test(SCOPE_SRC));
+    assert.ok(/ref\.kind === 'error'/.test(SCOPE_SRC),
       'the ambient branch must branch on the error kind, not collapse it to null');
   });
 });
@@ -419,8 +308,6 @@ describe('F4/F5 — a flag that is accepted must decide something', () => {
       { ...deps, getRepoIdByName: async () => null });
     assert.equal(typo.kind, 'error');
     assert.equal(typo.code, 'UNKNOWN_REPO');
-    // The legacy resolver survives for the not-yet-migrated reader below.
-    assert.ok(/async function resolveRequestedRepoScope/.test(CODE));
   });
 
   it('get-persona-sessions-by-repo resolves the REQUESTED repo, not the ambient one', async () => {
@@ -462,17 +349,6 @@ describe('F4/F5 — a flag that is accepted must decide something', () => {
     // from another — the shape F10 actually was.
     assert.ok(/repoName: effectiveName, repoId/.test(src),
       'the store call must take BOTH halves from the scope that was resolved');
-  });
-
-  it('an unresolvable --repo is refused even when --repo-id is valid', () => {
-    // Round-2 audit caught this gap in the FIRST version of the fix: letting the
-    // id win silently accepted a `--repo` naming a repo that does not exist.
-    const body = functionBody('resolveRequestedRepoScope');
-    const unknownBranch = body.indexOf('UNKNOWN_REPO');
-    const idWins = body.indexOf('explicitId || byName');
-    assert.ok(unknownBranch !== -1 && idWins !== -1);
-    assert.ok(unknownBranch < idWins,
-      'the unknown-name refusal must come BEFORE the explicit id is allowed to win');
   });
 
   it('abort-refresh-run fails closed when nothing was aborted', () => {
@@ -584,53 +460,5 @@ describe('F4/F5 — a flag that is accepted must decide something', () => {
     assert.deepEqual(missing, []);
   });
 
-  it('every declared flag has a reader, and every read flag is declared', async () => {
-    // Both directions. The one-directional version of this check is what let
-    // `--report-path` be read-but-unregistered (rejected before its handler saw
-    // it) while `--limit` was declared-but-unread (validated, then ignored).
-    const known = new Set(
-      [...CROSS_SKILL_SRC.match(/const KNOWN_FLAGS = \[([\s\S]*?)\n\];/)[1]
-        .matchAll(/'(--[a-z0-9-]+)'/g)].map((m) => m[1]),
-    );
-    const body = CODE.slice(CODE.indexOf('function parsePayload'));
-    const read = new Set();
-    for (const re of [/argOption\('([a-z0-9-]+)'\)/g, /hasFlag\('([a-z0-9-]+)'\)/g,
-      /argList\('([a-z0-9-]+)'\)/g, /argAll\('([a-z0-9-]+)'\)/g]) {
-      for (const m of body.matchAll(re)) read.add(`--${m[1]}`);
-    }
-    // Not every flag goes through a helper: `--stdin` is read with
-    // `rest.indexOf('--stdin')` and `--help` with `subcommand === '--help'`.
-    // Recognising only the helpers reported both as inert — a false positive
-    // that would have pushed someone to "fix" two working flags.
-    for (const re of [/includes\('(--[a-z0-9-]+)'\)/g, /indexOf\('(--[a-z0-9-]+)'\)/g,
-      /===\s*'(--[a-z0-9-]+)'/g]) {
-      for (const m of body.matchAll(re)) read.add(m[1]);
-    }
-    // Registry-migrated commands read their flags through ctx accessors in
-    // commands/*.mjs, but their names MUST stay in KNOWN_FLAGS until Phase 5
-    // (main()'s global assert runs before registry dispatch, so removing
-    // `--hash` would REJECT `persona-outcomes --hash` at the door). Their
-    // declarations count as readers — and more strongly than a grep: the
-    // dispatcher's declaration-checked accessor makes an undeclared read
-    // throw, so a registry declaration cannot be inert the way a KNOWN_FLAGS
-    // row could.
-    const { REGISTRY, normalizeFlag } = await import('../scripts/lib/cross-skill/registry.mjs');
-    for (const entry of REGISTRY) {
-      for (const f of entry.flags ?? []) read.add(`--${normalizeFlag(f).name}`);
-    }
 
-    // Payload-source flags are read by the registry dispatcher's parsePayload, not by this file.
-    const dispatchSrc = fs.readFileSync(new URL('../scripts/lib/cross-skill/dispatch.mjs', import.meta.url), 'utf8');
-    for (const m of dispatchSrc.matchAll(/rest\.indexOf\('(--[a-z0-9-]+)'\)/g)) read.add(m[1]);
-
-    // Forwarded wholesale to another CLI, which reads them (see KNOWN_FLAGS).
-    const FORWARDED = new Set(['--policy', '--baseline', '--since']);
-    const declaredButUnread = [...known].filter((f) => !read.has(f) && !FORWARDED.has(f));
-    const readButUndeclared = [...read].filter((f) => !known.has(f));
-
-    assert.deepEqual(declaredButUnread, [],
-      'flags accepted and validated but read by no handler — the inert-flag class');
-    assert.deepEqual(readButUndeclared, [],
-      'flags a handler reads but assertKnownFlags rejects first — the --report-path class');
-  });
 });

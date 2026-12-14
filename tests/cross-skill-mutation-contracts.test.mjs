@@ -264,7 +264,7 @@ test('C1: an explicit repoId is authoritative and skips translation', async () =
 // ── Anti-bypass (belt and braces — NOT the coverage) ────────────────────────
 
 test('no call site reintroduces the uuid-as-repoId confusion', () => {
-  const src = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'cross-skill.mjs'), 'utf-8');
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'lib', 'cross-skill', 'scope.mjs'), 'utf-8');
   const code = src.replace(/^\s*(\/\/|\*|\/\*).*$/gm, '');
   assert.ok(!/repoId\s*=\s*argOption\('repo-id'\)\s*\|\|\s*\(await resolveRepoUuidQuiet\(\)\)/.test(code),
     'binding the ambient UUID straight to a repoId variable is the original bug');
