@@ -41,13 +41,12 @@ this step; its own remediation gate is Step R.
   BASE=$([ -n "$(git status --porcelain)" ] && echo HEAD || echo HEAD~1)   # or the plan commit / --baseline-ref
   { git diff "$BASE" --name-only; git ls-files --others --exclude-standard; } | sort -u
   ```
-  The list holds names only. **First drop every sensitive path** (`.env*`, keys,
-  credentials, anything under `.ssh/` or `.aws/`, or one you cannot classify)
-  without opening or quoting it. Then read the others **one path at a time**
-  (`git diff "$BASE" -- "path"`, or the file itself if untracked; never a bare
-  `git diff`) and name the planned step one of them carries out, starting with the
-  paths the plan names. **EMPTY** means you cannot name one: an unrelated edit or
-  stray note is not an implementation, wherever it is.
+  Decide from the names; **open no file for this** (the audit reads content, with
+  its own sensitive-path filter). **EMPTY** means no listed path belongs to the
+  plan. A matching path alone proves nothing (an unrelated edit, a stray note), so
+  **show the user the matching paths and ask whether they implement the plan**;
+  no answer, or a no, is EMPTY. In autonomous mode you wrote the changes: name the
+  planned step each matching path carries out, and none named is EMPTY.
   If empty → **do NOT audit a no-op.** Tell the operator the plan looks
   unimplemented and offer the fork, naming the EXACT command for each side
   (adding `--autonomous` to a `code` run does nothing): (1) re-run as
