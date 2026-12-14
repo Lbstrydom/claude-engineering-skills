@@ -4,7 +4,7 @@ summary: Run setup — route resolution examples, device flags in full, and the 
 
 # Run setup — routes, devices, cache-bust
 
-Route and device resolution are read-only; the cache-bust is **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+Route and device resolution are read-only; the cache-bust is **side-effecting**: after a compaction, never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
 
 ## Route resolution (Phase 0, item 2)
 

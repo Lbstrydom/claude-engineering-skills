@@ -4,7 +4,7 @@ summary: Step 3 rubrics in full — impact-test detail, grounding, test-premise 
 
 # Triage rubrics — full text
 
-Rubrics are read-only; the rebuttal and plan-outcomes commands are **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+Rubrics are read-only; the rebuttal and plan-outcomes commands are **side-effecting**: after a compaction, never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
 
 Step 3 of `SKILL.md` keeps the triage table, the rules and a one-line form of each
 rubric below. This file holds the complete rubrics. Read the section you need when

@@ -4,7 +4,7 @@ summary: Step 6 commands - building the transcript and running the final reviewe
 
 # Step 6 — Final review commands
 
-Building the transcript is idempotent; the `gemini-review.mjs` call is **side-effecting** (paid, writes the verdict): never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+Building the transcript is idempotent; the `gemini-review.mjs` call is **side-effecting** (paid, writes the verdict): after a compaction, never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
 
 Run the final reviewer — the newest Gemini Pro by default (`latest-pro`, resolved at runtime; override with `FINAL_REVIEW_MODEL`) as the final gate. Falls back to Claude Opus when
 `GEMINI_API_KEY` is absent.

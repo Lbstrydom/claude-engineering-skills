@@ -8,7 +8,7 @@ Read before Step 0.5e. The 0.5j budget gate is stated in full in SKILL.md.
 
 ### 0.5e — Accepted findings that were never remediated
 
-**Effect: side-effecting** — never re-run or skip on inference; if this session's own output does not show it completed, stop and report. (the reconcile pass and `close-finding` write the store).
+**Effect: side-effecting** — after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report. (the reconcile pass and `close-finding` write the store).
 
 **First, a capped auto-reconcile pass** (best-effort, never blocks, no
 override flag) — closes what the live-audit lifecycle's session/round/14-day

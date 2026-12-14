@@ -23,7 +23,7 @@ patterns were established.
 
 ## Step 2 — Update status.md
 
-**Effect: side-effecting** — never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
+**Effect: side-effecting** — after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
 
 Drain any consumer-verification notes a PRIOR ship left (Step 6.8 writes one
 instead of force-pushing a status.md-only commit). This is how such a note ever

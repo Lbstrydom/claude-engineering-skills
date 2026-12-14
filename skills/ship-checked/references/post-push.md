@@ -8,7 +8,7 @@ Read before Step 6.5. Incident history: `post-push-advisories.md`.
 
 ## Step 6.5 — Security Memory Refresh + Capture Hint (after successful push)
 
-**Effect: side-effecting** — never re-run or skip on inference; if this session's own output does not show it completed, stop and report. (the refresher writes the store).
+**Effect: side-effecting** — after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report. (the refresher writes the store).
 
 If push succeeded AND `docs/security-strategy.md` exists in the repo,
 run the refresher to keep the Supabase index in sync with markdown (only ever
@@ -101,7 +101,7 @@ or an `axisConflicts` line, or you need more than one page, read
 
 ## Step 6.8 — Consumer-side verification (after successful push, advisory)
 
-**Effect: side-effecting** — never re-run or skip on inference; if this session's own output does not show it completed, stop and report. The verification is repeatable; writing the note is not.
+**Effect: side-effecting** — after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report. The verification is repeatable; writing the note is not.
 
 `git push` exiting 0 proves the transfer completed. **It proves nothing about
 the receiver's view** — and a generated artifact can pass every check against
@@ -151,7 +151,7 @@ state may block. → `verification-discipline.md` §6.
 
 ## Step 7 — Emit Ship Event (always)
 
-**Effect: side-effecting** — never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
+**Effect: side-effecting** — after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
 
 After commit + push completes (or is blocked), record the outcome:
 

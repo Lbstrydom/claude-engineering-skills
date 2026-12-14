@@ -4,7 +4,7 @@ summary: Steps 7-8 - ship handoff card and summary template.
 
 # Ship handoff and summary
 
-Step 7's push and PR (`--ship` only) are **side-effecting**: never re-run or skip on inference; if this session's own output does not show it completed, stop and report. The handoff card and Step 8 are **read-only/idempotent**.
+Step 7's push and PR (`--ship` only) are **side-effecting**: after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report. The handoff card and Step 8 are **read-only/idempotent**.
 
 Note skipped steps and why in the summary; warn at the top on any non-success.
 

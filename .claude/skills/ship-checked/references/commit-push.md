@@ -90,7 +90,7 @@ the freshness rule: `commit-provenance-deep-dive.md`.
 
 ### 6.3 Commit and push
 
-**Effect: side-effecting** — never re-run or skip on inference; if this session's own output does not show it completed, stop and report. Commit, push and merge are all side effects.
+**Effect: side-effecting** — after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report. Commit, push and merge are all side effects.
 
 **The invocation IS the user's approval.** Proceed directly — no
 confirmation prompts.
