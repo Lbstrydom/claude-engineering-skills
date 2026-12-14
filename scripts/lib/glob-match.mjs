@@ -4,7 +4,7 @@
  * Lives in a domain-neutral module because unrelated subsystems make decisions with it
  * (`visual/changed-scope.mjs` gate eligibility, `security/predicates.mjs` path-scope routing,
  * `accepted-debt-check.mjs`, `prepush-affected/*`, `test-tier.mjs`, `ci-flake-rerun.mjs`,
- * `checklist/match.mjs`). Before this extraction the security predicate imported it from the visual
+ * `audit/path-rules-context.mjs`). Before this extraction the security predicate imported it from the visual
  * subsystem, so a change made for visual diff scoping could silently alter security path routing.
  *
  * Anchored with `^…$` and matched against **repo-relative, forward-slashed** paths. Passing an

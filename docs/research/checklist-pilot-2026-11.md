@@ -1,6 +1,6 @@
 # Checklist pilot, 2026-11 (verification-lessons plan, Phase 5)
 
-Status: **RETIRED 2026-12-14 (Louis).** The sensitivity re-score of [#693](https://github.com/Lbstrydom/claude-engineering-skills/pull/693) failed: checks max **18** against a limit of 12 (section Confirmation run and sensitivity re-score). The frozen tool's own run had passed, but it counted entries, not checks. Nothing was deleted; the freeze is lifted.
+Status: **RETIRED 2026-12-14 (Louis).** The sensitivity re-score of [#693](https://github.com/Lbstrydom/claude-engineering-skills/pull/693) failed: checks max **18** against a limit of 12 (section Confirmation run and sensitivity re-score). The frozen tool's own run had passed, but it counted entries, not checks. Nothing was deleted; the freeze is lifted. **Tooling removed 2026-12-14** (`docs/plans/checklist-removal-path-rules.md`): reproduce these figures at `b39026c6`; the v6 checklist is `checklist-pilot-2026-11-v6-checklist.json`.
 
 Earlier status: **FAIL on thresholds (iii) held-out noise and the kernel-size target (v2). A redesigned v3 was built, then superseded before any confirmation run by v4 (section Redesign v4), which is now the FROZEN instrument; its confirmation run on PRs merged after the v4 freeze lands is a later task. Cluster F does not run.** AGENTS.md was not edited: every moved sentence exists in both AGENTS.md and the checklist. See section Decision.
 

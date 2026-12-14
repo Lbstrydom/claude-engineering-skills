@@ -69,10 +69,10 @@ uncovered target files surface as a `[requirements]` stderr line; if you
 see `[stale]`, run `node scripts/requirements.mjs extract --files <…>`
 then `reconcile` to refresh it. See `docs/plans/requirements-layer.md`.
 
-## Checklist (automatic)
+## Path rules (automatic)
 
-When `.audit-loop/checklist.json` exists the audit evaluates it with the SAME matcher as `node scripts/checklist.mjs` (the audit's own
-`--files` / `--diff`; patterns only from `--diff`) and records the fires, but appends the `<checklist>` block to the rubric ONLY under
-`AUDIT_CHECKLIST_INJECT=1` (observe-only by default: unset, the prompt is byte-identical). `[checklist] UNMEASURED` on stderr, and
-`_checklist: "unmeasured"` on the round, mean the checklist could not be evaluated (invalid file, unreadable diff or file); the audit
-continues without it. Each injected entry names its incident: check the diff does not repeat it. The file is consumer-owned.
+When the repo has `.claude/rules/*.md`, the audit appends the rule files whose `paths:` match the files in scope (the
+audit's own change list, else the plan-referenced files) to the rubric as `<path_rules>` (12,000 characters, whole files
+only). A rule file changed in the audit is left out and reviewed as code. `[path-rules] PARTIAL` (over budget) or
+`UNMEASURED` (a rule unreadable, invalid, a symlink or unredactable) on stderr, and `_pathRules` on the round, mean the
+reviewer did not receive every applicable rule. `AUDIT_PATH_RULES=0` turns it off.

@@ -53,7 +53,7 @@ import {
 import { collectAuditSubjectFiles } from '../audit-scope.mjs';
 import { startCoverage, makeCoverageInput } from './file-coverage.mjs';
 import { readFilesAsAnnotatedContextDetailed } from '../diff-annotation.mjs';
-import { withChecklistBlock } from '../checklist/context.mjs';
+import { withPathRulesBlock } from './path-rules-context.mjs';
 import { admittedRequiredPaths, widenScopeWithRequired } from './required-subjects.mjs';
 import { createRoundCanary } from './canary.mjs';
 import { setChunkingObserver } from '../code-analysis.mjs';
@@ -380,7 +380,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   let { historyBlock, fileListContext, requirementsRubric, reqTargets } = buildPromptContext({
     historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles,
   });
-  requirementsRubric = withChecklistBlock(requirementsRubric, { targetPaths: reqTargets, diffFile, baseDir: process.cwd() }, ctx); // verification-lessons Phase 5: same matcher as scripts/checklist.mjs
+  requirementsRubric = withPathRulesBlock(requirementsRubric, { targetPaths: reqTargets, baseDir: process.cwd() }, ctx); // .claude/rules tripwires for the files in scope
   // Wrapper: thread the requirements rubric into every pass prompt, and (AUDIT_CANARY=1 only) plant the known-answer canary.
   const roundCanary = createRoundCanary(process.env, { seed: `${round || 1}:${Date.now()}` });
   const passPrompt = (opts) => roundCanary.plant(buildCachePrompt({ ...opts, requirementsRubric, staleTopicIds }), opts);
