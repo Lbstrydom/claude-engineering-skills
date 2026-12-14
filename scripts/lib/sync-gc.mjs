@@ -148,7 +148,7 @@ export function renderGcReport({ gcPlan, gcResult, retiredHeld, overridesPath, c
   for (const f of gcResult.held) out.push(`  ${D}hold${X}  ${f} ${D}(changed between the check and the delete)${X}`);
   for (const f of gcPlan.probeFailed) out.push(`  ${R}gc SKIPPED${X} ${f.path} ${D}(${f.reason.slice(0, 160)}) — no gc this run: nothing is deleted on a guess${X}`);
   for (const f of gcResult.failed) out.push(`  ${R}gc FAILED${X} ${f.path} ${D}(${f.reason.slice(0, 160)}; still tracked — the next run retries)${X}`);
-  for (const d of gcResult.pruneFailed ?? []) out.push(`  ${Y}gc folder kept${X} ${d.path} ${D}(its files were retired but the empty folder could not be removed: ${d.reason.slice(0, 120)}; remove it by hand)${X}`);
+  for (const d of gcResult.pruneFailed ?? []) out.push(`  ${Y}gc folder kept${X} ${d.path} ${D}(its files were retired but the empty folder could not be removed: ${d.reason.slice(0, 120)}; the next sync retries)${X}`);
   for (const k of gcPlan.unsafeKeys) out.push(`  ${R}gc REFUSED${X} ${k} ${D}(manifest key is not a plain relative path — nothing this sync writes; dropped)${X}`);
   return out;
 }
@@ -278,7 +278,7 @@ function pruneEmptyParents({ root, deleted, prefixes, contain, rmdir }) {
     for (let dir = path.posix.dirname(rel); dir.length > stop.length && dir.startsWith(`${stop}/`); dir = path.posix.dirname(dir)) {
       try { rmdir(contain({ root, relPath: dir })); pruned.add(dir); } catch (err) {
         if (err?.code === 'ENOENT') continue; // already gone: its parent may still be an empty retired folder
-        if (!['ENOTEMPTY', 'EEXIST'].includes(err?.code)) failed.push({ path: dir, reason: `${err?.code ?? 'refused'}: ${err?.message ?? String(err)}` });
+        if (!['ENOTEMPTY', 'EEXIST'].includes(err?.code)) failed.push({ path: dir, file: rel, reason: `${err?.code ?? 'refused'}: ${err?.message ?? String(err)}` });
         break;
       }
     }
@@ -353,8 +353,9 @@ export function mayStillExist(abs, { stat = fs.statSync } = {}) {
  */
 export function carriedForFailedDeletions(failed, priorFiles, exists) {
   const out = {};
-  for (const { path: rel } of failed) {
-    if (priorFiles?.[rel] && exists(rel)) out[rel] = priorFiles[rel];
+  // `retry`: the file is gone but its folder is not; keeping the entry makes the next run probe it `absent` and prune again.
+  for (const { path: rel, retry } of failed) {
+    if (priorFiles?.[rel] && (retry || exists(rel))) out[rel] = priorFiles[rel];
   }
   return out;
 }

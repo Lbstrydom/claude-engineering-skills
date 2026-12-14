@@ -157,6 +157,7 @@ describe('discovery census — no second place may decide what billed output mea
 
     const routedBindings = new Set();
     const reads = [];
+    const destructured = [];
     traverse(ast, {
       CallExpression(p) {
         if (!isOracleCall(p)) return;
@@ -168,6 +169,12 @@ describe('discovery census — no second place may decide what billed output mea
       },
       'MemberExpression|OptionalMemberExpression'(p) {
         if (!p.node.computed && p.node.property?.name === 'usageMetadata') reads.push(p);
+      },
+      // `const { usageMetadata } = resp` hands the metadata out just as `resp.usageMetadata` does.
+      ObjectProperty(p) {
+        if (!p.parentPath.isObjectPattern() || p.node.computed || (p.node.key.name ?? p.node.key.value) !== 'usageMetadata') return;
+        const target = p.node.value.type === 'AssignmentPattern' ? p.node.value.left : p.node.value;
+        destructured.push({ node: p.node, name: target.type === 'Identifier' ? target.name : null, scope: p.scope });
       },
     });
 
@@ -186,6 +193,12 @@ describe('discovery census — no second place may decide what billed output mea
         || (parent.type === 'UnaryExpression' && parent.operator === '!');
       if (existenceTest) continue;
       const line = node.loc?.start?.line ?? 0;
+      out.push(`${line}: ${lines[line - 1]?.trim()}`);
+    }
+    for (const d of destructured) {
+      const binding = d.name ? d.scope.getBinding(d.name) : null;
+      if (binding && routedBindings.has(binding)) continue;
+      const line = d.node.loc?.start?.line ?? 0;
       out.push(`${line}: ${lines[line - 1]?.trim()}`);
     }
     return out;
@@ -266,6 +279,13 @@ describe('discovery census — no second place may decide what billed output mea
       'export function bad(resp, x) { return { n: normalizeGeminiUsage(x), raw: resp.usageMetadata }; }',
     ].join('\n');
     assert.equal(unroutedUsageReads(code).length, 1);
+  });
+
+  it('NEGATIVE CONTROL: a destructured read is a read; one handed to the oracle is routed', () => {
+    const raw = [ORACLE, 'export function bad(resp) { const { usageMetadata } = resp; return usageMetadata; }'].join('\n');
+    assert.equal(unroutedUsageReads(raw).length, 1);
+    const renamed = [ORACLE, 'export function ok(resp) { const { usageMetadata: u } = resp; return normalizeGeminiUsage(u); }'].join('\n');
+    assert.deepEqual(unroutedUsageReads(renamed), []);
   });
 
   it('NEGATIVE CONTROL: a file the parser cannot read is reported, not skipped', () => {

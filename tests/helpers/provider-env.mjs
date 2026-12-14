@@ -83,7 +83,7 @@ export const PROVIDER_ENV_VARS = Object.freeze([
 // is still > 0, so Test B would take the nested branch, bypass the queue, and
 // mutate `process.env` underneath A — the exact interleaving this helper exists
 // to prevent. Same pattern as `withTx`'s `_txStore` in scripts/lib/db/query.mjs.
-let queue = Promise.resolve();
+const root = { tail: Promise.resolve() };
 const scopeStore = new AsyncLocalStorage();
 
 /** Snapshot every managed var, preserving unset-vs-empty. */
@@ -120,20 +120,27 @@ export async function withScrubbedProviderEnv(fn, { vars = PROVIDER_ENV_VARS, se
     // this helper exists to prevent.
     const managed = [...new Set([...vars, ...Object.keys(set)])];
     const saved = snapshot(managed);
+    // This scope's own queue: scopes opened inside it take turns among themselves, without waiting on their owner.
+    const scope = { tail: Promise.resolve() };
     try {
       for (const k of vars) delete process.env[k];
       for (const [k, v] of Object.entries(set)) process.env[k] = v;
-      return await scopeStore.run(true, fn);
+      return await scopeStore.run(scope, fn);
     } finally {
+      // Children still queued (a sibling rejected under Promise.all) finish first, including any they queue while we wait.
+      let drained;
+      do { drained = scope.tail; await drained; } while (drained !== scope.tail);
+      scope.closed = true; // a later descendant takes its turn at the top level
       restore(saved);
     }
   };
 
-  // Genuinely nested (this async context already owns a scope) → run inline;
-  // queueing behind our own owner would deadlock. Anything else queues.
-  if (scopeStore.getStore()) return run();
-  const result = queue.then(run, run);  // run regardless of a prior scope's outcome
-  queue = result.then(() => {}, () => {});
+  // Genuinely nested (this async context already owns a scope) queues behind its SIBLINGS only; queueing behind our own
+  // owner would deadlock. Anything else queues behind every other top-level scope.
+  const current = scopeStore.getStore();
+  const owner = current && !current.closed ? current : root;
+  const result = owner.tail.then(run, run);  // run regardless of a prior scope's outcome
+  owner.tail = result.then(() => {}, () => {});
   return result;
 }
 
