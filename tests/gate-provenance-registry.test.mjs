@@ -9,7 +9,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { collectImportClosure } from '../scripts/lib/module-graph.mjs';
 import {
-  parseRegistry, globToRegExp, matchEntry, expandRegistry, gateEntryPoints, CLASSIFIER_KINDS, REGISTRY_PATH,
+  parseRegistry, globToRegExp, matchEntry, expandRegistry, gateEntryPoints, gateSpawns, CLASSIFIER_KINDS, REGISTRY_PATH,
 } from '../scripts/lib/gate-provenance/registry.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -132,7 +132,8 @@ const missingEntryPoints = (registry, files) => gateEntryPoints(registry).filter
 
 /** Contract implementation paths neither registered nor in the protected closure of the gate entry points. */
 function uncoveredImplementations(registry, files, read, contracts) {
-  const closure = new Set(protectedClosure({ entryPoints: gateEntryPoints(registry).filter((p) => files.has(p)), repoFiles: files, readFile: read }).files);
+  // Entry points AND declared spawns: both are roots of the protected set (snapshot.computeProtected).
+  const closure = new Set(protectedClosure({ entryPoints: [...gateEntryPoints(registry), ...gateSpawns(registry)].filter((p) => files.has(p)), repoFiles: files, readFile: read }).files);
   const out = new Set();
   for (const doc of contracts) for (const g of doc.gates ?? []) {
     if (typeof g.implementation === 'string' && !matchEntry(registry, g.implementation) && !closure.has(g.implementation)) out.add(g.implementation);
@@ -347,4 +348,13 @@ test('a join whose first literal is itself a path under scripts is followed', ()
     + "spawnSync(process.execPath, [join('scripts', 'lib//',\n 'split.mjs'), join('scripts', 'placeholder.mjs', '..', 'moved.mjs')]);\n";
   const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
   assert.deepEqual(c.helpers, ['scripts/dot.mjs', 'scripts/lib/split.mjs', 'scripts/lib/verify.mjs', 'scripts/moved.mjs', 'scripts/noted.mjs', 'scripts/slash.mjs', 'scripts/up.mjs']);
+});
+
+test('a script only a COMMENT mentions is not a spawned helper: protection never rests on prose', () => {
+  const files = new Set(['scripts/g.mjs', 'scripts/real.mjs', 'scripts/noted.mjs']);
+  const src = "import { spawnSync } from 'node:child_process';\n// see 'scripts/noted.mjs'\n/* also `scripts/noted.mjs` */\nspawnSync(process.execPath, ['scripts/real.mjs']);\n";
+  const c = protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? src : 'export const x = 1;\n') });
+  assert.deepEqual(c.helpers, ['scripts/real.mjs']);
+  const prose = "// import { spawnSync } from 'node:child_process';\nexport const s = 'scripts/noted.mjs';\n";
+  assert.deepEqual(protectedClosure({ entryPoints: ['scripts/g.mjs'], repoFiles: files, readFile: (p) => (p === 'scripts/g.mjs' ? prose : 'export const x = 1;\n') }).helpers, [], 'nor does a commented-out import make a module a spawner');
 });
