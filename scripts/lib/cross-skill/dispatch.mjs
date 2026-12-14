@@ -180,6 +180,7 @@ export function helpRequested(rest, decls) {
     decls.filter((d) => d.kind === 'valued' || d.kind === 'repeatable').map((d) => `--${d.name}`),
   );
   valued.add('--json');
+  valued.add('--payload-file');
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
     if (a === '--') return false;
