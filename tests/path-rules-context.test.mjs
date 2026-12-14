@@ -87,6 +87,7 @@ describe('what is not delivered is said', () => {
     const root = repo({ [`.claude/rules/${key}.md`]: rule(['x/**'], 'b') });
     const full = ctxFor(root, ['x/a']);
     assert.ok(!full.block.includes(key), 'the name is redacted');
+    assert.ok(!JSON.stringify([full.selected, full.omitted, full.problems]).includes(key), 'and so are the diagnostics');
     assert.deepEqual(ctxFor(root, ['x/a'], { maxChars: full.block.length + 100 }).omitted, []);
   });
   test('a budget below the framing yields no block and names what was left out', () => {

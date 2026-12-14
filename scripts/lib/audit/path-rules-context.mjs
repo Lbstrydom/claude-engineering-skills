@@ -52,7 +52,15 @@ function repoRelative(baseDir, p) {
  * @param {Parameters<typeof loadPathRules>[0]['fs']} [args.fs]
  * @param {(s: string) => string} [args.redact]
  */
-export function getPathRulesContext({ targetPaths = [], baseDir = process.cwd(), maxChars = DEFAULT_MAX_CHARS, env = process.env, fs, redact = redactSecrets } = {}) {
+export function getPathRulesContext(args = {}) {
+  const redact = args.redact ?? redactSecrets;
+  const r = collectPathRules({ ...args, redact });
+  // File names and reasons are repository data: redacted before they reach stderr or the round record.
+  const item = (o) => ({ file: redact(o.file), reason: redact(o.reason) });
+  return { ...r, selected: r.selected.map((f) => redact(f)), omitted: r.omitted.map(item), problems: r.problems.map(item), warning: r.warning && redact(r.warning) };
+}
+
+function collectPathRules({ targetPaths = [], baseDir = process.cwd(), maxChars = DEFAULT_MAX_CHARS, env = process.env, fs, redact }) {
   const none = { block: '', selected: [], omitted: [], problems: [], status: 'measured', warning: null };
   if (env[DISABLE_ENV] === '0') return { ...none, status: 'disabled' };
   const loaded = loadPathRules(fs ? { repoRoot: baseDir, fs } : { repoRoot: baseDir });
