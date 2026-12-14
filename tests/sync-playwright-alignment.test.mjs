@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { alignPlaywrightVersion, readPlaywrightEvidence, ensureAuditDeps } from '../scripts/lib/install/deps.mjs';
+import { alignPlaywrightVersion, readPlaywrightEvidence, ensureAuditDeps, realignAfterInstall } from '../scripts/lib/install/deps.mjs';
 import { addDevDepsArgs, displayAddDev } from '../scripts/lib/package-manager.mjs';
 import { describeCircularHydrate, describeRunSummary } from '../scripts/lib/sync-run-summary.mjs';
 import { circularHydrateEntry, CONSUMER_HYDRATE_NPM_SCRIPT } from '../scripts/lib/worktree-preflight.mjs';
@@ -261,5 +261,24 @@ describe('sync summary surfaces the tracked-bootstrap verdicts (outdated / boots
   it('NEGATIVE CONTROL: committed canonical entry prints nothing', () => {
     const ok = circularHydrateEntry('c', '/x', { readPackageJson: () => ({ scripts: canonical }), fileExists: () => true, headBlobState: () => 'same', headScripts: () => canonical });
     assert.equal(ok, null);
+  });
+});
+
+describe('realignAfterInstall', () => {
+  it('turns a held range into a pin once an install has put the package in node_modules', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-realign-'));
+    try {
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ devDependencies: { '@playwright/test': '^1.63.0' } }));
+      const held = alignPlaywrightVersion(readPlaywrightEvidence(root));
+      assert.equal(held.action, 'hold');
+      assert.equal(realignAfterInstall(held, root).action, 'hold', 'control: nothing installed yet');
+      const dir = path.join(root, 'node_modules', '@playwright', 'test');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '1.63.0' }));
+      const pinned = realignAfterInstall(held, root);
+      assert.deepEqual(pinned, { action: 'pin', version: '1.63.0', source: 'installed @playwright/test' });
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '1.64.0' }));
+      assert.equal(realignAfterInstall(pinned, root).version, '1.64.0', 'an earlier pin is stale once another install moves the version');
+    } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
