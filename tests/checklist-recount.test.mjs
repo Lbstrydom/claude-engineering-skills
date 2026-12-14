@@ -47,4 +47,7 @@ test('refuses input that would understate or misattribute a count', () => {
   bad({ replay: { ...replay, perPr: [{ ...pr(1, 'a'), incomplete: ['x.patch'] }] } }, /incomplete/);
   bad({ replay: { ...replay, perPr: [pr(1, 'a', 'a')] } }, /twice in one PR/);
   bad({ replay: { ...replay, perPr: [pr(3), pr(3)] } }, /PR listed twice/);
+  bad({ replay: { ...replay, perPr: [{ ...pr(3), sha: 'x' }, { ...pr(3), sha: 'y' }] } }, /PR listed twice/);
+  bad({ entries: [{ ...entries[0], checks: 3 }, entries[1]] }, /declares 3/);
+  bad({ entries: [...entries, entries[1]] }, /has an id twice/);
 });

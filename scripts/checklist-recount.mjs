@@ -33,6 +33,7 @@ function statsOf(xs) {
 /** Throws on anything that could silently understate a count. */
 function countsById(counts, entries) {
   const textOf = new Map(entries.map((e) => [e.id, e.check]));
+  if (textOf.size !== entries.length) throw new Error('the checklist has an id twice');
   const byId = new Map();
   for (const c of counts.entries) {
     if (!textOf.has(c.id) || byId.has(c.id)) throw new Error(`unknown id or counted twice: ${c.id}`);
@@ -40,6 +41,8 @@ function countsById(counts, entries) {
     const missing = c.basis.find((b) => !b || !textOf.get(c.id).includes(b));
     if (missing !== undefined) throw new Error(`${c.id}: basis is not in the check text: ${missing}`);
     if (new Set(c.basis).size !== c.basis.length) throw new Error(`${c.id}: basis repeated, so it is one check`);
+    const declared = entries.find((e) => e.id === c.id).checks;
+    if (c.checks < declared) throw new Error(`${c.id}: the checklist declares ${declared} checks`);
     byId.set(c.id, c.checks);
   }
   const uncounted = entries.find((e) => !byId.has(e.id));
@@ -53,7 +56,11 @@ export function recount({ replay, counts, entries }) {
   if (!replay.perPr.length) throw new Error('replay scored no PRs');
   const partial = replay.perPr.find((p) => p.incomplete.length);
   if (partial) throw new Error(`replay has incomplete PRs: ${partial.pr}`);
-  if (new Set(replay.perPr.map((p) => p.sha ?? p.pr)).size !== replay.perPr.length) throw new Error('replay has a PR listed twice');
+  const repeated = ['sha', 'pr'].some((key) => {
+    const seen = replay.perPr.map((p) => p[key]).filter((v) => v != null);
+    return new Set(seen).size !== seen.length;
+  });
+  if (repeated) throw new Error('replay has a PR listed twice');
   const twice = replay.perPr.find((p) => new Set(p.fired.map((f) => f.id)).size !== p.fired.length);
   if (twice) throw new Error(`replay lists an entry twice in one PR: ${twice.pr}`);
   const byId = countsById(counts, entries);
