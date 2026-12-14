@@ -159,7 +159,8 @@ const TARGETS = [
        + 'assertion here is silent loss INSIDE the audit loop. Added 2026-08-10 once the module '
        + 'got its first dedicated suite (debt bb15049a); that suite immediately found the '
        + 'hard-suppress counter dead, because the two sides of its category key were normalised '
-       + 'differently. Exactly what a mutation seam exists to keep catching.',
+       + 'differently. Exactly what a mutation seam exists to keep catching. '
+       + 'Floor 79 counts timeouts as survivors, not kills.',
   },
 ];
 
