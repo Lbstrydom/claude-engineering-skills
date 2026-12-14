@@ -275,7 +275,10 @@ describe('realignAfterInstall', () => {
       const dir = path.join(root, 'node_modules', '@playwright', 'test');
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '1.63.0' }));
-      assert.deepEqual(realignAfterInstall(held, root), { action: 'pin', version: '1.63.0', source: 'installed @playwright/test' });
+      const pinned = realignAfterInstall(held, root);
+      assert.deepEqual(pinned, { action: 'pin', version: '1.63.0', source: 'installed @playwright/test' });
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '1.64.0' }));
+      assert.equal(realignAfterInstall(pinned, root).version, '1.64.0', 'an earlier pin is stale once another install moves the version');
     } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });

@@ -403,12 +403,12 @@ export function findMissingDeps(repoRoot) {
 }
 
 /**
- * A `hold` made because a range was declared and nothing was installed is only true until an install reifies the tree, so
- * it is judged again after the installs. Any other decision stands.
+ * A `pin` or `hold` is only true until an install reifies the tree (a range gets installed, or a newer version replaces
+ * the one read), so it is judged again after the installs. `unconstrained` stands: nothing names a version to match.
  * @param {ReturnType<typeof alignPlaywrightVersion>} align @param {string} repoRoot
  */
 export function realignAfterInstall(align, repoRoot) {
-  return align.action === 'hold' ? alignPlaywrightVersion(readPlaywrightEvidence(repoRoot)) : align;
+  return align.action === 'unconstrained' ? align : alignPlaywrightVersion(readPlaywrightEvidence(repoRoot));
 }
 
 /**
@@ -692,6 +692,11 @@ export function ensureAuditDeps(repoRoot, { dryRun = false, quiet = false, timeo
       installedOptional.push('playwright');
       process.stderr.write(`  ${G}✓${X} ${spec} installed\n`);
     }
+  }
+
+  if (pwPinned && finalAlign.action !== 'pin') {
+    failed.push('playwright');
+    process.stderr.write(`  ${Y}⚠${X} playwright not installed — after the other installs ${finalAlign.reason ?? 'there is no version to match'}\n`);
   }
 
   return {
