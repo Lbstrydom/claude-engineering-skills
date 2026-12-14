@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { ProducerFindingSchema } from '../schemas.mjs';
 import { PASS_PROMPTS } from '../prompt-seeds.mjs';
 import { REASONING_TIERS, clampToSchema, parseJsonLoose } from './cold-pass-support.mjs';
-import { budgetStopMiss, isClientTimeout, timedOutCeiling, usageComplete } from './cell-guards.mjs';
+import { budgetStopMiss, isClientTimeout, retryOn429, timedOutCeiling, usageComplete } from './cell-guards.mjs';
 import { coldPassOutcome } from './hardening-guards.mjs';
 import { log } from '../cli-io.mjs';
 import { assertEgressSafe } from '../sensitive-egress-gate.mjs';
@@ -134,7 +134,7 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
       // No `temperature`: Claude 4.7+ 400s on any non-default value, API 2026-10-21 removes it
       // everywhere (checked 2026-11-01); --repeats relies on stochastic decoding (samplingDegenerate).
       if (reasoningEffort) params.output_config = { effort: reasoningEffort };
-      resp = await client.messages.create(params, { timeoutMs: 300000, maxRetries: 0 }); // an SDK retry would hide a billed timeout
+      resp = await retryOn429(() => client.messages.create(params, { timeoutMs: 300000, maxRetries: 0 })); // an SDK retry would hide a billed timeout
     } catch (err) {
       // A provider/backend failure on ONE pass must NOT crash the whole run —
       // degrade to a conformance miss (0 findings) and move on.
@@ -209,7 +209,7 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
     try {
       const params = { model, max_tokens: maxTokens, messages };
       if (reasoningEffort) params.thinking = { type: 'enabled', reasoning_effort: reasoningEffort };
-      resp = await client.chat.completions.create(params, { maxRetries: 0 }); // see runPass
+      resp = await retryOn429(() => client.chat.completions.create(params, { maxRetries: 0 })); // see runPass
     } catch (err) {
       lastErr = (err?.error?.message || err?.message || String(err)).slice(0, 160);
       if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system + user + JSON_RETRY_SUFFIX, maxTokens));

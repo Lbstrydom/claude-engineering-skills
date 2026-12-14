@@ -6,6 +6,7 @@
  * @module scripts/lib/solo-control/cell-guards
  */
 import { budgetVerdict } from './hardening-guards.mjs';
+import { RETRY_429_MAX_ATTEMPTS, nextRetryDelayMs, retryAfterMs } from '../robustness.mjs';
 
 /**
  * The DeepSeek alias-drift pin (plan §2/§8) for ONE cell that got a reply. `deepseek-flash` is an unversioned alias, so the
@@ -48,6 +49,16 @@ export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn
     usage, state: usage ? 'ok' : 'provider-error',
   };
   return budgetVerdict([...rows, pending], budgetUsd);
+}
+
+/** The SDK's own retries are off (they would hide a billed timeout); a 429 is refused unbilled, so it alone is retried here. */
+export async function retryOn429(call) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await call(); } catch (err) {
+      if (err?.status !== 429 || attempt >= RETRY_429_MAX_ATTEMPTS) throw err;
+      await new Promise((r) => setTimeout(r, nextRetryDelayMs({ category: 'http-429', attempt, retryAfter: retryAfterMs(err) })));
+    }
+  }
 }
 
 /** Did the client give up waiting? The request had been sent, so the provider may bill it. A refusal carries a status. */

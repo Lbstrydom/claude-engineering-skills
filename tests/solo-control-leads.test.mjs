@@ -270,6 +270,23 @@ describe('6ed9d58d — a timed-out call was sent and may be billed: it counts ag
     await _internals.runDeepseekPass({ chat: { completions: { create: async (_p, o) => { opts.push(o); throw timeout(); } } } }, 'deepseek-flash', _internals.PASSES[0], 'diff');
     assert.deepEqual(opts.map((o) => o?.maxRetries), [0, 0, 0]);
   });
+  const limited = () => Object.assign(new Error('rate limited'), { status: 429, headers: { 'retry-after': '0' } });
+  test('a 429 is not billed, so it is retried with backoff, on both passes', async () => {
+    const r = await _internals.runPass(client([limited(), limited(), ok]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.providerError, undefined);
+    assert.equal(r.timedOutUsage, undefined);
+    let n = 0;
+    const ds = { chat: { completions: { create: async () => { if (++n < 3) throw limited(); return { choices: [{ message: { content: JSON.stringify({ findings: [], summary: 's' }) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }; } } } };
+    assert.equal((await _internals.runDeepseekPass(ds, 'deepseek-flash', _internals.PASSES[0], 'diff')).providerError, undefined);
+    assert.equal(n, 3);
+  });
+  test('the 429 retry is bounded, and nothing else is retried by it', async () => {
+    for (const [make, calls] of [[limited, 10], [() => Object.assign(new Error('server'), { status: 500 }), 2], [timeout, 2]]) {
+      let n = 0;
+      await _internals.runPass({ messages: { create: async () => { n++; throw make(); } } }, 'm', _internals.PASSES[0], 'diff');
+      assert.equal(n, calls);
+    }
+  });
   test('a status anywhere on the cause chain is a refusal, not a client timeout', async () => {
     const wrapped = Object.assign(new Error('request failed'), { cause: { status: 408, message: 'Request timed out' } });
     const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
