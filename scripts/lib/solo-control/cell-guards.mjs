@@ -63,7 +63,8 @@ export async function retryOn429(call) {
 
 /** Did the client give up waiting? The request had been sent, so the provider may bill it. A refusal carries a status. */
 export const isClientTimeout = (err) => {
-  const chain = [err, err?.cause, err?.cause?.cause].filter(Boolean);
+  const chain = [];
+  for (let e = err; e && !chain.includes(e); e = e.cause) chain.push(e);
   return !chain.some((e) => e.status) && chain.some((e) => /time[ds]?[ _-]?out|AbortError/i.test(`${e.name} ${e.code} ${e.message}`));
 };
 

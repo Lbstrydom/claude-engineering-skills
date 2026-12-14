@@ -263,6 +263,8 @@ describe('6ed9d58d — a timed-out call was sent and may be billed: it counts ag
     const wrapped = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
     const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
     assert.ok(r.timedOutUsage);
+    const deep = new Error('a', { cause: new Error('b', { cause: new Error('c', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } }) }) });
+    assert.ok((await _internals.runPass(client([deep, ok]), 'm', _internals.PASSES[0], 'diff')).timedOutUsage, 'at any depth');
   });
   test('the SDK may not retry on its own: a retried timeout would never reach the budget', async () => {
     const opts = [];
