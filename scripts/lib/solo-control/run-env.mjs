@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import { execFileSync } from '../child-process.mjs';
 import { canonicaliseRemoteUrl } from '../repo-identity.mjs';
 import { budgetVerdict } from './hardening-guards.mjs';
+import { priceCeiling } from './cell-guards.mjs';
 import { readLedger, computeCallId, appendLedgerRow, computeSpendId } from './ledger.mjs';
 import { argOption, log } from '../cli-io.mjs';
 import { loadRecipientPolicy } from './policy.mjs';
@@ -144,13 +145,16 @@ export function refusedFor(models, root, policy) {
   try { authorizeAll(models, repoIdentityFor(root), policy); return null; } catch (err) { return err.message; }
 }
 
-export function recordCall({ arm, sharedBy = null, unit = null, commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, recipient, usage, state, usageUnknown = false }) { // usageUnknown: a reply CAME BACK billed but reported no usable usage → a usage-bearing, unpriced row (unmeasured), never null
+export function recordCall({ arm, sharedBy = null, unit = null, commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, recipient, usage, state, usageUnknown = false, timedOutUsage = null }) { // usageUnknown: a reply CAME BACK billed but reported no usable usage → a usage-bearing, unpriced row (unmeasured), never null
   const callId = computeCallId({ commit, purpose, pass, chunkIndex, repeatIndex, resolvedModel, unit });
-  const priced = usage && !usageUnknown ? costFromUsage(usage, resolvedModel) : null;
+  // A row holding a timed-out call has no true price: `costUsd` null (unmeasured for scoring), the worst case for the budget.
+  const priced = usage && !usageUnknown && !timedOutUsage ? costFromUsage(usage, resolvedModel) : null;
+  const costCeilingUsd = timedOutUsage && !usageUnknown ? priceCeiling(usage, timedOutUsage, resolvedModel, costFromUsage) : null;
   return appendLedgerRow(CALL_LEDGER_PATH, {
     callId, spendId: computeSpendId(callId), arm, sharedBy, commit, unit, repeat: repeatIndex, chunk: chunkIndex, pass, purpose,
     resolvedModel, recipient,
-    usage: usageUnknown ? {} : usage ? { input_tokens: usage.input_tokens ?? usage.prompt_tokens ?? 0, output_tokens: usage.output_tokens ?? usage.completion_tokens ?? 0 } : null,
+    costCeilingUsd,
+    usage: usageUnknown || (timedOutUsage && !usage) ? {} : usage ? { input_tokens: usage.input_tokens ?? usage.prompt_tokens ?? 0, output_tokens: usage.output_tokens ?? usage.completion_tokens ?? 0 } : null,
     costUsd: priced?.priced && !priced.unmeterable ? priced.totalUsd : null,
     pricingVersion: priced?.priced && !priced.unmeterable ? PRICING_VERSION : null,
     state,
