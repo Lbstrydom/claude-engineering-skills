@@ -95,7 +95,7 @@ the freshness rule: `commit-provenance-deep-dive.md`.
 **The invocation IS the user's approval.** Proceed directly — no
 confirmation prompts.
 
-**Both of these are now REQUIRED, and `ship-commit` refuses without them.**
+**Both of these are now REQUIRED, and `ship-commit` refuses without them.** POSIX shell only (Git Bash on Windows).
 
 ```bash
 # Capture the worktree identity ONCE, at the start of the ship (Step 0 if you
