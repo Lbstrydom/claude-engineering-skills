@@ -8,13 +8,9 @@ one-paragraph pointer; this doc is the operational depth.
 
 ## What it replicates
 
-16 checks, run as independent subprocesses (never crashes the whole run when
-one is skipped or fails). (The count read "7" until 2026-08-13 while the
-manifest already held 8, and this table itself drifted from 10 to 12 without
-anyone noticing — two whole rows, `context-staleness` and `accepted-debt`,
-were simply missing below. `tests/maintenance-checks.test.mjs` pins the KEYS,
-which is the honest inventory; this sentence and the table below are prose
-beside it. Recount from `CHECKS` if they ever disagree again.)
+Each check runs as an independent subprocess (a skip or failure never crashes
+the whole run). `tests/backlog-c4-three.test.mjs` fails unless this table and
+`CHECKS` in `scripts/maintenance-checks.mjs` list the same keys.
 
 | Check | Source workflow | What it does | Required env |
 |---|---|---|---|
@@ -30,6 +26,7 @@ beside it. Recount from `CHECKS` if they ever disagree again.)
 | `debt-ledger-claims` | *(ad hoc weekly routine)* | `docs/plans/*.md` "captured to / named in the debt ledger" claims vs. whether the cited `topicId` actually resolves in `.audit/tech-debt.json` | none (local files only) |
 | `debt-capture-trail` | *(ad hoc weekly routine)* | Every `ruling: 'defer'` entry across `.audit/*-ledger.json` (round ledgers, Step 3.5) vs. `.audit/tech-debt.json` (Step 3.6) — catches a debt-capture invocation that never ran, which `debt-health` cannot see because it only ever reads `tech-debt.json` itself | none (local files only) |
 | `context-staleness` | *(none — git-only report, never a gate)* | Flags `AGENTS.md`/`CLAUDE.md` citations to code that moved after the citing line did | none (git only) |
+| `capture-canary` | *(none — own-model capture, source-repo only)* | `node scripts/capture-completeness.mjs canary` then `report --days 7` — writes and reads back one synthetic event, then reconciles start events against completions. | `AUDIT_DB_URL` |
 | `ledger-flush` | *(none — own-model capture, [docs/plans/own-model-full-capture.md](../plans/own-model-full-capture.md))* | `node scripts/capture-completeness.mjs flush-ledger` — delivers the repo's spooled decision-ledger events to the store. Its own check, open to consumers: while it rode the source-repo-only `capture-canary`, a consumer's spool had no scheduled flush. A failed flush fails the check. | `AUDIT_DB_URL` |
 | `ledger-pr-sweep` | *(none — own-model capture, [docs/plans/own-model-pr-derived-work-items.md](../plans/own-model-pr-derived-work-items.md))* | `node scripts/cross-skill.mjs ledger sweep-prs` then `ledger sweep-reverts` — derives `task`/`outcome` ledger rows from THIS repo's pull requests of the last 30 days (deterministic ids, so a re-run changes nothing) and links its unlinked audit runs to their PR's work item (NULL-only, purge-safe). Open to consumers: each repo sweeps its own PRs, because one machine's `gh` account cannot see every repo. The `gh` account is resolved PER REPO (declared `CES_GH_ACCOUNTS=owner=account,...`, else the repo owner's login, else any logged-in account that can read the repo) and passed as `GH_TOKEN` to every call, never the active account; none can see it -> `unavailable:gh-account`. `capture-completeness report` runs this sweep first (`--no-sweep` skips it); an unavailable or partial sweep is printed and the report exits 3. `gh` absent or unauthenticated fails the check (`unavailable` is never a pass). Preview with `ledger sweep-prs --dry-run` (writes nothing). | `AUDIT_DB_URL` |
 | `runner-health` | *(no dedicated workflow — new, [docs/plans/self-hosted-runner-management.md](../plans/self-hosted-runner-management.md))* | `node scripts/actions-runner-doctor.mjs local --json --strict` — flags an unhealthy/unregistered/unreachable self-hosted runner on THIS machine. Advisory identity findings never gate, even here. | none (`gh` optional — degrades to `unknown` per install without it) |

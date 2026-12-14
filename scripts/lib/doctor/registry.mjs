@@ -81,6 +81,11 @@ export function validateRegistry() {
  * @returns {{id: string, title: string, class: string, fix: string, status: string, detail: string}}
  */
 export async function runProbe(probe, ctx) {
+  // A probe whose remedy depends on the repository (its package manager) says so
+  // with `fixFor`; the static `fix` stands when that cannot be worked out.
+  const fix = () => {
+    try { return probe.fixFor?.(ctx) || probe.fix; } catch { return probe.fix; }
+  };
   // Round-2 audit M5: the normalisation below (property access on `result`)
   // must be INSIDE the try — a probe returning a pathological value (e.g. a
   // getter that throws) would otherwise escape as an unhandled rejection
@@ -91,7 +96,7 @@ export async function runProbe(probe, ctx) {
     const detail = status === 'error' && !PROBE_STATUSES.includes(result?.status)
       ? `probe returned an invalid status ${JSON.stringify(result?.status)} — treating as error`
       : (result?.detail ?? '');
-    return { id: probe.id, title: probe.title, class: probe.class, fix: probe.fix, status, detail };
+    return { id: probe.id, title: probe.title, class: probe.class, fix: fix(), status, detail };
   } catch (err) {
     // Round-5 audit M7: `err?.message` is itself a property access that can
     // throw for a pathological thrown value (e.g. `{ get message() { throw
@@ -103,6 +108,6 @@ export async function runProbe(probe, ctx) {
     } catch {
       detail = 'probe threw a value that could not be described';
     }
-    return { id: probe.id, title: probe.title, class: probe.class, fix: probe.fix, status: 'error', detail };
+    return { id: probe.id, title: probe.title, class: probe.class, fix: fix(), status: 'error', detail };
   }
 }

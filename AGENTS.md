@@ -78,6 +78,7 @@ codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md)
 - Keep `.env` and credential files out of anything sent to an external API: the secret leaves the machine and may be cached or indexed there
 - `lib/load-env.mjs`, not `import 'dotenv/config'` (it reads the cwd only)
 - One client per process: call `createAnthropicClient()` (cached) for Anthropic and create the OpenAI client once in `main()`, so a per-call client never bypasses the backend seam
+- Spawn through `scripts/lib/child-process.mjs`, never `node:child_process`: it hides the Windows console window (ratchet in `npm test`)
 - `file-taxonomy.mjs` to decide "which files are code" ([contract](docs/reference/file-coverage.md)), not a hand-kept extension list
 
 ## Dependencies (check versions before flagging issues)

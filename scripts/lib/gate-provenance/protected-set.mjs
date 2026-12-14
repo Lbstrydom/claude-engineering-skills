@@ -15,7 +15,11 @@ import { parse } from '@babel/parser';
 import { collectImportClosure } from '../module-graph.mjs';
 
 // ANY way of reaching child_process: a static import (named, aliased, namespace or default), require, or a dynamic import.
+// The text form also sees a load spelled inside a source string (a `node -e` program).
 const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:node:)?child_process['"]/;
+// A module specifier that spawns: child_process, or this repo's hidden-window wrapper (`child-process.mjs`, by relative
+// path). A same-named file elsewhere also matches, which only protects more.
+const SPAWN_SPECIFIER = /^(?:(?:node:)?child_process|[.]{1,2}[/](?:[^/]+[/])*child-process[.]mjs)$/;
 const SCRIPT_LITERAL = /['"`]((?:\.\/)?scripts\/[A-Za-z0-9_./-]+\.mjs)['"`]/g;
 const SCRIPTS_HEAD = /^(?:\.\/)?scripts(?:\/|$)/;
 
@@ -24,6 +28,28 @@ function literalValue(node) {
   if (node?.type === 'StringLiteral') return node.value;
   if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked;
   return null;
+}
+
+/** Every node of the syntax tree. */
+function* nodesOf(ast) {
+  const stack = [ast.program];
+  while (stack.length) {
+    const node = stack.pop();
+    yield node;
+    for (const child of Object.values(node)) {
+      for (const c of Array.isArray(child) ? child : [child]) if (c && typeof c.type === 'string') stack.push(c);
+    }
+  }
+}
+
+/** True when a real import, re-export, require or dynamic import loads a spawning module. */
+function loadsSpawnModule(ast) {
+  for (const node of nodesOf(ast)) {
+    const isCallLoad = node.type === 'CallExpression' && (node.callee.type === 'Import' || node.callee.name === 'require');
+    const specifier = literalValue(isCallLoad ? node.arguments[0] : node.source);
+    if (specifier !== null && SPAWN_SPECIFIER.test(specifier)) return true;
+  }
+  return false;
 }
 
 /**
@@ -45,14 +71,9 @@ function splitPathScripts(ast) {
       }
     }
   };
-  const stack = [ast.program];
-  while (stack.length) {
-    const node = stack.pop();
+  for (const node of nodesOf(ast)) {
     if (Array.isArray(node.arguments)) read(node.arguments);
     if (node.type === 'ArrayExpression') read(node.elements);
-    for (const child of Object.values(node)) {
-      for (const c of Array.isArray(child) ? child : [child]) if (c && typeof c.type === 'string') stack.push(c);
-    }
   }
   return out;
 }
@@ -65,11 +86,11 @@ function withoutComments(content) {
   return { ast, code };
 }
 
-/** Existing repo scripts named by a module that imports child_process (any binding). */
+/** Existing repo scripts named by a module that imports child_process or its wrapper (any binding). */
 export function subprocessScripts(content, repoFiles) {
-  if (typeof content !== 'string' || !CHILD_PROCESS.test(content)) return [];
+  if (typeof content !== 'string' || !/child[_-]process/.test(content)) return [];
   const { ast, code } = withoutComments(content);
-  if (!CHILD_PROCESS.test(code)) return [];
+  if (!CHILD_PROCESS.test(code) && !loadsSpawnModule(ast)) return [];
   const out = new Set();
   for (const m of code.matchAll(SCRIPT_LITERAL)) out.add(m[1].replace(/^\.\//, ''));
   for (const p of splitPathScripts(ast)) out.add(p);

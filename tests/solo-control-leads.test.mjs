@@ -231,3 +231,86 @@ describe('H7 (FALSE lead, pinned) — stage-capture artifact names cannot collid
     assert.equal(a, artifactFileName({ runId: 'run/1', entryId: 'KD-1', stage: 'final' }), 'deterministic');
   });
 });
+
+describe('6ed9d58d — a timed-out call was sent and may be billed: it counts against the ceiling', () => {
+  const timeout = () => Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
+  const priceAll = () => ({ priced: true, totalUsd: 4 });
+  const ok = () => ({ content: [{ text: JSON.stringify({ findings: [], summary: 's' }) }], usage: { input_tokens: 10, output_tokens: 5 } });
+  const client = (replies) => ({ messages: { create: async () => { const next = replies.shift(); if (next instanceof Error) throw next; return next(); } } });
+
+  test('runPass hands the gate and the caller a worst-case usage for the timed-out attempt', async () => {
+    let seen;
+    const r = await _internals.runPass(client([timeout(), ok]), 'm', _internals.PASSES[0], 'diff', { beforeRetry: (...a) => { seen = a; return null; } });
+    assert.equal(seen[2].output_tokens, 8000, 'the whole max_tokens');
+    assert.ok(seen[2].input_tokens > 0);
+    assert.deepEqual(r.timedOutUsage, seen[2]);
+    assert.deepEqual(r.usage, { input_tokens: 10, output_tokens: 5 }, 'the reply keeps its own measured usage');
+  });
+  test('two timeouts add up, on the DeepSeek pass too', async () => {
+    const a = await _internals.runPass(client([timeout(), timeout()]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(a.providerError, true);
+    assert.equal(a.timedOutUsage.output_tokens, 16000);
+    const ds = { chat: { completions: { create: async () => { throw timeout(); } } } };
+    const b = await _internals.runDeepseekPass(ds, 'deepseek-flash', _internals.PASSES[0], 'diff');
+    assert.ok(b.timedOutUsage.output_tokens > 0);
+  });
+  test('the input ceiling is at least one token per UTF-8 byte, so dense text cannot exceed it', async () => {
+    const diff = '漢'.repeat(4000);
+    const r = await _internals.runPass(client([timeout(), ok]), 'm', _internals.PASSES[0], diff);
+    assert.ok(r.timedOutUsage.input_tokens >= 12000, `${r.timedOutUsage.input_tokens}`);
+  });
+  test('a timeout named only on the cause (undici) counts too', async () => {
+    const wrapped = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+    const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
+    assert.ok(r.timedOutUsage);
+    const deep = new Error('a', { cause: new Error('b', { cause: new Error('c', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } }) }) });
+    assert.ok((await _internals.runPass(client([deep, ok]), 'm', _internals.PASSES[0], 'diff')).timedOutUsage, 'at any depth');
+  });
+  test('the SDK may not retry on its own: a retried timeout would never reach the budget', async () => {
+    const opts = [];
+    await _internals.runPass({ messages: { create: async (_p, o) => { opts.push(o); return ok(); } } }, 'm', _internals.PASSES[0], 'diff');
+    await _internals.runDeepseekPass({ chat: { completions: { create: async (_p, o) => { opts.push(o); throw timeout(); } } } }, 'deepseek-flash', _internals.PASSES[0], 'diff');
+    assert.deepEqual(opts.map((o) => o?.maxRetries), [0, 0, 0]);
+  });
+  const limited = () => Object.assign(new Error('rate limited'), { status: 429, headers: { 'retry-after': '0' } });
+  test('a 429 is not billed, so it is retried with backoff, on both passes', async () => {
+    const r = await _internals.runPass(client([limited(), limited(), ok]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.providerError, undefined);
+    assert.equal(r.timedOutUsage, undefined);
+    let n = 0;
+    const ds = { chat: { completions: { create: async () => { if (++n < 3) throw limited(); return { choices: [{ message: { content: JSON.stringify({ findings: [], summary: 's' }) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } }; } } } };
+    assert.equal((await _internals.runDeepseekPass(ds, 'deepseek-flash', _internals.PASSES[0], 'diff')).providerError, undefined);
+    assert.equal(n, 3);
+  });
+  test('the 429 retry is bounded, and nothing else is retried by it', async () => {
+    for (const [make, calls] of [[limited, 10], [() => Object.assign(new Error('server'), { status: 500 }), 2], [timeout, 2]]) {
+      let n = 0;
+      await _internals.runPass({ messages: { create: async () => { n++; throw make(); } } }, 'm', _internals.PASSES[0], 'diff');
+      assert.equal(n, calls);
+    }
+  });
+  test('a status anywhere on the cause chain is a refusal, not a client timeout', async () => {
+    const wrapped = Object.assign(new Error('request failed'), { cause: { status: 408, message: 'Request timed out' } });
+    const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.timedOutUsage, undefined);
+  });
+  test('a timeout followed by a reply with no usage stays unmeasured, not priced as the timeout alone', async () => {
+    const bare = () => ({ content: ok().content });
+    const r = await _internals.runPass(client([timeout(), bare]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.replyWithoutUsage, true);
+  });
+  test('negative control: a refused request is not a timeout and counts nothing', async () => {
+    const refused = Object.assign(new Error('bad request timeout field'), { status: 400 });
+    const r = await _internals.runPass(client([refused]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.timedOutUsage, undefined);
+  });
+  test('the retry gate and the recorded row both count the ceiling, with the true cost left unmeasured', () => {
+    const t = { input_tokens: 100, output_tokens: 8000 };
+    assert.equal(retryBudgetVerdict([], 3, null, 'm', priceAll, { timedOutUsage: t })?.reason, 'ceiling');
+    assert.equal(retryBudgetVerdict([], 10, null, 'm', priceAll, { timedOutUsage: t }), null, 'under the ceiling the retry may still go');
+    const paid = row({ costUsd: null, pricingVersion: null, costCeilingUsd: 4, spendId: 't', state: 'provider-error', usage: {} });
+    assert.equal(budgetVerdict([paid], 3)?.reason, 'ceiling');
+    assert.equal(budgetVerdict([paid], 10), null, 'one timeout does not stop the experiment');
+    assert.equal(budgetVerdict([row({ costUsd: null, pricingVersion: null, spendId: 'u' })], 10)?.reason, 'unmeasured', 'control: no ceiling stays unmeasured');
+  });
+});

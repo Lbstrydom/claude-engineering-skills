@@ -122,7 +122,7 @@ test('glob: ** is segment-aware - a/**/b matches zero, one and many middle segme
 });
 
 // ── census: gate entry points and contract implementations ──────────────────────────────────────────────────────────
-import { protectedClosure } from '../scripts/lib/gate-provenance/protected-set.mjs';
+import { protectedClosure, subprocessScripts } from '../scripts/lib/gate-provenance/protected-set.mjs';
 
 const trackedSet = new Set(tracked);
 const readTracked = (p) => (trackedSet.has(p) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : null);
@@ -184,6 +184,26 @@ const fakeSide = (registry, contents) => {
   return { registry, files, set, read: (p) => (set.has(p) ? contents[p] : null) };
 };
 const regOf = (files, gates = []) => parseRegistry(JSON.stringify({ version: 1, files, gates })).registry;
+
+test('the hidden-window wrapper counts as child_process for spawn detection, in every import form', () => {
+  const files = new Set(['scripts/x.mjs']);
+  const run = "\nspawn(process.execPath, ['scripts/x.mjs']);";
+  for (const load of [
+    "import { spawn } from '../child-process.mjs';",
+    "import { spawn } from './lib/child-process.mjs';",
+    "export { spawn } from '../../lib/child-process.mjs';",
+    "const { spawn } = require('./child-process.mjs');",
+    "const { spawn } = await import('./child-process.mjs');",
+    'const { spawn } = await import(`./child-process.mjs`);',
+    "import { spawn } from /* the wrapper that hides the window */\n  './child-process.mjs';",
+    'const { spawn } = await import(`node:child_process`);',
+  ]) assert.deepEqual(subprocessScripts(load + run, files), ['scripts/x.mjs'], load);
+  for (const other of [
+    "import { spawn } from './not-child-process.mjs';",
+    "// import { spawn } from './child-process.mjs';",
+    "const note = 'child-process.mjs';",
+  ]) assert.deepEqual(subprocessScripts(other + run, files), [], other);
+});
 
 test('aliased spawns: a module importing child_process under ANY binding that names a script literal spawns it', () => {
   const files = new Set(['scripts/g.mjs', 'scripts/h.mjs']);
