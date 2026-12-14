@@ -25,7 +25,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { z } from 'zod';
 import { canonicalizeEol } from '../file-io.mjs';
 import { isInside } from './contracts.mjs';
@@ -147,6 +147,9 @@ function killTree() {
     else process.kill(-child.pid, 'SIGKILL');
   } catch { /* nothing left to kill */ }
 }
+// The hook has its own process group (POSIX), so a signal that stops the supervisor does not reach it: take it down first.
+// On win32 the hook shares the console and is not detached, so nothing changes there.
+if (!win) for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => { killTree(); process.exit(130); });
 // Applied after the hook itself has exited: its group (POSIX) / its orphaned descendants (win32).
 function killLeftovers() {
   if (win) { noteCleanup(reapWinOrphans(child.pid, spawnAt, 10000)); return; }

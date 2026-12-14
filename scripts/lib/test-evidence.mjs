@@ -19,12 +19,13 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from './child-process.mjs';
 import { z } from 'zod';
 import { atomicWriteFileSync, canonicalizeEol } from './file-io.mjs';
 import { fmtMs, toShellExitCode } from './cli-io.mjs';
 import { gitWorktreeTree } from './vcs.mjs';
 import { describeSpawnFailure, resolveSpawnTarget } from './spawn-target.mjs';
+import { sha256Hex } from './canonical-hash.mjs';
 
 export const TEST_EVIDENCE_SCHEMA = 'test-evidence/v1';
 
@@ -116,7 +117,6 @@ export function splitCommand(line) {
 
 // ── Content identity ─────────────────────────────────────────────────────────
 
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
 function git(cwd, env, args, input) {
   return execFileSync('git', args, { cwd, env, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], windowsHide: true }).replace(/\r?\n$/, '');
@@ -169,7 +169,7 @@ export function captureIdentity({ cwd, ignore = [], toolchain = [], env = proces
     try { argv = splitCommand(probe); } catch (err) { return { ok: false, reason: `toolchain probe ${JSON.stringify(probe)} is not a command: ${err.message}` }; }
     const r = runProbe(argv, { cwd, env });
     if (!r.ok) return { ok: false, reason: `toolchain probe ${JSON.stringify(probe)} could not run: ${r.reason}` };
-    probes[probe] = sha256(canonicalizeEol(Buffer.from(r.stdout ?? '')));
+    probes[probe] = sha256Hex(canonicalizeEol(Buffer.from(r.stdout ?? '')));
   }
 
   const tree = gitWorktreeTree(repoRoot, { env, excludePathspecs: pathspecs, checkFilterAttrs: true });
@@ -448,7 +448,7 @@ function requireArgv(argv) {
 }
 
 function fileDigest(file) {
-  try { return sha256(fs.readFileSync(file)); } catch { return null; }
+  try { return sha256Hex(fs.readFileSync(file)); } catch { return null; }
 }
 
 /** Counts, but only from a report THIS invocation produced. */

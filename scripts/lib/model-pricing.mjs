@@ -547,3 +547,14 @@ export function costForBudget(usage, modelId) {
 export function toEur(usd) {
   return (usd == null || !Number.isFinite(usd)) ? null : usd * EUR_PER_USD;
 }
+
+/**
+ * A single-call mode's usage with its own price on it (code mode sums per-pass prices instead). A price already
+ * carried is kept; an unpriced model or unmetered reply is null, never a fabricated 0.
+ * @param {object|null|undefined} usage
+ * @param {string} modelId - the model that served the request
+ */
+export function withRequestCost(usage, modelId) {
+  if (!usage || usage.costUsd !== undefined) return usage;
+  return { ...usage, costUsd: costFromUsage(usage, modelId).totalUsd };
+}

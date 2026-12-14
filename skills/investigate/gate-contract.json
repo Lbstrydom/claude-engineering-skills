@@ -43,6 +43,14 @@
     {
       "line": "section header, never by line. A path is durable; a path plus a line is a",
       "reason": "The citation-pinning rule in Step 3. Same class as the entry above: an authoring constraint on prose /investigate emits. The re-resolver checks pinned citations after the fact and is deliberately report-only, so nothing here gates."
+    },
+    {
+      "line": "A brief that names a command can fail **silently**: it returns a confident, well-formed, wrong",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Rationale summary of the failure the skill prevents; no gate, the full account is in references/why-two-methods.md."
+    },
+    {
+      "line": "`references/brief-skeleton.md`.** A brief never prescribes the command, offers a",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Authoring rule for the brief a model writes; no script produces or reads it, so no oracle exists (pre-existing content, moved from a longer list in the same skill)."
     }
   ]
 }

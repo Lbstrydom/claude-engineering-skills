@@ -51,7 +51,7 @@
  *
  * @module scripts/lib/git-env-sanitize
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 /**
  * Known git-local environment variable names, as of git 2.54 -- see the

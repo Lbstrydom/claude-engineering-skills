@@ -11,7 +11,8 @@
  * byte-for-byte what they were.
  *
  * Triggers are DERIVED from the gate's own inputs, never typed in: the import closure (plus the repo paths each file
- * names as a literal, the way a spawned CLI is named) of the files the gate executes. `DB_SEAM_PREFIXES` in
+ * names as a literal, the way a spawned CLI is named, and every script a module that imports child_process names in code)
+ * of the files the gate executes. `DB_SEAM_PREFIXES` in
  * db-test-container.mjs is a hand list that already drifted from this once; it is not consulted here.
  *
  * @module scripts/lib/gate-path-scope
@@ -21,6 +22,8 @@ import path from 'node:path';
 import { languageForExtension } from './file-taxonomy.mjs';
 import { describePushRange, resolvePushRange } from './push-range.mjs';
 import { parseImports, resolveSpecifier } from './module-graph.mjs';
+import { stripComments } from './strip-comments.mjs';
+import { subprocessScripts } from './gate-provenance/protected-set.mjs';
 import { SHARED_ENVIRONMENT, literalRefs, parseHeavyList, parseTierEnvelope } from './test-tier.mjs';
 import { changedFiles, readTreeAt } from './test-tier-git.mjs';
 
@@ -167,6 +170,9 @@ export function importClosure({ roots, literalFrom = [], skipLiteral = () => fal
         uncertain.push(`${f} -> ${specifier} does not resolve`);
       }
     }
+    // A library that SPAWNS a script by path has an edge no import graph sees. Read as the protected set reads it (a module
+    // that imports child_process, naming a script the tree has), with comments stripped so prose mentions add nothing.
+    queue.push(...subprocessScripts(stripComments(src), tree.files, { embedded: false }));
     const full = f.startsWith('tests/') || literalFrom.includes(f);
     for (const lit of literalRefs(src)) {
       // The skip applies ONLY to the driver files: that is where an enrolment-exempt list lives. A suite that names another

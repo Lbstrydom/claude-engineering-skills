@@ -11,7 +11,7 @@
  *
  * @module scripts/lib/test-tier-git
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 import { isSafeGitRevision } from './vcs.mjs';
 import { SELECTOR_IDENTITY_FILES } from './test-tier.mjs';

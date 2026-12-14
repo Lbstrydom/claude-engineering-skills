@@ -11,11 +11,10 @@ import {
   worstResult, checkBlocksApproval, deriveDone, MAX_SEGMENT_CHARS, MAX_PATTERN_SEGMENTS,
 } from '../scripts/lib/fleet/overlap.mjs';
 import { renderStatus, renderClaimVerdict, renderApprovable } from '../scripts/lib/fleet/render.mjs';
+import { oidOf as OID, isoOfMs as iso } from './helpers/fixtures.mjs';
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
 const H = 3_600_000;
-const iso = (ms) => new Date(ms).toISOString();
-const OID = (c) => c.repeat(40);
 
 function session(over = {}) {
   const id = over.id ?? 'feat/a';

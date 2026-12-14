@@ -10,7 +10,10 @@
  * `scripts/lib/skill-description-lint.mjs` — read that before extending this to
  * fuzzy phrase matching (it was measured and rejected: 47 noise pairs).
  *
- * Takes no flags, so `cli:flags:gate` has nothing to guard.
+ * Fourth check: the TOTAL characters of all descriptions, which every session
+ * loads, is ratcheted drift-only against `.skill-description-budget.json`.
+ * `--update-baseline` lowers the mark, never raises it (raising is a reviewed
+ * hand edit).
  *
  * Third check (scripts/lib/skill-reserved-names.mjs): no skill may carry a
  * name the host reserves for a built-in (`ship`, `ship-local`, `steward`):
@@ -19,13 +22,14 @@
  *
  * Usage:
  *   node scripts/check-skill-descriptions.mjs
+ *   node scripts/check-skill-descriptions.mjs --update-baseline
  *
  * Exit codes:
  *   0 = every description within budget and no literal collisions
  *   1 = a description over budget or unparseable, OR a phrase claimed by two
  *       or more skills, OR a skill declares `Triggers on:` but no phrase parsed
  *       (parser regression — refusing to report clean beats reporting clean
- *       having compared nothing)
+ *       having compared nothing), OR the description total drifted from its mark
  *   2 = no skills found / bad CLI input
  *
  * @module scripts/check-skill-descriptions
@@ -35,10 +39,13 @@ import path from 'node:path';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import {
   findTriggerCollisions, checkDescriptionBudget, DESCRIPTION_MAX_CHARS,
+  totalDescriptionChars, judgeDescriptionTotal, DESCRIPTION_BUDGET_FILE,
 } from './lib/skill-description-lint.mjs';
+import { readBaselineState, updatedBaseline } from './lib/size-ratchet.mjs';
+import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { findReservedNameCollisions } from './lib/skill-reserved-names.mjs';
 
-const KNOWN_FLAGS = ['--selfcheck-relocation'];
+const KNOWN_FLAGS = ['--selfcheck-relocation', '--update-baseline'];
 
 const SKILLS_DIR = path.resolve('skills');
 const G = '\x1b[32m', R = '\x1b[31m', X = '\x1b[0m', B = '\x1b[1m';
@@ -52,7 +59,7 @@ function main(argv) {
     process.stderr.write(`${err.message}\n`);
     process.exit(2);
   }
-  if (argv.length > 0) {
+  if (argv.some((a) => a !== '--update-baseline')) {
     process.stderr.write('check-skill-descriptions takes no positional arguments\n');
     process.exit(2);
   }
@@ -143,13 +150,34 @@ function main(argv) {
     );
     process.exit(1);
   }
+  const chars = totalDescriptionChars(byName);
+  const state = readBaselineState(path.resolve(DESCRIPTION_BUDGET_FILE));
+  if (argv.includes('--update-baseline')) {
+    if (state.kind === 'invalid') {
+      process.stderr.write(`refusing to overwrite an unreadable ${DESCRIPTION_BUDGET_FILE}: ${state.reason}\n`);
+      process.exit(1);
+    }
+    const files = updatedBaseline({ total: chars }, state.kind === 'ok' ? state.files : null);
+    atomicWriteFileSync(path.resolve(DESCRIPTION_BUDGET_FILE), `${JSON.stringify({
+      _description: 'Total characters of every skill description (loaded each session). Drift-only; raising it is a reviewed hand edit.',
+      files,
+    }, null, 2)}\n`);
+    process.stdout.write(`${DESCRIPTION_BUDGET_FILE}: total ${files.total}\n`);
+    return; // exit 0 by draining, not process.exit
+  }
+  const budget = judgeDescriptionTotal(chars, state);
+  if (!budget.ok) {
+    process.stderr.write(`${R}skill-descriptions: FAILED${X} — ${budget.message}\n`);
+    process.exit(1);
+  }
+
   for (const t of reservedNames.tolerated) {
     process.stderr.write(`  note: [${t.skill}] "${t.name}" is a declared host-reserved collision — ${t.reason}\n`);
   }
 
   process.stdout.write(
     `${G}skill-descriptions: clean${X} — ${names.length} skill(s), all within `
-    + `${DESCRIPTION_MAX_CHARS} chars; ${total} trigger phrase(s), 0 shared\n`,
+    + `${DESCRIPTION_MAX_CHARS} chars; ${total} trigger phrase(s), 0 shared; ${budget.message}\n`,
   );
   process.exit(0);
 }

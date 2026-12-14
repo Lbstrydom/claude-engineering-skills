@@ -60,7 +60,8 @@ const { validateLedgerForR2, buildSuppressionStats } = await import('../scripts/
 const { classifyShadowFailureSafe } = await import('../scripts/lib/audit/run-telemetry.mjs');
 const { dedupReplacementId } = await import('../scripts/lib/audit/finding-assembly.mjs');
 // Real (non-gated) exports — both directly importable without AUDIT_EXPORTS_FOR_TESTS.
-const { runLegacyProductionAudit, buildAuditRunContext } = lpa;
+const { runLegacyProductionAudit } = lpa;
+const { buildAuditRunContext } = await import('../scripts/lib/audit/audit-run-context.mjs');
 // legacy-production-audit-decomposition Phases 1-2: relocated to their own
 // modules, real (non-gated) exports.
 const { initResultCache, cachePassResult, cleanupCache } = await import('../scripts/lib/audit/pass-result-cache.mjs');
@@ -441,7 +442,7 @@ describe('buildSuppressionStats — suppression provenance', () => {
 
 describe('suppression provenance — the write side', () => {
   it('recordRunComplete maps suppressionStats onto the suppression_stats column, columnExists-guarded', () => {
-    const src = fs.readFileSync(path.resolve('scripts/lib/store/runs-findings.mjs'), 'utf-8');
+    const src = fs.readFileSync(path.resolve('scripts/lib/store/runs-findings/run-lifecycle.mjs'), 'utf-8');
     const block = src.match(/if \(stats\.suppressionStats != null[\s\S]{0,320}?\n\s*}/);
     assert.ok(block, 'recordRunComplete must map stats.suppressionStats — a builder nothing writes is inert');
     assert.match(block[0], /columnExists\('audit_runs', 'suppression_stats'/,
@@ -1240,29 +1241,13 @@ describe('an unreadable --diff file: legacy path fails loud, context-builder fai
     );
   });
 
-  it('buildAuditRunContext degrades diffText to null AND logs a distinguishing message for an unreadable --diff (deliberate fail-open, no longer silent)', async () => {
+  it('buildAuditRunContext rejects the same unreadable --diff, so the tiered path cannot run on no diff', async () => {
     const missingPath = path.join(os.tmpdir(), `lpa-missing-diff-ctx-${process.pid}-${Date.now()}.patch`);
     assert.equal(fs.existsSync(missingPath), false, 'precondition: the path must not exist');
-
-    let stderrOutput = '';
-    const originalWrite = process.stderr.write.bind(process.stderr);
-    process.stderr.write = (chunk) => { stderrOutput += chunk; return true; };
-    let result;
-    try {
-      result = await buildAuditRunContext({
-        openai: undefined,
-        planContent: '# fixture plan\n',
-        diffFile: missingPath,
-        changedFiles: [],
-      });
-    } finally {
-      process.stderr.write = originalWrite;
-    }
-
-    assert.equal(result.diffText, null, 'an unreadable --diff must degrade diffText to null (fail-open by design here)');
-    assert.equal(result.diffFile, missingPath, 'the original diffFile path is still carried through unchanged');
-    assert.match(stderrOutput, /--diff .*unreadable/, 'the degrade must be logged, not silent');
-    assert.match(stderrOutput, /degraded to null/);
+    await assert.rejects(
+      () => buildAuditRunContext({ openai: undefined, planContent: '# fixture plan\n', diffFile: missingPath, changedFiles: [] }),
+      /--diff .* is not a readable file/,
+    );
   });
 });
 
@@ -1367,7 +1352,7 @@ describe('syncFalsePositivePatterns reaches the store through an awaited durable
 // `r.written` — this fix mirrors that established, correct pattern.
 // ═══════════════════════════════════════════════════════════════════════
 describe('debt-escalation event write result is captured, not assumed (static regression guard)', () => {
-  const SRC = fs.readFileSync('scripts/lib/audit/legacy-production-audit.mjs', 'utf-8');
+  const SRC = fs.readFileSync('scripts/lib/audit/run-setup.mjs', 'utf-8');
 
   it('the newlyEscalated appendEvents call captures its return value, mirroring the debtEvents sibling call', () => {
     const blockIdx = SRC.indexOf('if (newlyEscalated.length > 0) {');
@@ -1463,7 +1448,7 @@ describe('noCloudRecording gates the session-ledger counter AND the session-mani
 // predicate FAILS on the pre-fix (bare call) shape.
 // ═══════════════════════════════════════════════════════════════════════
 describe('finalizePriorRoundOutcomes and audit.diffComplexity stay behind writeLearningState (static regression guard)', () => {
-  const SRC = fs.readFileSync('scripts/lib/audit/legacy-production-audit.mjs', 'utf-8');
+  const SRC = ['scripts/lib/audit/legacy-production-audit.mjs', 'scripts/lib/audit/run-setup.mjs'].map((p) => fs.readFileSync(p, 'utf-8')).join('\n');
 
   const finalizeGated =
     /await writeLearningState\(learningWritesAllowed,\s*\(\)\s*=>\s*finalizePriorRoundOutcomes\(\s*\{\s*outFile,\s*round,\s*ledgerFile\s*\}\s*\)\s*\)/;

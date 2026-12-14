@@ -1,12 +1,17 @@
 ---
-summary: Phase 6/6b detail — session-id minting, clickPath edges, response fields, correlationSummary, manual repair.
+summary: Phase 6/6b fields and repair.
 ---
 
 # Session save + correlation summary — detail
 
 The Phase 6 `record-persona-session` command, its payload, and the Phase 6b
 read rules stay resident in SKILL.md. This file holds the field semantics and
-history behind them.
+history behind them, and the manual-repair steps.
+
+`record-persona-session` and `record-correlation` are **side-effecting**: never
+re-run or skip on inference; if this session's own output does not show it
+completed, stop and report. Reading the response is **read-only/idempotent**
+(re-run after a compaction).
 
 ## Session id — why the CLI mints it
 
@@ -107,3 +112,80 @@ so a manual repair's hash matches the auto-emitted row it's correcting).
   audit_finding_id)`, so re-running is safe. Supplying a real `auditFindingId`
   for a hash that previously auto-emitted `audit_missed` automatically retires
   that stale NULL-match row — no separate cleanup step.
+
+## Manual repair steps (Phase 6b)
+
+Compute `personaFindingHash()` the same way the auto-correlator does
+(`references/audit-correlation.md`) so the repair matches the row it corrects.
+**When one of the two repair cases applies, run exactly one command per
+finding being corrected** — payload via a Write-tool file under `.audit/`
+passed as `--payload-file`, not a shell-quoted `--json` string or heredoc
+(`references/shell-safe-payloads.md` §Manual correlation repair):
+
+1. Write `.audit/correlation-repair-SUFFIX.json` (`SUFFIX`: 8 random hex
+   characters, per invocation) with the Write tool:
+   ```json
+   {
+     "personaSessionId": "the sessionId from Phase 6",
+     "personaFindingHash": "personaFindingHash() of the persona finding",
+     "personaSeverity": "P0|P1",
+     "auditFindingId": "the matching audit_findings.id, or omit if none",
+     "auditRunId": "the matched run id, or omit",
+     "correlationType": "confirmed_hit | audit_missed | severity_understated | audit_false_positive | severity_overstated",
+     "matchScore": 0.0,
+     "matchRationale": "one line"
+   }
+   ```
+2. Pass the path (do not pipe: PowerShell 5.1 corrupts non-ASCII text):
+   ```bash
+   node scripts/cross-skill.mjs record-correlation --payload-file .audit/correlation-repair-SUFFIX.json
+   ```
+
+Idempotent (dedupes on session + hash + audit finding). Do **not** loop this
+over every P0/P1 finding. See §Manual repair — background, above,
+and `references/audit-correlation.md` for the classification rules.
+
+## Building `clickPath` (reachability evidence for `/nav-audit`)
+
+One entry per Act step that *moved or activated something* (click / navigate /
+open / submit):
+
+```json
+{ "step": <1-based step number>,
+  "action": "click|navigate|type|fill|select|hover|scroll|press|submit|wait",
+  "url": "<the page URL AFTER the step settled>",
+  "targetText": "<visible label of the control you acted on, ≤80 chars, or null>" }
+```
+
+`targetText` is the control's visible label — typed input values stay out of
+the payload. Omit the field (not `[]`) if you tracked no path.
+See §`clickPath` edges above.
+
+## Reporting the summary (Phase 6b)
+
+Echo the counts — `candidates`, `route`, `fuzzy`, `missed`, `skippedExisting`,
+`malformed`, `writeFailed` — into the report.
+
+Use `record-correlation` **only** to:
+1. **Repair a false auto-emitted `audit_missed`** into a real match (supplying
+   a real `auditFindingId` retires the stale row automatically).
+2. **Emit `audit_false_positive` or `severity_overstated`** — human-judgment
+   types, never auto-emitted.
+
+## Reading attempted and reason
+
+`attempted: false` means the correlator didn't run at all — `reason` says why
+(`disabled-by-flag`, `no-repo-identity`, `no-p0p1-findings`,
+`p0p1-shape-mismatch`, `session-write-failed`). **`p0p1-shape-mismatch` is
+never benign**: you declared `p0Count`/`p1Count` above zero but not one entry
+in `findings` carried a `severity` of `P0`/`P1`, so nothing could be
+correlated. Fix the payload and re-post — every finding needs `severity`
+(see Phase 3), not a differently-named field. `attempted: true` with a `reason` still set
+(`no-candidate-runs`, `candidate-read-failed`, `existence-check-failed`) means
+it tried but couldn't compare against anything real — in BOTH cases, **zero
+correlation rows were written**, which is correct (an empty candidate set is
+not evidence of an audit miss — never treat it as one). `malformed > 0`
+(findings missing `element`/`observed`) were quarantined, correctly.
+`writeFailed > 0` is the one state
+worth flagging loudly in the debrief (a real DB write failed for some
+findings; already logged to stderr by the correlator).

@@ -16,7 +16,7 @@
  *
  * @module scripts/lib/fleet/gh-batch
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from '../child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { assertKnownFlags } from '../cli-io.mjs';
 import { isInvokedAsScript } from '../cli-entry.mjs';

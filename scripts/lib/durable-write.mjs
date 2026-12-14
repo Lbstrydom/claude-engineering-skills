@@ -48,13 +48,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 import {
   writeEnvelope, parseEnvelopeFrame, drainEnvelopes, assertSafeFingerprint,
   REJECTED_SUBDIR,
 } from './outbox-envelope.mjs';
 import { spillConfig } from './config.mjs';
+import { redactObject } from './redact.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { normalizePostgresError } from './db/errors.mjs';
 
@@ -157,6 +158,19 @@ function fingerprintFor(writerId, payload, spec) {
 }
 
 /**
+ * Finding details quote source lines, so secrets are redacted ONCE, before both the live attempt and the envelope: a replay then
+ * writes exactly what the first attempt would have, and no secret sits in `spill/`, `lost/` or `rejected/` (the last two never
+ * drain). A clean payload is returned unchanged; one that cannot be serialised never reaches disk and is left to fail below.
+ */
+function redactPayload(payload) {
+  let plain;
+  try { plain = JSON.parse(JSON.stringify(payload)); } catch { return payload; }
+  // Outside the try on purpose: a redaction fault must never fall back to the unredacted payload.
+  const { redacted, count } = redactObject(plain, { depth: 64 });
+  return count > 0 ? redacted : payload;
+}
+
+/**
  * Perform a durable audit-store write.
  *
  * Write-ahead: the envelope lands on disk BEFORE the attempt, so a process that
@@ -173,7 +187,7 @@ function fingerprintFor(writerId, payload, spec) {
  * @param {{repoRoot?: string}} [opts]
  * @returns {Promise<{outcome:'written'|'spilled'|'lost'|'skipped', writerId:string, error?:string}>}
  */
-export async function durableWrite(writerId, payload, { repoRoot = process.cwd() } = {}) {
+export async function durableWrite(writerId, rawPayload, { repoRoot = process.cwd() } = {}) {
   const spec = _registry.get(writerId);
   if (!spec) {
     // Programmer error, not a store failure: a write nobody can replay is
@@ -183,6 +197,8 @@ export async function durableWrite(writerId, payload, { repoRoot = process.cwd()
       + `Register it in scripts/lib/audit-store-writers.mjs (registered: ${registeredWriters().join(', ') || 'none'}).`,
     );
   }
+
+  const payload = redactPayload(rawPayload);
 
   // The fingerprint is derived by serialising the payload, so a payload that
   // cannot be serialised (a cycle, a BigInt) throws HERE — before any store
@@ -388,7 +404,8 @@ export function isConnectionScoped(err) {
   // serialisation failure as artifact-scoped explicitly.
   //
   // So discriminate on the SCOPE the code describes:
-  const code = String(err?.code || '');
+  // The classifier's code, not `err.code`: it finds one wrapped in a `cause`.
+  const code = String(normalizePostgresError(err).nativeCode || '');
   // NO CODE AT ALL is not "not a connection error" (verification gate G2).
   // `normalizePostgresError` deliberately supports legacy `pg` wrappers that
   // strip `err.code` by matching the message instead — measured: a bare
@@ -609,7 +626,7 @@ async function drainLocked({ repoRoot, cap, isConnectionError, isTracked }) {
       }
 
       try {
-        const res = await spec.replay(envelope.payload);
+        const res = await spec.replay(envelope.payload, { fromSpill: true });
         if (res?.applied === true) return true;
         // A clean "not applied" (cloud off mid-drain, a declining adapter) is
         // NOT the artifact's fault, so it does not consume the retry budget.

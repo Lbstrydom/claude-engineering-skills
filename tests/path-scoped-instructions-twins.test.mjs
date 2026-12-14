@@ -20,7 +20,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { rmrfBestEffort } from './helpers/fixtures.mjs';
 import { fileURLToPath } from 'node:url';
-import { parse as parseYaml } from 'yaml';
+import { parseRuleFile } from '../scripts/lib/path-rules.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RULES = '.claude/rules';
@@ -50,27 +50,17 @@ function splitApplyTo(s) {
   return out.map(x => x.trim()).filter(Boolean);
 }
 
-/**
- * The YAML header, parsed by a real YAML parser: a malformed header is a problem,
- * never a best-effort extraction. Returns { error } or { paths, applyTo }.
- * EOLs are folded for PARSING only; the twin comparison below is on raw bytes.
- */
+/** The rule header through the SHARED parser (scripts/lib/path-rules.mjs), plus the `applyTo` key only the twin needs. */
 function frontmatter(text) {
-  const m = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n/g, '\n'));
-  if (!m) return { error: 'no YAML frontmatter' };
-  let doc;
-  try { doc = parseYaml(m[1]); } catch (e) { return { error: `frontmatter is not valid YAML (${e.message.split('\n')[0]})` }; }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { error: 'frontmatter is not a mapping' };
-  const { paths, applyTo } = doc;
-  if (paths !== undefined && !(Array.isArray(paths) && paths.every(p => typeof p === 'string' && p.trim()))) {
-    return { error: 'paths: must be a list of non-empty strings' };
-  }
+  const rule = parseRuleFile(text);
+  if (rule.kind === 'invalid') return { error: rule.reason };
+  const { applyTo } = rule.data;
   if (applyTo !== undefined && typeof applyTo !== 'string') return { error: 'applyTo: must be a string' };
-  return {
-    paths: paths ?? [],
-    applyTo: applyTo === undefined ? null : splitApplyTo(applyTo),
-  };
+  return { paths: rule.kind === 'scoped' ? rule.paths : [], applyTo: applyTo === undefined ? null : splitApplyTo(applyTo) };
 }
+
+/** A glob made of wildcards alone matches everything, which makes a "path-scoped" rule AGENTS.md by another name. */
+const isMatchEverything = (g) => /^[*?/]+$/.test(g);
 
 /** Every reason the two directories under `root` are not a faithful twin set. */
 function twinProblems(root) {
@@ -91,6 +81,8 @@ function twinProblems(root) {
     const fm = frontmatter(a.toString('utf8'));
     if (fm.error) { problems.push(`${t}: ${fm.error}`); continue; }
     if (fm.paths.length === 0) { problems.push(`${t}: no paths: list (an unscoped rule loads every session)`); continue; }
+    const greedy = fm.paths.filter(isMatchEverything);
+    if (greedy.length) { problems.push(`${t}: match-everything glob ${greedy.join(', ')}`); continue; }
     if (!fm.applyTo || fm.applyTo.length === 0) { problems.push(`${t}: no applyTo: (Copilot would never attach it)`); continue; }
     if ([...fm.paths].sort().join('\n') !== [...fm.applyTo].sort().join('\n')) {
       problems.push(`${t}: paths and applyTo name different globs`);
@@ -157,11 +149,15 @@ test('negative controls: each defect is named', () => {
     /^x: frontmatter is not valid YAML/);
 
   assert.deepEqual(twinProblems(pair("---\napplyTo: 'a/**'\npaths: 'a/**'\n---\nbody\n")),
-    ['x: paths: must be a list of non-empty strings']);
+    ['x: `paths` must be a short, non-empty list of repo-relative globs']);
   assert.deepEqual(twinProblems(pair("---\napplyTo: ['a/**']\npaths:\n  - \"a/**\"\n---\nbody\n")),
     ['x: applyTo: must be a string']);
 
   assert.deepEqual(twinProblems(pair("---\napplyTo: 'a/**'\npaths:\n  - \"a/**\"\n  - \"b.mjs\"\n---\nbody\n")),
     ['x: paths and applyTo name different globs']);
+
+  for (const g of ['**', '**/*', '*', '**/**', '*/**']) {
+    assert.deepEqual(twinProblems(pair(`---\napplyTo: '${g}'\npaths:\n  - "${g}"\n---\nbody\n`)), [`x: match-everything glob ${g}`]);
+  }
 });
 

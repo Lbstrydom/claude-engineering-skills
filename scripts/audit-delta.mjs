@@ -21,7 +21,7 @@ import './lib/help-guard-run.mjs';
  *
  * @module scripts/audit-delta
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

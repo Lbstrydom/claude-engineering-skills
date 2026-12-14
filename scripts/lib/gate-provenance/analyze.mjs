@@ -10,7 +10,7 @@
  *
  * @module scripts/lib/gate-provenance/analyze
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { classifyGateDiff, needsAuthorization, GATE_DIFF_CONTRACT_VERSION } from './classify.mjs';
 import { buildSnapshot, loadSide, computeProtected, runGate } from './snapshot.mjs';

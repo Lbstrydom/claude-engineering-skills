@@ -31,6 +31,7 @@
  */
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import path from 'node:path';
+import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 
 const DOCS_DIR = path.resolve('docs');
 
@@ -59,14 +60,37 @@ const HINT = [
   ['docs/personal/', 'not project documentation'],
 ];
 
+/** Refuses a flag or `--format` value it would otherwise ignore. Returns whether JSON was asked for. */
+function parseArgs(argv) {
+  assertKnownFlags(argv, ['--format', '--help'], { cli: 'check-docs-placement' });
+  let json = false;
+  for (let i = 2; i < argv.length; i++) {
+    if (argv[i] === '--help') continue;
+    const [flag, inline] = argv[i].split(/=(.*)/s);
+    if (flag !== '--format') throw new ArgvError(`check-docs-placement: unexpected argument "${argv[i]}"`);
+    const value = inline ?? argv[++i];
+    if (value !== 'json') throw new ArgvError(`check-docs-placement: --format takes "json", got "${value ?? ''}"`);
+    json = true;
+  }
+  return json;
+}
+
 function main() {
-  const jsonOut = process.argv.includes('--format') &&
-    process.argv[process.argv.indexOf('--format') + 1] === 'json';
+  let jsonOut;
+  try {
+    jsonOut = parseArgs(process.argv);
+  } catch (err) {
+    if (!(err instanceof ArgvError)) throw err;
+    console.error(err.message);
+    process.exitCode = 2;
+    return;
+  }
 
   if (!fs.existsSync(DOCS_DIR)) {
     if (jsonOut) console.log(JSON.stringify({ ok: false, error: 'docs/ not found' }));
     else console.error(`${R}docs/ not found${X}`);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   const rootFiles = fs.readdirSync(DOCS_DIR, { withFileTypes: true })
@@ -85,7 +109,8 @@ function main() {
       unexpected,
       staleAllowlistEntries: stale,
     }, null, 2));
-    process.exit(unexpected.length > 0 ? 1 : 0);
+    process.exitCode = unexpected.length > 0 ? 1 : 0;
+    return;
   }
 
   if (stale.length) {
@@ -94,7 +119,7 @@ function main() {
 
   if (unexpected.length === 0) {
     console.log(`${G}✓${X} docs/ root clean — ${rootFiles.length} file(s), all allowlisted`);
-    process.exit(0);
+    return;
   }
 
   console.error(`\n${R}${B}✗ ctx/docs-root-placement${X} — ${unexpected.length} unexpected file(s) at docs/ root\n`);
@@ -105,7 +130,7 @@ function main() {
   console.error(`\nFull decision rule: ${B}docs/README.md${X}`);
   console.error(`${D}If this really is a new generated/tool-owned artefact, add it to`);
   console.error(`ROOT_ALLOWLIST in scripts/check-docs-placement.mjs with the tool that owns it.${X}\n`);
-  process.exit(1);
+  process.exitCode = 1;
 }
 
 main();

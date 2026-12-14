@@ -10,7 +10,7 @@ import { AUTOCRLF_ENABLED, AUTOCRLF_DISABLED } from '../eol-hazard.mjs';
 import path from 'node:path';
 
 import { ALL_GATES, runGates } from '../sync-isolation-verify.mjs';
-import { detectPackageManager, playwrightInstallHint, playwrightBootstrapHint } from '../package-manager.mjs';
+import { detectPackageManager, displayCommand, displayDlx, playwrightInstallHint, playwrightBootstrapHint } from '../package-manager.mjs';
 import { resolveMainWorktree, planHydration, stampNamesCommit, SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH } from '../../skills-hydrate.mjs';
 import { checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from '../worktree-preflight.mjs';
 import { readBundleStamp } from '../upstream/commands.mjs';
@@ -53,9 +53,24 @@ function computeSyncGateResults(ctx) {
   return byGate;
 }
 
-function syncGateProbe({ gate, id, title, fix }) {
+/** `npx` / `pnpm dlx` / … for `spec`, in the dialect of the repository being examined. */
+function dlxHint(root, argv) {
+  return displayDlx(detectPackageManager(root).name, argv);
+}
+
+/** "Run your skills:hydrate script", spelled for this repository. */
+function runScriptFix(script) {
+  return (ctx) => `Run: ${displayCommand(detectPackageManager(ctx.subjectRoot).name, ['run', script])}`;
+}
+
+/** The bundle being diagnosed (a fork re-syncs from itself), as a `github:` spec. */
+const bundleSpec = (bundleRoot) => `github:${resolveBundleGithubSpec(bundleRoot)}`;
+
+function syncGateProbe({ gate, id, title, fix, resync = false }) {
   return {
-    id, title, class: 'repo', fix,
+    id, title, class: 'repo',
+    fix: resync ? `${fix} From the repository root, run the bundle's github: spec on . with your package manager's one-off runner.` : fix,
+    ...(resync && { fixFor: (ctx) => `${fix} From the repository root, run: ${dlxHint(ctx.subjectRoot, [bundleSpec(ctx.bundleRoot), '.'])}` }),
     run(ctx) {
       const r = computeSyncGateResults(ctx).get(gate);
       if (!r) return { status: 'error', detail: `gate ${gate} missing from runGates output` };
@@ -83,7 +98,7 @@ const SYNC_ISOLATION_PROBES = [
   }),
   syncGateProbe({
     gate: '2B', id: 'sync/manifest-hydration', title: 'Manifest -> disk hydration (sync gate 2B)',
-    fix: 'Re-sync: npx github:Lbstrydom/claude-engineering-skills <this-repo>',
+    fix: 'Re-sync.', resync: true,
   }),
   syncGateProbe({
     gate: '2C', id: 'sync/orphaned-tooling', title: 'Orphaned synced tooling (sync gate 2C)',
@@ -91,11 +106,11 @@ const SYNC_ISOLATION_PROBES = [
   }),
   syncGateProbe({
     gate: '3', id: 'sync/stale-paths', title: 'Stale-path / ownership (sync gate 3)',
-    fix: 'Re-sync to reconcile ownership: npx github:Lbstrydom/claude-engineering-skills <this-repo>',
+    fix: 'Re-sync to reconcile ownership.', resync: true,
   }),
   syncGateProbe({
     gate: '4', id: 'sync/fresh-clone-contract', title: 'Fresh-clone executable contract (sync gate 4)',
-    fix: 'Re-sync — a file required for a fresh clone to run is missing or broken: npx github:Lbstrydom/claude-engineering-skills <this-repo>',
+    fix: 'Re-sync — a file required for a fresh clone to run is missing or broken.', resync: true,
   }),
   syncGateProbe({
     gate: '5', id: 'sync/npm-script-reconciliation', title: 'npm-script reconciliation (sync gate 5)',
@@ -107,7 +122,7 @@ const SYNC_ISOLATION_PROBES = [
   }),
   syncGateProbe({
     gate: '7', id: 'sync/gitignore-managed-block', title: '.gitignore managed block (sync gate 7)',
-    fix: 'Re-sync to restore the managed .gitignore block: npx github:Lbstrydom/claude-engineering-skills <this-repo>',
+    fix: 'Re-sync to restore the managed .gitignore block.', resync: true,
   }),
   syncGateProbe({
     gate: '8', id: 'sync/skill-surface-shadowing', title: 'Skill-surface shadowing (sync gate 8)',
@@ -119,7 +134,7 @@ const SYNC_ISOLATION_PROBES = [
   }),
   syncGateProbe({
     gate: '10', id: 'sync/mcp-managed-parity', title: 'MCP parity on the managed servers (sync gate 10)',
-    fix: 'Re-sync so .mcp.json and .vscode/mcp.json agree on the managed servers (MCP_PARITY_MISMATCH / MCP_PARITY_UNMEASURED), or declare the divergence in .sync-overrides.json: npx github:Lbstrydom/claude-engineering-skills <this-repo>',
+    fix: 'Re-sync so .mcp.json and .vscode/mcp.json agree on the managed servers (MCP_PARITY_MISMATCH / MCP_PARITY_UNMEASURED), or declare the divergence in .sync-overrides.json.', resync: true,
   }),
 ];
 
@@ -175,15 +190,15 @@ const HYDRATION_PROBES = [
     // manager's own binary, so "npm run" is a stand-in for "your package
     // manager's run-script form" (round-3 audit M2/M12) — pnpm/yarn/bun all
     // read the same scripts/skills:hydrate entry, just invoked differently.
-    fix: 'Run your package manager\'s "skills:hydrate" script (e.g. `npm run skills:hydrate`, `pnpm run skills:hydrate`).',
+    fix: 'Run your package manager\'s "skills:hydrate" script.',
+  fixFor: runScriptFix('skills:hydrate'),
     run(ctx) {
       const plan = computeHydrationPlan(ctx);
       // Round-5 audit M12: a package.json that exists but couldn't be
       // read/parsed is a repo-integrity problem, not "no package name" —
-      // surfacing it as unknown (rather than silently falling through to
-      // whatever plan.code a null name produced) tells the operator what's
-      // actually wrong instead of a possibly-unrelated hydration verdict.
-      if (plan.packageNameError) return { status: 'unknown', detail: plan.packageNameError };
+      // it FAILS the probe (an `unknown` passes --gate), rather than falling through to
+      // whatever hydration verdict a null name happens to produce.
+      if (plan.packageNameError) return { status: 'fail', detail: plan.packageNameError };
       if (plan.code === 'source-repo') return { status: 'not_applicable', detail: plan.message };
       if (plan.code === 'main-checkout') return { status: 'pass', detail: plan.message };
       if (plan.code === 'no-git' || plan.code === 'no-tooling-in-main' || plan.code === 'no-stamp') {
@@ -200,7 +215,7 @@ const HYDRATION_PROBES = [
     fix: CONSUMER_HYDRATE_NPM_SCRIPT,
     run(ctx) {
       const plan = computeHydrationPlan(ctx);
-      if (plan.packageNameError) return { status: 'unknown', detail: plan.packageNameError };
+      if (plan.packageNameError) return { status: 'fail', detail: plan.packageNameError };
       if (plan.code === 'source-repo') {
         return { status: 'not_applicable', detail: 'source repo — tooling is tracked, no remedy needed' };
       }
@@ -433,7 +448,8 @@ const BROWSER_PROBE = {
   // human/JSON report actually surfaces (round-3 audit M2/M12: this fix
   // string previously claimed the detail carried this but the code never
   // actually called playwrightInstallHint/playwrightBootstrapHint).
-  fix: 'npx playwright install chromium (see the finding detail for the package-manager-correct form)',
+  fix: 'Install the Playwright chromium browser (see the finding detail for the command).',
+  fixFor: (ctx) => playwrightInstallHint(ctx.subjectRoot),
   async run(ctx) {
     const pw = await checkPlaywrightAvailable();
     if (!pw.available) {
@@ -531,14 +547,16 @@ const NAMED_COMMAND_PROBES = [
     id: 'machine/runner-doctor',
     title: 'GitHub Actions self-hosted runner feasibility',
     class: 'machine',
-    fix: 'Run your package manager\'s "runner:doctor" script (e.g. `npm run runner:doctor`).',
+    fix: 'Run your package manager\'s "runner:doctor" script.',
+    fixFor: runScriptFix('runner:doctor'),
     run: () => ({ status: 'not_applicable', detail: 'run the "runner:doctor" script yourself — reads your own gh identity' }),
   },
   {
     id: 'machine/azure-routes',
     title: 'Azure work-profile routes + credentials',
     class: 'machine',
-    fix: 'Run your package manager\'s "azure:routes" script (e.g. `npm run azure:routes`).',
+    fix: 'Run your package manager\'s "azure:routes" script.',
+    fixFor: runScriptFix('azure:routes'),
     run: () => ({ status: 'not_applicable', detail: 'run the "azure:routes" script yourself — only relevant under the Azure work profile' }),
   },
 ];
@@ -591,7 +609,7 @@ const PROVENANCE_PROBE = {
       status: 'warn',
       detail: `resolved bundle ${ctx.resolvedBundleSha.slice(0, 12)} != consumer's synced SHA `
         + `${stamp.commitSha.slice(0, 12)} — to re-sync at the consumer's own recorded SHA: `
-        + `npx github:${resolveBundleGithubSpec(ctx.bundleRoot)}#${stamp.commitSha} ${ctx.subjectRoot}`,
+        + dlxHint(ctx.subjectRoot, [`${bundleSpec(ctx.bundleRoot)}#${stamp.commitSha}`, ctx.subjectRoot]),
     };
   },
 };

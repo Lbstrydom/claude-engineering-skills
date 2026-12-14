@@ -61,6 +61,7 @@ import { recordRunDiff } from './store/run-diffs.mjs';
 import { recordLlmCalls } from './store/llm-calls.mjs';
 import { recordAdjudicationEvent } from './store/adjudication-events.mjs';
 import { recordEquivalence } from './store/model-ab.mjs';
+import { recordBandCalibration } from './store/arch/snapshots.mjs';
 
 /**
  * Turn a store receipt into a `durableWrite` result.
@@ -205,7 +206,7 @@ export function registerAuditStoreWriters() {
   registerWriter('audit.runComplete', {
     schemaVersion: 1,
     rowKey: (row) => `${row.run_id}`,
-    replay: (payload) => receipt(recordRunComplete(payload.runId, payload.stats)),
+    replay: (payload, { fromSpill } = {}) => receipt(recordRunComplete(payload.runId, payload.stats, { fromSpill })),
   });
 
   // ── audit.convergenceState ────────────────────────────────────────────────
@@ -289,12 +290,25 @@ export function registerAuditStoreWriters() {
       : { applied: false, rows: 0, reason: 'no-round' }),
   });
 
+  // ── arch.bandCalibration ──────────────────────────────────────────────
+  // Keyed on the repo: one calibration per repo, ordered by `computedAt` INSIDE the write (an older replay is refused as `superseded`,
+  // which is an applied outcome), so replaying a spilled envelope late cannot overwrite a newer floor.
+  registerWriter('arch.bandCalibration', {
+    schemaVersion: 1,
+    rowKey: (row) => `${row.repoId}`,
+    // The ordering stamp is part of the envelope and is REQUIRED here: a replay that minted its own would carry the drain time, which is
+    // later than every write it is meant to lose to.
+    replay: (payload) => receipt(typeof payload?.computedAt === 'string' && !Number.isNaN(Date.parse(payload.computedAt))
+      ? recordBandCalibration(payload.repoId, payload.calibration, { computedAt: payload.computedAt })
+      : Promise.resolve({ applied: false, error: new Error('arch.bandCalibration payload has no valid computedAt — refusing to order it by replay time') })),
+  });
+
   // ── audit.suppressionEvents ───────────────────────────────────────────────
   // Same shape, same reason: a plain multi-row INSERT into `suppression_events`.
   registerWriter('audit.suppressionEvents', {
     schemaVersion: 1,
     replay: (payload) => receipt(
-      recordSuppressionEvents(payload.runId, payload.suppressionResult),
+      recordSuppressionEvents(payload.runId, payload.suppressionResult, { repoId: payload.repoId }),
     ),
   });
 

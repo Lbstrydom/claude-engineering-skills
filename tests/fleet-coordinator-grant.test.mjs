@@ -118,6 +118,32 @@ describe('parseShipBatchGrant: everything else refuses, with its own code', () =
     assert.deepEqual([r.ok, r.code], [false, 'grant-mismatch']);
     assert.match(r.reason, /HTML comment/);
   });
+  for (const [name, open] of [['<pre>', '<pre>'], ['<script>', '<script>'], ['<style>', '<style>'], ['<textarea>', '<textarea>'],
+    ['a processing instruction', '<?php'], ['a declaration', '<!DOCTYPE html'], ['CDATA', '<![CDATA[']]) {
+    it(`a ${name} HTML opener above the section refuses the grant (fail closed)`, () => {
+      const r = parseShipBatchGrant(`${open}\n\n${dated}\n`);
+      assert.deepEqual([r.ok, r.code], [false, 'grant-mismatch']);
+      assert.match(r.reason, /HTML block opener/);
+    });
+  }
+  it('an opener after a comment that swallowed a processing-instruction opener is still seen', () => {
+    const r = parseShipBatchGrant(`<!--\n<?\n-->\n<script>\n?>\n\n${dated}\n`);
+    assert.deepEqual([r.ok, r.code], [false, 'grant-mismatch']);
+  });
+  it('a <div> directly above the heading, or anywhere above it after other text, refuses', () => {
+    for (const text of [`<div>\n${dated}\n`, `# Intro\n<custom>\n${dated}\n`, `some text\n<div>\n\n${dated}\n`]) {
+      const r = parseShipBatchGrant(text);
+      assert.deepEqual([r.ok, r.code], [false, 'grant-mismatch'], text);
+      assert.match(r.reason, /HTML block opener/);
+    }
+  });
+  it('a <div> block swallows a following fence opener: the fence that really opens is the second one, so the grant is fenced', () => {
+    const r = parseShipBatchGrant(`<div>\n\`\`\`\n\n\`\`\`\n${dated}\n`);
+    assert.deepEqual([r.ok, r.code], [false, 'grant-mismatch']);
+  });
+  it('a <!-- shown inside a CLOSED fence does not count as an open comment (the control)', () => {
+    assert.equal(parseShipBatchGrant(`\`\`\`html\n<!-- example\n\`\`\`\n\n${dated}\n`).ok, true);
+  });
   it('a CLOSED comment earlier in the file does not hide a real grant (the control)', () => {
     assert.equal(parseShipBatchGrant(`<!-- an old note -->\n\n${dated}\n`).ok, true);
   });

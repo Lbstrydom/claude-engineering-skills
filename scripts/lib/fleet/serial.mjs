@@ -34,14 +34,13 @@
  *
  * @module scripts/lib/fleet/serial
  */
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { retrySync } from '../retry-transient-fs.mjs';
 import { lsRemote } from './remote-read.mjs';
-import { withFileLockSync } from '../file-lock.mjs';
+import { withFileLockSync, sleepSync } from '../file-lock.mjs';
 import { OID_RE } from './contracts.mjs';
 import { TRAIN_ID_RE, assertManaged, fleetDir, readTrain } from './registry.mjs';
 import { approvable } from './overlap.mjs';
@@ -55,6 +54,8 @@ import {
   AttemptSchema, CHAIN_VERDICTS, FAULTS, FinalizedSchema, HALT_VERDICTS, HaltSchema, MAX_HEAD_CHURN, OutcomeSchema, PolicySchema,
   classifyMerged, isTerminal, summariseRun, validatePolicyRun, verdictOf,
 } from './member-outcome.mjs';
+import { short } from './format.mjs';
+import { classifyBehind } from './behind-class.mjs';
 
 /** The restack remedy, rendered shell-safe (a branch name is data, never shell syntax). */
 const restackCmd = (id) => renderCommand(['fleet', 'restack', id]);
@@ -174,7 +175,6 @@ function ghJson(deps, cwd, args) {
 }
 
 const viewPr = (deps, cwd, s) => ghJson(deps, cwd, ['pr', 'view', String(s.prNumber), '-R', s.repo, '--json', SERIAL_VIEW_FIELDS.join(',')]);
-const short = (o) => String(o ?? '?').slice(0, 12);
 
 /** The base branch's tip on the remote right now, for `messageFor`; `null` when it cannot be read. */
 function baseTip({ deps, cwd, run }) {
@@ -228,7 +228,7 @@ export function classifyUpdatedHead({ deps, cwd, s, run, h, priorHead }) {
  * @param {{cwd: string, trainId: string, deps?: object, requiredChecks?: string[], requiredChecksError?: string|null,
  *   sleep?: (ms: number) => void, timings?: object, messageFor?: MessageFor, policy?: object}} a
  */
-export function runSerial({ cwd, trainId, deps = defaultDeps(), requiredChecks, requiredChecksError = null, sleep = sleepMs, timings = {}, messageFor, policy }) {
+export function runSerial({ cwd, trainId, deps = defaultDeps(), requiredChecks, requiredChecksError = null, sleep = sleepSync, timings = {}, messageFor, policy }) {
   if (policy && typeof messageFor === 'function') throw new Error('runSerial takes messageFor (ship-train) or policy (ship-batch, rollup), never both');
   const dir = fleetDir(cwd);
   const T = { poll: SERIAL_POLL_MS, updatePoll: UPDATE_POLL_MS, updateWait: UPDATE_WAIT_MS, mergeWait: MERGE_WAIT_MS, ...timings };
@@ -243,7 +243,6 @@ const NEXT = Object.freeze({ kind: 'next' });
 const AGAIN = Object.freeze({ kind: 'again' });
 const fault = (kind, reason, extra = {}) => ({ kind: 'fault', fault: { kind, reason, ...extra } });
 const upper = (x) => String(x ?? '').toUpperCase();
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 
 /** Persist an outcome pair (and optional run-level fields) in ONE write: phase and outcome are never written apart (§2.1 invariant 2). */
 function commit(st, i, patch, extra = {}) {
@@ -276,6 +275,8 @@ export function mergeWithCiPermit(st, s, h, { extraArgs = [], beforeMerge } = {}
   if (decision.disposition !== 'permit') return { attempted: false, evidence, decision };
   if (beforeMerge) beforeMerge(evidence);
   const m = st.deps.gh(['pr', 'merge', String(s.prNumber), '-R', s.repo, '--squash', ...extraArgs, '--match-head-commit', evidence.head], st.cwd);
+  // Both merge loops then watch for up to `mergeWait` in case it landed anyway; without this line that reads as a hang.
+  if (!m.ok) process.stderr.write(`fleet: gh pr merge of #${s.prNumber} failed (${m.reason}); still watching the PR for up to ${Math.round(st.T.mergeWait / 1000)}s in case it merged\n`);
   return { attempted: true, evidence, m };
 }
 
@@ -436,6 +437,18 @@ function policyMerge(st, i, h) {
 }
 
 /**
+ * A BEHIND member under a policy is never updated (G2); what differs is WHY it is behind (docs/plans/coordinator-aggregate-ship.md 2.4):
+ * only by this batch's own recorded squash commits (`behind-own-batch`: a strict repo lands one member per build, rebuild or roll up),
+ * or by anything else, or unmeasured (`behind-base`, the conservative default).
+ */
+function behindFault(st, s, h) {
+  const { deps, cwd, run } = st;
+  const c = classifyBehind({ deps, cwd, run, s, h, tip: baseTip({ deps, cwd, run }) });
+  if (c.kind === 'own-batch') return fault('behind-own-batch', `behind-own-batch: PR #${s.prNumber} is behind ${run.base} only by this batch's own merges (${c.reason}); a policy run never updates a branch on the remote, and a repo that requires up-to-date branches lands one member per build — rebuild the train or land a rollup`);
+  return fault('behind', `behind-base: PR #${s.prNumber} is behind ${run.base} (${c.kind}: ${c.reason}); a policy run never updates a branch on the remote — restack, re-ship, or /ship-checked`);
+}
+
+/**
  * One pass over member `i`. Returns `NEXT` (decided or merged), `AGAIN` (re-verify from the top) or `fault(...)`. It cannot stop
  * the run: the loop alone holds `stop`, and maps every fault through `FAULTS` (§2.2).
  */
@@ -489,7 +502,7 @@ function stepMember(st, i) {
   }
   const ms = upper(d.mergeStateStatus);
   if (ms === 'DIRTY') return fault('conflict', `PR #${s.prNumber} now conflicts with ${run.base} — run \`${restackCmd(s.id)}\` and push, then --resume`);
-  if (ms === 'BEHIND' && policy) return fault('behind', `behind-base: PR #${s.prNumber} is behind ${run.base}; a policy run never updates a branch on the remote — restack, re-ship, or /ship-checked`);
+  if (ms === 'BEHIND' && policy) return behindFault(st, s, h);
   if (ms === 'BEHIND') {
     if (s.updates >= MAX_UPDATES_PER_PR) return fault('update-churn', `PR #${s.prNumber} fell behind ${run.base} ${s.updates} times; the base is moving too fast — resume later`);
     st.setStep(i, { step: 'update', priorHead: h, head: h });
@@ -757,4 +770,3 @@ function finishSerial({ dir, trainId, deps, r }) {
   return { ...r, train: t };
 }
 
-function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }

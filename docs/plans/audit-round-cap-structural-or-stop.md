@@ -591,9 +591,10 @@ Human call (pick one; record it in the plan's audit trail):
 
 Recorded where the build met the code; none changes a decision.
 
-- **`_suppression` is a count, not the findings.** A round result stores `{kept, suppressed, reopened}`, so the re-raised
-  findings are not on disk. Recurrence counts the findings that SURVIVED each round; suppressed re-raises are totalled and
-  reported (`N re-raise(s) suppressed (not clustered)`). The card says so.
+- **Suppressed re-raises count towards recurrence** (debt `b74b6cf23c00`, 2026-12-14). A code-mode result stores the
+  suppressed entries and a plan-mode result stores `suppressedFindings` beside its count; each adds its round to the
+  clusters it links to. Where a count has no placeable finding (an older result file), rule 1 reads
+  `unmeasured (N suppressed re-raises)`, never rigour-polish.
 - **Readers.** The debt ledger, recurring clusters, pending triage and fleet proposals are read in-process
   (`resolveDebtReadContext`/`loadAuthoritativeDebt`, the two strict readers, `readProposals`); upstream issues and
   unremediated acceptances go through `gatherBacklogEnvelopes` (new optional `readers` argument, default unchanged);
@@ -610,5 +611,10 @@ Recorded where the build met the code; none changes a decision.
   `openai-audit.mjs` are size-ratcheted, so the new store code and the usage text live in their own modules.
 - **`write-ledger-entries.mjs` finalizes only when the result carries `_cloudRunId`** and every finding has a ruling; a
   local-only audit keeps the old path. `--no-finalize` opts out.
+  - **Accepted limit (Louis, 2026-12-14; debt `9145ccf4b2fd`)**: a local-only audit's final round is not labelled
+    automatically. It has no cloud run to label, the result and ledger stay on disk, earlier rounds are still captured
+    by the next R2+ run, and `write-code-outcomes.mjs` labels the last one by hand. **Revisit** when anything reads
+    `.audit/outcomes.jsonl` from local-only audits as learning or training input, or such a user reports a final round
+    left unlabelled.
 - **The proof of "zero inference requests"** is `tests/fixtures/no-network-preload.mjs` (records and refuses fetch, TCP and
   TLS), with its own positive-control test.

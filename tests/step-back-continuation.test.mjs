@@ -19,9 +19,9 @@ import {
   buildArmInvocations, stripMetaFlags, restorePointFiles, validateTrigger, classifyOutcome, sidFor, runContinuation, childEnv, toAuditLedgerEntries, CONTINUATION_PAST_CAP_REASON,
 } from '../scripts/lib/audit/step-back-continuation.mjs';
 import { decideMetaPilot, scoreMetaRuns } from '../scripts/lib/audit/meta-pilot-decision.mjs';
+import { isoOfMs as iso } from './helpers/fixtures.mjs';
 
 const T0 = Date.parse('2026-11-01T10:00:00Z');
-const iso = (ms) => new Date(ms).toISOString();
 
 /** A synthetic export: `spec` = [{repo, branch, mode, n, gapH?, startH?, noShaAt?}]. Every finding gets a ruled event. */
 function makeExport(spec) {
@@ -322,4 +322,16 @@ describe('decideMetaPilot — every row of §2.3', () => {
     assert.equal(s.incomplete, true); assert.deepEqual(s.blocked.map((b) => b.key), ['e']);
     assert.equal(scoreMetaRuns({ runs: [{ ...runs[0], findings: [{ key: 'z', severity: 'HIGH' }] }], hidden: new Map(), labels: new Map() }).blocked[0].reason, 'no-novelty-judgment');
   });
+});
+
+test('freezeMetaPilot: a recorded plan_file is trimmed, and a blank one is not a plan', () => {
+  const freeze = (planFile) => {
+    const exp = makeExport(bigSpec());
+    for (const r of exp.runs) r.plan_file = planFile;
+    return freezeMetaPilot({ exp, repos: REPOS, seed: 's1', verifyRepo: () => ({ ok: true }) });
+  };
+  const trimmed = freeze('  docs/plans/p.md \n').dataset.points.filter((p) => p.status === 'recoverable');
+  assert.ok(trimmed.length > 0, 'control: something is recoverable');
+  assert.ok(trimmed.every((p) => p.planFile === 'docs/plans/p.md'));
+  assert.equal(freeze('   ').dataset.points.filter((p) => p.status === 'recoverable').length, 0);
 });

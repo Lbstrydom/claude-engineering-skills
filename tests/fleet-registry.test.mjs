@@ -20,14 +20,13 @@ import {
 } from '../scripts/lib/fleet/registry.mjs';
 import { decideClaim, liveness, buildStatus } from '../scripts/lib/fleet/overlap.mjs';
 import { tipCommitTime } from '../scripts/lib/fleet/git-facts.mjs';
+import { oidOf as OID, isoOfMs as iso } from './helpers/fixtures.mjs';
 
 const roots = [];
 const mk = (prefix) => { const d = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); roots.push(d); return d; };
 after(() => { for (const d of roots) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
 
 const NOW = Date.parse('2026-10-05T12:00:00.000Z');
-const iso = (ms) => new Date(ms).toISOString();
-const OID = (c) => c.repeat(40);
 
 function rec(id, over = {}) {
   return {

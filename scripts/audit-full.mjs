@@ -21,7 +21,7 @@
  * @module scripts/audit-full
  */
 import './lib/load-env.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';

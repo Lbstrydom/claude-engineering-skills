@@ -10,7 +10,7 @@
 /** Every flag `review` accepts — gemini-review.mjs refuses anything else (assertKnownFlags). */
 export const REVIEW_FLAGS = Object.freeze([
   '--json', '--out', '--provider', '--mode', '--run-id', '--role', '--envelope-scope', '--campaign-digest',
-  '--round', '--prior', '--allow-infra-scope', '--batch',
+  '--round', '--prior', '--allow-infra-scope', '--batch', '--no-clobber',
 ]);
 
 // A value-taking flag followed by another flag has NO value: `--out --batch` must refuse, not write to a file named
@@ -63,8 +63,10 @@ export function parseReviewArgs(args) {
   const allowInfraScope = args.includes('--allow-infra-scope');
   // --batch — review a diff too large for one envelope as disjoint batches folded into one verdict (batching.mjs).
   const batch = args.includes('--batch');
+  // --no-clobber — create the --out file exclusively: a rerun that would replace an existing result fails instead (rerun-hint.mjs).
+  const noClobber = args.includes('--no-clobber');
   return {
     planFile, transcriptFile, jsonMode, outFile, providerOverride, auditMode, runId, role,
-    envelopeScopeCli, campaignDigest, round, priorPath, allowInfraScope, batch,
+    envelopeScopeCli, campaignDigest, round, priorPath, allowInfraScope, batch, noClobber,
   };
 }

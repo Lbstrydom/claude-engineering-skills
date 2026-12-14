@@ -267,6 +267,14 @@ describe('per-pass callCount distinguishes "no call" from "one call"', () => {
     assert.equal(result._cacheMetrics.perPass.adjacency.callCount, 1);
   });
 
+  // 92e19ae6cce0: the registry entry once dropped `ran`, so every pass that reports no count of its own read 0 here.
+  it('a single-call LLM pass that ran and reports no count of its own reports callCount 1', async () => {
+    const { client, state } = countingStub({});
+    const result = await runMultiPassCodeAudit(client, PLAN_CONTENT, '', false, null, '', baseOpts('structure'));
+    assert.ok(state.calls >= 1, 'vacuous-pass guard: the pass must have dispatched a model call');
+    assert.equal(result._cacheMetrics.perPass.structure.callCount, 1);
+  });
+
   // The direction that makes it a denominator rather than decoration: a pass
   // that ran but dispatched nothing must report 0, not 1.
   it('a wave that ran but made no model call reports callCount 0', async () => {

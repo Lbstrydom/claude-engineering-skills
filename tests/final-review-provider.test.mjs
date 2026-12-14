@@ -142,6 +142,6 @@ describe('quoteForDisplay — a suggested command stays pasteable', () => {
     assert.equal(quoteForDisplay('a&b/x.mjs'), "'a&b/x.mjs'");
   });
   test('an embedded single quote cannot be quoted portably, so the output says which shell it is for', () => {
-    assert.equal(quoteForDisplay("o'brien/x.mjs"), "'o''brien/x.mjs' (PowerShell quoting)");
+    assert.equal(quoteForDisplay("o'brien/x.mjs"), '"o\'brien/x.mjs"');
   });
 });

@@ -20,6 +20,9 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { dispatch } from '../scripts/lib/cross-skill/dispatch.mjs';
 import { argv } from './helpers/cross-skill-argv.mjs';
 
@@ -76,5 +79,50 @@ describe('parsePayload — malformed JSON is BAD_PAYLOAD at exit 2, never EXCEPT
     assert.equal(r.exitCode, 2);
     assert.equal(r.envelope.error.code, 'BAD_PAYLOAD');
     assert.match(r.envelope.error.message, /object/);
+  });
+});
+
+describe('--payload-file — the payload is read from disk, so no shell re-encodes it', () => {
+  const withFile = async (content, run) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'payload-file-'));
+    try {
+      const file = path.join(dir, 'p.json');
+      fs.writeFileSync(file, content);
+      return await run(file);
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  };
+  const send = (file) => dispatch(argv('record-regression-spec', '--payload-file', file), { deps: stubDeps(), cloudGate: 'ready' });
+
+  it('passes non-ASCII text through unchanged, with or without a BOM', async () => {
+    for (const bom of ['', '\uFEFF']) {
+      let seen;
+      const deps = { ...stubDeps(), recordRegressionSpec: async (...a) => { seen = JSON.stringify(a); return { ok: true, cloud: true, specId: 's' }; } };
+      const r = await withFile(bom + VALID.replace('"d"', '"José"'), (file) =>
+        dispatch(argv('record-regression-spec', '--payload-file', file), { deps, cloudGate: 'ready' }));
+      assert.equal(r.exitCode, 0, JSON.stringify(r.envelope));
+      assert.match(seen, /José/);
+    }
+  });
+
+  it('a missing file or a missing path is BAD_PAYLOAD at exit 2', async () => {
+    for (const r of [await send(path.join(os.tmpdir(), 'no-such-payload.json')), await send('')]) {
+      assert.equal(r.exitCode, 2);
+      assert.equal(r.envelope.error.code, 'BAD_PAYLOAD');
+    }
+  });
+
+  it('precedence: --json wins over --payload-file, which wins over a trailing bare argument', async () => {
+    const inline = await withFile('{bad', (file) =>
+      dispatch(argv('record-regression-spec', '--payload-file', file, '--json', VALID), { deps: stubDeps(), cloudGate: 'ready' }));
+    assert.equal(inline.exitCode, 0, JSON.stringify(inline.envelope));
+    const fromFile = await withFile(VALID, (file) =>
+      dispatch(argv('record-regression-spec', '--payload-file', file, '{bad'), { deps: stubDeps(), cloudGate: 'ready' }));
+    assert.equal(fromFile.exitCode, 0, JSON.stringify(fromFile.envelope));
+  });
+
+  it('malformed content is BAD_PAYLOAD naming the flag', async () => {
+    const r = await withFile('{bad', send);
+    assert.equal(r.exitCode, 2);
+    assert.match(r.envelope.error.message, /--payload-file/);
   });
 });

@@ -17,6 +17,9 @@ import { readFinalReviewMarker, FINAL_REVIEW_RELPATH } from '../scripts/lib/fina
 import { GATE_EVIDENCE_RELPATH } from '../scripts/lib/audit/gate-evidence.mjs';
 import { evaluatePreauthorisedShip } from '../scripts/lib/ship-preauth.mjs';
 import { stampGateDisposition } from '../scripts/lib/final-review/round-gate.mjs';
+import { quietly as quiet } from './helpers/fixtures.mjs';
+
+const edits = (paths) => paths.map((path) => ({ status: 'M', path }));
 
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const TREE = 'ca77e929e43535fdee278229eed00a08cde80f59';
@@ -28,12 +31,11 @@ const withRepo = (fn) => {
   try { return fn(d); } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 };
 const writeEvidence = (d, extra = {}) => fs.writeFileSync(path.join(d, GATE_EVIDENCE_RELPATH), JSON.stringify({ runId: RUN, sid: 's', round: 4, auditedSha: 'a'.repeat(40), auditedTree: TREE, auditedBranch: 'claude/x', ts: '2026-10-15T07:00:00.000Z', ...extra }));
-const quiet = (fn) => { const orig = console.error; console.error = () => {}; try { return fn(); } finally { console.error = orig; } };
 
 /** The facts under which the consumer accepts everything except the final review. */
 const consumerFacts = (d, evidence) => ({
   gate: 'converged', convergence: { roundConvergedAfter: 4 }, evidence, currentBranch: 'claude/x',
-  finalReview: readFinalReviewMarker(d), changedPaths: ['scripts/a.mjs'],
+  finalReview: readFinalReviewMarker(d), changes: edits(['scripts/a.mjs']),
 });
 
 describe('recordFinalReviewMarker (producer) feeding evaluatePreauthorisedShip (consumer)', () => {

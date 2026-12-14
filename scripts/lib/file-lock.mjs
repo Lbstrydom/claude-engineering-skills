@@ -72,6 +72,9 @@ class LockTimeoutError extends Error {
   }
 }
 
+/** Block the thread for `ms`: for synchronous CLIs that cannot await. */
+export const sleepSync = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 /**

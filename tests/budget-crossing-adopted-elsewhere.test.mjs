@@ -12,11 +12,11 @@ import { CheckOutputSchema } from '../scripts/lib/fleet/checks.mjs';
 import { evaluate } from '../scripts/lib/budget-crossing/evaluate.mjs';
 import { budgetRefusal } from '../scripts/lib/ship-train/commands.mjs';
 import { lines, CONFIG, makeRepo } from './helpers/budget-crossing-repo.mjs';
+import { runGateCli as cli } from './helpers/budget-crossing-repo.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'budget-crossing-gate.mjs');
 const repos = [];
 after(() => { for (const r of repos) r.cleanup(); });
-const cli = (cwd, args, input) => spawnSync(process.execPath, [CLI, ...args], { cwd, input, encoding: 'utf8' });
 
 const GATE = 'scripts/own-gate.mjs';
 const DECL = { name: 'own-budget-gate', by: GATE, reason: 'first-match domains; relocations verified token by token' };

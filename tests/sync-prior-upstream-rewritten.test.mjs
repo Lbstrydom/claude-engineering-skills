@@ -14,7 +14,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -23,11 +22,11 @@ import { createPriorUpstreamResolver } from '../scripts/lib/sync-divergence.mjs'
 import { decideUnmanifested, renderOutbound } from '../scripts/lib/sync-outbound.mjs';
 import { buildOwnedSourceTailsFromConsumerManifest } from '../scripts/lib/sync-rewriter.mjs';
 import { seedInstalledDeps, runSyncCli, whySyncFailed, git, syncExecOptions } from './helpers/consumer-fixture.mjs';
+import { rmRetry as rm, stripAnsi } from './helpers/fixtures.mjs';
+import { shallowReport } from './helpers/shallow-diagnostics.mjs';
+import { sha256Hex as sha } from '../scripts/lib/audit/step-back-replay.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const stripAnsi = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
-const rm = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 
 // ───────────────────────── 1. the resolver, deterministic ─────────────────────────
 describe('createPriorUpstreamResolver - rendered earlier versions (rewritten destinations)', () => {
@@ -362,7 +361,7 @@ function describeFlow(title, { prepare, cleanup, skip }) {
       commit('orphan: stale rendered snapshot');
       const r = await sync();
       const out = stripAnsi(r.out);
-      assert.equal(r.code, 0, whySyncFailed(r));
+      assert.equal(r.code, 0, r.code === 0 ? '' : whySyncFailed(r) + shallowReport(src.root, out));
       assert.match(out, /proved ours by content/, out.slice(-2500));
       assert.match(out, /EARLIER upstream version/, out.slice(-2500));
       assert.equal(read().replace(/\r\n/g, '\n'), current.replace(/\r\n/g, '\n'));

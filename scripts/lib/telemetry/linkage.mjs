@@ -82,6 +82,7 @@ export const LINKAGE_EXEMPT = Object.freeze({
   'audit.runDiff': 'diff content keyed on the run row; adds no linkage',
   'audit.suppressionEvents': 'append-only rows keyed by run_id, which is the linkage; no round of their own',
   'learning.outcome': 'label on a learning decision keyed by decision_key; not an audit-path row',
+  'arch.bandCalibration': 'repo-scoped architecture-index calibration; not a call, pass, finding or event',
   'learning.banditArms': 'run-less bandit snapshot (telemetry)',
   'learning.fpPatterns': 'run-less false-positive pattern mirror',
   'debt.entries': 'repo-scoped debt mirror; not a call, pass, finding or event',

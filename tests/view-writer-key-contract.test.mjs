@@ -48,7 +48,7 @@ const CLOSE_CONTRACTS = [
     requires: ['audit_run_id', 'finding_fingerprint'],
     // Closes against the BASE table by (run_id, finding_fingerprint, bucket),
     // so a row of any age is acceptable. No windowed relation is involved.
-    writerSource: 'scripts/lib/store/runs-findings.mjs',
+    writerSource: 'scripts/lib/store/runs-findings/final-review.mjs',
     writerFn: 'recordFinalReviewFix',
     unwindowed: null,
   },

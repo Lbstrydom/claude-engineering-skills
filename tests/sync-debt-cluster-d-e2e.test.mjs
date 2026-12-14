@@ -18,11 +18,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { seedInstalledDeps, runSyncCli, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { seedInstalledDeps, whySyncFailed, git } from './helpers/consumer-fixture.mjs';
+import { syncAndStrip as sync } from './helpers/consumer-fixture.mjs';
+import { readJsonIn as readJson } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST = 'scripts/.sync-manifest.json';
-const strip = (t) => String(t).replace(/\u001B\[[0-9;]*m/g, '');
 const sha = (buf) => `sha256:${createHash('sha256').update(buf).digest('hex')}`;
 
 let tmp;
@@ -41,11 +42,6 @@ function makeConsumer(name) {
   return root;
 }
 const commit = (root) => { git(['add', '-A'], root); git(['commit', '-q', '-m', 'c', '--no-gpg-sign'], root); };
-async function sync(root, extra = []) {
-  const r = await runSyncCli(['--target-path', root, '--no-prompt', ...extra]);
-  return { ...r, text: strip(r.out) };
-}
-const readJson = (root, rel) => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf-8'));
 
 describe('ae70a5d51c16 — a path match is not ownership', () => {
   it('a consumer\'s own .claude/skills/plan/SKILL.md (no banner, not ours, not in the manifest) ABORTs the target; the file is untouched', async () => {

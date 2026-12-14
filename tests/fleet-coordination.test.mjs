@@ -17,12 +17,12 @@ import { deriveObligations, renderObligations, verifyDirective } from '../script
 import {
   cleanupFleetRoots, commitFile, installFakeGh, makeFleetRepo, runFleet, scrubbedEnv, writeFile,
 } from './helpers/fleet-repo.mjs';
+import { oidOf as OID } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
 
 const NOW = new Date('2026-10-09T12:00:00Z');
 const HOLD_AT = '2026-10-09T11:00:00.000Z';
-const OID = (c) => c.repeat(40);
 const item = (over = {}) => ({ id: 'feat', branch: 'feat', merged: null, readyStale: false, overlaps: [], notes: [], ...over });
 const session = (over = {}) => ({ id: 'feat', source: { branch: 'feat' }, leaseExpiresAt: '2026-10-09T16:00:00Z', ...over });
 const dir = (over) => ({ id: 'd-20261009110000-0001', to: 'feat', by: 'main', createdAt: '2026-10-09T11:00:00Z', expiresAt: '2026-10-10T11:00:00Z', acks: [], ...over });

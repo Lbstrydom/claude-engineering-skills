@@ -30,7 +30,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 import { isSafeGitRevision } from './vcs.mjs';
 
@@ -104,7 +104,7 @@ export function makeGitRunner(cwd, { spawn = spawnSync, timeoutMs = 10000 } = {}
 }
 
 /** A spawn that never produced a status is always an execution failure. */
-function execFailed(res) {
+export function execFailed(res) {
   return !res || res.error || res.status === null || res.status === undefined;
 }
 

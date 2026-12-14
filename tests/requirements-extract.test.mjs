@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { assignId, mergeRequirements, extractRequirements, splitOversizedFile, computeCovered } from '../scripts/lib/requirements/extract.mjs';
+import { clipAssertion } from '../scripts/lib/requirements/schema.mjs';
 import { estimateTokens } from '../scripts/lib/repo-context.mjs';
 
 function raw(over = {}) {
@@ -53,10 +54,11 @@ describe('mergeRequirements', () => {
     assert.equal(solo.seenInRuns, 1);
     assert.equal(solo.confidence, 'low');
   });
-  it('never merges across different kinds even with similar text', () => {
+  // Same-file cross-kind matches DO merge (upstream e2a2aa6f): see requirements-extract-identity.test.mjs.
+  it('never merges across different kinds when the provenance files differ', () => {
     const merged = mergeRequirements([
-      [raw({ kind: 'security' })],
-      [raw({ kind: 'correctness' })],
+      [raw({ kind: 'security', provenance: [{ file: 'a.mjs', anchor: 'f' }] })],
+      [raw({ kind: 'correctness', provenance: [{ file: 'b.mjs', anchor: 'f' }] })],
     ], 2);
     assert.equal(merged.length, 2);
   });
@@ -239,4 +241,19 @@ describe('splitOversizedFile — escalates past a single oversized declaration',
     assert.equal(parts.length, 1);
     assert.ok(estimateTokens(parts[0].body) > 400, 'the caller must see this as still-over-budget, not as success');
   });
+});
+
+it('an assertion over the limit is cut at a word boundary and marked; the ledger row is then not checkable', () => {
+  const long = `${'the writer must reject a stale lease '.repeat(8)}unless options.apiKey is set`;
+  const [req] = mergeRequirements([[{ assertion: long, kind: 'security', checkable: true }]], 1);
+  assert.ok(req.assertion.length <= 200);
+  assert.match(req.assertion, / (the|writer|must|reject|a|stale|lease)…$/, 'ends on a whole word, visibly clipped');
+  assert.equal(req.checkable, false);
+  assert.equal(req.checkableIfWhole, true);
+  assert.equal(clipAssertion(`A valid source must be ${'x'.repeat(250)}`).assertion, 'A valid source must be…');
+  assert.equal(clipAssertion(`The ${'x'.repeat(250)}`).assertion.length, 200, 'never below the minimum length');
+  assert.equal(clipAssertion('y'.repeat(250)).assertion.length, 200);
+  assert.equal(req.id, assignId({ ...req, assertion: long.trim().slice(0, 200) }), 'clipping re-ids nothing');
+  assert.deepEqual(clipAssertion(req.assertion), { assertion: req.assertion, clipped: true });
+  assert.deepEqual(clipAssertion('       a'), { assertion: '       a', clipped: false });
 });

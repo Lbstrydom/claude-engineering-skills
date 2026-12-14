@@ -12,8 +12,7 @@ import { createStepBackProvider, STEP_BACK_ARM_MODELS, STEP_BACK_MAX_OUTPUT_TOKE
 import { runStepBack, initialStepBackRecord } from '../scripts/lib/audit/step-back.mjs';
 import { main } from '../scripts/step-back-replay.mjs';
 
-const at = (h) => `2026-11-20T${String(h).padStart(2, '0')}:00:00.000Z`;
-const SHA = (c) => c.repeat(40);
+import { SHA, at20261120 as at } from './helpers/fixtures.mjs';
 const GOOD = '{"action":"structural","files":["src/a.mjs"]}';
 
 function world() {
@@ -233,7 +232,7 @@ test('H2/M1/H5: results header records hashes; score refuses a different dataset
 test('M3: every record is fsynced after its append', async () => {
   const w = world();
   const results = path.join(w.dir, 'fs.jsonl');
-  const synced = []; const real = fs.fsyncSync; fs.fsyncSync = (fd) => { synced.push(fd); return real(fd); };
+  const synced = []; const real = fs.fsyncSync; fs.fsyncSync = (fd) => { if (fs.fstatSync(fd).isFile()) synced.push(fd); return real(fd); }; // the new journal's directory is synced too
   const orig = console.log; console.log = () => {};
   try {
     await main(['run', '--dataset', w.dsPath, '--arms', 'same', '--max-usd', '5', '--confirm-spend', '--results', results], { readExport: () => w.exp, readBytes: w.readBytes, openRevision: w.openRevision, makeProvider: () => ({ model: 'gpt-5.5', call: async () => ({ text: GOOD, usage: { input_tokens: 1, output_tokens: 1 } }) }) });

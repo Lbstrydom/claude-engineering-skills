@@ -206,9 +206,10 @@ export function buildAdjacencyIncompleteFinding(record) {
       'Part of the change was not enumerated, so a trapped statement there would go unreported. Treating partial ' +
       'coverage as a pass is the failure this control exists to prevent — a clean result must mean "looked and ' +
       'found nothing", never "did not look".',
-    recommendation:
-      'Re-run with a narrower diff, or raise the relevant ADJACENCY_* bound if the limit is genuinely too low. ' +
-      'The scope named in the detail is what was skipped.',
+    recommendation: record?.bound?.setting
+      ? `Raise ${record.bound.setting} (currently ${record.bound.limit}) and re-run, or audit a narrower diff. The scope named in the detail is what was skipped.`
+      : 'Re-run with a narrower diff, or raise the relevant ADJACENCY_* bound if the limit is genuinely too low. ' +
+        'The scope named in the detail is what was skipped.',
     section: record.scope || 'adjacency',
     affectedFiles: record.scope && record.scope !== 'diff' ? [record.scope] : [],
     affectedPrinciples: ['#19 Observability'],

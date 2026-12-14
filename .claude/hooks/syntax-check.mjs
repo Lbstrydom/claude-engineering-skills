@@ -88,6 +88,7 @@ const HOST_LIB_CANDIDATES = Object.freeze([
   path.join(REPO_ROOT, 'scripts', '.claude-skills', 'lib', 'hook-host.mjs'),
 ]);
 
+// @duplicate-justification: target=.claude/hooks/bash-grep-nudge.mjs:loadHookHost reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function loadHookHost() {
   for (const candidate of HOST_LIB_CANDIDATES) {
     if (!fs.existsSync(candidate)) continue;
@@ -104,6 +105,7 @@ const CHECKED_EXTENSION = '.mjs';
 const MAX_OUTPUT_BYTES = 256 * 1024;
 const TIMEOUT_MS = 5000;
 
+// @duplicate-justification: target=.claude/hooks/bash-grep-nudge.mjs:readStdin reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function readStdin() {
   const chunks = [];
   for await (const c of process.stdin) chunks.push(c);

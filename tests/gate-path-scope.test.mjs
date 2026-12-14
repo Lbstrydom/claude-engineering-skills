@@ -6,6 +6,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -14,6 +15,8 @@ import { ACKNOWLEDGED_COMPUTED_IMPORTS, dbSuitesTriggers } from '../scripts/db-s
 import { readTreeAt } from '../scripts/lib/test-tier-git.mjs';
 import { selectTier } from '../scripts/lib/test-tier.mjs';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
+import { ACKNOWLEDGED_COMPUTED_IMPORTS as POISON_ACKS } from '../scripts/check-gate-poison-pills.mjs';
+const REPO_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCOPED = { [GATE_SCOPE_ENV]: GATE_SCOPE_PATH, AUDIT_PUSH_RANGE_BASE: 'a'.repeat(40), AUDIT_PUSH_RANGE_HEAD: 'b'.repeat(40) };
@@ -60,6 +63,12 @@ describe('importClosure', () => {
     for (const f of ['scripts/lib/a.mjs', 'scripts/lib/b.mjs', 'scripts/spawned.mjs', 'tests/fixtures/f.json']) assert.ok(r.files.has(f), f);
     assert.equal(r.files.has('scripts/prose-only.mjs'), false, 'a library module that only mentions a path is not an edge');
     assert.deepEqual(r.uncertain, []);
+  });
+  it('a library that SPAWNS a script is an edge; a mention in its comments is not', () => {
+    const lib = "import { spawnSync } from 'node:child_process';\n// see 'scripts/prose-only.mjs'\nspawnSync('node', [path.join(root, 'scripts', 'spawned.mjs')]);\n";
+    const r = importClosure({ roots: ['scripts/lib/s.mjs'], tree: mk({ 'scripts/lib/s.mjs': lib }) });
+    assert.equal(r.files.has('scripts/spawned.mjs'), true, 'a change confined to the spawned script must reach the gate');
+    assert.equal(r.files.has('scripts/prose-only.mjs'), false);
   });
   it('without literalFrom the driver script\'s spawned CLI is not reached (so the option is load-bearing)', () => {
     assert.equal(importClosure({ roots: ['scripts/root.mjs'], tree: mk() }).files.has('scripts/spawned.mjs'), false);
@@ -292,5 +301,22 @@ describe('db-suites-gate CLI under the scoped env (real git range, no docker nee
     delete env[GATE_SCOPE_ENV]; delete env.AUDIT_LOOP_DB_TESTS_REQUIRED;
     const r = spawnSync(process.execPath, [GATE], { cwd: ROOT, encoding: 'utf8', env });
     assert.match(`${r.stdout}${r.stderr}`, /db-suites-gate: running in full — full: not a path-scoped push/);
+  });
+});
+
+describe('acknowledged computed imports keep their targets current', () => {
+  // The fingerprint covers only lines carrying `import(`, so a retargeted `sourceOnly(...)` argument would pass it.
+  it('the modules population-ambient.mjs loads by computed call are the ones that were reviewed', () => {
+    const rel = 'scripts/lib/store/population-ambient.mjs';
+    const src = fs.readFileSync(path.join(REPO_DIR, rel), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const named = [...src.matchAll(/['"`](\.{1,2}\/[^'"`\n]+\.mjs)['"`]/g)].map((m) => path.posix.join('scripts/lib/store', m[1]));
+    const own = [...src.matchAll(/^import [^;]*from ['"](\.\.?\/[^'"]+)['"]/gm)].map((m) => path.posix.join('scripts/lib/store', m[1]));
+    const computed = [...new Set(named.filter((p) => !own.includes(p)))].sort();
+    // Changing this list means re-judging the acknowledgement: can a new target change what a pill proves?
+    assert.ok(Object.hasOwn(POISON_ACKS, rel), 'the acknowledgement this pins still exists');
+    const args = [...src.matchAll(/\bsourceOnly\(([^)]*)\)/g)].map((m) => m[1].trim());
+    assert.equal(args.length, 3, 'a new call is a new edge to judge');
+    for (const a of args) assert.match(a, /^'\.\.?\/[^']+\.mjs'$/, 'a target built from variables cannot be reviewed here');
+    assert.deepEqual(computed, ['scripts/lib/consumer-repos.mjs', 'scripts/lib/doctor/store-reachability.mjs', 'scripts/lib/upstream/store-discovery.mjs']);
   });
 });

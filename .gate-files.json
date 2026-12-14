@@ -43,6 +43,18 @@
       "allowanceDefaultKey": "limitChars"
     },
     {
+      "path": ".hidden-spawn-baseline.json",
+      "kind": "numeric-cap",
+      "knownFields": [
+        "_description",
+        "total",
+        "ids"
+      ],
+      "allowanceKeys": [
+        "ids"
+      ]
+    },
+    {
       "path": ".stdout-flush-baseline.json",
       "kind": "numeric-cap",
       "knownFields": [
@@ -79,6 +91,14 @@
       "knownFields": [
         "generated",
         "keys"
+      ]
+    },
+    {
+      "path": ".test-helper-dup-baseline.json",
+      "kind": "set-of-allowances",
+      "knownFields": [
+        "_comment",
+        "tolerated"
       ]
     },
     {
@@ -188,6 +208,10 @@
       "kind": "opaque"
     },
     {
+      "path": "scripts/check-hidden-spawns.mjs",
+      "kind": "opaque"
+    },
+    {
       "path": "scripts/check-emit-exit-agreement.mjs",
       "kind": "opaque"
     },
@@ -201,6 +225,10 @@
     },
     {
       "path": "scripts/check-windowed-views.mjs",
+      "kind": "opaque"
+    },
+    {
+      "path": "scripts/check-doc-citations.mjs",
       "kind": "opaque"
     },
     {
@@ -277,11 +305,6 @@
       "note": "gate evaluator named as the implementation of a gate contract"
     },
     {
-      "path": "scripts/checklist-gen.mjs",
-      "kind": "opaque",
-      "note": "gate evaluator named as the implementation of a gate contract"
-    },
-    {
       "path": "scripts/generate-plans-index.mjs",
       "kind": "opaque",
       "note": "gate evaluator named as the implementation of a gate contract"
@@ -295,6 +318,11 @@
       "path": "scripts/lib/visual/drift.mjs",
       "kind": "opaque",
       "note": "gate evaluator named as the implementation of a gate contract"
+    },
+    {
+      "path": "scripts/openai-audit.mjs",
+      "kind": "opaque",
+      "note": "gate evaluator named as the implementation of a gate contract (round-caps); registered directly, not reached through a comment in a module that spawns"
     },
     {
       "path": "scripts/nav-audit.mjs",
@@ -353,12 +381,21 @@
       "id": "skills-size",
       "argv": [
         "scripts/skill-size-ratchet.mjs"
+      ],
+      "spawns": [
+        "scripts/hydrate-bootstrap.mjs"
       ]
     },
     {
       "id": "stdout-flush",
       "argv": [
         "scripts/check-stdout-flush.mjs"
+      ]
+    },
+    {
+      "id": "hidden-spawns",
+      "argv": [
+        "scripts/check-hidden-spawns.mjs"
       ]
     },
     {
@@ -371,12 +408,26 @@
       "id": "gitignore-policy",
       "argv": [
         "scripts/check-gitignore-policy.mjs"
+      ],
+      "spawns": [
+        "scripts/check-docs-refs.mjs",
+        "scripts/knip-gate.mjs"
       ]
     },
     {
       "id": "anthropic-pins",
       "argv": [
         "scripts/check-anthropic-pins.mjs"
+      ],
+      "spawns": [
+        "scripts/backlog-snapshot.mjs",
+        "scripts/check-isolation-inventory.mjs",
+        "scripts/lib/campaign/config.mjs",
+        "scripts/lib/dashboard/collect-telemetry.mjs",
+        "scripts/run-tests.mjs",
+        "scripts/setup-cloud.mjs",
+        "scripts/symbol-index/refresh.mjs",
+        "scripts/sync-pr.mjs"
       ]
     },
     {
@@ -403,6 +454,13 @@
       "id": "gate-contracts",
       "argv": [
         "scripts/check-gate-contracts.mjs"
+      ],
+      "spawns": [
+        "scripts/check-upstream-probe-coverage.mjs",
+        "scripts/gemini-review.mjs",
+        "scripts/generate-bundle-deps.mjs",
+        "scripts/lib/audit/convergence.mjs",
+        "scripts/lib/audit/tiered-shadow-summary.mjs"
       ]
     }
   ]

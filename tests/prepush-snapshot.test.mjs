@@ -22,8 +22,8 @@ import { surveySandboxes, SANDBOX_PREFIX, CONSUMER_SNAPSHOT_AGE_MS, STALE_SANDBO
 import { snapshotCreateStep, snapshotRemoveStep, snapshotPlanLine, writePlanlessIntent, isConsumerSnapshotPath, pruneKept } from '../scripts/lib/prepush-planless-steps.mjs';
 import { git } from './lib/hook-test-helpers.mjs';
 
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
+const tmpDir = mkdtemp;
 const gitFn = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 
 /** A repo with one pushed commit, then a DIRTY tracked file and an untracked 3 MB file in the working tree. */

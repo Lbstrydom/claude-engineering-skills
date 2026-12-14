@@ -1,8 +1,12 @@
 ---
-summary: REMEDIATE mode — fix triaged post-ship findings against an accepted plan without replaying the full cycle.
+summary: REMEDIATE mode - fix post-ship findings against an accepted plan.
 ---
 
 # REMEDIATE mode — `/cycle remediate <plan-file> --from <source> <report>`
+
+After a compaction: R1, R2's triage, R4's `--json` scope call and reading a report are **read-only/idempotent**. The plan-log
+writes (R2, R6), R3's edits, the audit, the R5 rerun and ux-lock are
+**side-effecting**: never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
 
 **Why this exists.** A field report (2026-09-26): two narrow post-ship persona
 P1 defects were fixed by replaying the full `/cycle`, which re-planned and

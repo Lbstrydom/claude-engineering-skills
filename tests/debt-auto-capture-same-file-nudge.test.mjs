@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { makeDeferEntry, writeRoundLedger } from './helpers/fixtures.mjs';
+import { rmrfBestEffort, makeDeferEntry, writeRoundLedger } from './helpers/fixtures.mjs';
 import { makeRunCli } from './helpers/run-cli.mjs';
 
 let tmpDir;
@@ -26,7 +26,7 @@ beforeEach(() => {
   fs.mkdirSync(auditDir, { recursive: true });
 });
 afterEach(() => {
-  try { fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* ignore */ }
+  rmrfBestEffort(tmpDir);
 });
 
 describe('debt-auto-capture.mjs — same-file-batch nudge', () => {

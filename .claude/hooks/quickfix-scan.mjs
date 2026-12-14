@@ -81,6 +81,7 @@ const HOST_LIB_CANDIDATES = Object.freeze([
   path.join(REPO_ROOT, 'scripts', '.claude-skills', 'lib', 'hook-host.mjs'),
 ]);
 
+// @duplicate-justification: target=.claude/hooks/bash-grep-nudge.mjs:loadHookHost reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function loadHookHost() {
   for (const candidate of HOST_LIB_CANDIDATES) {
     if (!fs.existsSync(candidate)) continue;
@@ -101,12 +102,14 @@ const TELEMETRY_PATH = process.env.QUICKFIX_TELEMETRY_PATH
   || path.join(REPO_ROOT, '.audit', 'quickfix-hits.jsonl');
 const SKIP_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.svg', '.pdf', '.zip', '.tar', '.gz', '.lock', '.bin']);
 
+// @duplicate-justification: target=.claude/hooks/bash-grep-nudge.mjs:readStdin reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function readStdin() {
   const chunks = [];
   for await (const c of process.stdin) chunks.push(c);
   return Buffer.concat(chunks).toString('utf-8');
 }
 
+// @duplicate-justification: target=scripts/lib/cli-io.mjs:ensureDir reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 function ensureDir(dir) {
   try { fs.mkdirSync(dir, { recursive: true }); }
   catch (err) { if (err.code !== 'EEXIST') throw err; }

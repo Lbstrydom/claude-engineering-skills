@@ -23,7 +23,7 @@
  *
  * @module scripts/lib/audit/round-signals
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { generateTopicId, populateFindingMetadata } from '../ledger.mjs';
 
 export const ROUND_SIGNALS_VERSION = 1;

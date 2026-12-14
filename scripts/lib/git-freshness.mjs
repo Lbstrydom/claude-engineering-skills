@@ -33,7 +33,7 @@
  *
  * @module scripts/lib/git-freshness
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 /**
  * ENFORCE the never-fetches contract rather than merely intending it

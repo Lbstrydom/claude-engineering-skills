@@ -499,8 +499,9 @@ graph LR
   `envelope.exitCode`): `0` (`clean`) — every checked predicate `holds` and
   registry/table are in full parity (anchor + fingerprint); `1`
   (`attention`) — any predicate is `contradicted`/`unknown`, or any parity
-  mismatch (`unregistered`/`orphaned`/`registry-stale`) — never blocks a
-  push (mirrors `debt-health-check.mjs`'s semantics exactly); `2`
+  mismatch (`unregistered`/`orphaned`/`registry-stale`) — this CLI never
+  blocks a push (mirrors `debt-health-check.mjs`); parity alone is also
+  pinned by a test that does fail `npm test`; `2`
   (`agents_unreadable`/`table_malformed`/`registry_invalid`, or an `--out`
   write failure) — op-error; never for a per-candidate analysis failure,
   which is always exit-1 `unknown` per §2's error contract. Depends on:

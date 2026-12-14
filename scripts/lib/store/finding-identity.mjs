@@ -15,6 +15,7 @@
  * @module scripts/lib/store/finding-identity
  */
 
+import { runRepoGuard } from './run-scope.mjs';
 import { many } from '../db/query.mjs';
 
 /**
@@ -110,16 +111,16 @@ const KEY_COLUMNS = {
  * unsupplied key fields differ from the top candidate, returns an
  * `ambiguous` result rather than trusting `DESC` to have picked "the" row.
  *
- * No `repoId` option: `runId` is already repo-scoping by construction
- * (`audit_runs.repo_id` is a foreign key), and no current caller resolves a
- * finding without an already-known `runId`.
+ * Optional `repoId` (debt 6706b21a3335): `runId` alone proves the run EXISTS (an FK), not whose it is, so a mis-threaded run id would
+ * resolve another repo's finding. When `repoId` is given the lookup also requires the run's `audit_runs.repo_id` to match; omitted, behaviour is
+ * unchanged. It is a guard, not part of the row identity, so it never enters `findingKeyString`.
  *
  * `manyFn` is injectable (defaults to the real `many` from `db/query.mjs`),
  * mirroring `runs-findings.mjs`'s own `columnExists(table, col, manyFn,
  * cloudFn)` DI pattern — lets a Tier-1 unit test assert the ambiguity/
  * no-match logic against a fake row set without a live database.
  *
- * @param {{runId: string, fingerprint?: string, passName?: string, bucket?: string|null, roundRaised?: number}} key
+ * @param {{runId: string, repoId?: string|null, fingerprint?: string, passName?: string, bucket?: string|null, roundRaised?: number}} key
  * @param {typeof many} [manyFn]
  * @returns {Promise<{ok: true, id: string, runId: string, fingerprint: string, passName: string, bucket: string|null}
  *                  | {ok: false, reason: 'no-match'|'ambiguous', candidates?: Array<Record<string, unknown>>}>}
@@ -135,10 +136,11 @@ export async function selectFindingRow(key, manyFn = many) {
     params.push(key[field]);
     where.push(`${column} IS NOT DISTINCT FROM $${params.length}`);
   }
+  const repoClause = runRepoGuard('run_id', params, key.repoId);
   const rows = await manyFn(
     `SELECT id, run_id, finding_fingerprint, pass_name, bucket, round_raised, created_at
        FROM audit_findings
-      WHERE ${where.join(' AND ')}
+      WHERE ${where.join(' AND ')} ${repoClause}
       ORDER BY created_at DESC
       LIMIT 2`,
     params

@@ -422,7 +422,7 @@ export async function listSymbolsForSnapshot({ repoId, refreshId, kind, domainTa
  * Total count of symbols matching the same filters as
  * listSymbolsForSnapshot, ignoring limit/offset — lets a caller detect
  * when a paginated read is truncated (e.g. drift.mjs's pragma
- * reconciliation, which needs to know whether its 10000-row candidate
+ * reconciliation, which needs to know whether its candidate
  * pool actually covers the whole snapshot). `count(*)` is Postgres
  * `bigint` by default, which node-postgres returns as a STRING — the
  * explicit `::int` cast is required so this returns a genuine number.

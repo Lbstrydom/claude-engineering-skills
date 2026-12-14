@@ -82,6 +82,8 @@ export const FinalizationDataSchema = z.object({
   debtEventsPath: z.string().nullable().optional(),
   newlyEscalated: z.array(z.unknown()),
   debtRunId: z.string(),
+  /** `(entry) => verdict` from `ruling-recheck.mjs`; absent/null on R1 and when off. */
+  rulingRecheck: z.unknown().nullable().optional(),
 
   // ── Tool pre-pass ────────────────────────────────────────────────────
   toolFindings: z.array(z.unknown()),

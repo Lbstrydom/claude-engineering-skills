@@ -14,6 +14,7 @@
  *
  * @module scripts/lib/canonical-hash
  */
+import crypto from 'node:crypto';
 
 /**
  * Canonicalise text content for hashing: CRLF → LF.
@@ -40,3 +41,6 @@
 export function canonicaliseForHash(buf) {
   return Buffer.from(buf.toString('utf-8').replace(/\r\n/g, '\n'), 'utf-8');
 }
+
+/** Full SHA-256 of a Buffer or string (strings as UTF-8), lowercase hex. */
+export const sha256Hex = (data) => crypto.createHash('sha256').update(data).digest('hex');

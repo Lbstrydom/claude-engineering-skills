@@ -188,7 +188,7 @@ test('VerificationVerdictSchema is .strict() — an unexpected extra key is reje
 
 test('planWriteActions maps verdicts back onto their findingId by fingerprint', () => {
   const batch = [
-    { audit_finding_id: 'id-1', finding_fingerprint: 'fp1' },
+    { audit_finding_id: 'id-1', finding_fingerprint: 'fp1', remediation_last_checked_commit: 'read-1' },
     { audit_finding_id: 'id-2', finding_fingerprint: 'fp2' },
   ];
   const verdicts = [
@@ -197,8 +197,9 @@ test('planWriteActions maps verdicts back onto their findingId by fingerprint', 
   ];
   const actions = planWriteActions(batch, verdicts, 'headsha123');
   assert.deepEqual(actions, [
-    { findingId: 'id-1', outcome: 'resolved', checkedAtCommit: 'headsha123', rationale: 'r1' },
-    { findingId: 'id-2', outcome: 'uncertain', checkedAtCommit: 'headsha123', rationale: 'r2' },
+    // `readCheckedCommit` carries the commit the row was last checked at WHEN READ, so the terminal write can refuse a stale verdict.
+    { findingId: 'id-1', outcome: 'resolved', checkedAtCommit: 'headsha123', readCheckedCommit: 'read-1', rationale: 'r1' },
+    { findingId: 'id-2', outcome: 'uncertain', checkedAtCommit: 'headsha123', readCheckedCommit: null, rationale: 'r2' },
   ]);
 });
 

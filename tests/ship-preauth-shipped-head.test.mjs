@@ -14,6 +14,9 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import { shipEntryRefusal } from '../scripts/lib/ship-shipped-head.mjs';
+import { failedIds as failing, reasonOf } from './helpers/ship-preauth.mjs';
+
+const edits = (paths) => paths.map((path) => ({ status: 'M', path }));
 
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const OTHER_RUN = '11111111-2222-4333-8444-555555555555';
@@ -36,10 +39,8 @@ const runRow = (extra = {}) => ({ repoId: REPO, roundConvergedAfter: 4, auditedT
 /** Facts under which every condition holds. */
 const GOOD = () => ({
   trailers: trailers(), evidence: evidence(), currentBranch: 'claude/x', runRow: runRow(), repoId: REPO,
-  finalReview: finalReview(), delta: { ok: true, reason: 'empty delta' }, changedPaths: ['scripts/lib/foo.mjs', 'tests/foo.test.mjs'],
+  finalReview: finalReview(), delta: { ok: true, reason: 'empty delta' }, changes: edits(['scripts/lib/foo.mjs', 'tests/foo.test.mjs']),
 });
-const failing = (v) => v.conditions.filter((c) => !c.ok).map((c) => c.id);
-const reasonOf = (v, id) => v.conditions.find((c) => c.id === id).reason;
 
 describe('evaluateShippedHead: all conditions hold', () => {
   it('passes with one satisfied row per condition, in the declared order', () => {
@@ -120,9 +121,10 @@ describe('evaluateShippedHead: each condition fails ALONE with its own reason', 
     ['final-review: the store recorded no verdict', (f) => { f.runRow = runRow({ geminiVerdict: null }); }, 'final-review', /final-review-unrecorded/],
     ['post-audit-delta: a path changed after the audit', (f) => { f.delta = { ok: false, reason: 'scripts/x.mjs: outside the ship-step allowlist' }; }, 'post-audit-delta', /outside the ship-step allowlist/],
     ['post-audit-delta: not measured', (f) => { f.delta = null; }, 'post-audit-delta', /not measured/],
-    ['sensitive-path', (f) => { f.changedPaths = ['scripts/x.mjs', '.env']; }, 'sensitive-path', /\.env/],
-    ['migration', (f) => { f.changedPaths = ['supabase/migrations/20261118_x.sql']; }, 'migration', /migration/],
-    ['repo-policy', (f) => { f.changedPaths = ['.github/workflows/ci.yml']; }, 'repo-policy', /\.github/],
+    ['sensitive-path', (f) => { f.changes = edits(['scripts/x.mjs', '.env']); }, 'sensitive-path', /\.env/],
+    ['migration', (f) => { f.changes = edits(['supabase/migrations/20261118_x.sql']); }, 'migration', /migration/],
+    ['repo-policy', (f) => { f.changes = edits(['.github/workflows/ci.yml']); }, 'repo-policy', /\.github/],
+    ['deletion', (f) => { f.changes = [{ status: 'D', path: 'scripts/x.mjs' }]; }, 'deletion', /deletions are the user/],
   ];
   // `ids` lists every row that must refuse: a fact two rows share (the run id, the evidence marker, the store row) refuses both,
   // and the FIRST id is the one whose own reason the pattern matches.
@@ -136,14 +138,14 @@ describe('evaluateShippedHead: each condition fails ALONE with its own reason', 
       assert.match(reasonOf(v, ids[0]), re);
     });
   }
-  it('an empty or unresolvable change set fails all three path rows, never a vacuous pass', () => {
-    for (const changedPaths of [[], null]) {
-      const f = GOOD(); f.changedPaths = changedPaths;
-      assert.deepEqual(failing(evaluateShippedHead(f)), ['sensitive-path', 'migration', 'repo-policy']);
+  it('an empty or unresolvable change set fails all four path rows, never a vacuous pass', () => {
+    for (const changes of [[], null]) {
+      const f = GOOD(); f.changes = changes;
+      assert.deepEqual(failing(evaluateShippedHead(f)), ['sensitive-path', 'migration', 'repo-policy', 'deletion']);
     }
   });
   it('an ordinary file passes every path rule (the direction it must NOT fire)', () => {
-    const f = GOOD(); f.changedPaths = ['scripts/lib/x.mjs', 'docs/plans/x.md', 'docs/status/entries/2026-11-18-070000-x.md'];
+    const f = GOOD(); f.changes = edits(['scripts/lib/x.mjs', 'docs/plans/x.md', 'docs/status/entries/2026-11-18-070000-x.md']);
     assert.equal(evaluateShippedHead(f).ok, true);
   });
   it('an empty fact object refuses everything, never throws', () => {

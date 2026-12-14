@@ -11,7 +11,6 @@ import { execFileSync } from 'node:child_process';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { buildSnapshot, loadSide, computeProtected, runGate } from '../scripts/lib/gate-provenance/snapshot.mjs';
 
-const rm = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 const REG = {
   version: 1,
   files: [
@@ -433,6 +432,7 @@ test('a supplied base install is linked instead of installing again', () => {
 
 // ── CLI ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 import { spawnSync } from 'node:child_process';
+import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 const CLI = path.resolve(import.meta.dirname, '..', 'scripts', 'gate-provenance.mjs');
 const cli = (args, cwd, env = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', env: { ...sanitizeGitEnv(cwd), ...env } });
@@ -549,6 +549,25 @@ test('literal pathspecs: a tracked caps[1].json beside caps1.json restores ONLY 
       assert.ok(idx.includes('extra2.json') && fs.existsSync(path.join(snap2.dir, 'extra2.json')), 'its glob-lookalike stays tracked and on disk');
       assert.ok(head2);
     } finally { snap2.cleanup(); }
+  } finally { r.cleanup(); }
+});
+
+test('a directory the PR added under a registered glob is removed with its file, not left empty', () => {
+  const r = makeRepo();
+  try {
+    baseFixture(r);
+    r.put('.gate-files.json', JSON.stringify({ ...REG, files: REG.files.map((f) => (f.path === 'gc/*.json' ? { ...f, path: 'gc/**' } : f)) }, null, 2));
+    const base = r.commit('recursive glob');
+    r.put('gc/newdir/two.json', JSON.stringify({ version: 1, gates: [] }));
+    const head = r.commit('pr');
+    const snap = buildSnapshot({ repoRoot: r.dir, base, head, install: false });
+    try {
+      assert.ok(snap.inventories.removed.includes('gc/newdir/two.json'), 'control: the PR file is in the removed set');
+      assert.equal(fs.existsSync(path.join(snap.dir, 'gc', 'newdir')), false);
+      assert.equal(fs.existsSync(path.join(snap.dir, 'gc', 'one.json')), true);
+    } finally { snap.cleanup(); }
+    const denied = { ...fs, rmdirSync: () => { throw Object.assign(new Error('EACCES injected'), { code: 'EACCES' }); } };
+    assert.throws(() => buildSnapshot({ repoRoot: r.dir, base, head, install: false, fsImpl: denied }), /EACCES injected/, 'a directory that cannot be removed fails the snapshot');
   } finally { r.cleanup(); }
 });
 

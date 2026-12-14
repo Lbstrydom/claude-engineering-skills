@@ -1,0 +1,310 @@
+{
+ "countedBy": "fresh Sonnet subagent given only the rule and the 39 check texts, 2026-12-14",
+ "checklistSha256": "0d2aea1de7bcdee16b5c5448146fd263cbd61a097b3afa240fb985d3e219e91b",
+ "rule": "A distinct check is one condition a reviewer could find violated while every other condition in the same `check` text holds; rationale, consequences, detection tips, the remedy for a counted condition and a quoted AGENTS.md restatement add nothing.",
+ "entries": [
+  {
+   "id": "anthropic-pin-unserviceable-param",
+   "checks": 2,
+   "basis": [
+    "needs an explicit {backend:'sdk'} pin",
+    "gated on **`isClaudeAvailableFor('sdk')`**"
+   ]
+  },
+  {
+   "id": "architecture-intent-domain-roster",
+   "checks": 1,
+   "basis": [
+    "Every domain declared in the domain map needs a heading in docs/architecture-intent.md"
+   ]
+  },
+  {
+   "id": "canonicalize-eol-before-hashing",
+   "checks": 1,
+   "basis": [
+    "must canonicalise CRLF to LF with canonicalizeEol"
+   ]
+  },
+  {
+   "id": "cli-entry-guard-is-isinvokedasscript",
+   "checks": 1,
+   "basis": [
+    "The CLI entry guard is `if (isInvokedAsScript(import.meta.url))`"
+   ]
+  },
+  {
+   "id": "cli-help-is-a-pure-read",
+   "checks": 2,
+   "basis": [
+    "Make `import './lib/help-guard-run.mjs'` the first import",
+    "keep a --help / unknown-flag contract"
+   ]
+  },
+  {
+   "id": "context-check-agents-md-size",
+   "checks": 2,
+   "basis": [
+    "condense, do not raise the cap",
+    "list them (gate-honesty.md) before rewording one"
+   ]
+  },
+  {
+   "id": "db-suite-two-edit-enrolment",
+   "checks": 2,
+   "basis": [
+    "Enrol it in db-test-container.mjs's *_SUITE_FILES",
+    "AND postgres-parity.yml"
+   ]
+  },
+  {
+   "id": "disposable-db-allowlist",
+   "checks": 4,
+   "basis": [
+    "\"Disposable\" is an ALLOWLIST of loopback hosts",
+    "fails CLOSED",
+    "never point a test DSN at a shared database",
+    "regenerate the schema fixture only from a fresh replay"
+   ]
+  },
+  {
+   "id": "domain-retag-both-directions",
+   "checks": 1,
+   "basis": [
+    "re-baseline BOTH directions"
+   ]
+  },
+  {
+   "id": "durable-write-registration",
+   "checks": 4,
+   "basis": [
+    "goes through durableWrite",
+    "is registered in audit-store-writers.mjs",
+    "a new write-shaped export under scripts/lib/store/** must be registered or exempted with a reason",
+    "Outcomes written/spilled/lost/skipped are not interchangeable"
+   ]
+  },
+  {
+   "id": "emit-softfail-opt-out",
+   "checks": 2,
+   "basis": [
+    "opting out needs a stated reason",
+    "and a re-baseline"
+   ]
+  },
+  {
+   "id": "exit-after-stdout-must-drain",
+   "checks": 1,
+   "basis": [
+    "exit through `await finishAndExit(code)`, never `process.exit()`"
+   ]
+  },
+  {
+   "id": "generated-artifact-bundle-deps",
+   "checks": 1,
+   "basis": [
+    "regenerate it, never hand-edit it"
+   ]
+  },
+  {
+   "id": "generated-artifact-plans-index",
+   "checks": 1,
+   "basis": [
+    "a plan's status change needs `npm run plans:index`"
+   ]
+  },
+  {
+   "id": "generated-artifact-requirements-map",
+   "checks": 1,
+   "basis": [
+    "regenerate it after a ledger change"
+   ]
+  },
+  {
+   "id": "generated-skills-copy-never-hand-edited",
+   "checks": 1,
+   "basis": [
+    "edit skills/<name>/, then regenerate"
+   ]
+  },
+  {
+   "id": "gitignore-rule-declares-why",
+   "checks": 2,
+   "basis": [
+    "must sit under a comment block declaring its Category (A, B or P)",
+    "Category P (private and load-bearing) owes a `Durable home:`"
+   ]
+  },
+  {
+   "id": "jsonb-write-seam",
+   "checks": 2,
+   "basis": [
+    "Do NOT hand-JSON.stringify a jsonb column",
+    "a real text[]/int[] column opts OUT with pgArray(value)"
+   ]
+  },
+  {
+   "id": "learning-repo-name-is-owner-slash-repo",
+   "checks": 1,
+   "basis": [
+    "LEARNING_REPO_NAME must be the `owner/repo` slug"
+   ]
+  },
+  {
+   "id": "mcp-config-mirrored",
+   "checks": 2,
+   "basis": [
+    "means editing BOTH config files",
+    "a Windows `npx` server needs its `-y`"
+   ]
+  },
+  {
+   "id": "migrations-schema-portable",
+   "checks": 4,
+   "basis": [
+    "no schema qualification",
+    "no non-core reference",
+    "Read the LIVE migration definition",
+    "never use the Supabase dashboard as the migration path"
+   ]
+  },
+  {
+   "id": "npm-run-flag-swallowed",
+   "checks": 1,
+   "basis": [
+    "Put `--` between the script name and the flag"
+   ]
+  },
+  {
+   "id": "own-model-capture-column-coverage",
+   "checks": 2,
+   "basis": [
+    "A new nullable own-model telemetry column needs a coverage entry (or a reasoned exemption)",
+    "an entry names a column the schema fixture lacks"
+   ]
+  },
+  {
+   "id": "prompt-seed-and-mechanical-wave",
+   "checks": 1,
+   "basis": [
+    "A new mechanical wave must be declared in MECHANICAL_WAVES (audit-shadow.mjs)"
+   ]
+  },
+  {
+   "id": "provider-route-not-env-var",
+   "checks": 1,
+   "basis": [
+    "An availability gate must ask whether a ROUTE exists, not whether a public env var is set"
+   ]
+  },
+  {
+   "id": "schema-error-is-not-empty-result",
+   "checks": 2,
+   "basis": [
+    "A SCHEMA ERROR IS NOT AN EMPTY RESULT",
+    "put one assertion on a real Postgres, not only on the pure decision"
+   ]
+  },
+  {
+   "id": "sensitive-paths-single-oracle",
+   "checks": 3,
+   "basis": [
+    "never add a fifth implementation",
+    "log skips through formatSkipLog (never basenames)",
+    "fail closed on a resolution error or a repo-escaping symlink"
+   ]
+  },
+  {
+   "id": "skill-frontmatter-description-budget",
+   "checks": 4,
+   "basis": [
+    "description is required",
+    "capped",
+    "a bad `name` is a silent skip",
+    "every optional key sits at **column 0**"
+   ]
+  },
+  {
+   "id": "skill-frontmatter-indented-key-inert",
+   "checks": 1,
+   "basis": [
+    "An optional frontmatter key indented under `description: |` is description text, not a key"
+   ]
+  },
+  {
+   "id": "skill-markdown-size-ratchet",
+   "checks": 1,
+   "basis": [
+    "Skill markdown over 12,000 chars may not grow"
+   ]
+  },
+  {
+   "id": "skill-reference-summary-byte-match",
+   "checks": 2,
+   "basis": [
+    "must byte-match its parent SKILL.md reference-index row",
+    "edit the canonical shared reference, never a synced copy"
+   ]
+  },
+  {
+   "id": "sync-inventory-single-owner",
+   "checks": 2,
+   "basis": [
+    "never hand-compute a destination path",
+    "keep a second copy of an entry list"
+   ]
+  },
+  {
+   "id": "synced-markdown-relative-links",
+   "checks": 2,
+   "basis": [
+    "A relative link in synced markdown resolves where the file LANDS in a consumer",
+    "Name synced tooling by path"
+   ]
+  },
+  {
+   "id": "synced-skill-content-reachable-refs",
+   "checks": 2,
+   "basis": [
+    "Synced skill content must name tooling BY PATH",
+    "out-of-closure docs/ file a consumer cannot reach"
+   ]
+  },
+  {
+   "id": "tiered-shadow-window-epoch-gated",
+   "checks": 3,
+   "basis": [
+    "counts only rows stamped with the CURRENT contract epoch",
+    "bump the epoch on a meaning-changing fix",
+    "never backfill"
+   ]
+  },
+  {
+   "id": "upstream-report-disposition-resolves",
+   "checks": 1,
+   "basis": [
+    "Every TERMINAL upstream report needs a disposition that resolves"
+   ]
+  },
+  {
+   "id": "visual-contract-doc-example-drift",
+   "checks": 1,
+   "basis": [
+    "must match the real VisualContractSchema key set, in both directions"
+   ]
+  },
+  {
+   "id": "windowed-view-declares-its-window",
+   "checks": 1,
+   "basis": [
+    "must declare its window in .windowed-views.json"
+   ]
+  },
+  {
+   "id": "worktree-documented-command-reachable",
+   "checks": 1,
+   "basis": [
+    "must warn that the tree is absent in a linked git worktree"
+   ]
+  }
+ ]
+}

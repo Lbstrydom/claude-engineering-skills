@@ -29,6 +29,7 @@
  * @module scripts/write-code-outcomes
  */
 import './lib/load-env.mjs'; // load .env for standalone CLI use (matches sibling CLIs)
+import { resolveScopeRepoId } from './lib/store/run-repo-id.mjs';
 import { finalizeRoundOutcomes, loadAuditInputs, parseResultPath } from './lib/finalize-outcomes.mjs';
 import {
   initLearningStore,
@@ -125,7 +126,9 @@ async function main() {
     : null;
 
   // Delegate to the single shared finalize (same logic as the orchestrator + /cycle).
-  const status = await finalizeRoundOutcomes({ result, ledger, round, store, sid });
+  const repoId = store ? await resolveScopeRepoId() : null;
+  // Fail CLOSED on the cloud half: no verified repo, no run-id writes (local capture still runs).
+  const status = await finalizeRoundOutcomes({ result, ledger, round, store: store && repoId == null ? null : store, sid, repoId });
 
   const cloudState = !cloud ? 'off' : runId ? (status.cloudOk ? 'ok' : 'failed') : 'no-run-id';
   process.stderr.write(

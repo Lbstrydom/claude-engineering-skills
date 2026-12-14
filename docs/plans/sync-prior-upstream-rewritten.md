@@ -1,6 +1,6 @@
 # Plan: prior-upstream recognition for REWRITTEN destinations
 - **Date**: 2026-11-18
-- **Status**: Approved
+- **Status**: Complete (#392)
 - **Author**: Claude + Louis
 - **Scope**: backend (Node ESM CLI lib `scripts/lib/sync-divergence.mjs`, `scripts/lib/sync-outbound.mjs`, wiring in `scripts/sync-to-repos.mjs`; stack `js-ts`)
 - **Target domain(s)**: `install`

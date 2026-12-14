@@ -7,7 +7,7 @@ import { runReplay, renderDryRun } from '../scripts/lib/audit/step-back-replay.m
 import { buildStepBackPack } from '../scripts/lib/audit/step-back.mjs';
 
 const at = (h, m = 0) => `2026-11-20T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
-const SHA = (c) => c.repeat(40);
+import { SHA } from './helpers/fixtures.mjs';
 const B1 = ['r1', 'r2', 'r3', 'r4'];
 const B2 = ['m1', 'm2', 'm3'];
 const CTL = ['c1', 'c2'];

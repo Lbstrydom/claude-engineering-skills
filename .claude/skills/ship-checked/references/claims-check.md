@@ -1,5 +1,5 @@
 ---
-summary: Step 1.5 claims check — every figure in a write-up traces to an artifact and carries its provenance label.
+summary: Step 1.5: figure provenance.
 ---
 
 # Close-out claims check (Step 1.5)

@@ -64,7 +64,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from './lib/child-process.mjs';
 
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { detectPackageManager, displayDlx } from './lib/package-manager.mjs';
@@ -285,16 +285,20 @@ export function planHydration({
 }
 
 /**
- * Does the stamp at `file` parse and name a hex `commitSha`? The planner's (and the doctor's) reading
- * of "the stamp exists": an unparseable or sha-less stamp is refused by the bootstrap, so it is not
- * a stamp here either (final-gate G1). The bootstrap's full schema check stays the bootstrap's.
+ * Does the stamp at `file` carry what the bootstrap requires: `generatedAt`, `repo`, `branch`, a hex
+ * `commitSha` and a non-empty `files` map? The planner's (and the doctor's) reading of "the stamp
+ * exists": a stamp the bootstrap refuses is not a stamp here either. Per-entry checks stay the bootstrap's.
  * @param {string} file
  * @returns {boolean}
  */
 export function stampNamesCommit(file) {
   try {
-    const sha = JSON.parse(fs.readFileSync(file, 'utf-8'))?.commitSha;
-    return typeof sha === 'string' && /^[0-9a-f]{7,64}$/i.test(sha);
+    const stamp = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    const filled = (v) => typeof v === 'string' && v.length > 0;
+    const files = stamp?.files;
+    return ['generatedAt', 'repo', 'branch'].every((k) => filled(stamp?.[k]))
+      && typeof stamp.commitSha === 'string' && /^[0-9a-f]{7,64}$/i.test(stamp.commitSha)
+      && typeof files === 'object' && files !== null && !Array.isArray(files) && Object.keys(files).length > 0;
   } catch { return false; }
 }
 

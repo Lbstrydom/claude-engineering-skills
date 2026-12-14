@@ -33,9 +33,9 @@ export async function producePlan({ task, arm, contextPack = null, deps = {} }) 
 
   let call;
   try {
-    call = await d.callModel({ model, system, userPrompt });
+    call = await d.callModel({ model, system, userPrompt, budgetGuard: d.budgetGuard });
   } catch (err) {
-    if (err && typeof err.message === 'string' && err.message.includes('[egress-gate]')) throw err;
+    if (err?.budgetStop || (typeof err?.message === 'string' && err.message.includes('[egress-gate]'))) throw err;   // a stop is not a model failure
     return { output: null, outputHash: null, conformant: false, resolvedModel: model, usage: null, error: err.message, seedVersion: PLAN_SEED_VERSION };
   }
   const text = call?.text ?? '';

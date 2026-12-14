@@ -30,8 +30,8 @@ import { writeStepRunnerStub } from './lib/prepush-step-stub.mjs';
 
 const { HOOK_BODY } = _internals;
 const HAS_BASH = hasBash();
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
+const tmpDir = mkdtemp;
 
 // ── A. reuse by patches ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('decideAuditReuse - range-diff equivalence', () => {

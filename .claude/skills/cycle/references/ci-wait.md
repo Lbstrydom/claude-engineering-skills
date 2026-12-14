@@ -1,5 +1,5 @@
 ---
-summary: Step 7 CI wait - every check on the pushed head, into the done report; no merging.
+summary: Step 7 CI wait on the pushed head; no merging.
 ---
 
 # CI on the pushed head — `/cycle` reports it, `/ship-checked` merges it

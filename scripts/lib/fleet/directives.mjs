@@ -31,7 +31,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { atomicWriteFileSync } from '../file-io.mjs';
+import { atomicWriteJsonSync } from '../file-io.mjs';
 import { TRAIN_ID_RE, assertManaged, storageKey } from './registry.mjs';
 
 export const DIRECTIVE_KINDS = Object.freeze(['pause', 'resume', 'rebase', 'release', 'rerun-ready', 'narrow']);
@@ -82,7 +82,6 @@ const directivesDir = (dir) => path.join(dir, 'directives');
 const activeDir = (dir) => path.join(directivesDir(dir), 'active');
 const archiveDir = (dir, at) => path.join(directivesDir(dir), 'archive', String(at).slice(0, 7));
 const hostsDir = (dir) => path.join(dir, 'hosts');
-const writeJson = (file, value) => atomicWriteFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 
 /** `d-<yyyymmddhhmmss>-<4 hex>`. */
 export function newDirectiveId(now = new Date()) {
@@ -151,7 +150,7 @@ export function writeDirective(dir, record) {
   const file = assertManaged(dir, path.join(activeDir(dir), `${d.id}.json`));
   if (fs.existsSync(file)) throw new Error(`directive ${d.id} already exists`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeJson(file, d);
+  atomicWriteJsonSync(file, d);
   return d;
 }
 
@@ -173,7 +172,7 @@ export function ackDirective(dir, id, ack) {
   if (d.to !== 'all' && d.to !== ack.session) return { ok: false, reason: `directive ${id} is addressed to ${d.to}, not ${ack.session}` };
   if (d.acks.some((a) => a.session === ack.session)) return { ok: true, directive: d, changed: false };
   const next = DirectiveSchema.parse({ ...d, acks: [...d.acks, AckSchema.parse(ack)] });
-  writeJson(file, next);
+  atomicWriteJsonSync(file, next);
   return { ok: true, directive: next, changed: true };
 }
 
@@ -215,7 +214,7 @@ export function writeHost(dir, { id, hostSession, at }) {
   const rec = HostSchema.parse({ schemaVersion: 1, id, hostSession, updatedAt: at });
   const file = assertManaged(dir, path.join(hostsDir(dir), `${storageKey(id)}.json`));
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeJson(file, rec);
+  atomicWriteJsonSync(file, rec);
   return rec;
 }
 

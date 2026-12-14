@@ -26,9 +26,9 @@ import {
 import { displayDlx } from '../scripts/lib/package-manager.mjs';
 import { MANIFEST_RELATIVE_PATH } from '../scripts/lib/sync-manifest.mjs';
 import {
-  markerNamedNpmScripts, checkMarkerRemedies, checkDocumentedRecipes,
+  checkMarkerCommand, checkMarkerRemedies, checkDocumentedRecipes,
   MARKER_BLOCK, PENDING_NOTE_READ_RECIPE, PENDING_NOTE_WRITE_RECIPE,
-  CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy, hydrateRecipeVintage, HYDRATE_BOOTSTRAP_DEST,
+  CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy, hydrateRecipeVintage, HYDRATE_BOOTSTRAP_DEST, circularHydrateEntry,
 } from '../scripts/lib/worktree-preflight.mjs';
 import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
 
@@ -249,10 +249,28 @@ describe('resolveMainWorktree', () => {
 });
 
 describe('checkMarkerRemedies — the gate on the gate', () => {
-  it('derives the script name from MARKER_BLOCK, not a hard-coded copy', () => {
-    // Derived, so an edit to the remedy cannot drift from what is verified.
-    assert.deepEqual(markerNamedNpmScripts(), ['skills:hydrate']);
-    assert.ok(MARKER_BLOCK.includes('npm run skills:hydrate'));
+  it('the block names its command by path, and the path exists here', () => {
+    const r = checkMarkerCommand(path.resolve(import.meta.dirname, '..'));
+    assert.deepEqual(r, { ok: true, aliases: [], paths: ['scripts/hydrate-bootstrap.mjs'], missingPaths: [] });
+  });
+
+  it('fails the retired alias spelling, a missing path, and a block naming no command', () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    const old = checkMarkerCommand(root, { block: '> Run\n> `npm run skills:hydrate` first' });
+    assert.equal(old.ok, false);
+    assert.deepEqual(old.aliases, ['npm run skills:hydrate']);
+    const gone = checkMarkerCommand(root, { block: '`node scripts/no-such-file.mjs`' });
+    assert.equal(gone.ok, false);
+    assert.deepEqual(gone.missingPaths, ['scripts/no-such-file.mjs']);
+    assert.equal(checkMarkerCommand(root, { block: 'no command here' }).ok, false);
+    const good = '`node scripts/hydrate-bootstrap.mjs`';
+    assert.equal(checkMarkerCommand(root, { block: good }).ok, true, 'control');
+    for (const bad of [
+      '`node scripts/check-worktree-preflight.mjs`', // an existing but unrelated script
+      '`node scripts/hydrate-bootstrap.mjs-extra`',
+      `${good} or \`yarn skills:hydrate\``,
+      `${good} or \`npm  run skills:hydrate\``,
+    ]) assert.equal(checkMarkerCommand(root, { block: bad }).ok, false, bad);
   });
 
   it('passes when package.json defines every named script', () => {
@@ -374,6 +392,16 @@ describe('checkDocumentedRecipes — N copies legal, disagreement not', () => {
     // Guards against a vacuous pass: if the markers stop matching anything,
     // `checked` collapses to 0 and `ok` would be trivially true.
     assert.ok(r.checked >= 3, `expected >=3 occurrences, checked ${r.checked}`);
+  });
+
+  it('THE REAL RUNBOOK still yields exactly one hydrate recipe line', () => {
+    // The SKILL.md subjects are blanked, so the count is the runbook's alone: a split or
+    // move that leaves the recipe behind reads 0, which `ok` would not notice.
+    const r = checkDocumentedRecipes(ROOT, {
+      readFile: (p) => (p.includes('SKILL.md') ? '' : fs.readFileSync(p, 'utf-8')),
+    });
+    assert.equal(r.checked, 1);
+    assert.equal(r.ok, true, `drifted: ${JSON.stringify(r.mismatches)}`);
   });
 
   it('accepts the SAME recipe appearing many times — copies are not the defect', () => {
@@ -603,6 +631,23 @@ describe('the doctor reads what a worktree made from HEAD receives (audit R1 H1/
     assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate'], 'HEAD holds the older blob');
   });
 
+  it('the SYNC does not report its own not-yet-committed bootstrap revision as "not committed"', () => {
+    const root = committedConsumer(canonical);
+    fs.appendFileSync(path.join(root, HYDRATE_BOOTSTRAP_DEST), '// a newer sync\n');
+    assert.equal(circularHydrateEntry('c', root), null, 'HEAD carries a bootstrap and the entry');
+  });
+
+  it('the SYNC still reports a bootstrap or an entry that HEAD does not carry at all', () => {
+    const noFile = committedConsumer(canonical);
+    git(noFile, 'rm', '-q', '--cached', HYDRATE_BOOTSTRAP_DEST);
+    commit(noFile);
+    assert.deepEqual(circularHydrateEntry('c', noFile).bootstrapUncommitted, ['skills:hydrate']);
+
+    const noEntry = committedConsumer({});
+    fs.writeFileSync(path.join(noEntry, 'package.json'), JSON.stringify({ name: 'c', scripts: canonical }));
+    assert.deepEqual(circularHydrateEntry('c', noEntry).bootstrapUncommitted, ['skills:hydrate']);
+  });
+
   it('the alias chain is compared after resolution on both sides', () => {
     const root = committedConsumer({ 'skills:hydrate': 'npm run h', h: 'echo old' });
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'c', scripts: { 'skills:hydrate': 'npm run h', h: canonical['skills:hydrate'] } }));
@@ -661,7 +706,7 @@ describe('stampNamesCommit — the planner reads a stamp the way the bootstrap r
       assert.equal(stampNamesCommit(f), false, 'unparseable');
       fs.writeFileSync(f, JSON.stringify({ commitSha: null }));
       assert.equal(stampNamesCommit(f), false, 'no sha');
-      fs.writeFileSync(f, JSON.stringify({ commitSha: 'a'.repeat(40) }));
+      fs.writeFileSync(f, JSON.stringify({ generatedAt: 't', repo: 'o/r', branch: 'main', commitSha: 'a'.repeat(40), files: { x: 'y' } }));
       assert.equal(stampNamesCommit(f), true, 'control');
     } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });

@@ -3,6 +3,10 @@
  * Reader table, emitted-JSON-Schema contract, persisted leniency, the `countFindings` wiring, and a filesystem census of every
  * site that constructs or projects a finding's `is_quick_fix` flag.
  */
+import _traverse from '@babel/traverse';
+import { parseSource } from '../scripts/lib/ast.mjs';
+
+const traverse = _traverse.default ?? _traverse;
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -110,7 +114,7 @@ describe('emitted JSON Schema - producers REQUIRE the tags', () => {
     assert.equal(js.properties.newly_reachable.type, 'boolean');
   });
   it('solo-control cold arm JSON_CONTRACT (prose) names every tag the extended schema requires', () => {
-    const sc = fs.readFileSync(path.join(REPO, 'scripts/solo-control-audit.mjs'), 'utf8');
+    const sc = fs.readFileSync(path.join(REPO, 'scripts/lib/solo-control/cold-pass.mjs'), 'utf8');
     for (const t of TAGS) assert.ok(sc.includes(`"${t}"`), `solo-control JSON_CONTRACT does not name ${t}`);
   });
 });
@@ -197,6 +201,7 @@ describe('census - every site that builds or projects `is_quick_fix` handles the
     'scripts/lib/linter.mjs': 'fills',
     'scripts/gemini-review.mjs': 'fills',
     'scripts/solo-control-audit.mjs': 'projection',
+    'scripts/lib/solo-control/retro-commands.mjs': 'projection',
     'scripts/lib/robustness.mjs': 'fills', // applyReduceDecisions builds systemic findings (aa0298f2); it no longer projects a view
     'scripts/lib/schemas.mjs': 'exempt: FindingBase declares is_quick_fix; the tags are deliberately NOT in FindingBase',
     'scripts/lib/reduce-decision-schema.mjs': 'exempt: ReduceDecisionSchema declares a systemic is_quick_fix judgement; robustness.mjs builds the finding and fills the tags',
@@ -213,13 +218,31 @@ describe('census - every site that builds or projects `is_quick_fix` handles the
     assert.deepEqual(stale, [], 'registry names a file with no is_quick_fix site');
   });
 
-  it('every constructor and projection carries the tags at least once per site', () => {
-    const found = siteCounts();
+  /** Line numbers of the object literals that set `is_quick_fix` without the three tags in the SAME object. */
+  const untagged = (source) => {
+    const { ast, error } = parseSource(source);
+    if (!ast) return [`unparseable: ${error}`];
+    const out = [];
+    traverse(ast, {
+      ObjectExpression(p) {
+        const keys = new Set(p.node.properties.filter((x) => x.type !== 'SpreadElement' && !x.computed).map((x) => x.key.name ?? x.key.value));
+        if (!keys.has('is_quick_fix')) return;
+        const filled = p.node.properties.some((x) => x.type === 'SpreadElement' && x.argument.name === 'NON_LLM_FINDING_TAGS');
+        if (!filled && !['importance', 'pre_existing', 'newly_reachable'].every((k) => keys.has(k))) out.push(p.node.loc.start.line);
+      },
+    });
+    return out;
+  };
+
+  it('every constructor and projection carries the tags in its OWN object', () => {
     for (const [file, kind] of Object.entries(REGISTRY)) {
       if (kind.startsWith('exempt')) continue;
-      const { sites, tagFills } = found.get(file);
-      assert.ok(tagFills >= sites, `${file}: ${sites} is_quick_fix site(s) but only ${tagFills} tag fill(s) - a constructor drops importance/pre_existing/newly_reachable`);
+      assert.deepEqual(untagged(fs.readFileSync(path.join(REPO, file), 'utf8')), [], `${file}: an is_quick_fix object drops importance/pre_existing/newly_reachable`);
     }
+  });
+
+  it('control: one object with two fills does not cover another with none', () => {
+    assert.deepEqual(untagged('const a = { is_quick_fix: false, ...NON_LLM_FINDING_TAGS, ...NON_LLM_FINDING_TAGS };\nconst b = { is_quick_fix: false };'), [2]);
   });
 
   it('the shared fill is conservative: important, in-diff, not newly-reachable', () => {

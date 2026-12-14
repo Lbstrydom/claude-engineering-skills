@@ -32,7 +32,7 @@ import { buildCoverageReport, formatCoverageSuffix } from './file-coverage.mjs';
 import { semanticId } from '../findings.mjs';
 import {
   populateFindingMetadata, suppressReRaises,
-  computeFixLifecycleUpdates, applyLifecycleUpdates, generateTopicId, batchWriteLedger,
+  computeFixLifecycleUpdates, coverageFromRecorder, formatVerdictBanner, applyLifecycleUpdates, generateTopicId, batchWriteLedger,
 } from '../ledger.mjs';
 import { normalizePath } from '../file-io.mjs';
 import { listRepoFiles } from '../repo-inventory.mjs';
@@ -178,6 +178,7 @@ export async function assembleFindings(data) {
     const status = !ran ? 'skipped' : (noResult || result?.failed || mrReason) ? 'failed' : 'succeeded';
     return {
       name,
+      ran,   // kept: the per-pass callCount fallback reads it, and a mapped entry without it read 0 for every pass
       status,
       findings: result?.result?.findings ?? [],
       contributesTo: 'findings',
@@ -272,7 +273,7 @@ export async function assembleFindings(data) {
   let dedupCount = 0;
   const sevOrder = { HIGH: 0, MEDIUM: 1, LOW: 2 };
 
-  function addFindings(findings, prefix, sourceModel = null) {
+  function addFindings(findings, prefix, sourceModel = null, origin = {}) {
     // Sort by severity (HIGH first) before adding
     const sorted = [...(findings ?? [])].sort((a, b) => (sevOrder[a.severity] ?? 2) - (sevOrder[b.severity] ?? 2));
     // The model that raised these findings (Decision 3). Null for mechanical passes and unresolved sentinels:
@@ -284,7 +285,7 @@ export async function assembleFindings(data) {
       // category it invents is demoted to `Coupling concern` BEFORE the
       // identity hash is computed — otherwise 15 invented labels for one
       // concept each fingerprint differently and never dedup (2026-07-20).
-      const f = normalizeArchCategory(rawF);
+      const f = normalizeArchCategory(rawF, origin);
       const hash = semanticId(f);
 
       // Exact dedup by content hash
@@ -365,7 +366,7 @@ export async function assembleFindings(data) {
   // architecture, and quickfix are mechanical/low-cost passes, no
   // different in kind from the LLM quality passes here).
   for (const entry of passRegistry) {
-    addFindings(entry.findings, entry._displayPrefix, stampableSourceModel(entry._model));
+    addFindings(entry.findings, entry._displayPrefix, stampableSourceModel(entry._model), { fromArchitecturePass: entry.name === 'architecture' });
   }
   // Stage recall (model-eval/stage-recall.mjs): the `raw` stage = the passes' findings after cross-pass dedup, before
   // suppression and verification. No-op unless AUDIT_STAGE_CAPTURE_DIR is set.
@@ -473,7 +474,7 @@ export async function assembleFindings(data) {
   const { line: lineResLine, renderArtifacts } = applyLineResolution(allFindings, { llmPrefixes: llmPassPrefixes(passRegistry), reader: createSnapshotReader({ auditedSha: data.ctx?.auditedSha ?? null }) }); process.stderr.write(lineResLine); // flags quotes across a renderer seam (audit-render-cut-markers D4)
 
   if (mergedLedger.entries.length > 0) {
-    let { kept, suppressed, reopened, reopenTelemetry, nearMisses, concernTelemetry } = suppressReRaises(allFindings, mergedLedger, { changedFiles, impactSet });
+    let { kept, suppressed, reopened, reopenTelemetry, nearMisses, concernTelemetry } = suppressReRaises(allFindings, mergedLedger, { changedFiles, impactSet, recheck: data.rulingRecheck ?? null });
 
     process.stderr.write(`\n═══════════════════════════════════════\n`);
     process.stderr.write(`  R${round} POST-PROCESSING\n`);
@@ -540,7 +541,7 @@ export async function assembleFindings(data) {
     // defect the cloud pass was lifted out to avoid.
 
     // Replace findings with kept + reopened only
-    reopenedSet = new Set(reopened);
+    reopenedSet = new Set([...reopened, ...kept.filter((f) => f._rulingStale)]); // stale-ruling releases are FP-exempt too
     allFindings.length = 0;
     allFindings.push(...kept, ...reopened);
 
@@ -562,18 +563,19 @@ export async function assembleFindings(data) {
       // for BOTH "already consistent" and "the sweep threw" — so a self-heal
       // that never ran was indistinguishable from one with nothing to heal.
       // It now reports `ok`, and a failure is said out loud: the ledger on disk
-      // stays the durable copy, so this is recoverable on the next round, but
-      // "recoverable" is only true if somebody knows it happened.
+      // stays the durable copy, so this is recoverable on the next round, but only if somebody knows it happened.
       if (cloudRepoId) {
         const sweep = await reconcileRemediationProjection(cloudRepoId, mergedLedger);
         if (!sweep.ok) {
-          process.stderr.write(`  [lifecycle] self-heal sweep FAILED (${sweep.reason}) — store may still diverge from the ledger; next round retries\n`);
+          process.stderr.write(sweep.reason === 'partial'
+            ? `  [lifecycle] self-heal PARTIAL: ${sweep.reconciled}/${sweep.attempted} projection(s) landed; the rest retry next round\n`
+            : `  [lifecycle] self-heal sweep FAILED (${sweep.reason}) — store may still diverge from the ledger; next round retries\n`);
         } else if (sweep.reconciled > 0) {
           process.stderr.write(`  [lifecycle] self-heal reconciled ${sweep.reconciled}/${sweep.attempted} divergent projection(s)\n`);
         }
       }
       // Then compute + apply + project THIS round's fresh transitions.
-      const { updates } = computeFixLifecycleUpdates(mergedLedger, allFindings, changedFiles, round);
+      const { updates, verdicts } = computeFixLifecycleUpdates(mergedLedger, allFindings, changedFiles, round, { coverage: coverageFromRecorder(data.coverageInput?.recorder ?? null), recheck: data.rulingRecheck }); if (verdicts.length > 0) process.stderr.write(`  [lifecycle] verdicts: ${formatVerdictBanner(verdicts)}\n`);
       if (updates.length > 0) {
         const { committed } = applyLifecycleUpdates(ledgerFile, updates);
         if (committed.length > 0) {

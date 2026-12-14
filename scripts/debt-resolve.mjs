@@ -37,7 +37,7 @@
 // Load .env without the banner (keeps CLI stdout clean for JSON output)
 import './lib/load-env.mjs';
 import { initLearningStore, isCloudEnabled, resolveRepoForStore, readDebtEntriesCloud } from './learning-store.mjs';
-import { selectEventSource, removeDebt, appendEvents, persistDebtEntries, pickDebtEntry, debtRemovalSucceeded } from './lib/debt-memory.mjs';
+import { selectEventSource, removeDebt, appendEvents, persistDebtEntries, pickDebtEntry, acceptanceBaseRow, buildAcceptedPermanentEntry, debtRemovalSucceeded } from './lib/debt-memory.mjs';
 import { readDebtLedger, readPersistedDebtEntries, DEFAULT_DEBT_LEDGER_PATH } from './lib/debt-ledger.mjs';
 import { DEFAULT_DEBT_EVENTS_PATH } from './lib/debt-events.mjs';
 import { generateRepoProfile } from './lib/context.mjs';
@@ -93,28 +93,7 @@ Exit codes: 0=ok, 1=op-error, 2=not-found or lock-contention
 `);
 }
 
-/**
- * Build the upserted entry for an in-place permanent acceptance. Pure: the
- * caller supplies `now`. Takes the RAW persisted row (not the derived view
- * `readDebtLedger` returns) so no derived field is written back.
- * @param {object} raw persisted ledger row
- * @param {{rationale: string, approver: string}} opts
- * @param {string} now ISO timestamp
- */
-function buildAcceptedPermanentEntry(raw, { rationale, approver }, now) {
-  const prior = raw.deferredRationale
-    ? `\n--\nPrior deferral (${raw.deferredReason}): ${raw.deferredRationale}`
-    : '';
-  return {
-    ...raw,
-    deferredReason: 'accepted-permanent',
-    approver,
-    approvedAt: now,
-    deferredRationale: `${rationale}${prior}`.slice(0, MAX_RATIONALE),
-  };
-}
-
-async function acceptPermanent(ctx, opts, entry) {
+async function acceptPermanent(ctx, opts, entry, where) {
   if (!opts.approver || opts.approver.trim().length === 0) {
     console.error('Error: --accept-permanent requires --approver "<who>"');
     process.exit(1);
@@ -130,8 +109,10 @@ async function acceptPermanent(ctx, opts, entry) {
   // The persisted row, not readDebtLedger's view: persisting a derived view
   // would write recurrence metrics back into the ledger. Through the ledger's
   // own reader — it is per-entry files now, not one parseable file.
-  const raw = readPersistedDebtEntries(opts.ledgerPath).find((e) => e.topicId === entry.topicId);
-  const updated = buildAcceptedPermanentEntry(raw, opts, new Date().toISOString());
+  const raw = acceptanceBaseRow(where, entry, where === 'store' ? [] : readPersistedDebtEntries(opts.ledgerPath));
+  if (!raw) { console.error(`Error: no persisted row for ${opts.topicId} in ${opts.ledgerPath}`); process.exit(1); }
+  const updated = buildAcceptedPermanentEntry(raw, opts, new Date().toISOString(), MAX_RATIONALE);
+  if (buildAcceptedPermanentEntry(raw, opts, '', Infinity).deferredRationale.length > MAX_RATIONALE) process.stderr.write(`  [debt-resolve] WARNING: the prior deferral rationale was truncated to fit ${MAX_RATIONALE} chars (the new rationale is kept whole)\n`);
 
   process.stderr.write(`  [debt-resolve] Accepting ${opts.topicId} as permanent (${raw.deferredReason} -> accepted-permanent): ${entry.category || 'unknown category'}\n`);
   let result;
@@ -145,7 +126,7 @@ async function acceptPermanent(ctx, opts, entry) {
     console.error(`Error: entry rejected by schema: ${result.rejected[0].reason}`);
     process.exit(1);
   }
-  if (result.updated !== 1) {
+  if (result.updated + result.inserted !== 1) {
     console.error(`Error: entry ${opts.topicId} not updated in local ledger`);
     process.exit(1);
   }
@@ -209,13 +190,8 @@ async function main() {
     process.exit(2);
   }
 
-  if (opts.acceptPermanent && where === 'store') {
-    // acceptPermanent rewrites the PERSISTED local row; a store-only entry has none to rewrite. Refuse, never invent one.
-    console.error(`Error: ${opts.topicId} exists only in the store; --accept-permanent needs it in the local cache (run node scripts/debt-reconcile.mjs first)`);
-    process.exit(2);
-  }
   if (opts.acceptPermanent) {
-    await acceptPermanent(ctx, opts, entry);
+    await acceptPermanent(ctx, opts, entry, where);
     return;
   }
 

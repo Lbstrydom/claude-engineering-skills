@@ -721,6 +721,14 @@
       "description": "Update THIS clone of the bundle from its own upstream: fast-forward-only pull, npm ci when the manifests changed or the dep tree is unhealthy, then skills:check. Never pushes. For a fork/mirror shared by a team — not sync:refresh, which copies the bundle into a separate product repo.",
       "category": "sync"
     },
+    "docs:context-refs:gate": {
+      "description": "Fails when a repo path or npm alias named by AGENTS.md, CLAUDE.md or a path-rule file no longer exists. In `npm run check`. Contract: docs/reference/reference-integrity.md (Reference liveness).",
+      "category": "diagnostic"
+    },
+    "memory:check": {
+      "description": "Reports repo paths, npm aliases and index links in the local harness memory notes that no longer resolve. Local only and report-only; an absent memory dir exits 1 as unmeasured. Never prints the memory dir path.",
+      "category": "diagnostic"
+    },
     "docs:citations": {
       "description": "Re-resolves every pinned `path:line (sha)` citation in a document at its commit and reports ok / moved / drifted / unresolvable. Catches the citation that still RESOLVES but to different content — the decay a proofread cannot see, because proofreading re-reads the sentence rather than re-running the citation. Report-only and deliberately NOT in `npm run check`; `--require-citations` makes a parsed-nothing run exit 1 so a clean report over zero citations cannot read as a pass. Contract: docs/audit/shared-references/verification-discipline.md §1.",
       "category": "diagnostic"
@@ -821,6 +829,10 @@
       "description": "Drift gate for un-drained stdout exits (part of `npm run check`). On Windows a piped process.stdout is async — npm run, | tee and every CI capture are pipes — so process.exit() discards whatever has not flushed; the fix is await finishAndExit(code) from lib/cli-io.mjs. A detector-first census on 2026-09-04 found 221 reachable sites across 100 files, 108 carrying a JSON envelope a caller parses, where truncation reads as a parse error in the wrong place. Fails on a NET-NEW site and on an unrecorded shrink. stderr writes and the --selfcheck-relocation smoke contract are deliberately not findings. Baseline: .stdout-flush-baseline.json.",
       "category": "diagnostic"
     },
+    "spawn:hidden:gate": {
+      "description": "Drift gate for console windows on Windows (enforced by tests/hidden-spawns.test.mjs in `npm test`): a new use of child_process outside scripts/lib/child-process.mjs, which spawns hidden by default, fails. Baseline: .hidden-spawn-baseline.json.",
+      "category": "diagnostic"
+    },
     "help:readonly:gate": {
       "description": "Gate: `--help` must be a pure read on every CLI. Runs every top-level scripts/*.mjs, every nested scripts/<subsystem>/**/*.mjs and the scripts/lib members of CLI_SMOKE_SET with --help under an instrumented preload that records and blocks filesystem writes, network and non-read-only spawns, and checks the code (comments stripped) for a --help / unknown-flag contract. A hang or an unobservable probe is an offender. Absolute, no baseline: fix an offender by making `import './lib/help-guard-run.mjs'` its first import (part of `npm run check`).",
       "category": "diagnostic"
@@ -849,22 +861,6 @@
       "description": "cadence:doctor, machine-readable (one envelope on stdout).",
       "category": "diagnostic"
     },
-    "checklist": {
-      "description": "Diff-triggered checklist: print the repo tripwires a change fires. --files <csv> before editing (paths + symbols), --diff <base> before calling it done (adds patterns). Reads the consumer-owned .audit-loop/checklist.json (absent = empty); records every evaluation to .audit/checklist-fires.jsonl.",
-      "category": "diagnostic"
-    },
-    "checklist:gen": {
-      "description": "Regenerate this repo's own .audit-loop/checklist.json from lib/checklist/gen.mjs + the gate contracts (Category B generated artifact; never hand-edit).",
-      "category": "diagnostic"
-    },
-    "checklist:gen:check": {
-      "description": "Fail when the committed .audit-loop/checklist.json differs from its regeneration (part of check:static).",
-      "category": "diagnostic"
-    },
-    "checklist:pilot": {
-      "description": "Reproduce the checklist pilot figures from a pinned tip: --replay (N PR diffs through the matcher, --skip 30 = held-out window), --incidents, --kernel.",
-      "category": "diagnostic"
-    },
     "gate:provenance": {
       "description": "Judge a PR by the gates of its BASE: classify how it changed every registered gate-defining file (.gate-files.json) as tightening, loosening or unknown, run each registered ratchet gate from a snapshot whose protected set is the base version, and check the gate-loosening label plus an approving review. Observe mode (CI) reports and exits 0; unmeasured states are printed, never clean. Usage: npm run gate:provenance -- --base <sha> [--json].",
       "category": "diagnostic"
@@ -891,6 +887,10 @@
     }
   },
   "entryPoints": {
+    "scripts/hydrate-bootstrap.mjs": {
+      "description": "Worktree hydrate: copy a consumer's gitignored synced tooling and its bundle stamp from the main checkout into a linked worktree (tracked, dependency-free).",
+      "category": "setup"
+    },
     "scripts/audit-delta.mjs": {
       "description": "Delta verify: audit only a small post-audit commit range (not a round), refusing over-size, out-of-scope, governance and unevidenced deltas; prints the Audit-Delta line.",
       "category": "audit"
@@ -962,6 +962,10 @@
     "scripts/test-evidence.mjs": {
       "description": "Record a test run against a git-normalised content hash, then answer reusable / invalidated / unknown (never skips a test).",
       "category": "test"
+    },
+    "scripts/plan-record.mjs": {
+      "description": "A plan's running record: check or scaffold the living sections, and report where a fresh session resumes.",
+      "category": "plans"
     },
     "scripts/ux-lock-run.mjs": {
       "description": "Run locked regression specs and record regression_spec_runs (ship gate or ad hoc).",

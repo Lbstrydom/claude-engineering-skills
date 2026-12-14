@@ -30,7 +30,7 @@
  * dispatch() returns {envelope, exitCode} and NEVER calls process.exit —
  * main() owns the process boundary, tests call dispatch in-process.
  */
-import { execSync } from 'node:child_process';
+import { execSync } from '../child-process.mjs';
 import { readFileSync } from 'node:fs';
 import { assertKnownFlags, ArgvError } from '../cli-io.mjs';
 import { getCommand, normalizeFlag, payloadFlags, UNIVERSAL_FLAGS } from './registry.mjs';
@@ -104,15 +104,32 @@ function parsePayloadJson(source, raw) {
   return parsed;
 }
 
+function readPayloadFile(filePath) {
+  if (!filePath || filePath.startsWith('--')) {
+    throw new CommandError('BAD_PAYLOAD', '--payload-file needs a file path', {}, 2);
+  }
+  try {
+    return readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+  } catch (err) {
+    throw new CommandError('BAD_PAYLOAD', `--payload-file could not be read: ${err.message}`, {}, 2);
+  }
+}
+
 /**
- * The legacy parsePayload algorithm VERBATIM (audit R3-H1 — precedence
- * frozen): `--json <inline>` wins, else `--stdin` reads fd 0, else a
- * trailing `{`-prefixed bare arg parses, else `{}`.
+ * The legacy parsePayload algorithm (audit R3-H1 — precedence frozen):
+ * `--json <inline>` wins, else `--stdin` reads fd 0, else a trailing
+ * `{`-prefixed bare arg parses, else `{}`. `--payload-file <path>` sits between
+ * the first two: the file is read as UTF-8 here, so no shell re-encodes it
+ * (Windows PowerShell 5.1 pipes to a native command as ASCII by default).
  */
 function parsePayload(rest) {
   const jsonIdx = rest.indexOf('--json');
   if (jsonIdx >= 0) {
     return parsePayloadJson('--json', rest[jsonIdx + 1] || '{}');
+  }
+  const fileIdx = rest.indexOf('--payload-file');
+  if (fileIdx >= 0) {
+    return parsePayloadJson('--payload-file', readPayloadFile(rest[fileIdx + 1]));
   }
   const stdinIdx = rest.indexOf('--stdin');
   if (stdinIdx >= 0) {
@@ -134,6 +151,7 @@ function findPositionals(rest, decls, payload) {
     decls.filter((d) => d.kind === 'valued' || d.kind === 'repeatable').map((d) => `--${d.name}`),
   );
   valued.add('--json'); // --json takes a value even though it is payload-derived
+  valued.add('--payload-file');
   const out = [];
   let terminated = false; // POSIX `--`: everything after is positional
   for (let i = 0; i < rest.length; i += 1) {
@@ -162,6 +180,7 @@ export function helpRequested(rest, decls) {
     decls.filter((d) => d.kind === 'valued' || d.kind === 'repeatable').map((d) => `--${d.name}`),
   );
   valued.add('--json');
+  valued.add('--payload-file');
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
     if (a === '--') return false;

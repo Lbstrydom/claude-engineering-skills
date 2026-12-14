@@ -28,7 +28,7 @@
  * @module scripts/context-staleness
  */
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 
 import {
   computeStaleness,
@@ -51,6 +51,16 @@ if (process.argv.includes('--selfcheck-relocation') && isInvokedAsScript(import.
 const git = (...args) =>
   execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] });
 
+// The only git failures that MEAN "no history": the file is not in HEAD, or HEAD has no commit yet. Everything else (no git,
+// not executable, not a repo, dubious ownership, corruption) is a tool fault, never "this file has no history".
+const NO_HISTORY = /no such path|no such ref: HEAD|does not have any commits yet/i;
+function rethrowToolFault(err) {
+  if (NO_HISTORY.test(String(err?.stderr ?? ''))) return;
+  const why = String(err?.stderr ?? '').trim().split('\n')[0] || err?.code || err?.message;
+  process.stderr.write(`context-staleness: git failed (${why}). Nothing compared.\n`);
+  process.exit(2);
+}
+
 function lineDatesFor(file) {
   try {
     const out = git('blame', '--line-porcelain', '--', file);
@@ -61,7 +71,7 @@ function lineDatesFor(file) {
       else if (l.startsWith('\t')) { dates.push(pending); pending = null; }
     }
     return dates;
-  } catch { return []; }
+  } catch (err) { rethrowToolFault(err); return []; }
 }
 
 const pathDateCache = new Map();
@@ -71,7 +81,7 @@ function pathDate(p) {
   try {
     const s = git('log', '-1', '--format=%cI', '--', p).trim();
     if (s) date = new Date(s);
-  } catch { /* untracked */ }
+  } catch (err) { rethrowToolFault(err); /* else no commit yet */ }
   pathDateCache.set(p, date);
   return date;
 }

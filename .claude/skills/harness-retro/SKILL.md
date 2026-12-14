@@ -1,16 +1,16 @@
 ---
 name: harness-retro
 description: |
-  Post-session retro for the AI harness itself: mechanically scan recent Claude
-  Code session transcripts for failures that RECUR across sessions (tool errors,
-  denials, hook errors and blocks, refusals, retries, user corrections), check
-  what the harness already has, then judge each ranked candidate and PROPOSE the
-  lowest enforcing layer (hook/gate > script > reference doc > AGENTS.md) with
-  the failure it prevents, the exact change and a positive-control test. Never
-  applies a change: a human approves, the fix lands as its own PR. Also promotes
-  memory tripwires that keep firing into enforcement, and measures recurrence
-  before vs after a fix landed. Pick by INPUT: past SESSIONS to mine come here;
-  a CODE change to review is /audit-code.
+  Post-session retro for the AI harness itself. Pick by INPUT: past SESSIONS
+  to mine come here; a CODE change to review is /audit-code. Mechanically scans
+  recent Claude Code session transcripts for failures that RECUR across sessions
+  (tool errors, denials, hook errors and blocks, refusals, retries, user
+  corrections), checks what the harness already has, then judges each ranked
+  candidate and PROPOSEs the lowest enforcing layer (hook/gate > script >
+  reference doc > path rule > AGENTS.md) with the failure it prevents, the exact change and
+  a positive-control test. Never applies a change: a human approves, the fix
+  lands as its own PR. Also promotes memory tripwires that keep firing into
+  enforcement, and measures recurrence before vs after a fix landed.
   Triggers on: "harness retro", "retro", "what keeps going wrong",
   "recurring failures", "promote this tripwire", "/harness-retro".
   Full command syntax: see the Usage section in this skill.
@@ -26,13 +26,12 @@ description: |
 /harness-retro effect          — did an enforced fix reduce its failure?
 ```
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 **Detect mechanically, judge with the model, enforce in the repo.** The scanner
 is deterministic and costs no model tokens (10-25 s for a week of transcripts);
@@ -155,6 +154,6 @@ registry problems.
 |---|---|---|
 | `references/judging-candidates.md` | Judging a retro candidate — the enforcement ladder, the three-things contract, coordinator chores, an example. | Step 2 — judging candidates, OR unsure which layer a fix belongs in. |
 | `references/effect-and-closure.md` | Closing a decision and reading its effect — enforce/reject, activation, the verdicts. | Step 4 or 5 — recording an approved fix, OR an effect verdict needs explaining. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /harness-retro —

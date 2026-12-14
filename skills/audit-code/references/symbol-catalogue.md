@@ -1,5 +1,5 @@
 ---
-summary: Step 0.5 — the --scope=full symbol-catalogue recipe: fetch, skip states, formatting.
+summary: Symbol catalogue.
 ---
 
 # Step 0.5 — Architectural-memory catalogue (--scope=full only)
@@ -29,3 +29,5 @@ truncation in the section header if `count == limit`.
 
 The recipe handles the skip states itself (no `.audit/symbol-catalogue.json` ⇒ omit the
 section). Advisory — never fail the run.
+
+This step is read-only/idempotent (it rewrites files under `.audit/` only).

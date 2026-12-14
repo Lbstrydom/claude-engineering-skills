@@ -12,6 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import * as L from '../scripts/lib/fleet/lease.mjs';
 import * as R from '../scripts/lib/fleet/lease-run.mjs';
+import { leaseOk as ok, repoOfAB as repoOf } from './helpers/fixtures.mjs';
+import { requestsFor, acquirerFor, journalKinds } from './helpers/fleet-lease-world.mjs';
 
 const { LeaseSchema, decideAcquire, decideRelease, emptyLease, readLease, transactLease } = L;
 
@@ -22,11 +24,9 @@ const aliveProbe = { scope: SCOPE, isPidAlive: () => true };
 const runProbe = { scope: SCOPE, isPidAlive: (pid) => pid === 4242 };
 const A = { repoKey: 'aaaaaaaaaaaa', holder: 'sync-pr' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'main' };
-const repoOf = (id) => (id.repoKey.startsWith('a') ? 'o/a' : 'o/b');
 const T = (hm) => new Date(`2026-10-15T${hm}:00.000Z`);
-const q = (id, extra = {}) => ({ identity: id, repo: repoOf(id), ...extra });
-const ok = (d) => { assert.equal(d.ok, true, JSON.stringify({ code: d.code, reason: d.reason })); return d.lease; };
-const acq = (lease, id, extra, when) => decideAcquire(lease, q(id, { newToken: '1111111111111111', pid: 1, ...extra }), T(when), probe);
+const q = requestsFor(repoOf);
+const acq = acquirerFor(q, T, probe);
 
 let dir;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fleet-lease-run-')); });
@@ -50,7 +50,6 @@ function fakeSignals() {
   return s;
 }
 const base = (w, id, extra = {}) => ({ dir, identity: id, repo: repoOf(id), kind: 'gate', forMin: 30, pid: 4242, now: w.now, sleep: w.sleep, probe: runProbe, signals: fakeSignals(), log: () => {}, ...extra });
-const journalKinds = (l) => (l.journal ?? []).map((e) => e.kind);
 
 describe('exclusive acquire (D7, audit R1 H3)', () => {
   it('refuses a second run under the SAME identity while the first holds a live slot, where a plain acquire renews it', () => {

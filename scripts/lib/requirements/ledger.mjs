@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
-import { RequirementsLedgerSchema } from './schema.mjs';
+import { RequirementsLedgerSchema, withAssertion } from './schema.mjs';
 
 export const LEDGER_PATH = '.requirements/ledger.json';
 const ALIAS_SIM_THRESHOLD = 0.6;
@@ -155,7 +155,7 @@ export function reconcile({
     .map((r) => {
       const override = overrides[r.id];
       if (!override) return r;
-      const req = { ...r, assertion: (override.assertion || r.assertion).slice(0, 200) };
+      const req = withAssertion(r, override.assertion || r.assertion);
       req.status = override.decision === 'accept' ? 'active' : r.status;
       return req;
     });
@@ -219,11 +219,10 @@ export function reconcile({
 
     const gap = gapById.get(cand.id) || null;
     const req = {
-      ...cand,
+      ...withAssertion(cand, override?.assertion || cand.assertion),
       id: frozenId,
       seenInRuns,
       confidence,
-      assertion: (override?.assertion || cand.assertion).slice(0, 200),
       gap: gap ? { ...gap, requirementId: frozenId } : null,
     };
     req.status = statusFor({ req, gap, override, ambiguous: ambiguousIds.has(cand.id) });

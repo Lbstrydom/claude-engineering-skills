@@ -401,6 +401,50 @@ export function pickDebtEntry(topicId, { local = [], store = null } = {}) {
   return s ? { entry: s, where: 'store' } : { entry: null, where: null };
 }
 
+/**
+ * The row a permanent acceptance is built from. A cached entry rewrites its PERSISTED local row (never the derived view);
+ * a store-only entry has none, so the store's own row is upserted into the cache with the acceptance applied.
+ * The reader's `source:'debt'` is the ledger schema's own discriminant, so the row is kept whole.
+ */
+const TIMESTAMP_FIELDS = new Set(['deferredAt', 'approvedAt', 'reviewDeadline']);
+const toIsoTimestamp = (v) => {
+  if (v == null) return v;
+  // UTC pg text is re-spelled, never parsed: a Date would cut microseconds to milliseconds.
+  const utc = typeof v === 'string' && v.match(/^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d+)?)(?:Z|\+00(?::?00)?)$/);
+  if (utc) return `${utc[1]}T${utc[2]}Z`;
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toISOString();
+};
+
+export function acceptanceBaseRow(where, entry, persistedRows = []) {
+  // The store hands timestamptz columns back as pg text ("2026-09-27 16:44:57.979+00", measured on a live row) or as Date; the ledger schema wants ISO.
+  if (where === 'store') return Object.fromEntries(Object.entries(entry).map(([k, v]) => [k, TIMESTAMP_FIELDS.has(k) ? toIsoTimestamp(v) : v]));
+  return persistedRows.find((e) => e.topicId === entry.topicId) ?? null;
+}
+
+/**
+ * Build the upserted entry for an in-place permanent acceptance. Pure: the
+ * caller supplies `now`. Takes the RAW persisted row (not the derived view
+ * `readDebtLedger` returns) so no derived field is written back.
+ * @param {object} raw persisted ledger row
+ * @param {{rationale: string, approver: string}} opts
+ * @param {string} now ISO timestamp
+ * @param {number} maxRationale schema cap; the new rationale leads, so only the prior text's tail is ever cut
+ */
+export function buildAcceptedPermanentEntry(raw, { rationale, approver }, now, maxRationale) {
+  const prior = raw.deferredRationale
+    ? `\n--\nPrior deferral (${raw.deferredReason}): ${raw.deferredRationale}`
+    : '';
+  return {
+    ...raw,
+    deferredReason: 'accepted-permanent',
+    approver,
+    approvedAt: now,
+    deferredRationale: `${rationale}${prior}`.slice(0, maxRationale),
+  };
+}
+
+
 /** A resolve succeeded iff the copy that existed was removed: the local row, or for a store-only entry the store row. */
 export function debtRemovalSucceeded(where, { removedLocal, removedCloud } = {}) {
   return where === 'store' ? removedCloud === true : removedLocal === true;

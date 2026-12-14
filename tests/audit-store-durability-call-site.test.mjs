@@ -152,7 +152,6 @@ const NOT_A_DURABLE_WRITE = {
   recordDuplicateJustifications: 'arch:refresh pipeline; re-derived from source pragmas on every refresh.',
   recordSummaryOutcomes: 'arch:refresh pipeline, and it THROWS — the failure is already representable to its caller.',
   recordGraphCoverage: 'arch:refresh pipeline; returns {recorded, reason} and the reader treats an absent envelope as `unknown`, never as clean coverage.',
-  recordBandCalibration: 'arch:refresh pipeline; returns a discriminated result, and an uncalibrated repo bands `review` only — an honest degraded state, not a silent one.',
   upsertDomainSummary: 'arch:refresh pipeline; LLM-authored summaries regenerated per refresh.',
   deleteRefreshRuns: 'symbol-index prune CLI, not the orchestrator. NOTE: it swallows a failed DELETE to 0, which is indistinguishable from "nothing matched" — real, out of §2b F2 scope (F2 is scoped to cross-skill writers), and carried as declared debt rather than hidden by this exemption.',
   setActiveEmbeddingModel: 'arch:refresh pipeline (cross-skill.mjs set-active-embedding-model, and arch-refresh.mjs). Operator/pipeline-initiated and awaited by its command handler; the active-model row is re-asserted by the next refresh, and a deployment/resource switch already forces a full re-embed rather than trusting a stale marker.',
@@ -375,12 +374,12 @@ describe('writer-set oracle — derived from the store modules, not enumerated',
     // SAME expression (an ON CONFLICT target must match an expression index
     // byte-for-byte to resolve against it).
     assert.match(
-      read('scripts/lib/store/runs-findings.mjs'),
+      read('scripts/lib/store/runs-findings/record-findings.mjs'),
       /ON CONFLICT \(\$\{conflictTarget\}\) DO UPDATE SET/,
       'recordFindings must upsert on the declared key via conflictTarget, or a replayed batch aborts on rows the first attempt committed',
     );
     assert.match(
-      read('scripts/lib/store/runs-findings.mjs'),
+      read('scripts/lib/store/runs-findings/record-findings.mjs'),
       /`run_id, finding_fingerprint, pass_name, \(COALESCE\(bucket, ''\)\)`/,
       'the hasBucket branch of conflictTarget must match the live index expression exactly',
     );
@@ -398,6 +397,7 @@ describe('orchestrator call sites', () => {
   // this suite exists to police, reading clean because it never looked.
   const ORCH_FILES = [
     'scripts/lib/audit/legacy-production-audit.mjs',
+    'scripts/lib/audit/run-setup.mjs',
     'scripts/lib/audit/run-telemetry.mjs',
     'scripts/lib/audit/run-persistence.mjs',
     'scripts/lib/audit/run-finalization.mjs',
@@ -517,45 +517,13 @@ describe('orchestrator call sites', () => {
 
   test('a lost write makes the run incomplete — in the result AND in the persisted row', () => {
     const src = readOrch();
-    // Two writers of one verdict (the returned object and the column) is exactly
-    // the shape that drifts, so both are pinned to the same expression.
-    // SPILLED counts as incomplete too (Cluster B audit M16): at the moment the
-    // row is written, a spilled write's data is not in the store.
-    // Asserted as an IDENTITY over however many sites exist, not as a fixed
-    // count of 2. A third site landed 2026-08-13 (`reconcileCompletionRow`,
-    // which re-writes the completion row after the telemetry tail so the
-    // persisted tally cannot lag the returned one), and a hard-coded count made
-    // a correct addition fail while saying nothing about the property that
-    // actually matters. What must hold is that every site derives the verdict
-    // the SAME way — a second spelling is how the returned result and the
-    // column drift apart.
-    const EXPR = /writeOutcomes\.lost > 0 \|\| writeOutcomes\.spilled > 0 \? 'incomplete' : 'complete'/g;
-    const occurrences = [...src.matchAll(EXPR)];
-    assert.ok(occurrences.length >= 2,
-      `runStatus must be derived for BOTH the returned result and audit_runs.run_status; found ${occurrences.length} site(s)`);
-    assert.equal(new Set(occurrences.map((m) => m[0])).size, 1,
-      'every runStatus derivation must be byte-identical — two spellings is how the result and the column drift');
+    // Two writers of one verdict (the returned object and the column) is exactly the shape that drifts, so the rule is
+    // ONE function (`deriveRunStatus`, whose behaviour tests/audit-failure-honesty.test.mjs pins) and every site calls it.
+    const sites = [...src.matchAll(/runStatus(?::| =) deriveRunStatus\(writeOutcomes, (?:_ledgerWriteError|mergedResult\._ledgerWriteError)\)/g)];
+    assert.ok(sites.length >= 3, `the result, the completion row and its rewrite must all derive runStatus; found ${sites.length}`);
+    assert.equal([...src.matchAll(/\? 'incomplete' : 'complete'/g)].length, 1, 'no site may spell the rule again');
     assert.ok(!/mergedResult\.runStatus = 'complete';/.test(src),
       'an unconditional complete is the false zero this plan exists to remove');
-
-    // 68583a69: a failed LOCAL ledger write (`batchWriteLedger`, stashed as
-    // `_ledgerWriteError`) is folded into the SAME verdict at all three sites
-    // — the pinned inner expression above is now always reached through this
-    // outer ternary, never bare, so this must ALSO be uniform for the same
-    // reason: a ledger failure that flips one site's runStatus to
-    // `incomplete` but not another's is the result-and-column drift this
-    // whole test exists to catch, one condition further out. Compared with
-    // whitespace collapsed (each site sits at a different object-literal
-    // nesting depth, so indentation legitimately differs) — the STRUCTURE
-    // must be identical, not the incidental formatting.
-    const LEDGER_EXPR = /typeof _ledgerWriteError !== 'undefined'\s*\? 'incomplete'\s*: \(writeOutcomes\.lost > 0 \|\| writeOutcomes\.spilled > 0 \? 'incomplete' : 'complete'\)/g;
-    const ledgerOccurrences = [...src.matchAll(LEDGER_EXPR)];
-    assert.equal(ledgerOccurrences.length, occurrences.length,
-      'every runStatus derivation must ALSO fold in the ledger-write-failure override — a site with the bare durability '
-      + 'expression but not the ledger wrapper would report `complete` on a run whose suppression state silently failed to persist');
-    const normalized = ledgerOccurrences.map((m) => m[0].replace(/\s+/g, ' '));
-    assert.equal(new Set(normalized).size, 1,
-      'the ledger-failure override must be structurally identical across sites too, for the same reason as the inner expression');
   });
 
   test('a4bf14de: writeGateEvidence\'s return value is captured, not discarded', () => {
@@ -668,11 +636,13 @@ describe('a declined write is `skipped`, not `lost`', () => {
     // with the justification, because "not a decline" is a claim.
     const FAILURES = {
       'write-failed': 'the statement ran and the store rejected it',
+      superseded: 'applied:true — a drained completion older than the one on the row has nothing left to write',
       'run-row-absent': 'the UPDATE ran and matched no row — attempted, not declined',
       'no-persistable-rows': 'terminal success: the payload maps to zero rows on every attempt',
       'no-rows': 'terminal success: the payload maps to zero rows on every attempt',
       'repo-identity-unresolved': 'a non-null, non-UUID identity is a genuine mislabel attempt — the sync would have written repo-scoped patterns as cross-repo GLOBAL. A failure worth counting. (A NULL identity is `no-repo-identity`, a decline.)',
       'round-probe-unresolved': 'recordPassStats could not resolve whether audit_pass_stats.round exists (the probe failed twice), so it writes nothing: attempted, not declined. Filing the row without its round would default it to round 1 on a migrated store — wrong data, silently. audit.passStats is lost-only, so this surfaces as a kept `lost` artifact and an incomplete run.',
+      'foreign-run': 'recordSuppressionEvents was handed a runId owned by another repo: the write was refused, which is a scoping FAILURE (a wrong-repo caller), never a supported degraded mode — filing it as a decline would hide a mis-scoped writer.',
       'no-pool': 'final gate G1: classified as a FAILURE deliberately. getPool() returning null means no DSN resolved, which looks like a decline — but the state is barely reachable, so no test can pin the reading down, and mistaking a real failure for a decline DELETES the envelope while the converse only spills one.',
     };
 
@@ -714,7 +684,7 @@ describe('final gate (A+B+C union diff)', () => {
     // un-completable payload that outlives the run it describes. Carrying an
     // error makes it artifact-scoped; a plain Error classifies retryable:false
     // (measured), so it quarantines on the first failure.
-    const src = read('scripts/lib/store/runs-findings.mjs');
+    const src = read('scripts/lib/store/runs-findings/final-review.mjs') + read('scripts/lib/store/runs-findings/record-findings.mjs') + read('scripts/lib/store/runs-findings/run-lifecycle.mjs') + read('scripts/lib/store/runs-findings/pass-stats.mjs') + read('scripts/lib/store/runs-findings/remediation.mjs');
     const block = src.slice(src.indexOf("reason: 'run-row-absent'") - 800, src.indexOf("reason: 'run-row-absent'") + 300);
     assert.match(block, /error: new Error\(/,
       'run-row-absent must carry an error, or a keyed writer retries it for ever');
@@ -724,14 +694,23 @@ describe('final gate (A+B+C union diff)', () => {
     // `finding_fingerprint` is NOT NULL (verified against the live schema), so
     // the shared 'unknown' literal made every hashless finding the same row
     // under the unique index. A derived digest keeps distinct findings distinct.
-    const src = read('scripts/lib/store/runs-findings.mjs');
+    const src = read('scripts/lib/store/runs-findings/record-findings.mjs');
     assert.ok(!/finding_fingerprint: f\._hash \|\| 'unknown'/.test(src),
       'the shared unknown literal collapses every hashless finding onto one row');
-    assert.match(src, /function fingerprintOf\(f\)/);
+    // The oracle moved to the sibling ; record-findings imports it, so the call sites stay in that module.
+    assert.match(read('scripts/lib/store/runs-findings-results.mjs'), /export function fingerprintOf\(f\)/);
+    assert.match(src, /import \{[^}]*\bfingerprintOf\b[^}]*\} from '\.\.\/runs-findings-results\.mjs'/);
     // One oracle, not three: the dedup key, the written column and the
     // embedding lookup must all be the same expression.
-    const uses = [...src.matchAll(/fingerprintOf\(/g)];
+    const uses = [...(src + read('scripts/lib/store/runs-findings-results.mjs')).matchAll(/fingerprintOf\(/g)];
     assert.ok(uses.length >= 5, `every fingerprint site must route through the oracle (found ${uses.length})`);
+  });
+
+  test('a wrapped code is scoped like a bare one', async () => {
+    const { isConnectionScoped } = await import('../scripts/lib/durable-write.mjs');
+    const wrap = (code) => new Error('recordX failed', { cause: Object.assign(new Error('inner'), { code }) });
+    assert.equal(isConnectionScoped(wrap('40P01')), false, 'a deadlock is about the artifact');
+    assert.equal(isConnectionScoped(wrap('08006')), true);
   });
 
   test('G4 — the connection classifier sees EAI_AGAIN and capacity limits', async () => {

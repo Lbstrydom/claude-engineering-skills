@@ -18,28 +18,28 @@
  *
  * @module scripts/lib/audit/step-back-continuation
  */
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync, execFileSync } from '../child-process.mjs';
 import { withCaseTree } from '../model-eval/case-tree.mjs';
 import { validateAuditRound, META_T2_ROUND } from './round-cap.mjs';
 import { metaTriggerFor, readMetaLog, metaLogPath, foldMetaLog } from './meta-review.mjs';
 import { topicOf } from './cap-productivity.mjs';
 import { computeRoundSignals, makeGitRunner } from './round-signals.mjs';
 import { decideMetaPilot, scoreMetaRuns, SEEDED_BENCH_EPOCH } from './meta-pilot-decision.mjs';
+import { sha256Hex } from '../canonical-hash.mjs';
+import { unrecoverable } from './step-back-snapshot.mjs';
 
 export { decideMetaPilot, scoreMetaRuns, SEEDED_BENCH_EPOCH };
 
 export const CONTINUATION_PAST_CAP_REASON = 'seeded-bench continuation control';
 export const EXIT_BUDGET_STOP = 5;
-const sha256Hex = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const safe = (s) => String(s).replace(/[^A-Za-z0-9_.-]/g, '-');
 
 /** The fresh session id a run uses. */
 export const sidFor = ({ pointId, arm, rep }) => `sb-${safe(pointId)}-${arm.toLowerCase()}-${rep}`;
 
-export const unrecoverable = (reason) => ({ ok: false, status: 'unrecoverable', reason });
+export { unrecoverable };
 
 /**
  * The invocation(s) of one arm. Pure. META is ONE invocation (the gate decides); CONTINUE at T1 is two: the refused
@@ -132,7 +132,11 @@ export function toAuditLedgerEntries(snapshot) {
       const prev = byId.get(f.id);
       if (prev && prev.topicId !== f.topicId) throw new Error(`finding id ${f.id} is reused across rounds with different topics; the ledger cannot be restored unambiguously`);
       byId.set(f.id, f);
-      if (f.topicId) liveByStoreTopic.set(String(f.topicId), topicOf(toLiveFinding(f)));
+      if (!f.topicId) continue;
+      // One store fingerprint can cover findings with different live topics: that mapping is ambiguous (null), never last-wins.
+      const key = String(f.topicId);
+      const liveTopic = topicOf(toLiveFinding(f));
+      liveByStoreTopic.set(key, liveByStoreTopic.has(key) && liveByStoreTopic.get(key) !== liveTopic ? null : liveTopic);
     }
   }
   const sev = (x) => (['HIGH', 'MEDIUM', 'LOW'].includes(String(x).toUpperCase()) ? String(x).toUpperCase() : 'MEDIUM');

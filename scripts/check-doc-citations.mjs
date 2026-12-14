@@ -14,6 +14,13 @@
  * json` with a shell redirect covers it. Keeping "writes nothing" true is worth
  * more than the flag.
  *
+ * Reference liveness (docs/reference/reference-integrity.md §Reference liveness): repo paths,
+ * `npm run` aliases and memory-index links that no longer resolve.
+ *   --kinds pin,path,npm   which references to check (default: pin, the behaviour above)
+ *   --agent-context        scan AGENTS.md, CLAUDE.md and the path-rule files
+ *   --memory               scan the harness memory dir (local only; absent = unmeasured, exit 1)
+ *   --gating               exit 1 on a stale, unresolvable or unmeasured reference
+ *
  * Usage:
  *   node scripts/check-doc-citations.mjs <doc> [<doc>...]
  *   node scripts/check-doc-citations.mjs <doc> --format json
@@ -33,14 +40,75 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { scanDocuments } from './lib/doc-citations.mjs';
+import { REFERENCE_KINDS, gatedCount, scanReferences } from './lib/doc-ref-liveness.mjs';
+import { readContextInputs, readMemoryInputs, readNamedInputs } from './lib/doc-ref-inputs.mjs';
+import { resolveMainRoot } from './lib/pinned-worktree/paths.mjs';
 
 const G = '\x1b[32m', Y = '\x1b[33m', R = '\x1b[31m', X = '\x1b[0m', B = '\x1b[1m', D = '\x1b[2m';
 
-const KNOWN_FLAGS = ['--format', '--require-citations', '--repo-root', '--selfcheck-relocation'];
+const KNOWN_FLAGS = [
+  '--format', '--require-citations', '--repo-root', '--selfcheck-relocation',
+  '--kinds', '--agent-context', '--memory', '--gating',
+];
+const VALUE_FLAGS = ['--format', '--repo-root', '--kinds'];
 
 const VERDICT_COLOUR = { ok: G, moved: Y, drifted: R, unresolvable: R };
 
-function main() {
+/** `--memory`, `--agent-context` or `--kinds`: the liveness scan. Sets the exit code, never exits. */
+async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds, requireCitations }) {
+  const fail = (message) => { process.stderr.write(`${R}${message}${X}\n`); process.exitCode = 1; };
+  let inputs;
+  let inputErrors = [];
+  let memoryEntries = null;
+  if (memory) {
+    const { resolveHarnessMemoryDir } = await import('./lib/memory-paths.mjs');
+    let mainRoot = repoRoot;
+    try { mainRoot = resolveMainRoot(repoRoot); } catch { /* not a git checkout: key memory to the given root */ }
+    const { dir, exists } = resolveHarnessMemoryDir({ repoRoot: mainRoot });
+    const read = exists ? readMemoryInputs(dir) : null;
+    // The path is private and never printed.
+    if (!read) return fail('unmeasured: memory dir not found or unreadable');
+    ({ inputs, inputErrors, entries: memoryEntries } = read);
+  } else if (agentContext) {
+    ({ inputs, inputErrors } = readContextInputs(repoRoot));
+  } else {
+    ({ inputs, inputErrors } = readNamedInputs(docs));
+  }
+
+  const { summary, findings } = scanReferences(inputs, { repoRoot, kinds, memoryEntries, inputErrors });
+  if (asJson) {
+    process.stdout.write(`${JSON.stringify({ summary, findings }, null, 2)}\n`);
+  } else {
+    for (const f of findings) {
+      const c = VERDICT_COLOUR[f.verdict] ?? Y;
+      const where = f.docLine ? `:${f.docLine}` : '';
+      const detail = f.newPath ? `now ${f.newPath}` : f.movedTo ? `now at line ${f.movedTo}` : (f.reason ?? '');
+      process.stdout.write(`  ${c}${f.verdict.toUpperCase()}${X} ${f.document}${where}  ${D}${f.ref ?? ''} ${detail}${X}\n`);
+    }
+    const p = summary.parsed;
+    process.stdout.write(
+      `\n${B}check-doc-citations:${X} ${summary.documentsScanned} doc(s), `
+      + `${p.path} path, ${p.npm} npm, ${p['index-link']} index-link, ${p.pin} pin — `
+      + `${summary.stale} stale, ${summary.ignored} ignored, ${summary.unresolvable} unresolvable\n`,
+    );
+    if (!summary.complete) {
+      process.stdout.write(`${R}INCOMPLETE (${summary.incomplete.join(', ')}) — this scan did not check everything.${X}\n`);
+    }
+  }
+
+  const measured = gatedCount(summary);
+  if ((memory || agentContext || gating) && kinds.some((k) => k !== 'pin') && measured === 0) {
+    return fail('unmeasured: 0 gated references parsed. A clean report over zero references is not a pass.');
+  }
+  if (requireCitations && summary.parsed.pin === 0) return fail('--require-citations: parsed 0 pinned citations.');
+  // Report-only covers stale references, never a scan that did not check everything.
+  if (!summary.complete || (gating && summary.stale > 0)) {
+    process.stderr.write(`${R}stale or unchecked reference(s): fix the reference in the file named above.${X}\n`);
+    process.exitCode = 1;
+  }
+}
+
+async function main() {
   // Relocation smoke: proves this file's imports survive being synced into a
   // consumer's `scripts/.claude-skills/`. Answered before anything else.
   if (process.argv.includes('--selfcheck-relocation')) {
@@ -59,12 +127,34 @@ function main() {
   const requireCitations = argv.includes('--require-citations');
   const repoRoot = path.resolve(flagValue('--repo-root') ?? process.cwd());
 
-  const docs = argv.filter((a, i) => {
-    if (a.startsWith('--')) return false;
-    return argv[i - 1] !== '--format' && argv[i - 1] !== '--repo-root';
-  });
+  const docs = argv.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(argv[i - 1]));
+  const memory = argv.includes('--memory');
+  const agentContext = argv.includes('--agent-context');
+  const gating = argv.includes('--gating');
+  const kindsArg = flagValue('--kinds');
+  const kinds = kindsArg
+    ? kindsArg.split(',').map((k) => k.trim())
+    : (memory || agentContext || gating ? REFERENCE_KINDS.filter((k) => memory || k !== 'index-link') : ['pin']);
+  const badKind = kinds.find((k) => !REFERENCE_KINDS.includes(k));
+  if (badKind !== undefined || (argv.includes('--kinds') && !kindsArg)) {
+    process.stderr.write(`${R}--kinds takes a comma list of ${REFERENCE_KINDS.join('|')}${X}\n`);
+    process.exit(2);
+  }
+  if ((memory && agentContext) || ((memory || agentContext) && docs.length > 0)) {
+    process.stderr.write(`${R}--memory and --agent-context take no documents and not each other${X}\n`);
+    process.exit(2);
+  }
+  if (gating && !kinds.some((k) => k !== 'pin')) {
+    process.stderr.write(`${R}--gating needs a gated kind (path, npm): pins never gate${X}\n`);
+    process.exit(2);
+  }
+  if (!memory && kinds.includes('index-link')) {
+    process.stderr.write(`${R}--kinds index-link needs --memory${X}\n`);
+    process.exit(2);
+  }
+  const liveness = memory || agentContext || gating || kindsArg !== null;
 
-  if (docs.length === 0) {
+  if (docs.length === 0 && !memory && !agentContext) {
     process.stderr.write(`${R}no documents given${X}\n`);
     process.stderr.write('usage: node scripts/check-doc-citations.mjs <doc> [<doc>...]\n');
     process.exit(2);
@@ -74,6 +164,16 @@ function main() {
       process.stderr.write(`${R}no such document: ${d}${X}\n`);
       process.exit(2);
     }
+  }
+
+  if (liveness) {
+    try {
+      await runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds, requireCitations: argv.includes('--require-citations') });
+    } catch (err) {
+      process.stderr.write(`${R}check-doc-citations: scan failed — ${err.message}${X}\n`);
+      process.exitCode = 1;
+    }
+    return;
   }
 
   let result;
@@ -122,7 +222,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (err) {
   if (err instanceof ArgvError) {
     process.stderr.write(`${R}${err.message}${X}\n`);

@@ -10,7 +10,7 @@
 
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 /**
  * Write a JSON object to stdout followed by a newline. The standard
@@ -86,7 +86,8 @@ export function ensureDir(dir) {
   try {
     fs.mkdirSync(dir, { recursive: true });
   } catch (err) {
-    if (err.code !== 'EEXIST') throw err;
+    // Recursive mkdir succeeds on an existing directory, so EEXIST means something else occupies the path.
+    if (err.code !== 'EEXIST' || !fs.statSync(dir).isDirectory()) throw err;
   }
 }
 
@@ -320,6 +321,9 @@ export function fmtMs(ms) {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 }
 
+/** A 0..1 share as a one-decimal percentage; `n/a` when unmeasured (null/undefined), never 0%. */
+export const fmtPct = (x) => (x == null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
+
 /**
  * Escape a string for use as a literal inside a `RegExp`. Consolidated here
  * (round-2 audit, `[Duplication]`) — `env-setting.mjs` and
@@ -396,6 +400,32 @@ export function assertKnownFlags(argv, known, { cli = 'cli', from = 2 } = {}) {
       + 'silently does more than you asked for.',
     );
   }
+}
+
+/**
+ * For a CLI that takes NO positional operands: everything after the POSIX `--`
+ * terminator would be neither validated nor consumed, so refuse it instead of
+ * discarding it — and never read it as a flag. Pair with `assertKnownFlags`,
+ * which stops validating at the same boundary.
+ *
+ * @param {string[]} argv typically `process.argv`
+ * @param {{cli?: string, hint?: string, from?: number}} [opts]
+ * @throws {ArgvError}
+ */
+export function assertNoOperandsAfterTerminator(argv, { cli = 'cli', hint = '', from = 2 } = {}) {
+  const stop = argv.indexOf('--', from);
+  const trailing = stop < 0 ? [] : argv.slice(stop + 1);
+  if (trailing.length === 0) return;
+  throw new ArgvError(
+    `${cli}: no positional operands are accepted, but ${trailing.length} token(s) follow "--" `
+    + `(${JSON.stringify(trailing.slice(0, 3))}${trailing.length > 3 ? ', …' : ''}).${hint ? ` ${hint}` : ''}`,
+  );
+}
+
+/** `--name=value` → `['--name', 'value']`; a bare token → `[token, null]`. */
+export function splitInlineValue(token) {
+  const eq = token.startsWith('--') ? token.indexOf('=') : -1;
+  return eq < 0 ? [token, null] : [token.slice(0, eq), token.slice(eq + 1)];
 }
 
 // ── Termination ─────────────────────────────────────────────────────────────

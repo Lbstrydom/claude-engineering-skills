@@ -15,7 +15,7 @@
  *
  * @module scripts/lib/fleet/lease-spawn
  */
-import cp from 'node:child_process';
+import * as cp from '../child-process.mjs';
 
 import { describeSpawnFailure, resolveSpawnTarget } from '../spawn-target.mjs';
 import { readProcessTable, treeOf } from './lease-cpu.mjs';

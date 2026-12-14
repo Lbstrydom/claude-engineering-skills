@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readerOf } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf-8');
+const read = readerOf(ROOT);
 
 test('/audit-code Step 0 and the coordinator playbook both name the continue-the-SID form', () => {
   assert.match(read('skills/audit-code/SKILL.md'), /--round N\+1 --ledger/);

@@ -58,7 +58,7 @@
  */
 
 import https from 'node:https';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { createHash } from 'node:crypto';
 
 /** The only host a token from this module is ever sent to. */

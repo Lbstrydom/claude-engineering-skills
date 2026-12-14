@@ -15,6 +15,8 @@
 import {
   LIMITS, admissionCheck, appendJournal, ciRunningOf, hostBusyOf, classifyHeavy, conflictingWindows, defaultProbe, hhmmOf, ms, reapRunners, sameRunner, uniqueEpisode, waitEndedEntry,
 } from './lease-model.mjs';
+import { holdsSlot, reapDormant, slotRecords } from './lease-slots.mjs';
+import { compareCodeUnits } from '../text-normalize.mjs';
 
 export const turnMinOf = (lease) => lease.turnMin ?? LIMITS.defaultTurnMin;
 
@@ -54,20 +56,26 @@ export function endTurn(lease, reason, now, by = 'settle') {
   return appendJournal(rest, { ...turnEntry('turn-ended', turn, now, { reason }), by });
 }
 
-/**
- * The work a repo's turn (and CI windows) served is gone (its last session was retired): end the turn and, when `clearCi`
- * (merged evidence), clear the repo's own RUNNING CI windows (started, not expired; a future one is a reservation, not this work). Nothing happens while the repo holds the slot or has a
- * waiter - a job, or a sibling job, still exists. The two effects are independent: a window is cleared even when the turn
- * already expired, and the turn ends even when no window needs clearing. Never touches another repo's turn or windows.
- * @returns {{lease: object, turnEnded: boolean, windowsCleared: number, windowsKept: number}} `lease` is the SAME object when nothing applied; `windowsKept` counts the running CI windows left because `clearCi` was off.
- */
-export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, by = 'work-gone') {
-  const none = { lease, turnEnded: false, windowsCleared: 0, windowsKept: 0 };
-  if (lease.heavy?.repoKey === repoKey) return none;
-  if ((lease.waiters ?? []).some((w) => w.repoKey === repoKey)) return none;
+const withoutWorkGone = (lease, repoKey) => {
+  if (!lease.workGone?.some((m) => m.repoKey === repoKey)) return lease;
+  const { workGone, ...rest } = lease;
+  const left = workGone.filter((m) => m.repoKey !== repoKey);
+  return left.length ? { ...rest, workGone: left } : rest;
+};
+/** A new job of the repo: what was recorded as gone is no longer all of its work. */
+export const cancelWorkGone = withoutWorkGone;
+
+const holdsOrDormant = (lease, repoKey) => holdsSlot(lease, repoKey) || (lease.dormant ?? []).some((d) => d.repoKey === repoKey);
+const hasWaiter = (lease, repoKey) => (lease.waiters ?? []).some((w) => w.repoKey === repoKey);
+const runningCi = (lease, repoKey, now) => (lease.windows ?? []).filter((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.from) <= now.getTime() && ms(w.until) > now.getTime());
+/** Is there a turn or an unexpired CI window of this repo left to end? */
+const standingFor = (lease, repoKey, now) => lease.turn?.repoKey === repoKey || (lease.windows ?? []).some((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.until) > now.getTime());
+
+/** End the turn and (with `clearCi`) the CI windows already running at `asOf`. No guards: the callers own them. */
+function applyWorkGone(lease, repoKey, now, { clearCi, asOf = now }, by) {
+  const mine = runningCi(lease, repoKey, now).filter((w) => ms(w.from) <= asOf.getTime());
   let next = lease;
   let windowsCleared = 0;
-  const mine = (lease.windows ?? []).filter((w) => w.repoKey === repoKey && w.kind === 'ci' && ms(w.from) <= now.getTime() && ms(w.until) > now.getTime());
   const windowsKept = clearCi ? 0 : mine.length;
   if (clearCi && mine.length) {
     next = { ...next, windows: next.windows.filter((w) => !mine.includes(w)) };
@@ -78,7 +86,47 @@ export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, b
   }
   const turnEnded = Boolean(next.turn && next.turn.repoKey === repoKey);
   if (turnEnded) next = endTurn(next, 'work-gone', now, by);
-  return next === lease ? { ...none, windowsKept } : { lease: next, turnEnded, windowsCleared, windowsKept };
+  return { lease: next, turnEnded, windowsCleared, windowsKept };
+}
+
+/**
+ * The work a repo's turn (and CI windows) served is gone (its last session was retired): end the turn and, when `clearCi`
+ * (merged evidence), clear the repo's own RUNNING CI windows (started, not expired; a future one is a reservation, not this work).
+ * While the repo holds the slot nothing ends yet: the fact is recorded as `lease.workGone` and `settleQueue` applies it once
+ * the slot is freed (a new job cancels it). With a waiter a sibling job still exists, so nothing is recorded. The two effects
+ * are independent: a window is cleared even when the turn already expired, and the turn ends even when no window needs
+ * clearing. Never touches another repo's turn or windows.
+ * @returns {{lease: object, turnEnded: boolean, windowsCleared: number, windowsKept: number, deferred?: 'holds-slot'|'waiter'}} `lease` is the SAME object when nothing applied or was recorded; `deferred` says a turn or CI window was left because a job of this repo still exists; `windowsKept` counts the running CI windows left because `clearCi` was off.
+ */
+export function endTurnWorkGone(lease, repoKey, now, { clearCi = false } = {}, by = 'work-gone') {
+  const none = { lease, turnEnded: false, windowsCleared: 0, windowsKept: 0 };
+  // Deferred, not moot: only say so when there is something of this repo's left standing (a turn or a CI window).
+  const standing = standingFor(lease, repoKey, now);
+  if (holdsOrDormant(lease, repoKey)) {
+    if (!standing) return none;
+    const prior = lease.workGone?.find((m) => m.repoKey === repoKey);
+    // A re-run keeps the FIRST moment: a CI window started since then was not running when the work was retired.
+    const mark = { repoKey, at: prior?.at ?? now.toISOString(), clearCi: clearCi || prior?.clearCi === true };
+    const rest = withoutWorkGone(lease, repoKey);
+    const windowsKept = mark.clearCi ? 0 : runningCi(lease, repoKey, now).length;
+    return { ...none, lease: { ...rest, workGone: [...(rest.workGone ?? []), mark] }, windowsKept, deferred: 'holds-slot' };
+  }
+  if (hasWaiter(lease, repoKey)) return standing ? { ...none, deferred: 'waiter' } : none;
+  const base = withoutWorkGone(lease, repoKey);
+  const r = applyWorkGone(base, repoKey, now, { clearCi }, by);
+  return r.lease === lease ? { ...none, windowsKept: r.windowsKept } : r;
+}
+
+/** Apply each recorded `workGone` whose repo no longer has a job; drop one a newer turn or an empty standing made moot. */
+function settleWorkGone(lease, now) {
+  let next = lease;
+  for (const m of lease.workGone ?? []) {
+    if (!standingFor(next, m.repoKey, now) || (next.turn?.repoKey === m.repoKey && ms(next.turn.startedAt) > ms(m.at))) next = withoutWorkGone(next, m.repoKey);
+    else if (!holdsOrDormant(next, m.repoKey) && !hasWaiter(next, m.repoKey)) {
+      next = applyWorkGone(withoutWorkGone(next, m.repoKey), m.repoKey, now, { clearCi: m.clearCi, asOf: new Date(m.at) }, 'settle').lease;
+    }
+  }
+  return next;
 }
 
 /** Start `req`'s repo's turn (ending another repo's first: a handover). */
@@ -100,9 +148,9 @@ function settleTurn(lease, now, probe) {
   // clock. An EXPIRED lease is not proof the job stopped (#243 D4), so the slot's own classification decides: only a
   // dead recorded pid, or a slot nobody holds, counts. Expired-but-alive or unverifiable means the job may still run.
   if (!turn.lastReleasedAt) {
-    const h = cur.heavy;
+    const h = slotRecords(cur).find((r) => r.rec.repoKey === turn.repoKey)?.rec;
     let at = null;
-    if (!h || h.repoKey !== turn.repoKey) at = cur.slotFreedAt && ms(cur.slotFreedAt) >= ms(turn.startedAt) ? cur.slotFreedAt : turn.startedAt;
+    if (!h) at = cur.slotFreedAt && ms(cur.slotFreedAt) >= ms(turn.startedAt) ? cur.slotFreedAt : turn.startedAt;
     else if (classifyHeavy(h, now, probe).verdict === 'pid-dead') at = h.expiresAt;
     if (at !== null) {
       turn = { ...turn, lastReleasedAt: at };
@@ -167,16 +215,17 @@ function settleOffers(lease, now, probe, depth = 0) {
  * evaluated) and persisted even when the operation is then refused, because they are facts about time:
  * a waiting `lease run` whose pid is dead or that stopped polling is reaped (`reapRunners`); a waiter older than `maxWaitMs` expires; the turn ends on expiry or after `batchGapMs` between jobs; the first
  * waiter able to go is offered the slot or, after `claimMs` of continuous ability and not coming, lapses to the back.
- * Touches `waiters`, `turn` and `journal` only - never the slot or the windows - and returns the SAME object when
- * nothing changed.
+ * Touches `waiters`, `turn`, `journal` and `workGone` - never the slot, and the windows only to apply a recorded
+ * work-gone with merged evidence - and returns the SAME object when nothing changed.
  */
 export function settleQueue(lease, now, probe = defaultProbe()) {
-  let next = reapRunners(lease, now, probe);
+  let next = reapDormant(reapRunners(lease, now, probe), now, probe);
   const stale = (next.waiters ?? []).filter((w) => now.getTime() - ms(w.since) > LIMITS.maxWaitMs);
   if (stale.length) {
     next = { ...next, waiters: next.waiters.filter((w) => !stale.includes(w)) };
     for (const w of stale) next = appendJournal(next, waitEndedEntry(w, 'expired', now, 'settle'));
   }
+  next = settleWorkGone(next, now);
   next = settleTurn(next, now, probe);
   next = settleOffers(next, now, probe);
   return next;
@@ -189,13 +238,14 @@ export function settleQueue(lease, now, probe = defaultProbe()) {
  * longer cannot take the slot right now (backfill), and is told whose turn it is otherwise.
  * @returns {{ok: true, basis: string} | {ok: false, reason: string, first: string}}
  */
-export function turnRule(lease, req, now, probe, { namedGap = false } = {}) {
+export function turnRule(lease, req, now, probe, { namedGap = false, secondSlot = false } = {}) {
   const repoKey = req.identity.repoKey;
   const waiters = lease.waiters ?? [];
   if (namedGap) return { ok: true, basis: 'gap' };
-  if (turnActive(lease, repoKey, now)) return { ok: true, basis: 'in-turn' };
+  // The second slot is not the turn's: neither the in-turn privilege nor the incumbent's precedence applies, only the queue.
+  if (!secondSlot && turnActive(lease, repoKey, now)) return { ok: true, basis: 'in-turn' };
   const t = lease.turn;
-  if (t && t.repoKey !== repoKey && waiters.length > 0 && turnActive(lease, t.repoKey, now)) {
+  if (!secondSlot && t && t.repoKey !== repoKey && waiters.length > 0 && turnActive(lease, t.repoKey, now)) {
     const { busy, lastBusy } = busyOf(lease, t, now);
     const between = !busy && lastBusy !== null ? ` (between jobs since ${hhmmOf(new Date(lastBusy))}; it keeps the slot for a ${Math.round(LIMITS.batchGapMs / 60_000)}-minute gap, then the queue moves)` : '';
     return { ok: false, first: t.repo, reason: `it is ${t.repo}'s turn until ${hhmmOf(new Date(t.endsAt))}${between}` };
@@ -208,14 +258,18 @@ export function turnRule(lease, req, now, probe, { namedGap = false } = {}) {
   // shares (a pinned test clock), so the tie-break by repoKey applies only between two repos that are both queued.
   const earlier = others.filter((w) => !mine || ms(w.since) < mySince || (ms(w.since) === mySince && w.repoKey < repoKey)).sort(bySince);
   if (!earlier.length) return { ok: true, basis: 'head' };
-  const first = earlier.find((w) => wouldFit(lease, w, now, probe));
+  // For the second slot an earlier waiter is judged as if the first were free: the held first slot refuses everyone, which
+  // would make every newcomer a backfill. Its own repo, and a repo with a run already going, can never take slot 2.
+  const canGo = secondSlot
+    ? (w) => !holdsSlot(lease, w.repoKey) && !(lease.dormant ?? []).some((d) => d.repoKey === w.repoKey) && wouldFit({ ...lease, heavy: null }, w, now, probe)
+    : (w) => wouldFit(lease, w, now, probe);
+  const first = earlier.find(canGo);
   if (first) return { ok: false, first: first.repo, reason: `${first.repo} has waited since ${hhmmOf(new Date(first.since))} and goes first` };
   return { ok: true, basis: 'backfill' };
 }
 
-const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 /** CI runners' total order: first refused attempt (`since`), then repoKey, holder, pid, pid scope. */
-const ciOrder = (a, b) => ms(a.r.since) - ms(b.r.since) || cmp(a.repoKey, b.repoKey) || cmp(a.r.holder, b.r.holder) || a.r.pid - b.r.pid || cmp(a.r.scope, b.r.scope);
+const ciOrder = (a, b) => ms(a.r.since) - ms(b.r.since) || compareCodeUnits(a.repoKey, b.repoKey) || compareCodeUnits(a.r.holder, b.r.holder) || a.r.pid - b.r.pid || compareCodeUnits(a.r.scope, b.r.scope);
 
 /**
  * Same-host CI precedence (plan docs/plans/fleet-lease-ci-cross-repo-holdback.md D2): a stage of its own, consulted for a FRESH

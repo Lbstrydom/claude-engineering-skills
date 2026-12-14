@@ -39,7 +39,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fork, spawnSync } from 'node:child_process';
+import { fork, spawnSync } from './lib/child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { loadCliGateContracts } from './lib/gate-honesty/loader.mjs';
 import { runWithConcurrency } from './lib/concurrency.mjs';
@@ -766,7 +766,7 @@ export const ACKNOWLEDGED_COMPUTED_IMPORTS = Object.freeze({
   'scripts/lib/anthropic-client.mjs': { calls: 1, fingerprint: '48919975554f', reason: 'optional provider SDK packages (bare specifiers, so package.json is the input, and it is one)' },
   'install.mjs': { calls: 1, fingerprint: 'be7abfda9f2a', targets: ['scripts/lib/install/legacy-surfaces.mjs'], reason: 'loads scripts/lib/install/legacy-surfaces.mjs through a path.join of literal segments; the target is followed' },
   'scripts/lib/sync-isolation-verify.mjs': { calls: 1, fingerprint: 'bd83a782dd43', reason: 'imports the consumer-sync verification target; a sync tool no pill executes' },
-  'scripts/lib/store/population-ambient.mjs': { calls: 1, fingerprint: '09fccb1ce039', reason: 'sourceOnly(rel) loads sibling store modules named at its own call sites' },
+  'scripts/lib/store/population-ambient.mjs': { calls: 1, fingerprint: '09fccb1ce039', reason: 'sourceOnly(rel) loads sibling modules named at its own call sites (pinned by gate-path-scope.test.mjs)' },
   'scripts/learning/replay.mjs': { calls: 1, fingerprint: '7025ae54e1ad', reason: 'loadPolicy imports the operator-supplied --policy module path; reached only because check-help-readonly.mjs imports the cross-skill registry, and no pill executes a replay policy' },
   'scripts/sync-to-repos.mjs': { calls: 1, fingerprint: 'd6768e049235', reason: 'the word in a log message, no dynamic import call' },
 });

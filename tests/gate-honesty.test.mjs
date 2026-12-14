@@ -136,7 +136,7 @@ const PINNED_DOCUMENT_ONLY = {
   'security-strategy': ['write-gated-on-round-trip-parse', 'never-include-real-secrets', 'never-inflate-threat-model', 'on-demand-non-blocking'],
   brainstorm: ['artifact-sensitive-path-refusal', 'exit-0-on-provider-failure'],
   'click-test': ['verdict-precedence', 'arg-validation-refusals', 'capability-abort', 'scanner-error-caps'],
-  'nav-audit': ['gate-exit-1-on-regression'],
+  'nav-audit': ['gate-exit-1-on-regression', 'unproven-auth-degrades-to-unverified'],
   // 3 -> 5 on 2026-08-11, both from the correlator field-name fix:
   // `finding-severity-literal-p0-p3` (the read side IS covered by
   // tests/persona-finding-severity-contract.test.mjs, but that is DETECTION at
@@ -330,7 +330,9 @@ describe('gate-honesty — real skills/', () => {
     //   openai-audit.mjs exits 4 past the soft cap, and the cli-exit scenarios drive the real CLI to that refusal.
     // 56 -> 57: +1 cycle (autonomous-never-pushes-without-ship, 2026-11-15, ai-organiser PR #111/#112). Document-only: /cycle
     //   has no exit code; the prose is pinned by tests/cycle-autonomous-ship-gate.test.mjs.
-    assert.equal(totalDocOnly, 61); // +4 harness-retro (2026-11-16)
+    // 61 -> 62: +1 nav-audit (unproven-auth-degrades-to-unverified, 2026-12-14, spine restructure): the
+    //   degradation is performed by scripts/nav-audit.mjs from a live browser, so no cli-exit recipe reaches it.
+    assert.equal(totalDocOnly, 62); // +4 harness-retro (2026-11-16)
     // was 57:   // +1 audit-code coverage-gate-fail-incomplete (file-coverage contract, 2026-09-30); +2 ux-lock, +5 ship, +4 cycle, +4 plan (Phase C final — ALL 15 contracted); +1 cycle cluster-start-ref (Phase 5); +2 ship: converged + no-tests cap (2026-09-04)
 
     const allSkillNames = listSkillNames(skillsRoot);

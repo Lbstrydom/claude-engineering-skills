@@ -6,7 +6,6 @@ import {
 import { REGISTRY, validateRegistry, probeIds } from '../scripts/lib/doctor/registry.mjs';
 
 // ── Fixture builders: the shapes operating-inputs.mjs produces ─────────────
-const un = (why, code) => (code ? { measured: false, why, code } : { measured: false, why });
 const ok = (value, source = 'fixture') => ({ measured: true, value, source });
 const zero = () => ({ standardHosted: 0, largerHosted: 0, selfHosted: 0, unresolved: 0 });
 const census = ({ tests = {}, jobs = {}, failed = [], testWorkflows = [], opaque = 0 } = {}) => {
@@ -22,27 +21,27 @@ const wall = (min, over = {}) => ok({
   ageMs: 3_600_000, cores: 32, platform: 'win32', head: null, files: 949, ...over,
 });
 const base = (over = {}) => ({
-  cores: ok(32), visibility: ok('PUBLIC'), ciJobs: census(), ciTestWalls: un('no workflow runs the test command'),
-  localSuiteWall: wall(16), localHeavyWall: wall(16), peakSessions: un('no fleet sessions recorded for this repo'),
-  leaseSharing: ok({ otherRepos: [] }), slotWait: un('the lease records no request or acquire events'),
+  cores: ok(32), visibility: ok('PUBLIC'), ciJobs: census(), ciTestWalls: { measured: false, why: 'no workflow runs the test command' },
+  localSuiteWall: wall(16), localHeavyWall: wall(16), peakSessions: { measured: false, why: 'no fleet sessions recorded for this repo' },
+  leaseSharing: ok({ otherRepos: [] }), slotWait: { measured: false, why: 'the lease records no request or acquire events' },
   tierCapability: ok({ state: 'present', heavyFiles: 48 }), ...over,
 });
 
 describe('operating/ci-location: every row of the decision table', () => {
   it('row 1: visibility unmeasured -> unknown, says so, names the default as unverified', () => {
-    const r = recommendCiLocation(base({ visibility: un('gh is not installed') }));
+    const r = recommendCiLocation(base({ visibility: { measured: false, why: 'gh is not installed' } }));
     assert.equal(r.status, 'unknown');
     assert.match(r.detail, /unmeasured \(gh is not installed\)/);
     assert.match(r.detail, /stands unverified/);
   });
   it('row 2: PUBLIC and no workflows directory (measured absent) -> warn', () => {
-    const r = recommendCiLocation(base({ ciJobs: un('no .github/workflows directory', 'absent') }));
+    const r = recommendCiLocation(base({ ciJobs: { measured: false, why: 'no .github/workflows directory', code: 'absent' } }));
     assert.equal(r.status, 'warn');
     assert.match(r.detail, /no CI workflows/);
     assert.match(r.detail, /standard hosted runners are free for public repositories/);
   });
   it('row 2b: PUBLIC and the workflows directory unreadable -> unknown, never a conclusion', () => {
-    assert.equal(recommendCiLocation(base({ ciJobs: un('.github/workflows unreadable (EACCES)', 'unreadable') })).status, 'unknown');
+    assert.equal(recommendCiLocation(base({ ciJobs: { measured: false, why: '.github/workflows unreadable (EACCES)', code: 'unreadable' } })).status, 'unknown');
   });
   it('row 3: PUBLIC with a self-hosted test job -> warn, even when the census is incomplete (positive evidence)', () => {
     const r = recommendCiLocation(base({ ciJobs: census({ tests: { selfHosted: 2, unresolved: 1 }, failed: [{ file: 'x.yml', why: 'bad' }] }) }));
@@ -90,7 +89,7 @@ describe('operating/ci-location: every row of the decision table', () => {
     assert.equal(recommendCiLocation(base({ visibility: ok('INTERNAL') })).status, 'pass');
   });
   it('PRIVATE with an unmeasured census still passes and says the census is unmeasured', () => {
-    const r = recommendCiLocation(base({ visibility: ok('PRIVATE'), ciJobs: un('no .github/workflows directory', 'absent') }));
+    const r = recommendCiLocation(base({ visibility: ok('PRIVATE'), ciJobs: { measured: false, why: 'no .github/workflows directory', code: 'absent' } }));
     assert.equal(r.status, 'pass');
     assert.match(r.detail, /unmeasured \(no \.github\/workflows directory\)/);
   });
@@ -101,12 +100,12 @@ describe('operating/test-tier', () => {
     assert.equal(recommendTestTier(base({ tierCapability: ok({ state: 'absent' }) })).status, 'not_applicable');
   });
   it('present-but-unverifiable -> unknown', () => {
-    const r = recommendTestTier(base({ tierCapability: un('.test-tiers.json present but scripts/run-tests.mjs lacks the tier protocol') }));
+    const r = recommendTestTier(base({ tierCapability: { measured: false, why: '.test-tiers.json present but scripts/run-tests.mjs lacks the tier protocol' } }));
     assert.equal(r.status, 'unknown');
     assert.match(r.detail, /unmeasured \(/);
   });
   it('wall unmeasured -> unknown and the default is named as unverified', () => {
-    const r = recommendTestTier(base({ localSuiteWall: un('no suite-run full record') }));
+    const r = recommendTestTier(base({ localSuiteWall: { measured: false, why: 'no suite-run full record' } }));
     assert.equal(r.status, 'unknown');
     assert.match(r.detail, /stands unverified/);
   });
@@ -124,7 +123,7 @@ describe('operating/test-tier', () => {
 
 describe('operating/wip-limit', () => {
   it('heavy wall unmeasured -> unknown, rule 12 named as unverified', () => {
-    const r = recommendWipLimit(base({ localHeavyWall: un('no suite-run record') }));
+    const r = recommendWipLimit(base({ localHeavyWall: { measured: false, why: 'no suite-run record' } }));
     assert.equal(r.status, 'unknown');
     assert.match(r.detail, /rule 12 \(4 machine-wide, 2 per repo\) stands unverified/);
   });
@@ -174,7 +173,7 @@ describe('slotBoundWorkers: the units mean something', () => {
 describe('operating/turn-length', () => {
   it('heavy wall unmeasured -> unknown, and the CI walls never stand in for it', () => {
     const r = recommendTurnLength(base({
-      localHeavyWall: un('no suite-run record'),
+      localHeavyWall: { measured: false, why: 'no suite-run record' },
       ciJobs: census({ tests: { selfHosted: 1 } }),
       ciTestWalls: ok([{ workflow: 'ci.yml', ms: 40 * 60_000, runs: 5, workloadKind: 'ci-workflow', timingBasis: 'workflow-wall', origin: 'ci-self-hosted-unattributed' }]),
     }));
@@ -202,11 +201,11 @@ describe('operating/turn-length', () => {
   });
   it('observed sharing names the other repos; an unmeasured lease says so', () => {
     assert.match(recommendTurnLength(base({ leaseSharing: ok({ otherRepos: ['a/b'] }) })).detail, /other repos on the lease in the last 24 h: a\/b/);
-    assert.match(recommendTurnLength(base({ leaseSharing: un('no lease file in /x') })).detail, /lease sharing unmeasured \(no lease file in \/x\)/);
+    assert.match(recommendTurnLength(base({ leaseSharing: { measured: false, why: 'no lease file in /x' } })).detail, /lease sharing unmeasured \(no lease file in \/x\)/);
   });
   it('ALWAYS reports gate-slot wait as unmeasured', () => {
     assert.match(recommendTurnLength(base()).detail, /gate-slot wait: unmeasured \(/);
-    assert.match(recommendTurnLength(base({ localHeavyWall: un('x') })).detail, /gate-slot wait: unmeasured \(/);
+    assert.match(recommendTurnLength(base({ localHeavyWall: { measured: false, why: 'x' } })).detail, /gate-slot wait: unmeasured \(/);
   });
 });
 
@@ -227,7 +226,7 @@ describe('the probes themselves', () => {
   it('every status the recommenders can return is one the registry accepts, and every detail names a rule or a source', () => {
     const results = [
       recommendCiLocation(base()), recommendTestTier(base()), recommendWipLimit(base()), recommendTurnLength(base()),
-      recommendCiLocation(base({ visibility: un('x') })), recommendTestTier(base({ tierCapability: ok({ state: 'absent' }) })),
+      recommendCiLocation(base({ visibility: { measured: false, why: 'x' } })), recommendTestTier(base({ tierCapability: ok({ state: 'absent' }) })),
     ];
     for (const r of results) {
       assert.ok(['pass', 'warn', 'unknown', 'not_applicable'].includes(r.status), r.status);
@@ -238,8 +237,8 @@ describe('the probes themselves', () => {
   });
   it('NEGATIVE CONTROL: no operating probe returns pass or warn when its measured inputs are all unmeasured', () => {
     const dark = {
-      cores: ok(4), visibility: un('v'), ciJobs: un('c'), ciTestWalls: un('w'), localSuiteWall: un('s'), localHeavyWall: un('h'),
-      peakSessions: un('p'), leaseSharing: un('l'), slotWait: un('sw'), tierCapability: un('t'),
+      cores: ok(4), visibility: { measured: false, why: 'v' }, ciJobs: { measured: false, why: 'c' }, ciTestWalls: { measured: false, why: 'w' }, localSuiteWall: { measured: false, why: 's' }, localHeavyWall: { measured: false, why: 'h' },
+      peakSessions: { measured: false, why: 'p' }, leaseSharing: { measured: false, why: 'l' }, slotWait: { measured: false, why: 'sw' }, tierCapability: { measured: false, why: 't' },
     };
     for (const fn of [recommendCiLocation, recommendTestTier, recommendWipLimit, recommendTurnLength]) {
       assert.equal(fn(dark).status, 'unknown', fn.name);

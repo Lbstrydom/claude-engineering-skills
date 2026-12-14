@@ -213,6 +213,8 @@ describe('parseAgentsDebtTable — real AGENTS.md (live parity baseline)', () =>
     assert.equal(parsed.ok, true);
   });
 
+  // BLOCKING on purpose: this fails `npm test` when the table and the registry drift. The maintenance CLI that evaluates
+  // the rows' predicates is the non-blocking part. Fix drift with `node scripts/check-accepted-debt.mjs --print-fingerprints`.
   it('yields exactly 6 rows matching ACCEPTED_DEBT_ROWS 1:1 by anchor AND fingerprint', () => {
     assert.equal(parsed.rows.length, ACCEPTED_DEBT_ROWS.length);
     const byAnchor = new Map(parsed.rows.map((r) => [r.anchor, r]));

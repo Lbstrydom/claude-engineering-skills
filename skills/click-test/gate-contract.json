@@ -87,6 +87,54 @@
     {
       "line": "alone and gets its own label so /ship-checked can gate appropriately.",
       "reason": "Rename 2026-11-24 (/ship -> /ship-checked): the enforcement-verb match is the \"check\" inside the skill NAME ship-checked, not a gate this skill enforces. The sentence was dispositionless before the rename because it named /ship; its meaning is unchanged."
+    },
+    {
+      "line": "`--viewport <W>x<H>`; supplying two → fail with usage. None → `desktop`",
+      "reason": "Progressive-disclosure resident form of Phase 0 item 9 (full text moved to references/run-setup.md). Same agent-behavioural refusal already contracted as 'arg-validation-refusals' (click-test has no CLI to exit)."
+    },
+    {
+      "line": "(1280×720). Unknown preset name → fail. → `references/run-setup.md`",
+      "reason": "Continuation of the same Phase 0 item 9 resident form; same 'arg-validation-refusals' disposition."
+    },
+    {
+      "line": "safety classifier and `--max-triggers`. Apply the classifier to each trigger",
+      "reason": "Pointer to the Phase 4b detail moved to references/dynamic-surface-scan.md. The match is the flag name `--max-triggers`, an argument the agent honours while driving the browser; no CLI exit code exists to assert."
+    },
+    {
+      "line": "Arguments: `url` (first URL-shaped token or `PERSONA_TEST_APP_URL`, validated with `new URL`), `--routes`, `--with-modals`, `--scope`, `--ready-selector`, `--ready-timeout` (8000), `--force-cache-bust`, `--max-triggers` (50), and at most ONE of `--device`/`--devices`/`--viewport`.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Auth gate (every navigation, BEFORE the scan):** a cross-origin redirect, or a same-origin page with `[type=password]`, is `coverageStatus: \"auth-required\"` — never scan it, never log in (`references/auth-bootstrap.md`). The OVERALL verdict is then at most `Incomplete`, never `Clean`.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**`evaluate` is non-negotiable** (static drivers cannot serve this skill). No degraded mode: an unmet set means abort before scanning with `[BLOCKED] <driver> missing capability: <cap>` — never a clean empty pass.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Before Phase 3, read `references/crawl.md`** — the device-pass contract (`device-presets.mjs prep-matrix`, walked in array order, never re-ordered) and the per-route readiness protocol.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "A route whose readiness selector never matches is `readiness-timeout`: **never scan a skeleton DOM**. Status per route: `scanned` · `auth-required` · `navigation-error` · `readiness-timeout` · `scanner-error` · `skipped-external-anchor`.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Read `references/scan-contract.md` before validating** (shape, aggregation incl. the matrix-mode `small-touch-target` downgrade). `findings` is capped at 999. Invalid → `coverageStatus: \"scanner-error\"`, skip its findings — never persist or report unvalidated output.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Before filtering by `--scope`, read `references/scan-contract.md` §Finding taxonomy** (13 kinds, default severities, scope columns). Invalid scope → fail with usage.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Read `references/dynamic-surface-scan.md` before the first click (trigger discovery, click/scan/close flow, safety classifier, `--max-triggers`). **Never click a destructive trigger**: apply its safety classifier to every trigger first (delete/remove/reset/sign-out/cancel-subscription-class names, `data-destructive`, cross-origin or logout links, disabled controls) and log each skip with its reason.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "No `record-click-test` subcommand exists: the local Phase 6 report is the whole output; never claim a store write (`references/v1-scope-and-deployment.md`). One scanner pass per settled DOM state, deduped on `{device, route, via, kind, selector}`.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     }
   ]
 }

@@ -5,10 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { withCaseTree, gitBlobId, gitBlobIdOfFile } from '../scripts/lib/model-eval/case-tree.mjs';
+import { rmRetry as rm } from './helpers/fixtures.mjs';
 
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: ENV }).trim();
-const rm = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 function repo() {
   const r = fs.mkdtempSync(path.join(os.tmpdir(), 'case-tree-'));
   sh(r, 'init', '-q');

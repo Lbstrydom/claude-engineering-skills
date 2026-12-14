@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { z } from 'zod';
 import {
   extractEventSites, diffSites, resolveSymmetry, lookupEventStatus, EXTRACTOR_VERSION,
@@ -272,21 +272,6 @@ function readAtRef(repoPath, ref, relPath, env) {
   });
 }
 
-function blobOidAtRef(repoPath, ref, relPath, env) {
-  const out = execFileSync('git', ['rev-parse', `${ref}:./${relPath}`], {
-    cwd: repoPath, stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}),
-  });
-  return out.toString('utf8').trim();
-}
-
-function gitStatusForFile(repoPath, relPath, env) {
-  // Clean iff `git status --porcelain -- <path>` is empty.
-  const out = execFileSync('git', ['status', '--porcelain', '--', relPath], {
-    cwd: repoPath, stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env } : {}),
-  });
-  return out.toString('utf8').trim() === '';
-}
-
 /**
  * @param {{repoPath: string, wrappers: Array, ref?: string, totalByteBudgetMb?: number, env?: NodeJS.ProcessEnv}} args
  * @param {NodeJS.ProcessEnv} [args.env] - Cluster-B audit-code R1 fix (git-env-sanitize.mjs
@@ -400,9 +385,8 @@ export function buildCorpus({ repoPath, wrappers = [], ref, totalByteBudgetMb = 
         }
         const buf = fs.readFileSync(abs);
         source = buf.toString('utf8');
-        contentHash = gitStatusForFile(repoPath, relPath, env)
-          ? blobOidAtRef(repoPath, 'HEAD', relPath, env)
-          : crypto.createHash('sha256').update(buf).digest('hex');
+        // Identity is the bytes actually read: no git call per file, and nothing git's index can hide from the key.
+        contentHash = crypto.createHash('sha256').update(buf).digest('hex');
       }
     } catch (err) {
       // audit-code L2 fix: a bare aggregate count can't distinguish "expected

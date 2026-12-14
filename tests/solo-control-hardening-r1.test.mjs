@@ -14,6 +14,7 @@ import { parseCsv } from '../scripts/lib/solo-control/csv.mjs';
 import { budgetVerdict, sheetPairingProblems, rowSig, findingsDigest } from '../scripts/lib/solo-control/hardening-guards.mjs';
 import { runGptJudgeBatch } from '../scripts/lib/solo-control/judge.mjs';
 import { _internals as soloCtl } from '../scripts/solo-control-audit.mjs';
+import { refusingPolicy } from './helpers/solo-control.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const HEAD = spawnSync('git', ['-C', REPO_ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
@@ -30,11 +31,6 @@ function cli(cwd, args, extraEnv = {}) {
   const r = spawnSync('node', [path.join(REPO_ROOT, 'scripts/solo-control-audit.mjs'), ...args], { cwd, encoding: 'utf8', env });
   return { out: `${r.stdout || ''}${r.stderr || ''}`, status: r.status };
 }
-const refusingPolicy = (dir) => {
-  const p = path.join(dir, 'policy.json');
-  fs.writeFileSync(p, JSON.stringify({ version: 2, repos: { 'github.com/nobody/else': ['openai', 'gemini', 'openrouter', 'anthropic'] } }));
-  return { SOLO_CONTROL_RECIPIENT_POLICY_PATH: p };
-};
 
 describe('csv strictness', () => {
   test('text after a closing quote is a corrupt cell, not a silently merged one', () => {
@@ -156,11 +152,11 @@ describe('extracted modules: every relative dynamic import resolves (a moved fil
 
 describe('round 2 follow-ups', () => {
   test('a 408 is attempted once too: the project rule retries no 4xx except 429', async () => {
-    const mk = (status) => { let n = 0; return { get n() { return n; }, client: { messages: { create: async () => { n++; throw Object.assign(new Error(String(status)), { status }); } } } }; };
+    const mk = (status) => { let n = 0; return { get n() { return n; }, client: { messages: { create: async () => { n++; throw Object.assign(new Error(String(status)), { status, headers: { 'retry-after': '0' } }); } } } }; };
     const a = mk(408); await soloCtl.runPass(a.client, 'claude-x', 'structure', 'diff --git a/x b/x\n+1\n');
     const b = mk(429); await soloCtl.runPass(b.client, 'claude-x', 'structure', 'diff --git a/x b/x\n+1\n');
     assert.equal(a.n, 1);
-    assert.equal(b.n, 2, 'negative control: 429 is still retried');
+    assert.equal(b.n, 10, 'negative control: 429 is still retried: each of the two attempts plus its four backoff retries');
   });
   test('judge-gpt: an ungraded row carries NO label from the source sheet into the GPT output', () => inTemp((dir) => {
     const out = path.join(dir, '.audit-loop/solo-control'); fs.mkdirSync(out, { recursive: true });

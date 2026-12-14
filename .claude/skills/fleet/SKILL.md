@@ -14,51 +14,35 @@ description: |
   Full command syntax: see the Usage section in this skill.
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
 ```
 Usage:
-  /fleet status [--json] [--all] [--fetch]       # morning view; read-only
-  /fleet start --task "..." [--paths a,b] [--task "..." [--paths c]]...
-  /fleet claim --id <id> --intent "..." --paths "a/**,b.mjs" [--base <branch>] [--worktree <path>] [--override] [--host-session <id>]
-  /fleet add <branch|#PR> | --all [--id <id>]    # adopt work that already exists
-  /fleet ready | touch [--id <id>]               # mark ready at HEAD / renew lease
-  /fleet next [--id <id>]                        # what this session should do now
-  /fleet release [--id <id>] [--abandoned]       # retire a claim now
-  /fleet archive-check [<id|branch|path>]        # what removal would lose
-  /fleet prune [--apply [--remote] [--include-fresh]]  # removable with nothing lost
-  /fleet archive <worktree|branch|id> [--apply] [--discard-ignored] [--include-fresh]  # snapshot to an archive/* tag, remove
-  /fleet handover winddown [--repo <path>]... [--scheduler-snapshot <file>]  # BEFORE prepare
-  /fleet handover prepare [--repo <path>]... [--scheduler-checked] [--winddown-waived "<why>"]  # to another account
-  /fleet handover receive --from <json> [--dry-run] [--allow-older]  # in the NEW account
-  /fleet directive --to <id|all> --kind <k> --reason <r> [--ref] [--note] | --list | --ack <id> --outcome done|declined
-  /fleet decision record --scope <s> [--to <id>] --words-file - | revoke <id> --words-file - | list  # user's words, stdin
-  /fleet propose --what "..." --where "..." --why "..." [--evidence "..."] [--theme <slug>] [--blocked-by <#PR|branch>]
-  /fleet proposal <id> --folded <session> | --queued <reason> | --declined <reason> | --done <PR>  # set its outcome
-  /fleet proposals [--all]                       # the findings queue by theme
-  /fleet lease acquire [--kind <k>] [--for <1-180>] [--pid <n>] [--token <t>] [--note "..."]  # the one heavy slot
-  /fleet lease attach --pid <n> | release [--end-turn] [--force --reason "..."] | status | log | wait
-  /fleet lease announce --kind quiet|ci --until <iso|+Nm> [--over-held] | --clear-window | peak --hours "..."
-  /fleet lease grant --window <id> --until <t> [--to <r>] | turn --minutes <n> | run [--wait <m>] -- <cmd>
-  /fleet hold on [--reason "..."] [--notify] | off [--note "..."]
-  /fleet repair --quarantine <file>
-  /fleet land [--select a,b] [--dry-run [--tier <t>]] [--include-stale]  # one test run
-  /fleet land --approve <trainId> [--accept-rerun] [--accept-guard <dec>] [--serial]
-  /fleet land --ship-batch | --approve|--resume <trainId> --ship-batch
-  /fleet land --rollup [--hold a,b] | --approve|--resume <trainId> --rollup  # ONE PR per batch
-  /fleet land --confirm|--reconcile|--resume|--abandon <trainId>
-  /fleet restack [<branch>] [--onto <ref>] [--from <oid>] [--replace]
+  /fleet status [--json] [--all] [--fetch]     # morning view; read-only
+  /fleet start --task "..." [--paths a,b]      # one worktree + chip prompt per task
+  /fleet claim|add|ready|touch|next|release    # a participant's verbs
+  /fleet directive|decision|propose|proposals  # coordinator messages and findings
+  /fleet lease|hold|repair|restack             # heavy slots, pause, registry repair
+  /fleet archive-check|prune|archive|handover  # removal and account moves
+  /fleet land [--select a,b] [--dry-run]       # ONE combined test run
+  /fleet land --approve <trainId>              # only on the user's go-ahead
 ```
 
+Full syntax of every verb and flag: `references/usage.md` — read it before running a verb whose flags are not shown here.
+
 # /fleet — coordinate concurrent sessions
+
+> **This skill's last line is an end marker naming the skill between em-dashes, after
+> the Reference files table.** If that last line is not in your context (context
+> compaction keeps only the start of a skill), re-read
+> `.claude/skills/fleet/SKILL.md` in full before continuing — the later steps still apply.
 
 **Be honest about what this is.** Coordination is **cooperative, not
 enforced**: a session that ignores a block duplicates work anyway, and nothing
@@ -135,22 +119,26 @@ situations — read them only when the trigger applies.
 
 | File | Summary | Read when |
 |---|---|---|
+| `references/usage.md` | Every /fleet verb with its flags - the full command syntax behind the SKILL.md synopsis. | Before a verb whose flags are not in the synopsis. |
 | `references/participant-rules.md` | The short rule block every spawned session receives, and why. | You spawn or brief a chip, or a session asks how to behave under /fleet. |
 | `references/chip-preamble.md` | The standard launch block for a chip prompt: authority, route, turn rule, claim, stop point, pre-authorised ship. | You write or paste a chip's launch prompt, or a chip asks what it may do alone. |
-| `references/coordination.md` | Coordinating without host messages — next, directives, unregistered work, and the numbered coordinator rules. | You coordinate sessions, post or read a directive, or dispatch chips. |
+| `references/coordination.md` | Coordinating without host messages — next, directives, unregistered work, and the numbered coordinator rules. | You coordinate or direct sessions. |
 | `references/coordination-rationale.md` | Why each coordinator rule exists, with the measurements, incidents and command detail the terse rules omit. | A coordinator rule needs its why, a measurement or exact detail. |
 | `references/model-per-phase.md` | Model per phase — launch contract, worker self-check, pass check, and the app residual. | You start or switch a chip, or check a model. |
-| `references/coordinator-playbook.md` | Coordinator playbook — merging, stacks, archiving, fast-forwards and rebases when one session coordinates the others. | You coordinate and are about to merge, archive, fast-forward a shared checkout or rebase onto a moved main. |
-| `references/ending-a-session.md` | Ending a session — release, archive-check, prune, archive, and stopping branch and worktree clutter. | You retire a session or prune a worktree or branch. |
+| `references/coordinator-playbook.md` | Coordinator playbook — merging, stacks, archiving, fast-forwards and rebases when one session coordinates the others. | You coordinate and are about to merge, archive or rebase. |
+| `references/ending-a-session.md` | Ending a session — release, archive-check, prune, archive, and stopping branch and worktree clutter. | You retire a session or prune. |
 | `references/handover-winddown.md` | Wind-down before handover prepare — the directive, measured readiness, context file and safe-to-archive list. | You wind down before an account switch. |
 | `references/handover.md` | Moving to another Claude Code account — handover prepare and receive, the scheduler step, exit codes, follow-ups. | You move to another Claude Code account on this machine (`fleet handover`). |
-| `references/config.md` | The optional .fleet.json - base branch, merge method, test tiers, collision checks, hotFiles, archiveIgnore. | You read or write `.fleet.json`, or configure test tiers, collision checks or `hotFiles`. |
-| `references/landing.md` | Landing beyond one combined run — required checks that ran, serial landing, restack, append-only files. | You approve a train, land serially, restack, or set append-only files. |
+| `references/config.md` | The optional .fleet.json - base branch, merge method, test tiers, collision checks, hotFiles, archiveIgnore. | You read or write `.fleet.json`. |
+| `references/landing.md` | Landing beyond one combined run — required checks that ran, serial landing, restack, append-only files. | You land, restack or set append-only files. |
 | `references/ship-batch.md` | Landing shipped chips in one action — the standing grant, `land --ship-batch` and the needs-user fallback. | You land shipped chips. |
 | `references/lease.md` | The machine lease - slot, windows, waiting and the journal. | You use or change `fleet lease`. |
 | `references/lease-run.md` | lease run - nesting, outcomes, --wait 0, CI on a shared host. | You use `lease run`. |
+| `references/lease-slots.md` | Second heavy slot and idle reclaim. | Slot 2 or reclaim is involved. |
 | `references/background-runs.md` | Background-run heartbeats — launch a long job under a journal, arm a stale-watch that wakes its session. | You launch or check a long background run. |
-| `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run fleet on VS Code, Copilot or Codex. |
-| `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record a ledger event or purge one. |
-| `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want fleet's performance or what it sends. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a linked worktree and no `skills:hydrate` script. |
+| `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run it outside Claude Code. |
+| `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record or purge one. |
+| `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want usage data. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a worktree and no hydrate bootstrap. |
+
+— end of /fleet —

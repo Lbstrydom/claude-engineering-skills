@@ -44,7 +44,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import {
   resolveExpectedIdentity,
   verifyHeadIdentity,
@@ -77,7 +77,7 @@ import { checkMigrationRealization } from './lib/db/schema-realization.mjs';
 // The pre-authorised ship: a chip whose launch prompt pre-approved the ship steps may commit only while every condition in
 // this ONE module holds (docs/plans/fleet-chips-and-merge-friction.md section 2.2b). Pure decision; this file only gathers.
 import {
-  evaluatePreauthorisedShip, renderPreauthConditions, gatherChangedPaths,
+  evaluatePreauthorisedShip, renderPreauthConditions, gatherChanges,
 } from './lib/ship-preauth.mjs';
 import { readFinalReviewMarker, boundFinalReviewDisposition } from './lib/final-review-marker.mjs';
 import { checkRecordCommit } from './lib/ship-record/authority.mjs'; // --record: docs-only record commits (ship-record-catchup §2.6)
@@ -185,7 +185,7 @@ async function checkPreauthorised() {
     convergenceWhy: why ?? undefined,
     evidence: verifiable ? evidence : null,
     finalReview: readFinalReviewMarker(root),
-    changedPaths: gatherChangedPaths((a) => git(a, root), 'HEAD'),
+    changes: gatherChanges((a) => git(a, root), 'HEAD'),
   });
   const out = [...renderPreauthConditions(verdict), `ship-commit: pre-authorised ship ${verdict.ok ? 'ALLOWED' : 'REFUSED'} (against HEAD; the commit path re-checks the commit tree)`];
   process.stdout.write(`${out.join('\n')}\n`);
@@ -660,7 +660,7 @@ async function main() {
   // BEFORE any index or git mutation. A refusal is exit 2 with every refused condition named; there is no override.
   // AI-Final-Review: the result of the final review BOUND to the evidence AI-Run-ID comes from, read from its marker, never an input.
   const finalReviewRead = readFinalReviewMarker(repoRoot);
-  if (values.runId) values.finalReview = boundFinalReviewDisposition(evidence, finalReviewRead);
+  if (values.runId) Object.assign(values, { finalReview: boundFinalReviewDisposition(evidence, finalReviewRead), auditDepth: evidence.auditDepth });
   if (opts.preauthorised) {
     const branch = verifiedIdentity && verifiedIdentity.ref.kind === 'attached' ? verifiedIdentity.ref.name : null;
     const verdict = evaluatePreauthorisedShip({
@@ -670,7 +670,7 @@ async function main() {
       evidence: preauthFacts && isContentVerifiable(evidence) ? evidence : null,
       currentBranch: branch,
       finalReview: finalReviewRead,
-      changedPaths: preauthFacts && preauthFacts.committedTree ? gatherChangedPaths(gitRun, preauthFacts.committedTree) : null,
+      changes: preauthFacts && preauthFacts.committedTree ? gatherChanges(gitRun, preauthFacts.committedTree) : null,
     });
     if (!verdict.ok) {
       for (const line of renderPreauthConditions(verdict)) err(line);

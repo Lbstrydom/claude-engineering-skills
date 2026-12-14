@@ -28,11 +28,13 @@ export const WAVE_REASON_MAX_CHARS = 160;
  * note, unchanged. The census is `_coverage.waves` (wave-eligibility.mjs `waveRecord`); this is its one reader.
  *
  * @param {object|null|undefined} cov a `_coverage` (canonical or reviewer projection — `waves` rides both)
- * @returns {Array<{id: string, state: 'unavailable'|'errored', reason: string|null}>}
+ * A wave in state `unmeasured` ran and finished but reached a configured limit, so part of the change was not enumerated; its reason
+ * names the limit and the setting that raises it.
+ * @returns {Array<{id: string, state: 'unavailable'|'errored'|'unmeasured', reason: string|null}>}
  */
 export function unmeasuredWaves(cov) {
   const waves = Array.isArray(cov?.waves) ? cov.waves : [];
-  return waves.filter((w) => w && (w.state === 'unavailable' || w.state === 'errored'));
+  return waves.filter((w) => w && (w.state === 'unavailable' || w.state === 'errored' || w.state === 'unmeasured'));
 }
 
 /**
@@ -57,7 +59,8 @@ function unmeasuredWavesLine(cov) {
   const of = (state) => waves.filter((w) => w.state === state).map(describeUnmeasuredWave);
   const skipped = of('unavailable');
   const errored = of('errored');
-  return [skipped.length ? `skipped: ${skipped.join(', ')}` : '', errored.length ? `errored: ${errored.join(', ')}` : '']
+  const bounded = of('unmeasured');
+  return [skipped.length ? `skipped: ${skipped.join(', ')}` : '', errored.length ? `errored: ${errored.join(', ')}` : '', bounded.length ? `UNMEASURED: ${bounded.join(', ')}` : '']
     .filter(Boolean).join('; ');
 }
 

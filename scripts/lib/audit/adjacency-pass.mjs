@@ -14,7 +14,7 @@ import { getPassPrompt, safeCallGPT } from './llm-helpers.mjs';
 import { adjacencyConfig } from '../config.mjs';
 import { runAdjacencyAnalysis } from './adjacency-detector.mjs';
 import { runAdjacencyBouncer, buildAdjacencyFailedFinding } from './adjacency-report.mjs';
-import { composeAdjacencyResult } from './adjacency-compose.mjs';
+import { composeAdjacencyResult, unmeasuredBounds } from './adjacency-compose.mjs';
 import { isAdjacencyTarget } from './adjacency-detector.mjs';
 import { waveEligibility, ineligibleReason, eligibilityNote, waveRecord } from './wave-eligibility.mjs';
 
@@ -107,6 +107,12 @@ export async function runAdjacencyPass({
       diffContractAvailable: Boolean(auditBaseCommit) || Boolean(ctx.__runAdjacencyAnalysis),
     });
     adjFindings = composed.findings;
+    const bounds = unmeasuredBounds(composed.result);
+    if (bounds.length > 0) {
+      // The wave finished but did not measure all of the change: `unmeasured`, naming each limit and the setting that raises it.
+      waveRan = 'unmeasured';
+      waveReason = bounds.map((b) => `${b.name}=${b.limit} reached${b.setting ? `, raise ${b.setting}` : ''}`).join('; ');
+    }
     const { state, coverage } = composed.result;
     adjSummary = `Adjacency: ${state} — ${coverage.containersEnumerated} container(s), `
       + `${coverage.statementsJudged} statement(s) judged, ${composed.result.candidates.length} candidate(s).`;

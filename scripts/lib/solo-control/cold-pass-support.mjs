@@ -27,7 +27,8 @@ export function clampToSchema(parsed) {
     for (const f of parsed.findings) {
       if (!f || typeof f !== 'object') continue;
       for (const [k, cap] of Object.entries(FIELD_CAPS)) f[k] = clampField(f[k], cap);
-      if (f.classification) f.classification.sourceName = clampField(f.classification.sourceName, 64);
+      // A model may return `classification` as a string: assigning a property on a primitive throws in strict ESM, outside runPass's try.
+      if (f.classification && typeof f.classification === 'object') f.classification.sourceName = clampField(f.classification.sourceName, 64);
     }
   }
   return parsed;

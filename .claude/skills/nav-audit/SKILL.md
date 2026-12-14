@@ -15,13 +15,12 @@ description: |
   Full command syntax: see the Usage section in this skill.
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -45,38 +44,19 @@ Usage:
 > the Reference files table.** If that last line is not in your context (context
 > compaction keeps only the start of a skill), re-read
 > `.claude/skills/nav-audit/SKILL.md` in full before continuing — the later steps still apply.
+> After a compaction, find the phase you were on; if its reference is not in your context, re-read it.
 
 The third UX-quality lens. **persona-test is journey-first, click-test is
 page-first, nav-audit is system-first.**
 
 ## Three modes
 
-1. **static-only** (`/nav-audit`, no URL) — route/destination **inventory** + the
-   pre-deploy **CI drift-gate** on declared-intent edges. Runs on a PR with no
-   URL. **Low confidence on data-driven nav** (the persona scorecard
-   shows `?` and the audit says "run --verify"); honest by design.
-2. **live-verified** (`/nav-audit --verify <url>`) — drives the live app across
-   viewports and **authoritatively attributes each destination to its nav layer**,
-   resolving the scorecard to `pass` / `misplaced` / `missing`. This is the
-   trustworthy mode for dynamic/server-rendered nav. It ALSO runs the
-   layer-attribution finding classes (competing-models, over-exposure/redundancy,
-   sequencing) over the **live** evidence and emits them as **Live findings**
-   (`source:'live'`) — so the system-level findings fire on data-driven apps the
-   static taxonomy can't model (v1.3 #4). Findings are state-scoped: a destination
-   in `primary@mobile` and `secondary@desktop` is responsive duplication, NOT
-   over-exposure. To surface destinations hidden behind collapsed menus, a bounded
-   **activation pass** opens hamburgers / collapsed sub-tab rows and re-snapshots
-   (single-level, navigation-guarded, ≤8 per viewport; disable with `--no-activate`).
-3. **contract-backed live** (a committed `nav-contract.json` + `--verify`) — the
-   full IA audit: per-persona offered-vs-needed verdicts grounded in live DOM
-   evidence. `--bootstrap --from-url <url>` drafts the contract's `navLayers` from
-   the live app so you edit a smart baseline instead of a blank page.
+1. **static-only** (`/nav-audit`) — inventory + the pre-deploy CI drift-gate on declared-intent edges. Low confidence on data-driven nav (the scorecard shows `?` and says "run --verify").
+2. **live-verified** (`--verify <url>`) — drives the live app across viewports, attributes each destination to its nav layer (`pass` / `misplaced` / `missing`) and emits **Live findings**.
+3. **contract-backed live** (committed `nav-contract.json` + `--verify`) — the full per-persona offered-vs-needed audit.
 
-Static analysis cannot model arbitrary data-driven nav — `--verify` is where the
-authority lives; the static engine is kept for the pre-deploy gate + completeness
-(orphans/unreachable a live crawl never clicks into), and its graph is a set of
-**hypotheses, not truth** (~80% recall). → `references/design-rationale.md` §Why a
-static engine at all — read when asked why static analysis is kept beside `--verify`.
+The static graph is **hypotheses, not truth** (~80% recall); `--verify` is where the authority lives.
+→ `references/design-rationale.md` — read before interpreting live findings or the activation pass, or when asked why the static engine is kept.
 
 ## The two-artifact split (the core idea)
 
@@ -107,30 +87,14 @@ is always a hypothesis to review before committing, never trusted.
 `--from-url` drafting — read when running `--bootstrap`, or a draft warned
 `unauthenticatedDraft` / `emptyNavShells`.
 
-#### Declare an `authSentinel` so `--verify` can prove the session is live
+#### Auth-gated apps: declare an `authSentinel`
 
-`--storage-state` alone does **not** prove you captured an authenticated app — an
-expired token yields a plausible scorecard of the **logged-out shell**. Declare an
-`authSentinel` (`selector` + optional `expectText`) in `nav-contract.json`: something
-**only an authenticated user sees**, counted only if actually RENDERED.
-→ `references/bootstrap-and-auth.md` §Declare an `authSentinel` — read when using
-`--verify --storage-state`, or authoring/debugging the sentinel.
-
-Resulting `authLiveness`, and what it does:
-
-| `--storage-state` | `authSentinel` | Observed | `authLiveness` | Effect |
-|---|---|---|---|---|
-| no | any | — | `n/a` | Normal unauthenticated run — **no degradation** |
-| yes | absent | — | `unverified` | Cannot confirm ⇒ degraded to `unverified` |
-| yes | declared | yes | `live` | Full authoritative verdicts |
-| yes | declared | no | `dead` | Degraded; refresh the token and re-run |
-| yes | declared | selector error | `unverified` | Authoring bug — never reported as `dead` |
-
-**Degradation** replaces authoritative `misplaced`/`missing` verdicts with
-`unverified` (reusing the v1.4 `unverifiableLayers` path) — the run reports that
-it could not tell, rather than asserting a scorecard for the wrong surface.
-Adding or changing `authSentinel` changes the contract digest, so a previously
-persisted verify result correctly reads stale and must be re-run.
+`--storage-state` alone does **not** prove an authenticated app: an expired token yields a
+plausible scorecard of the logged-out shell. Declare `authSentinel` (something **only an
+authenticated user sees**, counted only if rendered) in `nav-contract.json`. Without one, or
+when it is not seen, verdicts **degrade to `unverified`** — never read them as `misplaced`/`missing`.
+**Before using `--verify --storage-state`, read `references/bootstrap-and-auth.md`**
+§Declare an `authSentinel` (the `authLiveness` table and what each value does).
 
 ### Phase 1 — Extract the nav surface (automatic)
 `node scripts/nav-audit.mjs [--scope diff|full]` detects nav affordances by
@@ -193,14 +157,14 @@ error · `3` needs-bootstrap (no contract).
 
 | File | Summary | Read when |
 |---|---|---|
-| `references/extraction-and-adapters.md` | Affordance detection, the discovery-only adapter interface, destination normalization, and per-stack notes. | Phase 1 — adding a stack adapter or debugging why an affordance/route was missed. |
-| `references/finding-taxonomy.md` | The 10 finding classes with predicate, required evidence, FP guard, and gate-eligibility. | Phase 3 — interpreting a finding or tuning a false positive. |
-| `references/contract-and-bootstrap.md` | The two-artifact split — navMeta/docblock grammar, nav-contract.json schema, and the bootstrap review-queue. | Phase 0 — authoring or bootstrapping the contract and route metadata. |
-| `references/bootstrap-and-auth.md` | Bootstrap persona-reachability seeding, auth-gated --from-url drafting, and the authSentinel declaration rules. | Phase 0 — running `--bootstrap`, a draft warned `unauthenticatedDraft`/`emptyNavShells`, OR using `--verify --storage-state`. |
-| `references/ci-gate-and-verify.md` | Drift-only CI gating, changed-surface scoping, cloud-sourced aging, and the v1.1 --verify runtime mode. | Phase 4 — wiring CI or reasoning about what blocks vs advises. |
-| `references/design-rationale.md` | Why nav-audit keeps a static engine beside --verify, and which existing mechanisms already serve coverage honesty. | Asked why static analysis is kept beside `--verify`, OR which coverage-honesty obligations are met or deferred. |
-| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Reading the "Honest limits" section, to see which existing mechanisms already serve §7's obligations. |
-| `examples/example-report.md` | A sample /nav-audit run: findings, destination table, mermaid drilldown, and the gate-vs-advisory split. | Want to see the shape of the output before running it. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/extraction-and-adapters.md` | Affordance detection, the discovery-only adapter interface, destination normalization, and per-stack notes. | Phase 1 — adding an adapter or debugging a missed route. |
+| `references/finding-taxonomy.md` | The 10 finding classes with predicate, required evidence, FP guard, and gate-eligibility. | Phase 3. |
+| `references/contract-and-bootstrap.md` | The two-artifact split — navMeta/docblock grammar, nav-contract.json schema, and the bootstrap review-queue. | Phase 0 — authoring the contract. |
+| `references/bootstrap-and-auth.md` | Bootstrap persona-reachability seeding, auth-gated --from-url drafting, and the authSentinel declaration rules. | `--bootstrap`, or `--verify --storage-state` (mandatory). |
+| `references/ci-gate-and-verify.md` | Drift-only CI gating, changed-surface scoping, cloud-sourced aging, and the v1.1 --verify runtime mode. | Phase 4 — wiring CI. |
+| `references/design-rationale.md` | Why nav-audit keeps a static engine beside --verify, and which existing mechanisms already serve coverage honesty. | Before reading live findings, or asked why static analysis is kept. |
+| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Coverage-honesty questions. |
+| `examples/example-report.md` | A sample /nav-audit run: findings, destination table, mermaid drilldown, and the gate-vs-advisory split. | Output shape. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a worktree and no hydrate bootstrap. |
 
 — end of /nav-audit —

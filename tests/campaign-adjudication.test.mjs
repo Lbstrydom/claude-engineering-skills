@@ -26,9 +26,10 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  resolveProviderIdentity, armRedactionTerms, buildModelRedactor,
+  buildModelRedactor,
   assignCalibrationSample, isSelfFamily, worksheetRowIdFor,
 } from '../scripts/lib/store/campaign.mjs';
+import { resolveProviderIdentity, armRedactionTerms } from '../scripts/lib/provider-identity.mjs';
 
 const KEY = 'a'.repeat(64);
 

@@ -25,7 +25,7 @@
  *
  * @module scripts/lib/sync-untrack
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 /**
  * Convert a simple gitignore pattern to a RegExp with gitignore glob semantics

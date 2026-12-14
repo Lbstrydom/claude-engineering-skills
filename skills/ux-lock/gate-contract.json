@@ -100,6 +100,38 @@
     {
       "line": "| `references/history-and-evidence.md` | The measured cases behind Step 2.5's RED proof, the Step 3 store diagnosis, and why nothing gates on verify today. | Step 2.5 RED/GREEN is ambiguous, OR the store's spec-run rows look empty, OR asked whether verify gates `/ship-checked`. |",
       "reason": "Rewrapped or condensed by the 2026-11-02 skill slim (docs/plans/skill-best-practice-alignment.md): agent-facing instruction text whose verbs (must, never, fails, refuse) direct the agent running the skill. It makes no enforcement claim beyond the gates this contract already binds."
+    },
+    {
+      "line": "Emit pass/fail/**skipped** counts per severity, the `verdicts` (fixed / still_broken /",
+      "reason": "Step V6 report-rendering instruction for the agent (skipped and three-way verdict lines); no tool enforces it and it claims no gate. The verdicts themselves are computed by criterionVerdict in scripts/lib/playwright-runner.mjs."
+    },
+    {
+      "line": "**A skipped P0/P1 is neither a pass nor a failure and must be rendered as its own",
+      "reason": "Step V6 report-rendering instruction for the agent (skipped and three-way verdict lines); no tool enforces it and it claims no gate. The verdicts themselves are computed by criterionVerdict in scripts/lib/playwright-runner.mjs."
+    },
+    {
+      "line": "line — never silently dropped**: `/ship-checked` excludes it, so only this report shows it. Status rubric is a full precedence table, not three",
+      "reason": "Step V6 report-rendering instruction for the agent (skipped and three-way verdict lines); no tool enforces it and it claims no gate. The verdicts themselves are computed by criterionVerdict in scripts/lib/playwright-runner.mjs."
+    },
+    {
+      "line": "**Before Step 0, read `references/lock-steps.md`** — read the fix, check the Playwright harness (offer to bootstrap), and give an untargetable surface a semantic handle (native HTML or a label, then `data-testid`; `role`/`aria-label` only when accurate, never just to target).",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**A spec that has never failed is not a lock.** Revert the fix in the working tree only (**no `git stash`** — it is shared across worktrees) → run → **confirm RED and read the failure** (because the fixed behaviour is absent, not a 404, a wrong selector or a failed boot) → restore → confirm GREEN → note the red output in the spec header. Detail: `references/lock-steps.md` §Step 2.5.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "A non-zero exit means the spec failed (a failing run is still recorded as `passed:false`). Flags, graceful modes and environment debugging: `references/lock-steps.md` §Step 3.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Verify is a report, not a blocker** — it exits 0 even when criteria fail; non-zero means the spec could not RUN. Exit 4 (`error.code: PERSIST_FAILED`) means it RAN but its run or criterion rows were NOT recorded. **Nothing gates on this today** — do not tell the user a failing verify blocks shipping.",
+      "reason": "Spine restructure B (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "| `references/history-and-evidence.md` | The measured cases behind Step 2.5's RED proof, the Step 3 store diagnosis, and why nothing gates on verify today. | Ambiguous RED/GREEN, empty spec-run rows, or a gating question. |",
+      "reason": "Reference-index table row (a Read-when or summary cell), not a gate: it names when to load a file."
     }
   ]
 }

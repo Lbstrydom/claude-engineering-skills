@@ -196,6 +196,9 @@ async function getShapeRedactor() {
   return _shapeRedactor;
 }
 
+/** The judge call's output cap, shared with the spend guard (one source for the reservation's upper bound). */
+export const JUDGE_MAX_TOKENS = 4000;
+
 /** Production judge: Claude via the Anthropic client, JSON-validated with the schema.
  *
  * Three outcomes, kept distinct (docs/plans/fable-vs-opus-decision-eval.md §2.1):
@@ -205,7 +208,10 @@ async function getShapeRedactor() {
  *  - `conformant:false, unavailable:true, reason:'judge-transport'` — the wire call
  *    itself failed (network, 5xx, timeout, auth). Nothing was judged; never a score.
  * `deps.createClient` is injectable for tests (default: createAnthropicClient). */
-async function callJudgeDefault({ prompt, schema }, deps = {}) {
+/** The judge's fixed system prompt, defined once: the call sends it and the budget reservation counts it. */
+export const JUDGE_SYSTEM = 'You are an impartial, calibrated judge. Return ONLY the requested JSON object — no prose. Every output MUST be scored on EVERY rubric dimension; never omit a dimension key.';
+
+async function callJudgeDefault({ prompt, schema, noRetry = false }, deps = {}) {
   const start = Date.now();
   let client;
   let model;
@@ -247,10 +253,10 @@ async function callJudgeDefault({ prompt, schema }, deps = {}) {
   try {
     resp = await client.messages.create({
       model,
-      max_tokens: 4000,
-      system: 'You are an impartial, calibrated judge. Return ONLY the requested JSON object — no prose. Every output MUST be scored on EVERY rubric dimension; never omit a dimension key.',
+      max_tokens: JUDGE_MAX_TOKENS,
+      system: JUDGE_SYSTEM,
       messages: [{ role: 'user', content: prompt }],
-    });
+    }, noRetry ? { maxRetries: 0 } : undefined);   // a budgeted call must not retry behind the reservation's back
   } catch (err) {
     // The wire call failed: the judge was never reached. UNMEASURED, not a verdict.
     // `retryable` comes from the shared classifier: a non-429 4xx (auth, bad
@@ -263,14 +269,14 @@ async function callJudgeDefault({ prompt, schema }, deps = {}) {
   // From here the judge ANSWERED: any failure is a judge-quality failure (measured).
   const text = (resp?.content || []).map((b) => b.text || '').join('');
   const jsonStr = extractJsonObject(text);
-  if (!jsonStr) return { conformant: false, result: null, error: 'judge returned no JSON', latencyMs: Date.now() - start };
+  if (!jsonStr) return { conformant: false, result: null, error: 'judge returned no JSON', latencyMs: Date.now() - start, usage: resp?.usage ?? null };
   let parsed;
   try { parsed = JSON.parse(jsonStr); } catch (err) {
-    return { conformant: false, result: null, error: `judge JSON unparseable: ${err.message}`, latencyMs: Date.now() - start };
+    return { conformant: false, result: null, error: `judge JSON unparseable: ${err.message}`, latencyMs: Date.now() - start, usage: resp?.usage ?? null };
   }
   const v = schema.safeParse(parsed);
-  if (!v.success) return { conformant: false, result: null, error: `judge JSON invalid: ${v.error.issues.slice(0, 2).map((i) => i.message).join('; ')}`, latencyMs: Date.now() - start };
-  return { conformant: true, result: v.data, error: null, latencyMs: Date.now() - start };
+  if (!v.success) return { conformant: false, result: null, error: `judge JSON invalid: ${v.error.issues.slice(0, 2).map((i) => i.message).join('; ')}`, latencyMs: Date.now() - start, usage: resp?.usage ?? null };
+  return { conformant: true, result: v.data, error: null, latencyMs: Date.now() - start, usage: resp?.usage ?? null };
 }
 
 /** Test seam (mirrors the file-io / anthropic-client `_internals` pattern). */

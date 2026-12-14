@@ -29,11 +29,12 @@
  * @module scripts/check-worktree-preflight
  */
 import path from 'node:path';
-import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
+import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import {
   EXEMPTIONS,
   checkSkill,
   checkMarkerRemedies,
+  checkMarkerCommand,
   checkDocumentedRecipes,
   skillsInvokingSyncedTooling,
 } from './lib/worktree-preflight.mjs';
@@ -86,7 +87,9 @@ function main() {
   const remedies = checkMarkerRemedies(ROOT);
   // Every documented copy of a canonical recipe must still quote the constant.
   const recipes = checkDocumentedRecipes(ROOT);
-  const ok = failures.length === 0 && remedies.ok && recipes.ok;
+  // The command the block prints is named by path, and the path exists.
+  const command = checkMarkerCommand(ROOT);
+  const ok = failures.length === 0 && remedies.ok && recipes.ok && command.ok;
 
   if (json) {
     process.stdout.write(`${JSON.stringify({
@@ -96,8 +99,9 @@ function main() {
       failures,
       remedies,
       recipes,
+      command,
     }, null, 2)}\n`);
-    process.exit(ok ? 0 : 1);
+    return finishAndExit(ok ? 0 : 1);
   }
 
   if (!recipes.ok) {
@@ -110,9 +114,20 @@ function main() {
     }
   }
 
+  if (!command.ok) {
+    const code = command.aliases.length ? 'wtpf/marker-names-alias'
+      : command.missingPaths.length ? 'wtpf/marker-path-missing' : 'wtpf/marker-wrong-command';
+    process.stdout.write(
+      `${R}✗${X} MARKER_BLOCK ${D}${code} — the only command must be \`node scripts/hydrate-bootstrap.mjs\`, an existing file, with no package-manager script `
+      + `(aliases: ${command.aliases.join(', ') || 'none'}; missing: ${command.missingPaths.join(', ') || 'none'}; `
+      + `paths named: ${command.paths.join(', ') || 'none'}).${X}\n`,
+    );
+    process.stderr.write(`${code} scripts/lib/worktree-preflight.mjs:MARKER_BLOCK\n`);
+  }
+
   if (remedies.missing.length > 0) {
     process.stdout.write(
-      `${R}✗${X} package.json ${D}wtpf/remedy-missing — the marker tells readers to run `
+      `${R}✗${X} package.json ${D}wtpf/remedy-missing — the preflight remedy runs `
       + `${remedies.missing.map(n => `\`npm run ${n}\``).join(', ')}, which package.json does not define. `
       + `Add the script (it must ride on TRACKED content to reach a worktree at all).${X}\n`,
     );
@@ -153,7 +168,7 @@ function main() {
       process.stderr.write(`wtpf/remedy-circular package.json:scripts.${name}\n`);
     }
     process.stderr.write(
-      `${R}The worktree-preflight marker prescribes a remedy package.json does not define, `
+      `${R}The worktree-preflight reference prescribes a remedy package.json does not define, `
       + `or defines in a place a fresh worktree cannot reach, `
       + `so the instruction cannot be followed where it is printed.${X}\n`,
     );
@@ -171,7 +186,7 @@ function main() {
       + `${D}Why this is gated: docs/runbooks/consumer-adoption.md §"Linked git worktrees"${X}\n`,
     );
   }
-  process.exit(ok ? 0 : 1);
+  return finishAndExit(ok ? 0 : 1);
 }
 
 const invokedDirectly = isInvokedAsScript(import.meta.url);
@@ -182,7 +197,7 @@ if (invokedDirectly) {
   } catch (err) {
     if (err instanceof ArgvError || err?.code === 'ARGV_ERROR') {
       process.stderr.write(`${err.message}\n`);
-      process.exit(2);
+      await finishAndExit(2);
     }
     throw err;
   }

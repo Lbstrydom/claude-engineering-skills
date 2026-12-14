@@ -74,7 +74,13 @@ real bug scores 0. The verdict rides on **false-positive rate and cost**; that
 is what actually decided GLM-5.2 vs GPT-5.6. Before believing any low recall,
 read the raw per-case extraction output.
 
-**Where it is (since 2026-10-01):** pass `--out <file>`. Any Tier C run
+**Where it is:** every run, on every tier, persists its raw per-case outputs to
+`.audit/model-eval/<runId>.raw.json` whether or not `--out` is passed (gitignored,
+never committed; the path is in the summary line and `rawOutputsPath` in the
+`--out` JSON). Tier C holds `{candidate, baseline?}` extractions; Tier A/B holds
+`{cases: [{kdId, candidateFindings, baselineFindings, gradings}]}`. A run with
+nothing to keep writes `perCaseOutputs: null` so the absence is visible.
+Separately, since 2026-10-01, with `--out <file>`: any Tier C run
 (`screen`, or `promotion` that fell to Tier C) writes `perCaseOutputs` there —
 `{candidate: [...]}` for screen, `{candidate, baseline}` for promotion — one
 entry per KD: `kdId`, the extracted `file` + `description`, `expectedFiles`,
@@ -96,9 +102,16 @@ sentinel, **`latest-gpt`**, and `resolveEvaluationTier`
 `independenceGroup` — every GPT model does. So a GPT candidate is scored by the
 single-shot Tier C extractor, never the 5-pass generation + blind judge, with
 the ceiling §"Screen-tier oracle matching" describes. And if the candidate
-**is** what `latest-gpt` currently resolves to, the run compares the model with
-itself: check `evidence.candidateRef` vs `evidence.baselineRef` in the output
-before reading any delta as a signal.
+**is** what `latest-gpt` currently resolves to, the run would compare the model
+with itself, so it is **refused** before any store write or provider call
+(`candidate_is_baseline`, exit 2, naming both refs); name a different candidate.
+
+**Identical scores are not a verdict.** When two or more arms (a promotion run's
+candidate and baseline, or every ok arm of a `--manifest` run) score the same
+recall and false-positive rate, the summary line says `UNDISTINGUISHABLE` with
+the arm and case counts and the output carries `comparison`. The stored verdict is
+unchanged; read the raw outputs before concluding anything (experiment 7 scored
+three models 0 / 1.0 on every arm).
 
 **Running from a linked worktree** (`.claude/worktrees/<name>`, a pinned
 fixture) needs no `--repo-roots` for this repo's own KDs since 2026-10-01: a

@@ -12,7 +12,7 @@
  *
  * @module scripts/lib/fleet/fleet-capability
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 

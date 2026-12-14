@@ -10,7 +10,7 @@
  * @module scripts/lib/prepush-hook-version
  */
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { GIT_LOCAL_ENV_VARS } from './git-env-sanitize.mjs';
 
 export const PREPUSH_HOOK_VERSION = 20;
@@ -71,4 +71,16 @@ export function hookEpilogueLines(repos, { inspect = inspectInstalledHook, expec
     else if (s.state === 'not-inspected') lines.push(`${r.name}: hook not inspected (${s.why})`);
   }
   return lines;
+}
+
+// The reinstall hint names the consumer the hook is installed INTO: stamped at install time from the configured consumer (a static,
+// shell-safe token), never inferred from the checkout directory at run time (a renamed checkout, a linked worktree or a name with shell
+// metacharacters would print a target the installer rejects, or a command that runs extra statements).
+export const TARGET_TOKEN = '__CONSUMER_TARGET__';
+const SAFE = /^[A-Za-z0-9._-]+$/;
+
+/** @param {string} body the hook template  @param {{alias?: string, name?: string}} repo */
+export function stampConsumerTarget(body, repo) {
+  const target = SAFE.test(repo?.alias ?? '') ? repo.alias : (SAFE.test(repo?.name ?? '') ? repo.name : '<consumer-alias>');
+  return body.replaceAll(TARGET_TOKEN, target);
 }

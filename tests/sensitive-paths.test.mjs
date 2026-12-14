@@ -13,6 +13,8 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import path from 'node:path';
 import {
   classifyPath,
   shouldSkipForIndexing,
@@ -23,6 +25,7 @@ import {
   GENERATED_NOISE_PATTERNS,
   DRIFT_EXEMPT_PATTERNS,
   _resetDebugBanner,
+  resolveAndClassify,
 } from '../scripts/lib/sensitive-paths.mjs';
 
 // Historical snapshot of the legacy `SENSITIVE_PATH_PATTERNS` array that
@@ -595,4 +598,143 @@ _testDrive('a dot-prefixed credential DIRECTORY is sensitive, not only a dot-pre
     _assertDrive.equal(_classifyDrive(p), 'sensitive', p);
   }
   _assertDrive.equal(_classifyDrive('src/.sec/notes.md'), null, 'a dot-dir that merely starts like the word');
+});
+
+// ── Near-miss assertions that kill surviving mutants (debt 32c070ea; `node scripts/mutation-test.mjs --target sensitive-paths`) ──
+
+describe('near misses: each anchor, optional letter and flag is load-bearing', () => {
+  const sensitive = [
+    '.env.local', '.env.localx', 'app/.env.local', 'secret', 'secrets', 'secrets.a', '.secret', '.credential', '.secrets.json',
+    '.secret/x', '.credential/x', '.secrets_old.yaml', 'id_rsa', 'a/id_rsa.pub', 'a/id_ed25519', 'a/id_ed25519.pub.bak',
+    'x.keystore', 'x.jks', 'x.pem', '.netrc', 'a/.pgpass', 'x.tfvars', 'PASSWORD.TXT', 'TOKEN.JSON',
+  ];
+  const clean = [
+    'x.env.local.md', 'x.pem.md', 'x.key.mjs', 'x.keystore.md', 'x.jks.md', 'my_id_rsa', 'my_id_ed25519', 'a.netrc',
+    '.netrc.md', 'x.tfvars.md', 'package-lock.json.md', 'yarn.lock.md', 'pnpm-lock.yaml.md', 'bun.lockb.md', 'x.min.js.md',
+    'x.map.md', 'xpackage-lock.json', 'xyarn.lock', 'xpnpm-lock.yaml', 'xbun.lockb',
+  ];
+  for (const p of sensitive) it(`sensitive: ${p}`, () => assert.equal(classifyPath(p), 'sensitive'));
+  for (const p of clean) it(`not classified: ${p}`, () => assert.equal(classifyPath(p), null));
+  it('every generated-noise name is noise', () => {
+    for (const p of ['package-lock.json', 'a/yarn.lock', 'pnpm-lock.yaml', 'bun.lockb', 'x.min.js', 'x.js.map']) {
+      assert.equal(classifyPath(p), 'generatedNoise', p);
+    }
+  });
+  it('the drive and ./ prefixes are stripped only at the START', () => {
+    assert.equal(normalisePath('a/c:/x'), 'a/c:/x');
+    assert.equal(normalisePath('/C:/x'), 'x');
+    assert.equal(normalisePath('a/./b'), 'a/./b');
+  });
+});
+
+describe('resolveAndClassify with an injected fs', () => {
+  const root = path.resolve('repo-root');
+  const to = (target) => ({ realpathSync: () => target });
+  const run = (p, fsMod) => resolveAndClassify(p, { repoRoot: root, fs: fsMod });
+  const shape = (category, lexical, canonical, escapedRepo, resolutionFailed) => ({ category, lexical, canonical, escapedRepo, resolutionFailed });
+
+  it('requires a string repoRoot', () => {
+    for (const opts of [undefined, {}, { repoRoot: 7 }]) {
+      assert.throws(() => resolveAndClassify('a', opts), { name: 'TypeError', message: 'resolveAndClassify: opts.repoRoot is required' });
+    }
+  });
+  it('a lexically sensitive path is answered without touching the filesystem', () => {
+    const never = { realpathSync: () => { throw new Error('touched'); } };
+    assert.deepEqual(run('.env', never), shape('sensitive', 'sensitive', null, false, false));
+  });
+  it('a resolution error fails closed', () => {
+    const broken = { realpathSync: () => { throw new Error('ENOENT'); } };
+    assert.deepEqual(run('a.txt', broken), shape('sensitive', null, null, false, true));
+  });
+  it('a target outside the repo is sensitive whatever its name', () => {
+    const outside = path.resolve(root, '..', 'elsewhere', 'a.txt');
+    assert.deepEqual(run('a.txt', to(outside)), shape('sensitive', null, outside, true, false));
+  });
+  it('a target on another drive (an absolute relative path) is an escape', { skip: process.platform !== 'win32' }, () => {
+    const other = `${root.startsWith('Z') ? 'Y' : 'Z'}:\\a.txt`;
+    assert.equal(run('a.txt', to(other)).escapedRepo, true);
+  });
+  it('a target whose name merely ENDS in .. stays inside', () => {
+    assert.equal(run('a.txt', to(path.join(root, 'odd..'))).escapedRepo, false);
+  });
+  it('the resolved target is classified; the lexical class stands when the target has none', () => {
+    const hidden = path.join(root, 'secrets', 'k');
+    assert.deepEqual(run('notes.txt', to(hidden)), shape('sensitive', null, hidden, false, false));
+    const plain = path.join(root, 'a.txt');
+    assert.deepEqual(run('notes.txt', to(plain)), shape(null, null, plain, false, false));
+    assert.deepEqual(run('yarn.lock', to(plain)), shape('generatedNoise', 'generatedNoise', plain, false, false));
+  });
+  it('without an injected fs it reads the real one', () => {
+    const r = resolveAndClassify('package.json', { repoRoot: process.cwd() });
+    assert.deepEqual([r.category, r.resolutionFailed], [null, false]);
+  });
+});
+
+describe('shouldSkipForIndexing / filterDiffFiles edges', () => {
+  it('nothing to ask, or an empty path, is exactly {skip:false}', () => {
+    for (const [p, c] of [['.env', []], ['.env', null], ['', ['sensitive']]]) assert.deepEqual(shouldSkipForIndexing(p, c), { skip: false });
+  });
+  it('a category that was not asked for does not fire, and each answer names its category', () => {
+    assert.deepEqual(shouldSkipForIndexing('.env', ['generatedNoise']), { skip: false });
+    assert.equal(shouldSkipForIndexing('yarn.lock', ['generatedNoise']).category, 'generatedNoise');
+  });
+  it('a missing diff or missing lists give an empty result', () => {
+    const empty = { diff: { added: [], modified: [], deleted: [], untracked: [], renamed: [] }, skipped: [] };
+    for (const d of [undefined, 'x', {}]) assert.deepEqual(filterDiffFiles(d, ['sensitive']), empty);
+    assert.deepEqual(filterDiffFiles({ renamed: [null, 'x'] }, ['sensitive']), empty);
+  });
+  it('a rename between two sensitive names records both ends as dropped', () => {
+    const { diff, skipped } = filterDiffFiles({ renamed: [{ from: 'A.pem', to: '.env' }] }, ['sensitive']);
+    assert.deepEqual(diff.renamed, []);
+    assert.deepEqual(skipped.map((s) => [s.path, s.category, s.action]), [['a.pem', 'sensitive', 'dropped'], ['.env', 'sensitive', 'dropped']]);
+    assert.ok(skipped.every((s) => s.pattern instanceof RegExp));
+  });
+});
+
+describe('formatSkipLog: exact lines', () => {
+  const entry = (category, extra = {}) => ({ path: 'a/b.pem', category, pattern: /x/, ...extra });
+  it('nothing skipped prints nothing', () => {
+    for (const s of [undefined, 'x', []]) assert.deepEqual(formatSkipLog(s, { env: {} }), []);
+  });
+  it('noise and drift lines carry the action only when there is one', () => {
+    for (const [category, word] of [['generatedNoise', 'noise-skip'], ['driftExempt', 'drift-exempt-skip']]) {
+      assert.deepEqual(formatSkipLog([entry(category), entry(category, { action: 'dropped' })], { env: {}, logger: 'l' }), [
+        `[l] ${word}: a/b.pem (matched /x/)`,
+        `[l] ${word}: a/b.pem (matched /x/) action=dropped`,
+      ]);
+    }
+  });
+  it('the aggregate names each distinct pattern once, comma separated', () => {
+    const [line] = formatSkipLog([entry('sensitive'), entry('sensitive'), entry('sensitive', { pattern: /y/ })], { env: {}, logger: 'l' });
+    assert.equal(line, '[l] sensitive-skip: 3 files (category=sensitive, patterns=[/x/, /y/])');
+  });
+  it('the debug env switches to redacted lines, with one banner and an 8-hex hash', () => {
+    _resetDebugBanner();
+    const env = { SENSITIVE_PATHS_DEBUG: '1' };
+    assert.equal(formatSkipLog([entry('generatedNoise')], { env }).length, 1, 'no banner without a sensitive skip');
+    const first = formatSkipLog([entry('sensitive'), entry('sensitive', { path: 'noext', action: 'dropped' })], { env, logger: 'l' });
+    assert.equal(first.length, 3);
+    assert.match(first[0], /SENSITIVE_PATHS_DEBUG enabled/);
+    const hash = crypto.createHash('sha256').update('a/b.pem').digest('hex').slice(0, 8);
+    assert.equal(first[1], `[l] sensitive-skip: [redacted:${hash}].pem (matched /x/)`);
+    assert.match(first[2], /^\[l\] sensitive-skip: \[redacted:[0-9a-f]{8}\] \(matched \/x\/\) action=dropped$/);
+    assert.equal(formatSkipLog([entry('sensitive')], { env }).length, 1, 'the banner is once');
+    _resetDebugBanner();
+    assert.equal(formatSkipLog([entry('sensitive')], { env }).length, 2, 'the reset re-arms it');
+  });
+  it('a missing path hashes as the empty string; an explicit debug:false beats the env', () => {
+    _resetDebugBanner();
+    const empty = crypto.createHash('sha256').update('').digest('hex').slice(0, 8);
+    assert.ok(formatSkipLog([entry('sensitive', { path: '' })], { debug: true }).at(-1).includes(`[redacted:${empty}]`));
+    assert.match(formatSkipLog([entry('sensitive')], { debug: false, env: { SENSITIVE_PATHS_DEBUG: '1' } })[0], /1 files/);
+  });
+  it('with no env option the process env is read', () => {
+    _resetDebugBanner();
+    const before = process.env.SENSITIVE_PATHS_DEBUG;
+    process.env.SENSITIVE_PATHS_DEBUG = '1';
+    try { assert.equal(formatSkipLog([entry('sensitive')]).length, 2); }
+    finally {
+      if (before === undefined) delete process.env.SENSITIVE_PATHS_DEBUG; else process.env.SENSITIVE_PATHS_DEBUG = before;
+    }
+  });
 });

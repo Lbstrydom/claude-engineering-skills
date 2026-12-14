@@ -1,5 +1,5 @@
 ---
-summary: --resume - finish an INCOMPLETE round by replaying the passes that completed, so a 429 or timeout does not re-pay them.
+summary: Resume a round.
 ---
 
 # `--resume` - finish an INCOMPLETE round without re-paying finished passes

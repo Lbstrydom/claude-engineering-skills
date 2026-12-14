@@ -1,5 +1,5 @@
 ---
-summary: Python pre-push command discovery — env wrapper detection + per-tool probe order.
+summary: Python pre-push commands.
 ---
 
 # Python Pre-Push Command Discovery

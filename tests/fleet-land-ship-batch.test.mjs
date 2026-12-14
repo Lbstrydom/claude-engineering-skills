@@ -12,7 +12,6 @@ import { ev, oracleOf, requiredEvidence } from './helpers/fleet-ci-evidence-fx.m
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { git } from './helpers/git.mjs';
 import { cleanupFleetRoots } from './helpers/fleet-repo.mjs';
@@ -24,6 +23,8 @@ import {
   splitCommitMessage, aiTrailerMultiset, readBackReasons, runShippedHeadChild, partitionMembers, buildShipBatch,
   approveShipBatch, resumeShipBatch, writeShipBatch, SHIP_BATCH_SCHEMA, CHILD_SCHEMA, admitMember, readShipBatch, ciDecisionFor, admitShipBatchMember,
 } from '../scripts/lib/fleet/ship-batch.mjs';
+import { trackedMkdtemp } from './helpers/fixtures.mjs';
+import { fleetDirOf } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
@@ -35,7 +36,7 @@ const MSG = [
 
 const tmpDirs = [];
 after(() => { for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
-const mkTmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmpDirs.push(d); return d; };
+const mkTmp = trackedMkdtemp(tmpDirs);
 
 // ---- (1) pure ----------------------------------------------------------------------------------------------------------------
 describe('splitCommitMessage: lossless', () => {
@@ -219,7 +220,6 @@ describe('partitionMembers: only ship-ok members make the set', () => {
 });
 
 // ---- the repo-backed layers ----------------------------------------------------------------------------------------------------
-const fleetDirOf = (repo) => path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], repo), 'fleet');
 const RULES_JSON = [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }] } }];
 const msgOf = (k) => MSG.replace('feat: the thing', `feat: the thing ${k}`);
 
@@ -360,7 +360,7 @@ describe('F1: a member fault never stops the batch (the member step cannot stop 
   for (const [name, setup, status, code] of [
     ['an unreadable PR view', (p) => { p.unreadable = true; }, 'not-run', 'pr-unreadable'],
     ['a DIRTY PR', (p) => { p.mergeState = 'DIRTY'; }, 'refused', 'conflict'],
-    ['a BEHIND PR (a ship-batch never updates a branch)', (p) => { p.mergeState = 'BEHIND'; }, 'refused', 'behind-base'],
+    ['a BEHIND PR (a ship-batch never updates a branch; behind only by the batch\'s own merge, so it is named so)', (p) => { p.mergeState = 'BEHIND'; }, 'refused', 'behind-own-batch'],
     ['a closed PR', (p) => { p.state = 'CLOSED'; }, 'refused', 'pr-closed'],
     ['a draft PR', (p) => { p.draft = true; }, 'refused', 'pr-draft'],
     ['a retargeted PR', (p) => { p.base = 'other'; }, 'refused', 'pr-retargeted'],
@@ -859,5 +859,48 @@ describe('CI: the admission is the evidence oracle disposition (docs/plans/ci-ev
     const a = admitShipBatchMember({ cwd: process.cwd(), member, head: HEAD, base: 'main', remote: 'origin', deps: { gh: () => ({ ok: false, status: 1, stdout: '', stderr: 'gh: Not Found (HTTP 404)', reason: 'x' }), shipBatch: { checkChild: child } } });
     assert.deepEqual([a.ok, a.kind], [false, 'ci-evidence-unknown']);
     assert.ok(a.reasons[0].includes('transport'), a.reasons[0]);
+  });
+});
+
+describe('behind-base means behind by something OTHER than the batch\'s own recorded squash commits (debt 46d326c512af)', () => {
+  /** A world where GitHub reports every still-open member BEHIND once a member's squash lands, as a strict up-to-date repo does. */
+  const strictWorld = (b, { foreignAfter = false } = {}) => {
+    const w = world(b);
+    w.mergeBehavior = ({ member, args, p }) => {
+      p.mergeCommit = squashFrom(b, member, args, w.squashOpts); p.state = 'MERGED';
+      if (foreignAfter) {
+        git(['checkout', '-q', 'main'], b.fx.repo);
+        fs.writeFileSync(path.join(b.fx.repo, 'foreign.txt'), 'someone else landed\n'); git(['add', 'foreign.txt'], b.fx.repo);
+        git(['commit', '-q', '-m', 'foreign'], b.fx.repo); git(['push', '-q', 'origin', 'main'], b.fx.repo);
+      }
+      for (const q of w.prs.values()) if (q.state === 'OPEN') q.mergeState = 'BEHIND';
+      return ok();
+    };
+    return w;
+  };
+  const updates = (w) => w.calls.filter((c) => c.includes('update-branch') || c.some((a) => /update-branch/.test(String(a))));
+
+  it('member 2 behind only by member 1\'s own squash is refused as behind-own-batch, with a reason that names the remedy; nothing is updated or halted', () => {
+    const b = batch(2); const w = strictWorld(b);
+    const r = approve(b, w.gh);
+    assert.equal(outcomeOf(b, 'm1').status, 'landed', r.text);
+    assert.deepEqual([outcomeOf(b, 'm2').status, outcomeOf(b, 'm2').code], ['refused', 'behind-own-batch']);
+    assert.match(outcomeOf(b, 'm2').reason, /own|rebuild|rollup/i);
+    assert.equal(w.merges.length, 1, 'the merge was never attempted for the behind member');
+    assert.equal(updates(w).length, 0, 'G2: a branch is never updated on the remote');
+    assert.equal(serialOf(b).halt, undefined, 'a member fault is not a halt');
+  });
+  it('NEGATIVE CONTROL: behind by a FOREIGN commit as well stays behind-base', () => {
+    const b = batch(2); const w = strictWorld(b, { foreignAfter: true });
+    approve(b, w.gh);
+    assert.deepEqual([outcomeOf(b, 'm2').status, outcomeOf(b, 'm2').code], ['refused', 'behind-base']);
+    assert.match(outcomeOf(b, 'm2').reason, /other than this batch/i);
+    assert.equal(updates(w).length, 0);
+  });
+  it('GitHub says BEHIND but git sees no lag (nothing of the batch has landed): it is NOT blamed on the batch, it stays behind-base', () => {
+    const b = batch(2); const w = world(b); w.prs.get(b.members[0].pr).mergeState = 'BEHIND';
+    approve(b, w.gh);
+    assert.deepEqual([outcomeOf(b, 'm1').status, outcomeOf(b, 'm1').code], ['refused', 'behind-base']);
+    assert.match(outcomeOf(b, 'm1').reason, /no lag|cannot be measured|git/i);
   });
 });

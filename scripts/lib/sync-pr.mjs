@@ -78,7 +78,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { RECEIPT_PATH, readSyncReceipt, latestReceiptEntry } from './sync-receipt.mjs';
 import { OVERRIDES_PATH } from './sync-overrides.mjs';
 import { comparisonKey, isUpstreamOwned, isUsableSidecar, OWNED_SIDECAR_RELATIVE_PATH } from './sync-owned-sidecar.mjs';
@@ -92,6 +92,8 @@ import { SYNC_BUNDLE_TRAILER } from './prepush-lanes.mjs';
 import { cancelSupersededRuns, auditStatementLines } from './sync-pr-extras.mjs';
 // The base-lag oracle (and the runner / git helpers it shares with this module) lives in sync-base-lag.mjs, which the sync asks BEFORE writing; re-exported here: one door.
 import { spawnRunner, ok, why, parseSymrefHead, classifyBaseLag, gatherBaseFacts } from './sync-base-lag.mjs';
+import { parseNameStatus } from './vcs.mjs';
+export { parseNameStatus };
 export { spawnRunner, parseSymrefHead, classifyBaseLag, gatherBaseFacts };
 /** Every reason `planConsumerPr` can decline. Strings are the CLI's contract. */
 export const SKIP_REASON = Object.freeze({
@@ -532,21 +534,6 @@ export function parseOpenSyncPrs(text, { excludeBranch, limit = SUPERSEDE_LIST_L
     }
   }
   return { records, invalid, full: raw.length >= limit };
-}
-
-/**
- * `git diff --name-status --no-renames -z` → `[{status, path}]`. PURE. With
- * renames off every record is exactly one status field then one path.
- * @param {string} text
- * @returns {Array<{status: string, path: string}>|null} null on a malformed (odd) record stream
- */
-export function parseNameStatus(text) {
-  const parts = String(text ?? '').split('\0');
-  if (parts.at(-1) === '') parts.pop();
-  if (parts.length % 2 !== 0) return null;
-  const out = [];
-  for (let i = 0; i < parts.length; i += 2) out.push({ status: parts[i].charAt(0), path: parts[i + 1] });
-  return out;
 }
 
 /**

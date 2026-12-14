@@ -28,7 +28,7 @@
  * @module scripts/lib/prepush-archive-lane
  */
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 import { redactSecrets, scanForSecrets } from './secret-patterns.mjs';
 import { classifyPath } from './sensitive-paths.mjs';
@@ -70,13 +70,13 @@ export const ARCHIVE_LANE_CHECK_CLASSIFICATION = Object.freeze({
   'context:check': S('AGENTS.md / CLAUDE.md alignment and size cap'),
   'docs:check': S('docs placement discipline'),
   'docs:refs:gate': S('cited repo paths must resolve against a baseline', 'FAIL'),
+  'docs:context-refs:gate': S('paths and npm aliases named by agent-context files must exist', 'FAIL'),
   'docs:synced-links:gate': S('relative links in synced markdown'),
   'docs:architecture-intent:check': S('domain roster vs domain-map.json'),
   'plans:status': S('plan Status line conformity'),
   'plans:index:check': S('generated plans index byte-freshness'),
   'requirements:map:check': S('generated requirements map byte-freshness'),
   'bundle:deps:check': S('generated bundle deps byte-freshness'),
-  'checklist:gen:check': S('generated .audit-loop/checklist.json byte-freshness'),
   'skills:check': S('.claude/skills regeneration freshness'),
   'skills:consumer-refs:gate': S('pointers inside synced skills'),
   'plans:lint': S('Mermaid renderer-compat lint'),

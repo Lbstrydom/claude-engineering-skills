@@ -10,7 +10,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  planDisjointBatches, checkBatchCompleteness, planTranscriptBatches, foldBatchResults, reviewBatches, mergeBatchCoverage,
+  planDisjointBatches, checkBatchCompleteness, planTranscriptBatches, foldBatchResults, foldRequiredSubjects, reviewBatches, mergeBatchCoverage,
 } from '../scripts/lib/final-review/batching.mjs';
 import { FULL_CODE_MAX_CHARS, CHANGED_FILE_MAX_PER_FILE } from '../scripts/lib/final-review/code-render.mjs';
 import { stampGateDisposition } from '../scripts/lib/final-review/round-gate.mjs';
@@ -210,5 +210,67 @@ describe('--batch is a known review flag', () => {
     // A TRAILING value flag used to read as absent: `--round` with nothing after it ran an uncapped review.
     assert.throws(() => parseReviewArgs(['review', 'p.md', 't.json', '--round']), /--round needs a value, got nothing/);
     assert.equal(parseReviewArgs(['review', 'p.md', 't.json', '--out', 'r.json', '--batch']).outFile, 'r.json');
+  });
+});
+
+describe('required subjects fold as required − ⋃ received (upstream 50a6a843)', () => {
+  const subj = (path, state, reason = null) => ({ path, state, reason });
+  const withSubjects = (list, gateList) => okResult({
+    _envelope: { codeCoverage: { state: 'partial' }, requiredSubjects: list },
+    ...(gateList ? { _requiredSubjectsGate: { notReceived: gateList } } : {}),
+  });
+  const fold2 = (a, b) => foldBatchResults([{ files: ['a'], result: a }, { files: ['b'], result: b }], 'gemini');
+
+  test('a subject one batch received in full is received, though the other batch lacked it', () => {
+    const b1 = withSubjects([subj('S', 'full'), subj('T', 'not-received', 'not in the code')], [{ path: 'T', state: 'not-received', reason: 'not in the code' }]);
+    const b2 = withSubjects([subj('S', 'not-received', 'not in the code'), subj('T', 'full')], [{ path: 'S', state: 'not-received', reason: 'not in the code' }]);
+    const c = fold2(b1, b2);
+    assert.equal(c._requiredSubjectsGate, undefined, 'both subjects were received by some batch');
+  });
+
+  test('negative control: a subject no batch received stays not-received', () => {
+    const b1 = withSubjects([subj('S', 'not-received', 'x')], [{ path: 'S', state: 'not-received', reason: 'x' }]);
+    const b2 = withSubjects([subj('S', 'not-received', 'x')], [{ path: 'S', state: 'not-received', reason: 'x' }]);
+    assert.deepEqual(fold2(b1, b2)._requiredSubjectsGate.notReceived.map((s) => s.path), ['S']);
+  });
+
+  test('partial in one batch and absent from the other stays short, reported as partial', () => {
+    const b1 = withSubjects([subj('S', 'partial', 'head-cut')]);
+    const b2 = withSubjects([subj('S', 'not-received', 'x')]);
+    const n = foldRequiredSubjects([b1, b2]);
+    assert.deepEqual(n, [{ path: 'S', state: 'partial', reason: 'head-cut' }]);
+  });
+
+  test('n-a counts as received', () => {
+    assert.deepEqual(foldRequiredSubjects([withSubjects([subj('D', 'n-a', 'deleted in the diff')]), withSubjects([subj('D', 'not-received', 'x')])]), []);
+  });
+
+  test('a batch with no per-subject record contributes nothing: the other batch alone decides', () => {
+    const b1 = okResult();
+    const b2 = withSubjects([subj('S', 'not-received', 'x')]);
+    assert.deepEqual(foldRequiredSubjects([b1, b2]).map((s) => s.path), ['S']);
+  });
+
+  test('mixed formats: a batch with an EMPTY per-subject list cannot clear another batch\'s stamped shortfall', () => {
+    const older = okResult({ _requiredSubjectsGate: { notReceived: [{ path: 'S', state: 'not-received', reason: 'x' }] } });
+    const newer = withSubjects([]);
+    assert.deepEqual(foldRequiredSubjects([older, newer]).map((s) => s.path), ['S']);
+    assert.deepEqual(foldRequiredSubjects([newer, older]).map((s) => s.path), ['S']);
+  });
+
+  test('mixed formats: an explicit full record in any batch still clears a stamped shortfall', () => {
+    const older = okResult({ _requiredSubjectsGate: { notReceived: [{ path: 'S', state: 'not-received', reason: 'x' }] } });
+    assert.deepEqual(foldRequiredSubjects([older, withSubjects([subj('S', 'full')])]), []);
+  });
+
+  test('no batch carries a per-subject record: falls back to the stamped lists (fail-closed, never greener)', () => {
+    const b1 = okResult({ _requiredSubjectsGate: { notReceived: [{ path: 'S', state: 'not-received', reason: 'x' }] } });
+    assert.deepEqual(foldRequiredSubjects([b1, okResult()]).map((s) => s.path), ['S']);
+  });
+
+  test('the verdict and other fold fields are untouched by the subject fold', () => {
+    const c = fold2(withSubjects([subj('S', 'full')]), withSubjects([subj('S', 'not-received', 'x')]));
+    assert.equal(c.verdict, 'APPROVE');
+    assert.equal(c._batches.length, 2);
   });
 });

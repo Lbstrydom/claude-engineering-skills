@@ -96,6 +96,8 @@ export const CORE_ENTRY = [
   // consumer-owned `.audit-loop/budget-crossings.json` (no sync list names it; absent = nothing measured, exit 2 under
   // --require-config). /ship-checked, /audit-code and /plan run it, and a `.fleet.json` check runs it at ready/land.
   'scripts/budget-crossing-gate.mjs',
+  // A plan's running record (check/scaffold/resume); /plan, /cycle and /audit-plan name it. Walker pulls lib/plan-living-sections.
+  'scripts/plan-record.mjs',
   // Affected-only pre-push tests for a consumer whose required CI runs on the same host (docs/plans/prepush-affected-tests.md).
   // Ships the TOOL only: the declaration is the consumer-owned `.audit-loop/prepush-tests.json` (no sync list names it;
   // absent = exit 2 NOT CONFIGURED). The consumer's .githooks/pre-push.local calls it in place of its full unit suite.
@@ -108,10 +110,6 @@ export const CORE_ENTRY = [
   'scripts/audit-delta.mjs',
   'scripts/explain-history.mjs',
   'scripts/skills-help.mjs',
-  // Diff-triggered checklist CLI (verification-lessons plan, section 2.5). Ships the TOOL only: the rules live in the
-  // consumer-owned `.audit-loop/checklist.json`, which no sync list names, so this repo's own entries never reach a consumer
-  // (an absent file is an empty checklist). The matcher is also imported by the audit pipeline; the walker pulls lib/checklist/.
-  'scripts/checklist.mjs',
   // One-shot fit-check diagnostic — labels each skill FITS/PARTIAL/MISMATCH
   // for the consumer's repo shape. Auto-fires once after first sync (see
   // post-sync hook); re-runnable any time as `npm run skills:fit-check`.

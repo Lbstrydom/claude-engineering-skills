@@ -20,11 +20,11 @@ import { applyPrune } from '../scripts/lib/fleet/prune.mjs';
 import { resolveArchiveTarget } from '../scripts/lib/fleet/lifecycle.mjs';
 import { listWorktrees, runGit } from '../scripts/lib/fleet/git-facts.mjs';
 import { fleetDir } from '../scripts/lib/fleet/registry.mjs';
+import { FUTURE } from './helpers/fleet-repo.mjs';
 
 after(cleanupFleetRoots);
 
 const IGNORE = ['node_modules/**', '.claude/**'];
-const FUTURE = () => new Date(Date.now() + 10 * 86_400_000); // past the fresh window for worktrees made seconds ago
 
 /** A fleet repo with two linked worktrees A and B (each on its own branch at main) and per-worktree config on. */
 function twoWorktrees() {

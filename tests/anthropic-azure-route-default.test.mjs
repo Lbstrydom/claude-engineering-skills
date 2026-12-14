@@ -203,6 +203,19 @@ describe('4 — azureRoute: null is the explicit public opt-out', () => {
   });
 });
 
+describe('5b — a {backend:"sdk"} pin on an apim route survives an ambient cli (AIO-3)', () => {
+  test('the final-review azure-claude construction yields an sdk client on the apim route, never the cli adapter', async () => {
+    // providers.mjs builds exactly this call. Under an ambient CLAUDE_BACKEND=cli the pin must still win:
+    // a cli adapter silently drops tools/tool_choice, so the reviewer's submit_review call comes back as prose.
+    apimTenant();
+    process.env.CLAUDE_BACKEND = 'cli';
+    const route = resolveClaudeRouteFromEnv();
+    assert.ok(route, 'the apim route resolves from the environment');
+    const client = await createAnthropicClient({ backend: 'sdk', azureRoute: route, fresh: true });
+    assert.equal('baseURL' in client, true, 'the pinned client is the sdk wrapper, which carries the route baseURL');
+  });
+});
+
 describe('5 — the cli/bedrock backends are untouched', () => {
   test('an active profile does not coerce CLAUDE_BACKEND=cli onto a baseURL', async () => {
     // `claude -p` takes no baseURL. Auto-adopting a route there would either

@@ -1,5 +1,5 @@
 ---
-summary: Step 0.5j — a size ceiling raised again within 30 days stops the ship without a move, census, split or override.
+summary: Step 0.5j: second ceiling raise.
 ---
 
 # Step 0.5j — Budget second crossing

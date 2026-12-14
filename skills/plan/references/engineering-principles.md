@@ -41,7 +41,7 @@ in the plan's "Proposed Architecture" section.
 | 17 | **N+1 Query Prevention** | Are DB access patterns batched? No loops with individual queries? |
 | 18 | **Backward Compatibility** | Do API changes break existing consumers? Is migration needed? |
 | 19 | **Observability** | Are errors meaningful? Can issues be diagnosed from logs alone? |
-| 20 | **Long-Term Flexibility** | See the Sustainability section in SKILL.md — this gets its own phase. |
+| 20 | **Long-Term Flexibility** | See Phase 5 (sustainability) — this gets its own phase. |
 
 ## Anti-patterns — flag these in the plan
 

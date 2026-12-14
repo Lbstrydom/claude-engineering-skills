@@ -1,6 +1,9 @@
 import fs from 'node:fs';
+// @duplicate-justification: target=docs/research/out-of-diff-noise-campaign/score.mjs:tok reason=frozen scorer of a finished experiment; both copies produced the recorded numbers and stay as they ran
 const tok = (s) => new Set(String(s ?? '').toLowerCase().match(/[a-z_][a-z0-9_]{3,}/g) ?? []);
+// @duplicate-justification: target=docs/research/out-of-diff-noise-campaign/score.mjs:jac reason=frozen scorer of a finished experiment; both copies produced the recorded numbers and stay as they ran
 const jac = (a, b) => { let i = 0; for (const x of a) if (b.has(x)) i++; return i / (a.size + b.size - i || 1); };
+// @duplicate-justification: target=docs/research/out-of-diff-noise-campaign/score.mjs:load reason=frozen scorer of a finished experiment; both copies produced the recorded numbers and stay as they ran
 const load = (r, a) => { const p = `out/${r}-${a}/result.json`; return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p)) : null; };
 const txt = (f) => tok(`${f.detail} ${f.risk} ${f.recommendation}`);
 const fl = (f) => [f._primaryFile, ...(f.affectedFiles ?? [])].filter(Boolean);

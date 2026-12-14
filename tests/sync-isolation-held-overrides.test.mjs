@@ -27,15 +27,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 
 import { _internals } from '../scripts/lib/sync-isolation-verify.mjs';
 import { writeFile } from './helpers/fixtures.mjs';
+import { sha256Tagged as sha } from './helpers/fixtures.mjs';
 
 const { gate2B } = _internals;
 
 let root;
-const sha = (s) => `sha256:${crypto.createHash('sha256').update(Buffer.from(s)).digest('hex')}`;
 
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'iso-held-')); });
 afterEach(() => { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });

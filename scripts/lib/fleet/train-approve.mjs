@@ -33,12 +33,12 @@ import { buildStatusFrom, gatherFacts } from './facts.mjs';
 import {
   branchOfRef, defaultDeps, patchTrain, removeTrainWorktree, withTrainLock,
 } from './train.mjs';
+import { short } from './format.mjs';
 
 /** Fields requested when re-checking a PR at approval (all real `gh pr view` fields — see the recorded fixture). */
 export const PR_APPROVE_FIELDS = Object.freeze(['state', 'baseRefName', 'baseRefOid', 'headRefOid', 'url', 'isDraft']);
 
 const refuse = (reason, extra = {}) => ({ ok: false, code: 'refused', reason, ...extra });
-const short = (o) => String(o ?? '?').slice(0, 12);
 
 /** Parse `gh pr view --json` stdout; `{ok:false, reason}` rather than a throw. */
 function ghView(deps, cwd, src, fields) {

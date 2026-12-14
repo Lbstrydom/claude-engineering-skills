@@ -10,6 +10,8 @@
  *   0 — green (or insufficient data)
  *   1 — trigger fired (drift score > threshold)
  *   2 — infra error (RPC failure, no Supabase, etc.)
+ *   3 — UNMEASURED: the active index is not proven current, or a later refresh
+ *       failed. No score is computed or printed.
  *
  * @module scripts/symbol-index/drift
  */
@@ -23,6 +25,7 @@ import {
   getRepoIdByUuid,
   getActiveSnapshot,
   computeDriftScore,
+  getLatestRefreshRun,
   getTopDuplicateClusters,
   listSymbolsForSnapshot,
   countSymbolsForSnapshot,
@@ -32,10 +35,11 @@ import { resolveRepoIdentity } from '../lib/repo-identity.mjs';
 import { symbolIndexConfig } from '../lib/config.mjs';
 import { renderDriftIssue } from '../lib/arch-render.mjs';
 import { assessIndexFreshness } from './refresh-publish-guard.mjs';
+import { assessDriftMeasurability, renderUnmeasured } from '../lib/symbol-index/drift-measurability.mjs';
 import { makeGitRunner } from '../lib/worktree-identity.mjs';
 import { assertRepoRoot } from '../lib/assert-repo-root.mjs';
 import { atomicWriteFileSync } from '../lib/file-io.mjs';
-import { assertKnownFlags, ArgvError } from '../lib/cli-io.mjs';
+import { assertKnownFlags, assertNoOperandsAfterTerminator, splitInlineValue, ArgvError, finishAndExit } from '../lib/cli-io.mjs';
 import { isInvokedAsScript } from '../lib/cli-entry.mjs';
 import {
   FloorArgError, resolveMinLines, readMinLinesFlag, buildFloorState, floorExitCode, renderFloorLines,
@@ -54,15 +58,20 @@ const KNOWN_FLAGS = ['--out', '--json', '--min-lines', '--selfcheck-relocation']
 
 function parseArgs(argv) {
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'arch:drift' });
-  const args = { out: null, json: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
-  for (let i = 2; i < argv.length; i++) {
-    if (argv[i] === '--out') {
+  assertNoOperandsAfterTerminator(argv, { cli: 'arch:drift' });
+  const args = { out: null, json: false, selfcheck: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
+  for (let i = 2; i < argv.length && argv[i] !== '--'; i++) {
+    const [flag, inline] = splitInlineValue(argv[i]);
+    if (inline !== null && flag !== '--out' && flag !== '--min-lines') {
+      throw new ArgvError(`arch:drift: ${flag} does not take a value; got ${argv[i]}`);
+    }
+    if (flag === '--out') {
       // round-1 M2: reject a missing/flag-looking value rather than
       // silently consuming the NEXT flag as the path (`--out --json` used
       // to set out="--json" and leave args.json false) — same idiom as
       // refresh-args.mjs's `--since-commit` guard.
-      const value = argv[i + 1];
-      if (!value || value.startsWith('--')) {
+      const value = inline ?? argv[i + 1];
+      if (!value || (inline === null && value.startsWith('--'))) {
         // ArgvError, not a bare Error (audit R4 M1): main() maps ArgvError to a
         // one-line usage diagnostic, and everything else to the fatal handler's
         // stack trace. Both already exit 2, so this is not a correctness fix —
@@ -71,9 +80,10 @@ function parseArgs(argv) {
         throw new ArgvError(`arch:drift: --out requires a non-empty path value (got ${JSON.stringify(value ?? null)})`);
       }
       args.out = value;
-      i++;
+      if (inline === null) i++;
     }
-    else if (argv[i] === '--json') args.json = true;
+    else if (flag === '--json') args.json = true;
+    else if (flag === '--selfcheck-relocation') args.selfcheck = true;
     else if (argv[i] === '--min-lines') { if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++; }
   }
   return args;
@@ -98,7 +108,9 @@ const DRIFT_STATUS = Object.freeze({ GREEN: 'GREEN', AMBER: 'AMBER', RED: 'RED',
 // "unresolved pragma" warnings the `capped` skip-check exists to prevent
 // (see the Gemini final-gate note at the `capped` branch below). Not
 // configurable — no current requirement asks for a different value.
-const PRAGMA_CANDIDATE_POOL_CAP = 10000;
+// Raised from the former 10k cap to twenty thousand (Louis, 2026-12-13): the live snapshot holds 11690 symbols (measured: `node scripts/symbol-index/drift.mjs` reported
+// symbolCount 11690), so the old cap skipped pragma reconciliation on every run. The new cap leaves ~1.7x headroom.
+const PRAGMA_CANDIDATE_POOL_CAP = 20000;
 
 /**
  * Pure predicate for the pragma-reconciliation cap decision — the ONE thing
@@ -224,18 +236,51 @@ function resolveStoreGateExit({ repo, snap }) {
   return null;
 }
 
-async function main() {
-  if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
-  assertRepoRoot(import.meta.url);
+/** The store and process edges `main` reads through — replaceable so the entry point is testable without a database. */
+const DEFAULT_DEPS = Object.freeze({
+  initLearningStore, isCloudEnabled, getRepoIdByUuid, getActiveSnapshot, getLatestRefreshRun,
+  computeDriftScore, getActiveStoreDescriptor,
+  assessFreshness: ({ indexCommit }) => assessIndexFreshness({ run: makeGitRunner(process.cwd()), indexCommit }),
+  stdout: (s) => process.stdout.write(s),
+  stderr: (s) => process.stderr.write(s),
+});
+
+/** No score exists to report: say why, in every output the caller asked for, and exit 3. */
+function reportUnmeasured({ deps, args, identity, snap, freshness, verdict }) {
+  const { reason, detail } = verdict;
+  const md = renderUnmeasured({ repoName: identity.name, refreshId: snap.refreshId, reason, detail });
+  if (args.json) {
+    deps.stdout(JSON.stringify({
+      status: 'UNMEASURED', measured: false, reason, detail,
+      refreshId: snap.refreshId, freshness, store: deps.getActiveStoreDescriptor(),
+    }, null, 2) + '\n');
+  } else deps.stdout(md);
+  process.exitCode = 3;
+  if (args.out) {
+    try {
+      atomicWrite(args.out, md);
+    } catch (err) {
+      process.exitCode = 2;
+      deps.stderr(`arch:drift: writing --out file ${args.out} failed: ${err.message}\n`);
+    }
+  }
+  deps.stderr(`arch:drift: status=UNMEASURED reason=${reason} — ${detail}\n`);
+}
+
+async function main(overrides = {}) {
+  const deps = { ...DEFAULT_DEPS, argv: process.argv, ...overrides };
   let args;
   try {
-    args = parseArgs(process.argv);
+    args = parseArgs(deps.argv);
   } catch (err) {
     // Exit 2 ("cannot verify"), never 1 ("drift triggered") — a usage error is
     // not a drift verdict, and CI's green branch must not see either.
     if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); process.exit(2); }
     throw err;
   }
+  // After parsing (pure), so an unknown flag beside it is still refused.
+  if (args.selfcheck) { console.log('OK'); return finishAndExit(0); }
+  assertRepoRoot(import.meta.url);
   let resolvedFloor;
   try {
     resolvedFloor = resolveMinLines({ flag: args.minLinesFlag });
@@ -243,25 +288,35 @@ async function main() {
     if (err instanceof FloorArgError) { process.stderr.write(`arch:drift: ${err.message}\n`); process.exit(2); }
     throw err;
   }
-  await initLearningStore();
+  await deps.initLearningStore();
   // Deliberately still 0: cloud-disabled is an explicit local opt-out (no
   // AUDIT_DB_URL configured at all), not a failed verification. Both CI paths
   // gate on the DSN before reaching this, so it cannot produce a CI false green.
-  if (!await isCloudEnabled()) {
+  if (!await deps.isCloudEnabled()) {
     process.stderr.write('arch:drift: cloud disabled — skipping\n');
     process.exit(0);
   }
   const identity = resolveRepoIdentity(process.cwd());
-  const repo = await getRepoIdByUuid(identity.repoUuid);
-  const snap = repo ? await getActiveSnapshot(repo.id) : null;
+  const repo = await deps.getRepoIdByUuid(identity.repoUuid);
+  const snap = repo ? await deps.getActiveSnapshot(repo.id) : null;
   const gate = resolveStoreGateExit({ repo, snap });
   if (gate) {
     process.stderr.write(gate.message);
     process.exit(gate.code);
   }
+  // Before any score exists: may one be presented as current at all? Local git
+  // and the refresh history answer it; "cannot tell" is a no.
+  const freshness = deps.assessFreshness({ indexCommit: snap.commitSha ?? null });
+  const verdict = assessDriftMeasurability({
+    latest: await deps.getLatestRefreshRun(repo.id), freshness, activeRefreshId: snap.refreshId,
+  });
+  if (!verdict.measured) {
+    reportUnmeasured({ deps, args, identity, snap, freshness, verdict });
+    return;
+  }
   let drift;
   let floorUnsupported = false;
-  const scoreWith = (minLines) => computeDriftScore({
+  const scoreWith = (minLines) => deps.computeDriftScore({
     repoId: repo.id,
     refreshId: snap.refreshId,
     simDup: symbolIndexConfig.driftSimDup,
@@ -414,12 +469,6 @@ async function main() {
     process.stderr.write(`arch:drift: pragma reconciliation skipped: ${err.message}\n`);
   }
 
-  // Best-effort and local: git answers it, and an unanswerable question is
-  // `unknown`, never `current`.
-  const freshness = assessIndexFreshness({ run: makeGitRunner(process.cwd()), indexCommit: snap.commitSha ?? null });
-  if (freshness.state === 'behind' || freshness.state === 'off-branch') {
-    process.stderr.write(`arch:drift: WARNING — the active index is ${freshness.detail}; this report does not describe the current code\n`);
-  }
   // The floor's state is part of the verdict's evidence: an un-applied or
   // unreadable floor must be visible in the issue body, not only in stderr.
   excludedNote += `\n${renderFloorLines(floor).join('\n').trim()}\n`;
@@ -458,7 +507,7 @@ async function main() {
   process.exitCode = outWriteFailed ? 2 : (status === DRIFT_STATUS.RED ? 1 : 0);
 }
 
-export const _internals = { atomicWrite, parseArgs, PRAGMA_CANDIDATE_POOL_CAP, isPragmaPoolCapped, resolveStoreGateExit };
+export const _internals = { main, atomicWrite, parseArgs, PRAGMA_CANDIDATE_POOL_CAP, isPragmaPoolCapped, resolveStoreGateExit };
 
 const isMain = isInvokedAsScript(import.meta.url);
 

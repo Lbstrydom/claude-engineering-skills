@@ -73,6 +73,7 @@ import { processFindings, formatAuditSummaryLine } from './lib/audit/findings-pi
 import { tallySeverities } from './lib/finding-scope.mjs';
 import { applyCanaryToUnsupportedPipeline } from './lib/audit/canary.mjs';
 import { buildChangeRecord } from './lib/audit/change-record.mjs';
+import { readDepthArgOrExit, stampTieredDepth } from './lib/audit/audit-depth.mjs';
 import { emitOrphanRunMetrics } from './lib/audit/orphan-metrics.mjs';
 import { PlanFpTracker } from './lib/plan-fp-tracker.mjs';
 import {
@@ -93,7 +94,7 @@ import { loadDomainRules as _loadDomainRules, computeTargetDomains as _computeTa
 import { PromptBandit, computeReward, buildContext } from './bandit.mjs';
 import { openaiConfig, PASS_NAMES, tieredAuditConfig } from './lib/config.mjs';
 import { refreshModelCatalog, resolveModel } from './lib/model-resolver.mjs';
-import { priceFor } from './lib/model-pricing.mjs';
+import { priceFor, withRequestCost } from './lib/model-pricing.mjs';
 import { createOpenAIClient } from './lib/openai-client.mjs';
 import { auditAzureConfig } from './lib/provider-availability.mjs';
 import { announceGptAuditRouteOrRefuse, declareAuditProcessOrExit } from './lib/audit-route-line.mjs';
@@ -102,8 +103,9 @@ import {
   _callGPTOnce, callGPT, safeCallGPT,
 } from './lib/audit/llm-helpers.mjs';
 import {
-  runLegacyProductionAudit, buildAuditRunContext,
+  runLegacyProductionAudit,
 } from './lib/audit/legacy-production-audit.mjs';
+import { buildAuditRunContext } from './lib/audit/audit-run-context.mjs';
 import { runTieredAuditPipeline } from './lib/audit/tiered-pipeline.mjs';
 import { runTieredShadowComparison } from './lib/audit/tiered-shadow-compare.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -388,12 +390,12 @@ function printAuditResult(mergedResult, { outFile, jsonMode }) {
   const {
     verdict, findings: allFindings = [], _pass_timings: passTimings = {},
     _usage: totalUsage = {}, _failed_passes: failedPasses = [],
-    _passes_total: passesTotal = null, _coverage: coverage = null, _canary: canary = null, _resume: resume = null,
+    _passes_total: passesTotal = null, _depth: depth = null, _coverage: coverage = null, _canary: canary = null, _resume: resume = null,
   } = mergedResult;
   const { high, medium, low, preExisting } = tallySeverities(allFindings); // pre-existing findings are listed, not counted
   const totalLatencyMs = totalUsage.latency_ms ?? 0;
   const summaryLine = formatAuditSummaryLine({
-    verdict, high, medium, low, failedPasses, passesTotal, latencyMs: totalLatencyMs, coverage, canary, preExisting, resume,
+    verdict, high, medium, low, failedPasses, passesTotal, latencyMs: totalLatencyMs, coverage, canary, preExisting, resume, depth,
   });
   if (outFile) {
     writeOutput(mergedResult, outFile, summaryLine);
@@ -525,7 +527,7 @@ export async function runMultiPassCodeAudit(openai, planContent, projectContext,
   // only by the CLI's main(). Without it, a flipped flag routed fully-mocked
   // test harnesses into real multi-provider execution.
   if (tieredAuditConfig.pipelineEnabled && ctx.allowTiered) {
-    const mergedResult = withResumeSummary(stampRunNotices(stampAuditRound(applyCanaryToUnsupportedPipeline(await runTieredAuditPipeline(ctx)), opts.round, diffBaseToStamp(opts), ctx), opts));
+    const mergedResult = withResumeSummary(stampRunNotices(stampAuditRound(stampTieredDepth(applyCanaryToUnsupportedPipeline(await runTieredAuditPipeline(ctx))), opts.round, diffBaseToStamp(opts), ctx), opts));
     printAuditResult(mergedResult, { outFile, jsonMode });
     return mergedResult;
   }
@@ -810,7 +812,7 @@ async function main() {
     const allowlistBase = resolveAllowlistBase({ source: scopeResolution.source, explicitBase, resolve: (a) => resolveRangeSnapshot({ ...a, run: makeGitRunner(process.cwd()) }) }); if (allowlistBase) diffBase = allowlistBase;
     if (scopeResolution.source !== 'allowlist' && scopeMode === 'diff') {
       try {
-        const { execFileSync } = await import('node:child_process');
+        const { execFileSync } = await import('./lib/child-process.mjs');
         // Dirty-aware base resolution (only when --base was not explicit).
         // A dirty working tree means the operator is auditing UNCOMMITTED work
         // → base at HEAD so an already-committed (and usually already-audited)
@@ -918,7 +920,7 @@ async function main() {
     let ctxCommitSha = null;
     let ctxWorkingTreeDirty = false;
     try {
-      const { execFileSync } = await import('node:child_process');
+      const { execFileSync } = await import('./lib/child-process.mjs');
       ctxCommitSha = execFileSync('git', ['rev-parse', 'HEAD'], {
         encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000,
       }).trim() || null;
@@ -936,7 +938,7 @@ async function main() {
     // allowTiered: true — main() is the ONE production CLI entrypoint allowed
     // to execute the tiered pipeline / shadow (see buildAuditRunContext).
     if (planless.planless && !effectiveFileFilter?.length) { console.error('Error: --planless found no changed files to audit, and only a plan can supply plan scope'); process.exit(1); }
-    const codeResult = await runMultiPassCodeAudit(openai, planContent, projectContext, jsonMode, outFile, historyContext, { resume, planless: planless.planless, passFilter, fileFilter: effectiveFileFilter, coverageChanged, explicitBaseResolved: Boolean(allowlistBase), coverageExcluded, round, ledgerFile: ledgerPath, diffFile, changedFiles, auditBaseCommit: diffBase, repoProfile, bandit, fpTracker, noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath, escalateRecurring, sessionCacheHit: cacheHit, scopeMode, planFile, runId: explicitRunId, auditIdentity, allowInfraScope, allowTiered: true, commitSha: ctxCommitSha, workingTreeDirty: ctxWorkingTreeDirty, requiredSubjects: required.subjects });
+    const codeResult = await runMultiPassCodeAudit(openai, planContent, projectContext, jsonMode, outFile, historyContext, { resume, planless: planless.planless, passFilter, fileFilter: effectiveFileFilter, coverageChanged, explicitBaseResolved: Boolean(allowlistBase), coverageExcluded, round, ledgerFile: ledgerPath, diffFile, changedFiles, auditBaseCommit: diffBase, repoProfile, bandit, fpTracker, noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath, escalateRecurring, sessionCacheHit: cacheHit, scopeMode, planFile, runId: explicitRunId, auditIdentity, allowInfraScope, allowTiered: true, commitSha: ctxCommitSha, workingTreeDirty: ctxWorkingTreeDirty, requiredSubjects: required.subjects, depthArg: readDepthArgOrExit(args) });
     // An INCOMPLETE run measured less than the change, and exiting 0 made that
     // indistinguishable from a pass to anything checking `$?` (2026-09-04
     // consumer report). 3, not 1: 1 already means "the CLI itself errored" on
@@ -1041,10 +1043,12 @@ async function main() {
     openaiConfig.reasoning === 'high' ? (userPrompt?.length || 0) * 2 : 0);
 
   try {
-    const { result, usage, latencyMs, model: servedModel } = await callGPT(openai, {
+    const reply = await callGPT(openai, {
       systemPrompt, userPrompt, schema, schemaName,
       passName: mode
     });
+    const { result, latencyMs, model: servedModel } = reply;
+    const usage = withRequestCost(reply.usage, servedModel);
 
     // Plan mode: suppress recurring scope-pressure findings via PlanFpTracker
     if (mode === 'plan' && Array.isArray(result.findings)) {
@@ -1074,7 +1078,7 @@ async function main() {
 
       const { kept, suppressed, reopened } = suppressReRaises(result.findings, ledger, { changedFiles: [] });
       result.findings = [...kept, ...reopened];
-      result._suppression = { kept: kept.length, suppressed: suppressed.length, reopened: reopened.length };
+      result._suppression = { kept: kept.length, suppressed: suppressed.length, reopened: reopened.length, suppressedFindings: suppressed.map((s) => s.finding) };
 
       process.stderr.write(`  [plan-r2] Post-suppression: Kept ${kept.length} | Suppressed ${suppressed.length} | Reopened ${reopened.length}\n`);
     }
@@ -1128,7 +1132,7 @@ async function main() {
           if (planRepoId) {
             let commitSha = null, branch = null;
             try {
-              const { execFileSync } = await import('node:child_process');
+              const { execFileSync } = await import('./lib/child-process.mjs');
               commitSha = execFileSync('git', ['rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
               branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
             } catch { /* not a git repo */ }

@@ -31,10 +31,10 @@ import {
 } from '../scripts/lib/prepush-audit-gate.mjs';
 import { auditOutcomeExit, auditReuseLine, auditBudgetLine } from '../scripts/prepush-step.mjs';
 import { git } from './lib/hook-test-helpers.mjs';
+import { mkdtemp, rmrf } from './helpers/fixtures.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tmpDir = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const rmrf = (p) => fs.rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+const tmpDir = mkdtemp;
 
 // ── A. classification and decision ────────────────────────────────────────────────────────────────────────────────────────────────
 describe('classifyAuditOutcome - did the audit MEASURE anything?', () => {

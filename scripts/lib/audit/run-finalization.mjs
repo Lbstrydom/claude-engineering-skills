@@ -29,7 +29,7 @@
 
 import { assembleFindings } from './finding-assembly.mjs';
 import { runTelemetry } from './run-telemetry.mjs';
-import { runPersistence } from './run-persistence.mjs';
+import { runPersistence, deriveRunStatus } from './run-persistence.mjs';
 import { buildExecutionMeta } from '../schemas.mjs';
 import { loadOutcomes } from '../findings.mjs';
 import { spillSummary } from '../durable-write.mjs';
@@ -125,8 +125,12 @@ export async function finalizeRun(data, writeOutcomes) {
 
   // Phase C: surface tool-pre-pass capability state
   mergedResult._toolCapability = toolCapability;
-  // The tripwire checklist could not be evaluated (invalid file, unreadable diff, an unreadable file): said on the round, never silent.
-  if (data.ctx?.checklist === 'unmeasured') mergedResult._checklist = 'unmeasured';
+  // The reviewer did not receive every applicable path rule (budget, or a file that could not be read): said on the round.
+  const pathRules = data.ctx?.pathRules;
+  if (pathRules?.status === 'partial' || pathRules?.status === 'unmeasured') mergedResult._pathRules = pathRules;
+
+  // Always written by the legacy runner, `full` included, so an absent `_depth` can only mean an older result.
+  if (data.ctx?.auditDepth) mergedResult._depth = data.ctx.auditDepth;
 
   // The per-file coverage ledger. It rides the round JSON so every consumer of the round — the stdout summary,
   // audit-loop, and (verbatim, via the transcript) the final reviewer — sees which changed files were and were
@@ -159,7 +163,9 @@ export async function finalizeRun(data, writeOutcomes) {
     } else if (runCount >= 50) {
       process.stderr.write(`\n  [phase-7] ✓ ${runCount} runs — Phase 7 (predictive strategy) is ready to implement!\n`);
     }
-  } catch { /* ignore */ }
+  } catch (err) {
+    process.stderr.write(`  [phase-7] readiness nudge skipped: ${err?.message || err}\n`);
+  }
 
   // Phase 11: this branch never ran a discovery-portfolio generator, and
   // completed (no required-generator-failure fallback exists here — THIS
@@ -186,16 +192,7 @@ export async function finalizeRun(data, writeOutcomes) {
   // round that silently lost its suppression state is no longer
   // indistinguishable, from the outside, from one that recorded everything.
   mergedResult.writeOutcomes = writeOutcomes;
-  // The ledger-failure override wraps the pinned durability expression rather
-  // than editing it in place, on purpose: that inline ternary is pinned
-  // byte-identical across every `runStatus`-deriving site by the durability
-  // test suite (tests/audit-store-durability-call-site.test.mjs), and a new
-  // spelling at only one site is exactly the drift-between-sites class that
-  // test exists to catch. Applied at all three sites this expression appears.
-  const _ledgerWriteError = mergedResult._ledgerWriteError;
-  mergedResult.runStatus = typeof _ledgerWriteError !== 'undefined'
-    ? 'incomplete'
-    : (writeOutcomes.lost > 0 || writeOutcomes.spilled > 0 ? 'incomplete' : 'complete');
+  mergedResult.runStatus = deriveRunStatus(writeOutcomes, mergedResult._ledgerWriteError);
 
   // Say it where a human will see it. A count that only ever reaches a column
   // is better than stderr, but the operator running the audit is the one who

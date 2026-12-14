@@ -16,9 +16,10 @@ import {
 import { parsePsTable, parseWinTable, processTreeCpuMs, psTimeMs, sampleTree, treeCpuMs, treeOf } from '../scripts/lib/fleet/lease-cpu.mjs';
 import { runUnderLease } from '../scripts/lib/fleet/lease-run.mjs';
 import { holderTree } from '../scripts/lib/fleet/lease-cmd.mjs';
+import { minutesAfter } from './helpers/fixtures.mjs';
 
 const NOW = new Date('2026-11-15T10:00:00.000Z');
-const at = (min) => new Date(NOW.getTime() + min * 60_000);
+const at = minutesAfter(NOW);
 const A = { repoKey: 'aaaaaaaaaaaa', holder: 'chip-a' };
 const B = { repoKey: 'bbbbbbbbbbbb', holder: 'chip-b' };
 const SCOPE = 'win32:box';

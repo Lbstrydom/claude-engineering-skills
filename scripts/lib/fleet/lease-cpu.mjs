@@ -13,7 +13,7 @@
  *
  * @module scripts/lib/fleet/lease-cpu
  */
-import cp from 'node:child_process';
+import * as cp from '../child-process.mjs';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { powershellExe } from '../powershell-exe.mjs';

@@ -709,7 +709,7 @@ test('cmdMerge forces backend:\'sdk\' for its clustering client, never the ambie
   // `backend:'sdk'` removes the subprocess overhead entirely; the paired fix
   // (progress logging, asserted below) removes the silence that caused the
   // misdiagnosis. Neither alone would have prevented the incident.
-  const src = fs.readFileSync(new URL('../scripts/solo-control-audit.mjs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../scripts/lib/solo-control/adjudication-commands.mjs', import.meta.url), 'utf8');
   const fn = src.slice(src.indexOf('async function cmdMerge()'));
   const clientLine = fn.match(/const client = await createAnthropicClient\((\{[^)]*\})\)/);
   assert.ok(clientLine, 'cmdMerge must construct its clustering client with an explicit options object');

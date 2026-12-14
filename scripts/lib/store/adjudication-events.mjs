@@ -46,7 +46,7 @@ import { isAdjudicatorKind, isDismissReasonClass, fixOrderFlag, isTerminalFixSta
 export function buildCreditLedgerRow(pre, { outcome, rationale }) {
   return {
     adjudication_outcome: outcome,
-    remediation_state: isRemediationState(pre?.remediation_state) ? pre.remediation_state : 'pending',
+    remediation_state: eventRemediationState(undefined, pre?.remediation_state),
     round: pre?.round_raised ?? 1,
     ruling: null,
     ruling_rationale: redactAndCapText(rationale || `final-review credit queue: ${outcome}`),
@@ -132,6 +132,18 @@ export async function applyFinalReviewDisposition(findingId, { userAction, outco
     });
     return updated;
   });
+}
+
+/**
+ * PURE. The `remediation_state` of an event row (NOT NULL): the supplied value —
+ * an invalid one is left for the column CHECK to reject — and only an omitted one
+ * follows the finding's own state.
+ * @param {string|null|undefined} supplied
+ * @param {string|null|undefined} current  the finding's state before this write
+ */
+export function eventRemediationState(supplied, current) {
+  if (supplied != null) return supplied;
+  return isRemediationState(current) ? current : 'pending';
 }
 
 /**
@@ -223,7 +235,7 @@ export function adjudicationEventRefusal(event) {
  *
  * @returns {Promise<{ok: true} | {ok: false, reason: 'no-match'|'ambiguous'|'bad-input'|'db-error', detail?: string}>}
  */
-export async function recordAdjudicationEvent(runId, findingFingerprint, event) {
+export async function recordAdjudicationEvent(runId, findingFingerprint, event, { repoId } = {}) {
   if (!runId || !await isCloudEnabled()) return { ok: false, reason: 'no-match' };
   const refusal = adjudicationEventRefusal(event);
   if (refusal) return { ok: false, reason: 'bad-input', detail: refusal };
@@ -238,6 +250,7 @@ export async function recordAdjudicationEvent(runId, findingFingerprint, event) 
       fingerprint: findingFingerprint,
       passName: event.passName || undefined,
       roundRaised: event.round || undefined,
+      repoId, // optional guard: a run another repo owns resolves to no-match
     });
     if (!resolved.ok) {
       return { ok: false, reason: resolved.reason === 'ambiguous' ? 'ambiguous' : 'no-match' };
@@ -252,12 +265,14 @@ export async function recordAdjudicationEvent(runId, findingFingerprint, event) 
       // audit_findings FIRST, then the event: the lock order projectRemediationState
       // takes. The reverse order deadlocked against a concurrent projection (40P01).
       // FOR UPDATE makes the pre-state read the same row version the UPDATE sees.
-      const pre = migrated
-        ? await one(
-            `SELECT decided_at, first_decided_at, remediation_state, fix_recorded_at,
-                    fixed_before_adjudication, created_at
-               FROM audit_findings WHERE id = $1 FOR UPDATE`, [finding.id])
-        : null;
+      // Unconditional: the event row needs the state on every store. The capture
+      // columns exist only on a migrated one.
+      const current = await one(
+        `SELECT remediation_state${migrated
+          ? ', decided_at, first_decided_at, fix_recorded_at, fixed_before_adjudication, created_at'
+          : ''}
+           FROM audit_findings WHERE id = $1 FOR UPDATE`, [finding.id]);
+      const pre = migrated ? current : null;
       // A reviewer event is an observation about the ruling, not the ruling: it must not rewrite the finding's
       // denormalised outcome (the label every query reads). The row lock above is still taken, so reviewer and
       // pipeline writes on one finding serialise.
@@ -286,7 +301,7 @@ export async function recordAdjudicationEvent(runId, findingFingerprint, event) 
       await insertReturning('finding_adjudication_events', {
         finding_id: finding.id,
         adjudication_outcome: event.adjudicationOutcome,
-        remediation_state: event.remediationState,
+        remediation_state: eventRemediationState(event.remediationState, current?.remediation_state),
         ruling: event.ruling,
         // Free text goes through the secret redactor and a length cap at the store boundary (Decision 5).
         // Unconditional, un-migrated stores included: a secret in a rationale is worth redacting whatever the schema.

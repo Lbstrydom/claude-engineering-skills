@@ -34,8 +34,9 @@
 
 import { many } from '../db/query.mjs';
 
-/** Pass names that are final-review roles, not pipeline audit passes. */
-export const FINAL_REVIEW_PASSES = Object.freeze(['final-review', 'final-review-shadow']);
+// Pass names that are final-review roles, not pipeline audit passes: ONE definition, in the store's run-scope module.
+import { FINAL_REVIEW_PASSES } from '../store/run-scope.mjs';
+export { FINAL_REVIEW_PASSES };
 
 /**
  * Pure core: given already-fetched rows, compute the overlap summary.

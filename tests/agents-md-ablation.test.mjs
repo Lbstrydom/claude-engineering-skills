@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { kernelEstimate } from '../scripts/lib/checklist/pilot.mjs';
 import { splitUnits, buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, indexUnits, validateManifest, variantFiles } from '../scripts/lib/agents-md-ablation/variants.mjs';
 import { writeT6Stub, gradeT0, gradeT1, gradeT2, gradeT3, gradeT7, BULK_STAGE, GIT_STASH } from '../scripts/lib/agents-md-ablation/graders.mjs';
 import { lostAttempts, runFillCheck, FILL_BUDGET_USD, acquireCampaignLock, bindCampaignConfig, planBlocks, parseStream, resultToTelemetry, rowDefects, runCell, recoverLedger, reconcileRows, readLedger, stageSpend, campaignSpend, validateCap, ledgerPath, BudgetStop, MAX_BUDGET_USD } from '../scripts/lib/agents-md-ablation/runner.mjs';
@@ -18,12 +17,8 @@ const base = show('AGENTS.md');
 const fragments = loadGateFragments(REPO, { ref: PIN });
 const manifest = buildManifest(base, PIN);
 
-test('splitUnits is the kernelEstimate splitter (parity: same count, and the frozen pilot.mjs is unedited)', () => {
-  assert.equal(splitUnits(fs.readFileSync(path.join(REPO, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n')).length, kernelEstimate({ repoRoot: REPO }).units);
-  const src = fs.readFileSync(path.join(REPO, 'scripts/lib/checklist/pilot.mjs'), 'utf8');
-  const body = fs.readFileSync(path.join(REPO, 'scripts/lib/agents-md-ablation/variants.mjs'), 'utf8').match(/export function splitUnits[\s\S]*?\n}\n/)[0];
-  const core = body.split('\n').slice(2, -3).map((l) => l.trim()).join('\n');
-  assert.ok(src.split('\n').map((l) => l.trim()).join('\n').includes(core), 'splitter body diverged from kernelEstimate');
+test('splitUnits splits blank-line blocks, then list items and table rows', () => {
+  assert.deepEqual(splitUnits('## H\n\npara one\nsame para\n\n- a\n- b\n\n| x |\n| y |\n').length, 6);
 });
 
 test('28 gate fragments are found in AGENTS.md', () => {

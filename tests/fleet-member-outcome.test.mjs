@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import {
   FAULTS, OutcomeSchema, PolicySchema, classifyMerged, combinationOf, summariseRun, validatePolicyRun, verdictOf,
 } from '../scripts/lib/fleet/member-outcome.mjs';
+import { oidOf as o } from './helpers/fixtures.mjs';
 
-const o = (c) => c.repeat(40);
 const T = '2026-11-18T10:00:00.000Z';
 const OUT = (over = {}) => ({ status: 'landed', code: 'merged', verdict: 'verified', mergeOid: o('a'), parent: o('b'), chainIndex: 1, attribution: 'this-run', gate: 'passed', ...over });
 const step = (id, over = {}) => ({ id, prNumber: 1, repo: 'o/n', testedOid: o('1'), step: 'pending', head: o('1'), accounted: [o('1')], updates: 0, priorHead: null, mergedOid: null, note: null, at: T, ...over });

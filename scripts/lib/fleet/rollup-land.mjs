@@ -31,11 +31,11 @@ import {
 import {
   bodyOfMessage, overlapHolds, renderRollupManifest, rollupBranchName, sha256Body, ROLLUP_BRANCH_RE,
 } from './rollup.mjs';
+import { short } from './format.mjs';
 
 export const ROLLUP_RECORD_SCHEMA = 1;
 const TRAIN_REMOTE = 'origin';
 const Oid = z.string().regex(OID_RE);
-const short = (o) => String(o ?? '?').slice(0, 12);
 const refused = (reason, text) => ({ ok: false, code: 'refused', reason, text: text ?? `REFUSED: ${reason}` });
 
 // ---- the write-once build record ----------------------------------------------------------------------------------------------

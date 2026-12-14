@@ -2196,6 +2196,7 @@
           "audit.llmCalls",
           "learning.outcome",
           "audit.passStats",
+          "arch.bandCalibration",
           "audit.suppressionEvents",
           "learning.banditArms",
           "learning.fpPatterns",

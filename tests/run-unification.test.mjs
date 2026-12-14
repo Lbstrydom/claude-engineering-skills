@@ -47,21 +47,21 @@ function mkFinding(id, overrides = {}) {
 // ── markRunFindingsNeedsTriage — input-validation contract (no DB) ──────────
 
 describe('markRunFindingsNeedsTriage — guards short-circuit before any query', () => {
-  it('returns {updated:0} when runId is absent', async () => {
+  it('refuses (bad-input, never a silent no-op) when runId is absent', async () => {
     const r = await markRunFindingsNeedsTriage(null, ['hash-1']);
-    assert.deepEqual(r, { updated: 0 });
+    assert.deepEqual([r.ok, r.updated, r.reason], [false, 0, 'bad-input']);
   });
 
   it('returns {updated:0} for an empty fingerprint list (no query attempted)', async () => {
     // A valid runId but empty list short-circuits at the length guard — so this
     // holds regardless of whether cloud is configured in the test env.
     const r = await markRunFindingsNeedsTriage('00000000-0000-0000-0000-000000000000', []);
-    assert.deepEqual(r, { updated: 0 });
+    assert.deepEqual(r, { ok: true, updated: 0 });
   });
 
-  it('returns {updated:0} when fingerprints is not an array', async () => {
+  it('refuses (bad-input) when fingerprints is not an array', async () => {
     const r = await markRunFindingsNeedsTriage('00000000-0000-0000-0000-000000000000', null);
-    assert.deepEqual(r, { updated: 0 });
+    assert.deepEqual([r.ok, r.reason], [false, 'bad-input']);
   });
 });
 
@@ -70,19 +70,19 @@ describe('markRunFindingsNeedsTriage — guards short-circuit before any query',
 // control-markers.mjs) — same guard shape as markRunFindingsNeedsTriage.
 
 describe('markRunFindingsAutoDismissed — guards short-circuit before any query', () => {
-  it('returns {updated:0} when runId is absent', async () => {
+  it('refuses (bad-input, never a silent no-op) when runId is absent', async () => {
     const r = await markRunFindingsAutoDismissed(null, ['hash-1'], 'control-marker');
-    assert.deepEqual(r, { updated: 0 });
+    assert.deepEqual([r.ok, r.updated, r.reason], [false, 0, 'bad-input']);
   });
 
   it('returns {updated:0} for an empty fingerprint list (no query attempted)', async () => {
     const r = await markRunFindingsAutoDismissed('00000000-0000-0000-0000-000000000000', [], 'control-marker');
-    assert.deepEqual(r, { updated: 0 });
+    assert.deepEqual(r, { ok: true, updated: 0 });
   });
 
-  it('returns {updated:0} when fingerprints is not an array', async () => {
+  it('refuses (bad-input) when fingerprints is not an array', async () => {
     const r = await markRunFindingsAutoDismissed('00000000-0000-0000-0000-000000000000', null, 'control-marker');
-    assert.deepEqual(r, { updated: 0 });
+    assert.deepEqual([r.ok, r.reason], [false, 'bad-input']);
   });
 });
 

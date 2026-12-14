@@ -24,13 +24,14 @@
  *
  * @module scripts/lib/fleet/lease-run
  */
+import crypto from 'node:crypto';
 import { withCiMarkers } from './lease-ci-marker.mjs';
 import {
-  LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideReentry, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
+  LIMITS, decideAcquire, decideAttach, decideHeartbeat, decideLaunched, decideReentry, decideRelease, decideReleaseToCiWindow, decideWithdrawRunner, defaultProbe, transactLease, turnKeptText,
   validateAcquireRequest,
 } from './lease.mjs';
 import { launcherChain, processTreeActivity, readProcessTableAsync } from './lease-cpu.mjs';
-import { hostAssessmentFor, hostGateFromEnv, withHostBusy } from './lease-host.mjs';
+import { hostAssessmentFor, hostGateFromEnv, withHost } from './lease-host.mjs';
 import { isPidAlive } from '../file-lock.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -65,7 +66,7 @@ export const processSignals = {
 };
 
 /** Retrying can help for these refusals; `unverifiable` needs a person, so waiting would only hide it. */
-const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running', 'host-busy']);
+const RETRYABLE = new Set(['held', 'window', 'turn', 'expired-pid-alive', 'priority', 'ci-waiting', 'ci-running', 'host-busy', 'host-stale', 'holder-unmeasured']);
 
 /**
  * Has the process that launched this runner gone? The chain (parent and up to two further ancestors, `launcherChain`) is read
@@ -248,6 +249,36 @@ export async function runUnderLease(opts, job) {
   }
 }
 
+// A nested run shares the enclosing run's slot but not its memory: it leaves a mark in the lease directory BEFORE its job
+// starts and removes it only when the job ends with its tree stopped. Whatever goes wrong in between, the mark is still
+// there and the owner keeps the slot.
+const nestedPrefix = (token) => `nested-${String(token).replace(/[^0-9a-f]/g, '')}-`;
+const FAILED_STOP = 'failed: ';
+function markNested(dir, token) {
+  const file = path.join(dir, `${nestedPrefix(token)}${process.pid}-${crypto.randomBytes(4).toString('hex')}`);
+  fs.writeFileSync(file, 'running', { flag: 'wx' });
+  return file;
+}
+/**
+ * The marks that hold the owner's slot, as reasons; they are consumed (the token is never granted again). `treeStopped`: the
+ * owner itself stopped the whole tree and confirmed it, which covers a nested run killed before it could remove its mark.
+ * A directory or mark that cannot be read counts.
+ */
+function takeNestedFailures(dir, token, { treeStopped }) {
+  let names;
+  try { names = fs.readdirSync(dir).filter((n) => n.startsWith(nestedPrefix(token))); } catch (e) { return e.code === 'ENOENT' ? [] : [`the nested-run marks could not be listed (${e.code})`]; } // no directory holds no marks
+  const reasons = [];
+  for (const n of names) {
+    const file = path.join(dir, n);
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') reasons.push(`a nested-run mark is unreadable (${e.code})`); continue; }
+    if (text.startsWith(FAILED_STOP)) reasons.push(`in a nested run: ${text.slice(FAILED_STOP.length)}`);
+    else if (!treeStopped) reasons.push('a nested run has not reported its job finished');
+    try { fs.unlinkSync(file); } catch { /* left behind: its token is never granted again */ }
+  }
+  return reasons;
+}
+
 async function runUnderLeaseOnce(opts, job) {
   const {
     dir, identity, repo, kind = 'gate', forMin = 30, note, pid = process.pid, waitMin = 0, pollMs = 30_000, jitter = 0.2,
@@ -303,12 +334,29 @@ async function runUnderLeaseOnce(opts, job) {
   // 0b. Inside an enclosing `lease run`: when the inherited token is the LIVE holder's for this identity, run inside that lease.
   //     The outer run owns the heartbeat, the release and the turn; this one only runs the job and stops it on a signal.
   if (inheritedToken) {
-    const re = runDecision(transact, dir, (lease) => decideReentry(lease, { identity, repo, token: inheritedToken }, now(), probe));
+    // The mark is made in the SAME lease transaction that validates the token, so the owner's release (which reads the
+    // marks under that lock) either sees this run or has already freed the slot, and then the token is refused.
+    let mark; let markError;
+    const re = runDecision(transact, dir, (lease) => {
+      const d = decideReentry(lease, { identity, repo, token: inheritedToken }, now(), probe);
+      if (d.ok) { try { mark = markNested(dir, inheritedToken); } catch (e) { markError = e; } }
+      return d;
+    });
     if (re.status === 'decided' && re.decision.ok) {
+      if (!mark) {
+        removeSignals();
+        return { ran: false, outcome: 'lease-error', reason: `this nested run could not be recorded for the enclosing run (${markError?.message})`, waitedMs: 0 };
+      }
       let result; let threw = false; let thrown;
       try {
         result = signalled ? {} : await job({ token: inheritedToken, attach: async () => false, signal: abort.signal, nested: true });
       } catch (e) { threw = true; thrown = e; } finally { removeSignals(); }
+      try {
+        // A job that threw never confirmed its tree stopped.
+        if (threw) fs.writeFileSync(mark, `${FAILED_STOP}its job threw (${thrown?.message ?? thrown})`);
+        else if (result?.stopFailed?.length) fs.writeFileSync(mark, `${FAILED_STOP}${result.stopFailed.join('; ')}`);
+        else fs.unlinkSync(mark);
+      } catch (e) { log(`the nested-run mark could not be updated (${e.message}); the enclosing run keeps the slot held`); }
       if (threw) throw thrown;
       return { ran: true, outcome: 'ran', nested: true, result, token: inheritedToken, released: null, ...(signalled ? { signalled } : {}), waitedMs: now().getTime() - startedAt };
     }
@@ -341,6 +389,7 @@ async function runUnderLeaseOnce(opts, job) {
     if (waitMin > 0 && hostGate && attempt > 0 && now().getTime() >= deadline) return giveUp({ ran: false, outcome: 'not-granted', code: last.code, reason: last.reason, queued: last.queued === true }, true);
     const measuredFrom = now().getTime();
     const host = await Promise.race([hostAssessmentFor(hostGate, { budgetMs: waitMin > 0 ? Math.max(0, deadline - now().getTime()) : undefined, signal: abort.signal, log, state: hostSaid }), stopped.then(() => null)]);
+    const measuredAt = now();
     if (signalled) return giveUp({ ran: false, outcome: 'not-granted', code: 'stopped', reason: `stopped by ${signalled} while waiting for the slot`, signalled, queued: false }, false);
     // A wait that began, whose host reading CROSSED its deadline, ends here whatever the last refusal was (code audit R1 H5): it is
     // never admitted late. A poll that lands exactly on the deadline still makes its one final attempt, as before.
@@ -348,7 +397,7 @@ async function runUnderLeaseOnce(opts, job) {
       const why = last ?? { code: 'host-busy', reason: 'the host reading finished after the wait ran out', queued: false };
       return giveUp({ ran: false, outcome: 'not-granted', code: why.code, reason: why.reason, queued: why.queued === true }, attempt > 0);
     }
-    const out = runDecision(transact, dir, (lease) => decideAcquire(lease, req, now(), withHostBusy(probe, host)));
+    const out = runDecision(transact, dir, (lease) => decideAcquire(lease, req, now(), withHost(probe, host, measuredAt)));
     // After a refusal registered this runner, an error still withdraws it (keeping the repo's place): a library caller such as
     // sync:pr lives on, so its pid would read alive and hold a stale runner for runnerStaleMs (audit R3 M2).
     if (out.status === 'error') {
@@ -389,6 +438,7 @@ async function runUnderLeaseOnce(opts, job) {
   const ceilingAt = new Date(now().getTime() + (ceilingMin ? ceilingMin * 60_000 : LIMITS.heartbeatMaxMs));
   let beating = heartbeatMs > 0;
   let stoppedSaid = false;
+  let reclaimSaid = false;
   let failing = false; // one line per streak of failed beats, not one a minute
   // Every outcome is handled, and nothing escapes the timer callback (audit R1 H5/H6): a refused beat (released, forced, another
   // holder) stops beating; an error (lock contention, an unreadable lease, a throw) is said once and retried on the next tick —
@@ -406,6 +456,12 @@ async function runUnderLeaseOnce(opts, job) {
       if (!out.decision.ok) { beating = false; log(`heartbeat stopped: ${out.decision.reason}`); return; }
       if (failing) log('heartbeat recorded again');
       failing = false;
+      if (out.decision.dormant && !reclaimSaid) {
+        reclaimSaid = true;
+        const h = out.decision.heavy;
+        log(`the slot was RECLAIMED by ${h.reclaimedBy} after ${h.idleMin} min with no CPU in this job's process tree; the job keeps running, is counted again as soon as it uses CPU, and takes a slot back when one is free`);
+      }
+      if (out.decision.resumed) { reclaimSaid = false; log('this job is running again and has taken a slot back'); }
       if (!out.decision.renewing && !stoppedSaid) { stoppedSaid = true; log(`the job's process tree has used no CPU for ${Math.round(LIMITS.treeIdleMs / 60_000)} minutes: the lease is no longer renewed and will expire (it may be blocked on I/O or a lock); the job keeps running`); }
     } catch (e) {
       if (!failing) log(`heartbeat failed (${e?.message ?? e}); retrying each minute`);
@@ -419,6 +475,12 @@ async function runUnderLeaseOnce(opts, job) {
     // INSIDE the protected lifecycle — signals are installed and the release below follows it — and is never fatal.
     if (onGranted) { try { await onGranted(grant); } catch { /* a warning that cannot be computed is no reason not to run */ } }
     // A stop signal during it: the job never starts, and the slot is released below like any other stop.
+    // The workload's own start time (never the grant's): a second run is admitted only on a host reading taken after it.
+    if (!signalled) {
+      const started = runDecision(transact, dir, (lease) => decideLaunched(lease, { identity, token }, now()));
+      const why = started.status !== 'decided' ? started.reason : started.decision.ok ? null : started.decision.reason;
+      if (why) log(`the job's start time was not recorded (${why}); no second run is admitted beside it`);
+    }
     result = signalled ? {} : await job({ token, attach, signal: abort.signal });
   } catch (e) { threw = true; thrown = e; }
   beating = false;
@@ -428,12 +490,30 @@ async function runUnderLeaseOnce(opts, job) {
   //    stop-signal handlers stay installed until the release has finished: a signal DURING the release must not skip it.
   const remote = threw ? thrown?.remoteReached : result?.remoteReached;
   const toWindow = releaseToCiWindow > 0 && remote !== 'no';
+  // A stop that FAILED leaves the job's process tree possibly running: the slot stays held until its lease expires, never
+  // handed to the next job (and no turn end or CI window is recorded for work that may not be over).
+  const own = result?.stopFailed ?? [];
+  const treeStopped = !threw && own.length === 0 && (result?.stopped === true || result?.timedOut === true);
+  let stopFailed = [];
   let rel;
   try {
-    rel = runDecision(transact, dir, (lease) => (toWindow
-      ? decideReleaseToCiWindow(lease, { identity, repo, token, endTurn, ciWindowMin: releaseToCiWindow, note: 'PR CI after a push', ...(windowRepo ? { windowRepo } : {}) }, now(), probe)
-      : decideRelease(lease, { identity, repo, token, endTurn }, now(), probe)));
+    rel = runDecision(transact, dir, (lease) => {
+      // Read under the lock: a nested run registers under it too (see 0b).
+      stopFailed = [...own, ...takeNestedFailures(dir, token, { treeStopped })];
+      if (stopFailed.length) return { ok: false, reason: `stopping the job's process tree failed (${stopFailed.join('; ')})` };
+      return toWindow
+        ? decideReleaseToCiWindow(lease, { identity, repo, token, endTurn, ciWindowMin: releaseToCiWindow, note: 'PR CI after a push', ...(windowRepo ? { windowRepo } : {}) }, now(), probe)
+        : decideRelease(lease, { identity, repo, token, endTurn }, now(), probe);
+    });
   } finally { removeSignals(); }
+  // The lease could not be read: the job's own failed stop is still known without it.
+  if (own.length && !stopFailed.length) stopFailed = own;
+  if (stopFailed.length) {
+    const reason = `stopping the job's process tree failed (${stopFailed.join('; ')})`;
+    log(`slot NOT released: ${reason}; it stays held until its lease expires. Once you have checked no stray process is left: ${cmdName} lease release --token ${token}`);
+    if (threw) throw thrown;
+    return { ran: true, outcome: 'ran', result, token, released: { ok: false, kept: true, reason }, ...(signalled ? { signalled } : {}), waitedMs: now().getTime() - startedAt };
+  }
   let released;
   if (rel.status === 'decided' && rel.decision.ok) {
     released = { ok: true, mode: toWindow && rel.decision.window ? 'ci-window' : 'plain', ...(rel.decision.window ? { window: rel.decision.window } : {}), ...(rel.decision.turnKept ? { turnKept: rel.decision.turnKept } : {}) };

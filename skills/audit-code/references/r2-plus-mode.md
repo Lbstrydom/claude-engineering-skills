@@ -1,5 +1,5 @@
 ---
-summary: R2+ audit mode — ledger rulings, diff annotations, smart pass selection, suppression.
+summary: R2+ protocol.
 ---
 
 # R2+ Audit Mode — Full Protocol

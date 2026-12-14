@@ -26,7 +26,7 @@
  * @module scripts/lib/final-review/batching
  */
 
-import { statSync, readFileSync } from 'node:fs';
+import { statSync, readFileSync, lstatSync, readlinkSync, openSync, fstatSync, closeSync, constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { CHANGED_FILE_MAX_PER_FILE, FULL_CODE_MAX_CHARS } from './code-render.mjs';
 import { COVERAGE_STATES } from './code-coverage.mjs';
@@ -164,6 +164,32 @@ export function mergeBatchCoverage(coverages) {
  * @param {string} provider - for the finding-id prefix, as addSemanticIds uses
  * @returns {object}
  */
+/**
+ * Required subjects the whole batched run did not receive in full: `required − ⋃ received`.
+ * Each batch records its own per-subject state (`_envelope.requiredSubjects`, every batch sees the same required list), and a
+ * subject another batch received in full IS received — the per-batch not-received lists are relative to the whole set and must
+ * not be unioned (upstream 50a6a843). A batch with no per-subject record contributes nothing to `received`, and every stamped
+ * shortfall stays a candidate, so mixed or older metadata can only stay blocked, never turn green.
+ * Pure.
+ */
+export function foldRequiredSubjects(results) {
+  const received = new Set();
+  const short = new Map();
+  const addShort = (s) => {
+    if (!short.has(s.path) || (s.state === 'partial' && short.get(s.path).state !== 'partial')) short.set(s.path, { path: s.path, state: s.state, reason: s.reason ?? null });
+  };
+  for (const r of results) {
+    // Candidates: every stamped shortfall, from every batch, whatever format that batch carries. A subject leaves the list only
+    // when SOME batch explicitly recorded it full or n-a, so mixed or incomplete metadata can never clear a shortfall.
+    for (const s of Array.isArray(r?._requiredSubjectsGate?.notReceived) ? r._requiredSubjectsGate.notReceived : []) addShort(s);
+    for (const s of Array.isArray(r?._envelope?.requiredSubjects) ? r._envelope.requiredSubjects : []) {
+      if (s.state === 'full' || s.state === 'n-a') received.add(s.path);
+      else addShort(s);
+    }
+  }
+  return [...short.values()].filter((s) => !received.has(s.path));
+}
+
 export function foldBatchResults(parts, provider) {
   const results = parts.map((p) => p.result);
   const label = (i) => `batch ${i + 1}/${parts.length}`;
@@ -180,7 +206,7 @@ export function foldBatchResults(parts, provider) {
   }
   const malformed = results.some((r) => !Array.isArray(r.new_findings) || !Array.isArray(r.wrongly_dismissed));
   const dq = results.map((r) => r.deliberation_quality || {});
-  const notReceived = results.flatMap((r) => r._requiredSubjectsGate?.notReceived ?? []);
+  const notReceived = foldRequiredSubjects(results);
   return {
     verdict: worst(VERDICT_RANK, results.map((r) => r.verdict)),
     deliberation_quality: {
@@ -208,9 +234,31 @@ export function foldBatchResults(parts, provider) {
   };
 }
 
-/** Content fingerprint of a path: sha256 of its bytes, `absent` for a deleted file; any other read error throws. */
-function defaultFingerprint(p) {
-  try { return createHash('sha256').update(readFileSync(p)).digest('hex'); } catch (e) {
+/**
+ * The bytes of a regular file, read through ONE descriptor: opened without following a link or blocking on a FIFO (POSIX
+ * flags; Windows has neither) and checked with fstat, so a swap after the caller's lstat cannot redirect the read.
+ */
+function readRegularFile(p) {
+  const fd = openSync(p, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error('not a regular file');
+    return readFileSync(fd);
+  } finally { closeSync(fd); }
+}
+
+/**
+ * Content fingerprint of a path: sha256 of its bytes, `link:<sha256 of the target string>` for a symlink (never followed: it
+ * can point at /dev/zero or outside the repo), `absent` for a deleted file; anything else that is not a regular file, or
+ * cannot be read, throws.
+ */
+export function defaultFingerprint(p, { lstat = lstatSync, readlink = readlinkSync, read = readRegularFile } = {}) {
+  const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  try {
+    const st = lstat(p);
+    if (st.isSymbolicLink()) return `link:${sha(readlink(p))}`;
+    if (!st.isFile()) throw new Error('not a regular file');
+    return sha(read(p));
+  } catch (e) {
     // A deleted file has a stable fingerprint of its own. Any OTHER read failure means the bytes cannot be verified, and
     // an unverifiable file must stop the run rather than read as an unchanged one.
     if (e?.code === 'ENOENT') return 'absent';

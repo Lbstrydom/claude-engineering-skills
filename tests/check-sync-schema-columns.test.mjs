@@ -121,7 +121,7 @@ describe('check-sync.mjs crash diagnostic survives --json', () => {
 
   it('the extractor found the handler (anti-vacuous)', () => {
     assert.ok(body, 'no top-level .catch handler extracted — the guard below would be vacuous');
-    assert.match(body, /process\.exit\(3\)/, 'extracted the wrong block');
+    assert.match(body, /finishAndExit\(3\)/, 'extracted the wrong block');
   });
 
   it('reports through process.stderr, not the --json-silenced log()', () => {

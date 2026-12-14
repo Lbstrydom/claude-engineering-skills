@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { readFlagValue, META_T2_ROUND } from './round-cap.mjs';
 import { topicOf, assessCapProductivity, readLedgerEntries, renderCapProductivity } from './cap-productivity.mjs';
 import { readRoundsWithSha, defaultRepoFiles, defaultArchNeighbours } from './step-back-card.mjs';

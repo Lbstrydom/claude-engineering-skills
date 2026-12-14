@@ -18,7 +18,7 @@ import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { ensureAuditDeps } from './lib/install/deps.mjs';
 import { reportDeclaredBundleDeps } from './lib/install/bundle-deps.mjs';
 import {
@@ -35,6 +35,7 @@ import { buildOwnedSourceTails } from './lib/sync-rewriter.mjs';
 import { BANNER_BODY } from './lib/sync-banner.mjs';
 import { describeEvidence } from './lib/sync-ownership.mjs';
 import { updateManagedBlock, parseGitignoreState } from './lib/sync-gitignore.mjs';
+import { beginJournal, applyManagedBlock } from './lib/sync-managed-write.mjs';
 import {
   BASE_STATE, ACTION, classifyAgainstBase, decideAction, describeReason, readDivergenceVcs, createPriorUpstreamResolver,
   eolInsensitiveEqual, formatRefusalReport,
@@ -57,6 +58,7 @@ import { describeUnmeasuredTargets, enforceBaseLagForTarget } from './lib/sync-b
 import { describeRunSummary, circularHydrateEntry, createRefusalTally, syncExitCode } from './lib/sync-run-summary.mjs';
 import { createGitAncestry, planRollbackResponse, rollbackAgainstStamps, manifestStamp } from './lib/sync-rollback-guard.mjs';
 import { untrackNewlyIgnored } from './lib/sync-untrack.mjs';
+import { MANAGED_IGNORE_PATTERNS, UNTRACK_PATTERNS } from './lib/sync-ignore-policy.mjs';
 import { hookEpilogueLines } from './lib/prepush-hook-version.mjs';
 import { computeEolPins, renderEolPinLines } from './lib/sync-eol-pins.mjs';
 import { getGitLocalEnvVarNames } from './lib/git-env-sanitize.mjs';
@@ -80,122 +82,6 @@ import { planRootMcp } from './lib/sync-mcp-optin.mjs'; import { consumerLeaseHo
 // Ownership comparand only: a source that cannot be read proves nothing, so it maps to null (the destination stays a collision);
 // only ENOENT is silent. Bundle RESOLUTION never does this (lib/sync-inventory.mjs `readSource` throws).
 const readSourceOrNull = (rel) => { try { return readSource(rel); } catch (err) { if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') console.log(`  warn  ${err.message}`); return null; } };
-
-// `.audit/` is OURS, entirely — the directory name is our invention and only
-// our tooling writes there (~30 distinct named paths, plus every skill
-// invocation's `--out .audit/<session>-…` artifacts: transcripts, ledgers,
-// patches, stderr logs). So the honest rule is the DIRECTORY, not a list of
-// filenames.
-//
-// It used to be a filename enumeration, and that could not work: this repo's
-// OWN `.gitignore` had grown to ~44 `.audit/…` patterns while the consumer
-// block carried 2 — two divergent, both-incomplete descriptions of one set.
-// Consumers nagged about whichever artifact nobody had thought to add yet
-// (`plan-fp-patterns.json` was the one that surfaced it). Enumerating a set
-// that grows every time a skill writes a new output file is a treadmill, and
-// losing that race is silent.
-//
-// Contrast `.audit-loop/`, PRECISE below: consumers TRACK its migrations. And `.audit/*`, not
-// `.audit/`: git cannot re-include under an excluded dir, so a consumer committing its debt ledger
-// opts in with gitignoreExtra `!.audit/tech-debt/` (docs/plans/debt-ledger-per-entry-files.md §2.6).
-const MANAGED_IGNORE_PATTERNS = [
-  // Generated ephemera our synced tooling produces in consumers (Category A;
-  // never committed). Precise paths — NOT blanket dirs — because `dashboard/`
-  // and `logs/` are names a consumer plausibly owns too. `.audit/` below is the
-  // opposite case and is treated accordingly.
-  'dashboard/index.html',
-  'dashboard/telemetry.html',
-  '.brainstorm/',
-  '.skills-fit-check.json',
-  // Repo-local scratch for class-2 temp artifacts (`scratchPath()` in
-  // lib/temp-paths.mjs — see the temp-file rule in AGENTS.md "Code Style").
-  // Self-provisioning: the synced tooling writes here in EVERY consumer, so the
-  // ignore has to travel with it rather than rely on each consumer having
-  // thought to add it. Precise dir, not `.claude/` — consumers own that tree.
-  '.claude/tmp/',
-  'logs/mcp-*.log',
-  'logs/mcp-*.log.gz',
-  '.audit/*',                         // ALL audit-loop runtime output (see above)
-  // The local audit cache. THIS repo has gitignored it since the directory
-  // existed (`.gitignore` line 69) and the synced tooling writes it in every
-  // consumer, but it was never in the block — so a consumer that added the line
-  // itself, INSIDE our fence, had it deleted again on the next sync (observed
-  // 2026-08-29, report 5b1a121e). A runtime output our own tooling produces
-  // belongs in the block that self-provisions ignores for our runtime outputs.
-  '.audit-loop/cache/',
-  '.audit-loop/*-observed.json',      // domain-deps / nav-graph / visual observed envelopes
-  '.audit-loop/*-verify-result.json', // nav-audit / visual-audit --verify results
-  '.audit-loop/*-drift-ledger.json',  // nav / visual local drift caches
-  '.audit-loop/arm-eval-toggle.json', // per-repo experiment toggle (operator state, timestamped)
-  '.audit-loop/last-maintenance.json', // local weekly-maintenance heartbeat (timestamped, regenerated per run)
-  '.audit-loop/last-maintenance.log', // backgrounded opportunistic-run output (round-4 Gemini gate G2 fix)
-  '.audit-loop/.maintenance.lock', // single-instance lock (round-4 Gemini gate G2 fix)
-  // The rendered architecture map is Category A (this source repo gitignored it
-  // 2026-07-20): it renders from the CLOUD symbol_index with a timestamp + commit
-  // sha + refresh_id header and 33 LLM-written domain summaries, so two renders of
-  // one commit are never byte-identical — every `arch:render` is a large
-  // non-deterministic diff carrying no information. Ignore-only (safe: a gitignore
-  // rule never touches an already-tracked file); deliberately NOT added to the
-  // destructive UNTRACK_PATTERNS below — a consumer that already tracks it must be
-  // untracked by an explicit per-repo human decision, never silently on sync.
-  'docs/architecture-map.md',
-  // The consumer sync manifest — Feature B of docs/plans/sync-ownership-from-content.md,
-  // deferred there ("leave it tracked for now; revisit if the churn proves annoying,
-  // and verify Gates 2A/6 first"). Both preconditions are now met: it re-dirties on
-  // every sync (timestamp + commitSha), and sync-isolation-verify Gates 2A (only
-  // checks scripts/.claude-skills/) and 6 (reads manifest.layout from disk) neither
-  // assert it is TRACKED — the verifier reads the manifest from disk, regenerated by
-  // every sync. Ownership no longer depends on it (moved to content-derived banners),
-  // and tracking is precisely what exposed it to the merge-divergence footgun. Ignore-
-  // only, NOT in UNTRACK_PATTERNS: an already-tracking consumer is untracked by an
-  // explicit per-repo decision, never silently on sync (this was committed by DESIGN,
-  // not by mistake). The SOURCE repo already gitignores its own copy.
-  'scripts/.sync-manifest.json',
-  // arm-eval session/worksheet exports. In THIS source repo docs/arm-eval/sessions/
-  // is a *tracked* auditable experiment record; in a CONSUMER these are just local
-  // runtime exports (the authoritative capture is the cloud arm_eval_* tables), so
-  // they must be ignored or they nag as untracked. Flat-file globs (files are
-  // timestamp-named directly under each dir) so git AND the untrack matcher — which
-  // supports single-segment `*` only, no trailing-`/` dir markers — both handle them.
-  'docs/arm-eval/sessions/*',
-  'docs/arm-eval/worksheets/*',
-];
-
-// The allow-list for the post-sync self-heal, which runs `git rm --cached`.
-// DELIBERATELY NARROW, and deliberately NOT the same list as the ignore block
-// above — they are two different contracts that merely used to share a value:
-//
-//   ignore  = "don't nag about this"        — safe to be broad; a .gitignore
-//             rule has no effect on an already-tracked file, so widening it
-//             can't destroy anything.
-//   untrack = "remove this from the index"  — DESTRUCTIVE, and it acts on
-//             exactly the already-tracked files the ignore rule cannot touch.
-//
-// Widening them together is what makes broadening dangerous. Verified: a
-// consumer TRACKS 8 committed files under `.audit/` (persona session captures,
-// `tech-debt.json`) — deliberately kept records, not runtime churn. Had this
-// list inherited the blanket `.audit/`, the next sync would have silently
-// `git rm --cached`-ed all 8. Untracking someone's committed data is not sync
-// bookkeeping; it needs an explicit human decision, per-file.
-//
-// So: add an entry here ONLY for an artifact that is unambiguously ours AND
-// was demonstrably committed by mistake. Never mirror the ignore list.
-const UNTRACK_PATTERNS = [
-  '.audit/cache-metrics.jsonl',       // openai-audit.mjs cache hit-rate log
-  '.audit/tiered-shadow-log.jsonl',   // tiered-recall shadow-validation log
-  '.audit-loop/*-observed.json',
-  '.audit-loop/*-verify-result.json',
-  '.audit-loop/*-drift-ledger.json',
-  '.audit-loop/arm-eval-toggle.json',
-  '.audit-loop/last-maintenance.json',
-  '.audit-loop/last-maintenance.log',
-  '.audit-loop/.maintenance.lock',
-  'dashboard/index.html',
-  'dashboard/telemetry.html',
-  '.skills-fit-check.json',
-  'docs/arm-eval/sessions/*',
-  'docs/arm-eval/worksheets/*',
-];
 
 // One parse of the command line (lib/sync-argv.mjs): a flag with no usable value is an ERROR, never an
 // absent flag. Never throws, so importing this module for its exports still works; main() reports `.errors`.
@@ -973,6 +859,7 @@ async function main() {
     // Normalised here, so v1 (one object) and v2 (a list) answer the same
     // question the same way, and a FUTURE version is reported rather than read.
     const priorReceipt = readSyncReceipt(priorReceiptRaw);
+    if (priorReceipt.status === 'unsupported') { console.log(`  ${R}ABORT${X}  ${RECEIPT_PATH}: version ${priorReceipt.version} is newer than this bundle's v${RECEIPT_VERSION}; history unreadable — sync from a current bundle`); totalErrors++; console.log(''); continue; }
     if (priorReceipt.status === 'unreadable') { console.log(`  ${R}ABORT${X}  ${RECEIPT_PATH}: valid JSON but not a receipt — refusing to replace it`); totalErrors++; console.log(''); continue; }
     const priorReceiptHeld = new Map();
     for (const h of latestReceiptEntry(priorReceipt)?.overridesHeld || []) {
@@ -1033,9 +920,7 @@ async function main() {
     const giRead = readConsumerFile(repo.path, LAYOUT_CONSTANTS.GITIGNORE_PATH);
     if (unusable(giRead, '.gitignore preflight')) { totalErrors++; console.log(''); continue; }
     const priorGitignore = giRead.state === 'present' ? giRead.content : null;
-    const giPreview = updateManagedBlock(
-      priorGitignore,
-      [
+    const giLines = [
         // The tooling dir is layout-derived, so it stays here; everything else
         // is in MANAGED_IGNORE_PATTERNS. The block's contents used to be split
         // between that constant and an inline list right here — so "what does
@@ -1051,8 +936,8 @@ async function main() {
         // humans and not from us. Making the block `upstream ∪ declared` gives
         // the consumer a place to put the line that the sync will honour.
         ...renderGitignoreExtras(overridesDoc.gitignoreExtra),
-      ],
-    );
+      ];
+    const giPreview = updateManagedBlock(priorGitignore, giLines);
     if (giPreview.action === 'abort') {
       console.log(`  ${R}ABORT${X}  .gitignore preflight: ${giPreview.error}`);
       totalErrors++;
@@ -1088,7 +973,8 @@ async function main() {
       console.log('');
       continue;
     }
-    const gaPreview = updateManagedBlock(priorGitattributes, renderEolPinLines(eolPins.pins));
+    const gaLines = renderEolPinLines(eolPins.pins);
+    const gaPreview = updateManagedBlock(priorGitattributes, gaLines);
     if (gaPreview.action === 'abort') {
       console.log(`  ${R}ABORT${X}  .gitattributes preflight: ${gaPreview.error}`);
       totalErrors++;
@@ -1190,17 +1076,25 @@ async function main() {
       continue;
     }
 
+    // ── Apply the managed blocks FIRST (so tooling is ignored before any payload lands, and a block that went unusable since
+    // preflight stops the target before any PAYLOAD or journal is written; a block already rewritten is idempotent and carries no ownership). Recomputed from a FRESH read, so an edit since preflight is
+    // kept; the read-to-rename window that remains is the atomic write's, not closable without an OS lock.
+    if (!DRY_RUN) {
+      let blockFailed = false;
+      for (const [rel, lines] of [[LAYOUT_CONSTANTS.GITATTRIBUTES_PATH, gaLines], [LAYOUT_CONSTANTS.GITIGNORE_PATH, giLines]]) {
+        const m = applyManagedBlock({ lines, read: () => readConsumerFile(repo.path, rel), write: (text) => writeConsumerFile(repo.path, rel, text) });
+        if (!m.ok) { console.log(`  ${R}ABORT${X}  ${rel} write failed: ${m.error}; no payload written`); blockFailed = true; break; }
+      }
+      if (blockFailed) { totalErrors++; console.log(''); continue; }
+    }
+
     // Pre-flight passed; write the in-progress journal so a crash here on
     // first-migration can be recognised next run.
+    // The journal is a PRECONDITION of the payload writes: a first sync killed mid-way has no manifest, and the journal is then
+    // its only ownership record. A target that cannot journal writes no payload (the managed blocks above are idempotent).
     if (!DRY_RUN) {
-      try {
-        writeConsumerFile(repo.path, LAYOUT_CONSTANTS.IN_PROGRESS_JOURNAL, JSON.stringify({
-          startedAt: new Date().toISOString(),
-          destinations: [...intendedWrites.keys()],
-        }, null, 2) + '\n');
-      } catch (err) {
-        console.log(`  ${Y}journal write failed${X}: ${err.message?.slice(0, 100)}`);
-      }
+      const j = beginJournal({ destinations: [...intendedWrites.keys()], write: (text) => writeConsumerFile(repo.path, LAYOUT_CONSTANTS.IN_PROGRESS_JOURNAL, text) });
+      if (!j.ok) { console.log(`  ${R}ABORT${X}  journal write failed: ${j.error}; no payload written`); totalErrors++; console.log(''); continue; }
     }
 
     // ── Per-file writes ────────────────────────────────────────────────────
@@ -1428,10 +1322,10 @@ async function main() {
     }
     // A probe that could not answer (refused / unreadable) skips GC for the WHOLE target: nothing is deleted on a guess.
     const gcSkipped = gcPlan.probeFailed.length > 0;
-    const gcRun = gcSkipped ? [] : [...gcPlan.deletions, ...(OVERWRITE_DIVERGED ? gcPlan.divergedHeld : [])];
+    const gcRun = gcSkipped ? [] : [...gcPlan.deletions, ...gcPlan.alreadyAbsent, ...(OVERWRITE_DIVERGED ? gcPlan.divergedHeld : [])]; // absent ones: prune their folders
     let gcResult = { deleted: [], absent: [], held: [], failed: [] };
     if (gcRun.length && DRY_RUN) {
-      console.log(`  ${D}gc dry-run: ${gcRun.length} file(s) would be deleted${X}`);
+      console.log(`  ${D}gc dry-run: ${gcRun.length - gcPlan.alreadyAbsent.length} file(s) would be deleted${X}`);
     } else if (gcRun.length) {
       gcResult = executeGarbageCollection({ root: repo.path, deletions: gcRun, expectHash: Object.fromEntries(gcRun.map((rel) => [rel, gcPlan.probedHash[rel]])), pruneEmptyDirsUnder: [LAYOUT_CONSTANTS.SKILLS_DEST_PREFIX] });
       repoGcDeletions = gcResult.deleted.length;
@@ -1504,7 +1398,7 @@ async function main() {
           mayStillExist: (rel) => mayStillExist(path.join(repo.path, rel)),
         });
         if (keepJournalNow) keepJournal = true;
-        Object.assign(consumerFileMap, carriedForFailedDeletions([...gcResult.failed,
+        Object.assign(consumerFileMap, carriedForFailedDeletions([...gcResult.failed, ...(gcResult.pruneFailed ?? []).map((f) => ({ path: f.file, retry: true })),
           ...(gcSkipped ? [...gcPlan.deletions, ...gcPlan.divergedHeld, ...gcPlan.declaredHeld, ...gcPlan.unknownBaseHeld, ...gcPlan.probeFailed.map((f) => f.path)] : retiredHeld).map((p) => ({ path: p }))], priorFiles,
           (rel) => mayStillExist(path.join(repo.path, rel))));
         // Field-ownership contract (which fields describe the consumer vs the
@@ -1591,25 +1485,6 @@ async function main() {
       }
     }
 
-    // ── Apply managed .gitattributes block (EOL pins; preflight validated) ──
-    if (!DRY_RUN && gaPreview.action !== 'noop') {
-      try {
-        writeConsumerFile(repo.path, LAYOUT_CONSTANTS.GITATTRIBUTES_PATH, gaPreview.content);
-      } catch (err) {
-        console.log(`  ${R}.gitattributes write failed${X}: ${err.message?.slice(0, 120)}`);
-        repoErrors++; totalErrors++;
-      }
-    }
-
-    // ── Apply managed .gitignore block (preflight already validated) ───────
-    if (!DRY_RUN && giPreview.action !== 'noop') {
-      try {
-        writeConsumerFile(repo.path, LAYOUT_CONSTANTS.GITIGNORE_PATH, giPreview.content);
-      } catch (err) {
-        console.log(`  ${R}.gitignore write failed${X}: ${err.message?.slice(0, 120)}`);
-        repoErrors++; totalErrors++;
-      }
-    }
     // ── Retire the old installer's stale copilot-instructions block (never throws).
     // Its edit to a (usually tracked) consumer file is recorded in the receipt
     // below — a console line alone left it unattributable (upstream aac80849).
@@ -1775,7 +1650,9 @@ async function main() {
     }
     const depDecl = reportDeclaredBundleDeps(repo.path, path.join(SOURCE_ROOT, 'scripts'), { Y, D, X });
     console.log(depDecl.lines.join('\n'));
-    if (depDecl.summary) undeclaredDeps.push(`${repo.name}: ${depDecl.summary}`); const hyd = circularHydrateEntry(repo.name, repo.path); if (hyd) circularHydrate.push(hyd);
+    if (depDecl.summary) undeclaredDeps.push(`${repo.name}: ${depDecl.summary}`);
+    const hyd = circularHydrateEntry(repo.name, repo.path);
+    if (hyd) circularHydrate.push(hyd);
 
     // Post-sync setup check — skip in dry-run (nothing was written)
     if (!DRY_RUN) {

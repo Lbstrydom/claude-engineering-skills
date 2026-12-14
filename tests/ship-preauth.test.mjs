@@ -13,13 +13,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  evaluatePreauthorisedShip, isMigrationPath, isPolicyPath, isSensitivePath, gatherChangedPaths, renderPreauthConditions,
+  evaluatePreauthorisedShip, isMigrationPath, isPolicyPath, isSensitivePath, gatherChanges, renderPreauthConditions,
 } from '../scripts/lib/ship-preauth.mjs';
 import {
   buildFinalReviewMarker, writeFinalReviewMarker, readFinalReviewMarker, revokePreviousMarker, REVOKED_MARKER_TEXT, REVOKED_SIDECAR_RELPATH, FINAL_REVIEW_RELPATH,
   matchFinalReviewMarker, boundFinalReviewDisposition, FINAL_REVIEW_DISPOSITIONS,
 } from '../scripts/lib/final-review-marker.mjs';
 import { formatTrailerBlock, composeFinalMessage, findReservedTrailers } from '../scripts/lib/commit-trailers.mjs';
+import { failedIds as failing } from './helpers/ship-preauth.mjs';
+
+const edits = (paths) => paths.map((path) => ({ status: 'M', path }));
 
 const RUN = '981fc79a-0fbb-447a-a294-b0c0217dab71';
 const OTHER_RUN = '11111111-2222-4333-8444-555555555555';
@@ -33,17 +36,16 @@ const convergence = (extra = {}) => ({ roundConvergedAfter: 4, ...extra });
 /** Facts under which every condition holds. */
 const GOOD = () => ({
   gate: 'converged', noTests: false, convergence: convergence(), evidence: evidence(), currentBranch: 'claude/x',
-  finalReview: finalReview(), changedPaths: ['scripts/lib/foo.mjs', 'tests/foo.test.mjs', 'docs/plans/x.md'],
+  finalReview: finalReview(), changes: edits(['scripts/lib/foo.mjs', 'tests/foo.test.mjs', 'docs/plans/x.md']),
 });
 
 const only = (v, id) => v.conditions.find((c) => c.id === id);
-const failing = (v) => v.conditions.filter((c) => !c.ok).map((c) => c.id);
 
 describe('evaluatePreauthorisedShip: all conditions hold', () => {
   it('passes, reporting one satisfied row per condition', () => {
     const v = evaluatePreauthorisedShip(GOOD());
     assert.equal(v.ok, true, v.refusals.join('\n'));
-    assert.deepEqual(v.conditions.map((c) => c.id), ['gate', 'audit-converged', 'final-review', 'sensitive-path', 'migration', 'repo-policy']);
+    assert.deepEqual(v.conditions.map((c) => c.id), ['gate', 'audit-converged', 'final-review', 'sensitive-path', 'migration', 'repo-policy', 'deletion']);
     assert.deepEqual(failing(v), []);
     assert.equal(v.refusals.length, 0);
   });
@@ -75,13 +77,13 @@ describe('evaluatePreauthorisedShip: each condition fails ALONE with its own rea
     ['final-review', { finalReview: finalReview({ auditedTree: OTHER_TREE }) }, /different audited tree/],
     ['final-review', { finalReview: finalReview({ round: 3 }) }, /round 3, the audit evidence is round 4/],
     ['final-review', { evidence: evidence({ round: null }) }, /no round/],
-    ['sensitive-path', { changedPaths: ['scripts/a.mjs', '.env'] }, /sensitive.*\.env/],
-    ['migration', { changedPaths: ['supabase/migrations/20261015_x.sql'] }, /migration/],
-    ['migration', { changedPaths: ['scripts/migrations/001.sql'] }, /migration/],
-    ['repo-policy', { changedPaths: ['.github/workflows/release.yml'] }, /\.github/],
-    ['repo-policy', { changedPaths: ['CODEOWNERS'] }, /CODEOWNERS/],
-    ['repo-policy', { changedPaths: ['docs/CODEOWNERS'] }, /CODEOWNERS/],
-    ['repo-policy', { changedPaths: ['.test-tiers.json'] }, /\.test-tiers\.json/],
+    ['sensitive-path', { changes: edits(['scripts/a.mjs', '.env']) }, /sensitive.*\.env/],
+    ['migration', { changes: edits(['supabase/migrations/20261015_x.sql']) }, /migration/],
+    ['migration', { changes: edits(['scripts/migrations/001.sql']) }, /migration/],
+    ['repo-policy', { changes: edits(['.github/workflows/release.yml']) }, /\.github/],
+    ['repo-policy', { changes: edits(['CODEOWNERS']) }, /CODEOWNERS/],
+    ['repo-policy', { changes: edits(['docs/CODEOWNERS']) }, /CODEOWNERS/],
+    ['repo-policy', { changes: edits(['.test-tiers.json']) }, /\.test-tiers\.json/],
   ];
   for (const [id, override, why] of cases) {
     it(`${id}: ${JSON.stringify(Object.keys(override))} -> refused, naming ${id} and only ${id}`, () => {
@@ -90,7 +92,7 @@ describe('evaluatePreauthorisedShip: each condition fails ALONE with its own rea
       assert.ok(failing(v).includes(id), `${id} must be refused; refused: ${failing(v)}`);
       assert.match(only(v, id).reason, why);
       // `final-review` and `audit-converged` legitimately share inputs with each other; the path rows never fail from them.
-      for (const other of ['sensitive-path', 'migration', 'repo-policy']) {
+      for (const other of ['sensitive-path', 'migration', 'repo-policy', 'deletion']) {
         if (other !== id) assert.equal(only(v, other).ok, true, `${other} must not fail because of ${id}`);
       }
     });
@@ -98,21 +100,21 @@ describe('evaluatePreauthorisedShip: each condition fails ALONE with its own rea
 });
 
 describe('evaluatePreauthorisedShip: unknown is never a pass', () => {
-  it('unresolvable changed paths fail all three path rows', () => {
-    const v = evaluatePreauthorisedShip({ ...GOOD(), changedPaths: null });
-    assert.deepEqual(failing(v), ['sensitive-path', 'migration', 'repo-policy']);
+  it('unresolvable changed paths fail all four path rows', () => {
+    const v = evaluatePreauthorisedShip({ ...GOOD(), changes: null });
+    assert.deepEqual(failing(v), ['sensitive-path', 'migration', 'repo-policy', 'deletion']);
   });
 
   it('an EMPTY change set is refused, not read as clean (vacuous-pass guard)', () => {
-    const v = evaluatePreauthorisedShip({ ...GOOD(), changedPaths: [] });
-    assert.deepEqual(failing(v), ['sensitive-path', 'migration', 'repo-policy']);
+    const v = evaluatePreauthorisedShip({ ...GOOD(), changes: [] });
+    assert.deepEqual(failing(v), ['sensitive-path', 'migration', 'repo-policy', 'deletion']);
     assert.match(only(v, 'migration').reason, /nothing to ship/);
   });
 
   it('a call with no facts at all refuses every condition', () => {
     const v = evaluatePreauthorisedShip({});
     assert.equal(v.ok, false);
-    assert.deepEqual(failing(v), ['gate', 'audit-converged', 'final-review', 'sensitive-path', 'migration', 'repo-policy']);
+    assert.deepEqual(failing(v), ['gate', 'audit-converged', 'final-review', 'sensitive-path', 'migration', 'repo-policy', 'deletion']);
   });
 
   it('gateDeferred (the preflight) reads the gate row as checked-at-commit but still judges everything else', () => {
@@ -149,7 +151,7 @@ describe('path predicates', () => {
   });
 });
 
-describe('gatherChangedPaths', () => {
+describe('gatherChanges', () => {
   const runner = (table) => (args) => {
     const key = args.join(' ');
     for (const [pattern, res] of table) if (key.startsWith(pattern)) return res;
@@ -158,26 +160,26 @@ describe('gatherChangedPaths', () => {
 
   it('a change that targets a NON-default branch is measured against THAT branch (the fully qualified ref), never origin/HEAD\'s', () => {
     const seen = [];
-    const run = (args) => { seen.push(args.join(' ')); return { status: 0, stdout: args[0] === 'symbolic-ref' ? 'refs/remotes/origin/main' : args[0] === 'merge-base' ? 'basecommit' : 'a.txt\0' }; };
-    gatherChangedPaths(run, 'treeid', 'headid', 'develop');
+    const run = (args) => { seen.push(args.join(' ')); return { status: 0, stdout: args[0] === 'symbolic-ref' ? 'refs/remotes/origin/main' : args[0] === 'merge-base' ? 'basecommit' : 'M\0a.txt\0' }; };
+    gatherChanges(run, 'treeid', 'headid', 'develop');
     assert.ok(seen.some((c) => c === 'merge-base headid refs/remotes/origin/develop'), seen.join('\n'));
     assert.equal(seen.some((c) => c.startsWith('symbolic-ref')), false, 'origin/HEAD is not consulted when the target is named');
   });
   it('the base ref is on the DESTINATION remote, not a hardcoded origin', () => {
     const seen = [];
-    const run = (args) => { seen.push(args.join(' ')); return { status: 0, stdout: args[0] === 'merge-base' ? 'basecommit' : 'a.txt\0' }; };
-    gatherChangedPaths(run, 'treeid', 'headid', 'develop', 'upstream');
+    const run = (args) => { seen.push(args.join(' ')); return { status: 0, stdout: args[0] === 'merge-base' ? 'basecommit' : 'M\0a.txt\0' }; };
+    gatherChanges(run, 'treeid', 'headid', 'develop', 'upstream');
     assert.ok(seen.some((c) => c === 'merge-base headid refs/remotes/upstream/develop'), seen.join('\n'));
     assert.equal(seen.some((c) => c.includes('refs/remotes/origin')), false);
     const seen2 = [];
-    gatherChangedPaths((args) => { seen2.push(args.join(' ')); return { status: 1, stdout: '' }; }, 'treeid', 'headid', null, 'upstream');
+    gatherChanges((args) => { seen2.push(args.join(' ')); return { status: 1, stdout: '' }; }, 'treeid', 'headid', null, 'upstream');
     assert.ok(seen2.some((c) => c === 'symbolic-ref --quiet refs/remotes/upstream/HEAD'), seen2.join('\n'));
   });
   it('a base resolved ONCE to a commit id is used as given: the mutable ref is never read again', () => {
     const seen = [];
     const OID = 'f'.repeat(40);
-    const run = (args) => { seen.push(args.join(' ')); return args[0] === 'merge-base' ? { status: 0, stdout: 'abc123\n' } : { status: 0, stdout: 'a.mjs\0' }; };
-    assert.deepEqual(gatherChangedPaths(run, 'deadbeef', 'headid', 'main', 'origin', OID), ['a.mjs']);
+    const run = (args) => { seen.push(args.join(' ')); return args[0] === 'merge-base' ? { status: 0, stdout: 'abc123\n' } : { status: 0, stdout: 'M\0a.mjs\0' }; };
+    assert.deepEqual(gatherChanges(run, 'deadbeef', 'headid', 'main', 'origin', OID), edits(['a.mjs']));
     assert.ok(seen.includes(`merge-base headid ${OID}`), seen.join('\n'));
     assert.equal(seen.some((c) => c.startsWith('symbolic-ref') || c.includes('refs/remotes')), false, seen.join('\n'));
   });
@@ -187,33 +189,33 @@ describe('gatherChangedPaths', () => {
       seen.push(args.join(' '));
       if (args[0] === 'symbolic-ref') return { status: 0, stdout: 'refs/remotes/origin/main\n' };
       if (args[0] === 'merge-base') return { status: 0, stdout: 'abc123\n' };
-      return { status: 0, stdout: 'CODEOWNERS\0docs/OWNERS\0' };
+      return { status: 0, stdout: 'D\0CODEOWNERS\0A\0docs/OWNERS\0' };
     };
-    assert.deepEqual(gatherChangedPaths(run, 'deadbeef'), ['CODEOWNERS', 'docs/OWNERS']);
-    assert.ok(seen.some((c) => c === 'diff --name-only --no-renames --ignore-submodules=none -z abc123 deadbeef'), seen.join('\n'));
+    assert.deepEqual(gatherChanges(run, 'deadbeef'), [{ status: 'D', path: 'CODEOWNERS' }, { status: 'A', path: 'docs/OWNERS' }]);
+    assert.ok(seen.some((c) => c === 'diff --name-status --no-renames --ignore-submodules=none -z abc123 deadbeef'), seen.join('\n'));
     // and the renamed-away CODEOWNERS is a policy path, so the ship is refused:
-    const v = evaluatePreauthorisedShip({ ...GOOD(), changedPaths: ['CODEOWNERS', 'docs/OWNERS'] });
+    const v = evaluatePreauthorisedShip({ ...GOOD(), changes: edits(['CODEOWNERS', 'docs/OWNERS']) });
     assert.ok(failing(v).includes('repo-policy'));
   });
 
   it('falls back from origin/HEAD to origin/main ONLY, never to a local main, and returns null when no merge base resolves', () => {
     const calls = [];
     const run = (args) => { calls.push(args.join(' ')); return { status: 1, stdout: '' }; };
-    assert.equal(gatherChangedPaths(run, 'tree'), null);
+    assert.equal(gatherChanges(run, 'tree'), null);
     assert.ok(calls.some((c) => c === 'merge-base HEAD refs/remotes/origin/main'));
     assert.equal(calls.some((c) => c === 'merge-base HEAD main'), false, "a local main can differ from the remote's: an unverified base is a refusal, not a substitute");
     // ...and a local main that WOULD resolve is not consulted when the remote refs are unavailable:
     const onlyLocal = (args) => (args.join(' ') === 'merge-base HEAD main' ? { status: 0, stdout: 'deadbeef' } : { status: 1, stdout: '' });
-    assert.equal(gatherChangedPaths(onlyLocal, 'tree'), null);
-    assert.equal(gatherChangedPaths(runner([['symbolic-ref', { status: 1 }], ['merge-base HEAD refs/remotes/origin/main', { status: 0, stdout: 'b\n' }], ['diff', { status: 1 }]]), 'tree'), null, 'a failed diff is null, never []');
-    assert.equal(gatherChangedPaths(runner([['merge-base', { status: 0, stdout: 'b\n' }]]), null), null, 'no tree is null');
+    assert.equal(gatherChanges(onlyLocal, 'tree'), null);
+    assert.equal(gatherChanges(runner([['symbolic-ref', { status: 1 }], ['merge-base HEAD refs/remotes/origin/main', { status: 0, stdout: 'b\n' }], ['diff', { status: 1 }]]), 'tree'), null, 'a failed diff is null, never []');
+    assert.equal(gatherChanges(runner([['merge-base', { status: 0, stdout: 'b\n' }]]), null), null, 'no tree is null');
   });
 });
 
 describe('renderPreauthConditions', () => {
   it('prints one line per condition, REFUSED rows marked', () => {
-    const lines = renderPreauthConditions(evaluatePreauthorisedShip({ ...GOOD(), changedPaths: ['.github/x.yml'] }));
-    assert.equal(lines.length, 6);
+    const lines = renderPreauthConditions(evaluatePreauthorisedShip({ ...GOOD(), changes: edits(['.github/x.yml']) }));
+    assert.equal(lines.length, 7);
     assert.equal(lines.filter((l) => l.includes('REFUSED')).length, 1);
     assert.match(lines.find((l) => l.includes('REFUSED')), /repo-policy/);
   });
@@ -419,24 +421,24 @@ describe('final-review marker lifecycle fails closed (audit R2 H1/H3, R3 H1/H4)'
   }));
 });
 
-describe('gatherChangedPaths: the authoritative default branch is never swapped for another (audit R2 H2/H4, R3 H2/H3)', () => {
+describe('gatherChanges: the authoritative default branch is never swapped for another (audit R2 H2/H4, R3 H2/H3)', () => {
   const seq = (table) => { const calls = []; const run = (args) => { calls.push(args.join(' ')); for (const [k, v] of table) if (args.join(' ').startsWith(k)) return v; return { status: 1, stdout: '' }; }; return { run, calls }; };
 
   it('origin/HEAD names develop but its merge base fails: null, and origin/main is NOT tried', () => {
-    const { run, calls } = seq([['symbolic-ref', { status: 0, stdout: 'refs/remotes/origin/develop\n' }], ['merge-base HEAD refs/remotes/origin/develop', { status: 1, stdout: '' }], ['merge-base HEAD refs/remotes/origin/main', { status: 0, stdout: 'abc\n' }], ['diff', { status: 0, stdout: 'a.mjs\0' }]]);
-    assert.equal(gatherChangedPaths(run, 'tree'), null);
+    const { run, calls } = seq([['symbolic-ref', { status: 0, stdout: 'refs/remotes/origin/develop\n' }], ['merge-base HEAD refs/remotes/origin/develop', { status: 1, stdout: '' }], ['merge-base HEAD refs/remotes/origin/main', { status: 0, stdout: 'abc\n' }], ['diff', { status: 0, stdout: 'M\0a.mjs\0' }]]);
+    assert.equal(gatherChanges(run, 'tree'), null);
     assert.equal(calls.some((c) => c.includes('origin/main')), false);
   });
 
   it('origin/HEAD names develop and resolves: the FULLY QUALIFIED ref is the base', () => {
-    const { run, calls } = seq([['symbolic-ref', { status: 0, stdout: 'refs/remotes/origin/develop\n' }], ['merge-base HEAD refs/remotes/origin/develop', { status: 0, stdout: 'dev1\n' }], ['diff', { status: 0, stdout: 'a.mjs\0' }]]);
-    assert.deepEqual(gatherChangedPaths(run, 'tree'), ['a.mjs']);
-    assert.ok(calls.includes('diff --name-only --no-renames --ignore-submodules=none -z dev1 tree'));
+    const { run, calls } = seq([['symbolic-ref', { status: 0, stdout: 'refs/remotes/origin/develop\n' }], ['merge-base HEAD refs/remotes/origin/develop', { status: 0, stdout: 'dev1\n' }], ['diff', { status: 0, stdout: 'M\0a.mjs\0' }]]);
+    assert.deepEqual(gatherChanges(run, 'tree'), edits(['a.mjs']));
+    assert.ok(calls.includes('diff --name-status --no-renames --ignore-submodules=none -z dev1 tree'));
   });
 
   it('origin/HEAD unavailable: the fully qualified origin/main is the only fallback', () => {
-    const { run, calls } = seq([['merge-base HEAD refs/remotes/origin/main', { status: 0, stdout: 'm1\n' }], ['diff', { status: 0, stdout: 'a.mjs\0' }]]);
-    assert.deepEqual(gatherChangedPaths(run, 'tree'), ['a.mjs']);
+    const { run, calls } = seq([['merge-base HEAD refs/remotes/origin/main', { status: 0, stdout: 'm1\n' }], ['diff', { status: 0, stdout: 'M\0a.mjs\0' }]]);
+    assert.deepEqual(gatherChanges(run, 'tree'), edits(['a.mjs']));
     assert.ok(calls.includes('merge-base HEAD refs/remotes/origin/main'));
   });
 
@@ -456,7 +458,7 @@ describe('gatherChangedPaths: the authoritative default branch is never swapped 
       const run = (args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
       // The instrument is real: the shortened name DOES resolve to the local branch, so its merge base is HEAD (empty diff).
       assert.equal(git('merge-base', 'HEAD', 'origin/develop'), git('rev-parse', 'HEAD'), 'the collision must exist, or this test proves nothing');
-      assert.deepEqual(gatherChangedPaths(run, 'HEAD'), ['CODEOWNERS']);
+      assert.deepEqual(gatherChanges(run, 'HEAD'), [{ status: 'A', path: 'CODEOWNERS' }]);
     } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
@@ -563,5 +565,62 @@ describe('B2: matchFinalReviewMarker is the ONE binding predicate (run + tree + 
     const legacy = finalReview();
     delete legacy.marker.disposition;
     assert.equal(boundFinalReviewDisposition(evidence(), legacy), null, 'a legacy marker yields no trailer');
+  });
+});
+
+describe('deletions are the user\'s: the change status reaches the decision (debt ea5302b3abe0)', () => {
+  const deletionRow = (changes) => evaluatePreauthorisedShip({ ...GOOD(), changes });
+
+  /** A real repository: `origin/main` holds a.txt and b.txt, then `mutate` changes a feature branch. */
+  const shipAfter = (mutate) => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'preauth-del-'));
+    try {
+      const git = (...args) => { const r = spawnSync('git', args, { cwd: repo, encoding: 'utf8' }); assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+      git('init', '-q', '-b', 'main');
+      git('config', 'user.email', 't@example.invalid'); git('config', 'user.name', 't'); git('config', 'commit.gpgsign', 'false');
+      fs.writeFileSync(path.join(repo, 'a.txt'), 'alpha\n'.repeat(20)); fs.writeFileSync(path.join(repo, 'b.txt'), 'b\n');
+      git('add', '-A'); git('commit', '-q', '-m', 'base');
+      git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+      git('checkout', '-q', '-b', 'feature');
+      mutate(repo, git);
+      git('add', '-A'); git('commit', '-q', '-m', 'change');
+      return deletionRow(gatherChanges((args) => spawnSync('git', args, { cwd: repo, encoding: 'utf8' }), 'HEAD'));
+    } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  };
+
+  it('a deleted file refuses', () => {
+    const v = shipAfter((repo) => fs.unlinkSync(path.join(repo, 'b.txt')));
+    assert.deepEqual(failing(v), ['deletion']);
+    assert.match(v.refusals[0], /b\.txt/);
+  });
+
+  it('a renamed file refuses: its old path is a deletion, whatever diff.renames says', () => {
+    const v = shipAfter((repo, git) => { git('config', 'diff.renames', 'true'); git('mv', 'a.txt', 'c.txt'); });
+    assert.deepEqual(failing(v), ['deletion']);
+    assert.match(v.refusals[0], /a\.txt/);
+  });
+
+  it('a plain edit and an added file still ship', () => {
+    const v = shipAfter((repo) => { fs.appendFileSync(path.join(repo, 'a.txt'), 'more\n'); fs.writeFileSync(path.join(repo, 'new.txt'), 'n\n'); });
+    assert.equal(v.ok, true, v.refusals.join('; '));
+  });
+
+  it('an unknown, unmerged, type-change, empty or missing status refuses', () => {
+    for (const status of ['X', 'U', 'T', 'B', 'R', '', undefined]) {
+      assert.deepEqual(failing(deletionRow([{ status, path: 'scripts/a.mjs' }])), ['deletion'], `status ${JSON.stringify(status)}`);
+    }
+  });
+
+  it('a malformed name-status stream reads as unresolved, never as a shorter or cleaner change set', () => {
+    const gather = (stdout) => gatherChanges((args) => ({ status: 0, stdout: args[0] === 'diff' ? stdout : 'abc\n' }), 'tree');
+    for (const stdout of ['M\0a.mjs\0D\0', 'M\0a.mjs', 'M\0.en', 'M\0\0', '\0a.mjs\0']) assert.equal(gather(stdout), null, JSON.stringify(stdout));
+    assert.deepEqual(gather(''), []);
+  });
+
+  it('a status that merely starts with M or A is not read as an edit', () => {
+    for (const status of ['Mbad', 'Aunknown', 'M123']) {
+      const changes = gatherChanges((args) => ({ status: 0, stdout: args[0] === 'diff' ? `${status}\0a.mjs\0` : 'abc\n' }), 'tree');
+      assert.deepEqual(failing(deletionRow(changes)), ['deletion'], status);
+    }
   });
 });

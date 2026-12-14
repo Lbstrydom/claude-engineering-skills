@@ -16,7 +16,7 @@
  *
  * @module scripts/lib/audit/step-back-card
  */
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from '../child-process.mjs';
 import { promisify } from 'node:util';
 import { computeRoundSignals, renderRoundSignals, makeGitRunner } from './round-signals.mjs';
 import { initialStepBackRecord, buildStepBackPack, runStepBack } from './step-back.mjs';

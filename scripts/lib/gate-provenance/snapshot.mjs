@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync, execFileSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { isSafeGitRevision } from '../vcs.mjs';
 import { expandRegistry, gateEntryPoints, gateSpawns, parseRegistry, REGISTRY_PATH } from './registry.mjs';
@@ -186,6 +186,13 @@ export function buildSnapshot({ repoRoot, base, head, install = true, installDep
       for (const p of protectedSet.remove) {
         // Only a file that is already gone is fine; any other failure leaves a protected path on disk, so the snapshot is not what it claims.
         try { fsImpl.unlinkSync(path.join(dir, p)); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+        // A directory the PR added would otherwise stay behind, empty: a gate that lists directories would see it.
+        for (let d = path.dirname(path.join(dir, p)); d !== dir; d = path.dirname(d)) {
+          try { fsImpl.rmdirSync(d); } catch (e) {
+            if (['ENOTEMPTY', 'EEXIST', 'ENOENT'].includes(e?.code)) break; // still in use, or already gone
+            throw e;
+          }
+        }
       }
     }
     let nodeModules = 'unmeasured';

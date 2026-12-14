@@ -12,15 +12,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArgvError } from '../cli-io.mjs';
 import { readAmendment } from './pilot-novelty-audit.mjs';
-import { atomicWriteFileSync } from '../file-io.mjs';
+import { atomicWriteFileSync, atomicWriteJsonSync } from '../file-io.mjs';
 import {
   runFreeze, runContinue, runReconcile, runCalibrateDraw, runCalibrateScore, runNovelty, buildWorksheet, parseWorksheetLabels, scorePilot,
   loadDataset, readRunRows, readHeader,
 } from './step-back-pilot-cli.mjs';
 
+/**
+ * A score is decision evidence: created once, never replaced. It is a pure function of the results, dataset, labels and key,
+ * so re-running after a crash before the state write finds identical bytes and goes on; different bytes refuse.
+ * @returns {boolean} false when the score was already on disk (a replay).
+ */
+export function writeScoreOnce(file, result) {
+  const text = `${JSON.stringify(result, null, 2)}\n`;
+  try { atomicWriteFileSync(file, text, { exclusive: true }); return true; }
+  catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    if (fs.readFileSync(file, 'utf8') !== text) throw new ArgvError(`${file} already holds a different score; it is not overwritten. Keep it, or score into a new --out-dir.`);
+    return false;
+  }
+}
+
 export const PILOT_COMMANDS = Object.freeze(['freeze', 'continue', 'reconcile', 'calibrate-draw', 'calibrate-score', 'novelty', 'worksheet', 'score']);
 const sha256OfFile = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
-const writeJson = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); atomicWriteFileSync(p, `${JSON.stringify(o, null, 2)}\n`); };
 const DEFAULT_AUDIT_SCRIPT = fileURLToPath(new URL('../../openai-audit.mjs', import.meta.url));
 
 /** The repos file is hand-prepared: every id must be the store's own id for that name (read-only SELECT) before authorisation is believed. */
@@ -91,7 +105,7 @@ export async function runPilotCommand({ cmd, argv, flag }) {
     const { markdown, key, counts } = buildWorksheet({ rows, novelty, seed: need('--seed'), dataset, snapshots, amendment, auditAll: auditFlag === 'all' });
     const dir = need('--out-dir'); fs.mkdirSync(dir, { recursive: true });
     for (const f of ['pilot1-worksheet.md', 'pilot1-worksheet.key.json']) if (fs.existsSync(path.join(dir, f))) throw new ArgvError(`${f} already exists in ${dir}; a human may have labelled it. Use a new --out-dir.`);
-    atomicWriteFileSync(path.join(dir, 'pilot1-worksheet.md'), markdown); writeJson(path.join(dir, 'pilot1-worksheet.key.json'), key);
+    atomicWriteFileSync(path.join(dir, 'pilot1-worksheet.md'), markdown); atomicWriteJsonSync(path.join(dir, 'pilot1-worksheet.key.json'), key);
     console.log(`step-back-replay worksheet: ${Object.keys(key.items).length} findings to label (${counts.shown} surfaced + ${counts.audited} of ${counts.hidden} hidden audited) -> ${dir} (the key file stays with the operator, never the labeller)`);
     return 0;
   }
@@ -105,9 +119,11 @@ export async function runPilotCommand({ cmd, argv, flag }) {
   if (!Number.isInteger(planned) || planned <= 0) throw new ArgvError('the results header records no plannedPairs; refusing to score');
   const scope = dataset.scope ? { scope: dataset.scope, excludedTriggers: dataset.excludedTriggers ?? null, deviation: dataset.deviation ?? null } : null; // the T2 limitation travels with every result
   const res = scorePilot({ rows, novelty, key, labelsById, plannedPairs: planned, scope });
-  writeJson(path.join(dir, 'pilot1-score.json'), res);
+  const created = writeScoreOnce(path.join(dir, 'pilot1-score.json'), res);
+  // A replayed score may be older than the standing verdict, so it never erases an audit-failed.
+  const staleReplay = !created && res.decision.outcome !== 'audit-failed' && fs.existsSync(statePath) && JSON.parse(fs.readFileSync(statePath, 'utf8')).outcome === 'audit-failed';
   // The persisted audit state only moves on a real audit verdict: INCOMPLETE must never erase a standing audit-failed.
-  if (res.decision.outcome === 'audit-failed' || (key.audit.all === true && res.decision.outcome !== 'INCOMPLETE')) writeJson(`${resultsPath}.audit-state.json`, { outcome: res.decision.outcome, at: key.seed });
+  if (!staleReplay && (res.decision.outcome === 'audit-failed' || (key.audit.all === true && res.decision.outcome !== 'INCOMPLETE'))) atomicWriteJsonSync(statePath, { outcome: res.decision.outcome, at: key.seed });
   console.log(`step-back-replay score --pilot meta-ab: ${String(res.decision.outcome).toUpperCase()} (${res.decision.why})${scope ? ` [scope: ${scope.scope}; T2 excluded: ${scope.excludedTriggers?.T2 ?? 'n/a'}]` : ''}`);
   return ['INCOMPLETE', 'audit-failed'].includes(res.decision.outcome) ? 1 : 0; // keep/off/inconclusive/invalid are RESULTS (0); an unfinished score is not
 }

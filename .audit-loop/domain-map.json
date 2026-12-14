@@ -312,6 +312,12 @@
       "pattern": "scripts/lib/model-eval/**",
       "domain": "model-eval"
     },
+    {"pattern":"scripts/lib/solo-control/run-env.mjs","domain":"scripts","_why":"RETAG, not move (debt section D): these are scripts/solo-control-audit.mjs split by responsibility (its commands and their helpers), so they keep the script's domain and its allowed edges. The rest of lib/solo-control stays a leaf that imports shared-lib only."},
+    {"pattern":"scripts/lib/solo-control/diff-extraction.mjs","domain":"scripts"},
+    {"pattern":"scripts/lib/solo-control/cold-pass.mjs","domain":"scripts"},
+    {"pattern":"scripts/lib/solo-control/apparatus-artifacts.mjs","domain":"scripts"},
+    {"pattern":"scripts/lib/solo-control/retro-commands.mjs","domain":"scripts"},
+    {"pattern":"scripts/lib/solo-control/adjudication-commands.mjs","domain":"scripts"},
     {
       "pattern": "scripts/lib/solo-control/**",
       "domain": "solo-control"
@@ -337,10 +343,6 @@
       "pattern": "scripts/lib/prepush-affected/**",
       "domain": "shared-lib",
       "_why": "Affected-only pre-push tests (docs/plans/prepush-affected-tests.md), added 2026-12-05 with the module: a pure decision, config parser, vitest adapter and declared seeds. Imports only shared-lib (file-taxonomy, glob-match). Its one importer is scripts/prepush-affected-tests.mjs (scripts), which already declares shared-lib, so no new domain edge in either direction."
-    },
-    {
-      "pattern": "scripts/lib/checklist/**",
-      "domain": "shared-lib"
     },
     {
       "pattern": "scripts/lib/fit-check/**",

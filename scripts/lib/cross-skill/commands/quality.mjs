@@ -44,8 +44,9 @@ import { CommandError } from '../dispatch.mjs';
 async function currentStoreFingerprint() {
   const dsn = process.env.AUDIT_DB_URL;
   if (!dsn) return null;
+  // Outside the try: a module that will not load is a broken install, not an unknown store.
+  const { storeFingerprint } = await import('../../db/client.mjs');
   try {
-    const { storeFingerprint } = await import('../../db/client.mjs');
     return storeFingerprint(dsn);
   } catch (err) {
     // Loud, because silence here un-stamps every future entry and the symptom
@@ -53,6 +54,23 @@ async function currentStoreFingerprint() {
     process.stderr.write(`  [upstream] could not derive the store identity — entries will be written UNSTAMPED: ${err.message}\n`);
     return null;
   }
+}
+
+/** Drain reports and annotations independently: one queue failing never leaves the other unattempted. */
+export async function drainBothOutboxes(m, { repoRoot, recordFn, annotateFn }) {
+  const attempt = async (drain) => {
+    try { return await drain(); }
+    catch (err) {
+      // Anything can be thrown; the failure must still be a non-empty string the caller's error check sees.
+      const error = String(err?.message || err || 'unknown error');
+      process.stderr.write(`  [upstream] outbox drain failed: ${error}\n`);
+      return { drained: 0, rejected: 0, failed: 0, error };
+    }
+  };
+  return {
+    reports: await attempt(() => m.drainOutbox({ repoRoot, recordFn })),
+    annotations: await attempt(() => m.drainAnnotationOutbox({ repoRoot, annotateFn })),
+  };
 }
 
 export async function qualityCmd(ctx) {
@@ -181,12 +199,9 @@ export async function upstreamCmd(ctx) {
       ...(a.error || b.error ? { error: a.error ?? b.error } : {}),
     });
     try {
-      const reports = await m.drainOutbox({
+      const { reports, annotations } = await drainBothOutboxes(m, {
         repoRoot,
         recordFn: async (p) => ctx.deps.recordUpstreamIssue({ ...p, repoId: p.repoId ?? await scopedRepoId() }),
-      });
-      const annotations = await m.drainAnnotationOutbox({
-        repoRoot,
         annotateFn: (a) => ctx.deps.recordUpstreamIssueAnnotation(a),
       });
       // final-review-credit-queue fp 9dcb036a — quarantined envelopes are

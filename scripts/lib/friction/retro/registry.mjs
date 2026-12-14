@@ -20,9 +20,10 @@ import { atomicWriteFileSync } from '../../file-io.mjs';
 import { withFileLock } from '../../file-lock.mjs';
 import { preWriteSecretGate } from '../../security/secret-classifier.mjs';
 import { normaliseSignalText } from './fingerprint.mjs';
+import { escapeRegExp } from '../../cli-io.mjs';
 
 export const REGISTRY_REL = path.join('.harness-retro', 'decisions.json');
-export const LAYERS = Object.freeze(['hook', 'gate', 'script', 'reference-doc', 'agents-md']);
+export const LAYERS = Object.freeze(['hook', 'gate', 'script', 'reference-doc', 'path-rule', 'agents-md']);
 export const FP_RE = /^[0-9a-f]{16}$/;
 export const IDENTITY_RE = /^(?:fingerprint:[0-9a-f]{16}|tripwire:[A-Za-z0-9_.-]+)$/;
 /** The runner collects `tests/*.test.mjs` (scripts/run-tests.mjs DEFAULT_DIRS). */
@@ -89,7 +90,6 @@ export function summaryProblems(summary) {
   return out;
 }
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const EXECUTABLE_TEST_RE = /\b(?:it|test)\s*\(\s*['"`]/;
 
 /** Replace every string literal's CONTENT with nothing, keeping its quotes (`'abc'` → `''`). */
@@ -153,7 +153,7 @@ export function testPathProblems({ test, identity, repoRoot }) {
   // fixture string like "it('x')" is not mistaken for a case (audit R3-M2).
   if (!EXECUTABLE_TEST_RE.test(blankStringContents(body))) problems.push(`test ${rel} declares no it()/test() case`);
   const needle = identity.startsWith('fingerprint:') ? identity.slice('fingerprint:'.length) : identity;
-  const inLiteral = new RegExp(`(['"\`])[^'"\`\\n]*${escapeRe(needle)}[^'"\`\\n]*\\1`);
+  const inLiteral = new RegExp(`(['"\`])[^'"\`\\n]*${escapeRegExp(needle)}[^'"\`\\n]*\\1`);
   if (!inLiteral.test(body)) problems.push(`test ${rel} does not name ${needle} in a string literal`);
   return problems;
 }

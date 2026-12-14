@@ -16,11 +16,13 @@ line of the failure — plus `kind`, `tool`, counts and `coveredBy` hints.
 | 1 | `hook` / `gate` | the action passes through a hook or the pre-push `check` | fail-closed, runs without anyone remembering |
 | 2 | `script` | a recurring chore a person or agent does by hand | the decision becomes code; the model only judges |
 | 3 | `reference-doc` | guidance needed only in one skill's situation | loaded on demand, costs nothing elsewhere |
-| 4 | `agents-md` | none of the above can see the mistake | loaded every session and size-capped — the last resort |
+| 4 | `path-rule` | a tripwire anchored to particular files | loaded only when those files are touched, and injected into the audit reviewer (`.claude/rules/<topic>.md` plus its Copilot twin) |
+| 5 | `agents-md` | none of the above can see the mistake | loaded every session and size-capped — the last resort |
 
 **Enforce before you instruct**: a line of prose an agent must remember is the
 weakest fix. **Load only when needed**: prefer a skill reference over AGENTS.md.
-`agents-md` requires `ladderJustification` naming why ranks 1–3 cannot work.
+`agents-md` requires `ladderJustification` naming why ranks 1–4 cannot work. A `path-rule` proposal names
+the rule file and its twin in `change`, and its positive control shows the rule is selected for its own paths.
 
 ## The three things every `propose` names
 

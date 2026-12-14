@@ -6,7 +6,7 @@ summary: Mermaid diagram templates — sequenceDiagram, graph, erDiagram, stateD
 
 Copy-paste templates for the architecture diagram in Phase 6 §2 (and the
 optional state diagram in §5). Pick the type from the Phase 0 scope table
-in `SKILL.md`. Replace the placeholder names with real files/modules from
+in Phase 6 §2. Replace the placeholder names with real files/modules from
 Phase 1 exploration — the diagram describes the **proposed** design.
 
 These render natively in GitHub and VS Code preview. Keep them small:

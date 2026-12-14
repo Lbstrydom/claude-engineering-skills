@@ -11,7 +11,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync } from '../child-process.mjs';
 import { loadLedger, deriveIndex } from './ledger.mjs';
 import { listRepoFiles } from '../repo-inventory.mjs';
 import { parseImports, resolveSpecifier } from '../module-graph.mjs';

@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { recordTriageOutcomes } from './outcome-sync.mjs';
+import { resolveScopeRepoId } from './store/run-repo-id.mjs';
 import { semanticId } from './findings.mjs';
 import {
   markRunFindingsNeedsTriage, markRunFindingsAutoDismissed, recordAdjudicationEvent,
@@ -195,7 +196,7 @@ export function splitPendingFindings(enriched) {
  * @param {{ result: object, ledger: object, round: number, store: object|null, sid?: string|null }} args
  * @returns {Promise<{ round: number, labelled: number, total: number, cloudOk: boolean, skippedLocal: boolean, needsTriage: number, autoDismissed: number }>}
  */
-export async function finalizeRoundOutcomes({ result, ledger, round, store, sid = null }) {
+export async function finalizeRoundOutcomes({ result, ledger, round, store, sid = null, repoId = null }) {
   const findings = Array.isArray(result?.findings) ? result.findings : [];
   const cloudRunId = result?._cloudRunId || null;
   const idempotencyKey = (cloudRunId || sid) ? `${cloudRunId || sid}:${round}` : null;
@@ -208,7 +209,7 @@ export async function finalizeRoundOutcomes({ result, ledger, round, store, sid 
   // marker.
   const { enriched, cloudOk, localSkipped } = await recordTriageOutcomes(
     store, cloudRunId, findings, ledger,
-    { round, idempotencyKey, cannotAccept: f => isControlMarkerDetail(f.detail) },
+    { round, idempotencyKey, repoId, cannotAccept: f => isControlMarkerDetail(f.detail) },
   );
 
   // Reconciliation: findings the ledger never ruled on stay `pending`. Genuine
@@ -218,21 +219,26 @@ export async function finalizeRoundOutcomes({ result, ledger, round, store, sid 
   // Mirrors cross-skill finalize-outcomes.
   let needsTriage = 0;
   let autoDismissed = 0;
+  let reconcileFailed = false;
   if (store && cloudRunId) {
     const { needsTriageFps, autoDismissFps } = splitPendingFindings(enriched);
     if (needsTriageFps.length > 0) {
       try {
-        const res = await markRunFindingsNeedsTriage(cloudRunId, needsTriageFps);
+        const res = await markRunFindingsNeedsTriage(cloudRunId, needsTriageFps, { repoId });
         needsTriage = res?.updated ?? 0;
+        if (res?.ok === false) { reconcileFailed = true; process.stderr.write(`  [finalize] needs-triage reconcile FAILED (not "nothing to flag"): ${res.error}\n`); }
       } catch (err) {
+        reconcileFailed = true;
         process.stderr.write(`  [finalize] needs-triage reconcile failed: ${err.message}\n`);
       }
     }
     if (autoDismissFps.length > 0) {
       try {
-        const res = await markRunFindingsAutoDismissed(cloudRunId, autoDismissFps, CONTROL_MARKER_DISMISS_REASON);
+        const res = await markRunFindingsAutoDismissed(cloudRunId, autoDismissFps, CONTROL_MARKER_DISMISS_REASON, { repoId });
         autoDismissed = res?.updated ?? 0;
+        if (res?.ok === false) { reconcileFailed = true; process.stderr.write(`  [finalize] auto-dismiss reconcile FAILED (not "nothing to dismiss"): ${res.error}\n`); }
       } catch (err) {
+        reconcileFailed = true;
         process.stderr.write(`  [finalize] auto-dismiss reconcile failed: ${err.message}\n`);
       }
     }
@@ -243,7 +249,7 @@ export async function finalizeRoundOutcomes({ result, ledger, round, store, sid 
     round,
     labelled,
     total: findings.length,
-    cloudOk,
+    cloudOk: cloudOk && !reconcileFailed,
     skippedLocal: Boolean(localSkipped),
     needsTriage,
     autoDismissed,
@@ -274,7 +280,9 @@ export async function captureRoundOutcomes({ resultPath, ledgerPath, round, sid 
   const store = cloud ? { recordAdjudicationEvent, updatePassStatsPostDeliberation, updateRunMeta, refreshRunAdjudicationCounts } : null;
   let capture;
   try {
-    const status = await finalizeRoundOutcomes({ result, ledger, round, store, sid });
+    // Fail CLOSED on the cloud half (code-audit R1): without a verified repo the run-id writes are declined, local capture still runs.
+    const repoId = store ? await resolveScopeRepoId() : null;
+    const status = await finalizeRoundOutcomes({ result, ledger, round, store: store && repoId == null ? null : store, sid, repoId });
     // Stamp a COMPACT status (scalars only) — never spread `status.enriched`
     // (the full findings payload) into the artifact; it's caller-only.
     capture = {

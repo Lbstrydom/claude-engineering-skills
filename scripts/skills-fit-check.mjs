@@ -20,6 +20,7 @@ import path from 'node:path';
 import { detectShape } from './lib/fit-check/detect.mjs';
 import { applyRules, groupByLabel } from './lib/fit-check/rules.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
+import { finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
 const FIT_CHECK_REPORT_PATH = '.skills-fit-check.json';
@@ -28,10 +29,15 @@ export function parseArgs(argv) {
   const args = { repoRoot: process.cwd(), json: false, quiet: false, help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--repo-root') args.repoRoot = argv[++i] || args.repoRoot;
+    if (a === '--repo-root') {
+      const value = argv[++i];
+      if (!value || value.startsWith('--')) throw new Error('--repo-root needs a path');
+      args.repoRoot = value;
+    }
     else if (a === '--json')  args.json = true;
     else if (a === '--quiet') args.quiet = true;
     else if (a === '--help' || a === '-h') args.help = true;
+    else throw new Error(`unknown argument: ${a}`);
   }
   return args;
 }
@@ -135,10 +141,15 @@ function yn(b) { return b ? 'yes' : 'no'; }
 
 // ─── CLI entry ─────────────────────────────────────────────────────────────
 function main() {
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try { args = parseArgs(process.argv.slice(2)); }
+  catch (err) {
+    process.stderr.write(`[skills-fit-check] ${err.message}\n`);
+    process.exit(1);
+  }
   if (args.help) {
     process.stdout.write(HELP);
-    process.exit(0);
+    return finishAndExit(0);
   }
   const { exitCode, report, error } = runFitCheck(args);
   if (error) {
@@ -150,7 +161,7 @@ function main() {
   } else if (!args.quiet) {
     process.stdout.write(renderCard(report) + '\n');
   }
-  process.exit(exitCode);
+  return finishAndExit(exitCode);
 }
 
 const isMain = isInvokedAsScript(import.meta.url);

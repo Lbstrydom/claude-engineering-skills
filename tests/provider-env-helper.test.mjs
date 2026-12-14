@@ -114,3 +114,37 @@ describe('the two scrub layers stay in sync', () => {
       'the runner layer must stay routing-only — CI legitimately injects API keys by env');
   });
 });
+
+it('concurrent NESTED siblings take turns: one never sees the other\'s environment', async () => {
+  const KEY = 'C3_NESTED_PROBE';
+  const seen = [];
+  const sibling = (value, ms) => withScrubbedProviderEnv(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+    seen.push([value, process.env[KEY]]);
+  }, { set: { [KEY]: value } });
+  await withScrubbedProviderEnv(() => Promise.all([sibling('a', 20), sibling('b', 5)]));
+  assert.deepEqual(seen, [['a', 'a'], ['b', 'b']]);
+  assert.equal(process.env[KEY], undefined, 'and nothing leaks out');
+});
+
+
+it('an owner whose callback rejects still waits for a queued sibling before restoring', async () => {
+  const KEY = 'C3_NESTED_REJECT_PROBE';
+  let seen;
+  await assert.rejects(withScrubbedProviderEnv(() => Promise.all([
+    withScrubbedProviderEnv(async () => { throw new Error('first'); }),
+    withScrubbedProviderEnv(async () => { await new Promise((r) => setTimeout(r, 10)); seen = process.env[KEY]; }, { set: { [KEY]: 'kept' } }),
+  ])), /first/);
+  assert.equal(seen, 'kept');
+  assert.equal(process.env[KEY], undefined);
+});
+
+it('a descendant that opens a scope after its owner returned takes its turn at the top level', async () => {
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const order = [];
+  const scoped = (name) => withScrubbedProviderEnv(async () => { order.push(`${name}+`); await nap(20); order.push(`${name}-`); });
+  let late;
+  await withScrubbedProviderEnv(async () => { late = nap(5).then(() => scoped('late')); });
+  await Promise.all([scoped('next'), late]);
+  assert.deepEqual(order, ['next+', 'next-', 'late+', 'late-']);
+});

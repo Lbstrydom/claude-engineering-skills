@@ -137,6 +137,7 @@ function readLocalLayer(p, { discovered = true } = {}) {
   // means "default". Narrowly: a line naming AUDIT_ROUTE without an `=` is an error.
   let parsed;
   try { parsed = dotenv.parse(raw); } catch { return fail('unparseable', 'unparseable'); }
+  warnIgnoredLines(p, raw);
   return hasMalformedAuditRoute(raw) ? fail('malformed AUDIT_ROUTE line', 'has a malformed AUDIT_ROUTE line') : parsed;
 }
 
@@ -159,6 +160,41 @@ export function hasMalformedAuditRoute(raw) {
     const m = /^\s*(?:export\s+)?AUDIT_ROUTE(?![\w.-])\s*(.?)/u.exec(line);
     return Boolean(m) && m[1] !== '=' && m[1] !== ':';
   });
+}
+
+/**
+ * The 1-based numbers of the lines `dotenv.parse` silently drops: not blank, not
+ * a comment, not `KEY=` / `KEY: ` and not inside a quoted multiline value.
+ * @param {string} raw
+ * @returns {number[]}
+ */
+export function ignoredEnvLines(raw) {
+  const lines = String(raw).replace(/^﻿/, '').split(/\r\n?|\n/);
+  const ignored = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trimStart();
+    if (!line || line.startsWith('#')) continue;
+    const m = /^(?:export\s+)?[\w.-]+(?:\s*=|:\s)\s*(.*)$/.exec(line);
+    if (!m) { ignored.push(i + 1); continue; }
+    const quote = m[1][0];
+    if (!['"', "'", '`'].includes(quote)) continue;
+    // The quote that ends a value is the one followed by nothing but a comment.
+    const closes = (text) => new RegExp(`${quote}\\s*(?:#.*)?$`).test(text);
+    if (closes(m[1].slice(1))) continue;
+    // An unclosed quote is one unquoted line to dotenv; a later closing one makes a block.
+    let end = i + 1;
+    while (end < lines.length && !closes(lines[end])) end++;
+    if (end < lines.length) i = end;
+  }
+  return ignored;
+}
+
+/** Name the dropped lines of one env file: numbers only, a line may hold a secret. */
+function warnIgnoredLines(p, raw) {
+  const lines = ignoredEnvLines(raw);
+  if (lines.length === 0) return;
+  const which = `line${lines.length > 1 ? 's' : ''} ${lines.join(', ')}`;
+  process.stderr.write(`  [env] ${p}: ${which} ${lines.length > 1 ? 'are' : 'is'} not KEY=value and ignored\n`);
 }
 
 /**
@@ -251,7 +287,9 @@ function readSharedFile(p) {
     return { status: 'error', parsed: {} };
   }
   try {
-    return { status: 'loaded', parsed: dotenv.parse(raw) };
+    const parsed = dotenv.parse(raw);
+    warnIgnoredLines(p, raw);
+    return { status: 'loaded', parsed };
   } catch {
     if (!_readWarned) {
       _readWarned = true;

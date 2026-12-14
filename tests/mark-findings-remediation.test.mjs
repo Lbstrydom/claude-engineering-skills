@@ -52,8 +52,10 @@ test('Phase 9: a null / non-object entry is REJECTED, never a TypeError past the
 
 test('Phase 5: reconcile targets and normalized updates carry the selected row id through', () => {
   const targets = selectReconcileTargets([{ id: 'row-7', finding_fingerprint: 'a', remediation_state: 'pending' }], new Map([['a', 'fixed']]));
-  assert.deepEqual(targets, [{ fingerprint: 'a', state: 'fixed', id: 'row-7' }]);
-  assert.equal(normalizeRemediationUpdates(targets).valid[0].id, 'row-7');
+  assert.deepEqual(targets, [{ fingerprint: 'a', state: 'fixed', id: 'row-7', observedState: 'pending' }]);
+  const [valid] = normalizeRemediationUpdates(targets).valid;
+  assert.equal(valid.id, 'row-7');
+  assert.equal(valid.observedState, 'pending');
 });
 
 test('normalizeRemediationUpdates tolerates a non-array input', () => {
@@ -118,16 +120,6 @@ test('reconcileRemediationProjection no-ops on empty ledger index / cloud-off', 
   } finally { if (prev !== undefined) process.env.AUDIT_DB_URL = prev; }
 });
 
-test('markFindingsRemediation ignores updates missing a fingerprint or state', async () => {
-  const prev = process.env.AUDIT_DB_URL;
-  delete process.env.AUDIT_DB_URL;
-  try {
-    // cloud-off returns {updated:0}; the guard-skip logic is exercised regardless.
-    const r = await markFindingsRemediation('repo-1', [{ action: 'mark-fixed' }, { findingFingerprint: 'a' }]);
-    assert.equal(r.updated, 0);
-  } finally { if (prev !== undefined) process.env.AUDIT_DB_URL = prev; }
-});
-
 // ── applyRemediationVerificationResults — cloud-off / validation (pure-ish) ──
 // docs/plans/remediation-state-verification-reconciler.md. ID-addressed
 // sibling of markFindingsRemediation above — same fail-open, cloud-off-no-op
@@ -144,25 +136,7 @@ test('applyRemediationVerificationResults is a no-op when cloud is disabled (fai
   } finally { if (prev !== undefined) process.env.AUDIT_DB_URL = prev; }
 });
 
-test('applyRemediationVerificationResults filters out malformed actions before counting attempted', async () => {
-  const prev = process.env.AUDIT_DB_URL;
-  delete process.env.AUDIT_DB_URL;
-  try {
-    // cloud-off short-circuits to {updated:0, attempted:0} regardless, but this
-    // exercises the filter without a live store: a garbage action array must
-    // not throw.
-    const r = await applyRemediationVerificationResults('repo-1', [
-      { findingId: 'id-1', outcome: 'not-a-real-outcome', checkedAtCommit: 'sha1' },
-      { findingId: '', outcome: 'resolved', checkedAtCommit: 'sha1' },
-      { outcome: 'resolved', checkedAtCommit: 'sha1' },
-      { findingId: 'id-2', outcome: 'resolved' },
-      null,
-    ]);
-    assert.deepEqual(r, { updated: 0, attempted: 0 });
-  } finally { if (prev !== undefined) process.env.AUDIT_DB_URL = prev; }
-});
-
-test('applyRemediationVerificationResults tolerates a non-array actions argument', async () => {
+test('applyRemediationVerificationResults is a cloud-off no-op for a non-array actions argument', async () => {
   const prev = process.env.AUDIT_DB_URL;
   delete process.env.AUDIT_DB_URL;
   try {
@@ -333,6 +307,15 @@ describe('markFindingsRemediation — DB write shape (integration)', { skip }, (
       'regressed is terminal but NOT fixed — filling it would fabricate a decision out of the one signal that says the opposite');
   });
 
+  // Filtering happens AFTER the cloud gate, so only a live store reaches it.
+  it('rejects malformed updates and counts only the valid ones as attempted', async () => {
+    const res = await mod.markFindingsRemediation(repoId, [
+      { action: 'mark-fixed' }, { findingFingerprint: 'a' }, null, { findingFingerprint: 'no-such-finding', state: 'fixed' },
+    ]);
+    assert.equal(res.attempted, 1);
+    assert.equal(res.updated, 0, 'the one valid update names no finding');
+  });
+
   it('projects remediation_state + round WITHOUT clobbering adjudication_outcome/ruling', async () => {
     const res = await mod.markFindingsRemediation(repoId, [
       { findingFingerprint: FP_WITH_EVENT, state: 'fixed', resolvedRound: 3 },
@@ -484,6 +467,18 @@ describe('applyRemediationVerificationResults — DB write shape (integration)',
       const { closePool } = await import('../scripts/lib/db/client.mjs');
       await closePool();
     }
+  });
+
+  it('filters malformed actions out before counting attempted, and tolerates a non-array', async () => {
+    const res = await applyRemediationVerificationResultsLive(repoId, [
+      { findingId: 'id-1', outcome: 'not-a-real-outcome', checkedAtCommit: 'sha1' },
+      { findingId: '', outcome: 'resolved', checkedAtCommit: 'sha1' },
+      { outcome: 'resolved', checkedAtCommit: 'sha1' },
+      { findingId: 'id-2', outcome: 'resolved' },
+      null,
+    ]);
+    assert.deepEqual(res, { updated: 0, attempted: 0 });
+    assert.deepEqual(await applyRemediationVerificationResultsLive(repoId, null), { updated: 0, attempted: 0 });
   });
 
   it('a call scoped to repoId does not affect a findingId belonging to a DIFFERENT repo (cross-repo isolation)', async () => {

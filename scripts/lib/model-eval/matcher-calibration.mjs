@@ -27,6 +27,7 @@
 import { jaccardSimilarity } from '../text-similarity.mjs';
 import { FUZZY_CONFIG_V2 } from './deterministic-scorer.mjs';
 import { filterCandidates, makePairId, fileKey, DEFAULT_LINE_WINDOW, NOT_JUDGED } from './concern-matcher.mjs';
+import { compareCodeUnits } from '../text-normalize.mjs';
 
 /** Accept bar (§1.4). Fewer than `minSamePerArm` positives in any arm => `inconclusive`. */
 export const ACCEPT_BAR = Object.freeze({
@@ -89,8 +90,7 @@ function shuffled(items, rng) {
   return a;
 }
 
-const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const byPairId = (a, b) => cmp(a.pairId, b.pairId);
+const byPairId = (a, b) => compareCodeUnits(a.pairId, b.pairId);
 
 // ── Scoring ─────────────────────────────────────────────────────────────────
 
@@ -258,8 +258,8 @@ function ledgerFor(finding, ledgerEntries) {
 export function drawCalibrationSets({ findings, ledgerEntries, seed, sizes = {}, window = DEFAULT_LINE_WINDOW }) {
   const n = { ...DEFAULT_SIZES, ...sizes };
   const rng = makeRng(`${seed}:calibration`);
-  const fs = [...findings].sort((a, b) => cmp(String(a.id), String(b.id)));
-  const xs = [...ledgerEntries].sort((a, b) => cmp(String(a.id), String(b.id)));
+  const fs = [...findings].sort((a, b) => compareCodeUnits(String(a.id), String(b.id)));
+  const xs = [...ledgerEntries].sort((a, b) => compareCodeUnits(String(a.id), String(b.id)));
 
   const candidates = filterCandidates(fs, xs, { window }).map((c) => ({
     ...c, sim: jaccardSimilarity(c.f.text, c.x.text),
@@ -274,7 +274,7 @@ export function drawCalibrationSets({ findings, ledgerEntries, seed, sizes = {},
 
   const third = Math.floor(n.challenge / 3);
   const counts = { 'same-like': third, 'hard-negative': third, 'easy-negative': n.challenge - 2 * third };
-  const bySim = [...rest].sort((a, b) => b.sim - a.sim || cmp(a.pairId, b.pairId));
+  const bySim = [...rest].sort((a, b) => b.sim - a.sim || compareCodeUnits(a.pairId, b.pairId));
   const sameLikePool = bySim.slice(0, counts['same-like'] * 3);
   const sameLike = sampleN(sameLikePool, counts['same-like'], rng);
   const used = new Set(sameLike.map((c) => c.pairId));
@@ -301,7 +301,7 @@ export function drawCalibrationSets({ findings, ledgerEntries, seed, sizes = {},
   const filterRecall = sampleN(fs, n.filterRecall, rng).map((f) => ({
     fId: String(f.id), f, sourceArm: f.arm ?? null,
     candidateXIds: ledgerFor(f, xs).map((x) => String(x.id)),
-  })).sort((a, b) => cmp(a.fId, b.fId));
+  })).sort((a, b) => compareCodeUnits(a.fId, b.fId));
 
   return {
     prevalence, challenge, filterRecall,

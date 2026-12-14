@@ -19,7 +19,7 @@ import os from 'node:os';
 import { defaultGeminiReviewScriptPath } from '../scripts/lib/audit/final-adjudication.mjs';
 import { runTieredAuditPipeline } from '../scripts/lib/audit/tiered-pipeline.mjs';
 import { TieredUnavailableError } from '../scripts/lib/audit/discovery-fallback.mjs';
-import { buildAuditRunContext } from '../scripts/lib/audit/legacy-production-audit.mjs';
+import { buildAuditRunContext } from '../scripts/lib/audit/audit-run-context.mjs';
 
 // 2026-07-15: root cause behind the first 4 real `complete` shadow runs all
 // landing with 0 tiered findings against 10-18 raw discovery candidates
@@ -50,9 +50,11 @@ describe('buildAuditRunContext — diffText wiring (2026-07-15, Stage-0-always-r
     assert.equal(ctx.diffText, null);
   });
 
-  test('an unreadable diffFile degrades to diffText:null instead of throwing — the legacy path\'s own read is the authoritative loud failure', async () => {
-    const ctx = await buildAuditRunContext({ openai: { fake: true }, planContent: 'x', changedFiles: [], diffFile: path.join(os.tmpdir(), 'does-not-exist-12345.patch') });
-    assert.equal(ctx.diffText, null);
+  test('an unreadable diffFile rejects: the tiered pipeline never reaches the legacy read', async () => {
+    await assert.rejects(
+      () => buildAuditRunContext({ openai: { fake: true }, planContent: 'x', changedFiles: [], diffFile: path.join(os.tmpdir(), 'does-not-exist-12345.patch') }),
+      /is not a readable file/,
+    );
   });
 });
 
@@ -134,10 +136,10 @@ describe('allowTiered call-site gate (shadow-flip incident regression, 2026-07-1
   // audit-code R1 fix L1: `process.execPath` (not the literal `'node'`) and
   // an absolute, cwd-independent import path — matching the sibling
   // consumer-layout test's own stated purpose one block up.
-  const LEGACY_AUDIT_MODULE_URL = new URL('../scripts/lib/audit/legacy-production-audit.mjs', import.meta.url).href;
+  const CONTEXT_MODULE_URL = new URL('../scripts/lib/audit/audit-run-context.mjs', import.meta.url).href;
   const runProbe = (allowTieredArg) => {
     const script = `
-      import { buildAuditRunContext } from ${JSON.stringify(LEGACY_AUDIT_MODULE_URL)};
+      import { buildAuditRunContext } from ${JSON.stringify(CONTEXT_MODULE_URL)};
       const ctx = await buildAuditRunContext({ openai: { fake: true }, planContent: 'x', changedFiles: []${allowTieredArg ? ', allowTiered: true' : ''} });
       const p = ctx.providers;
       console.log(JSON.stringify({
@@ -295,7 +297,7 @@ describe('allowTiered call-site gate (shadow-flip incident regression, 2026-07-1
   // wiring in CI, so this is a static source pin — cheap and reliable
   // against someone reverting the `{ backend: 'sdk' }` override by accident.
   test('static pin: the tiered pipeline\'s anthropicClient forces backend:"sdk", never the ambient CLAUDE_BACKEND', () => {
-    const src = fs.readFileSync(path.resolve('scripts/lib/audit/legacy-production-audit.mjs'), 'utf8');
+    const src = fs.readFileSync(path.resolve('scripts/lib/audit/audit-run-context.mjs'), 'utf8');
     assert.match(
       src,
       /anthropicClient\s*=\s*await createAnthropicClient\(\s*\{\s*backend:\s*['"]sdk['"]\s*\}\s*\)/,

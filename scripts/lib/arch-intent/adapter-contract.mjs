@@ -16,7 +16,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync } from '../child-process.mjs';
 import { ArchIntentAnalyzerError } from './errors.mjs';
 import { resolveFileToDomain, computeDeclaredDomains } from './domain-resolver.mjs';
 import { ArchIntentReportSchema } from '../schemas.mjs';
@@ -211,7 +211,7 @@ export function computeDeadIntent(mapped, domainMap) {
  * @param {string} stackKind
  * @returns {Promise<{ module?: { default: Function }, missing?: true }>}
  */
-async function loadAdapter(stackKind) {
+export async function loadAdapter(stackKind) {
   const adapterPath = `./adapters/${stackKind}.mjs`;
   // First: check if the file exists at all. If not → genuine "no adapter".
   const url = new URL(adapterPath, import.meta.url);

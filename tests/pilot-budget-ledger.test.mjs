@@ -4,6 +4,8 @@
  * processes sharing a cap, killed-process reconcile gate, failure-state evidence rules,
  * the seam inventory (derived from scripts/**), and inertness when the env is unset.
  */
+import _traverse from '@babel/traverse';
+import { parseSource } from '../scripts/lib/ast.mjs';
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -307,7 +309,16 @@ describe('seam inventory', () => {
   };
   // A code line that CALLS a provider request method. Comment lines are skipped (the pin census and faithfulness
   // modules talk about messages.create in prose).
+  const traverse = _traverse.default ?? _traverse;
   const REQUEST_CALL = /\.(responses\.(parse|create)|messages\.(create|stream)|models\.generateContent(Stream)?|chat\.completions\.(create|parse))\s*\(/;
+  const REQUEST_SITES = {
+    'scripts/lib/anthropic-client.mjs': 2,
+    'scripts/lib/audit/llm-helpers.mjs': 2,
+    'scripts/lib/audit/step-back-provider.mjs': 3,
+    'scripts/lib/final-review/transport.mjs': 4,
+    'scripts/lib/llm-wrappers.mjs': 3,
+    'scripts/lib/model-eval/concern-matcher.mjs': 1,
+  };
   const constructing = () => {
     const found = [];
     for (const f of walk(path.join(ROOT, 'scripts'))) {
@@ -332,6 +343,21 @@ describe('seam inventory', () => {
     assert.deepEqual(seams.filter((f) => via.includes(f)), []);
     assert.equal(new Set(un).size, un.length);
     for (const u of UNMETERED_REQUEST_SITES) assert.ok(u.reason && u.reason.length > 10, u.file);
+  });
+
+  const dotted = (n) => (n?.type === 'MemberExpression' || n?.type === 'OptionalMemberExpression' ? `${dotted(n.object)}.${n.property.name ?? n.property.value}` : n?.name ?? '');
+  // The two checks below look at a FILE, so a second, unwrapped request in a listed file would pass them. The count of
+  // request calls is pinned: adding one fails here until someone has seen that it is metered.
+  it('no listed seam or via-seam file gained a request site unreviewed', () => {
+    const count = (file) => {
+      const { ast, error } = parseSource(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+      assert.ok(ast, `${file}: unparseable (${error}), so its request sites were not counted`);
+      let n = 0;
+      traverse(ast, { 'CallExpression|OptionalCallExpression'(p) { if (REQUEST_CALL.test(`${dotted(p.node.callee)}(`)) n += 1; } });
+      return n;
+    };
+    const actual = Object.fromEntries([...SEAM_INVENTORY, ...METERED_VIA_SEAM].map((s) => [s.file, count(s.file)]).sort(([a], [b]) => a.localeCompare(b)));
+    assert.deepEqual(actual, REQUEST_SITES, 'request-site count changed: confirm each new call goes through withBudget(), then update REQUEST_SITES');
   });
 
   it('every wired seam file actually routes through withBudget', () => {

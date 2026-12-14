@@ -635,7 +635,7 @@ export const TelemetryDataSchema = z.object({
       window: z.object({ current: count.nullable(), prior: count.nullable() }),
       allTimeCount: count.nullable(),
       trend: z.object({ delta: z.number().nullable(), pct: z.number().nullable() }),
-      roundCount: z.object({ current: count, prior: count, allTime: count }).optional(),
+      runCount: z.object({ current: count, prior: count, allTime: count }).nullable().optional(),
       conversionRate: z.object({
         current: z.object({ numerator: count, denominator: count }),
         prior: z.object({ numerator: count, denominator: count }),

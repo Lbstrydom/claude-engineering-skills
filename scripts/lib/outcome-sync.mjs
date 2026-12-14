@@ -26,12 +26,21 @@ import { atomicWriteFileSync } from './file-io.mjs';
 const OUTCOMES_PATH = '.audit/outcomes.jsonl';
 const FINALIZED_MARKER = '.audit/.outcomes-finalized';
 
-/** Read the finalized-key set (tolerant of a missing/corrupt marker). */
+/**
+ * Read the finalized-key set. A MISSING marker is an empty set; an unreadable or
+ * malformed one is `null`, because "nothing finalized yet" would double-count.
+ */
 function readFinalizedKeys() {
+  const file = path.resolve(FINALIZED_MARKER);
   try {
-    const arr = JSON.parse(fs.readFileSync(path.resolve(FINALIZED_MARKER), 'utf-8'));
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch { return new Set(); }
+    const arr = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    if (Array.isArray(arr) && arr.every((k) => typeof k === 'string')) return new Set(arr);
+    process.stderr.write(`  [outcome-sync] ${file} is not a JSON array of keys — outcomes NOT appended; repair it (deleting it re-appends finalized rounds)\n`);
+  } catch (err) {
+    if (err.code === 'ENOENT') return new Set();
+    process.stderr.write(`  [outcome-sync] ${file} unreadable (${err.message}) — outcomes NOT appended; repair it (deleting it re-appends finalized rounds)\n`);
+  }
+  return null;
 }
 
 /**
@@ -73,6 +82,7 @@ export async function writeLocalOutcomesOnce(enriched, { key = null, round = 1 }
   let skipped = false;
   await withFileLock(path.resolve(`${FINALIZED_MARKER}.lock`), {}, () => {
     const done = readFinalizedKeys();
+    if (done === null) { skipped = true; return; }
     if (done.has(key)) { skipped = true; return; }
     batchAppendOutcomes(OUTCOMES_PATH, records);
     appended = records.length;
@@ -177,7 +187,7 @@ function dbRuling(f) {
  * @param {number} round
  * @returns {Promise<boolean>}
  */
-async function writeCloudOutcomes(store, runId, enriched, passCounts, round) {
+async function writeCloudOutcomes(store, runId, enriched, passCounts, round, repoId = null) {
   if (typeof store.recordAdjudicationEvent === 'function') {
     // The receipt a capture query requires (audit-telemetry-capture Decision 2): outcome-sync writes AFTER the run
     // row's own `run_status` was settled, so it accounts for itself.
@@ -202,7 +212,7 @@ async function writeCloudOutcomes(store, runId, enriched, passCounts, round) {
         // `unclassified` = the ledger entry named no class; never NULL, never a
         // silent `other` — the census reports the unclassified share.
         dismissReasonClass: f.adjudicationOutcome === 'dismissed' ? (f._dismissReasonClass ?? 'unclassified') : undefined,
-      });
+      }, { repoId });
       // write-boundary-hardening plan Phase 4: the write's outcome is now a
       // typed result instead of a discarded `undefined` — surface a failure
       // rather than silently proceeding as though the event was recorded.
@@ -217,7 +227,7 @@ async function writeCloudOutcomes(store, runId, enriched, passCounts, round) {
   }
 
   if (typeof store.updatePassStatsPostDeliberation === 'function') {
-    await store.updatePassStatsPostDeliberation(runId, passCounts);
+    await store.updatePassStatsPostDeliberation(runId, passCounts, { repoId });
   }
 
   // Stamp the run via a NON-destructive partial update — recordRunComplete
@@ -262,7 +272,7 @@ export async function recordTriageOutcomes(store, runId, findings, ledger, opts 
   let cloudOk = false;
   if (store && runId) {
     try {
-      cloudOk = await writeCloudOutcomes(store, runId, enriched, passCounts, round);
+      cloudOk = await writeCloudOutcomes(store, runId, enriched, passCounts, round, opts.repoId ?? null);
     } catch (err) {
       process.stderr.write(`  [outcome-sync] Cloud write failed: ${err.message} — local only\n`);
     }

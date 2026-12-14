@@ -91,6 +91,8 @@ on:
       # ship-trains Phase 2: the binding query's real-Postgres suite; its name matches
       # no glob above, and scripts/lib/store/** does not cover the test file itself.
       - 'tests/ship-train-provenance.db.test.mjs'
+      - 'tests/solo-control-unit-scope.db.test.mjs'
+      - 'scripts/lib/solo-control/store-queries.mjs'
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
@@ -103,6 +105,7 @@ on:
       # learning-store-*), so a standalone change to either — including the
       # brand-new write-boundary test — would never trigger this workflow.
       - 'tests/mark-findings-remediation.test.mjs'
+      - 'tests/store-contracts-db.test.mjs'
       - 'tests/record-findings-write-boundary.test.mjs'
       - 'package.json'
       - 'package-lock.json'
@@ -167,6 +170,8 @@ on:
       # ship-trains Phase 2: the binding query's real-Postgres suite; its name matches
       # no glob above, and scripts/lib/store/** does not cover the test file itself.
       - 'tests/ship-train-provenance.db.test.mjs'
+      - 'tests/solo-control-unit-scope.db.test.mjs'
+      - 'scripts/lib/solo-control/store-queries.mjs'
       # Upstream 512cf1c9 — the multi-row plan_verification_items suite and the
       # verify CLI whose recording step it drives with the real writers.
       - 'tests/plan-verification-items-db.test.mjs'
@@ -176,6 +181,7 @@ on:
       - 'tests/fixtures/expected-schema.json'
       # See the matching pull_request comment above (round-1 code-audit M4).
       - 'tests/mark-findings-remediation.test.mjs'
+      - 'tests/store-contracts-db.test.mjs'
       - 'tests/record-findings-write-boundary.test.mjs'
       - 'package.json'
       - 'package-lock.json'
@@ -325,6 +331,7 @@ jobs:
             tests/audit-metrics-findings-contract.test.mjs \
             tests/adjudication-remediation-propagation-live.test.mjs \
             tests/campaign-adjudication.test.mjs \
+            tests/check-rls-grants-db.test.mjs \
             tests/campaign-promote.test.mjs \
             tests/campaign-quarantine.test.mjs \
             tests/candidate-audit-findings-window.test.mjs \
@@ -347,6 +354,7 @@ jobs:
             tests/fleet-events-db.test.mjs \
             tests/graph-coverage-db.test.mjs \
             tests/mark-findings-remediation.test.mjs \
+            tests/store-contracts-db.test.mjs \
             tests/memory-health-cluster-space.test.mjs \
             tests/on-conflict-scope-identity.test.mjs \
             tests/persist-kept-embeddings.test.mjs \
@@ -369,6 +377,7 @@ jobs:
             tests/ship-nudge-keyset-db.test.mjs \
             tests/nudge-row-effective-mode-db.test.mjs \
             tests/ship-train-provenance.db.test.mjs \
+            tests/solo-control-unit-scope.db.test.mjs \
             tests/store-debt-cloud-validation.test.mjs \
             tests/store-finding-write-db.test.mjs \
             tests/store-ownership-db.test.mjs \

@@ -25,6 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
+import { isPlainObject } from './cli-io.mjs';
 
 /** Tracked declaration of a consumer's generated inputs: `{ "inputs": [{ "path": "...", "remedy": "npm run ..." }] }`. */
 export const REQUIRED_INPUTS_FILE = '.worktree-required-inputs.json';
@@ -36,7 +37,6 @@ function hasRealEntry(dir) {
   try { return fs.readdirSync(dir).some((n) => !n.startsWith('.')); } catch { return false; }
 }
 
-const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
 
 /**
@@ -46,7 +46,7 @@ const isText = (v) => typeof v === 'string' && v.trim() !== '';
 function resolvesDep(fromDir, name) {
   let dir = path.resolve(fromDir);
   for (;;) {
-    try { if (isObj(JSON.parse(fs.readFileSync(path.join(dir, 'node_modules', name, 'package.json'), 'utf8')))) return true; } catch { /* absent or corrupt: keep walking */ }
+    try { if (isPlainObject(JSON.parse(fs.readFileSync(path.join(dir, 'node_modules', name, 'package.json'), 'utf8')))) return true; } catch { /* absent or corrupt: keep walking */ }
     const parent = path.dirname(dir);
     if (parent === dir) return false;
     dir = parent;
@@ -60,7 +60,7 @@ function resolvesDep(fromDir, name) {
  */
 function declaredDeps(pkg) {
   const bad = [];
-  const section = (k) => { if (pkg[k] === undefined) return {}; if (!isObj(pkg[k])) { bad.push(k); return {}; } return pkg[k]; };
+  const section = (k) => { if (pkg[k] === undefined) return {}; if (!isPlainObject(pkg[k])) { bad.push(k); return {}; } return pkg[k]; };
   const optional = new Set(Object.keys(section('optionalDependencies')));
   return { names: [...Object.keys(section('dependencies')), ...Object.keys(section('devDependencies'))].filter((n) => !optional.has(n)), bad };
 }
@@ -89,7 +89,7 @@ function globToRegExp(g) {
  * @returns {{dirs: string[], bad: string[]}}
  */
 function workspaceDirs(rootDir, pkg) {
-  const raw = Array.isArray(pkg.workspaces) ? pkg.workspaces : (isObj(pkg.workspaces) ? pkg.workspaces.packages : undefined);
+  const raw = Array.isArray(pkg.workspaces) ? pkg.workspaces : (isPlainObject(pkg.workspaces) ? pkg.workspaces.packages : undefined);
   if (pkg.workspaces === undefined) return { dirs: [], bad: [] };
   if (!Array.isArray(raw) || !raw.every(isText)) return { dirs: [], bad: ['workspaces'] };
   const norm = (g) => g.replace(/^[.]\//, '').replace(/\/$/, '');
@@ -125,7 +125,7 @@ export function assessHydration(rootDir, { mainRoot = null } = {}) {
   let pkg = null;
   try {
     pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-    if (!isObj(pkg)) throw new Error('not a JSON object');
+    if (!isPlainObject(pkg)) throw new Error('not a JSON object');
   } catch (err) {
     pkg = null;
     // No package.json at all is a non-JS repo: nothing to resolve, so no node_modules problem. A present-but-unreadable or malformed one (a dangling symlink included: lstat sees the entry) is still a problem.
@@ -143,7 +143,7 @@ export function assessHydration(rootDir, { mainRoot = null } = {}) {
       const rel = path.relative(rootDir, dir).split(path.sep).join('/');
       try {
         const w = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-        if (!isObj(w)) throw new Error('not a JSON object');
+        if (!isPlainObject(w)) throw new Error('not a JSON object');
         units.push([dir, w, `${rel}/package.json`]);
       } catch (err) { problems.push({ kind: 'declaration', what: `${rel}/package.json unreadable (${err.code ?? err.message})`, remedy: 'restore it from git' }); }
     }
@@ -181,10 +181,10 @@ export function assessHydration(rootDir, { mainRoot = null } = {}) {
   if (fs.existsSync(declFile)) {
     try {
       const decl = JSON.parse(fs.readFileSync(declFile, 'utf8'));
-      const inputs = isObj(decl) ? decl.inputs : undefined;
+      const inputs = isPlainObject(decl) ? decl.inputs : undefined;
       if (!Array.isArray(inputs)) throw new Error('"inputs" is not an array');
       for (const i of inputs) {
-        if (!isObj(i) || !isText(i.path) || !isText(i.remedy)) throw new Error('each input needs a non-empty string path and remedy');
+        if (!isPlainObject(i) || !isText(i.path) || !isText(i.remedy)) throw new Error('each input needs a non-empty string path and remedy');
         const abs = path.resolve(rootDir, i.path);
         const rel = path.relative(path.resolve(rootDir), abs);
         if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error(`input path "${i.path}" must be inside the checkout and name a file or directory in it`);

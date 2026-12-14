@@ -97,18 +97,29 @@ function opt(name) {
   }
   return valueAfterFlagAt(rest, indices[0]);
 }
-function optAll(name) {
+export function valuesAfterFlag(argv, flagName) {
   const out = [];
-  rest.forEach((a, i) => { if (a === `--${name}` && rest[i + 1] != null) out.push(rest[i + 1]); });
+  argv.forEach((a, i) => {
+    const v = a === flagName ? valueAfterFlagAt(argv, i) : null;
+    if (v != null) out.push(v);
+  });
   return out;
+}
+function optAll(name) {
+  return valuesAfterFlag(rest, `--${name}`);
 }
 function flag(name) {
   return rest.includes(`--${name}`);
 }
 
+/** Thrown, not exited: a synchronous exit drops whatever a piped stdout has not flushed. The dispatch catch drains. */
+class CliExit extends Error {
+  constructor(exitCode) { super('cli exit'); this.exitCode = exitCode; }
+}
+
 function fail(code, message, exitCode = 2) {
   emit({ ok: false, error: { code, message } });
-  process.exit(exitCode);
+  throw new CliExit(exitCode);
 }
 
 /** Resolve the cloud repo row id, or null when cloud is off / unresolved. */
@@ -251,7 +262,8 @@ async function cmdSpec() {
   const runContext = opt('run-context') || 'manual';
   if (!RUN_CONTEXTS.includes(runContext)) {
     process.stderr.write(`  [ux-lock-run] invalid --run-context '${runContext}' — allowed: ${RUN_CONTEXTS.join(', ')}\n`);
-    process.exit(2);
+    await finishAndExit(2);
+    return;
   }
   const sourceKind = opt('source-kind') || 'manual';
   const noRegister = flag('no-register');
@@ -284,11 +296,13 @@ async function cmdSpec() {
 
   if (result.status === RUN_STATUS.PLAYWRIGHT_MISSING) {
     emit({ ok: false, status: result.status, error: { code: 'PLAYWRIGHT_MISSING', message: `Playwright not installed — run: ${playwrightInstallHint()}` } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
   if (result.status !== RUN_STATUS.OK) {
     emit({ ok: false, status: result.status, error: { code: 'RUN_FAILED', message: result.error } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
 
   // Group test results by repo-relative spec_path (plan §2.3 R2-M4).
@@ -453,11 +467,13 @@ async function cmdVerify() {
   const result = runPlaywrightJson({ specPaths: [specArg], baseUrl: url, cwd: repoRoot });
   if (result.status === RUN_STATUS.PLAYWRIGHT_MISSING) {
     emit({ ok: false, status: result.status, error: { code: 'PLAYWRIGHT_MISSING', message: `Playwright not installed — run: ${playwrightInstallHint()}` } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
   if (result.status !== RUN_STATUS.OK) {
     emit({ ok: false, status: result.status, error: { code: 'RUN_FAILED', message: result.error } });
-    process.exit(exitCodeForStatus(result.status));
+    await finishAndExit(exitCodeForStatus(result.status));
+    return;
   }
 
   // Resolve every EXPECTED criterion + collect orphan tests (plan §2.3 coverage
@@ -548,6 +564,9 @@ export async function persistAndReportVerify({
   const failedCount = items.filter(i => !i.passed && i.errorMessage !== 'skipped').length;
   const skippedCount = items.filter(i => i.errorMessage === 'skipped').length;
   const durationMs = items.reduce((s, i) => s + (i.durationMs || 0), 0);
+  // Three-way verdict beside pass/fail: a failure to run is not a broken criterion.
+  const verdicts = { fixed: 0, still_broken: 0, inconclusive: 0 };
+  for (const i of items) verdicts[i.verdict ?? 'inconclusive'] += 1;
 
   let runRes = null;
   let itemsRes = null;
@@ -599,10 +618,10 @@ export async function persistAndReportVerify({
     // The `skipped` column was missing, so the rows landed without it — a real
     // loss the writer reports; surfaced rather than read as a complete record.
     ...(itemsRes?.degraded ? { itemsDegraded: itemsRes.degraded } : {}),
-    totalCriteria: items.length, passedCount, failedCount, skippedCount,
+    totalCriteria: items.length, passedCount, failedCount, skippedCount, verdicts,
     selectorPolicyViolations: policyTotal,
     orphanTests: orphanTests.length,
-    items: items.map(i => ({ hash: i.criterionHash, severity: i.severity, passed: i.passed, error: i.errorMessage })),
+    items: items.map(i => ({ hash: i.criterionHash, severity: i.severity, passed: i.passed, verdict: i.verdict, ...(i.flaky ? { flaky: true } : {}), error: i.errorMessage })),
     hint: cloud ? undefined : 'AUDIT_DB_URL unset — ran spec, skipped recording',
   };
   return { envelope, exitCode: outcome.exitCode };
@@ -636,5 +655,8 @@ async function main() {
 // how a test imports this module for its `valueAfterFlagAt` export — guard it,
 // or importing the module for that export would run the whole CLI.
 if (isInvokedAsScript(import.meta.url)) {
-  main().catch((err) => { process.stderr.write(`${err.stack || err.message}\n`); process.exit(3); });
+  main().catch(async (err) => {
+    if (err instanceof CliExit) { await finishAndExit(err.exitCode); return; }
+    process.stderr.write(`${err.stack || err.message}\n`); process.exit(3);
+  });
 }

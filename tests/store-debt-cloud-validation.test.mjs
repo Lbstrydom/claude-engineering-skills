@@ -14,14 +14,11 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { vec768 as vec } from './helpers/db-fixtures.mjs';
 
 const TEST_URL = process.env.AUDIT_DB_TEST_URL;
 const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set (integration block)';
 
-/** A 768-dim vector (debt_embeddings.embedding's fixed column dimension) with the given values in its first 3 components. */
-function vec(a = 0, b = 0, c = 0) {
-  return [a, b, c, ...new Array(765).fill(0)];
-}
 
 describe('store/debt.mjs — cloud validation + embedding + supersession (DB integration)', { skip }, () => {
   let q, debt, durableWrite, registerAuditStoreWriters, findNearDuplicateDebtTopic, getPool, repoId;

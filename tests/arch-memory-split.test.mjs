@@ -39,6 +39,7 @@ const EXPECTED_EXPORTS = [
   'deleteRefreshRuns',
   'demoteRefreshRuns',
   'listRollbacksForRepo',
+  'getLatestRefreshRun',
   // arch/snapshots.mjs — 3 fns
   'getActiveSnapshot',
   'setActiveEmbeddingModel',
@@ -97,7 +98,7 @@ describe('arch-memory.mjs barrel — public export contract', () => {
   // previous form wrote the number twice in four lines, which is the same
   // two-sources-of-truth shape the stale header comments had.
   test(`exactly ${EXPECTED_EXPORTS.length} public functions in EXPECTED_EXPORTS`, () => {
-    assert.equal(EXPECTED_EXPORTS.length, 46);
+    assert.equal(EXPECTED_EXPORTS.length, 47);
   });
 
   // Every public member is a FUNCTION. `SUMMARY_RETRY_CAP` was briefly exported

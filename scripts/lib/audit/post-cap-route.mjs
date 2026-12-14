@@ -14,7 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { z } from 'zod';
 import { RUN_ID_RE } from '../commit-trailers.mjs';
 import { AUDIT_ROUND_CAPS } from './round-cap.mjs';

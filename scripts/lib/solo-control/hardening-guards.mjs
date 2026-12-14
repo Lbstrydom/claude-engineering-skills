@@ -49,7 +49,8 @@ export function budgetVerdict(rows, budgetUsd) {
   for (const r of rows) bySpend.set(budgetKey(r), r);
   let spentUsd = 0; let unmeasured = 0;
   for (const r of bySpend.values()) {
-    if (r.costUsd != null) { spentUsd += r.costUsd; continue; }
+    const counted = r.costUsd ?? r.costCeilingUsd; // a timed-out call has no true price, only its worst case
+    if (counted != null) { spentUsd += counted; continue; }
     const nothingCameBack = (r.state === 'provider-error' || r.state === 'excluded') && !r.usage;
     if (!nothingCameBack) unmeasured++;
   }
@@ -140,11 +141,13 @@ export function geminiFindingsOrMiss(text, schema) {
  * @param {boolean} force
  * @throws {Error} naming each differing field and the way forward
  */
-export function assertResumableProvenance(prior, planned, force) {
+export function assertResumableProvenance(prior, planned, force, { required = false } = {}) {
   const was = prior?.provenance;
-  if (force || !was || !prior.perCommit?.some((c) => c.state === 'ran')) return;
+  if (force || !prior?.perCommit?.some((c) => c.state === 'ran')) return;
+  if (!was && required) throw new Error('this arm file records no model or settings, so a resume cannot show it matches this run — re-run with --force to start the arm over, or use its own --label.');
+  if (!was) return;
   const diffs = Object.keys(planned)
-    .filter((k) => was[k] !== undefined && JSON.stringify(was[k]) !== JSON.stringify(planned[k] ?? null))
+    .filter((k) => (required || was[k] !== undefined) && JSON.stringify(was[k]) !== JSON.stringify(planned[k] ?? null))
     .map((k) => `${k}: ${JSON.stringify(was[k])} → ${JSON.stringify(planned[k] ?? null)}`);
   if (diffs.length === 0) return;
   throw new Error(`this arm file was produced with a different measurement configuration (${diffs.join('; ')}) — `
@@ -186,3 +189,24 @@ export const realPath = (p) => {
 export const budgetStopLine = (hit, budgetUsd, where) => `\n✗ ${hit.reason === 'unmeasured'
   ? `BUDGET UNCHECKABLE: ${hit.unmeasured} ledger call(s) reached a provider with no price, so $${hit.spentUsd.toFixed(2)} is a FLOOR that cannot be compared to the $${budgetUsd} cap (unpriced means unmeasured, never zero)`
   : `BUDGET CEILING: $${hit.spentUsd.toFixed(2)} spent across the ledger ≥ $${budgetUsd} cap${hit.complete ? '' : ' (a FLOOR — some rows are unpriced)'}`}. Stopped at ${where}; it and every later commit are partial and will be dropped cohort-wide by score.`;
+
+/**
+ * Sheet rows a re-merge would destroy: any human cell (label, proof, pattern), or a `cluster`/`matches` edited away from
+ * what merge prefilled (the map records that). Cluster merge/split is adjudication work with every label still empty.
+ *
+ * @param {string[][]} sheet parsed CSV, header first
+ * @param {Record<string, {cluster?: string, matches?: string}>|null} map the private map's rows, by blind id
+ * @returns {{worked: number, unverifiable: boolean}} `unverifiable`: a row the map cannot vouch for
+ */
+export function sheetHumanWork([header = [], ...rows], map) {
+  const cell = (row, name) => (row[header.indexOf(name)] ?? '').trim();
+  let worked = 0;
+  let unverifiable = false;
+  for (const row of rows) {
+    const made = map?.[cell(row, 'blind_id')];
+    const typed = ['label', 'proof', 'pattern'].some((n) => cell(row, n));
+    if (typeof made?.cluster !== 'string' || typeof made.matches !== 'string') { if (typed) worked++; else unverifiable = true; continue; }
+    if (typed || cell(row, 'cluster') !== made.cluster.trim() || cell(row, 'matches') !== made.matches.trim()) worked++;
+  }
+  return { worked, unverifiable };
+}

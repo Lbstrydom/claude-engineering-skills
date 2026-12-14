@@ -104,7 +104,7 @@ describe('hydration probes against fixture trees', () => {
     fs.mkdirSync(path.join(mainRepo, 'scripts', '.claude-skills'), { recursive: true });
     fs.writeFileSync(path.join(mainRepo, 'scripts', '.claude-skills', 'stub.mjs'), '// stub');
     // The bundle stamp a sync leaves beside the tree: without it the plan is a fail-closed `no-stamp`, not a copy.
-    fs.writeFileSync(path.join(mainRepo, 'scripts', '.sync-manifest.json'), JSON.stringify({ commitSha: 'a'.repeat(40), files: { x: 'y' } }));
+    fs.writeFileSync(path.join(mainRepo, 'scripts', '.sync-manifest.json'), JSON.stringify({ generatedAt: '2026-12-13T00:00:00.000Z', repo: 'o/r', branch: 'main', commitSha: 'a'.repeat(40), files: { x: 'y' } }));
 
     worktreeDir = path.join(mainRepo, '..', 'doctor-hydration-worktree-' + path.basename(mainRepo));
     git(mainRepo, ['worktree', 'add', worktreeDir, '-b', 'wt-branch']);
@@ -128,13 +128,13 @@ describe('hydration probes against fixture trees', () => {
     assert.equal(r.status, 'fail');
   });
 
-  it('a CORRUPT package.json reports unknown with a clear reason, not silently as "no package name" (closes round-5 audit M12)', async () => {
+  it('a CORRUPT package.json FAILS (--gate reads unknown as a pass) with a clear reason, not silently as "no package name" (closes round-5 audit M12)', async () => {
     const saved = fs.readFileSync(path.join(mainRepo, 'package.json'), 'utf-8');
     try {
       fs.writeFileSync(path.join(mainRepo, 'package.json'), '{ not valid json');
       const probe = REGISTRY.find((p) => p.id === 'hydration/tooling-absent');
       const r = await runProbe(probe, makeCtx(mainRepo));
-      assert.equal(r.status, 'unknown');
+      assert.equal(r.status, 'fail');
       assert.match(r.detail, /not valid JSON/);
     } finally {
       fs.writeFileSync(path.join(mainRepo, 'package.json'), saved);

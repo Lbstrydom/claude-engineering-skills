@@ -25,6 +25,7 @@ import { formatCoverageSuffix, unmeasuredWaves, describeUnmeasuredWave, WAVE_REA
 import { formatAuditSummaryLine } from '../scripts/lib/audit/findings-pipeline.mjs';
 import { coverageBlockFor } from '../scripts/lib/final-review/envelope.mjs';
 import { countFindings, isConverged, convergedBannerNotes } from '../scripts/audit-loop.mjs';
+import { coverageStats as stats } from './helpers/fixtures.mjs';
 
 const AZ_ON = { active: true, openaiEndpoint: 'https://res-a.openai.azure.com/', embedDeployment: 'text-embedding-3-large' };
 const AZ_OFF = { active: false };
@@ -131,7 +132,6 @@ describe('duplication wave — a missing embedding route is SKIPPED with its rea
 });
 
 // ── The census reader: summary line, banner, final gate ─────────────────────────────────────────────────────────
-const stats = (o = {}) => ({ requested: 0, full: [], headTruncated: [], budgetOmitted: [], unreadable: [], sensitiveExcluded: [], redactionShortened: [], charsRendered: 0, charsOnDisk: 0, ...o });
 function ledger(waves) {
   const rec = createCoverageRecorder();
   rec.recordRead('backend', stats({ full: ['a.mjs'] }));
