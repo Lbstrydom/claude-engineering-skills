@@ -21,18 +21,22 @@ Mermaid: the `mermaid` MCP failed to connect this session; the diagram is not MC
 ## Progress
 - [x] Inventory and measurement (2026-12-14 21:00)
 - [x] Plan audited (GPT 3 rounds + Gemini APPROVE) (2026-12-14 22:10)
-- [ ] Phase 1 — path-rules injection
-- [ ] Phase 2 — statedIn spelling + harness-retro layer
-- [ ] Phase 3 — delete the checklist
-- [ ] Phase 4 — docs
+- [x] Phase 1 — path-rules injection
+- [x] Phase 2 — statedIn spelling + harness-retro layer
+- [x] Phase 3 — delete the checklist
+- [x] Phase 4 — docs
 - [ ] Code audited, PR open, merged; 10 held debt rows closed against the merge sha
 
-**Stopping point**: plan approved by both audits; implementation not started.
+**Stopping point**: implemented and code-audited; PR open, awaiting CI and the coordinator's merge.
 
 ## Surprises & Discoveries
 - No gate contract cites `.audit-loop/checklist.json#<id>` (`git grep -l "checklist.json#" -- scripts/gate-contracts skills` returns nothing at b39026c6). The third `statedIn` spelling was built and never used.
 - `AUDIT_CHECKLIST_INJECT` was never set by default, so the audit reviewer **never received a checklist block** in normal runs. Removing it changes no prompt.
 - `kernelEstimate` (the frozen splitter in `scripts/lib/checklist/pilot.mjs`) has a byte-for-byte twin, `splitUnits` in `scripts/lib/agents-md-ablation/variants.mjs`, kept equal by `tests/agents-md-ablation.test.mjs`. The twin survives; the parity test loses its other side.
+
+- Phase 3 said to edit `scripts/lib/agents-md-ablation/variants.mjs`; it is deliberately unchanged. The closed ablation campaign's committed contract record digests that file, so a comment edit fails `agents-md-ablation`. Its comment still names the deleted frozen pilot.
+- The round result field is `_pathRules` (`partial`/`unmeasured`, omitted files, bounded problems), replacing `_checklist`.
+- The code audit found the loader's edges, not the design: linked rule paths, non-files, growth during a read, dangling links, unbounded matching, names that skip redaction.
 
 ## Decision Log
 - D1 — rule files are injected **by default** (no opt-in flag), unlike the checklist. Reason: measured max 2 files / 8 KB per PR on the pilot's own window (§1), every rule already carries its incident, and a consumer with no `.claude/rules/` gets a byte-identical prompt. Kill switch: `AUDIT_PATH_RULES=0`.
