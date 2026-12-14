@@ -500,6 +500,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary: REDUCE decides by reference (upstream aa0298f2)](./reduce-rehydrate-findings-by-ref-audit-summary.md) |  |
 | [Audit summary — arch-memory / symbol-index manifest transport](./refactor-arch-memory-symbol-index-2026-07-audit-summary.md) |  |
 | [Audit Summary — refactor-architecture-debt-remainder-2026-07](./refactor-architecture-debt-remainder-2026-07-audit-summary.md) |  |
+| [Code audit summary: reference liveness](./reference-liveness-memory-check-audit-summary.md) |  |
 | [Audit Summary — Requirements Layer](./requirements-layer-audit-summary.md) |  |
 | [Audit convergence summary — runs-findings write-boundary hardening](./runs-findings-write-boundary-hardening-audit-summary.md) |  |
 | [Audit Summary — symbol-index-bugs](./symbol-index-bugs-audit-summary.md) |  |
