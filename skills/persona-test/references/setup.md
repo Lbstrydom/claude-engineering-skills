@@ -109,10 +109,14 @@ deployed". → `references/run-loop-detail.md` §Phase 1b.
 §Own-app short-circuit). The script deletes every Cache Storage entry on the
 origin, offline user data included, so on any other origin skip it and log
 `[cache-bust] skipped (not an own app); fresh assets not guaranteed`.
+The script acts on whatever page is open: `browser_navigate({url})` first, and
+put the target's origin in `TARGET`.
 
 ```js
 // browser_evaluate
 (async () => {
+  const TARGET = 'https://the-app.example';   // origin of `url`
+  if (location.origin !== TARGET) return { unregistered: 0, cachesDeleted: 0, failed: [`wrong-origin ${location.origin}`] };
   const failed = [];
   const list = (get, label) => get().catch(() => { failed.push(label); return []; });
   const remove = async (items, op, label) => (await Promise.all(items.map(async (item) => {
@@ -120,13 +124,15 @@ origin, offline user data included, so on any other origin skip it and log
     if (!ok) failed.push(label(item));
     return ok;
   }))).filter(Boolean).length;
-  // Both globals are undefined on non-secure origins; `?.` alone still throws there.
-  const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+  // Undefined on non-secure origins, and reading either can THROW where storage is blocked.
+  const read = (get, label) => { try { return get(); } catch { failed.push(label); return null; } };
+  const sw = read(() => navigator.serviceWorker, 'sw-blocked');
+  const store = read(() => globalThis.caches, 'caches-blocked');
   const regs = sw ? await list(() => sw.getRegistrations(), 'list-sw') : [];
-  const keys = typeof caches !== 'undefined' ? await list(() => caches.keys(), 'list-caches') : [];
+  const keys = store ? await list(() => store.keys(), 'list-caches') : [];
   return {
     unregistered: await remove(regs, (r) => r.unregister(), (r) => `sw ${r.scope}`),
-    cachesDeleted: await remove(keys, (k) => caches.delete(k), (k) => `cache ${k}`),
+    cachesDeleted: await remove(keys, (k) => store.delete(k), (k) => `cache ${k}`),
     failed,
   };
 })()
