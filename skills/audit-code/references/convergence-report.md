@@ -34,10 +34,12 @@ mid-round state, never a reportable one). Step 6 renders the current
 round's finalized pass/wave rows plus the once-resolved `arch-memory` row —
 not cumulative across rounds for the former.
 
-`not-reached` is rare here: all five passes and three mechanical waves
-execute unconditionally every round by design, and Step 5.0b's full-scope
-detector re-run is mandatory for convergence to be assessed at all. If it
-appears, it signals an aborted run (killed process, hard timeout).
+A Round 1 run selects every pass that fits the repo. An R2+ round may run a
+chosen subset (`--passes`, `references/r2-plus-mode.md`): a pass or wave left out
+on purpose is `ineligible (not selected this round: --passes …)`, never
+`not-reached`. `not-reached` therefore still means an aborted run (killed
+process, hard timeout). Step 5.0b's full-scope detector re-run is mandatory for
+convergence to be assessed at all.
 
 ## Step 6 — wave rows over a change they could not read
 

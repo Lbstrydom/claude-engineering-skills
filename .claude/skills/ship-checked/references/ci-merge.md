@@ -60,7 +60,8 @@ node scripts/ci-merge.mjs --train --pr "123@$h123,124@$h124" --lease-wait 30
 
 - **One PR at a time, in the order given.** PR 124 is not read until 123 has merged or been skipped.
 - **Skip, never retry.** A PR that is red, whose head is not its pin, that conflicts, or that times out is reported with
-  its reason and the train moves on. Exit 1 if any PR was skipped, else 3 if one timed out, else 0.
+  its reason and the train moves on. Exit 1 if any PR was skipped for a reason other than a timeout (or a deploy failed,
+  or a merge is unverified), else 3 if a PR or deploy timed out or a deploy was unmeasured, else 0.
 - **A rerun never clears a red head.** Every check-run attempt and every commit status ever posted on the audited head
   and the head being merged is read; any failure (not `cancelled`, not an `--allow-fail` name) skips the PR
   (`failed-then-rerun`). The read covers what GitHub still lists (the 1000 most recent check suites). An unreadable or
