@@ -62,6 +62,8 @@ export const LedgerRowSchema = z.object({
   costUsd: z.number().nullable(),
   pricingVersion: z.string().nullable(),
   providerCostUsd: z.number().nullable().default(null),
+  // Worst-case price of a row that holds a timed-out call: the budget counts it, `costUsd` stays null (the true bill is unknown).
+  costCeilingUsd: z.number().nullable().default(null),
   state: z.enum(['ok', 'conformance-miss', 'provider-error', 'excluded']),
 });
 

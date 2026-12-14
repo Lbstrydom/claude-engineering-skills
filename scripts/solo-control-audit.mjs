@@ -401,7 +401,7 @@ async function cmdRun() {
             recordCall({ arm: label, unit: ledgerUnit, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: rep, resolvedModel: model, recipient, usage: null, state: 'provider-error' });
             break cells;
           }
-          const beforeRetry = (u, noUsage) => retryBudgetVerdict(readLedger(CALL_LEDGER_PATH), budgetUsd, u, model, costFromUsage, { replyWithoutUsage: noUsage });
+          const beforeRetry = (u, noUsage, timedOutUsage) => retryBudgetVerdict(readLedger(CALL_LEDGER_PATH), budgetUsd, u, model, costFromUsage, { replyWithoutUsage: noUsage, timedOutUsage });
           const r = recipient === 'anthropic'
             ? await runPass(anthropicClient, model, passName, chunk, { reasoningEffort, beforeRetry })
             : await runDeepseekPass(deepseekClient, model, passName, chunk, { reasoningEffort, beforeRetry });
@@ -425,7 +425,7 @@ async function cmdRun() {
           }
           recordCall({
             arm: label, unit: ledgerUnit, commit: sha, purpose: 'pass', pass: passName, chunkIndex, repeatIndex: rep,
-            resolvedModel: model, recipient, usage: r.usage, state: cellState, usageUnknown: usageUnknownFor(r, fp),
+            resolvedModel: model, recipient, usage: r.usage, state: cellState, usageUnknown: usageUnknownFor(r, fp), timedOutUsage: r.timedOutUsage,
           });
           if (r.budgetStop) { budgetHit = budgetBreached(budgetUsd) || { spentUsd: 0, reason: 'unmeasured', unmeasured: 1, complete: false }; break cells; }
           if (cellState !== 'provider-error') findings.push(...r.findings);
