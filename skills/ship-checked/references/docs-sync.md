@@ -35,9 +35,10 @@ It prints EVERY pending note, oldest first, each under an HTML comment naming
 its file — there can be more than one, because a ship does not happen after
 every note. Prepend them, in that order, as a single
 `### Consumer Verification (previous ship)` subsection above the new entry —
-see `status-md-format.md`. Then delete exactly the notes you just
-prepended, with the `pending-note clear --notes …` line the read printed for
-you. Pass those names verbatim: a note that arrived between the read and the
+see `status-md-format.md`. **Do not delete them yet**: until the entry is
+committed, a note file is the only durable copy. After Step 6.3's commit
+holds the entry, delete exactly the notes you prepended, with the
+`pending-note clear --notes …` line the read printed for you. Pass those names verbatim: a note that arrived between the read and the
 clear must survive to the next drain, which is why `clear` refuses to delete
 everything it happens to find. (Where the notes live and why:
 `flow-rationale.md` §Step 2 — read when a note seems missing.)
