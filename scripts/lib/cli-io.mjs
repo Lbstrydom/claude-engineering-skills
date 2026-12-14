@@ -401,6 +401,32 @@ export function assertKnownFlags(argv, known, { cli = 'cli', from = 2 } = {}) {
   }
 }
 
+/**
+ * For a CLI that takes NO positional operands: everything after the POSIX `--`
+ * terminator would be neither validated nor consumed, so refuse it instead of
+ * discarding it — and never read it as a flag. Pair with `assertKnownFlags`,
+ * which stops validating at the same boundary.
+ *
+ * @param {string[]} argv typically `process.argv`
+ * @param {{cli?: string, hint?: string, from?: number}} [opts]
+ * @throws {ArgvError}
+ */
+export function assertNoOperandsAfterTerminator(argv, { cli = 'cli', hint = '', from = 2 } = {}) {
+  const stop = argv.indexOf('--', from);
+  const trailing = stop < 0 ? [] : argv.slice(stop + 1);
+  if (trailing.length === 0) return;
+  throw new ArgvError(
+    `${cli}: no positional operands are accepted, but ${trailing.length} token(s) follow "--" `
+    + `(${JSON.stringify(trailing.slice(0, 3))}${trailing.length > 3 ? ', …' : ''}).${hint ? ` ${hint}` : ''}`,
+  );
+}
+
+/** `--name=value` → `['--name', 'value']`; a bare token → `[token, null]`. */
+export function splitInlineValue(token) {
+  const eq = token.startsWith('--') ? token.indexOf('=') : -1;
+  return eq < 0 ? [token, null] : [token.slice(0, eq), token.slice(eq + 1)];
+}
+
 // ── Termination ─────────────────────────────────────────────────────────────
 
 /** Idempotence guard: `running` → `finishing` → `exited`. */
