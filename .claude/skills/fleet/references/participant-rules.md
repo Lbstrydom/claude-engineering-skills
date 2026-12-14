@@ -59,7 +59,7 @@ You are one of several concurrent sessions coordinated by /fleet.
    `acquire --token`, never a bare re-acquire (refused while your name holds the slot; a second session of one checkout needs
    its own `--id`); once your repo's turn is over and another repo waits, a renewal is refused too. `lease status` shows the slot, the
    windows other repos announced and the peak-cost hours; `fleet next` mentions them too. A dependency install (`npm ci` and
-   the like) counts as heavy for the window check: check `lease status` before it. `skills:hydrate` (step 0) is NOT that install:
+   the like) counts as heavy for the window check: check `lease status` before it. hydrating the worktree (step 0) is NOT that install:
    it only copies the gitignored tooling in from the main checkout, and in a consumer worktree the lease CLI does not exist until
    it has run - so hydrate first, then check the lease before any install. The lease says whether the slot is
    free; the coordinator still decides who goes next, and a `hold` or directive from them outranks it.

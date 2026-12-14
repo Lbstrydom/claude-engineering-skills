@@ -153,4 +153,4 @@ situations — read them only when the trigger applies.
 | `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run it outside Claude Code. |
 | `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record or purge one. |
 | `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want usage data. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` and no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
