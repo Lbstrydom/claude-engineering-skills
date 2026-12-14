@@ -241,3 +241,28 @@ Dismissed: H1 (`round-signals.mjs` belongs to Cluster D, not yet on main) and M2
 2. **The noise rule is unchanged (median <= 5, max <= 12), with no post-hoc revision.** The skills-surface entries are redesigned (merge only true redundancy, narrow distinguishable triggers, count individual checks), the instrument is frozen, and the re-test runs on PRs merged after the freeze, as a later task.
 3. **Ship observe-only.** Fire-logging is ON; prompt injection is OFF by default (`AUDIT_CHECKLIST_INJECT=1` opts in); AGENTS.md is untouched. **End date: 2026-12-06 or 150 merged PRs, whichever comes first.** At the end date the fire log is reviewed and the checklist is kept, redesigned or retired.
 4. **The kernel target stays 10-15K for now.** The shrink becomes a separate plan for Louis: a full 217-unit inventory with four dispositions (`kernel`, `checklist`, `enforced`, `relocated`), and a check that each `enforced:` gate really fails on the mistake before its AGENTS.md text becomes a pointer.
+
+## Confirmation run and sensitivity re-score (2026-12-14)
+
+**Confirmation (frozen instrument, run once): PASS by the tool.** 30 PRs (#655-#683, all after the freeze), median 2 (≤5), max 11 (≤12),
+for entries and for checks; incidents 13/13 fired, controls 39/39. No incident PR fell inside the window.
+
+```powershell
+node scripts/checklist-pilot.mjs --replay --confirmation --tip 86bf0df9996ce0b7a0a0c518598722d3a91c23ee --skip 0 --count 30 --json
+```
+
+**Its checks figure measured nothing:** an entry counts `checks` (default 1) and none of the 39 declares it (finding `be2de519b4f5`).
+
+**Sensitivity re-score, same 30 PRs: FAIL.** Checks median 3, max **18** (limit 12); four PRs exceed it (#664 18, #655 17, #660 16, #671 16).
+This is not a second confirmation: the counts are hand judgments made after the run, kept outside the frozen files (`verify-frozen` still passes).
+
+- Rule, fixed before counting: see `rule` in [the counts file](checklist-pilot-check-counts.json).
+- Blind count (a fresh subagent given only the rule and the 39 texts): 69 checks. A [second count](checklist-pilot-check-counts-second.json)
+  by the session that ran the confirmation: 70. They agree on 38 of 39 (`learning-repo-name-is-owner-slash-repo`: 1 vs 2) and give the same
+  median and max. Both counters are the same model, so agreement is not independent proof.
+
+Save the replay's `--json` output to a file, then:
+
+```powershell
+node scripts/checklist-recount.mjs --replay-json replay.json
+```
