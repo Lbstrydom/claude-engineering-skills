@@ -56,8 +56,11 @@ export function getPathRulesContext(args = {}) {
   const redact = args.redact ?? redactSecrets;
   const r = collectPathRules({ ...args, redact });
   // File names and reasons are repository data: redacted before they reach stderr or the round record.
-  const item = (o) => ({ file: redact(o.file), reason: redact(o.reason) });
-  return { ...r, selected: r.selected.map((f) => redact(f)), omitted: r.omitted.map(item), problems: r.problems.map(item), warning: r.warning && redact(r.warning) };
+  // Our own "redaction failed" reason stays readable even when the redactor is the thing that broke.
+  const item = (o) => ({ file: redact(o.file), reason: o.reason === 'redaction failed' ? o.reason : redact(o.reason) });
+  let warning = r.warning && redact(r.warning);
+  if (warning?.includes(REDACTION_FAILED)) warning = 'rule diagnostics withheld: redaction failed';
+  return { ...r, selected: r.selected.map((f) => redact(f)), omitted: r.omitted.map(item), problems: r.problems.map(item), warning };
 }
 
 function collectPathRules({ targetPaths = [], baseDir = process.cwd(), maxChars = DEFAULT_MAX_CHARS, env = process.env, fs, redact }) {
