@@ -106,9 +106,19 @@ EPOCH=$(date +%s)
 MODELS="claude-opus-5-5,gpt-6.1-terra"   # the models that actually did the work this ship
 GATE=not-run                     # passed | converged | waived | not-run — see AI-Gate above
 
-node scripts/ship-commit.mjs --message-file ".claude/tmp/ship-commit-msg-$EPOCH.txt" --skill ship-checked --models "$MODELS" --gate "$GATE" --expect-head "$SHIP_HEAD" --expect-branch "$SHIP_BRANCH" --path scripts/lib/*.mjs --path tests/*.test.mjs
-git push origin "$SHIP_BRANCH"
+DEST=main                        # the branch this change targets
+node scripts/ship-commit.mjs --message-file ".claude/tmp/ship-commit-msg-$EPOCH.txt" --skill ship-checked --models "$MODELS" --gate "$GATE" --expect-head "$SHIP_HEAD" --expect-branch "$SHIP_BRANCH" --path "path/to/your-file" --path "path/to/your-test" --path status.md &&   # your files; the status entry ships WITH them
+  SHIP_COMMIT=$(git rev-parse HEAD) && [ "$(git rev-parse "$SHIP_COMMIT^")" = "$SHIP_HEAD" ] &&   # still ours
+  git fetch -q origin "$DEST" &&
+  node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head "$SHIP_COMMIT" --text-file .claude/tmp/pr-body.md &&   # 0.5j: BLOCKS
+  git push origin "$SHIP_COMMIT:refs/heads/${SHIP_BRANCH:?detached HEAD: set SHIP_BRANCH to the destination branch first}"   # push exactly what the gate read
 ```
+
+The chain is the order: **commit, budget gate (0.5j), push**. A non-zero gate
+leaves the commit local and unpushed. The `--path` list must name the status
+entry file (`status.md`, or the new `docs/status/entries/` file). Run the
+`pending-note clear` line from Step 2 (`docs-sync.md`) only after
+`git show "$SHIP_COMMIT":status.md` (or the entry file) shows the drained notes.
 
 Identity is a precondition, not a warning: a concurrent session can move HEAD
 between your first command and your commit. **On a detached HEAD** pass
