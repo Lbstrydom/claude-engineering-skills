@@ -102,7 +102,7 @@ Use the template + fix-type assertion map in
 Run and record in **one call** — the runner runs Playwright, parses the JSON report and writes both rows:
 
 ```bash
-SPEC=tests/e2e/*.spec.js
+SPEC=tests/e2e/fix-name.spec.js   # the ONE file Step 2 wrote; assignment does not expand a glob
 COMMIT=$(git rev-parse HEAD)
 node scripts/ux-lock-run.mjs spec --spec "$SPEC" --commit "$COMMIT" --run-context manual --source-kind manual --strict-selectors
 ```
@@ -128,7 +128,9 @@ time-series tracking across verify runs.
 
 ```bash
 COMMIT=$(git rev-parse HEAD)
-node scripts/ux-lock-run.mjs verify --plan docs/plans/*.md --spec tests/e2e/verify-*.spec.js --plan-id PLAN_UUID --commit "$COMMIT" --url BASE_URL --strict-selectors
+PLAN_FILE=my-plan.md                      # the plan passed to verify
+SPEC_FILE=tests/e2e/verify-slug.spec.js   # the spec Step V2 generated
+node scripts/ux-lock-run.mjs verify --plan "$PLAN_FILE" --spec "$SPEC_FILE" --plan-id PLAN_UUID --commit "$COMMIT" --url BASE_URL --strict-selectors
 ```
 
 **Verify is a report, not a blocker** — it exits 0 even when criteria fail; non-zero means the spec could not RUN. Exit 4 (`error.code: PERSIST_FAILED`) means it RAN but its run or criterion rows were NOT recorded. **Nothing gates on this today** — do not tell the user a failing verify blocks shipping.

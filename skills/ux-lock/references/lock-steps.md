@@ -89,7 +89,7 @@ sequence (run → hand-parse → `record-regression-spec` → `record-regression
 that left the tables empty whenever a step was skipped or mis-parsed:
 
 ```bash
-SPEC=tests/e2e/*.spec.js
+SPEC=tests/e2e/fix-name.spec.js   # the ONE file Step 2 wrote; assignment does not expand a glob
 COMMIT=$(git rev-parse HEAD)
 node scripts/ux-lock-run.mjs spec --spec "$SPEC" --commit "$COMMIT" --run-context manual --source-kind manual --strict-selectors
 ```

@@ -48,7 +48,7 @@ it). → `references/artifact-context.md` §Why the focal artifact comes first /
 architecture) is attached, or what the policy pack and budgets contain.
 
 `--with-artifact` is an **egress seam** — it reads an operator-supplied
-path and sends it to OpenAI and Gemini. Sensitive paths, symlinks resolving
+path and sends it to the selected providers (public: OpenAI and Gemini; Azure: OpenAI and Foundry Claude). Sensitive paths, symlinks resolving
 to sensitive targets, and symlinks escaping the repo are refused and
 reported, never sent; secrets inside a permitted file are redacted. A
 refusal never aborts the round — the other artifacts still go, and the

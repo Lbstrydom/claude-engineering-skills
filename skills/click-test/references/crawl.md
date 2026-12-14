@@ -60,7 +60,7 @@ For each route in `routes`:
    - `readiness-timeout` — readiness selector never matched within timeout
    - `scanner-error` — `browser_evaluate` threw or returned schema-invalid shape
    - `skipped-external-anchor` — route resolved to a different origin
-4. If state is `scanned`, run **Phase 4 — Static scan** (one pass per settled DOM state — see Reminders)
-5. If `with_modals` AND state is `scanned`, run **Phase 4b — Dynamic-surface scan**
+4. If readiness was met (no status above applies), run **Phase 4 — Static scan** (one pass per settled DOM state — see Reminders)
+5. If `with_modals` AND the scan output validated, run **Phase 4b — Dynamic-surface scan**
 6. Record findings tagged with `{device, route, coverageStatus, via}`; record per-route
    element counts and dynamic-surface counts in the run metrics (Phase 4 schema).

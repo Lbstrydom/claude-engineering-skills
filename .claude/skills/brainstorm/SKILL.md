@@ -84,7 +84,7 @@ empty, ask the user what they want to brainstorm and stop.
 
 ## Step 1 — Kickoff
 
-Print a short kickoff carrying the providers, the SID (needed for `--continue-from` and `save`) and the topic's first 80 chars — card template in `references/rendering.md`.
+Compute the session id first (`SID=$(date +%s%3N)`, via Bash), then print a short kickoff carrying the providers, the SID (needed for `--continue-from` and `save`) and the topic's first 80 chars — card template in `references/rendering.md`.
 
 ---
 
@@ -95,7 +95,7 @@ pipe it to the helper. A shell heredoc, or the topic interpolated
 into a command string, are both shell-injection / delimiter-collision
 risks, so use neither (Plan v6 §2.1, Gemini-G1 v1+v2).
 
-1. Compute a session ID: `SID=$(date +%s%3N)` (epoch ms) — run via Bash.
+1. Use the `SID` computed in Step 1.
 2. Use `Write` (Claude tool) to create the file:
    - Path: `.claude/tmp/brainstorm-$SID.txt`
    - Content: the topic verbatim (no escaping, no transformation)

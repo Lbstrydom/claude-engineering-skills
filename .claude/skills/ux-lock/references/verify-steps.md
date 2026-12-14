@@ -44,7 +44,9 @@ old model-remembered run → parse → `record-plan-verify-run` →
 
 ```bash
 COMMIT=$(git rev-parse HEAD)
-node scripts/ux-lock-run.mjs verify --plan docs/plans/*.md --spec tests/e2e/verify-*.spec.js --plan-id PLAN_UUID --commit "$COMMIT" --url BASE_URL --strict-selectors
+PLAN_FILE=my-plan.md                      # the plan passed to verify
+SPEC_FILE=tests/e2e/verify-slug.spec.js   # the spec Step V2 generated
+node scripts/ux-lock-run.mjs verify --plan "$PLAN_FILE" --spec "$SPEC_FILE" --plan-id PLAN_UUID --commit "$COMMIT" --url BASE_URL --strict-selectors
 ```
 
 (`--strict-selectors`: verify specs are newly generated, so the selector-policy
