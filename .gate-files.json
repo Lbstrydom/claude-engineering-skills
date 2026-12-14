@@ -43,6 +43,18 @@
       "allowanceDefaultKey": "limitChars"
     },
     {
+      "path": ".hidden-spawn-baseline.json",
+      "kind": "numeric-cap",
+      "knownFields": [
+        "_description",
+        "total",
+        "ids"
+      ],
+      "allowanceKeys": [
+        "ids"
+      ]
+    },
+    {
       "path": ".stdout-flush-baseline.json",
       "kind": "numeric-cap",
       "knownFields": [
@@ -193,6 +205,10 @@
     },
     {
       "path": "scripts/check-stdout-flush.mjs",
+      "kind": "opaque"
+    },
+    {
+      "path": "scripts/check-hidden-spawns.mjs",
       "kind": "opaque"
     },
     {
@@ -375,6 +391,12 @@
       "id": "stdout-flush",
       "argv": [
         "scripts/check-stdout-flush.mjs"
+      ]
+    },
+    {
+      "id": "hidden-spawns",
+      "argv": [
+        "scripts/check-hidden-spawns.mjs"
       ]
     },
     {

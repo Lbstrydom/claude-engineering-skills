@@ -822,7 +822,7 @@
       "category": "diagnostic"
     },
     "spawn:hidden:gate": {
-      "description": "Drift gate for console windows on Windows (part of `npm run check`): a new use of child_process outside scripts/lib/child-process.mjs, which spawns hidden by default, fails. Baseline: .hidden-spawn-baseline.json.",
+      "description": "Drift gate for console windows on Windows (enforced by tests/hidden-spawns.test.mjs in `npm test`): a new use of child_process outside scripts/lib/child-process.mjs, which spawns hidden by default, fails. Baseline: .hidden-spawn-baseline.json.",
       "category": "diagnostic"
     },
     "help:readonly:gate": {

@@ -15,7 +15,8 @@ import { parse } from '@babel/parser';
 import { collectImportClosure } from '../module-graph.mjs';
 
 // ANY way of reaching child_process: a static import (named, aliased, namespace or default), require, or a dynamic import.
-const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:node:)?child_process['"]/;
+// `child-process.mjs` is this repo's hidden-window wrapper: a module importing it spawns just the same.
+const CHILD_PROCESS = /(?:from|require\s*[(]|import\s*[(])[^'"`]{0,20}['"](?:(?:node:)?child_process|(?:[.]{1,2}\/)[^'"`]*child-process[.]mjs)['"]/;
 const SCRIPT_LITERAL = /['"`]((?:\.\/)?scripts\/[A-Za-z0-9_./-]+\.mjs)['"`]/g;
 const SCRIPTS_HEAD = /^(?:\.\/)?scripts(?:\/|$)/;
 

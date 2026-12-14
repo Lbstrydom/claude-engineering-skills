@@ -6,7 +6,7 @@
  * On Windows a console program spawned by a console-less process (a detached
  * worker, a GUI host) opens a visible window unless the spawn passes
  * `windowsHide`. `scripts/lib/child-process.mjs` passes it by default; this gate
- * keeps callers on that wrapper.
+ * keeps callers on that wrapper. It is enforced by tests/hidden-spawns.test.mjs.
  *
  * What is an offender:
  *   - under `scripts/`: any import, re-export, dynamic import or require of

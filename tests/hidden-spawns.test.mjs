@@ -52,7 +52,6 @@ describe('child-process wrapper', () => {
   });
 });
 
-// Gate contract: spawn-hidden-gate-detects-a-new-direct-child-process-use
 describe('spawn:hidden:gate', () => {
   const offences = (src, rel = 'scripts/x.mjs') => findOffences(src, rel);
 

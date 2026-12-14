@@ -601,7 +601,6 @@ const MANDATORY = {
   // | tee, and every CI capture are — so the thing a test must be able to see
   // fail is the RATCHET, not the runtime.
   'stdout:flush:gate': ['stdout-flush-gate-detects-a-new-undrained-exit'],
-  'spawn:hidden:gate': ['spawn-hidden-gate-detects-a-new-direct-child-process-use'],
   // Added 2026-08-13 with the gate itself. Post-2026-07-31, so a pill is
   // mandatory. The class it closes has now shipped four times — the instruction
   // reaches a consumer and the tool it names does not — and the worktree

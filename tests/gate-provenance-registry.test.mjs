@@ -122,7 +122,7 @@ test('glob: ** is segment-aware - a/**/b matches zero, one and many middle segme
 });
 
 // ── census: gate entry points and contract implementations ──────────────────────────────────────────────────────────
-import { protectedClosure } from '../scripts/lib/gate-provenance/protected-set.mjs';
+import { protectedClosure, subprocessScripts } from '../scripts/lib/gate-provenance/protected-set.mjs';
 
 const trackedSet = new Set(tracked);
 const readTracked = (p) => (trackedSet.has(p) ? fs.readFileSync(path.join(ROOT, p), 'utf8') : null);
@@ -184,6 +184,13 @@ const fakeSide = (registry, contents) => {
   return { registry, files, set, read: (p) => (set.has(p) ? contents[p] : null) };
 };
 const regOf = (files, gates = []) => parseRegistry(JSON.stringify({ version: 1, files, gates })).registry;
+
+test('the hidden-window wrapper counts as child_process for spawn detection', () => {
+  const files = new Set(['scripts/x.mjs']);
+  const src = "import { spawn } from '../child-process.mjs';\nspawn(process.execPath, ['scripts/x.mjs']);";
+  assert.deepEqual(subprocessScripts(src, files), ['scripts/x.mjs']);
+  assert.deepEqual(subprocessScripts("// child-process.mjs\nconst a = 'scripts/x.mjs';", files), []);
+});
 
 test('aliased spawns: a module importing child_process under ANY binding that names a script literal spawns it', () => {
   const files = new Set(['scripts/g.mjs', 'scripts/h.mjs']);
