@@ -41,11 +41,10 @@ this step; its own remediation gate is Step R.
   BASE=$([ -n "$(git status --porcelain)" ] && echo HEAD || echo HEAD~1)   # or the plan commit / --baseline-ref
   { git diff "$BASE" --name-only; git ls-files --others --exclude-standard; } | sort -u
   ```
-  The list is only the first filter: a change outside the files and directories the
-  plan names cannot count. Then **read the diff of the matching files** and name the
-  planned step a change carries out. **EMPTY** means you cannot name one: an
-  unrelated comment edit or stray note, even in a planned file, is not an
-  implementation.
+  Then **read the changes** (`git diff "$BASE"` for tracked files, the whole file
+  for an untracked one) and name the planned step one of them carries out; the
+  paths the plan names say where to look first. **EMPTY** means you cannot name
+  one: an unrelated edit or stray note is not an implementation, wherever it is.
   If empty → **do NOT audit a no-op.** Tell the operator the plan looks
   unimplemented and offer the fork, naming the EXACT command for each side
   (adding `--autonomous` to a `code` run does nothing): (1) re-run as
