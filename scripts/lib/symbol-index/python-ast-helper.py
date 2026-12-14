@@ -41,6 +41,19 @@ def _decode(raw):
     return text
 
 
+def _docstring_nodes(tree):
+    """ids of the string constants that are a module, class or function docstring."""
+    owners = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    return {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, owners) and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+        and isinstance(node.body[0].value.value, str)
+    }
+
+
 def _mentions_of(tree, word):
     """How many times ``word`` appears as an identifier or string in the WHOLE
     tree: names in any context, attribute names, import names and aliases,
@@ -50,7 +63,10 @@ def _mentions_of(tree, word):
     ``global __all__`` in a function, ``globals()['__all__']``,
     ``sys.modules[__name__].__all__``) surfaces as one more mention."""
     count = 0
+    docstrings = _docstring_nodes(tree)
     for node in ast.walk(tree):
+        if id(node) in docstrings:
+            continue  # prose: it can neither rebind nor reach the name
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value != word and word in node.value:
             # A string that merely CONTAINS it (exec("__all__.append('x')"), a
             # docstring) is opaque: count it, so the literal is not trusted.

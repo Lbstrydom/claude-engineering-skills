@@ -83,102 +83,116 @@ export function discoverPlans(root = process.cwd()) {
       continue;
     }
     for (const name of entries) {
-      if (!name.endsWith('.md')) continue;
-      if (AUDIT_SUMMARY_RE.test(name)) continue;
-      let raw;
-      try { raw = fs.readFileSync(path.join(dir, name), 'utf-8').replace(/\r\n/g, '\n'); }
-      catch (err) {
-        // ENOENT here = a file vanished between readdir and read (race) —
-        // skip it. Any other fault is surfaced rather than swallowed.
-        if (err.code !== 'ENOENT') out.readErrors.push(`${rel}/${name}: ${err.code || err.message}`);
-        continue;
-      }
-      // Metadata is front-matter — only the header (before the first H2)
-      // is scanned, so a `Date:`-shaped line in the plan body is not
-      // mistaken for metadata.
-      const header = raw.split(/\n##\s/)[0];
-      const dateM = header.match(/^-?\s*\*\*?Date\*\*?:\s*(.+)$/m) || header.match(/^Date:\s*(.+)$/m);
-
-      const firstH1 = raw.match(FIRST_H1_RE);
-      const h1Text = firstH1 ? firstH1[1].trim() : null;
-      const planH1 = h1Text ? h1Text.match(PLAN_TITLE_RE) : null;
-      const parsed = parsePlanStatus(raw);
-
-      // Inclusion is the UNION of the two signals, deliberately:
-      //   • a `Status:` line — the documented rule ("docs/plans/ — a unit of work
-      //     with a Status: line"), which recovers the real plans whose H1 is
-      //     free-form; OR
-      //   • a `# Plan:` H1 — so a plan that is MISSING its metadata still shows
-      //     up (flagged `malformed`) instead of silently vanishing. Hiding a
-      //     half-written plan is the silent-skip failure this dashboard exists to
-      //     avoid; surfacing it is what gets it fixed.
-      // Neither signal ⇒ genuinely not a plan.
-      //
-      // `parsed.raw` (not a local regex) is the ONLY status reader here. An
-      // earlier revision kept a second, looser `statusM` pattern for display
-      // while bucketing on `parsed` — so a plan whose Status line the two
-      // disagreed about rendered under "Active" with the text "Complete".
-      // One contract, one parser.
-      const hasStatusLine = parsed.raw != null;
-      if (!hasStatusLine && !planH1) continue;
-
-      // Bucket by STATUS, never by directory. An unrecognized/absent status
-      // sorts to `active` deliberately — it is work needing attention, and
-      // hiding it under "completed" would bury it.
-      const bucket = parsed.ok && parsed.kind === 'terminal' ? 'completed' : 'active';
-
-      // Title: prefer the `# Plan: X` form, else the raw first H1, else the
-      // filename — free-form H1s are real and must not cost a plan its title.
-      const planTitle = planH1 ? planH1[1].trim() : (h1Text ?? name.replace(/\.md$/, ''));
-
-      const date = dateM ? dateM[1].trim() : null;
-      // A plan is malformed if Date is missing/unparseable OR its Status does
-      // not conform to the closed vocabulary (the same call `plans:status` gates
-      // on) — so the dashboard and the lint agree on what "malformed" means.
-      const dateParseable = date != null && !Number.isNaN(Date.parse(date));
-      const malformed = !dateM || !parsed.ok || !dateParseable;
-      if (malformed) out.anyMalformed = true;
-      out[bucket].push({
-        title: planTitle,
-        path: `${rel}/${name}`,
-        status: parsed.raw ?? null,
-        // Non-null ONLY when the Status line is duplicated, so a surface can name
-        // the conflicting values instead of showing a bare "malformed" badge the
-        // operator has to open the file to interpret. `null` on every healthy
-        // plan (the key is always present), so a renderer checks for null.
-        statusConflict: parsed.rawStatusValues ?? null,
-        date,
-        malformed,
-        // Full body for inline render in the dashboard's Plans tab.
-        // Lets us bypass VS Code's flaky Mermaid preview entirely —
-        // the dashboard loads mermaid via CDN and renders cleanly.
-        body: raw,
-      });
+      const raw = readPlanFile(dir, rel, name, out.readErrors);
+      const plan = raw === null ? null : toPlanRecord(rel, name, raw);
+      if (!plan) continue;
+      if (plan.record.malformed) out.anyMalformed = true;
+      out[plan.bucket].push(plan.record);
     }
   }
-  // Sort by parsed timestamp (newest first), NOT by raw date string.
-  // String sort of mixed formats ("2026-05-22" vs "May 22, 2026") breaks
-  // chronological order. Unparseable dates sink to the bottom; path used
-  // as the tiebreaker for stable ordering across equivalent timestamps.
-  //
-  // Use comparison operators rather than subtraction — `tsOf` returns
-  // -Infinity for unparseable dates, and `-Infinity - (-Infinity)` is
-  // NaN, which would violate the Array.sort comparator contract when
-  // two unparseable plans collide (Gemini-R1-G1).
-  const tsOf = (s) => {
-    const t = Date.parse(String(s || ''));
-    return Number.isNaN(t) ? -Infinity : t;
-  };
-  const byDateDesc = (a, b) => {
-    const tA = tsOf(a.date);
-    const tB = tsOf(b.date);
-    if (tA !== tB) return tB > tA ? 1 : -1;
-    return a.path.localeCompare(b.path);
-  };
   out.active.sort(byDateDesc);
   out.completed.sort(byDateDesc);
   return out;
 }
+
+/** One plan file's text (EOLs folded), or null when it is not a candidate or cannot be read (recorded unless it vanished). */
+function readPlanFile(dir, rel, name, readErrors) {
+  if (!name.endsWith('.md') || AUDIT_SUMMARY_RE.test(name)) return null;
+  try { return fs.readFileSync(path.join(dir, name), 'utf-8').replace(/\r\n/g, '\n'); }
+  catch (err) {
+    // ENOENT here = a file vanished between readdir and read (race) —
+    // skip it. Any other fault is surfaced rather than swallowed.
+    if (err.code !== 'ENOENT') readErrors.push(`${rel}/${name}: ${err.code || err.message}`);
+    return null;
+  }
+}
+
+/** The dashboard record for one plan document and the bucket it belongs in, or null when it is not a plan. */
+function toPlanRecord(rel, name, raw) {
+  // Metadata is front-matter — only the header (before the first H2)
+  // is scanned, so a `Date:`-shaped line in the plan body is not
+  // mistaken for metadata.
+  const header = raw.split(/\n##\s/)[0];
+  const dateM = header.match(/^-?\s*\*\*?Date\*\*?:\s*(.+)$/m) || header.match(/^Date:\s*(.+)$/m);
+
+  const firstH1 = raw.match(FIRST_H1_RE);
+  const h1Text = firstH1 ? firstH1[1].trim() : null;
+  const planH1 = h1Text ? h1Text.match(PLAN_TITLE_RE) : null;
+  const parsed = parsePlanStatus(raw);
+
+  // Inclusion is the UNION of the two signals, deliberately:
+  //   • a `Status:` line — the documented rule ("docs/plans/ — a unit of work
+  //     with a Status: line"), which recovers the real plans whose H1 is
+  //     free-form; OR
+  //   • a `# Plan:` H1 — so a plan that is MISSING its metadata still shows
+  //     up (flagged `malformed`) instead of silently vanishing. Hiding a
+  //     half-written plan is the silent-skip failure this dashboard exists to
+  //     avoid; surfacing it is what gets it fixed.
+  // Neither signal ⇒ genuinely not a plan.
+  //
+  // `parsed.raw` (not a local regex) is the ONLY status reader here. An
+  // earlier revision kept a second, looser `statusM` pattern for display
+  // while bucketing on `parsed` — so a plan whose Status line the two
+  // disagreed about rendered under "Active" with the text "Complete".
+  // One contract, one parser.
+  const hasStatusLine = parsed.raw != null;
+  if (!hasStatusLine && !planH1) return null;
+
+  // Bucket by STATUS, never by directory. An unrecognized/absent status
+  // sorts to `active` deliberately — it is work needing attention, and
+  // hiding it under "completed" would bury it.
+  const bucket = parsed.ok && parsed.kind === 'terminal' ? 'completed' : 'active';
+
+  // Title: prefer the `# Plan: X` form, else the raw first H1, else the
+  // filename — free-form H1s are real and must not cost a plan its title.
+  const planTitle = planH1 ? planH1[1].trim() : (h1Text ?? name.replace(/\.md$/, ''));
+
+  const date = dateM ? dateM[1].trim() : null;
+  // A plan is malformed if Date is missing/unparseable OR its Status does
+  // not conform to the closed vocabulary (the same call `plans:status` gates
+  // on) — so the dashboard and the lint agree on what "malformed" means.
+  const dateParseable = date != null && !Number.isNaN(Date.parse(date));
+  const malformed = !dateM || !parsed.ok || !dateParseable;
+  return {
+    bucket,
+    record: {
+      title: planTitle,
+      path: `${rel}/${name}`,
+      status: parsed.raw ?? null,
+      // Non-null ONLY when the Status line is duplicated, so a surface can name
+      // the conflicting values instead of showing a bare "malformed" badge the
+      // operator has to open the file to interpret. `null` on every healthy
+      // plan (the key is always present), so a renderer checks for null.
+      statusConflict: parsed.rawStatusValues ?? null,
+      date,
+      malformed,
+      // Full body for inline render in the dashboard's Plans tab.
+      // Lets us bypass VS Code's flaky Mermaid preview entirely —
+      // the dashboard loads mermaid via CDN and renders cleanly.
+      body: raw,
+    },
+  };
+}
+
+// Sort by parsed timestamp (newest first), NOT by raw date string.
+// String sort of mixed formats ("2026-05-22" vs "May 22, 2026") breaks
+// chronological order. Unparseable dates sink to the bottom; path used
+// as the tiebreaker for stable ordering across equivalent timestamps.
+//
+// Use comparison operators rather than subtraction — `tsOf` returns
+// -Infinity for unparseable dates, and `-Infinity - (-Infinity)` is
+// NaN, which would violate the Array.sort comparator contract when
+// two unparseable plans collide (Gemini-R1-G1).
+const tsOf = (s) => {
+  const t = Date.parse(String(s || ''));
+  return Number.isNaN(t) ? -Infinity : t;
+};
+const byDateDesc = (a, b) => {
+  const tA = tsOf(a.date);
+  const tB = tsOf(b.date);
+  if (tA !== tB) return tB > tA ? 1 : -1;
+  return a.path.localeCompare(b.path);
+};
 
 /**
  * Read the observed-deps envelope from `.audit-loop/domain-deps-observed.json`.

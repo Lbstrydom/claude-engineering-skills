@@ -55,6 +55,7 @@ import {
   REJECTED_SUBDIR,
 } from './outbox-envelope.mjs';
 import { spillConfig } from './config.mjs';
+import { redactObject } from './redact.mjs';
 import { withFileLock } from './file-lock.mjs';
 import { normalizePostgresError } from './db/errors.mjs';
 
@@ -157,6 +158,15 @@ function fingerprintFor(writerId, payload, spec) {
 }
 
 /**
+ * The copy of a payload that may sit on disk (`spill/`, `lost/`, `rejected/` — the last two never drain): finding details quote
+ * source lines, so secrets are redacted. The live attempt still gets the original. A clean payload is returned unchanged.
+ */
+function redactForDisk(payload) {
+  const { redacted, count } = redactObject(JSON.parse(JSON.stringify(payload)), { depth: 64 });
+  return count > 0 ? redacted : payload;
+}
+
+/**
  * Perform a durable audit-store write.
  *
  * Write-ahead: the envelope lands on disk BEFORE the attempt, so a process that
@@ -214,7 +224,7 @@ export async function durableWrite(writerId, payload, { repoRoot = process.cwd()
     writerId,
     schemaVersion: spec.schemaVersion,
     enqueuedAt: new Date().toISOString(),
-    payload,
+    payload: redactForDisk(payload),
   };
 
   // Admission cap (decision 4). Checked BEFORE the write-ahead envelope, so a
