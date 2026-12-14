@@ -102,24 +102,26 @@ export const PREFLIGHT_REFERENCE = 'worktree-preflight.md';
 export const MARKER_KEY = '**Worktree preflight**';
 
 /**
- * Does the marker block name its command BY PATH, and does that path exist?
+ * Does the marker block run the hydrate bootstrap, BY PATH, and nothing else?
  *
- * Synced content must not name an `npm run` alias (AGENTS.md, seven shapes #5): the
- * sync rewrites a `node scripts/…` path into the consumer layout and cannot rewrite an
- * alias, which exists only where a consumer added it by hand. A block naming no command
- * at all fails too, so the check cannot pass having read nothing.
+ * Synced content must not name a package-manager script (AGENTS.md, seven shapes #5):
+ * the sync rewrites a `node scripts/…` path into the consumer layout and cannot rewrite
+ * an alias, which exists only where a consumer added it by hand. So: no package-manager
+ * invocation in any spelling, and the only `node` command is the bootstrap itself — an
+ * unrelated script, or none at all, would leave the reader with no working remedy.
  *
  * @param {string} rootDir
  * @param {{block?: string, fileExists?: (p: string) => boolean}} [io]
  * @returns {{ok: boolean, aliases: string[], paths: string[], missingPaths: string[]}}
  */
 export function checkMarkerCommand(rootDir, io = {}) {
-  const block = io.block ?? MARKER_BLOCK;
+  const block = (io.block ?? MARKER_BLOCK).replaceAll('\\`', '`');
   const exists = io.fileExists ?? fs.existsSync;
-  const aliases = [...block.matchAll(/\b(?:npm|pnpm|yarn|bun) run ([a-z0-9:_-]+)/gi)].map((m) => m[1]);
-  const paths = [...block.matchAll(/\bnode (scripts\/[\w./-]+\.mjs)/g)].map((m) => m[1]);
+  const aliases = [...block.matchAll(/\b(?:npm|pnpm|yarn|bun)\s+[\w:-]+(?:\s+[\w:-]+)?/gi)].map((m) => m[0]);
+  const paths = [...block.matchAll(/`node\s+([^`]+)`/g)].map((m) => m[1].trim());
   const missingPaths = paths.filter((p) => !exists(path.join(rootDir, p)));
-  return { ok: aliases.length === 0 && paths.length > 0 && missingPaths.length === 0, aliases, paths, missingPaths };
+  const onlyBootstrap = paths.length > 0 && paths.every((p) => p === LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC);
+  return { ok: aliases.length === 0 && onlyBootstrap && missingPaths.length === 0, aliases, paths, missingPaths };
 }
 
 /** The package.json script names a consumer's hydrate entry uses, read off the documented recipe. */

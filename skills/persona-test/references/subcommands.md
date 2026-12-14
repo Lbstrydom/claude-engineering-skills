@@ -14,8 +14,8 @@ ask the user.
 **Validate the URL before it reaches a shell.** It is user- or env-derived, and
 double quotes do **not** neutralise `$(…)` or backticks — the same defect class
 as the ADD payload below. Parse it with `new URL(value)` and reject it outright
-if the parse fails or the string contains any of `` $ ` ; | & < > ( ) `` or a
-newline. Only a value that survived that check is substituted below:
+if the parse fails or the string contains any of `` $ ` " \ ; | & < > ( ) ``, a
+space or a newline. Only a value that survived that check is substituted below:
 
 ```bash
 node scripts/cross-skill.mjs list-personas --url "<validated url>"

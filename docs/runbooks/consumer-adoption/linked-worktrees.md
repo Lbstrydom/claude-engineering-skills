@@ -102,9 +102,9 @@ the summary.
 > too. A reader who hit the failure and followed the old preflight pointer
 > therefore found nothing at either end and concluded no remedy existed —
 > reported 2026-08-27 after a session of manual workarounds. Since then the
-> worktree-preflight marker block in every SKILL.md carries the script below
-> **inline**, generated from the same `CONSUMER_HYDRATE_NPM_SCRIPT` constant, so
-> a blocked reader needs nothing but the skill file already in front of them.
+> worktree-preflight marker block in every SKILL.md names the tracked bootstrap
+> **by path**, and `references/worktree-preflight.md` beside it carries the script
+> below, so a blocked reader needs nothing but the skill in front of them.
 > This page keeps the rationale — the part they do not need while blocked.
 
 

@@ -258,11 +258,19 @@ describe('checkMarkerRemedies — the gate on the gate', () => {
     const root = path.resolve(import.meta.dirname, '..');
     const old = checkMarkerCommand(root, { block: '> Run\n> `npm run skills:hydrate` first' });
     assert.equal(old.ok, false);
-    assert.deepEqual(old.aliases, ['skills:hydrate']);
+    assert.deepEqual(old.aliases, ['npm run skills:hydrate']);
     const gone = checkMarkerCommand(root, { block: '`node scripts/no-such-file.mjs`' });
     assert.equal(gone.ok, false);
     assert.deepEqual(gone.missingPaths, ['scripts/no-such-file.mjs']);
     assert.equal(checkMarkerCommand(root, { block: 'no command here' }).ok, false);
+    const good = '`node scripts/hydrate-bootstrap.mjs`';
+    assert.equal(checkMarkerCommand(root, { block: good }).ok, true, 'control');
+    for (const bad of [
+      '`node scripts/check-worktree-preflight.mjs`', // an existing but unrelated script
+      '`node scripts/hydrate-bootstrap.mjs-extra`',
+      `${good} or \`yarn skills:hydrate\``,
+      `${good} or \`npm  run skills:hydrate\``,
+    ]) assert.equal(checkMarkerCommand(root, { block: bad }).ok, false, bad);
   });
 
   it('passes when package.json defines every named script', () => {

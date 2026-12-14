@@ -170,7 +170,8 @@ your builds are yours to trigger.
 git status   # should show: skill .md modifications, .gitignore append, manifest update, legacy file deletions
 git checkout -b chore/isolate-engineering-skills-tooling
 git add .gitignore scripts/.sync-manifest.json .claude/ .github/ .vscode/
-git add -u   # picks up legacy file deletions
+git add -u -- scripts/   # legacy file deletions only; never a repo-wide -u
+git diff --cached --stat # everything staged must be part of this migration
 git commit -m "chore: isolate engineering-skills tooling under scripts/.claude-skills/"
 git push -u origin chore/isolate-engineering-skills-tooling
 ```

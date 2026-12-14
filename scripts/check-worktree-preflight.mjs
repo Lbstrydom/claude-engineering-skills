@@ -117,7 +117,7 @@ function main() {
   if (!command.ok) {
     const code = command.aliases.length ? 'wtpf/marker-names-alias' : 'wtpf/marker-path-missing';
     process.stdout.write(
-      `${R}✗${X} MARKER_BLOCK ${D}${code} — name the command as \`node scripts/…\` by a path that exists `
+      `${R}✗${X} MARKER_BLOCK ${D}${code} — the only command must be \`node scripts/hydrate-bootstrap.mjs\`, an existing file, with no package-manager script `
       + `(aliases: ${command.aliases.join(', ') || 'none'}; missing: ${command.missingPaths.join(', ') || 'none'}; `
       + `paths named: ${command.paths.length}).${X}\n`,
     );
