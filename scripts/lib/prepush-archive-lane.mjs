@@ -70,6 +70,7 @@ export const ARCHIVE_LANE_CHECK_CLASSIFICATION = Object.freeze({
   'context:check': S('AGENTS.md / CLAUDE.md alignment and size cap'),
   'docs:check': S('docs placement discipline'),
   'docs:refs:gate': S('cited repo paths must resolve against a baseline', 'FAIL'),
+  'docs:context-refs:gate': S('paths and npm aliases named by agent-context files must exist', 'FAIL'),
   'docs:synced-links:gate': S('relative links in synced markdown'),
   'docs:architecture-intent:check': S('domain roster vs domain-map.json'),
   'plans:status': S('plan Status line conformity'),

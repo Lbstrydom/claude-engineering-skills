@@ -526,6 +526,9 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 > `.audit-loop/budget-crossings.json`, and refuses a second crossing without a net-neutral move, a census, a split or
 > Louis's `Budgets-override:` line, which agents never write. [Reference](docs/reference/budget-second-crossing.md).
 >
+> **A path, alias or index link an agent-context file names must exist** (`npm run docs:context-refs:gate`, in
+> `check`); `npm run memory:check` reports the same rot in the local memory notes, report-only.
+>
 > **Skill markdown may not grow.** `npm run skills:size:gate` ratchets every
 > `skills/**/*.md` (and the canonical shared references, never the generated copies)
 > in characters against `.skill-size-baseline.json`: a file over 12,000 chars (≈3K

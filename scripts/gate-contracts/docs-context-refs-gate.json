@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "gate": "docs:context-refs:gate",
+  "guards": "every repo path and npm alias an agent-context file names still exists",
+  "gates": [
+    {
+      "id": "context-refs-rejects-a-dead-alias",
+      "kind": "executable",
+      "statedIn": "AGENTS.md",
+      "stated": "A path, alias or index link an agent-context file names must exist",
+      "implementation": "scripts/check-doc-citations.mjs",
+      "tests": [
+        "tests/check-doc-citations-cli.test.mjs",
+        "tests/gate-poison-pills.test.mjs"
+      ],
+      "proof": "process",
+      "oracle": "poison-pill",
+      "poisonPill": {
+        "isolation": "tmpdir",
+        "needsGit": true,
+        "argv": [
+          "scripts/check-doc-citations.mjs",
+          "--agent-context",
+          "--gating"
+        ],
+        "overlay": {
+          "AGENTS.md": "tests/fixtures/poison/context-refs-dead-alias.md"
+        },
+        "expectExit": 1,
+        "why": "An AGENTS.md naming an npm alias that does not exist, the silent rot this gate exists for: agents follow the line and it fails only for them.",
+        "expectStderr": "stale or unchecked reference"
+      }
+    }
+  ]
+}

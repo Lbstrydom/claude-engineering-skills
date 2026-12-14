@@ -30,6 +30,7 @@ export const LIMITS = Object.freeze({
   documentsPerRun: 200,
   gitCallsPerRun: 1000,
   runMs: 120_000,
+  historyBytes: 32 * 1024 * 1024,
 });
 
 /**
@@ -62,7 +63,7 @@ function splitLines(buf) {
 }
 
 /** Line ranges of fenced code blocks, which are examples rather than claims. */
-function fencedRanges(text) {
+export function fencedRanges(text) {
   const out = [];
   let open = null;
   text.split('\n').forEach((line, i) => {
@@ -142,7 +143,7 @@ export function createGitReader({ repoRoot, limits = LIMITS, now = () => Date.no
     return null;
   };
 
-  const git = (args) => {
+  const git = (args, { input, maxBuffer = limits.blobBytes } = {}) => {
     gitCalls++;
     return execFileSync(
       'git',
@@ -152,19 +153,83 @@ export function createGitReader({ repoRoot, limits = LIMITS, now = () => Date.no
       {
         cwd: repoRoot,
         timeout: limits.gitCallMs,
-        maxBuffer: limits.blobBytes,
+        maxBuffer,
         encoding: 'buffer',
         // Swallow git's own stderr: a bad sha in a document is an ordinary
         // finding, and letting `fatal: Needed a single revision` through makes
         // a working scan read like a crashing one.
-        stdio: ['ignore', 'pipe', 'ignore'],
+        stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
+        // A Buffer: `encoding: 'buffer'` is applied to a string input too, and throws.
+        ...(input === undefined ? {} : { input: Buffer.from(input, 'utf8') }),
       },
     );
   };
 
+  const nul = (buf) => buf.toString('utf8').split('\0').filter(Boolean);
+  let historyCache = null;
+
   return {
     get gitCalls() { return gitCalls; },
     budget,
+
+    /** Names at the top of HEAD's tree. */
+    headTopLevel() {
+      if (budget()) return { ok: false, reason: budget() };
+      try { return { ok: true, names: nul(git(['ls-tree', '-z', '--name-only', 'HEAD'])) }; }
+      catch { return { ok: false, reason: 'ls-tree-failed' }; }
+    },
+
+    /**
+     * Every path history ever deleted or renamed away: path → `{sha, renamedTo?}`, newest removal first.
+     * ONE `git log` per run, NUL-delimited so a quoted pathname never reaches the map.
+     */
+    removalHistory() {
+      if (historyCache) return historyCache;
+      if (budget()) return { ok: false, reason: budget() };
+      try {
+        const tokens = git(
+          ['log', '-z', '--diff-filter=DR', '-M', '--name-status', '--format=%x00%H'],
+          { maxBuffer: limits.historyBytes },
+        ).toString('utf8').split('\0').map((t) => t.replace(/^\n+/, ''));
+        const removed = new Map();
+        let sha = null;
+        for (let i = 0; i < tokens.length; i++) {
+          const t = tokens[i];
+          if (t === '') {
+            while (tokens[i] === '' && i < tokens.length) i++;
+            sha = tokens[i] ?? null;
+          } else if (/^D\d*$/.test(t)) {
+            const p = tokens[++i];
+            if (!removed.has(p)) removed.set(p, { sha });
+          } else if (/^R\d*$/.test(t)) {
+            const p = tokens[++i];
+            const renamedTo = tokens[++i];
+            if (!removed.has(p)) removed.set(p, { sha, renamedTo });
+          } else {
+            return { ok: false, reason: 'history-unparseable' };
+          }
+        }
+        historyCache = { ok: true, removed };
+      } catch {
+        historyCache = { ok: false, reason: 'history-failed' };
+      }
+      return historyCache;
+    },
+
+    /** Which of `paths` an ignore rule matches. Exit 1 means "none", which is an answer and not an error. */
+    ignoredAmong(paths) {
+      if (paths.length === 0) return { ok: true, ignored: new Set() };
+      if (budget()) return { ok: false, reason: budget() };
+      try {
+        const out = git(['check-ignore', '-z', '--stdin'], {
+          input: paths.join('\0') + '\0', maxBuffer: limits.historyBytes,
+        });
+        return { ok: true, ignored: new Set(nul(out)) };
+      } catch (err) {
+        if (err?.status === 1) return { ok: true, ignored: new Set() };
+        return { ok: false, reason: 'ignore-check-failed' };
+      }
+    },
 
     /** Full 40-hex, or resolve an abbreviation to its canonical id. */
     resolveSha(sha) {
@@ -285,24 +350,21 @@ export function resolveCitation(reader, cite) {
  * `citationsParsed` is reported so a run that parsed NOTHING cannot read as
  * clean — an all-`ok` summary over zero citations is the vacuous pass this
  * whole instrument is about.
+ *
+ * `inputs` (`[{label, text}]`) scans already-read snapshots instead of opening
+ * pathnames; the path form builds nothing extra, so its behaviour is unchanged.
  */
-export function scanDocuments(docPaths, { repoRoot, limits = LIMITS } = {}) {
-  const reader = createGitReader({ repoRoot, limits });
+export function scanDocuments(docPaths, { repoRoot, limits = LIMITS, inputs = null, reader = null } = {}) {
+  const git = reader ?? createGitReader({ repoRoot, limits });
   const summary = {
     documentsScanned: 0, citationsParsed: 0, citationsUnpinned: 0,
     ok: 0, moved: 0, drifted: 0, unresolvable: 0,
   };
   const findings = [];
 
-  for (const doc of docPaths.slice(0, limits.documentsPerRun)) {
-    const st = fs.statSync(doc);
-    if (st.size > limits.documentBytes) {
-      findings.push({ document: doc, verdict: 'unresolvable', reason: 'document-too-large' });
-      summary.unresolvable++;
-      continue;
-    }
+  const scanText = (doc, text) => {
     summary.documentsScanned++;
-    const cites = extractCitations(fs.readFileSync(doc, 'utf8'));
+    const cites = extractCitations(text);
     if (cites.length > limits.citationsPerDocument) {
       findings.push({ document: doc, verdict: 'unresolvable', reason: 'citation-budget' });
       summary.unresolvable++;
@@ -310,11 +372,25 @@ export function scanDocuments(docPaths, { repoRoot, limits = LIMITS } = {}) {
     for (const c of cites.slice(0, limits.citationsPerDocument)) {
       if (c.kind === 'unpinned') { summary.citationsUnpinned++; continue; }
       summary.citationsParsed++;
-      const r = resolveCitation(reader, c);
+      const r = resolveCitation(git, c);
       summary[r.verdict]++;
       if (r.verdict !== 'ok') {
         findings.push({ document: doc, docLine: c.docLine, ref: c.raw, ...r });
       }
+    }
+  };
+
+  if (inputs) {
+    for (const i of inputs) scanText(i.label, i.text);
+  } else {
+    for (const doc of docPaths.slice(0, limits.documentsPerRun)) {
+      const st = fs.statSync(doc);
+      if (st.size > limits.documentBytes) {
+        findings.push({ document: doc, verdict: 'unresolvable', reason: 'document-too-large' });
+        summary.unresolvable++;
+        continue;
+      }
+      scanText(doc, fs.readFileSync(doc, 'utf8'));
     }
   }
   return { summary, findings };
