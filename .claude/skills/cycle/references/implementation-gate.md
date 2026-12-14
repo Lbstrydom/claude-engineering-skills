@@ -34,15 +34,18 @@ this step; its own remediation gate is Step R.
   plan (e.g. resumed straight after `/audit-plan`, zero commits since) yields an
   **empty implementation diff**, and auditing nothing returns a misleading green.
   So before Step 4, compute the diff base (the plan's commit, or `--baseline-ref`,
-  else the dirty-aware base `/audit-code` uses) and check that it touches a file
-  the plan names (or one under a directory it names).
+  else the dirty-aware base `/audit-code` uses) and check that it carries out at
+  least one of the plan's implementation steps.
   **POSIX shell only** (Git Bash on Windows), not PowerShell:
   ```bash
   BASE=$([ -n "$(git status --porcelain)" ] && echo HEAD || echo HEAD~1)   # or the plan commit / --baseline-ref
   { git diff "$BASE" --name-only; git ls-files --others --exclude-standard; } | sort -u
   ```
-  **EMPTY** means no listed path belongs to the plan: an unrelated edit or a stray
-  untracked note is not an implementation.
+  The list is only the first filter: a change outside the files and directories the
+  plan names cannot count. Then **read the diff of the matching files** and name the
+  planned step a change carries out. **EMPTY** means you cannot name one: an
+  unrelated comment edit or stray note, even in a planned file, is not an
+  implementation.
   If empty → **do NOT audit a no-op.** Tell the operator the plan looks
   unimplemented and offer the fork, naming the EXACT command for each side
   (adding `--autonomous` to a `code` run does nothing): (1) re-run as
