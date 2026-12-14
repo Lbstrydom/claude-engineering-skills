@@ -366,6 +366,9 @@
       "id": "skills-size",
       "argv": [
         "scripts/skill-size-ratchet.mjs"
+      ],
+      "spawns": [
+        "scripts/hydrate-bootstrap.mjs"
       ]
     },
     {
@@ -384,12 +387,27 @@
       "id": "gitignore-policy",
       "argv": [
         "scripts/check-gitignore-policy.mjs"
+      ],
+      "spawns": [
+        "scripts/check-docs-refs.mjs",
+        "scripts/knip-gate.mjs"
       ]
     },
     {
       "id": "anthropic-pins",
       "argv": [
         "scripts/check-anthropic-pins.mjs"
+      ],
+      "spawns": [
+        "scripts/backlog-snapshot.mjs",
+        "scripts/check-isolation-inventory.mjs",
+        "scripts/checklist.mjs",
+        "scripts/lib/campaign/config.mjs",
+        "scripts/lib/dashboard/collect-telemetry.mjs",
+        "scripts/run-tests.mjs",
+        "scripts/setup-cloud.mjs",
+        "scripts/symbol-index/refresh.mjs",
+        "scripts/sync-pr.mjs"
       ]
     },
     {
@@ -416,7 +434,14 @@
       "id": "gate-contracts",
       "argv": [
         "scripts/check-gate-contracts.mjs"
-      ], "spawns": ["scripts/gemini-review.mjs"]
+      ],
+      "spawns": [
+        "scripts/check-upstream-probe-coverage.mjs",
+        "scripts/gemini-review.mjs",
+        "scripts/generate-bundle-deps.mjs",
+        "scripts/lib/audit/convergence.mjs",
+        "scripts/lib/audit/tiered-shadow-summary.mjs"
+      ]
     }
   ]
 }

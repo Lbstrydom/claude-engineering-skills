@@ -1,7 +1,8 @@
 /**
  * @fileoverview The ONE protected-set model. The snapshot, the classification and the registered-only authorization check
  * all read this: registry entries + the base import closure of each registered gate entry point + the subprocess helpers
- * a closure module spawns (recursively, with their own closures).
+ * a closure module spawns (recursively, with their own closures). Comments are not code: a script only mentioned in one
+ * is not protected by the mention, so protection never rests on prose - a helper no code names is declared in `spawns`.
  *
  * A module imported by a gate is code the verdict depends on; so is a script a gate SPAWNS, which no import graph sees.
  * Subprocess helpers are found as string literals (`scripts/x.mjs` in the raw text, or `join(..., 'scripts', 'x.mjs')` in the syntax tree) in a closure
@@ -30,8 +31,7 @@ function literalValue(node) {
  * elements of an array. Read from the syntax tree, so comments and string contents cannot bend it. Every prefix that names
  * a `.mjs` is a candidate: a later `'..'` can move the path, and protecting one file too many is the safe direction.
  */
-function splitPathScripts(content) {
-  const ast = parse(content, { sourceType: 'module', errorRecovery: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, attachComment: false });
+function splitPathScripts(ast) {
   const out = [];
   const read = (list) => {
     const values = list.map(literalValue);
@@ -57,12 +57,22 @@ function splitPathScripts(content) {
   return out;
 }
 
+/** The source with every comment blanked (offsets kept), and its syntax tree. */
+function withoutComments(content) {
+  const ast = parse(content, { sourceType: 'module', errorRecovery: true, allowReturnOutsideFunction: true, allowAwaitOutsideFunction: true, attachComment: false });
+  let code = content;
+  for (const c of [...ast.comments].reverse()) code = code.slice(0, c.start) + ' '.repeat(c.end - c.start) + code.slice(c.end);
+  return { ast, code };
+}
+
 /** Existing repo scripts named by a module that imports child_process (any binding). */
 export function subprocessScripts(content, repoFiles) {
   if (typeof content !== 'string' || !CHILD_PROCESS.test(content)) return [];
+  const { ast, code } = withoutComments(content);
+  if (!CHILD_PROCESS.test(code)) return [];
   const out = new Set();
-  for (const m of content.matchAll(SCRIPT_LITERAL)) out.add(m[1].replace(/^\.\//, ''));
-  for (const p of splitPathScripts(content)) out.add(p);
+  for (const m of code.matchAll(SCRIPT_LITERAL)) out.add(m[1].replace(/^\.\//, ''));
+  for (const p of splitPathScripts(ast)) out.add(p);
   return [...out].filter((p) => repoFiles.has(p));
 }
 
