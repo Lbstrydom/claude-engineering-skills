@@ -46,7 +46,9 @@ import {
 } from '../learning-store.mjs';
 import { resolveRepoIdentity } from '../lib/repo-identity.mjs';
 import { assertRepoRoot } from '../lib/assert-repo-root.mjs';
-import { assertKnownFlags, ArgvError, finishAndExit } from '../lib/cli-io.mjs';
+import {
+  assertKnownFlags, assertNoOperandsAfterTerminator, splitInlineValue, ArgvError, finishAndExit,
+} from '../lib/cli-io.mjs';
 import { isInvokedAsScript } from '../lib/cli-entry.mjs';
 import {
   FloorArgError,
@@ -63,15 +65,21 @@ import {
  * silently-ignored `--limti 50` would enforce that gate over a 20-cluster
  * prefix while the envelope still described itself as complete.
  */
-const KNOWN_FLAGS = ['--limit', '--json', '--min-lines', '--help'];
+const KNOWN_FLAGS = ['--limit', '--json', '--min-lines', '--help', '--selfcheck-relocation'];
 
 function parseArgs(argv) {
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'arch:duplicates' });
-  const args = { limit: 20, json: false, help: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
-  for (let i = 2; i < argv.length; i++) {
-    if (argv[i] === '--limit') args.limit = Number(argv[++i]);
+  assertNoOperandsAfterTerminator(argv, { cli: 'arch:duplicates' });
+  const args = { limit: 20, json: false, help: false, selfcheck: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
+  for (let i = 2; i < argv.length && argv[i] !== '--'; i++) {
+    const [flag, inline] = splitInlineValue(argv[i]);
+    if (inline !== null && flag !== '--limit' && flag !== '--min-lines') {
+      throw new ArgvError(`arch:duplicates: ${flag} does not take a value; got ${argv[i]}`);
+    }
+    if (flag === '--limit') args.limit = Number(inline ?? argv[++i]);
     else if (argv[i] === '--min-lines') { if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++; }
-    else if (argv[i] === '--json') args.json = true;
+    else if (flag === '--json') args.json = true;
+    else if (flag === '--selfcheck-relocation') args.selfcheck = true;
     else if (argv[i] === '--help' || argv[i] === '-h') {
       // By PATH, not `npm run` — the sync never adds npm aliases to a consumer
       // (AGENTS.md), so the alias form names a script that does not exist
@@ -150,8 +158,6 @@ export function renderText(clusters, repoName, { truncated, limit, symbolCount =
 }
 
 async function main() {
-  if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
-  assertRepoRoot(import.meta.url);
   let args;
   try {
     args = parseArgs(process.argv);
@@ -159,6 +165,9 @@ async function main() {
     if (err instanceof ArgvError) { process.stderr.write(`${err.message}\n`); process.exit(2); }
     throw err;
   }
+  // After parsing (pure), so an unknown flag beside it is still refused.
+  if (args.selfcheck) { console.log('OK'); return finishAndExit(0); }
+  assertRepoRoot(import.meta.url);
   if (args.help) {
     process.stdout.write('Usage: node scripts/symbol-index/duplicates.mjs [--limit N] [--min-lines N] [--json]\n'
       + '  --min-lines N  skip symbols spanning fewer than N lines (default 0 = off, opt-in; env ARCH_DUPLICATE_MIN_LINES)\n');
