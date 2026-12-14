@@ -4,6 +4,10 @@ summary: Steps 6.5-6.7.
 
 # Steps 6.5–6.7 — after the report card
 
+Steps 6.5, 6.6 and 6.7 are read-only/idempotent (6.5 rewrites a gitignored local page). Step 6.5b
+(paid runs, store writes) is **side-effecting**: after a compaction, never re-run or skip on inference;
+if this session's own output does not show it completed, stop and report.
+
 ## Step 6.5 — Regenerate Telemetry Dashboard (advisory, source-repo only)
 
 **Source-repo-gated** — run ONLY when
@@ -90,9 +94,7 @@ the "two surfaces must show the same number" check.
 
 ## Step 6.6 — the command
 
-Step 6.5 is read-only/idempotent (it rewrites a gitignored local page). Step 6.5b (paid runs, store writes) is
-**side-effecting**: after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
-Steps 6.6 and 6.7 are read-only/idempotent. Suggest the FEW additional lenses that fit THIS
+Suggest the FEW additional lenses that fit THIS
 change, grounded in the final-round audit result:
 
 ```bash
