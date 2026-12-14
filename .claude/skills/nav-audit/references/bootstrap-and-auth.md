@@ -55,3 +55,28 @@ session is genuinely live:
   where an account menu usually sits inside a collapsed drawer.
 - Pick something **only an authenticated user sees** (account menu, sign-out
   control). A nav item that also renders logged-out proves nothing.
+
+## `authLiveness` values
+
+`--storage-state` alone does **not** prove you captured an authenticated app — an
+expired token yields a plausible scorecard of the **logged-out shell**. Declare an
+`authSentinel` (`selector` + optional `expectText`) in `nav-contract.json`: something
+**only an authenticated user sees**, counted only if actually RENDERED.
+→ `references/bootstrap-and-auth.md` §Declare an `authSentinel` — read when using
+`--verify --storage-state`, or authoring/debugging the sentinel.
+
+Resulting `authLiveness`, and what it does:
+
+| `--storage-state` | `authSentinel` | Observed | `authLiveness` | Effect |
+|---|---|---|---|---|
+| no | any | — | `n/a` | Normal unauthenticated run — **no degradation** |
+| yes | absent | — | `unverified` | Cannot confirm ⇒ degraded to `unverified` |
+| yes | declared | yes | `live` | Full authoritative verdicts |
+| yes | declared | no | `dead` | Degraded; refresh the token and re-run |
+| yes | declared | selector error | `unverified` | Authoring bug — never reported as `dead` |
+
+**Degradation** replaces authoritative `misplaced`/`missing` verdicts with
+`unverified` (reusing the v1.4 `unverifiableLayers` path) — the run reports that
+it could not tell, rather than asserting a scorecard for the wrong surface.
+Adding or changing `authSentinel` changes the contract digest, so a previously
+persisted verify result correctly reads stale and must be re-run.

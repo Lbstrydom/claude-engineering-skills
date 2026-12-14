@@ -35,3 +35,32 @@ raises confidence against the live app.
   rendering is **deferred, by name**: nav-audit's structured output is
   rendered by `scripts/nav-audit.mjs`, not composed from this file, so
   closing that gap is a code change outside this doc's own scope.
+
+## The three modes in full
+
+1. **static-only** (`/nav-audit`, no URL) — route/destination **inventory** + the
+   pre-deploy **CI drift-gate** on declared-intent edges. Runs on a PR with no
+   URL. **Low confidence on data-driven nav** (the persona scorecard
+   shows `?` and the audit says "run --verify"); honest by design.
+2. **live-verified** (`/nav-audit --verify <url>`) — drives the live app across
+   viewports and **authoritatively attributes each destination to its nav layer**,
+   resolving the scorecard to `pass` / `misplaced` / `missing`. This is the
+   trustworthy mode for dynamic/server-rendered nav. It ALSO runs the
+   layer-attribution finding classes (competing-models, over-exposure/redundancy,
+   sequencing) over the **live** evidence and emits them as **Live findings**
+   (`source:'live'`) — so the system-level findings fire on data-driven apps the
+   static taxonomy can't model (v1.3 #4). Findings are state-scoped: a destination
+   in `primary@mobile` and `secondary@desktop` is responsive duplication, NOT
+   over-exposure. To surface destinations hidden behind collapsed menus, a bounded
+   **activation pass** opens hamburgers / collapsed sub-tab rows and re-snapshots
+   (single-level, navigation-guarded, ≤8 per viewport; disable with `--no-activate`).
+3. **contract-backed live** (a committed `nav-contract.json` + `--verify`) — the
+   full IA audit: per-persona offered-vs-needed verdicts grounded in live DOM
+   evidence. `--bootstrap --from-url <url>` drafts the contract's `navLayers` from
+   the live app so you edit a smart baseline instead of a blank page.
+
+Static analysis cannot model arbitrary data-driven nav — `--verify` is where the
+authority lives; the static engine is kept for the pre-deploy gate + completeness
+(orphans/unreachable a live crawl never clicks into), and its graph is a set of
+**hypotheses, not truth** (~80% recall). → `references/design-rationale.md` §Why a
+static engine at all — read when asked why static analysis is kept beside `--verify`.

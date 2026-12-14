@@ -23,6 +23,8 @@ description: |
 > the Reference files table.** If that last line is not in your context (context
 > compaction keeps only the start of a skill), re-read
 > `.claude/skills/explain/SKILL.md` in full before continuing — the later steps still apply.
+> After a compaction, find the step you were on; if its phase reference is not in your
+> context, re-read it.
 
 > **Worktree preflight** — in a linked git worktree of a consumer repo the
 > gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
@@ -102,57 +104,9 @@ three sources are local-only.
 
 ## Step 1 — Gather Architectural-Memory Context
 
-If `cross-skill.mjs` exists in the repo and Supabase is configured:
-
-```bash
-# 1. Near-duplicates and similar symbols
-node scripts/cross-skill.mjs get-neighbourhood --json '{
-  "targetPaths": ["<file>"],
-  "intentDescription": "Understand the purpose and shape of <symbol-or-file>",
-  "k": 6
-}'
-
-# 2. Domain assignment (Plan v6 §2.4 — anchors the explanation in
-#    the architecture map's domain structure)
-node scripts/cross-skill.mjs compute-target-domains --json '{
-  "targetPaths": ["<file>"]
-}'
-
-# 3. Caller domains (cross-domain reach detection — Plan v6 §2.4)
-node scripts/cross-skill.mjs get-callers-for-file --json '{
-  "path": "<file>"
-}'
-```
-
-Use the result to:
-- Identify **what this symbol does** (the `purposeSummary` of the matching record)
-- Identify **near-duplicates** — sibling symbols solving similar problems
-- Identify **recommended uses** — if the matched record's recommendation is `reuse`, that's a signal this is the canonical version of a pattern
-- Identify **the file's home domain** (from `compute-target-domains.domains[0]`) — emit as `**Domain**: \`<X>\`` in the output
-- Identify **cross-domain reach** (from `get-callers-for-file`) — see deterministic spec below
-
-### Cross-domain reach detection (deterministic — Gemini-R2-G3)
-
-Let `homeDomain = compute-target-domains.domains[0]` and `callerDomains
-= get-callers-for-file.callerDomains`. Trigger the "Cross-domain reach
-detected" finding **if and only if all of**:
-
-1. `callerDomains.length > 0` (importers exist)
-2. `nonSelfCallerDomains = callerDomains.filter(d => d !== homeDomain)` has length **> 0** (any external-domain caller is the leak)
-3. `homeDomain` is NOT `null`/`"unknown"` AND is NOT in the cross-cutting allowlist: `["shared-lib", "shared-frontend", "core", "utils", "scripts"]` (Audit-Gemini-G4: untagged files would otherwise spam false-positive cross-domain warnings on every importer — skip the check entirely when the file's home domain is unknown)
-4. `get-callers-for-file.snapshotProvenance === "import-graph-populated"` (skip silently if "pre-feature-snapshot" / "no-active-snapshot" / "cloud-disabled" — false signal otherwise)
-
-When triggered, render exactly:
-
-```markdown
-**Cross-domain reach detected**: `<homeDomain>` file called from
-`<nonSelfCallerDomains[0]>`, `<nonSelfCallerDomains[1]>` (etc) — explain whether this is intentional shared API vs leaked internal.
-```
-
-Omit the section entirely when not triggered.
-
-If Supabase is offline → skip all three subcommands and note
-`[arch-memory: unavailable]` in the output.
+**Before Step 1, read `references/arch-memory.md`** — the three `cross-skill.mjs` calls
+(neighbourhood, domain, callers) and the deterministic cross-domain reach rule. If
+Supabase is offline, skip all three and note `[arch-memory: unavailable]` in the output.
 
 ---
 
@@ -219,57 +173,9 @@ For section mode (file:line): read 30 lines of context around the target line.
 
 ## Step 5 — Synthesise
 
-Produce a single Markdown response with these sections (omit any that
-have no data):
-
-```markdown
-## What it is
-
-One sentence describing the symbol/file purpose.
-
-## Why it exists (history)
-
-- Created **YYYY-MM-DD** by **<author>** in commit `abc1234` ("commit message")
-- Most recent substantive change: **YYYY-MM-DD** by **<author>** ("commit message")
-- Originating PR: #N "<title>" (if known)
-- Co-evolved with: <files frequently changed together>
-
-## Why this shape (architectural context)
-
-- Plan: `docs/plans/<plan-file>.md` motivated this design (cite the relevant section)
-- Principle citations from AGENTS.md / CLAUDE.md: <list>
-- Architectural-memory ranking: this is the **canonical** version of <pattern> / OR a **sibling** to <other symbols>
-- Accepted technical debt: <relevant entries from AGENTS.md "Accepted Technical Debt">
-
-## Near-duplicates / related code
-
-If architectural-memory found similar symbols, list them with similarity scores:
-
-| Sim | Symbol | Path | Purpose |
-|---|---|---|---|
-| 0.85 | `<other>` | `path:line` | <purpose> |
-
-Note explicitly whether this is the canonical version or an alternate.
-
-## Safe-change advice
-
-Based on coupling + plan + principles:
-- **Safe to change** (low coupling, no plan citations) — list any tests that will catch regressions
-- **Change with care** (cited in plan, has near-duplicates) — list the plan section to update + sibling symbols to reconcile
-- **Do not change without re-planning** (load-bearing per plan, frequently co-changed with multiple files) — recommend running `/plan` for the proposed change first
-
-## Sources used
-
-- arch-memory: <yes/no>
-- git blame: <N lines>
-- git log: <N commits>
-- AGENTS.md/CLAUDE.md: <N matches>
-- docs/plans/*.md: <N matches>
-- file read: <bytes>
-```
-
-Keep the response under ~600 words. If a section is empty (e.g., no plan
-mentions), omit it rather than padding.
+**Before Step 5, read `examples/explain-output.md`** — the response template. One
+Markdown response: what it is, why it exists (history), why this shape, near-duplicates,
+safe-change advice, sources used. Omit sections with no data; keep it under ~600 words.
 
 ---
 
@@ -308,8 +214,10 @@ cover specialised situations — read them when the trigger applies.
 
 | File | Summary | Read when |
 |---|---|---|
-| `references/history-mode.md` | History mode in full — the four sources searched, the Markdown digest template, and how to read the result. | The input is `--history "<topic>"` — before rendering the aggregator's JSON. |
-| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Writing any `file:line` citation into the explanation — every one needs the commit it was read at (§1). |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
+| `references/history-mode.md` | History mode in full — the four sources searched, the Markdown digest template, and how to read the result. | `--history`, before rendering. |
+| `references/arch-memory.md` | The Step 1 architectural-memory calls and the deterministic cross-domain reach detection rule. | Step 1 (mandatory). |
+| `examples/explain-output.md` | The /explain response template - sections, safe-change advice and the word budget. | Step 5 (mandatory). |
+| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Any `file:line` citation (§1). |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a worktree and no hydrate bootstrap. |
 
 — end of /explain —

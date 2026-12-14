@@ -141,6 +141,31 @@ Move a section from `SKILL.md` to `references/<topic>.md` when:
 
 Content that fails all five tests stays in SKILL.md.
 
+## Spine and mandatory phase references
+
+Claude Code re-attaches only the **first 5,000 tokens** of an invoked skill after
+compaction (25,000 shared across skills, most recent first) and never re-attaches the
+files the skill told the model to read. So a `SKILL.md` must fit whole: it is the
+**spine**, and everything else lives in `references/`. Design and measurements:
+[`docs/plans/skill-spine-restructure.md`](../plans/skill-spine-restructure.md).
+
+**Stays in the spine:** the steps in order; every gate, stop, refusal and threshold in
+**operative form** (condition → action); every `gate-contract.json` `stated` string
+verbatim; a short `## Usage` synopsis; the trimmed reference table; the end marker.
+
+**Moves out:** command blocks and payload shapes, printed templates, return-state tables,
+rationale, incident history, worked examples, the full flag list (`references/usage.md`).
+
+**A moved step is read unconditionally.** Write the pointer in the step itself:
+"**Before Step N, read `references/<phase>.md`.**" — not a conditional "read when".
+In the reference table its `Read when` cell is just `Step N (mandatory).`
+
+**Resume.** A spine with phase references carries, beside its end-marker note:
+"After a compaction, find the step you were on; if its phase reference is not in your
+context, re-read it." A step with a side effect (commit, push, PR, store write, message)
+is **never re-run or skipped on inference**: if this session's own output does not show it
+completing for this run, stop and report the observed state.
+
 ## Examples folder
 
 `examples/` is reserved for **full output samples** — complete report bodies,
