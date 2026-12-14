@@ -230,10 +230,12 @@ describe('link-persona-pair', () => {
 
 // ── prose ↔ code ───────────────────────────────────────────────────────────
 
-/** Top-level keys of the first `<command> --json '{…}'` fence in SKILL.md. */
+/** Top-level keys of `<command>`'s payload in SKILL.md: inline `--json '{…}'`, or the ```json fence before its `--payload-file` line. */
 function proseKeys(command) {
-  const start = SKILL.indexOf(`cross-skill.mjs ${command} --json '{`);
-  assert.ok(start >= 0, `SKILL.md has no ${command} --json payload`);
+  const inline = SKILL.indexOf(`cross-skill.mjs ${command} --json '{`);
+  const byFile = SKILL.indexOf(`cross-skill.mjs ${command} --payload-file`);
+  const start = inline >= 0 ? inline : byFile >= 0 ? SKILL.lastIndexOf('```json', byFile) : -1;
+  assert.ok(start >= 0, `SKILL.md has no ${command} payload`);
   const open = SKILL.indexOf('{', start);
   let depth = 0; let i = open; const keys = [];
   for (; i < SKILL.length; i += 1) {
@@ -256,6 +258,10 @@ function emitted(schema) {
 }
 
 describe('prose↔code: the SKILL.md payloads match the schemas that parse them', () => {
+  it('the session save goes through a file, never a shell-quoted argument (report text holds apostrophes)', () => {
+    assert.match(SKILL, /record-persona-session --payload-file /);
+    assert.doesNotMatch(SKILL, /record-persona-session --json/);
+  });
   for (const [command, schema] of [['record-persona-session', RecordPersonaSessionRequestSchema], ['link-persona-pair', LinkPersonaPairRequestSchema]]) {
     it(`${command}: every documented key exists in the schema, and every required key is documented`, () => {
       const keys = proseKeys(command);

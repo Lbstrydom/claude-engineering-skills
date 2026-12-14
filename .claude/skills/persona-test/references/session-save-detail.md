@@ -13,6 +13,14 @@ re-run or skip on inference; if this session's own output does not show it
 completed, stop and report. Reading the response is **read-only/idempotent**
 (re-run after a compaction).
 
+## The payload file
+
+`.audit/session-SUFFIX.json` is on disk before the CLI sanitises anything, so
+write no secret into it: every URL without its query string and fragment, no
+typed input value, no token. Delete it as soon as the command returns, whether
+it succeeded or not. Do not keep it to re-post: a lost response does not prove
+the session was not saved, and a second post mints a second session.
+
 ## Session id — why the CLI mints it
 
 **Let the CLI mint the session ID.** Omit `sessionId` and the CLI mints a
@@ -60,10 +68,10 @@ immediately after the session commits, matching every P0/P1 finding against
 recent audit findings for the repo and writing `persona_audit_correlations`
 rows itself. There is nothing to emit here; **do not call `record-correlation`
 per finding** — that CLI now exists only for manual repair (see below), and
-calling it redundantly for a finding the auto-correlator already wrote will
-just leave a second, identical row (or, for a genuinely different
-`auditFindingId`, a legitimate additional manual correlation — see the
-schema's multi-row-per-pair note in `references/audit-correlation.md`).
+calling it redundantly for a finding the auto-correlator already wrote only
+rewrites that row (same session, hash and `auditFindingId`). A different
+`auditFindingId` adds a second row, a legitimate additional correlation — see
+the schema's multi-row-per-pair note in `references/audit-correlation.md`.
 
 ## `correlationSummary` shape and fields
 
