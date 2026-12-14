@@ -49,7 +49,8 @@ export function budgetVerdict(rows, budgetUsd) {
   for (const r of rows) bySpend.set(budgetKey(r), r);
   let spentUsd = 0; let unmeasured = 0;
   for (const r of bySpend.values()) {
-    if (r.costUsd != null) { spentUsd += r.costUsd; continue; }
+    const counted = r.costUsd ?? r.costCeilingUsd; // a timed-out call has no true price, only its worst case
+    if (counted != null) { spentUsd += counted; continue; }
     const nothingCameBack = (r.state === 'provider-error' || r.state === 'excluded') && !r.usage;
     if (!nothingCameBack) unmeasured++;
   }
