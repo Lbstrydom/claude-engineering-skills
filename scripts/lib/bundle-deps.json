@@ -54,7 +54,7 @@
       "importers": [
         "scripts/.claude-skills/lib/arch-intent/adapters/js-ts.mjs",
         "scripts/.claude-skills/lib/audit/diff-scope-resolver.mjs",
-        "scripts/.claude-skills/symbol-index/extract.mjs",
+        "scripts/.claude-skills/lib/symbol-index/import-graph.mjs",
         "scripts/.claude-skills/symbol-index/spike-extract.mjs"
       ]
     },

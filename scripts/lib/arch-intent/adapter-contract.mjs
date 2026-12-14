@@ -211,7 +211,7 @@ export function computeDeadIntent(mapped, domainMap) {
  * @param {string} stackKind
  * @returns {Promise<{ module?: { default: Function }, missing?: true }>}
  */
-async function loadAdapter(stackKind) {
+export async function loadAdapter(stackKind) {
   const adapterPath = `./adapters/${stackKind}.mjs`;
   // First: check if the file exists at all. If not → genuine "no adapter".
   const url = new URL(adapterPath, import.meta.url);
