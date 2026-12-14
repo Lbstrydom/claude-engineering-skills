@@ -56,3 +56,54 @@ take the **max** observed across passes (NOT sum — each modal pass re-scans
 the whole DOM, so the static gaps would be double-counted). `findings` are
 unioned and deduped by `{device, route, via, kind, selector}`.
 Each finding's `via` field records its origin (`static` or `modal:<accessible-name>`).
+
+## Finding taxonomy (canonical rule registry)
+
+
+13 rules, 1:1 with the `kind` enum above:
+
+| Kind | Default severity | In `ids` | In `forms` | In `a11y` |
+|---|---|---|---|---|
+| `duplicate-id` | P0 | ✓ | ✓ | ✓ |
+| `orphan-label` | P0 | — | ✓ | ✓ |
+| `input-no-name` | P0 | — | ✓ | ✓ |
+| `button-no-name` | P0 | — | — | ✓ |
+| `link-no-name` | P1 | — | — | ✓ |
+| `form-field-no-name` | P1 / **P3 when the form has no `action`** | ✓ | ✓ | — |
+| `duplicate-aria-label` | P2 *(see note)* | — | — | ✓ |
+| `aria-hidden-focusable` | P1 | — | — | ✓ |
+| `empty-link` | P1 | — | — | ✓ |
+| `heading-skip` | P2 | — | — | ✓ |
+| `img-no-alt` | P2 | — | — | ✓ |
+| `small-touch-target` | P2 | — | — | ✓ |
+| `positive-tabindex` | P2 | — | — | ✓ |
+
+`button-no-name` and `link-no-name` are separate kinds (one rule per kind)
+so the severity is unambiguous in the enum. The scanner emits one or the
+other based on element type — never both for the same node.
+
+`--scope all` → keep everything. `--scope <name>` → keep rows with `✓` in
+that column. Invalid scope → fail with usage.
+
+`duplicate-aria-label` note: high false-positive rate on grid/card layouts,
+so the scanner only fires it within the same `role` + parent region.
+→ `references/scan-rules-detail.md` §duplicate-aria-label FP note.
+
+## Validation, aggregation and redaction (Phase 4, detail)
+
+The full result shape is in `references/scan-contract.md` — read it before
+validating. `findings` is capped at 999 (more is a scanner error).
+
+If validation fails, classify the route as `coverageStatus: "scanner-error"`
+and skip its findings — never persist or report unvalidated output.
+
+**Aggregation**: under `--devices` or `--with-modals`, merge and dedupe results
+by the rules in `references/scan-contract.md` §Aggregation (they include a
+matrix-mode severity downgrade for `small-touch-target`).
+
+**Redaction**: before printing or persisting any `snippet`, run it through
+the existing redactor (named in `SKILL.md` Phase 4; `redact` for string-typed
+content; use `redactObject` if the runner ever boxes the snippet inside a
+larger payload). DOM `outerHTML` can contain emails, tokens in `data-*`
+attributes, hidden form values, customer content. The default scanner
+already truncates to 200 chars; redaction is the second layer.

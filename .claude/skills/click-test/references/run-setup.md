@@ -63,3 +63,24 @@ evaluated. Always check `typeof` first:
 Then `browser_navigate(url)` again to force a fresh fetch. Log result:
 `[cache-bust] unregistered <n> SW, cleared <n> caches (own-app)` or
 `[cache-bust] skipped (external host; pass --force-cache-bust to override)`.
+
+## Cache-bust rules (Phase 2)
+
+Service workers silently serve stale bundles, masking real deploys. The
+cache-bust is **mandatory for own-app hostnames**, where clearing user state
+costs nothing. **For external URLs**: do NOT cache-bust by default — clearing
+`serviceWorker` + `caches` on a third-party origin can log out the operator,
+remove offline data, or alter the very state being measured. Require the
+explicit `--force-cache-bust` flag — and even then, warn loudly on stderr.
+
+| Hostname class | Default behaviour |
+|---|---|
+| Own-app (localhost / `*.railway.app` / `*.vercel.app` / `*.netlify.app` / `*.local`) | Cache-bust runs unconditionally |
+| External | Skip cache-bust. `--force-cache-bust` overrides with stderr warning |
+| Any driver without `evaluate` | Unreachable — click-test aborts `blocked` before this point (Phase 1) |
+
+When it runs, execute the script in `references/run-setup.md` §Cache-bust script
+(read it then), navigate to the URL again, and log the result line it gives.
+
+Record `cacheBustMode: "own-app" | "forced" | "skipped-external" | "n/a"`
+in the run contract for the Phase 6 report.

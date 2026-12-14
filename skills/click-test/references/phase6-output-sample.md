@@ -85,3 +85,23 @@ OVERALL: <Broken | Broken+Incomplete | Has issues | Incomplete | Clean>
       run with one P0 and one auth-required route is more severe than either
       alone and gets its own label so /ship-checked can gate appropriately.
 ```
+
+## Report sections in order
+
+Header: the Phase 0b run contract, verbatim (layout in
+`references/phase6-output-sample.md`).
+
+Then, in order:
+- **FINDINGS (<total>)** — per finding `[P<n>] <kind> <subject>` then Device,
+  Route, Via, Selector, Detail, Snippet (redacted).
+- **ROUTE COVERAGE** — one line per route: `<route> — <coverageStatus> —
+  <n> elements — <n> findings (P0:n, …)` or `skipped (<reason>)`; under
+  `--devices`, grouped per `device=<name> (<WxH>)` plus a **CROSS-DEVICE**
+  section (shared / desktop-only / mobile-only counts + one interpretation line).
+- **DYNAMIC SURFACES** (`--with-modals`) — per device+route: triggers total,
+  scanned, skipped-destructive, modal-stuck.
+- **STEP TIMINGS** — the judge's output (§7).
+- **OVERALL** — `<Broken | Broken+Incomplete | Has issues | Incomplete | Clean>`
+  plus a one-sentence Reason.
+
+→ `references/phase6-output-sample.md` — read before rendering, for the full sample.

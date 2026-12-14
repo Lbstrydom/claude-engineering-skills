@@ -67,3 +67,42 @@ The LOCAL PlanFpTracker recording (`write-plan-outcomes.mjs`) is NOT part of thi
 fallback — it runs every round and is in `SKILL.md` Step 3.5b. Two stores, two purposes: the cloud labels feed effectiveness metrics /
 FP-learning / prompt evolution; the PlanFpTracker feeds the pre-output
 recurring-finding suppression specific to plan audits.
+
+## Decision tables (Step 3)
+
+**Key on the ACCEPTANCE RATE, not the finding count.** `write-ledger-entries`
+prints it for the round you just triaged (`acceptance 92% (accepted 11 ·
+dismissed 1 · deferred 0)`):
+
+| Acceptance rate this round | Read |
+|---|---|
+| **≥ ~⅔ accepted as fix-now** | **PRODUCTIVE** — the round bought real corrections. Continue (within the cap). |
+| **≤ ~⅓** | **STOP** — you are dismissing/deferring most of what arrives. That is rigor pressure by definition. |
+| in between | Decide on finding *character* (below), not on counts. |
+
+The count is a **secondary backstop**, read with the rate (a rising HIGH count alone
+is not a stop signal — fixes create new surface; evidence in
+`references/convergence-evidence.md`):
+
+| Condition | Action |
+|---|---|
+| HIGH count rising **and** acceptance rate low | **STOP** — the loop is manufacturing work |
+| HIGH count rising **and** acceptance rate high | Continue — the plan is gaining real surface |
+| HIGH count dropping | Continue (the classic converging case) |
+| R2+ findings push for v2 features, parser deps | **STOP** — record as "Out of Scope" |
+
+## Gemini stop table (Step 6)
+
+**Hard cap: 2 Gemini rounds** — `gemini-review.mjs` refuses `--round 3`. After
+round 2, if the disposition is still `blocked`:
+
+| Round-2 finding character | Action |
+|---|---|
+| Concrete **design** defect (wrong contract, unsafe migration, dangling FK) | Fix it in the plan, then escalate to the user with the round-2 result — there is no third round |
+| **Implementation-completeness** (missing step, parameter placement, "specify X") | **STOP** — fold into the plan as captured items; hand off to `/cycle`'s **code** audit, which verifies them against real code (the right artifact) |
+| Rising **coherence/praise** + 1 nit/round | **STOP** — diminishing returns; record the nit, close the gate |
+
+Never a third round for rigor pressure or implementation detail (why:
+`references/convergence-evidence.md`). Record the stop decision (round count + why)
+in the plan's audit trail. Deliberation protocol and category-error handling:
+`references/gemini-gate.md`.
