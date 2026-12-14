@@ -37,7 +37,7 @@
       "id": "unproven-auth-degrades-to-unverified",
       "kind": "document-only",
       "statedIn": "skills/nav-audit/SKILL.md",
-      "stated": "when it is not seen, verdicts **degrade to `unverified`**",
+      "stated": "when it is not seen, verdicts **degrade to `unverified`** — never read them as `misplaced`/`missing`.",
       "reason": "Performed by scripts/nav-audit.mjs from live sentinel evidence; it needs a browser and a live app, so no cli-exit recipe in the closed registry reaches it."
     }
   ],
