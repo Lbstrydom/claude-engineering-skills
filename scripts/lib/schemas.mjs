@@ -973,6 +973,7 @@ export const AuditRunResultSchema = z.object({
   _pathRules: z.object({ // path rules the reviewer did not receive (lib/audit/path-rules-context.mjs); absent = all delivered or none
     status: z.enum(['partial', 'unmeasured']),
     omitted: z.array(z.object({ file: z.string(), reason: z.string() })),
+    problems: z.array(z.object({ file: z.string(), reason: z.string() })), // at most 10: what could not be read
   }).optional(),
   _canary: z.object({ status: z.enum(['detected', 'missed', 'not-planted', 'pass-failed', 'unsupported-pipeline']), planted: z.array(z.string()), detectedIn: z.array(z.string()), missedIn: z.array(z.string()), failedIn: z.array(z.string()), chars: z.number().int().nonnegative(), path: z.string().nullable() }).optional(),
   // Was `z.record(z.string(), z.any()).optional()` — "any key of any type",

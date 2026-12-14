@@ -74,7 +74,7 @@ describe('finalizeRun — coordinator composition, called directly (no wave orch
 
   it('path rules the reviewer did not receive reach the round; a delivered or absent set does not', async () => {
     for (const [status, expected] of [['partial', true], ['unmeasured', true], ['measured', false], ['absent', false]]) {
-      const pathRules = { status, omitted: [{ file: '.claude/rules/a.md', reason: 'over-budget' }] };
+      const pathRules = { status, omitted: [{ file: '.claude/rules/a.md', reason: 'over-budget' }], problems: [] };
       const { mergedResult } = await finalizeRun(minimalFinalizationData({ ctx: { pathRules } }), emptyWriteOutcomes());
       assert.deepEqual(mergedResult._pathRules, expected ? pathRules : undefined, status);
     }

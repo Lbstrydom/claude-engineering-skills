@@ -59,8 +59,8 @@ function frontmatter(text) {
   return { paths: rule.kind === 'scoped' ? rule.paths : [], applyTo: applyTo === undefined ? null : splitApplyTo(applyTo) };
 }
 
-/** A glob that matches everything makes a "path-scoped" rule AGENTS.md by another name. */
-const MATCH_EVERYTHING = new Set(['**', '**/*', '*']);
+/** A glob made of wildcards alone matches everything, which makes a "path-scoped" rule AGENTS.md by another name. */
+const isMatchEverything = (g) => /^[*?/]+$/.test(g);
 
 /** Every reason the two directories under `root` are not a faithful twin set. */
 function twinProblems(root) {
@@ -81,7 +81,7 @@ function twinProblems(root) {
     const fm = frontmatter(a.toString('utf8'));
     if (fm.error) { problems.push(`${t}: ${fm.error}`); continue; }
     if (fm.paths.length === 0) { problems.push(`${t}: no paths: list (an unscoped rule loads every session)`); continue; }
-    const greedy = fm.paths.filter(g => MATCH_EVERYTHING.has(g));
+    const greedy = fm.paths.filter(isMatchEverything);
     if (greedy.length) { problems.push(`${t}: match-everything glob ${greedy.join(', ')}`); continue; }
     if (!fm.applyTo || fm.applyTo.length === 0) { problems.push(`${t}: no applyTo: (Copilot would never attach it)`); continue; }
     if ([...fm.paths].sort().join('\n') !== [...fm.applyTo].sort().join('\n')) {
@@ -149,14 +149,14 @@ test('negative controls: each defect is named', () => {
     /^x: frontmatter is not valid YAML/);
 
   assert.deepEqual(twinProblems(pair("---\napplyTo: 'a/**'\npaths: 'a/**'\n---\nbody\n")),
-    ['x: `paths` must be a non-empty list of repo-relative globs']);
+    ['x: `paths` must be a short, non-empty list of repo-relative globs']);
   assert.deepEqual(twinProblems(pair("---\napplyTo: ['a/**']\npaths:\n  - \"a/**\"\n---\nbody\n")),
     ['x: applyTo: must be a string']);
 
   assert.deepEqual(twinProblems(pair("---\napplyTo: 'a/**'\npaths:\n  - \"a/**\"\n  - \"b.mjs\"\n---\nbody\n")),
     ['x: paths and applyTo name different globs']);
 
-  for (const g of ['**', '**/*', '*']) {
+  for (const g of ['**', '**/*', '*', '**/**', '*/**']) {
     assert.deepEqual(twinProblems(pair(`---\napplyTo: '${g}'\npaths:\n  - "${g}"\n---\nbody\n`)), [`x: match-everything glob ${g}`]);
   }
 });

@@ -40,6 +40,8 @@ describe('parseRuleFile', () => {
     ['empty glob', '---\npaths:\n  - ""\n---\nt'],
     ['dot-dot segment', '---\npaths:\n  - "a/../b"\n---\nt'],
     ['leading slash', '---\npaths:\n  - "/a"\n---\nt'],
+    ['too many globstars', rule(['**/a/**/a/**/a/**/a/**/z'])],
+    ['too many globs', rule(Array.from({ length: 51 }, (_, i) => `a${i}`))],
   ]) {
     test(`invalid: ${name}`, () => assert.equal(parseRuleFile(text).kind, 'invalid'));
   }
@@ -75,6 +77,20 @@ describe('loadPathRules', () => {
     assert.equal(r.status, 'unmeasured');
     assert.deepEqual(r.rules.map((x) => x.file), ['.claude/rules/a.md']);
     assert.match(r.problems[0].reason, /symlink/);
+  });
+  test('a linked rules directory, a linked subdirectory and a non-file are unmeasured', (t) => {
+    const root = repo({ 'elsewhere/a.md': rule(['x/**'], 'ALIASED'), '.claude/x.txt': '' });
+    try { fs.symlinkSync(path.join(root, 'elsewhere'), path.join(root, '.claude/rules'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
+    const r = loadPathRules({ repoRoot: root });
+    assert.equal(r.status, 'unmeasured');
+    assert.equal(r.rules.length, 0);
+    assert.match(r.problems[0].reason, /through a symlink/);
+    const sub = repo({ 'elsewhere/a.md': rule(['x/**']), '.claude/rules/b.md': rule(['y/**']) });
+    fs.symlinkSync(path.join(sub, 'elsewhere'), path.join(sub, '.claude/rules/shared'), process.platform === 'win32' ? 'junction' : 'dir');
+    assert.equal(loadPathRules({ repoRoot: sub }).status, 'unmeasured');
+    const fifo = repo({ '.claude/rules/a.md': rule(['x/**']) });
+    const notFile = loadPathRules({ repoRoot: fifo, fs: { ...fs, lstatSync: () => ({ isSymbolicLink: () => false, isFile: () => false, size: 0 }) } });
+    assert.match(notFile.problems[0].reason, /not a regular file/);
   });
   test('file count, entry count and file size are bounded', () => {
     const many = Object.fromEntries(Array.from({ length: LIMITS.files + 1 }, (_, i) => [`.claude/rules/r${String(i).padStart(3, '0')}.md`, rule(['x/**'])]));

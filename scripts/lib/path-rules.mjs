@@ -15,11 +15,12 @@ import { parse as parseYaml } from 'yaml';
 import { resolveAndClassify } from './sensitive-paths.mjs';
 
 export const RULES_DIR = '.claude/rules';
-export const LIMITS = Object.freeze({ files: 50, entries: 500, depth: 4, bytes: 64 * 1024 });
+export const LIMITS = Object.freeze({ files: 50, entries: 500, depth: 4, bytes: 64 * 1024, globs: 50, globChars: 200, globstars: 4 });
 const MAX_NAMED = 10;
 
-/** A glob in `paths:` must be a repo-relative pattern: no NUL, no leading `/`, no `..` segment. */
-const badGlob = (g) => typeof g !== 'string' || g.length === 0 || g.includes('\0') || g.startsWith('/') || g.split(/[\\/]/).includes('..');
+/** A repo-relative pattern (no NUL, leading `/` or `..` segment), short and with few globstars: the matcher backtracks. */
+const badGlob = (g) => typeof g !== 'string' || g.length === 0 || g.length > LIMITS.globChars || g.includes('\0') || g.startsWith('/')
+  || g.split(/[\\/]/).includes('..') || g.split('**').length - 1 > LIMITS.globstars;
 
 /**
  * @param {string} text
@@ -37,8 +38,8 @@ export function parseRuleFile(text) {
   if (typeof data !== 'object' || Array.isArray(data)) return { kind: 'invalid', reason: 'frontmatter is not a mapping' };
   const body = norm.slice(m[0].length);
   if (data.paths === undefined || data.paths === null) return { kind: 'unconditional', body, data };
-  if (!Array.isArray(data.paths) || data.paths.length === 0 || data.paths.some(badGlob)) {
-    return { kind: 'invalid', reason: '`paths` must be a non-empty list of repo-relative globs' };
+  if (!Array.isArray(data.paths) || data.paths.length === 0 || data.paths.length > LIMITS.globs || data.paths.some(badGlob)) {
+    return { kind: 'invalid', reason: '`paths` must be a short, non-empty list of repo-relative globs' };
   }
   return { kind: 'scoped', body, paths: [...data.paths], data };
 }
@@ -60,7 +61,9 @@ function listRuleFiles(fs, repoRoot, problems) {
       entries += 1;
       if (entries > LIMITS.entries) { problems.push({ file: RULES_DIR, reason: `more than ${LIMITS.entries} directory entries` }); return false; }
       const rel = `${dirRel}/${ent.name}`;
-      if (ent.isDirectory()) {
+      if (ent.isSymbolicLink() && !ent.name.endsWith('.md')) {
+        problems.push({ file: rel, reason: 'is a symlink (never followed)' });
+      } else if (ent.isDirectory()) {
         if (depth >= LIMITS.depth) { problems.push({ file: rel, reason: `deeper than ${LIMITS.depth} levels` }); continue; }
         try { if (!walk(rel, depth + 1)) return false; } catch (e) { problems.push({ file: rel, reason: `cannot list (${e.code ?? e.message})` }); }
       } else if (ent.name.endsWith('.md')) {
@@ -85,6 +88,12 @@ export function loadPathRules({ repoRoot, fs = nodeFs }) {
   let files;
   try {
     root = fs.realpathSync(repoRoot);
+    // A linked `.claude` or rules dir would let a changed rule be read under an alias the change list does not name.
+    const rulesDir = path.join(root, RULES_DIR);
+    if (fs.realpathSync(rulesDir) !== rulesDir) {
+      problems.push({ file: RULES_DIR, reason: 'is reached through a symlink' });
+      return { status: 'unmeasured', rules, problems };
+    }
     files = listRuleFiles(fs, root, problems);
   } catch (e) {
     if (e.code === 'ENOENT') return { status: 'absent', rules, problems };
@@ -97,6 +106,7 @@ export function loadPathRules({ repoRoot, fs = nodeFs }) {
       const abs = path.join(root, file);
       const st = fs.lstatSync(abs);
       if (st.isSymbolicLink()) { fail('is a symlink (a rule file must be a plain file)'); continue; }
+      if (!st.isFile()) { fail('is not a regular file'); continue; }
       const verdict = resolveAndClassify(file, { repoRoot: root, fs });
       if (verdict.category === 'sensitive' || verdict.escapedRepo || verdict.resolutionFailed) { fail('refused by the sensitive-path classifier'); continue; }
       if (st.size > LIMITS.bytes) { fail(`larger than ${LIMITS.bytes} bytes`); continue; }
