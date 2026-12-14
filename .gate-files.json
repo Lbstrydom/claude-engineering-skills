@@ -228,6 +228,10 @@
       "kind": "opaque"
     },
     {
+      "path": "scripts/check-doc-citations.mjs",
+      "kind": "opaque"
+    },
+    {
       "path": "scripts/own-model-coverage.mjs",
       "kind": "opaque"
     },
