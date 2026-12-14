@@ -103,7 +103,7 @@ separate `record-regression-spec` / `record-regression-spec-run` calls, no
 hand-parsing, no shell-quoting of free text:
 
 ```bash
-SPEC=tests/e2e/*.spec.js
+SPEC="${SPEC:?set SPEC to the one spec file Step 2 wrote}"   # one path; a suite uses --specs below
 COMMIT=$(git rev-parse HEAD)
 node scripts/ux-lock-run.mjs spec --spec "$SPEC" --commit "$COMMIT" --run-context ux-lock --source-kind audit-code-fix --strict-selectors
 ```

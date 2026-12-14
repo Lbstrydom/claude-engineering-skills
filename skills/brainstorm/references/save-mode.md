@@ -18,7 +18,7 @@ sid and round exist (the helper checks too) then invoke the helper's
 3. Build the combined stdin file with the `---END-TOPIC---` delimiter:
    ```bash
    cat .claude/tmp/save-$SID-topic.txt > .claude/tmp/save-$SID-combined.txt
-   echo "---END-TOPIC---" >> .claude/tmp/save-$SID-combined.txt
+   printf '\n---END-TOPIC---\n' >> .claude/tmp/save-$SID-combined.txt   # own line even if the topic has no final newline
    cat .claude/tmp/save-$SID-insight.txt >> .claude/tmp/save-$SID-combined.txt
    ```
 4. Invoke the helper — `$ROUND_SID`/`$ROUND_NUM` are the sid/round of the
