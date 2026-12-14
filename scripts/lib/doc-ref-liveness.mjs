@@ -22,16 +22,16 @@ export const GATED_KINDS = Object.freeze(['path', 'npm', 'index-link']);
 export const STALE_VERDICTS = Object.freeze(['renamed', 'deleted', 'never-tracked', 'escapes-repo', 'alias-missing', 'link-missing']);
 
 /** A directory-qualified file token. Lookbehind keeps `a/b.md` inside a longer path or URL from matching. */
-const PATH_RE = /(?<![\w./-])(?:\.\/)?((?:[\w.-]+\/)+[\w.@-]*[\w@-]\.[A-Za-z0-9]+)(?![\w/*-])/g;
+const PATH_RE = /(?<![\p{L}\p{N}_./-])(?:\.\/)?((?:[\p{L}\p{N}_.-]+\/)+[\p{L}\p{N}_.@-]*[\p{L}\p{N}_@-]\.[A-Za-z0-9]+)(?![\p{L}\p{N}_/*-])/gu;
 /**
  * A whole inline-code span is a MARKED reference, so it may name what prose cannot safely: an
  * extensionless file or directory (`scripts/lib`), or a root-level file (`package.json`).
  */
-const SPAN_RE = /`(?:\.\/)?((?:[\w.@-]+\/)*[\w.@-]*[\w@-])(\/?)`/g;
+const SPAN_RE = /`(?:\.\/)?((?:[\p{L}\p{N}_.@-]+\/)*[\p{L}\p{N}_.@-]*[\p{L}\p{N}_@-])(\/?)`/gu;
 const NPM_RE = /npm run ([A-Za-z][\w:.-]*)(\*?)/g;
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+\.md)\)/g;
 /** An index-link target must be a direct child of the memory dir. */
-const BARE_NAME_RE = /^[\w.-]+\.md$/;
+const BARE_NAME_RE = /^[\p{L}\p{N}_.-]+\.md$/u;
 export const INDEX_NAME_RE = /^(MEMORY\.md|index-[\w.-]*\.md)$/;
 
 /** Replace every pin's span with spaces so a pinned path is never also read as a plain path. */
@@ -141,7 +141,18 @@ function resolvePaths(refs, { reader, repoRoot, fs }) {
     else if (probe === 'escapes') verdicts.set(p, { verdict: 'escapes-repo' });
     else absent.push(p);
   }
+  if (absent.length === 0) return { verdicts, ignoreFailed: false };
   const hist = reader.removalHistory();
+  // Once per scan: a directory is gone when history removed files under it, newest removal first.
+  const removedDirs = new Map();
+  if (hist.ok) {
+    for (const [file, rec] of hist.removed) {
+      for (let i = file.lastIndexOf('/'); i > 0; i = file.lastIndexOf('/', i - 1)) {
+        const dir = file.slice(0, i);
+        if (!removedDirs.has(dir)) removedDirs.set(dir, rec);
+      }
+    }
+  }
   const unknown = [];
   for (const p of absent) {
     if (isExpectedAbsent(p)) { verdicts.set(p, { verdict: 'ignored', reason: 'expected-absent' }); continue; }
@@ -150,9 +161,8 @@ function resolvePaths(refs, { reader, repoRoot, fs }) {
     else if (rec) verdicts.set(p, { verdict: 'deleted', sha: rec.sha });
     else if (!hist.ok) verdicts.set(p, { verdict: 'unresolvable', reason: hist.reason });
     else {
-      // A directory has no record of its own: it is gone when history removed files under it.
-      const under = [...hist.removed].find(([k]) => k.startsWith(`${p}/`));
-      if (under) verdicts.set(p, { verdict: 'deleted', sha: under[1].sha });
+      const under = removedDirs.get(p);
+      if (under) verdicts.set(p, { verdict: 'deleted', sha: under.sha });
       else unknown.push(p);
     }
   }

@@ -71,15 +71,41 @@ export function readContextInputs(repoRoot, { fs = nodeFs, limits = LIMITS } = {
   return { inputs, inputErrors };
 }
 
+/** Documents named on the command line: a link is followed once, then read like every other input. */
+export function readNamedInputs(docs, { fs = nodeFs, limits = LIMITS } = {}) {
+  const out = { inputs: [], inputErrors: [] };
+  docs.forEach((d, i) => {
+    if (i >= limits.documentsPerRun) { out.inputErrors.push({ label: d, reason: 'document-budget' }); return; }
+    try { readInto(out, fs, fs.realpathSync(d), d, limits); }
+    catch (e) { out.inputErrors.push({ label: d, reason: e.code ?? 'read-failed' }); }
+  });
+  return out;
+}
+
+/** Entry by entry, so a huge directory is refused rather than materialised. Null past the ceiling. */
+function listMarkdown(fs, root, ceiling) {
+  const dir = fs.opendirSync(root);
+  try {
+    const names = [];
+    let seen = 0;
+    for (let e = dir.readSync(); e !== null; e = dir.readSync()) {
+      if (++seen > ceiling) return null;
+      if (e.name.endsWith('.md')) names.push(e.name);
+    }
+    return names.sort();
+  } finally {
+    dir.closeSync();
+  }
+}
+
 /** @returns {{inputs, inputErrors, entries: Set<string>}|null} null when the dir cannot be listed */
 export function readMemoryInputs(dir, { fs = nodeFs, limits = LIMITS, maxDocuments = MEMORY_DOCUMENTS_PER_RUN } = {}) {
   let root;
   let names;
   try {
     root = fs.realpathSync(dir);
-    names = fs.readdirSync(root).filter((n) => n.endsWith('.md'));
-    if (names.length > maxDocuments * ENTRY_CEILING_FACTOR) return null;
-    names.sort();
+    names = listMarkdown(fs, root, maxDocuments * ENTRY_CEILING_FACTOR);
+    if (!names) return null;
   } catch {
     return null;
   }

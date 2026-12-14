@@ -39,9 +39,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
-import { LIMITS, scanDocuments } from './lib/doc-citations.mjs';
+import { scanDocuments } from './lib/doc-citations.mjs';
 import { REFERENCE_KINDS, gatedCount, scanReferences } from './lib/doc-ref-liveness.mjs';
-import { readContextInputs, readMemoryInputs } from './lib/doc-ref-inputs.mjs';
+import { readContextInputs, readMemoryInputs, readNamedInputs } from './lib/doc-ref-inputs.mjs';
 import { resolveMainRoot } from './lib/pinned-worktree/paths.mjs';
 
 const G = '\x1b[32m', Y = '\x1b[33m', R = '\x1b[31m', X = '\x1b[0m', B = '\x1b[1m', D = '\x1b[2m';
@@ -53,18 +53,6 @@ const KNOWN_FLAGS = [
 const VALUE_FLAGS = ['--format', '--repo-root', '--kinds'];
 
 const VERDICT_COLOUR = { ok: G, moved: Y, drifted: R, unresolvable: R };
-
-/** Named documents, bounded the same way as the other two input sets. */
-function readDocumentInputs(docs) {
-  const inputs = [];
-  const inputErrors = [];
-  docs.forEach((d, i) => {
-    if (i >= LIMITS.documentsPerRun) inputErrors.push({ label: d, reason: 'document-budget' });
-    else if (fs.statSync(d).size > LIMITS.documentBytes) inputErrors.push({ label: d, reason: 'document-too-large' });
-    else inputs.push({ label: d, text: fs.readFileSync(d, 'utf8') });
-  });
-  return { inputs, inputErrors };
-}
 
 /** `--memory`, `--agent-context` or `--kinds`: the liveness scan. Sets the exit code, never exits. */
 async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds, requireCitations }) {
@@ -84,7 +72,7 @@ async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContex
   } else if (agentContext) {
     ({ inputs, inputErrors } = readContextInputs(repoRoot));
   } else {
-    ({ inputs, inputErrors } = readDocumentInputs(docs));
+    ({ inputs, inputErrors } = readNamedInputs(docs));
   }
 
   const { summary, findings } = scanReferences(inputs, { repoRoot, kinds, memoryEntries, inputErrors });

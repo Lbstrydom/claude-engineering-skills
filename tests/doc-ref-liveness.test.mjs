@@ -10,7 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createGitReader, LIMITS } from '../scripts/lib/doc-citations.mjs';
 import { extractReferences, gatedCount, scanReferences } from '../scripts/lib/doc-ref-liveness.mjs';
-import { readContextInputs, readMemoryInputs } from '../scripts/lib/doc-ref-inputs.mjs';
+import { readContextInputs, readMemoryInputs, readNamedInputs } from '../scripts/lib/doc-ref-inputs.mjs';
 
 let REPO;
 const env = {
@@ -69,6 +69,9 @@ describe('extractReferences', () => {
   });
   it('reads a ./ prefix as the same path', () => {
     assert.deepEqual(refs('./src/a.js ../src/b.js'), ['src/a.js']);
+  });
+  it('reads non-ASCII file names, in prose and in a span', () => {
+    assert.deepEqual(refs('src/café.js and `src/naïve`'), ['src/café.js', 'src/naïve']);
   });
   it('gives a pinned path to the pin alone', () => {
     assert.deepEqual(refs('src/a.js:3 (abc1234)', ['path']), []);
@@ -155,6 +158,15 @@ describe('scanReferences verdicts', () => {
     const r = scan('src/live.js:1 (deadbee) src/live.js:2 (deadbee)', { limits: { ...LIMITS, citationsPerDocument: 1 } });
     assert.ok(r.summary.incomplete.includes('pin-budget'));
   });
+  it('accepts a non-ASCII index link', () => {
+    const r = scanReferences([{ label: 'MEMORY.md', text: '[a](café.md)' }], { repoRoot: REPO, kinds: ['index-link'], memoryEntries: new Set(['café.md']) });
+    assert.equal(r.summary.ok, 1);
+  });
+  it('an npm-only scan never walks history', () => {
+    const reader = createGitReader({ repoRoot: REPO });
+    scan('npm run good:alias', { kinds: ['npm'], reader });
+    assert.equal(reader.gitCalls, 0);
+  });
   it('an input error makes the scan incomplete', () => {
     const r = scan('src/live.js', { inputErrors: [{ label: 'bad.md', reason: 'EACCES' }] });
     assert.equal(r.summary.complete, false);
@@ -202,6 +214,16 @@ describe('inputs', () => {
     };
     const r = readMemoryInputs(dir, { fs: swapping });
     assert.ok(r.inputErrors.some((e) => e.label === 'b.md' && e.reason === 'entry-changed'));
+  });
+  it('named inputs are bounded and refuse a directory', () => {
+    const r = readNamedInputs([path.join(dir, 'b.md'), dir]);
+    assert.equal(r.inputs.length, 1);
+    assert.equal(r.inputErrors[0].reason, 'not-a-file');
+  });
+  it('a directory far past the budget is refused', () => {
+    for (let i = 0; i < 12; i++) fs.writeFileSync(path.join(dir, `n${i}.txt`), '');
+    try { assert.equal(readMemoryInputs(dir, { maxDocuments: 1 }), null); }
+    finally { for (let i = 0; i < 12; i++) fs.unlinkSync(path.join(dir, `n${i}.txt`)); }
   });
   it('context inputs are bounded and read through the verified path', () => {
     const big = readContextInputs(dir, { limits: { ...LIMITS, documentsPerRun: 1 } });
