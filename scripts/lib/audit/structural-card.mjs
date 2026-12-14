@@ -103,7 +103,9 @@ function sectionAnchor(f) {
  * plus, for a plan audit, the same plan section anchor (`§2.3`) — a plan
  * finding names a section, not a file.
  *
- * @param {Array<{round: number, findings: object[], suppressed?: number}>} rounds
+ * @param {Array<{round: number, findings: object[], suppressed?: number, suppressedFindings?: object[]}>} rounds
+ *   `suppressedFindings` are the re-raises behind the `suppressed` count; each adds its round to the clusters it
+ *   links to (never a member, never a severity). One with no link key, or a count with no findings, is "unkeyed".
  * @param {'plan'|'code'} mode
  * @param {{fileIndex?: Map<string, string[]>|null}} [opts]
  * @returns {{clusters: object[], roundStats: object[], cleanRate: number|null, avgFindingsPerRound: number|null,
@@ -114,7 +116,7 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
   for (const r of rounds) {
     for (const f of r.findings || []) items.push({ f, round: r.round, files: cardFilesOf(f, mode, fileIndex) });
   }
-  const groups = groupByLinkKeys(items, ({ f, files }) => {
+  const linkKeys = ({ f, files }) => {
     const cat = normaliseCategoryKey(f.category);
     const keys = files.map((file) => `catfile:${cat}|${file}`);
     if (mode === 'plan') {
@@ -122,10 +124,27 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
       if (a) keys.push(`sec:${a}`);
     }
     return keys;
-  });
+  };
+  // A suppressed re-raise is grouped WITH the live findings, so it links through other re-raises too. One that cannot be
+  // keyed (no category, or nothing to place it by) is only counted.
+  let unkeyedSuppressed = 0;
+  const reraises = [];
+  for (const r of rounds) {
+    const stored = r.suppressedFindings || [];
+    let keyed = 0;
+    for (const f of stored) {
+      const item = normaliseCategoryKey(f?.category) ? { f, round: r.round, files: cardFilesOf(f, mode, fileIndex), suppressed: true } : null;
+      if (item && linkKeys(item).length) { reraises.push(item); keyed += 1; }
+    }
+    unkeyedSuppressed += Math.max(0, Math.max(r.suppressed || 0, stored.length) - keyed);
+  }
+  const all = [...items, ...reraises];
+  const grouped = groupByLinkKeys(all, linkKeys).map((idxs) => idxs.map((i) => all[i]));
+  const groups = grouped.filter((g) => g.some((x) => !x.suppressed));
+  const unclusteredReraises = grouped.filter((g) => !groups.includes(g)).reduce((n, g) => n + g.length, 0);
 
-  const clusters = groups.map((idxs, n) => {
-    const members = idxs.map((i) => items[i]);
+  const clusters = groups.map((group, n) => {
+    const members = group.filter((x) => !x.suppressed);
     const catCounts = new Map();
     const files = new Set();
     const sev = { HIGH: 0, MEDIUM: 0, LOW: 0 };
@@ -136,6 +155,7 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
       if (sev[f.severity] !== undefined) sev[f.severity] += 1;
       roundSet.add(round);
     }
+    for (const x of group) roundSet.add(x.round);
     const label = [...catCounts.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))[0]?.[0] ?? '(uncategorised)';
     const maxSeverity = Object.keys(sev).filter((k) => sev[k] > 0).sort((a, b) => SEVERITY_RANK[b] - SEVERITY_RANK[a])[0] ?? 'LOW';
     return {
@@ -146,6 +166,8 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
       rounds: [...roundSet].sort((a, b) => a - b),
       recurrence: roundSet.size,
       findingCount: members.length,
+      suppressedReraises: group.length - members.length,
+      unkeyedSuppressed,
       severities: sev,
       maxSeverity,
     };
@@ -172,6 +194,7 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
 
   return {
     clusters,
+    unclusteredReraises,
     roundStats,
     cleanRate: roundStats.length ? roundStats.filter((r) => r.clean).length / roundStats.length : null,
     avgFindingsPerRound: later.length ? later.reduce((n, r) => n + r.total, 0) / later.length : null,
@@ -235,11 +258,15 @@ export function isCorroborated(evidence) {
  * @param {{recurrence: number, severities: Record<string, number>}} cluster
  * @param {Array<object>} evidence
  * @param {Record<string, 'measured'|'failed'|'not-queried'>} coverage
- * @returns {{verdict: 'polish'|'structural'|'local-or-structural'|'local', rule: number, unmeasured: string[]}}
+ * @returns {{verdict: 'unmeasured'|'polish'|'structural'|'local-or-structural'|'local', rule: number, unmeasured: string[]}}
  */
 export function verdictFor(cluster, evidence, coverage) {
   const unmeasured = Object.entries(coverage).filter(([, s]) => s !== 'measured').map(([n]) => n);
-  if (cluster.recurrence < 2) return { verdict: 'polish', rule: 1, unmeasured };
+  if (cluster.recurrence < 2) {
+    // A re-raise nobody can place may be this cluster's second round, so "raised once" is not a measurement.
+    const lost = cluster.unkeyedSuppressed || 0;
+    return lost ? { verdict: 'unmeasured', rule: 1, unmeasured: [`${lost} suppressed re-raises`] } : { verdict: 'polish', rule: 1, unmeasured };
+  }
   if (cluster.severities.HIGH === 0 && cluster.severities.MEDIUM === 0) return { verdict: 'polish', rule: 2, unmeasured };
   if (isCorroborated(evidence)) return { verdict: 'structural', rule: 3, unmeasured };
   if (unmeasured.length > 0) return { verdict: 'local-or-structural', rule: 4, unmeasured };
@@ -276,7 +303,7 @@ export function assembleCard({ sid, mode, round, planFile, caps, audit, auditUnm
     generatedAt: now.toISOString(),
     audit: audit
       ? { roundsRead: audit.roundStats.length, cleanRate: audit.cleanRate, avgFindingsPerRound: audit.avgFindingsPerRound,
-          suppressedTotal: audit.suppressedTotal, roundStats: audit.roundStats, hotFiles: audit.hotFiles }
+          suppressedTotal: audit.suppressedTotal, unclusteredReraises: audit.unclusteredReraises, roundStats: audit.roundStats, hotFiles: audit.hotFiles }
       : null,
     auditUnmeasured,
     productivity,
@@ -292,13 +319,14 @@ export function assembleCard({ sid, mode, round, planFile, caps, audit, auditUnm
       local: count('local'),
       localOrStructural: count('local-or-structural'),
       polish: count('polish'),
+      recurrenceUnmeasured: count('unmeasured'),
       unmeasured: unmeasuredSources.length,
     },
   };
 }
 
 const VERDICT_LABEL = Object.freeze({
-  structural: 'STRUCTURAL', local: 'LOCAL', 'local-or-structural': 'LOCAL?', polish: 'POLISH',
+  structural: 'STRUCTURAL', local: 'LOCAL', 'local-or-structural': 'LOCAL?', polish: 'POLISH', unmeasured: 'UNMEASURED',
 });
 
 /**
@@ -317,10 +345,11 @@ export function renderStructuralCard(card) {
     const pct = a.cleanRate === null ? 'n/a' : `${Math.round(a.cleanRate * 100)}%`;
     const avg = a.avgFindingsPerRound === null ? 'n/a' : a.avgFindingsPerRound.toFixed(1);
     L.push(`This audit: ${a.roundsRead} round(s) read · clean-round rate ${pct} · ${avg} findings/round since R2` +
-      (a.suppressedTotal ? ` · ${a.suppressedTotal} re-raise(s) suppressed (not clustered)` : ''));
+      (a.suppressedTotal ? ` · ${a.suppressedTotal} re-raise(s) suppressed (counted as recurrence where placeable)` : ''));
   } else {
     L.push(`This audit: UNMEASURED (${card.auditUnmeasured || 'no round results found'})`);
   }
+  if (card.audit?.unclusteredReraises) L.push(`${card.audit.unclusteredReraises} suppressed re-raise(s) matched no cluster below: those concerns have no row here`);
   const prod = renderCapProductivity(card.productivity, { round: card.round, caps });
   if (prod) L.push(prod);
   const srcText = Object.entries(card.sources).map(([n, s]) =>
@@ -339,6 +368,7 @@ export function renderStructuralCard(card) {
       const tag = VERDICT_LABEL[c.verdict].padEnd(11);
       const where = c.files.length ? c.files.slice(0, 3).join(', ') + (c.files.length > 3 ? ` (+${c.files.length - 3})` : '') : '(no file named)';
       L.push(`  ${tag}[${c.recurrence} round${c.recurrence === 1 ? ' ' : 's'}] ${c.label} — ${where}`);
+      if (c.verdict === 'unmeasured') L.push(`               unmeasured (${c.unmeasured.join(', ')}): recurrence unknown`);
       if (c.verdict === 'local-or-structural') L.push(`               unmeasured: ${c.unmeasured.join(', ')}`);
       const shown = c.evidence.filter((e) => e.kind !== 'category' || c.evidence.length <= 3).slice(0, 3);
       for (const e of shown) L.push(`               ↳ ${e.source}/${e.kind} ${e.item} "${String(e.label).slice(0, 70)}" (via ${e.via})`);
@@ -349,7 +379,7 @@ export function renderStructuralCard(card) {
     L.push(`Files raised in 3+ rounds: ${card.audit.hotFiles.slice(0, 5).map((h) => `${h.file} (${h.rounds.length})`).join(', ')}`);
   }
   const s = card.summary;
-  L.push(`Summary: ${s.structural} structural · ${s.local} local · ${s.localOrStructural} unclassifiable · ${s.polish} polish, of ${s.clusters} cluster(s)`);
+  L.push(`Summary: ${s.structural} structural · ${s.local} local · ${s.localOrStructural} unclassifiable · ${s.polish} polish${s.recurrenceUnmeasured ? ` · ${s.recurrenceUnmeasured} recurrence unmeasured` : ''}, of ${s.clusters} cluster(s)`);
   if (card.unmeasuredSources.length) {
     L.push(`UNMEASURED: ${card.unmeasuredSources.map((u) => `${u.source} (${u.reason || 'unreadable'})`).join('; ')}. No cluster can read LOCAL until these answer.`);
   }
@@ -391,9 +421,10 @@ export function readAuditRounds({ sid, auditDir }) {
   for (const { path: p, round } of found) {
     try {
       const r = readRoundResult(p);
-      // Plan-mode results store a COUNT here; code-mode results (legacy-production-audit) store the suppressed findings.
+      // Plan-mode results store a count plus `suppressedFindings`; code-mode results store the suppressed entries here.
       const sup = r._suppression?.suppressed;
-      rounds.push({ round, findings: r.findings || [], suppressed: Array.isArray(sup) ? sup.length : (Number(sup) || 0), runId: r._cloudRunId ?? null });
+      const suppressedFindings = Array.isArray(sup) ? sup.map((s) => s?.finding ?? s) : (r._suppression?.suppressedFindings ?? []);
+      rounds.push({ round, findings: r.findings || [], suppressed: Array.isArray(sup) ? sup.length : (Number(sup) || 0), suppressedFindings, runId: r._cloudRunId ?? null });
     } catch (err) {
       return { rounds: null, unmeasured: `unreadable round result (${err.message})` };
     }
