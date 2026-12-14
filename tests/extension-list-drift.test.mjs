@@ -127,6 +127,7 @@ const CAPABILITY_BOUND = {
   'scripts/lib/fleet/checks.mjs': { max: 1, reason: 'default runner for a /fleet check script: node can only execute .mjs/.cjs/.js; any other extension must name its own runner or be executable' },
   // repo-internal tooling that scans THIS repo's own files
   'scripts/check-emit-exit-agreement.mjs': { max: 1, reason: 'repo-internal gate over this repo\'s own .mjs/.js sources' },
+  'scripts/check-hidden-spawns.mjs': { max: 1, reason: 'the Babel parser reads this repo\'s own JS sources only' },
   'scripts/check-stdout-flush.mjs': { max: 1, reason: 'repo-internal gate over this repo\'s own .mjs/.js sources' },
   'scripts/lib/sync-eol-pins.mjs': { max: 1, reason: 'consumer-sync EOL policy for script files' },
   'scripts/lib/sync-rewriter.mjs': { max: 1, reason: 'sync command rewriter file kinds' },
