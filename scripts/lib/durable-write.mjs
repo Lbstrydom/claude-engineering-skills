@@ -163,10 +163,11 @@ function fingerprintFor(writerId, payload, spec) {
  * drain). A clean payload is returned unchanged; one that cannot be serialised never reaches disk and is left to fail below.
  */
 function redactPayload(payload) {
-  try {
-    const { redacted, count } = redactObject(JSON.parse(JSON.stringify(payload)), { depth: 64 });
-    return count > 0 ? redacted : payload;
-  } catch { return payload; }
+  let plain;
+  try { plain = JSON.parse(JSON.stringify(payload)); } catch { return payload; }
+  // Outside the try on purpose: a redaction fault must never fall back to the unredacted payload.
+  const { redacted, count } = redactObject(plain, { depth: 64 });
+  return count > 0 ? redacted : payload;
 }
 
 /**

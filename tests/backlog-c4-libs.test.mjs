@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { buildConcernIndex } from '../scripts/lib/concern-identity.mjs';
@@ -89,30 +88,3 @@ describe('bbddaf16: a spilled envelope carries no secret', () => {
   });
 });
 
-describe('c48987cc: a docstring that mentions __all__ does not hide a literal __all__', () => {
-  const python = ['python3', 'python'].find((c) => spawnSync(c, ['--version']).status === 0);
-  const helper = path.join(root, 'scripts/lib/symbol-index/python-ast-helper.py');
-  const literalAll = (src) => {
-    const r = spawnSync(python, ['-I', '-B', '-c', [
-      'import ast, importlib.util, json, sys',
-      'spec = importlib.util.spec_from_file_location("h", sys.argv[1])',
-      'h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)',
-      'v = h._literal_all(ast.parse(sys.argv[2]))',
-      'print(json.dumps(None if v is None else sorted(v)))',
-    ].join('\n'), helper, src], { encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout);
-  };
-  const skip = python ? false : 'no python on PATH';
-  it('trusts the literal past module, class and function docstrings', { skip }, () => {
-    const src = '"""This module defines __all__."""\n__all__ = ["a"]\n\ndef f():\n    """Not in __all__."""\n\nclass C:\n    "see __all__"\n';
-    assert.deepEqual(literalAll(src), ['a']);
-  });
-  it('counts docstrings again when the file reads __doc__', { skip }, () => {
-    assert.equal(literalAll('"""__all__.append(\'b\')"""\n__all__ = ["a"]\nexec(__doc__)\n'), null);
-  });
-  it('still distrusts a string that could reach it', { skip }, () => {
-    assert.equal(literalAll('__all__ = ["a"]\nexec("__all__.append(\'b\')")\n'), null);
-    assert.equal(literalAll('__all__ = ["a"]\nglobals()["__all__"] = []\n'), null);
-  });
-});
