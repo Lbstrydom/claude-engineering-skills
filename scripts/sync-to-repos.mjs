@@ -58,6 +58,7 @@ import { describeUnmeasuredTargets, enforceBaseLagForTarget } from './lib/sync-b
 import { describeRunSummary, circularHydrateEntry, createRefusalTally, syncExitCode } from './lib/sync-run-summary.mjs';
 import { createGitAncestry, planRollbackResponse, rollbackAgainstStamps, manifestStamp } from './lib/sync-rollback-guard.mjs';
 import { untrackNewlyIgnored } from './lib/sync-untrack.mjs';
+import { MANAGED_IGNORE_PATTERNS, UNTRACK_PATTERNS } from './lib/sync-ignore-policy.mjs';
 import { hookEpilogueLines } from './lib/prepush-hook-version.mjs';
 import { computeEolPins, renderEolPinLines } from './lib/sync-eol-pins.mjs';
 import { getGitLocalEnvVarNames } from './lib/git-env-sanitize.mjs';
@@ -81,122 +82,6 @@ import { planRootMcp } from './lib/sync-mcp-optin.mjs'; import { consumerLeaseHo
 // Ownership comparand only: a source that cannot be read proves nothing, so it maps to null (the destination stays a collision);
 // only ENOENT is silent. Bundle RESOLUTION never does this (lib/sync-inventory.mjs `readSource` throws).
 const readSourceOrNull = (rel) => { try { return readSource(rel); } catch (err) { if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') console.log(`  warn  ${err.message}`); return null; } };
-
-// `.audit/` is OURS, entirely — the directory name is our invention and only
-// our tooling writes there (~30 distinct named paths, plus every skill
-// invocation's `--out .audit/<session>-…` artifacts: transcripts, ledgers,
-// patches, stderr logs). So the honest rule is the DIRECTORY, not a list of
-// filenames.
-//
-// It used to be a filename enumeration, and that could not work: this repo's
-// OWN `.gitignore` had grown to ~44 `.audit/…` patterns while the consumer
-// block carried 2 — two divergent, both-incomplete descriptions of one set.
-// Consumers nagged about whichever artifact nobody had thought to add yet
-// (`plan-fp-patterns.json` was the one that surfaced it). Enumerating a set
-// that grows every time a skill writes a new output file is a treadmill, and
-// losing that race is silent.
-//
-// Contrast `.audit-loop/`, PRECISE below: consumers TRACK its migrations. And `.audit/*`, not
-// `.audit/`: git cannot re-include under an excluded dir, so a consumer committing its debt ledger
-// opts in with gitignoreExtra `!.audit/tech-debt/` (docs/plans/debt-ledger-per-entry-files.md §2.6).
-const MANAGED_IGNORE_PATTERNS = [
-  // Generated ephemera our synced tooling produces in consumers (Category A;
-  // never committed). Precise paths — NOT blanket dirs — because `dashboard/`
-  // and `logs/` are names a consumer plausibly owns too. `.audit/` below is the
-  // opposite case and is treated accordingly.
-  'dashboard/index.html',
-  'dashboard/telemetry.html',
-  '.brainstorm/',
-  '.skills-fit-check.json',
-  // Repo-local scratch for class-2 temp artifacts (`scratchPath()` in
-  // lib/temp-paths.mjs — see the temp-file rule in AGENTS.md "Code Style").
-  // Self-provisioning: the synced tooling writes here in EVERY consumer, so the
-  // ignore has to travel with it rather than rely on each consumer having
-  // thought to add it. Precise dir, not `.claude/` — consumers own that tree.
-  '.claude/tmp/',
-  'logs/mcp-*.log',
-  'logs/mcp-*.log.gz',
-  '.audit/*',                         // ALL audit-loop runtime output (see above)
-  // The local audit cache. THIS repo has gitignored it since the directory
-  // existed (`.gitignore` line 69) and the synced tooling writes it in every
-  // consumer, but it was never in the block — so a consumer that added the line
-  // itself, INSIDE our fence, had it deleted again on the next sync (observed
-  // 2026-08-29, report 5b1a121e). A runtime output our own tooling produces
-  // belongs in the block that self-provisions ignores for our runtime outputs.
-  '.audit-loop/cache/',
-  '.audit-loop/*-observed.json',      // domain-deps / nav-graph / visual observed envelopes
-  '.audit-loop/*-verify-result.json', // nav-audit / visual-audit --verify results
-  '.audit-loop/*-drift-ledger.json',  // nav / visual local drift caches
-  '.audit-loop/arm-eval-toggle.json', // per-repo experiment toggle (operator state, timestamped)
-  '.audit-loop/last-maintenance.json', // local weekly-maintenance heartbeat (timestamped, regenerated per run)
-  '.audit-loop/last-maintenance.log', // backgrounded opportunistic-run output (round-4 Gemini gate G2 fix)
-  '.audit-loop/.maintenance.lock', // single-instance lock (round-4 Gemini gate G2 fix)
-  // The rendered architecture map is Category A (this source repo gitignored it
-  // 2026-07-20): it renders from the CLOUD symbol_index with a timestamp + commit
-  // sha + refresh_id header and 33 LLM-written domain summaries, so two renders of
-  // one commit are never byte-identical — every `arch:render` is a large
-  // non-deterministic diff carrying no information. Ignore-only (safe: a gitignore
-  // rule never touches an already-tracked file); deliberately NOT added to the
-  // destructive UNTRACK_PATTERNS below — a consumer that already tracks it must be
-  // untracked by an explicit per-repo human decision, never silently on sync.
-  'docs/architecture-map.md',
-  // The consumer sync manifest — Feature B of docs/plans/sync-ownership-from-content.md,
-  // deferred there ("leave it tracked for now; revisit if the churn proves annoying,
-  // and verify Gates 2A/6 first"). Both preconditions are now met: it re-dirties on
-  // every sync (timestamp + commitSha), and sync-isolation-verify Gates 2A (only
-  // checks scripts/.claude-skills/) and 6 (reads manifest.layout from disk) neither
-  // assert it is TRACKED — the verifier reads the manifest from disk, regenerated by
-  // every sync. Ownership no longer depends on it (moved to content-derived banners),
-  // and tracking is precisely what exposed it to the merge-divergence footgun. Ignore-
-  // only, NOT in UNTRACK_PATTERNS: an already-tracking consumer is untracked by an
-  // explicit per-repo decision, never silently on sync (this was committed by DESIGN,
-  // not by mistake). The SOURCE repo already gitignores its own copy.
-  'scripts/.sync-manifest.json',
-  // arm-eval session/worksheet exports. In THIS source repo docs/arm-eval/sessions/
-  // is a *tracked* auditable experiment record; in a CONSUMER these are just local
-  // runtime exports (the authoritative capture is the cloud arm_eval_* tables), so
-  // they must be ignored or they nag as untracked. Flat-file globs (files are
-  // timestamp-named directly under each dir) so git AND the untrack matcher — which
-  // supports single-segment `*` only, no trailing-`/` dir markers — both handle them.
-  'docs/arm-eval/sessions/*',
-  'docs/arm-eval/worksheets/*',
-];
-
-// The allow-list for the post-sync self-heal, which runs `git rm --cached`.
-// DELIBERATELY NARROW, and deliberately NOT the same list as the ignore block
-// above — they are two different contracts that merely used to share a value:
-//
-//   ignore  = "don't nag about this"        — safe to be broad; a .gitignore
-//             rule has no effect on an already-tracked file, so widening it
-//             can't destroy anything.
-//   untrack = "remove this from the index"  — DESTRUCTIVE, and it acts on
-//             exactly the already-tracked files the ignore rule cannot touch.
-//
-// Widening them together is what makes broadening dangerous. Verified: a
-// consumer TRACKS 8 committed files under `.audit/` (persona session captures,
-// `tech-debt.json`) — deliberately kept records, not runtime churn. Had this
-// list inherited the blanket `.audit/`, the next sync would have silently
-// `git rm --cached`-ed all 8. Untracking someone's committed data is not sync
-// bookkeeping; it needs an explicit human decision, per-file.
-//
-// So: add an entry here ONLY for an artifact that is unambiguously ours AND
-// was demonstrably committed by mistake. Never mirror the ignore list.
-const UNTRACK_PATTERNS = [
-  '.audit/cache-metrics.jsonl',       // openai-audit.mjs cache hit-rate log
-  '.audit/tiered-shadow-log.jsonl',   // tiered-recall shadow-validation log
-  '.audit-loop/*-observed.json',
-  '.audit-loop/*-verify-result.json',
-  '.audit-loop/*-drift-ledger.json',
-  '.audit-loop/arm-eval-toggle.json',
-  '.audit-loop/last-maintenance.json',
-  '.audit-loop/last-maintenance.log',
-  '.audit-loop/.maintenance.lock',
-  'dashboard/index.html',
-  'dashboard/telemetry.html',
-  '.skills-fit-check.json',
-  'docs/arm-eval/sessions/*',
-  'docs/arm-eval/worksheets/*',
-];
 
 // One parse of the command line (lib/sync-argv.mjs): a flag with no usable value is an ERROR, never an
 // absent flag. Never throws, so importing this module for its exports still works; main() reports `.errors`.

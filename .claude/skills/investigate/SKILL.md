@@ -19,13 +19,12 @@ description: |
 
 # Investigate
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -225,4 +224,4 @@ situations — read them only when the trigger applies.
 |---|---|---|
 | `references/brief-skeleton.md` | Copy-paste brief template for delegating an investigation to a sub-agent or fresh session. | Invoked with `--brief`, OR the user is writing instructions for another agent/session to run the investigation. |
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 2.5 — the claim names a cause and the attribution needs testing, OR Step 3 — writing figures or `file:line` citations into a durable document. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |

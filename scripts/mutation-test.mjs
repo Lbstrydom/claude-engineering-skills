@@ -111,7 +111,7 @@ const TARGETS = [
     name: 'sensitive-paths',
     mutate: ['scripts/lib/sensitive-paths.mjs'],
     tests: ['tests/sensitive-paths.test.mjs'],
-    floor: 68, goal: 85,
+    floor: 96, goal: 96,
     why: 'Tier-3 non-negotiable seam (AGENTS.md): a miss here ships credentials to a third-party '
        + 'LLM. Fail-closed classification is precisely the shape a loose assertion hides — '
        + '"returns sensitive" passes whether or not the reason was right.',

@@ -46,9 +46,8 @@ Run the check first; do not infer availability from a variable name.
 - **Helper bundle** — the scripts this skill invokes live in `scripts/` in this
   source repo and in `scripts/.claude-skills/` in a consumer. In a linked git
   worktree that tree is absent, and the remedy is inlined in the
-  **Worktree preflight** block at the top of this skill: run
-  `npm run skills:hydrate`, or add the `package.json` entry the block quotes and
-  then run it. Re-attempt the step once after hydrating.
+  **Worktree preflight** block at the top of this skill: run the command it
+  names. Re-attempt the step once after hydrating.
 - **Auditor route** — ask whether a ROUTE exists, not whether one public
   variable is set. `OPENAI_API_KEY` **or** an active Azure profile
   (`AZURE_OPENAI_ENDPOINT`) both satisfy the GPT leg. Run

@@ -172,7 +172,7 @@ export function importClosure({ roots, literalFrom = [], skipLiteral = () => fal
     }
     // A library that SPAWNS a script by path has an edge no import graph sees. Read as the protected set reads it (a module
     // that imports child_process, naming a script the tree has), with comments stripped so prose mentions add nothing.
-    queue.push(...subprocessScripts(stripComments(src), tree.files));
+    queue.push(...subprocessScripts(stripComments(src), tree.files, { embedded: false }));
     const full = f.startsWith('tests/') || literalFrom.includes(f);
     for (const lit of literalRefs(src)) {
       // The skip applies ONLY to the driver files: that is where an enrolment-exempt list lives. A suite that names another

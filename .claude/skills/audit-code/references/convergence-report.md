@@ -1,5 +1,5 @@
 ---
-summary: Step 6–7 detail — census bookkeeping, example report card, source-repo steps, cross-surface clause, RUN_ID history.
+summary: Step 6–7 detail — census bookkeeping, unread-change wave rows, example report card, RUN_ID history.
 ---
 
 # Convergence report and final-gate detail — Steps 6–7
@@ -39,6 +39,14 @@ execute unconditionally every round by design, and Step 5.0b's full-scope
 detector re-run is mandatory for convergence to be assessed at all. If it
 appears, it signals an aborted run (killed process, hard timeout).
 
+## Step 6 — wave rows over a change they could not read
+
+**A wave row over a change it could not read says so.** The four JS/TS-only waves (`orphan-introduced`, `event-wiring-symmetry`,
+`duplication`, `adjacency`) report `ineligible (0 of N changed files are js/ts; nothing was examined)` — never `completed`,
+`ANALYZED_CLEAN`, `clean` or `not-triggered` — when none of the changed files is one they can read; a partial one adds
+`examined k of n`. The tool pre-pass likewise names each project's state (`ok` / `failed` / `timeout` / `deadline_exceeded` /
+`ambiguous_project` / `no_project` / `skipped_budget` / `no_tool`) in `_coverage.tools`; none of them is a clean lint.
+
 ## Step 6 — example report card
 
 ```
@@ -71,66 +79,6 @@ failure this section exists to prevent. A round with only `ineligible` rows
 (an expected scope exclusion, e.g. no frontend passes on a backend-only
 diff) names them `ineligible`, never folded into "errored" — mislabelling
 an expected exclusion as a failure is its own honesty bug.
-
-## Step 6.5 — telemetry dashboard in a consumer
-
-Skip silently in
-consumer repos. The dashboard is opt-in there, not absent: the builder syncs,
-but the sync never adds npm scripts, so a consumer runs
-`node scripts/build-dashboard.mjs telemetry` by path (`--help` lists every
-mode). Never blocks the audit.
-
-This refreshes the gitignored `dashboard/telemetry.html` so the just-run
-audit's findings are visible in the local dashboard. Print the link:
-
-```
-Telemetry dashboard: file://<abs-path>/dashboard/telemetry.html
-```
-
-`telemetry.html` is gitignored — never staged, never committed.
-
-## Step 6.5b — why the solo author-model control runs from here
-
-The solo control is a *centralized* research baseline:
-its blind human adjudication happens in one place, and a single source-repo run already
-sweeps sibling repos' shadow commits via `SOLO_CONTROL_REPO_ROOTS`. So it collects
-data for ALL local repos from here — it does not fragment across consumers.
-
-Standing policy: whenever the model-A/B/C shadow (`arm-eval`) toggle is ON, keep the
-**solo author-model baseline** current — clean Sonnet-5 + Fable-5 cold-diff over the
-same shadow commits. This is the null-hypothesis control the A/B/C arms lack (do the
-external auditor pipelines earn their keep vs a capable model reviewing the diff bare,
-and is the *cheap* model already good enough?). See `docs/research/runbooks/solo-control-experiment.md`.
-
-The script **self-gates on the toggle** (no-ops when the shadow is off) and is
-**incremental** (skips commits already covered), so this is safe to fire
-unconditionally after every source-repo audit; sibling-repo shadow commits are swept
-at the next source-repo run. Human blind adjudication is a separate offline step
-(`solo-control merge` → label → `score`) — never inline. Best-effort: a failure here
-is logged and ignored.
-
-## Step 6.6 — how the recommender ranks
-
-It's an advisory
-**nudge, never a gate** — the user chooses. The browser lenses (persona/click/nav/visual)
-run against the **deployed** app, so at audit time they're "worth running after you
-deploy"; `/ship-checked` surfaces them again when the app is live. Ranked by leverage
-(unguarded HIGH fix → theme → nav → semantic-DOM → journey), capped at 2, and it
-never re-suggests a lens already covered for this commit.
-
-## Step 6.7 — cross-surface honesty clause (GREEN ≠ REALIZED)
-
-A clean static audit is **necessary but not sufficient** for cross-surface agreement.
-When the change introduces a user-visible DYNAMIC value (a count / status / total /
-eligibility) that DUPLICATES or re-derives a value another surface shows, a green
-verdict on the changed file does **not** prove the two will agree at runtime — this
-class shipped a P0 past both `/audit-code` and the Gemini gate. If the frontend pass
-raised a `derived-state-parity` finding (or you can see this pattern), do not close it
-on "looks correct"; require one of the three checkable artifacts (shared SSoT / parity
-assertion / a declared `data-engine-claim` surface) and **nudge the author to declare
-the value as a `data-engine-claim` surface** so persona-test `--mode consistency`
-verifies it at runtime. Affordance/intent judgements stay out of scope — this is only
-the "two surfaces must show the same number" check.
 
 ## Step 7 — why RUN_ID is read the way it is
 

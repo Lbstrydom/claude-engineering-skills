@@ -19,9 +19,6 @@
  * The asymmetry is the whole point:
  *   ignore  — no effect on already-tracked files ⇒ safe to broaden.
  *   untrack — acts on exactly those files        ⇒ must stay narrow + explicit.
- *
- * Asserted against the source TEXT because sync-to-repos.mjs is a CLI that
- * executes on import (same approach as tests/anthropic-client-migration.test.mjs).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -29,33 +26,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { gitignoreToRegExp } from '../scripts/lib/sync-untrack.mjs';
+import { MANAGED_IGNORE_PATTERNS, UNTRACK_PATTERNS } from '../scripts/lib/sync-ignore-policy.mjs';
 import { renderGitignoreExtras, validateOverrides } from '../scripts/lib/sync-overrides.mjs';
 import { gitInit, gitFixtureEnv, mkdtemp, rmrfBestEffort } from './helpers/fixtures.mjs';
 
-const SRC = fs.readFileSync(
-  path.join(process.cwd(), 'scripts', 'sync-to-repos.mjs'), 'utf-8',
-);
-
-/** Extract a top-level `const NAME = [ … ];` array's string literals. */
-function arrayLiterals(name) {
-  const m = SRC.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\n\\];`));
-  assert.ok(m, `${name} must exist as a top-level array literal`);
-  return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
-}
-
 describe('managed-ignore vs untrack allow-list are separate contracts', () => {
-  it('both lists exist and the old shared constant is gone', () => {
-    const ignore = arrayLiterals('MANAGED_IGNORE_PATTERNS');
-    const untrack = arrayLiterals('UNTRACK_PATTERNS');
-    assert.ok(ignore.length > 0 && untrack.length > 0);
-    assert.doesNotMatch(
-      SRC, /AUDIT_RUNTIME_IGNORES/,
-      'the merged constant must not come back — it is what made the ignore list un-widenable',
+  it('both lists exist and are not one shared value', () => {
+    assert.ok(MANAGED_IGNORE_PATTERNS.length > 0 && UNTRACK_PATTERNS.length > 0);
+    assert.notEqual(
+      MANAGED_IGNORE_PATTERNS, UNTRACK_PATTERNS,
+      'a merged list is what made the ignore list un-widenable',
     );
+    assert.ok(UNTRACK_PATTERNS.length < MANAGED_IGNORE_PATTERNS.length, 'the destructive list stays the narrower one');
+  });
+
+  it('the sync passes each list to its own operation', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'scripts', 'sync-to-repos.mjs'), 'utf-8');
+    assert.match(src, /untrackNewlyIgnored\(repo\.path, UNTRACK_PATTERNS,/);
+    assert.match(src, /\.\.\.MANAGED_IGNORE_PATTERNS,/);
   });
 
   it('the ignore list covers ALL of .audit/ by its children, not by filename', () => {
-    const ignore = arrayLiterals('MANAGED_IGNORE_PATTERNS');
+    const ignore = MANAGED_IGNORE_PATTERNS;
     assert.ok(
       ignore.includes('.audit/*'),
       'a filename enumeration silently loses to every new `--out .audit/…` artifact',
@@ -77,7 +69,7 @@ describe('managed-ignore vs untrack allow-list are separate contracts', () => {
     //  2. it would not even work — the matcher is anchored and has no `**`, so
     //     `.audit/` compiles to /^\.audit\/$/ and matches NOTHING. A silently
     //     inert entry in a destructive allow-list is worse than an absent one.
-    for (const p of arrayLiterals('UNTRACK_PATTERNS')) {
+    for (const p of UNTRACK_PATTERNS) {
       assert.ok(!p.endsWith('/'), `untrack pattern must not be a bare directory: ${p}`);
     }
   });
@@ -90,12 +82,12 @@ describe('managed-ignore vs untrack allow-list are separate contracts', () => {
   it('every untrack pattern is a strict subset of what the ignore block ignores', () => {
     // Untracking a file the managed block does NOT ignore would remove it from
     // the index and then immediately re-nag it as untracked — churn, not repair.
-    const ignore = arrayLiterals('MANAGED_IGNORE_PATTERNS');
+    const ignore = MANAGED_IGNORE_PATTERNS;
     // `X/` and `X/*` both cover every child of X.
     const dirPrefixes = ignore.filter(p => p.endsWith('/') || p.endsWith('/*')).map(p => p.replace(/\*$/, ''));
     const filePats = ignore.filter(p => !p.endsWith('/') && !p.endsWith('/*')).map(gitignoreToRegExp);
 
-    for (const u of arrayLiterals('UNTRACK_PATTERNS')) {
+    for (const u of UNTRACK_PATTERNS) {
       const covered =
         dirPrefixes.some(d => u.startsWith(d)) ||
         filePats.some(re => re.source === gitignoreToRegExp(u).source);
@@ -111,8 +103,8 @@ describe('managed-ignore vs untrack allow-list are separate contracts', () => {
     // stops committing it — but NOT in the destructive untrack list: a consumer
     // that committed it BY DESIGN must be untracked by an explicit per-repo
     // `git rm --cached`, never silently on sync.
-    const ignore = arrayLiterals('MANAGED_IGNORE_PATTERNS');
-    const untrack = arrayLiterals('UNTRACK_PATTERNS');
+    const ignore = MANAGED_IGNORE_PATTERNS;
+    const untrack = UNTRACK_PATTERNS;
     assert.ok(
       ignore.includes('scripts/.sync-manifest.json'),
       'the consumer manifest must be in the ignore list (Feature B)',
@@ -124,7 +116,7 @@ describe('managed-ignore vs untrack allow-list are separate contracts', () => {
   });
 
   it('.audit-loop/ stays PRECISE — consumers track migrations there', () => {
-    const ignore = arrayLiterals('MANAGED_IGNORE_PATTERNS');
+    const ignore = MANAGED_IGNORE_PATTERNS;
     assert.ok(!ignore.includes('.audit-loop/'), 'a blanket .audit-loop/ would ignore tracked migrations');
     for (const p of ignore.filter(p => p.startsWith('.audit-loop/'))) {
       assert.equal(
@@ -174,7 +166,7 @@ describe('managed rule .audit/* — real git check-ignore', () => {
       gitignoreExtra: [{ pattern: '!.audit/tech-debt/', reason: 'debt ledger is committed here' }],
     });
     assert.deepEqual(errors, [], 'the overrides contract accepts a negation');
-    const block = [...arrayLiterals('MANAGED_IGNORE_PATTERNS'), ...renderGitignoreExtras(gitignoreExtra)].join('\n');
+    const block = [...MANAGED_IGNORE_PATTERNS, ...renderGitignoreExtras(gitignoreExtra)].join('\n');
     const ignored = ignoredUnder(`${block}\n`);
     assert.equal(ignored.has('.audit/tech-debt/entries/aa00.json'), false, 'entry files are committable');
     assert.equal(ignored.has('.audit/tech-debt/budgets.json'), false);

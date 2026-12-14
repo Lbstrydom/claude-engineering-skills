@@ -128,3 +128,11 @@ MERGEABLE`) once the rebase completes. **A PR stuck at `mergeable:
 CONFLICTING` can also correlate with zero CI runs firing at all** (not
 merely a cancelled run) — "no checks reported" is not on its own proof the
 CI trigger is broken; check mergeability first.
+
+## Step 6.3 - what a scoped commit does
+
+This commits those paths' worktree contents and leaves every other index
+entry staged and untouched. Untracked paths are handled (marked
+intent-to-add, rolled back if the run is rejected). Do **not** fall back to a
+bare `git commit -- <paths>` — it scopes correctly but drops the `AI-*`
+provenance trailers, which is exactly what this helper exists to prevent.

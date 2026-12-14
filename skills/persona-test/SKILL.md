@@ -17,13 +17,12 @@ description: |
   Full command syntax: see the Usage section in this skill.
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -82,68 +81,11 @@ _This site: `subcommand` — no first word means no sub-command; fall through to
 
 ---
 
-## Sub-command: LIST
+## Sub-commands: LIST and ADD
 
-**Usage**: `list [url]`
-
-Resolve the URL in order: positional argument → `PERSONA_TEST_APP_URL` env →
-ask the user.
-
-**Validate the URL before it reaches a shell.** It is user- or env-derived, and
-double quotes do **not** neutralise `$(…)` or backticks — the same defect class
-as the ADD payload below. Parse it with `new URL(value)` and reject it outright
-if the parse fails or the string contains any of `` $ ` ; | & < > ( ) `` or a
-newline. Only a value that survived that check is substituted below:
-
-```bash
-node scripts/cross-skill.mjs list-personas --url "<validated url>"
-```
-
-Response `{"ok": true, "cloud": true|false, "rows": [/* persona_dashboard rows */]}`
-(graceful no-op when cloud is off). Render a `PERSONA ROSTER — <app_name or url>`
-table (NAME · LAST TESTED · VERDICT · SESSIONS) sorted **never-tested first,
-then oldest last-tested**, then one `SUGGESTION:` line naming who to run next.
-
-STOP — do not proceed to the test phases.
-
----
-
-## Sub-command: ADD
-
-**Usage**: `add "<name>" "<description>" <url> [app name]`
-
-Parse from `$ARGUMENTS` after `add`:
-
-<!-- host-contract: input-acquisition; grammar=subcommand; empty=ask-and-stop -->
-_This site: `subcommand` — name, description and url are required; a missing one prints usage and stops rather than registering a partial persona._
-
-1. **name** — first quoted string
-2. **description** — second quoted string
-3. **url** — URL following the quoted strings
-4. **app_name** — everything after the URL (optional)
-
-If name, description, or url is missing, output usage and STOP.
-
-Upsert (idempotent on `name + app_url`). **Write the payload to a file with the
-editor, then pass the file — never interpolate the user's strings into a
-single-quoted shell argument:**
-
-```bash
-# 1. Write .audit/add-persona.json with the Write tool (NOT a shell heredoc):
-#    {"name":"…","description":"…","appUrl":"…","appName":null}
-# 2. Pipe it on stdin — a pipe passes bytes, never shell-parsed text, and
-#    (unlike `<` redirection, which PowerShell does not support) `cat | …`
-#    parses the same way in bash and PowerShell (`cat` is a built-in
-#    PowerShell alias for `Get-Content`):
-cat .audit/add-persona.json | node scripts/cross-skill.mjs add-persona --stdin
-```
-
-Do not substitute `--name`/`--description`/`--url` flags — they put the free
-text back on the command line. → `references/shell-safe-payloads.md` §ADD — read
-when asked why a file, or tempted to inline the strings.
-
-Response `{"ok": true, "cloud": ..., "personaId": ..., "existed": bool}`.
-Report success with `personaId`. STOP.
+`list` or `add` → read `references/subcommands.md` before running anything: it
+holds the URL validation and the shell-safe payload recipe. Both end there —
+STOP without running the test phases.
 
 ---
 
@@ -468,10 +410,6 @@ node scripts/persona-consistency-run.mjs --canary CANARY_NAME --url "https://you
 
 Optional: `--out .persona-test/sessions/$SID.json` to write the session artifact to a specific path.
 
-The runner resolves the manifest + canary, drives `canary.journeySteps[]` with
-no LLM in the loop, diffs DOM vs network ground truth, and checks
-`expectedContradictions`. → `references/consistency-runner-and-report.md` §What the runner does.
-
 ### Step C3 — Read the verdict from the exit code (do NOT parse stdout)
 
 | Exit | Verdict | Action |
@@ -485,15 +423,10 @@ no LLM in the loop, diffs DOM vs network ground truth, and checks
 
 ### Step C4 — Report
 
-Render the `CONSISTENCY MODE REPORT` fence (Canary, URL, Verdict, Exit,
-counts; FINDINGS sorted P0 first, tie-break by surfaceId; OVERALL). On a
-`broken` verdict, lead with the `⚠ RIG BROKEN` callout.
-→ `references/consistency-runner-and-report.md` §Report fence — read before rendering it.
-
-### Step C5 — Skip the persona debrief
-
-Consistency mode does NOT produce a Phase 5b debrief. The exit code + the
-findings fence is the entire report — rig output, not persona perception.
+→ `references/consistency-runner-and-report.md` — read it before running the
+runner and again before rendering: it holds what the runner does, the
+`CONSISTENCY MODE REPORT` fence (Step C4) and Step C5 (no persona debrief in
+this mode).
 
 Full grammar + manifest schema + canary schema + flow details:
 [references/consistency-mode.md](references/consistency-mode.md).
@@ -521,43 +454,8 @@ users` (it is one conjunct of Phase 5's predicate).
 
 ## Phase 5 — Structured Report
 
-Emit the report inside this fence. Sort findings P0 first, ties by
-confidence descending:
-
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  PERSONA TEST REPORT
-  Persona: <persona>
-  URL: <url>
-  Focus: <focus or "exploratory">
-  Device: <preset_name> <WxH> (touch=<bool>, resolved-from=<description|explicit|fallback>)
-  Driver: <browser_driver> (<browser_status>) — <N> steps — <duration>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-FINDINGS
-────────────────────────────────────────────────────
-  [P<n>] <title> (confidence: <n>)
-     Element:  <selector>
-     Observed: <what happened>
-     Fix:      <specific recommendation>
-  ...
-
-COVERAGE (relative to this persona's own session — not an inventory scan)
-────────────────────────────────────────────────────
-  Reached:        /  →  /cellar  →  /cellar/add   (3 unique screens, 9/12 steps)
-  Loop ended:     <terminalReason>
-  Focus:          <declaredFocus>
-  Origin:         <originPolicyResult>
-  Auth:           <authState>
-  Lifecycle:      <verified | partial (unchecked: <step ids>) | not-applicable>
-
-  Not a surface-complete scan — for that, run /nav-audit or /click-test.
-
-STEP TIMINGS: <overall> — from judge-step-timings (§7)
-
-OVERALL: <Ready for users | Needs work | Blocked>
-  Reason: <one sentence>
-```
+Emit the report inside the fence in `references/report-format.md` — read it
+before rendering. Sort findings P0 first, ties by confidence descending.
 
 Every field in the COVERAGE block is rendered directly from the session
 work-record (Phase 3) — never recomposed here. `Reached` is `unique(pathname)`
@@ -634,25 +532,14 @@ node scripts/cross-skill.mjs record-persona-session --json '{
   "deploymentId": "<optional>",
   "repoName": "<repo_name or null>",
   "personaId": "<persona_id or null>",
-  "clickPath": <JSON array — the path you walked; see "Building clickPath" below>
+  "clickPath": <JSON array — the path you walked; see "clickPath" below>
 }'
 ```
 
-### Building `clickPath` (reachability evidence for `/nav-audit`)
-
-One entry per Act step that *moved or activated something* (click / navigate /
-open / submit):
-
-```json
-{ "step": <1-based step number>,
-  "action": "click|navigate|type|fill|select|hover|scroll|press|submit|wait",
-  "url": "<the page URL AFTER the step settled>",
-  "targetText": "<visible label of the control you acted on, ≤80 chars, or null>" }
-```
-
-`targetText` is the control's visible label — typed input values stay out of
-the payload. Omit the field (not `[]`) if you tracked no path.
-→ `references/session-save-detail.md` §clickPath edges.
+**`clickPath`** — one entry per Act step that moved or activated something; typed
+input values stay out of the payload. → `references/session-save-detail.md`
+§Building clickPath — read it before the first Act step when
+`memory_enabled = true`.
 
 **Response** — keep `sessionId` (the row uuid; later phases pass it as
 `personaSessionId`), not `sessionKey`. `statsUpdated: false` means the
@@ -679,21 +566,11 @@ response and report it** (echo the counts — `candidates`, `route`, `fuzzy`,
 `missed`, `skippedExisting`, `malformed`, `writeFailed` — into the report).
 → `references/session-save-detail.md` §correlationSummary — read when a field's meaning is unclear.
 
-`attempted: false` means the correlator didn't run at all — `reason` says why
-(`disabled-by-flag`, `no-repo-identity`, `no-p0p1-findings`,
-`p0p1-shape-mismatch`, `session-write-failed`). **`p0p1-shape-mismatch` is
-never benign**: you declared `p0Count`/`p1Count` above zero but not one entry
-in `findings` carried a `severity` of `P0`/`P1`, so nothing could be
-correlated. Fix the payload and re-post — every finding needs `severity`
-(see Phase 3), not a differently-named field. `attempted: true` with a `reason` still set
-(`no-candidate-runs`, `candidate-read-failed`, `existence-check-failed`) means
-it tried but couldn't compare against anything real — in BOTH cases, **zero
-correlation rows were written**, which is correct (an empty candidate set is
-not evidence of an audit miss — never treat it as one). `malformed > 0`
-(findings missing `element`/`observed`) were quarantined, correctly.
-`writeFailed > 0` is the one state
-worth flagging loudly in the debrief (a real DB write failed for some
-findings; already logged to stderr by the correlator).
+**`p0p1-shape-mismatch` is never benign** — fix the payload and re-post (every
+finding needs `severity`, Phase 3). `writeFailed > 0` is worth flagging loudly
+in the debrief. When `attempted` is `false`, `reason` is set, or `malformed` or
+`writeFailed` is above zero, read `references/session-save-detail.md`
+§Reading attempted and reason before reporting.
 
 ### Manual repair — only for genuine corrections
 
@@ -703,34 +580,8 @@ Use `record-correlation` **only** to:
 2. **Emit `audit_false_positive` or `severity_overstated`** — human-judgment
    types, never auto-emitted.
 
-Compute `personaFindingHash()` the same way the auto-correlator does
-(`references/audit-correlation.md`) so the repair matches the row it corrects.
-**When one of the two repair cases applies, run exactly one command per
-finding being corrected** — payload via a Write-tool file under `.audit/`
-piped on `--stdin`, not a shell-quoted `--json` string or heredoc
-(`references/shell-safe-payloads.md` §Manual correlation repair):
-
-1. Write `.audit/correlation-repair.json` with the Write tool:
-   ```json
-   {
-     "personaSessionId": "the sessionId from Phase 6",
-     "personaFindingHash": "personaFindingHash() of the persona finding",
-     "personaSeverity": "P0|P1",
-     "auditFindingId": "the matching audit_findings.id, or omit if none",
-     "auditRunId": "the matched run id, or omit",
-     "correlationType": "confirmed_hit | audit_missed | severity_understated | audit_false_positive | severity_overstated",
-     "matchScore": 0.0,
-     "matchRationale": "one line"
-   }
-   ```
-2. Pipe it in:
-   ```bash
-   cat .audit/correlation-repair.json | node scripts/cross-skill.mjs record-correlation --stdin
-   ```
-
-Idempotent (dedupes on session + hash + audit finding). Do **not** loop this
-over every P0/P1 finding. → `references/session-save-detail.md` §Manual repair,
-and `references/audit-correlation.md` for the classification rules.
+→ `references/session-save-detail.md` §Manual repair steps — read it before
+running a repair: it holds the hash rule, the payload file and the command.
 
 ---
 
@@ -748,74 +599,11 @@ Full query shapes + output format: `references/session-history.md`.
 ## Phase 7 — Pair Mode (--pair)
 
 Triggered by `--pair "<p1>" "<p2>"` anywhere in `$ARGUMENTS`. Skip Phases
+0b–6c above and follow the flow in `references/pair-mode.md` §Steps P1–P6 — read
+it before parsing the pair arguments. Step P7 is below.
 
 <!-- host-contract: input-acquisition; grammar=subcommand; empty=default -->
 _This site: `subcommand` — absence of `--pair` is a normal single-persona run — do not infer pair mode from two persona names being mentioned._
-
-0b–6c above and follow the flow below.
-
-Two opposed personas surface disjoint findings. → `references/pair-mode.md` §Why.
-
-### Step P1 — Parse pair arguments
-
-Parse from `$ARGUMENTS`:
-
-<!-- host-contract: input-acquisition; grammar=subcommand; empty=ask-and-stop -->
-_This site: `subcommand` — both personas must be quoted after `--pair`; one missing prints usage and stops._
-
-1. **persona_a** — first quoted string after `--pair`
-2. **persona_b** — second quoted string
-3. **url** — URL in remaining args (or `PERSONA_TEST_APP_URL` env)
-4. **focus** — anything after the URL
-
-Required: both personas + url. If missing, output usage and STOP.
-
-### Step P2 — Run persona A end-to-end
-
-Run **Phases 0c → 6c** for persona A as if it were a solo run (its own Phase 1a
-device resolution). Capture:
-- `report_a` (Phase 5 report text)
-- `findings_a` (the structured findings array used in Phase 5)
-- `verdict_a`
-- `session_id_a` (from Phase 6, may be null if memory disabled)
-
-Then close the browser session (`browser_close`) — persona B gets a fresh
-context, including a fresh cache-bust in Phase 1b. **Do not skip the
-cache-bust for persona B** — it's not redundant; the browser context was
-torn down.
-
-### Step P3 — Run persona B end-to-end
-
-Same flow for persona B. Capture `report_b`, `findings_b`, `verdict_b`,
-`session_id_b`.
-
-### Step P4 — Diff the findings
-
-Two findings overlap if **either**:
-- Same `element` selector AND same `severity`, OR
-- Jaccard similarity of `observed` text ≥ 0.6 (token-level after lowercasing
-  + stripping punctuation; ignore stopwords)
-
-Classify each finding into:
-- **CONSENSUS** — overlapping pair from A and B (high signal — both saw it)
-- **A-ONLY** — finding from A with no overlap in B (coverage signal — A's expertise caught it)
-- **B-ONLY** — finding from B with no overlap in A (coverage signal — B's expertise caught it)
-
-### Step P5 — Emit pair report
-
-Print both solo reports in full, then the `PAIR DIFF` fence (both devices and
-verdicts in the header; CONSENSUS / A-ONLY / B-ONLY; overlap rate
-`consensus / (consensus + a_only + b_only)`). → `references/pair-mode.md`
-§Step P5 — read before rendering it.
-
-OVERALL uses the solo vocabulary, and is the worse of the two solo verdicts
-(`Blocked` > `Needs work` > `Ready for users`): the pair is ready for users
-only when both personas' runs independently are — including each one's
-lifecycle conjunct.
-
-### Step P6 — Skip the secondary debrief
-
-Each solo run already produced a Phase 5b debrief; do not write a pair debrief.
 
 ### Step P7 — Session linkage
 
@@ -856,6 +644,8 @@ situations — read them only when the trigger applies.
 
 | File | Summary | Read when |
 |---|---|---|
+| `references/report-format.md` | The Phase 5 report fence — header, FINDINGS, COVERAGE, STEP TIMINGS and OVERALL layout. | About to render the Phase 5 report. |
+| `references/subcommands.md` | The list and add sub-commands — usage, URL validation, the file-on-stdin add payload, roster output. | The first word of `$ARGUMENTS` is `list` or `add`. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading $ARGUMENTS on a host that does not substitute it, or deciding what empty input means at a site. |
 | `references/audit-correlation.md` | Pre-test audit enrichment + post-test persona↔audit correlation emission — full rules. | `audit_link = true` AND (Phase 0d fetches audit candidates OR Phase 6b's manual-repair path is needed). |
 | `references/browser-tool-detection.md` | The browser-driver contract — capabilities, driver table, selection order, minimum sets, degraded/blocked evidence. | Phase 1 tool selection fails on first try, OR the user is on Windows and Playwright MCP tools aren't appearing. |
@@ -863,16 +653,16 @@ situations — read them only when the trigger applies.
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Phase 3 Record step / Phase 5 — rendering the COVERAGE block, to apply §7's reciprocal warning (it renders only from the session work-record). |
 | `references/performance-measurement.md` | Budgets as percentile × factor, CPU-time guards, browser step timings, a load-harness recipe. | Phase 3 Act (timing a step) and Phase 5 (STEP TIMINGS). |
 | `references/consistency-mode.md` | Full consistency-mode grammar, manifest schema, canary schema, runner exit codes, contradiction kinds. | Phase 3b runs (i.e., `--mode consistency` was passed) and you need the full grammar reference; OR the user asks how the rig decides severity / coercion / negative-space. |
-| `references/consistency-runner-and-report.md` | Consistency-mode runner steps (Step C2) and the Step C4 report fence, including the RIG BROKEN callout. | Phase 3b — about to run the consistency runner (Step C2) or render its report (Step C4). |
+| `references/consistency-runner-and-report.md` | Consistency-mode runner steps (Step C2), the Step C4 report fence with RIG BROKEN callout, and Step C5. | Phase 3b — about to run the consistency runner (Step C2) or render its report (Step C4). |
 | `references/persona-debrief-format.md` | Full persona debrief generation rules, tone guide, and output wrapper. | About to write the Phase 5b debrief. |
 | `references/session-history.md` | Post-session history readback — recurring-issue surface + cross-session pattern detection. | Phase 6c runs AND Supabase is configured. |
 | `references/interop.md` | How persona-test interacts with /ship-checked, /plan, and /audit-code/audit-plan — integration contracts. | User asks about cross-skill effects, OR a sibling skill needs to reference persona-test data. |
 | `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file on stdin, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |
 | `references/device-profile.md` | Phase 1a detail — device prep contract shape, mobile tag semantics, viewport-only limits, MCP launch flags, pair mode. | Phase 1a — the prep contract is unclear, a touch/UA/DPR bug is suspected, OR a pair run resolves two devices. |
 | `references/run-loop-detail.md` | Why the run-loop rules exist — cloud probe, auth at connect, cache-bust, stateful missions, Ready-for-users. | The cloud probe disagrees with env, the target is login-gated, OR a capped verdict is contested. |
-| `references/session-save-detail.md` | Phase 6/6b detail — session-id minting, clickPath edges, response fields, correlationSummary, manual repair. | Phase 6/6b — a response field (statsReason, correlationSummary count) is unclear, OR a manual repair is needed. |
-| `references/pair-mode.md` | Pair mode detail — why opposed personas, the Step P5 PAIR DIFF fence, overlap interpretation, Step P7 responses. | `--pair` was passed — before rendering Step P5, OR Step P7 returned a refusal. |
+| `references/session-save-detail.md` | Phase 6/6b detail — session-id minting, clickPath edges, response fields, correlationSummary, manual repair. | Phase 6/6b — `memory_enabled` (clickPath shape), a response field is unclear, `attempted: false` / `reason` set, OR a manual repair. |
+| `references/pair-mode.md` | Pair mode — Steps P1–P6, the Step P5 PAIR DIFF fence, overlap interpretation, Step P7 responses. | `--pair` was passed — before parsing the pair arguments, OR Step P7 returned a refusal. |
 | `examples/report-and-debrief.md` | Sample full persona-test output — structured report + debrief fences and example content. | About to emit Phase 5 + 5b output and unsure of the exact fence format. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /persona-test —
