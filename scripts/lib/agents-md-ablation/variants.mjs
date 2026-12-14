@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 
 /**
  * Unit splitter: a byte-for-byte copy of the one inside `kernelEstimate` (scripts/lib/checklist/pilot.mjs), which is a

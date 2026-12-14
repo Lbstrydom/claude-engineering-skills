@@ -17,7 +17,7 @@ import './lib/help-guard-run.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { buildManifest, buildVariant, assertFrozenUnitsIntact, loadGateFragments, variantFiles, VARIANT_IDS } from './lib/agents-md-ablation/variants.mjs';

@@ -19,7 +19,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 
 /** Bounds. A breach returns `unresolvable/<reason>`, never a silent skip. */
 export const LIMITS = Object.freeze({

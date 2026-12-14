@@ -24,7 +24,7 @@ import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { sha256 } from './lib/audit/call-record.mjs';
 import { captureTargetIdentity } from './lib/audit/target-identity.mjs';
 import { modelFamily } from './lib/model-resolver.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import {
   VERIFY_SCHEMA_VERSION, VerdictModelSchema, VerifyArtifactSchema, selectContested, buildEvidencePack, runTestItem,
   validateVerdict, verifierPrompt, validateVerifyItem, checkArtifactIdentity, triageLine,

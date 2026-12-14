@@ -16,7 +16,7 @@
  *
  * @module scripts/security-memory/incident-status
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from '../lib/child-process.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';

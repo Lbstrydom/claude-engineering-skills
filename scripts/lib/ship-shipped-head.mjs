@@ -16,7 +16,7 @@
  * @module scripts/lib/ship-shipped-head
  */
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 import { resolveEvidence, isContentVerifiable } from './commit-trailers.mjs';
 import { readFinalReviewMarker } from './final-review-marker.mjs';

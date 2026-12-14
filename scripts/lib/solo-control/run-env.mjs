@@ -7,7 +7,7 @@ import { createGateReviews } from './gate-reviews.mjs';
 import { ShadowPassSchema, SHADOW_PASSES } from '../audit-shadow.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { canonicaliseRemoteUrl } from '../repo-identity.mjs';
 import { budgetVerdict } from './hardening-guards.mjs';
 import { readLedger, computeCallId, appendLedgerRow, computeSpendId } from './ledger.mjs';

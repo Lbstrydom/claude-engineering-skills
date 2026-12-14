@@ -12,7 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from '../child-process.mjs';
 import { z } from 'zod';
 import { canonicalJson, sha256 } from './call-record.mjs';
 import { resolveAndClassify, formatSkipLog } from '../sensitive-paths.mjs';

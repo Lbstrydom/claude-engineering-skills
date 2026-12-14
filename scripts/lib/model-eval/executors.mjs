@@ -42,7 +42,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { getAdjudicatorGroundTruth } from '../store/model-ab.mjs';
 import { resolveRepoForStoreResult } from '../store/repo.mjs';
 import { scoreAgainstGroundTruth } from './adjudicator-executor.mjs';

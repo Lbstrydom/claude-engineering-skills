@@ -18,7 +18,7 @@
  */
 
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { fileKey, topicIdFilenameProblem } from './debt-ledger-files.mjs';
 
 /**

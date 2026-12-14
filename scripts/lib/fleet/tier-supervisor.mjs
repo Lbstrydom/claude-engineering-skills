@@ -26,7 +26,7 @@
  *
  * @module scripts/lib/fleet/tier-supervisor
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 import { REAP_WIN_ORPHANS_JS } from './reap.mjs';
 
 const KILL_TIMEOUT_MS = 10_000; // a hung `taskkill` must not hang the supervisor

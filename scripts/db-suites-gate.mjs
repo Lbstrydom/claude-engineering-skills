@@ -87,7 +87,7 @@
  *
  * @module scripts/db-suites-gate
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';

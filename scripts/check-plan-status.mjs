@@ -21,7 +21,7 @@
  */
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import {
   parsePlanStatus, selectAuditPlan, classifyPlanStatus, listPlanFiles, checkPlanDependencies,
 } from './lib/plan-status.mjs';

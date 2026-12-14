@@ -23,7 +23,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from '../child-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { PYTHON_EXT_ALLOWLIST, isPythonIndexPath } from '../sensitive-egress-gate.mjs';
 import { shouldSkipForIndexing, resolveAndClassify } from '../sensitive-paths.mjs';

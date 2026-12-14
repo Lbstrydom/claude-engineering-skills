@@ -22,7 +22,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './lib/child-process.mjs';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 import { MANIFEST_RELATIVE_PATH, hashFile } from './lib/sync-manifest.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';

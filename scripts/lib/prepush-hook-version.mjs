@@ -10,7 +10,7 @@
  * @module scripts/lib/prepush-hook-version
  */
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { GIT_LOCAL_ENV_VARS } from './git-env-sanitize.mjs';
 
 export const PREPUSH_HOOK_VERSION = 20;

@@ -18,7 +18,7 @@
  *
  * @module scripts/lib/store/skill-census
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { resolveRepoIdentity } from '../repo-identity.mjs';
 import { getRepoIdByUuid, isCloudEnabled } from './repo.mjs';
 import { getAuditRunWindowCounts, getAuditFindingConversionRate } from './runs-findings.mjs';

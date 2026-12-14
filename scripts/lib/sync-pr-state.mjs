@@ -15,7 +15,7 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 
 import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 import { SYNC_BRANCH_PREFIX, SYNC_PR_STATE } from './sync-divergence.mjs';

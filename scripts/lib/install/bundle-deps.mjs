@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 
 import { detectPackageManager, displayAddDev } from '../package-manager.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';

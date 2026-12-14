@@ -22,7 +22,7 @@
  *
  * @module scripts/lib/patch-equivalence
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './child-process.mjs';
 import crypto from 'node:crypto';
 import { isSafeGitRevision } from './vcs.mjs';
 

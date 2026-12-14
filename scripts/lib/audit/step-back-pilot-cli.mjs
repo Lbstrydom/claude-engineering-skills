@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { ArgvError } from '../cli-io.mjs';
 import { atomicWriteFileSync, atomicWriteJsonSync, appendDurably } from '../file-io.mjs';
 import { withCaseTree } from '../model-eval/case-tree.mjs';

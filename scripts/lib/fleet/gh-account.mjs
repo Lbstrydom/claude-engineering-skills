@@ -19,7 +19,7 @@
  *
  * @module scripts/lib/fleet/gh-account
  */
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from '../child-process.mjs';
 
 export const GH_AUTH_TIMEOUT_MS = 10_000;
 

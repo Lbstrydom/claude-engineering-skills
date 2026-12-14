@@ -41,7 +41,7 @@
  */
 import './lib/help-guard-run.mjs'; import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
 /** Bump when the grammar changes shape; the contract doc records the semantics. */

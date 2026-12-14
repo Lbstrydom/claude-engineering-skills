@@ -36,7 +36,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './child-process.mjs';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
 import { SyncManifestSchema } from './sync-manifest.mjs';
 import { assertKnownFlags } from './cli-io.mjs';

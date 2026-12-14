@@ -25,7 +25,7 @@
  *
  * @module scripts/lib/fleet/telemetry
  */
-import { spawn } from 'node:child_process';
+import { spawn } from '../child-process.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';

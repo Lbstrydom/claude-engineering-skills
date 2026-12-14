@@ -28,7 +28,7 @@
  *
  * @module scripts/lib/audit/finding-lines
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../child-process.mjs';
 import { safeReadFile } from '../audit-scope.mjs';
 import { isRenderMarkerLine } from '../hunk-window.mjs';
 

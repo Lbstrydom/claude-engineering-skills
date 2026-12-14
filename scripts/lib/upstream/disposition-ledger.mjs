@@ -17,7 +17,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { spawnSync } from 'child_process';
+import { spawnSync } from '../child-process.mjs';
 
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { withFileLock } from '../file-lock.mjs';

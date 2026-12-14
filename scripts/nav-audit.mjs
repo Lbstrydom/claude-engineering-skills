@@ -11,7 +11,7 @@
  *
  * @module scripts/nav-audit
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './lib/child-process.mjs';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { writeOutput } from './lib/file-io.mjs';
