@@ -44,8 +44,9 @@ import { CommandError } from '../dispatch.mjs';
 async function currentStoreFingerprint() {
   const dsn = process.env.AUDIT_DB_URL;
   if (!dsn) return null;
+  // Outside the try: a module that will not load is a broken install, not an unknown store.
+  const { storeFingerprint } = await import('../../db/client.mjs');
   try {
-    const { storeFingerprint } = await import('../../db/client.mjs');
     return storeFingerprint(dsn);
   } catch (err) {
     // Loud, because silence here un-stamps every future entry and the symptom

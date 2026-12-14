@@ -403,6 +403,15 @@ export function findMissingDeps(repoRoot) {
 }
 
 /**
+ * A `hold` made because a range was declared and nothing was installed is only true until an install reifies the tree, so
+ * it is judged again after the installs. Any other decision stands.
+ * @param {ReturnType<typeof alignPlaywrightVersion>} align @param {string} repoRoot
+ */
+export function realignAfterInstall(align, repoRoot) {
+  return align.action === 'hold' ? alignPlaywrightVersion(readPlaywrightEvidence(repoRoot)) : align;
+}
+
+/**
  * Ensure all audit-loop deps are installed in the target repo. Idempotent —
  * safe to call on every sync. No-op when everything is already present.
  *
@@ -661,22 +670,23 @@ export function ensureAuditDeps(repoRoot, { dryRun = false, quiet = false, timeo
   }
 
   // LAST on purpose: every other install above may reify the tree, so alignment is verified after the final one.
-  if (pwPinned) {
+  const finalAlign = realignAfterInstall(pwAlign, repoRoot);
+  if (finalAlign.action === 'pin') {
     // Own install call: `exact` must not leak onto the other optional packages' ranges.
-    const spec = `playwright@${pwAlign.version}`;
-    process.stderr.write(`  ${D}Installing ${spec} (exact; matches ${pwAlign.source}) in ${path.basename(repoRoot)} via ${pm.name}${X}\n`);
+    const spec = `playwright@${finalAlign.version}`;
+    process.stderr.write(`  ${D}Installing ${spec} (exact; matches ${finalAlign.source}) in ${path.basename(repoRoot)} via ${pm.name}${X}\n`);
     const r = installAndVerify(['playwright'], caps.optionalMs, { specs: [spec], exact: true });
     timedOut ||= r.timedOut;
     // Present is not ALIGNED: re-probe the versions now in node_modules (the install may have reified the tree).
     const { installed: after, unreadable: afterUnreadable } = readPlaywrightEvidence(repoRoot);
     const norm = (v) => (v === undefined ? v : EXACT_VERSION.exec(v)?.[1]);
     const misaligned = r.stillMissing.length === 0
-      && (afterUnreadable.length > 0 || norm(after.playwright) !== pwAlign.version
-        || (after['@playwright/test'] !== undefined && norm(after['@playwright/test']) !== pwAlign.version));
+      && (afterUnreadable.length > 0 || norm(after.playwright) !== finalAlign.version
+        || (after['@playwright/test'] !== undefined && norm(after['@playwright/test']) !== finalAlign.version));
     if (r.stillMissing.length > 0 || misaligned) {
       failed.push('playwright');
       process.stderr.write(misaligned
-        ? `  ${Y}⚠${X} playwright ${after.playwright ?? '?'} / @playwright/test ${after['@playwright/test'] ?? 'absent'} do not match ${pwAlign.version} after install — two playwright-core copies are possible; align them by hand\n`
+        ? `  ${Y}⚠${X} playwright ${after.playwright ?? '?'} / @playwright/test ${after['@playwright/test'] ?? 'absent'} do not match ${finalAlign.version} after install — two playwright-core copies are possible; align them by hand\n`
         : `  ${Y}○${X} ${spec} unavailable${r.timedOut ? ` (${DEPS_TIMEOUT_MARKER})` : ''} — browser features degrade gracefully\n`);
     } else {
       installedOptional.push('playwright');
