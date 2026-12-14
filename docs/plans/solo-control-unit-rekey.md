@@ -71,6 +71,10 @@ Assumes `audit_runs.audited_*` stays the unit identity (`target-identity.mjs`). 
 sheet, score map, ledger and known-defects remain commit-keyed; a commit with several units is refused rather than
 fanned out. A per-unit sheet is the follow-up if the refusal ever fires on real data (file as debt if so).
 
+**Accepted limit (Louis, 2026-12-14; debt `e2500821a9ba`)**: #655 refuses (exit 4) any commit
+that stands for two or more audit units, so nothing is mixed silently. The per-unit blind sheet, score map and
+scoring are not built. **Reopen** if that refusal fires on real data.
+
 ## 7. File-Level Plan / 7b Implementation Phases
 
 **Phase 1 — Schema + query**: expose unit identity on the view and select it. Files:

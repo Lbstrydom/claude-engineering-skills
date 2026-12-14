@@ -610,5 +610,10 @@ Recorded where the build met the code; none changes a decision.
   `openai-audit.mjs` are size-ratcheted, so the new store code and the usage text live in their own modules.
 - **`write-ledger-entries.mjs` finalizes only when the result carries `_cloudRunId`** and every finding has a ruling; a
   local-only audit keeps the old path. `--no-finalize` opts out.
+  - **Accepted limit (Louis, 2026-12-14; debt `9145ccf4b2fd`)**: a local-only audit's final round is not labelled
+    automatically. It has no cloud run to label, the result and ledger stay on disk, earlier rounds are still captured
+    by the next R2+ run, and `write-code-outcomes.mjs` labels the last one by hand. **Revisit** when anything reads
+    `.audit/outcomes.jsonl` from local-only audits as learning or training input, or such a user reports a final round
+    left unlabelled.
 - **The proof of "zero inference requests"** is `tests/fixtures/no-network-preload.mjs` (records and refuses fetch, TCP and
   TLS), with its own positive-control test.
