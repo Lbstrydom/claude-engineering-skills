@@ -77,8 +77,9 @@ export function getPathRulesContext({ targetPaths = [], baseDir = process.cwd(),
   const overBudget = [];
   const changedNotices = noticesFor(changed, changedLine, changedSummary, NOTICE_RESERVE);
   let used = ['<path_rules>', INTRO, ...changedNotices, '</path_rules>'].join('\n').length;
-  // Reserve the omission notice before adding bodies, so a full block never loses the line that says what is missing.
-  const limit = () => maxChars - NOTICE_RESERVE;
+  // Reserve the omission notice (only if something must be omitted), so a full block never loses the line that says so.
+  const everythingFits = used + candidates.reduce((n, c) => n + c.text.length + 1, 0) <= maxChars;
+  const limit = () => (everythingFits ? maxChars : maxChars - NOTICE_RESERVE);
   for (const c of candidates) {
     const cost = c.text.length + 1;
     if (used + cost <= limit()) { used += cost; selected.push(c); } else overBudget.push(c.file);
@@ -91,7 +92,11 @@ export function getPathRulesContext({ targetPaths = [], baseDir = process.cwd(),
   const warning = problems.length ? describeProblems(problems) : null;
   if (!selected.length && !changed.length && !overBudget.length) return { ...none, omitted, problems: problems.slice(0, 10), status, warning };
 
-  const block = ['<path_rules>', INTRO, ...selected.map((c) => c.text), ...changedNotices, ...notices, '</path_rules>'].join('\n');
+  // File names are repository data too: the whole block passes the redactor, not only the bodies.
+  const block = redact(['<path_rules>', INTRO, ...selected.map((c) => c.text), ...changedNotices, ...notices, '</path_rules>'].join('\n'));
+  if (block.includes(REDACTION_FAILED)) {
+    return { ...none, omitted, problems: [...problems, { file: '.claude/rules', reason: 'redaction failed' }].slice(0, 10), status: 'unmeasured', warning: 'the rule block could not be redacted' };
+  }
   // A budget too small for even the framing gets no block; `omitted` still names what was left out.
   if (block.length > maxChars) {
     const dropped = [...omitted, ...selected.map((c) => ({ file: c.file, reason: 'over-budget' }))];

@@ -25,6 +25,8 @@ describe('parseRuleFile', () => {
   test('no header, and a header without paths, are unconditional', () => {
     assert.equal(parseRuleFile('---\n---\nbody').kind, 'unconditional');
     assert.equal(parseRuleFile('---\npaths:\n---\nbody').kind, 'invalid');
+    assert.equal(parseRuleFile('---\n~\n---\nbody').kind, 'invalid');
+    assert.equal(parseRuleFile('---\n# note\n---\nbody').kind, 'unconditional');
     assert.equal(parseRuleFile('# Rule\ntext').kind, 'unconditional');
     assert.equal(parseRuleFile('---\ndescription: x\n---\ntext').kind, 'unconditional');
   });

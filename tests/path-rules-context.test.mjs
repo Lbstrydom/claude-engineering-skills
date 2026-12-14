@@ -82,6 +82,13 @@ describe('what is not delivered is said', () => {
     assert.ok(r.block.length <= 1500, `block is ${r.block.length}`);
     assert.match(r.block, /\[not injected: 40 rule files changed/);
   });
+  test('a secret in a rule file name never reaches the block, and a block that just fits keeps every rule', () => {
+    const key = 'sk-ant-api03-' + 'A1b2C3d4'.repeat(12);
+    const root = repo({ [`.claude/rules/${key}.md`]: rule(['x/**'], 'b') });
+    const full = ctxFor(root, ['x/a']);
+    assert.ok(!full.block.includes(key), 'the name is redacted');
+    assert.deepEqual(ctxFor(root, ['x/a'], { maxChars: full.block.length + 100 }).omitted, []);
+  });
   test('a budget below the framing yields no block and names what was left out', () => {
     const r = ctxFor(repo({ '.claude/rules/a.md': rule(['x/**'], 'b') }), ['x/a'], { maxChars: 50 });
     assert.equal(r.block, '');

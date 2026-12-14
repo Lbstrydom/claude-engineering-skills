@@ -34,8 +34,12 @@ export function parseRuleFile(text) {
   const m = /^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/.exec(norm);
   if (!m) return { kind: 'invalid', reason: 'frontmatter opened with --- but never closed' };
   let data;
-  try { data = parseYaml(m[1] ?? '') ?? {}; } catch (e) { return { kind: 'invalid', reason: `frontmatter is not valid YAML (${String(e.message).split('\n')[0]})` }; }
-  if (typeof data !== 'object' || Array.isArray(data)) return { kind: 'invalid', reason: 'frontmatter is not a mapping' };
+  try {
+    const parsed = parseYaml(m[1] ?? '');
+    // An empty or comment-only header is an empty mapping; a written `null` or `~` is not one.
+    data = parsed === null && (m[1] ?? '').replace(/#.*$/gm, '').trim() === '' ? {} : parsed;
+  } catch (e) { return { kind: 'invalid', reason: `frontmatter is not valid YAML (${String(e.message).split('\n')[0]})` }; }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) return { kind: 'invalid', reason: 'frontmatter is not a mapping' };
   const body = norm.slice(m[0].length);
   if (!Object.hasOwn(data, 'paths')) return { kind: 'unconditional', body, data };
   if (!Array.isArray(data.paths) || data.paths.length === 0 || data.paths.length > LIMITS.globs || data.paths.some(badGlob)) {
