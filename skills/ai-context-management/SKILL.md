@@ -31,13 +31,12 @@ conversation. This site is `subcommand`; on empty input, default to `audit` — 
 Full contract: `references/input-acquisition.md`.
 
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ---
 
@@ -180,4 +179,4 @@ situations — read them only when the trigger applies.
 | `examples/slim-claude-md.md` | Canonical 30-line CLAUDE.md template after AGENTS.md flip. | Producing a slim CLAUDE.md from scratch in MIGRATE mode. |
 | `examples/well-formed-agents-md.md` | 100-150 line AGENTS.md exemplar with reasoned rules and standard sections. | A repo has no AGENTS.md and you're producing one from project knowledge. |
 | `examples/monorepo-layout.md` | Root + per-package AGENTS.md layout for monorepos. | The repo has multiple packages and you're deciding where AGENTS.md goes. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |

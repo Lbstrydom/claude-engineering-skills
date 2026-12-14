@@ -16,13 +16,12 @@ description: |
   Full command syntax: see the Usage section in this skill.
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -76,10 +75,7 @@ Full contract: `references/input-acquisition.md`.
    token is resolved as `new URL(routeToken, base).href` — supports absolute
    routes, root-relative routes (explicit `/` means origin-root), and
    path-relative routes. Empty/whitespace tokens dropped. Duplicates after
-   normalisation dropped. Examples:
-   - `--routes` omitted, base `https://host/app` → scans `https://host/app`
-   - `--routes "/"` against base `https://host/app` → scans `https://host/`
-   - `--routes "settings"` against base `https://host/app/` → scans `https://host/app/settings`
+   normalisation dropped. Worked examples: `references/run-setup.md` §Route resolution.
 3. **with_modals** — `--with-modals` flag (default: off)
 4. **scope** — `--scope a11y|forms|ids|all` (default: `all`). Unknown value →
    fail with usage.
@@ -92,27 +88,11 @@ Full contract: `references/input-acquisition.md`.
 6. **ready_timeout_ms** — `--ready-timeout 8000` (default 8000).
 7. **force_cache_bust** — `--force-cache-bust` flag (default: off, see Phase 2).
 8. **max_triggers_per_route** — `--max-triggers 50` (default 50, Phase 4b only).
-9. **device / viewport** — three mutually-exclusive ways to pick the viewport
-   (and adjacent emulation flags). Specify at most one; supplying two → fail
-   with usage:
-   - `--device <preset>` — one of `desktop`, `desktop-large`, `tablet`,
-     `mobile`, `mobile-small` (canonical registry:
-     [`scripts/lib/device-presets.mjs`](https://github.com/Lbstrydom/claude-engineering-skills/blob/main/scripts/lib/device-presets.mjs)).
-     Sets viewport + `isMobile` + `hasTouch` flags. Unknown name → fail.
-   - `--devices "<p1>,<p2>,...">` — **matrix mode**. Each preset runs the full
-     route crawl independently; findings are tagged with `device` and merged.
-     Cost is multiplicative — be explicit, this is opt-in.
-   - `--viewport <W>x<H>` — legacy direct viewport (W and H in `[320, 4096]`).
-     Synthesises a `custom` device record with `isMobile/hasTouch` inferred
-     from width (`<768 → mobile/touch`). Kept for back-compat; prefer `--device`.
-   - None of the above → default device = `desktop` (1280×720). Identical to
-     today's behaviour for callers passing nothing.
-
-   The selected device is applied via a single `browser_resize` call before
-   the first `browser_navigate` of each route (matrix mode resizes once per
-   device-pass). UA emulation, real touch events, and DPR scaling are NOT
-   provided — MCP browser drivers don't expose context-level launch options. For
-   full emulation, use `/persona-test --mode consistency` (code-driven Playwright).
+9. **device / viewport** — at most one of `--device <preset>`,
+   `--devices "<p1>,<p2>,..."` (matrix mode, cost is multiplicative, opt-in) or
+   `--viewport <W>x<H>`; supplying two → fail with usage. None → `desktop`
+   (1280×720). Unknown preset name → fail. → `references/run-setup.md`
+   §Device selection — read when any of these three flags was passed.
 
 Required: `url`. If missing, output usage and STOP. Unknown flags → fail
 with usage. Duplicate flags → last wins, log a stderr warning.
@@ -191,32 +171,8 @@ explicit `--force-cache-bust` flag — and even then, warn loudly on stderr.
 | External | Skip cache-bust. `--force-cache-bust` overrides with stderr warning |
 | Any driver without `evaluate` | Unreachable — click-test aborts `blocked` before this point (Phase 1) |
 
-Cache-bust script (when it runs). Both APIs (`serviceWorker`, `caches`) can
-be undefined globally in non-secure contexts (HTTP-only test URLs) —
-referencing them throws `ReferenceError` BEFORE optional chaining is
-evaluated. Always check `typeof` first:
-
-```js
-// browser_evaluate
-(async () => {
-  let unregistered = 0, cachesDeleted = 0;
-  if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
-    const regs = await navigator.serviceWorker.getRegistrations().catch(() => []);
-    await Promise.all(regs.map(r => r.unregister().catch(() => {})));
-    unregistered = regs.length;
-  }
-  if (typeof caches !== 'undefined') {
-    const keys = await caches.keys().catch(() => []);
-    await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
-    cachesDeleted = keys.length;
-  }
-  return { unregistered, cachesDeleted };
-})()
-```
-
-Then `browser_navigate(url)` again to force a fresh fetch. Log result:
-`[cache-bust] unregistered <n> SW, cleared <n> caches (own-app)` or
-`[cache-bust] skipped (external host; pass --force-cache-bust to override)`.
+When it runs, execute the script in `references/run-setup.md` §Cache-bust script
+(read it then), navigate to the URL again, and log the result line it gives.
 
 Record `cacheBustMode: "own-app" | "forced" | "skipped-external" | "n/a"`
 in the run contract for the Phase 6 report.
@@ -295,57 +251,15 @@ For each route in `routes`:
 a single result object — **validate before use** (a hostile or malformed
 page could return anything from `browser_evaluate`):
 
-```js
-// pseudo-Zod (canonical contract — runner enforces, report consumes)
-ClickTestFinding = {
-  kind: enum("duplicate-id", "orphan-label", "input-no-name",
-             "button-no-name", "link-no-name", "form-field-no-name",
-             "duplicate-aria-label", "aria-hidden-focusable",
-             "empty-link", "heading-skip", "img-no-alt",
-             "small-touch-target", "positive-tabindex"),  // 13 kinds
-  severity: enum("P0","P1","P2","P3"),   // EFFECTIVE severity — capped to P3 when !perceivable
-  declaredSeverity: enum("P0","P1","P2","P3"),  // the kind's intrinsic severity, pre-cap
-  perceivable: boolean,      // was the element RENDERED in the captured state?
-  selector: string.max(500),
-  snippet: string.max(200),  // outerHTML truncated; redact before persist
-  detail: string.max(500),
-  device: string,            // preset name ("desktop", "mobile", …) or "custom"
-}
-ClickTestScanResult = {
-  schemaVersion: literal(1),
-  routeUrl: string,                  // the final navigated URL
-  device: string,                    // matches each finding's device tag
-  elementsScanned: number,           // document.querySelectorAll('*').length at scan time
-  interactiveElementsScanned: number, // count of button/a/input/select/textarea/[role=button|link]
-  findings: ClickTestFinding[].max(999),  // reject >999 — flags scanner-error
-  shadowGapCount: number,            // open shadow roots not traversed
-  iframeGapCount: number,            // iframes not traversed
-}
-```
-
-**Device-pass aggregation** (when `--devices` produces multiple device passes):
-each finding's `device` field is set by the runner from the active pass — the
-scanner does not need to know. Findings dedupe by `{device, route, via, kind, selector}` —
-the same duplicate-id on `mobile` AND `desktop` is reported twice (correctly:
-it's two regressions that may have different fix sites if responsive CSS
-hides one). The Phase 6 report's PER-DEVICE COVERAGE table surfaces which
-device flagged which.
-
-`small-touch-target` is **device-sensitive**: when both desktop and mobile
-passes ran, downgrade desktop-pass `small-touch-target` findings by one
-severity (P2 → P3) — the mobile pass is the authoritative read.
+The full result shape is in `references/scan-contract.md` — read it before
+validating. `findings` is capped at 999 (more is a scanner error).
 
 If validation fails, classify the route as `coverageStatus: "scanner-error"`
 and skip its findings — never persist or report unvalidated output.
 
-**Per-route aggregation** when `--with-modals` produces multiple scan results
-(one static + one per opened modal): the per-route record stores the static
-scan's `elementsScanned` / `interactiveElementsScanned` as the route totals
-(modals are subsets, not additions). For `shadowGapCount` / `iframeGapCount`,
-take the **max** observed across passes (NOT sum — each modal pass re-scans
-the whole DOM, so the static gaps would be double-counted). `findings` are
-unioned and deduped by `{device, route, via, kind, selector}`.
-Each finding's `via` field records its origin (`static` or `modal:<accessible-name>`).
+**Aggregation**: under `--devices` or `--with-modals`, merge and dedupe results
+by the rules in `references/scan-contract.md` §Aggregation (they include a
+matrix-mode severity downgrade for `small-touch-target`).
 
 **Redaction**: before printing or persisting any `snippet`, run it through
 the existing redactor (`scripts/lib/redact.mjs::redact` for string-typed
@@ -389,50 +303,10 @@ so the scanner only fires it within the same `role` + parent region.
 
 ## Phase 4b — Dynamic-surface Scan (`--with-modals` only)
 
-Modals mount duplicate IDs only while open, which the static scan cannot see
-(→ `references/scan-rules-detail.md` §Why `--with-modals` exists).
-
-### Trigger discovery (one evaluate per route, before clicking)
-
-```js
-// browser_evaluate — returns DiscoveredTrigger[]
-// DiscoveredTrigger = { idx, selector, role, accessibleName, regionKey,
-//                       destructiveReason: string|null, disabled: bool,
-//                       href: string|null, formAction: string|null }
-```
-
-The runner stores this array, then iterates by `idx`. Before each click:
-
-1. `browser_evaluate` re-queries by the stored `selector` — if it returns
-   null or a different element (compared by `idx → selector → accessibleName`
-   triple), skip with `coverageStatus: "trigger-stale"`.
-2. If `destructiveReason` is non-null → skip with that reason.
-3. If `disabled === true` → skip with `"disabled"`.
-4. Otherwise proceed to click.
-
-The trigger candidate set: `[aria-haspopup="true"], [data-modal-trigger],
-button[aria-controls], [role="combobox"]`.
-
-### Per-trigger flow
-
-1. **Safety classifier** — skip if the trigger is destructive (see below)
-2. **URL snapshot** — record `currentUrl` before click
-3. `browser_click(<trigger>)`
-4. Wait for modal mount: poll for `[role="dialog"]`, `<dialog[open]>`, or
-   `aria-expanded="true"` on the trigger, up to 1000ms. Timeout → log
-   "trigger opened nothing" and skip.
-5. Re-run the scanner — tag findings with `via: "modal:<accessible-name>"`
-6. Close: `Escape` key → if dialog still mounted, click `[aria-label="Close"]`
-   inside it → if still mounted, click outside the dialog at `(8, 8)`.
-7. **Verify closed AND URL unchanged** — if URL changed, treat as
-   navigation side-effect: re-navigate to the route's URL **then re-run
-   the Phase 3 readiness protocol** (don't assume the page is ready
-   immediately after navigation). Resume the trigger loop only once
-   readiness is met. If dialog still mounted after all 3 close attempts,
-   log `coverageStatus: "modal-stuck"` for this route and stop the
-   dynamic scan for that route.
-8. Continue to next trigger until **`--max-triggers`** (default 50) reached.
-   Excess triggers logged as `skipped: budget-exceeded`.
+Read `references/dynamic-surface-scan.md` before the first click: it holds
+trigger discovery, the per-trigger click/scan/close flow, the destructive-trigger
+safety classifier and `--max-triggers`. Apply the classifier to each trigger
+before clicking it.
 
 ### Safety classifier — destructive-trigger filter
 
@@ -467,11 +341,6 @@ state (`display:none`, `visibility:hidden`, `opacity:0`,
 P3** and tagged `perceivable:false`; `declaredSeverity` preserves what the kind
 would otherwise have been.
 
-**Demote, do not drop.** A hidden element may become visible — that is exactly
-what `--with-modals` re-scans for — so dropping the finding destroys signal. The
-tag is **state-relative**: it says "not perceivable in *this* capture", never
-"never perceivable".
-
 **Filter the headline on `perceivable`,** and report capped findings separately
 so the count stays honest — 704 findings with 6 perceivable is a very different
 report from 704 undifferentiated ones.
@@ -481,36 +350,16 @@ the release-scope note, and the canonical predicate source.
 
 ### Touch targets are measured over activating regions
 
-`small-touch-target` measures **every region that activates the control**, not
-just the control's own border box. A wrapping `<label>` — or one associated via
-`label[for=…]`, both covered by the spec's `el.labels` — is part of the tap
-target, because clicking it activates the control. Regions are contiguous (no
-bounding-box union); the rule passes on the first region ≥24×24 and reports the
-largest; a control whose every region is undersized still fires.
-→ `references/scan-rules-detail.md` §Touch targets — field data and why.
-
-Confidence is not a click-test concept — assertions are deterministic. Either
-the DOM violates the contract or it doesn't. If runs vary across same
-URL + commit, something non-deterministic (A/B test, random ID generator,
-load-order race) is involved; flag that meta-finding itself.
+`small-touch-target` passes when any region that activates the control (its box
+or a label) is ≥24×24. → `references/scan-rules-detail.md` §Touch targets — read
+when a touch-target finding looks false.
 
 ---
 
 ## Phase 6 — Structured Report
 
-Header (the Phase 0b run contract, verbatim):
-
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  CLICK-TEST REPORT
-  URL: <base>
-  Routes: <list>
-  Devices: <name(s)>   (e.g. "mobile (390x844)" or "desktop, mobile" for matrix)
-  Scope: <scope>   Modals: <on|off>   Cache-bust: <own-app|forced|skipped-external|n/a>
-  Ready-selector: <css>   Ready-timeout: <ms>
-  Tool: <browser_tool> — <N> elements scanned (across all device passes) — <duration>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-```
+Header: the Phase 0b run contract, verbatim (layout in
+`references/phase6-output-sample.md`).
 
 Then, in order:
 - **FINDINGS (<total>)** — per finding `[P<n>] <kind> <subject>` then Device,
@@ -542,17 +391,6 @@ OVERALL VERDICT RULES (deterministic precedence — first match wins):
   4. Has issues         → any P1/P2 finding (no P0) AND covered
   5. Incomplete         → zero findings AND gaps
   6. Clean              → zero findings AND covered
-
-  Coverage gaps do not hide issues — verdict 2 explicitly surfaces
-  the P1/P2 + gap combination rather than letting it fall through to
-  "Incomplete" (which would hide the discovered defects).
-
-  Notes:
-    - "Has issues" applies regardless of P1 vs P2; the count distinction lives
-      in the FINDINGS block, not the verdict.
-    - The verdict precedence is independent of coverage — a Broken+Incomplete
-      run with one P0 and one auth-required route is more severe than either
-      alone and gets its own label so /ship-checked can gate appropriately.
 ```
 
 Sort findings P0 first, then by `kind` alphabetical so similar issues group.
@@ -587,9 +425,12 @@ which R3 audit concerns were deferred, or how this skill is deployed.
 | `references/performance-measurement.md` | Budgets as percentile × factor, CPU-time guards, browser step timings, a load-harness recipe. | Phase 3 step 2e and Phase 6 (STEP TIMINGS). |
 | `references/auth-bootstrap.md` | Sanctioned auth-gated exploratory-testing pattern via MCP-server storageState, plus its connect-time-race escape hatch. | The target's primary surfaces need a login — pre-authenticate the shared driver connection before scanning, so `auth-required` routes are not coverage gaps. |
 | `references/dom-scanner.md` | The full browser_evaluate scanner JS — every assertion's implementation, selector-stringifier helpers, severity mapping. | About to run Phase 4 or Phase 4b. |
+| `references/scan-contract.md` | The Phase 4 scan-result schema to validate against, plus device-pass and per-route aggregation rules. | About to validate or merge Phase 4 scan results. |
+| `references/dynamic-surface-scan.md` | Phase 4b — trigger discovery, per-trigger scan and close flow, destructive-trigger safety classifier. | `--with-modals` was passed — before the first click in Phase 4b. |
+| `references/run-setup.md` | Run setup — route resolution examples, device flags in full, and the cache-bust script. | A device flag or `--routes` was passed and needs resolving, OR the Phase 2 cache-bust is about to run. |
 | `references/scan-rules-detail.md` | Why the scan rules are what they are — perceivability, touch-target regions, severity intuition, FP notes, prep JSON. | A finding's severity or perceivability is disputed, a touch-target finding looks false, OR the prep contract shape is unclear. |
 | `references/phase6-output-sample.md` | Full Phase 6 output sample — finding entries, single-device and matrix ROUTE COVERAGE, CROSS-DEVICE, DYNAMIC SURFACES. | About to render the Phase 6 report. |
 | `references/v1-scope-and-deployment.md` | Why v1 has no persistence, the R3-deferred v2 concerns, and the maintainer deployment recipe + acceptance checks. | Asked about persistence, /ship-checked integration or v2 scope, OR deploying/syncing this skill. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /click-test —

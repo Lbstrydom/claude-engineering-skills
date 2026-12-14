@@ -4,8 +4,8 @@ summary: Full Phase 6 output sample — finding entries, single-device and matri
 
 # Phase 6 output — full sample
 
-The header, block order and OVERALL VERDICT RULES stay resident in SKILL.md.
-This is the full illustrative body.
+The block order and OVERALL VERDICT RULES stay resident in SKILL.md.
+This is the header layout and the full illustrative body.
 
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -69,4 +69,19 @@ DYNAMIC SURFACES (--with-modals)
 
 OVERALL: <Broken | Broken+Incomplete | Has issues | Incomplete | Clean>
   Reason: <one sentence>
+```
+
+## Why the verdict precedence is shaped this way
+
+```
+  Coverage gaps do not hide issues — verdict 2 explicitly surfaces
+  the P1/P2 + gap combination rather than letting it fall through to
+  "Incomplete" (which would hide the discovered defects).
+
+  Notes:
+    - "Has issues" applies regardless of P1 vs P2; the count distinction lives
+      in the FINDINGS block, not the verdict.
+    - The verdict precedence is independent of coverage — a Broken+Incomplete
+      run with one P0 and one auth-required route is more severe than either
+      alone and gets its own label so /ship-checked can gate appropriately.
 ```

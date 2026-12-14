@@ -796,6 +796,66 @@
     {
       "line": "> Fix what the `Rejected entries:` listing names and re-run (idempotent); never shorten a rationale to fit 4000 chars.",
       "reason": "Operator nudge continuing the debt-capture-partial-refusal gate's `stated` sentence two lines above (the refusal and its non-zero exit are bound executably by that gate's cli-exit scenario); reworded 2026-12-06 to keep SKILL.md under its size baseline."
+    },
+    {
+      "line": "files only — another language is outside its coverage, never \"clean\".",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "→ `fix-now`, or gate the feature on it and say so; **never silent-defer it**.",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "**Independent** (fails identically with or without this change) → `defer`. A",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "`inconclusive`, `over-cap` and `failed` items, and any verdict you still dispute, to rebuttal.",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "record a **structured** `detector` on its ledger entry — never a shell command.",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "**`labelled: 0` with a non-zero `total` is a failure to fix, never a pass.**",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "**At each detector's own `globs`, NOT the round's changed files.** Convergence requires",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "`blocked === false`; `baseline` reports progress, never the pass condition. A detector",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "that errors here is reported `errored` in Step 6's census, never folded into \"reached",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "untouched row finalizes `not-reached`, never left `pending`.",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "**A wave row over a change it could not read says so** — `ineligible`, never `completed` or clean.",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "elsewhere. Advisory: neither blocks the audit. → `references/post-report-steps.md`",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "correct, not a failure). A nudge, never a gate. → `references/post-report-steps.md`",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "`references/gemini-gate.md` §Step 7.1 — read when round 1 is `blocked`.",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
+    },
+    {
+      "line": "| `references/contested-verification.md` | Quoted-line verification of contested findings: flow, item states, exit codes. | Step 3 - a finding is disputed or re-raised after a dismissal, OR about to send a rebuttal. |",
+      "reason": "Progressive-disclosure refactor (2026-12-14): re-wrapped or condensed wording of an existing claim or pointer whose detail moved into references/; no new enforcement claim and no change to what enforces it."
     }
   ]
 }

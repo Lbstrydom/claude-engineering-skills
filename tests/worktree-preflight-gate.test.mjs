@@ -103,7 +103,7 @@ describe('checkSkill — marker states', () => {
   test('edited is distinct from missing', () => {
     // Two different failures needing two different remedies: "you never added
     // it" vs "you added it and then changed the wording".
-    const edited = WITH_MARKER.replace('`npm run skills:hydrate` first;', 'just hydrate;');
+    const edited = WITH_MARKER.replace('`node scripts/hydrate-bootstrap.mjs` first;', 'just hydrate;');
     assert.notEqual(edited, WITH_MARKER, 'the fixture edit must land, or this test checks nothing');
     const root = makeRepo({}, { s: edited });
     const r = checkSkill(root, 's');

@@ -1,6 +1,6 @@
 {
-  "$comment": "Declared unreachable pointers in SYNCED content — skill markdown and the non-implementation assets the sync ships. See scripts/check-skill-consumer-refs.mjs. Three kinds: `doc` (a docs/ path outside the sync closure), `npm` (any npm run alias — the sync never merges npm scripts), `path` (a BARE upstream path in a tree the sync relocates; `node <path>` is excluded because the sync's rewriter maps exactly that form). Every entry needs a disposition and a real reason; a --update placeholder reason is rejected.",
-  "totalSites": 390,
+  "$comment": "Declared unreachable pointers in SYNCED content — skill markdown and the non-implementation assets the sync ships. See scripts/check-skill-consumer-refs.mjs. Every entry needs a disposition and a real reason; a --update placeholder reason is rejected.",
+  "totalSites": 363,
   "refs": {
     "doc docs/architecture-map.md": {
       "disposition": "consumer-authored",
@@ -210,7 +210,7 @@
     "npm arch:refresh": {
       "disposition": "consumer-wired",
       "reason": "Adoption runbook Step 7 has the consumer add arch:* aliases; storyline has them. The underlying symbol-index/refresh.mjs is synced, so the path form always works.",
-      "sites": 3
+      "sites": 1
     },
     "npm audit:clean": {
       "disposition": "source-repo-only",
@@ -281,11 +281,6 @@
       "disposition": "source-repo-only",
       "reason": "Lints skills/** authoring invariants, which exist only in the source repo.",
       "sites": 2
-    },
-    "npm skills:hydrate": {
-      "disposition": "consumer-wired",
-      "reason": "The worktree-hydration alias. Every site already says \"if this repo defines no such script, add this entry\" and inlines a bare node+git bootstrap, so the text works with or without it. The two in fleet/references/participant-rules.md (the chip participant block, 2026-10-08) point at that inlined entry in the same skill's SKILL.md preflight rather than repeating it.",
-      "sites": 23
     },
     "npm skills:regenerate": {
       "disposition": "source-repo-only",
