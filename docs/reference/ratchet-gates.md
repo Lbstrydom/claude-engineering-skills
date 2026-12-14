@@ -89,7 +89,8 @@ SKILL.md target at 4 chars/token. A file at or over it is baselined and may not 
 **`skills/<name>/SKILL.md` has a hard cap** (2026-12-14): at or over the limit it fails
 as `OVER-CAP` whatever the baseline says, a baseline naming one is invalid, and no
 tolerance applies. A context compaction re-attaches only the first 5,000 tokens of a
-skill, so only a file that fits entirely keeps its later gates
+skill, so only a file that fits entirely keeps its later gates (characters are a
+proxy: 12,000 stays inside 5,000 tokens down to 2.4 characters per token)
 ([plan](../plans/skill-spine-restructure.md) D2). Other files keep the ratchet.
 
 **The measurement that motivated it** (2026-10-14, `wc -c` at 8561d31f): 13 of 17

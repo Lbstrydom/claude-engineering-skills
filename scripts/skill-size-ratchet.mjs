@@ -21,7 +21,9 @@
  * the limit is not baselined, so crossing it reports `NEW>LIMIT`.
  *
  * **A `SKILL.md` has a hard cap.** `skills/<name>/SKILL.md` at or over the limit
- * fails whatever the baseline says, and a baseline naming one is invalid. A
+ * fails whatever the baseline says, and a baseline naming one is invalid. The
+ * cap is in characters, a proxy: 12,000 stays inside 5,000 tokens down to 2.4
+ * characters per token. A
  * context compaction re-attaches only the first 5,000 tokens of a skill, so a
  * file that fits entirely is the only one whose later gates are sure to survive
  * (docs/plans/skill-spine-restructure.md D2).
@@ -77,17 +79,18 @@ export const estimateTokens = (chars) => Math.ceil(chars / 4);
 /** Files that may never be at or over the limit, baselined or not. */
 export const HARD_CAP_PATTERN = /^skills\/[^/]+\/SKILL\.md$/;
 
-/** The entries of a measured map that break the hard cap. */
+/** The entries of a size map that break the hard cap: a SKILL.md at or over the limit. */
 export const overCap = (current) => Object.entries(current)
-  .filter(([file]) => HARD_CAP_PATTERN.test(file))
+  .filter(([file, size]) => HARD_CAP_PATTERN.test(file) && size >= LIMIT_CHARS)
   .map(([file, size]) => ({ file, size }));
 
 /** The shared baseline reader, plus this gate's own rule: no SKILL.md entry. */
 function readSkillBaseline(baselinePath) {
   const state = readBaselineState(baselinePath);
-  const capped = state.kind === 'ok' ? overCap(state.files) : [];
-  return capped.length
-    ? { kind: 'invalid', reason: `a SKILL.md is never baselined, but it names ${capped.map((c) => c.file).join(', ')}` }
+  // By name, whatever the recorded size: no SKILL.md entry is ever legitimate.
+  const named = state.kind === 'ok' ? Object.keys(state.files).filter((f) => HARD_CAP_PATTERN.test(f)) : [];
+  return named.length
+    ? { kind: 'invalid', reason: `a SKILL.md is never baselined, but it names ${named.join(', ')}` }
     : state;
 }
 

@@ -98,6 +98,7 @@ describe('the hard cap — a SKILL.md is never baselined', () => {
       overCap({ 'skills/a/SKILL.md': LIMIT_CHARS, 'skills/a/references/r.md': LIMIT_CHARS * 2 }),
       [{ file: 'skills/a/SKILL.md', size: LIMIT_CHARS }],
     );
+    assert.deepEqual(overCap({ 'skills/a/SKILL.md': LIMIT_CHARS - 1 }), [], 'a compliant SKILL.md is not over the cap');
   });
 
   test('the gate refuses a baseline that names a SKILL.md, and an update leaves it untouched', () => withTmp((dir) => {
@@ -130,7 +131,10 @@ describe('the hard cap — the CLI on a tree with an over-cap SKILL.md', () => {
   });
   const findModules = () => {
     let dir = REPO;
-    while (!fs.existsSync(path.join(dir, 'node_modules', 'zod'))) dir = path.dirname(dir);
+    while (!fs.existsSync(path.join(dir, 'node_modules', 'zod'))) {
+      assert.notEqual(path.dirname(dir), dir, 'no node_modules/zod above the repo: install dependencies');
+      dir = path.dirname(dir);
+    }
     return path.join(dir, 'node_modules');
   };
 

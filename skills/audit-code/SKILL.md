@@ -58,7 +58,7 @@ Check plan file, helper scripts, GPT route and Step 7's OWN route (`GEMINI_API_K
 Round 1 — **pass the chosen `$SCOPE`; do not hardcode `diff` here**:
 
 ```bash
-SCOPE=diff
+SCOPE=diff   # or plan / full, as chosen in Step 1
 node scripts/openai-audit.mjs code "$PLAN_FILE" --scope "$SCOPE" --out .audit/$SID-r1-result.json 2>.audit/$SID-r1-stderr.log
 ```
 
