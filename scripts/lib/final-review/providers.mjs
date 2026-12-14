@@ -544,7 +544,7 @@ function assertAzureClaudeReady({ azure = azureConfig, env = process.env } = {})
  * @returns {string}
  */
 export function quoteForDisplay(p, platform = process.platform) {
-  if (!/[\s"'`$&|;<>(){}*?!#,@%^~[\]=]/.test(p)) return p;
+  if (!/[\s"'`$&|;<>(){}*?!#,@%^~[\]=\\]/.test(p)) return p;
   if (!p.includes("'")) return `'${p}'`;
   if (!/[$`"\\!]/.test(p)) return `"${p}"`;
   return platform === 'win32' ? `'${p.replaceAll("'", "''")}'` : `'${p.replaceAll("'", "'\\''")}'`;

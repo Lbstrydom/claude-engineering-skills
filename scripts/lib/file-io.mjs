@@ -85,23 +85,15 @@ export function atomicWriteFileSyncImpl(filePath, data, {
  *   the write fail with `EEXIST` rather than replace an existing file, without a
  *   check-then-write race. Default (false) is today's atomic replace.
  */
-/** The physical path a link names, whether or not it exists yet (a dangling link is written THROUGH, never replaced). */
+/**
+ * The file a link names. A DANGLING link is refused: replacing it would destroy the link, and writing through it would mean
+ * re-implementing the filesystem's own target resolution (`..` after another link) for a file that is not there.
+ */
 function followSymlink(linkPath) {
   try { return fs.realpathSync(linkPath); } catch (e) {
     if (e.code !== 'ENOENT') throw e;
+    throw new Error(`[file-io] refusing to write ${linkPath}: it is a symlink whose target does not exist. Create the target, or remove the link.`);
   }
-  return followSymlinkStep(linkPath, 40);
-}
-
-function followSymlinkStep(p, hops) {
-  let st;
-  try { st = fs.lstatSync(p); } catch { return p; }
-  if (!st.isSymbolicLink()) return p;
-  if (hops === 0) throw new Error(`[file-io] symlink loop at ${p}`);
-  // A relative target is relative to the link's PHYSICAL directory, which differs when a parent is itself a link.
-  let dir = path.dirname(p);
-  try { dir = fs.realpathSync(dir); } catch { /* parent not there yet: the lexical one is all there is */ }
-  return followSymlinkStep(path.resolve(dir, fs.readlinkSync(p)), hops - 1);
 }
 
 export function atomicWriteFileSync(filePath, data, { mode, exclusive } = {}) {

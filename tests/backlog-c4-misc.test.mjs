@@ -186,14 +186,12 @@ describe('d3b919eb: ensureDir refuses a file in the way', () => {
   });
 });
 
-describe('f9104cf5: atomic write follows a dangling symlink', () => {
-  it('creates the target and keeps the link', (t) => {
+describe('f9104cf5: atomic write never replaces a dangling symlink', () => {
+  it('refuses and keeps the link', (t) => {
     const dir = tmp();
-    const target = path.join(dir, 'real', 'env');
     const link = path.join(dir, 'link');
-    if (!trySymlink(t, target, link)) return;
-    atomicWriteFileSync(link, 'v');
+    if (!trySymlink(t, path.join(dir, 'real', 'env'), link)) return;
+    assert.throws(() => atomicWriteFileSync(link, 'v'), /target does not exist/);
     assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
-    assert.equal(fs.readFileSync(target, 'utf8'), 'v');
   });
 });
