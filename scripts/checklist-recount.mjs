@@ -39,6 +39,7 @@ function countsById(counts, entries) {
     if (!Number.isInteger(c.checks) || c.checks < 1 || c.basis?.length !== c.checks) throw new Error(`${c.id}: checks must be >= 1 with one basis per check`);
     const missing = c.basis.find((b) => !b || !textOf.get(c.id).includes(b));
     if (missing !== undefined) throw new Error(`${c.id}: basis is not in the check text: ${missing}`);
+    if (new Set(c.basis).size !== c.basis.length) throw new Error(`${c.id}: basis repeated, so it is one check`);
     byId.set(c.id, c.checks);
   }
   const uncounted = entries.find((e) => !byId.has(e.id));
@@ -50,6 +51,11 @@ export function recount({ replay, counts, entries }) {
   if (counts.checklistSha256 !== replay.checklistSha256) throw new Error('counts and replay name different checklist files');
   if (replay.incompletePrs.length) throw new Error(`replay has incomplete PRs: ${replay.incompletePrs.join(', ')}`);
   if (!replay.perPr.length) throw new Error('replay scored no PRs');
+  const partial = replay.perPr.find((p) => p.incomplete.length);
+  if (partial) throw new Error(`replay has incomplete PRs: ${partial.pr}`);
+  if (new Set(replay.perPr.map((p) => p.sha ?? p.pr)).size !== replay.perPr.length) throw new Error('replay has a PR listed twice');
+  const twice = replay.perPr.find((p) => new Set(p.fired.map((f) => f.id)).size !== p.fired.length);
+  if (twice) throw new Error(`replay lists an entry twice in one PR: ${twice.pr}`);
   const byId = countsById(counts, entries);
   const perPr = replay.perPr.map((p) => ({
     pr: p.pr,

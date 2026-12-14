@@ -21,8 +21,13 @@ test('distinct checks are counted separately from entries', () => {
 });
 
 test('checks over the limit fail while entries pass', () => {
-  const many = { pr: 9, incomplete: [], fired: Array.from({ length: 7 }, () => ({ id: 'a' })) };
-  const r = run({ replay: { ...replay, perPr: [many] } });
+  const ids = ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7'];
+  const many = {
+    entries: ids.map((id) => ({ id, check: 'P. Q.' })),
+    counts: { ...counts, entries: ids.map((id) => ({ id, checks: 2, basis: ['P', 'Q'] })) },
+    replay: { ...replay, perPr: [pr(9, ...ids)] },
+  };
+  const r = run(many);
   assert.equal(r.entries.max, 7);
   assert.equal(r.checks.max, 14);
   assert.equal(r.pass, false);
@@ -38,4 +43,8 @@ test('refuses input that would understate or misattribute a count', () => {
   bad({ replay: { ...replay, incompletePrs: [3] } }, /incomplete/);
   bad({ replay: { ...replay, perPr: [] } }, /no PRs/);
   bad({ replay: { ...replay, perPr: [pr(1, 'zzz')] } }, /zzz/);
+  bad({ counts: { ...counts, entries: [{ id: 'a', checks: 2, basis: ['Do X', 'Do X'] }, counts.entries[1]] } }, /basis repeated/);
+  bad({ replay: { ...replay, perPr: [{ ...pr(1, 'a'), incomplete: ['x.patch'] }] } }, /incomplete/);
+  bad({ replay: { ...replay, perPr: [pr(1, 'a', 'a')] } }, /twice in one PR/);
+  bad({ replay: { ...replay, perPr: [pr(3), pr(3)] } }, /PR listed twice/);
 });
