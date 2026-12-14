@@ -1,6 +1,15 @@
 # Plan: Own-model full capture — every audit call, every finding, every chip trajectory, from day one
 - **Date**: 2026-11-22
-- **Status**: Draft
+- **Status**: Parked
+- **Parked (Louis, 2026-12-14)**: fix these 7 design defects before anything is built from this plan. Their debt rows
+  are deferred with it.
+  - `b06913b71d96` the Bash-output guard can be bypassed by paths built at run time.
+  - `e57989484f71` revocation leaves `capture_consent` on, so storage can resume.
+  - `44770366f646` concurrent purges can replay out of intent order.
+  - `fcae0fb063d5` a purge can run before escrow has its intent.
+  - `765e46756a4c` a 24-hour eligibility cache can outlive revocation.
+  - `32774bbd45e5` a `--call` purge also removes other calls' run-bound steps.
+  - `66a422017564` a heuristic guess is written into `fix_commit_sha`.
 - **Author**: Claude + Louis
 - **Scope**: backend (store, capture writers, hooks, CLIs; no UI). Stack `js-ts` + postgres.
 - **Target domain(s)**: `shared-lib`, `stores` (plus `audit-orchestration`, `scripts`, `skills-content` at the call sites listed in §7)
