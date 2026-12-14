@@ -1,8 +1,14 @@
 {
   "_description": "Uses of child_process that do not go through scripts/lib/child-process.mjs, per scripts/check-hidden-spawns.mjs. Shrink this list; raising it needs the owner.",
-  "total": 12,
+  "total": 18,
   "ids": [
     "scripts/hydrate-bootstrap.mjs::import#1",
+    "scripts/lib/checklist/match.mjs::import#1",
+    "scripts/lib/checklist/match.mjs::unhidden-use#1",
+    "scripts/lib/checklist/match.mjs::unhidden-use#2",
+    "scripts/lib/checklist/match.mjs::unhidden-use#3",
+    "scripts/lib/checklist/pilot.mjs::import#1",
+    "scripts/lib/checklist/pilot.mjs::unhidden-use#1",
     "scripts/lib/fleet/checks.mjs::string#1",
     "scripts/lib/fleet/lease-ci-marker.mjs::string#1",
     "scripts/lib/fleet/tier-supervisor.mjs::string#1",

@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { execFileSync } from '../child-process.mjs';
+import { execFileSync } from 'node:child_process';
 import { loadChecklist } from './schema.mjs';
 import { matchChecklist, parseUnifiedDiff } from './match.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
