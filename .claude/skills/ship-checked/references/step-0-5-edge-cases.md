@@ -4,7 +4,7 @@ summary: Step 0.5a/b/e conditional cases.
 
 # Step 0.5 - conditional cases
 
-`SKILL.md` keeps each query, the rule for reading its payload and the main warning cards. Read a section here when the
+`pre-ship-gates.md` and `pre-ship-nudges.md` keep each query, the rule for reading its payload and the main warning cards. Read a section here when the
 payload puts you in that case. Everything here is non-blocking unless it says otherwise.
 
 ## 0.5a - persona gate: unmeasured, failed read, pending verification

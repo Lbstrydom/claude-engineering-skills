@@ -4,7 +4,7 @@ summary: Reading the final-review card.
 
 # Step 6.7 - working the final-review card
 
-Run the command in `SKILL.md` Step 6.7 first and print its stdout verbatim. Read this when the card lists items or an
+Run the Step 6.7 command (`post-push.md`) first and print its stdout verbatim. Read this when the card lists items or an
 `axisConflicts` line, or when you need more than its one page.
 
 Omit `--render` to get the versioned JSON instead (`schemaVersion`, `state`,

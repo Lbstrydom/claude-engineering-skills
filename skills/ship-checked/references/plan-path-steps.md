@@ -6,6 +6,8 @@ summary: Steps 5 and 5.8: plan and overlap.
 
 ## Step 5 - update the plan
 
+**Effect: side-effecting** (edits the plan): after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
+
 **Resuming after a blocked `/cycle --autonomous` run?** Treat the plan path as
 required, not optional — `/cycle`'s Step 7 handoff card names it explicitly
 (`/ship-checked docs/plans/<name>.md`) for exactly this reason: a bare run here
@@ -30,6 +32,8 @@ picks up what the autonomous run did.
 6. **Flag deviations** — if implementation diverged, note what changed and why.
 
 ## Step 5.8 - pre-push staleness check
+
+**Effect:** the checks are read-only/idempotent; an approved rebase is **side-effecting**.
 
 A different PR may have merged to the default branch first, touching files this
 run also touched — which surfaces later as `mergeable: CONFLICTING` and can read

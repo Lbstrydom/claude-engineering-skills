@@ -88,7 +88,7 @@ could not be reached — zero stores answering reports `NOTHING WAS CHECKED`, ne
 **Consumers are on their own stores — check theirs too** (source-repo only,
 `--check-migrations` above asks only about the AMBIENT store):
 
-(the command is named in SKILL.md Step 0.5g)
+(see the Step 0.5g command)
 
 Print its stdout verbatim — it renders the finished card. **Never blocks, no
 override flag** — applying a migration to a consumer's production database is
