@@ -330,7 +330,9 @@ describe('gate-honesty — real skills/', () => {
     //   openai-audit.mjs exits 4 past the soft cap, and the cli-exit scenarios drive the real CLI to that refusal.
     // 56 -> 57: +1 cycle (autonomous-never-pushes-without-ship, 2026-11-15, ai-organiser PR #111/#112). Document-only: /cycle
     //   has no exit code; the prose is pinned by tests/cycle-autonomous-ship-gate.test.mjs.
-    assert.equal(totalDocOnly, 61); // +4 harness-retro (2026-11-16)
+    // 61 -> 62: +1 nav-audit (unproven-auth-degrades-to-unverified, 2026-12-14, spine restructure): the
+    //   degradation is performed by scripts/nav-audit.mjs from a live browser, so no cli-exit recipe reaches it.
+    assert.equal(totalDocOnly, 62); // +4 harness-retro (2026-11-16)
     // was 57:   // +1 audit-code coverage-gate-fail-incomplete (file-coverage contract, 2026-09-30); +2 ux-lock, +5 ship, +4 cycle, +4 plan (Phase C final — ALL 15 contracted); +1 cycle cluster-start-ref (Phase 5); +2 ship: converged + no-tests cap (2026-09-04)
 
     const allSkillNames = listSkillNames(skillsRoot);
