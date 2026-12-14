@@ -162,7 +162,8 @@ In the reference table its `Read when` cell is just `Step N (mandatory).`
 
 **Resume.** A spine with phase references carries, beside its end-marker note:
 "After a compaction, find the step you were on; if its phase reference is not in your
-context, re-read it." A step with a side effect (commit, push, PR, store write, message)
+context, re-read it." Each phase reference labels every step **read-only/idempotent**
+(re-run it after a compaction) or **side-effecting**. A step with a side effect (commit, push, PR, store write, message)
 is **never re-run or skipped on inference**: if this session's own output does not show it
 completing for this run, stop and report the observed state.
 
