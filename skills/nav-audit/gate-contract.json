@@ -32,6 +32,13 @@
       "id": "gate-exit-1-on-regression",
       "kind": "document-only",
       "reason": "'With --gate, exit 1 only when a declared-intent regression appears on the changed surface' needs a fixture with an observed nav graph, a nav-contract.json declaring intent, AND a git diff producing a genuine regression on the changed surface — a multi-artifact setup that also depends on the diff-scope resolver. Constructing that deterministically is beyond a minimal cli-exit fixture; the two exit-2 tool-error paths are bound executably above, and this exit-1 path is document-only until (if ever) it earns a dedicated fixture."
+    },
+    {
+      "id": "unproven-auth-degrades-to-unverified",
+      "kind": "document-only",
+      "statedIn": "skills/nav-audit/SKILL.md",
+      "stated": "when it is not seen, verdicts **degrade to `unverified`** — never read them as `misplaced`/`missing`.",
+      "reason": "Performed by scripts/nav-audit.mjs from live sentinel evidence; it needs a browser and a live app, so no cli-exit recipe in the closed registry reaches it."
     }
   ],
   "ignoredCandidates": [
@@ -70,6 +77,22 @@
     {
       "line": "**Coverage honesty**: `coverage-gap` reports (never drops) an unconfirmable",
       "reason": "Rewrapped or condensed by the 2026-11-02 skill slim (docs/plans/skill-best-practice-alignment.md): agent-facing instruction text whose verbs (must, never, fails, refuse) direct the agent running the skill. It makes no enforcement claim beyond the gates this contract already binds."
+    },
+    {
+      "line": "**static-only** (`/nav-audit`) — inventory + the pre-deploy CI drift-gate on declared-intent edges. Low confidence on data-driven nav (the scorecard shows `?` and says \"run --verify\").",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Description of the static mode; the gate it names is contracted separately (--gate exit code)."
+    },
+    {
+      "line": "| `references/finding-taxonomy.md` | The 10 finding classes with predicate, required evidence, FP guard, and gate-eligibility. | Phase 3. |",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Reference-index row; \"gate-eligibility\" names a column of the taxonomy."
+    },
+    {
+      "line": "| `references/ci-gate-and-verify.md` | Drift-only CI gating, changed-surface scoping, cloud-sourced aging, and the v1.1 --verify runtime mode. | Phase 4 — wiring CI. |",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Reference-index row describing where the CI gate is documented."
+    },
+    {
+      "line": "| `examples/example-report.md` | A sample /nav-audit run: findings, destination table, mermaid drilldown, and the gate-vs-advisory split. | Output shape. |",
+      "reason": "Line introduced or re-worded by the spine restructure (docs/plans/skill-spine-restructure.md). Reference-index row describing the example report."
     }
   ]
 }

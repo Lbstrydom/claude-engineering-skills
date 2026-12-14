@@ -19,6 +19,11 @@ description: |
 
 # Investigate
 
+> **This skill's last line is an end marker naming the skill between em-dashes, after
+> the Reference files table.** If that last line is not in your context (context
+> compaction keeps only the start of a skill), re-read
+> `.claude/skills/investigate/SKILL.md` in full before continuing — the later steps still apply.
+
 > **Worktree preflight** — in a linked git worktree of a consumer repo the
 > gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
 > not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
@@ -48,23 +53,10 @@ correct" is `/audit-code`.
 
 ## The failure this skill prevents
 
-Both 2026-08-03 briefs named a specific command. In both cases the named
-command fails **silently** on the exact question being asked — it returns a
-confident, well-formed, wrong answer rather than an error.
-
-| Prescribed | Why it fails silently |
-|---|---|
-| `docker image inspect --format '{{.Size}}'` | Under the containerd snapshotter this returns *content* size, not the *disk usage* figure the claim cited. They differ by 3.6x. Following the brief would have produced a rigorously-derived false contradiction. |
-| `git log -S 'python3 make g++'` | The commit removed the string from a `RUN` line and re-added it verbatim in a comment. Net occurrence count unchanged, so `-S` reports nothing. A reader reproducing the stated method would conclude the change never happened. |
-
-Both over-specified *how* and under-specified *what quantity is in question*.
-
-> The pickaxe case is **live in this repo**. `scripts/explain-history.mjs` ran
-> `git log --all -S <topic>` as its content search. Measured on 2026-08-04:
-> `-S 'runJsonLinesAsyncStrict'` → 18 commits; `-G` on the same symbol → 35.
-> Seventeen commits that touched lines containing the symbol were invisible to
-> the tool this repo ships for answering "have we touched this before?" Pass C
-> (`-G`, `source: git-touched`) was added the same day.
+A brief that names a command can fail **silently**: it returns a confident, well-formed, wrong
+answer (a `git log -S` pickaxe misses a moved line; `docker image inspect .Size` is not disk
+usage). So name the quantity, not the tool.
+→ `references/why-two-methods.md` — read when asked why a method is chosen or challenged.
 
 ---
 
@@ -178,40 +170,12 @@ exactly that split, and a closed menu did not contain it.
 
 ---
 
-## Two different failure modes — do not merge them
+## Writing a brief (`--brief`)
 
-The 2026-08-03 briefs got one half right and one half wrong, and the halves are
-independent. Both belong in any brief you write:
-
-**Incentive design — this worked, keep doing it.** Removing the reward for a
-pleasing answer, by pre-authorising the unpleasing one and naming the specific
-cheat paths:
-
-> A failed reproduction is a legitimate and reportable result.
-> I would rather narrow the claim than defend an inflated one.
-> Do not adjust the figures to match a fresh build.
-> Do not substitute a different commit or patch the old file to make it build.
-
-Generic instructions to "be rigorous" do nothing; naming *this task's* specific
-corruption does.
-
-**Method prescription — this failed, and it is the harder one to see.** The
-incentive failures are visible: you can read a brief and notice it is leading
-the witness. A wrong instrument is invisible from the brief — it looks like
-rigour. It only surfaces when someone knows the tool's semantics, and the whole
-point of delegating was that they might not.
-
-## Four things not to put in a brief
-
-1. **Do not prescribe the command.** Ask for the quantity plus a justified
-   method and a cross-check.
-2. **Do not offer a forced-choice menu with a pre-endorsed option.** A closed
-   menu plus a stated preference produces a worse answer than an open question.
-3. **Do not hardcode unverified values.** An evidence filename was dated a day
-   ahead of the actual capture — in a brief about appearance versus reality.
-4. **Do not issue unscoped destructive cleanup.** "Prune afterwards" on a host
-   with 25 images, 166 volumes and other projects' builds would have destroyed
-   unrelated work. Clean up only what this task created, by name or tag.
+**Before writing instructions for another agent or session, read
+`references/brief-skeleton.md`.** A brief never prescribes the command, offers a
+forced-choice menu with a pre-endorsed option, hardcodes unverified values, or issues
+unscoped destructive cleanup.
 
 ---
 
@@ -222,6 +186,9 @@ situations — read them only when the trigger applies.
 
 | File | Summary | Read when |
 |---|---|---|
-| `references/brief-skeleton.md` | Copy-paste brief template for delegating an investigation to a sub-agent or fresh session. | Invoked with `--brief`, OR the user is writing instructions for another agent/session to run the investigation. |
-| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 2.5 — the claim names a cause and the attribution needs testing, OR Step 3 — writing figures or `file:line` citations into a durable document. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
+| `references/brief-skeleton.md` | Copy-paste brief template for delegating an investigation to a sub-agent or fresh session. | `--brief`, or briefing another agent (mandatory). |
+| `references/why-two-methods.md` | The two 2026-08-03 briefs whose named command failed silently, and the pickaxe case still live in this repo. | The choice of method is questioned. |
+| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 2.5 (cause claimed), or Step 3 (figures, citations). |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a worktree and no hydrate bootstrap. |
+
+— end of /investigate —

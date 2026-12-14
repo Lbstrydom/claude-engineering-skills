@@ -80,6 +80,42 @@ goals, and the lazy read merged them. The useful line was:
 
 > Do not infer causation from chronological proximity.
 
+## Two different failure modes — do not merge them
+
+The 2026-08-03 briefs got one half right and one half wrong, and the halves are
+independent. Both belong in any brief you write:
+
+**Incentive design — this worked, keep doing it.** Removing the reward for a
+pleasing answer, by pre-authorising the unpleasing one and naming the specific
+cheat paths:
+
+> A failed reproduction is a legitimate and reportable result.
+> I would rather narrow the claim than defend an inflated one.
+> Do not adjust the figures to match a fresh build.
+> Do not substitute a different commit or patch the old file to make it build.
+
+Generic instructions to "be rigorous" do nothing; naming *this task's* specific
+corruption does.
+
+**Method prescription — this failed, and it is the harder one to see.** The
+incentive failures are visible: you can read a brief and notice it is leading
+the witness. A wrong instrument is invisible from the brief — it looks like
+rigour. It only surfaces when someone knows the tool's semantics, and the whole
+point of delegating was that they might not.
+
+## Four things not to put in a brief
+
+1. **Do not prescribe the command.** Ask for the quantity plus a justified
+   method and a cross-check.
+2. **Do not offer a forced-choice menu with a pre-endorsed option.** A closed
+   menu plus a stated preference produces a worse answer than an open question.
+3. **Do not hardcode unverified values.** An evidence filename was dated a day
+   ahead of the actual capture — in a brief about appearance versus reality.
+4. **Do not issue unscoped destructive cleanup.** "Prune afterwards" on a host
+   with 25 images, 166 volumes and other projects' builds would have destroyed
+   unrelated work. Clean up only what this task created, by name or tag.
+
+
 ## Where this came from
 
 Distilled from consolidated feedback on two 2026-08-03 briefs (a Docker
