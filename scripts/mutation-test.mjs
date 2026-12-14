@@ -128,13 +128,14 @@ const TARGETS = [
     name: 'file-lock',
     mutate: ['scripts/lib/file-lock.mjs'],
     tests: ['tests/file-lock.test.mjs'],
-    floor: 31, goal: 70,
+    floor: 92, goal: 97,
     why: 'The module whose durability property could NOT be proven by racing it (see '
        + 'tests/quarantine-lock-containment.test.mjs for why). Mutation is the instrument that '
        + 'reaches what a race could not: it flips the stale-age comparison, the pid-liveness '
        + 'check and the TOCTOU abort conditions one at a time and asks whether any test notices. '
-       + 'Threshold is lower than the pure modules because several branches need a genuinely '
-       + 'abandoned lock or a filesystem fault to reach, and inflating it would buy fake tests.',
+       + 'Measured 97.05 on 2026-12-14 (was 33.17): the survivors left are equivalent mutants, '
+       + 'which no honest test can kill. Floor 92, not 97: 17 kills were timeouts, and '
+       + '378/407 = 92.87 is the score with those counted as survivors.',
   },
   {
     name: 'ledger',
