@@ -606,6 +606,18 @@
     {
       "line": "| `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Consolidated gate, or no `GEMINI_API_KEY`. |",
       "reason": "Reference-index row, not a gate: names a file and when to read it."
+    },
+    {
+      "line": "**Before Step 3C.1, read `references/consolidated-gate.md`.** Run close-out.",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "Read `references/consolidated-gate.md`. **One** review over the **union diff**, once every `deferred-declared` finding is satisfied.",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
+    },
+    {
+      "line": "**Max 2 rounds**; never a GPT rebuttal.",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     }
   ]
 }

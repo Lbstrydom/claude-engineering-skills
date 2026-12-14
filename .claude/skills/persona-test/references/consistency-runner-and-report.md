@@ -6,8 +6,8 @@ summary: Consistency runner and report.
 
 Companion to `consistency-mode.md` (grammar, contradiction kinds, exit codes).
 
-Running the runner (Step C2) is **side-effecting** (drives the app, upserts
-candidate rows): never re-run or skip on inference; if this session's own output
+Running the runner (Step C2) is **side-effecting** (drives the app, writes
+the session ledger): never re-run or skip on inference; if this session's own output
 does not show it completed, stop and report. Reading the exit code and rendering
 the report are **read-only/idempotent** (re-run after a compaction).
 

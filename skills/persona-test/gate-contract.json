@@ -324,6 +324,10 @@
     {
       "line": "| `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | COVERAGE block. |",
       "reason": "Reference-index row for the shared verification-discipline copy (summary byte-matches its frontmatter); adds no gate."
+    },
+    {
+      "line": "Always `browser_close`, even on abort",
+      "reason": "Spine restructure C (docs/plans/skill-spine-restructure.md): a condensed restatement of an instruction this skill already carried, same meaning; it is enacted by the agent while running the skill, so no cli-exit or unit-seam oracle applies here."
     }
   ]
 }
