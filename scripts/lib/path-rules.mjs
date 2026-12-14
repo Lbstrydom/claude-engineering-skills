@@ -37,14 +37,21 @@ export function parseRuleFile(text) {
   try { data = parseYaml(m[1] ?? '') ?? {}; } catch (e) { return { kind: 'invalid', reason: `frontmatter is not valid YAML (${String(e.message).split('\n')[0]})` }; }
   if (typeof data !== 'object' || Array.isArray(data)) return { kind: 'invalid', reason: 'frontmatter is not a mapping' };
   const body = norm.slice(m[0].length);
-  if (data.paths === undefined || data.paths === null) return { kind: 'unconditional', body, data };
+  if (!Object.hasOwn(data, 'paths')) return { kind: 'unconditional', body, data };
   if (!Array.isArray(data.paths) || data.paths.length === 0 || data.paths.length > LIMITS.globs || data.paths.some(badGlob)) {
     return { kind: 'invalid', reason: '`paths` must be a short, non-empty list of repo-relative globs' };
   }
   return { kind: 'scoped', body, paths: [...data.paths], data };
 }
 
-const pathExists = (fs, p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+/** Does anything exist at the repo root's `.claude` or rules path? A missing repo or a dangling link is not "no rules". */
+function linkedAncestor(fs, repoRoot) {
+  const probe = (p) => { try { fs.lstatSync(p); return true; } catch (e) { return e.code !== 'ENOENT'; } };
+  if (!probe(repoRoot)) return true;
+  if (probe(path.join(repoRoot, RULES_DIR))) return true;
+  const claude = path.join(repoRoot, '.claude');
+  try { return fs.lstatSync(claude).isSymbolicLink() && !fs.existsSync(claude); } catch (e) { return e.code !== 'ENOENT'; }
+}
 
 /** Read through one descriptor, only if it is still the file that was classified (a swap in between is refused). */
 function readChecked(fs, abs, st) {
@@ -52,7 +59,12 @@ function readChecked(fs, abs, st) {
   try {
     const now = fs.fstatSync(fd);
     if (!now.isFile() || now.ino !== st.ino || now.dev !== st.dev || now.size > LIMITS.bytes) throw Object.assign(new Error('changed while being read'), { code: 'ECHANGED' });
-    return fs.readFileSync(fd, 'utf8');
+    // Bounded: a file that grows after the size check is refused, never materialised.
+    const buf = Buffer.alloc(LIMITS.bytes + 1);
+    let n = 0;
+    for (let got = 1; got > 0 && n < buf.length; n += got) got = fs.readSync(fd, buf, n, buf.length - n, null);
+    if (n > LIMITS.bytes) throw Object.assign(new Error('grew while being read'), { code: 'ECHANGED' });
+    return buf.toString('utf8', 0, n);
   } finally { fs.closeSync(fd); }
 }
 
@@ -120,7 +132,7 @@ export function loadPathRules({ repoRoot, fs = nodeFs }) {
     files = listRuleFiles(fs, root, problems);
   } catch (e) {
     // A dangling link is ENOENT too, and is not the same as having no rules.
-    if (e.code === 'ENOENT' && !pathExists(fs, path.join(repoRoot, RULES_DIR))) return { status: 'absent', rules, problems };
+    if (e.code === 'ENOENT' && !linkedAncestor(fs, repoRoot)) return { status: 'absent', rules, problems };
     problems.push({ file: RULES_DIR, reason: `cannot list (${e.code ?? e.message})` });
     return { status: 'unmeasured', rules, problems };
   }

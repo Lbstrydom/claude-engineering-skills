@@ -82,6 +82,12 @@ describe('what is not delivered is said', () => {
     assert.ok(r.block.length <= 1500, `block is ${r.block.length}`);
     assert.match(r.block, /\[not injected: 40 rule files changed/);
   });
+  test('a budget below the framing yields no block and names what was left out', () => {
+    const r = ctxFor(repo({ '.claude/rules/a.md': rule(['x/**'], 'b') }), ['x/a'], { maxChars: 50 });
+    assert.equal(r.block, '');
+    assert.equal(r.omitted[0].reason, 'over-budget');
+    assert.equal(r.status, 'partial');
+  });
   test('a rule that cannot be read is named on the round record', () => {
     const ctx = {};
     withPathRulesBlock('', { baseDir: repo({ '.claude/rules/bad.md': '---\npaths: 3\n---\n' }), targetPaths: ['x/a'], env: {} }, ctx);

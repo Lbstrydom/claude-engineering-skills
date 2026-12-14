@@ -24,6 +24,7 @@ function repo(files) {
 describe('parseRuleFile', () => {
   test('no header, and a header without paths, are unconditional', () => {
     assert.equal(parseRuleFile('---\n---\nbody').kind, 'unconditional');
+    assert.equal(parseRuleFile('---\npaths:\n---\nbody').kind, 'invalid');
     assert.equal(parseRuleFile('# Rule\ntext').kind, 'unconditional');
     assert.equal(parseRuleFile('---\ndescription: x\n---\ntext').kind, 'unconditional');
   });
@@ -83,6 +84,14 @@ describe('loadPathRules', () => {
     const root = repo({ '.claude/x.txt': '' });
     try { fs.symlinkSync(path.join(root, 'gone'), path.join(root, '.claude/rules'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
     assert.equal(loadPathRules({ repoRoot: root }).status, 'unmeasured');
+  });
+  test('a dangling .claude link is unmeasured, and a file that grows mid-read is refused', (t) => {
+    const root = repo({ 'x.txt': '' });
+    try { fs.symlinkSync(path.join(root, 'gone'), path.join(root, '.claude'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
+    assert.equal(loadPathRules({ repoRoot: root }).status, 'unmeasured');
+    const grow = repo({ '.claude/rules/a.md': rule(['x/**']) });
+    const r = loadPathRules({ repoRoot: grow, fs: { ...fs, readSync: (fd, buf, off, len) => len } });
+    assert.match(r.problems[0].reason, /ECHANGED|grew/);
   });
   test('a linked rules directory, a linked subdirectory and a non-file are unmeasured', (t) => {
     const root = repo({ 'elsewhere/a.md': rule(['x/**'], 'ALIASED'), '.claude/x.txt': '' });
