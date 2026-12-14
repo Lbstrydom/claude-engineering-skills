@@ -6,11 +6,11 @@
  *
  * A module imported by a gate is code the verdict depends on; so is a script a gate SPAWNS, which no import graph sees.
  * Subprocess helpers (`.mjs`, `.cjs`, `.js`, `.sh`, `.ps1`, `.py` under `scripts/`) are named three ways in a closure module:
- * a whole string literal, several literals (`join(..., 'scripts', 'x.mjs')`), or inside a shell-command string
- * (`'node scripts/x.mjs --f'`). The module counts as spawning when it loads child_process (or the hidden-window wrapper)
+ * a whole string literal, several literals (`join(..., 'scripts', 'x.mjs')`), or inside a longer string
+ * (`'node scripts/x.mjs --f'`, and equally a message that only mentions it: over-protection is the chosen direction). The module counts as spawning when it loads child_process (or the hidden-window wrapper)
  * itself, or imports by relative path a module that does (a local wrapper such as `runScript`). A `.sh`/`.ps1` helper is
- * read for the scripts its command lines run. Residual, which `spawns[]`
- * in `.gate-files.json` covers: computed paths, names with spaces inside a command string, scripts outside `scripts/`, and a wrapper two or more imports away.
+ * read for the scripts its non-comment lines name. Residual, which `spawns[]`
+ * in `.gate-files.json` covers: computed paths, names with spaces inside a longer string, scripts outside `scripts/`, and a wrapper two or more imports away.
  *
  * @module scripts/lib/gate-provenance/protected-set
  */
@@ -27,13 +27,10 @@ const SPAWN_SPECIFIER = /^(?:(?:node:)?child_process|[.]{1,2}[/](?:[^/]+[/])*chi
 const HELPER_EXT = '(?:mjs|cjs|js|sh|ps1|py)';
 const HELPER_PATH = new RegExp(`[.]${HELPER_EXT}$`);
 const SCRIPT_LITERAL = new RegExp(`['"\`]((?:[.]/)?scripts/[A-Za-z0-9_./+@-]+[.]${HELPER_EXT})['"\`]`, 'g');
-// A script inside a shell-command string. Flags are not parsed (a flag's value would have to be known per interpreter):
-// a command segment that names an interpreter protects EVERY script token in it; so does a segment that starts with one,
-// after any environment assignments and command prefixes (`NODE_ENV=test exec ./scripts/x.sh`).
-const INTERPRETER = /\b(?:node|bash|sh|pwsh|powershell|python3?|tsx)(?:[.]exe)?(?![A-Za-z0-9_./\\-])/;
+// A script token anywhere inside a longer string. Shell grammar is deliberately NOT parsed (quoting, substitutions, flag
+// values and env prefixes each hid a helper): in a module that spawns, every named script is protected.
 const COMMAND_SCRIPT = new RegExp(
   `(?<![A-Za-z0-9_-]|[A-Za-z0-9_][./\\\\])(?:[.][/\\\\])?(scripts[/\\\\][A-Za-z0-9_./\\\\+@-]+[.]${HELPER_EXT})(?![A-Za-z0-9_-]|[./\\\\][A-Za-z0-9_])`, 'g');
-const BEFORE_EXECUTABLE = /^[\s"']*(?:(?:[A-Za-z_]\w*=[^\s"']*|env|exec|time|nohup|sudo)\s+)*["']?$/;
 const SHELL_HELPER = /[.](?:sh|ps1)$/;
 const SCRIPTS_HEAD = /^(?:\.\/)?scripts(?:\/|$)/;
 
@@ -100,24 +97,17 @@ function withoutComments(content) {
   return { ast, code };
 }
 
-/** Script paths a shell-command text runs. */
-function scriptsInCommand(text) {
-  const out = [];
-  for (const segment of String(text).split(/[;&|()\n]/)) {
-    const runs = INTERPRETER.test(segment);
-    for (const m of segment.matchAll(COMMAND_SCRIPT)) {
-      if (runs || BEFORE_EXECUTABLE.test(segment.slice(0, m.index))) out.push(path.posix.normalize(m[1].replaceAll('\\', '/')));
-    }
-  }
-  return out;
+/** Script paths named anywhere in a text. */
+function scriptsInText(text) {
+  return [...String(text).matchAll(COMMAND_SCRIPT)].map((m) => path.posix.normalize(m[1].replaceAll('\\', '/')));
 }
 
-/** Script paths named inside string literals and template text that read as a shell command. */
-function commandScripts(ast) {
+/** Script paths named inside string literals and template text. */
+function embeddedScripts(ast) {
   const out = [];
   for (const node of nodesOf(ast)) {
-    if (node.type === 'StringLiteral') out.push(...scriptsInCommand(node.value));
-    else if (node.type === 'TemplateElement') out.push(...scriptsInCommand(node.value.cooked ?? ''));
+    if (node.type === 'StringLiteral') out.push(...scriptsInText(node.value));
+    else if (node.type === 'TemplateElement') out.push(...scriptsInText(node.value.cooked ?? ''));
   }
   return out;
 }
@@ -142,18 +132,20 @@ function importsSpawnWrapper(content, { from, repoFiles, readFile }) {
  * Existing repo scripts a spawning module names.
  * @param {string} content
  * @param {Set<string>} repoFiles
- * @param {{from?: string, readFile?: (p: string) => string|null}} [at] with both, a local spawn wrapper is followed
+ * @param {{from?: string, readFile?: (p: string) => string|null, embedded?: boolean}} [at] with both, a local spawn
+ *   wrapper is followed. `embedded: false` reads whole literals only: for the gate-scope walk, where over-reading costs a
+ *   gate run on every push that touches anything a message mentions
  */
-export function subprocessScripts(content, repoFiles, { from, readFile } = {}) {
+export function subprocessScripts(content, repoFiles, { from, readFile, embedded = true } = {}) {
   // Every form of naming spells `scripts`.
   if (typeof content !== 'string' || !content.includes('scripts')) return [];
   // A shell helper runs what its command lines name; any other non-JS helper is not read for further helpers.
-  if (from && SHELL_HELPER.test(from)) return scriptsInCommand(content.replace(/^\s*#.*$/gm, '')).filter((p) => repoFiles.has(p));
+  if (from && SHELL_HELPER.test(from)) return scriptsInText(content.replace(/^\s*#.*$/gm, '')).filter((p) => repoFiles.has(p));
   if (from && !/[.][cm]?js$/.test(from)) return [];
   const { ast, code } = withoutComments(content);
   const named = new Set();
   for (const m of code.matchAll(SCRIPT_LITERAL)) named.add(m[1].replace(/^[.][/]/, ''));
-  for (const p of [...splitPathScripts(ast), ...commandScripts(ast)]) named.add(p);
+  for (const p of [...splitPathScripts(ast), ...(embedded ? embeddedScripts(ast) : [])]) named.add(p);
   const found = [...named].filter((p) => repoFiles.has(p));
   if (!found.length) return [];
   return spawnsDirectly(content) || importsSpawnWrapper(content, { from, repoFiles, readFile }) ? found : [];

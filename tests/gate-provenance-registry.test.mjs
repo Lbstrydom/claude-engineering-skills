@@ -392,6 +392,9 @@ test('a helper named inside a shell-command string joins the protected set', () 
     ['execSync("cd a && bash scripts/x.sh");', ['scripts/x.sh']],
     ['execSync("scripts/x.sh --fast");', ['scripts/x.sh']],
     ['execSync("NODE_ENV=test ./scripts/x.sh");', ['scripts/x.sh']],
+    ['execSync(\'node --require "$(pwd)/preload.cjs" --trace-warnings scripts/h.mjs\');', ['scripts/h.mjs']],
+    ['execSync("(scripts/x.sh)");', ['scripts/x.sh']],
+    ['const note = "see scripts/h.mjs for why";', ['scripts/h.mjs']],
     ['execSync("cd a && CI=1 LANG= exec scripts/x.sh");', ['scripts/x.sh']],
     ['execSync("node.exe scripts\\\\h.mjs");', ['scripts/h.mjs']],
     ['execSync("node -r ./preload.cjs scripts/h.mjs");', ['scripts/h.mjs']],
@@ -400,7 +403,6 @@ test('a helper named inside a shell-command string joins the protected set', () 
     ['execSync(`"${process.execPath}" scripts/h.mjs`);', ['scripts/h.mjs']],
   ]) assert.deepEqual(subprocessScripts(CP + body, files), want, body);
   for (const body of [
-    'const note = "see scripts/h.mjs for why";',
     'execSync("node scripts/h.mjs.bak");',
     'execSync("node myscripts/h.mjs");',
     '// execSync("node scripts/h.mjs");',
@@ -421,7 +423,13 @@ test('a helper that is not .mjs joins the protected set, as a literal or split a
   assert.deepEqual(c.helpers, ['scripts/c.sh']);
 });
 
-test('a shell helper protects the scripts its command lines run, not the ones it comments on', () => {
+test('embedded: false reads whole literals only (the gate-scope walk)', () => {
+  const files = new Set(['scripts/h.mjs']);
+  assert.deepEqual(subprocessScripts(`${CP}execSync("node scripts/h.mjs");`, files, { embedded: false }), []);
+  assert.deepEqual(subprocessScripts(`${CP}run("scripts/h.mjs");`, files, { embedded: false }), ['scripts/h.mjs']);
+});
+
+test('a shell helper protects the scripts its lines name, not the ones it comments on', () => {
   const c = closureOf({
     'scripts/g.mjs': `${CP}execSync("bash scripts/c.sh");`,
     'scripts/c.sh': '#!/bin/sh\n# node scripts/commented.mjs\nnode --no-warnings scripts/h.mjs\n',
