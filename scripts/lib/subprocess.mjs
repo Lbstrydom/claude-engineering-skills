@@ -16,7 +16,7 @@
  *
  * @module scripts/lib/subprocess
  */
-import { spawn } from 'node:child_process';
+import { spawn } from './child-process.mjs';
 
 /**
  * @typedef {'EXIT_NONZERO' | 'SPAWN_FAILED' | 'KILLED_BY_SIGNAL' | 'PARSE_FAILED_HARD'} SubprocErrorCode

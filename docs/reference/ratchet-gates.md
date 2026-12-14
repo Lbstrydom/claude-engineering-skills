@@ -42,6 +42,14 @@ is a parse error blamed on the wrong thing, not merely a lost tail.
 
 Plan: [stdout-flush-drain-gate.md](../plans/stdout-flush-drain-gate.md).
 
+## A spawned process is hidden by default
+
+On Windows a child of a console-less (detached) process opens a visible console
+window unless the spawn passes `windowsHide`. `scripts/lib/child-process.mjs`
+passes it by default. `tests/hidden-spawns.test.mjs` (in `npm test`; report with
+`npm run spawn:hidden:gate`) ratchets `.hidden-spawn-baseline.json`. A new direct use of child_process fails the gate,
+and so does an unrecorded shrink. A standalone hook passes `windowsHide: true` itself.
+
 ## Oversized files may not grow
 
 `npm run size:ratchet:gate` ratchets every `scripts/**` file already over 1000
