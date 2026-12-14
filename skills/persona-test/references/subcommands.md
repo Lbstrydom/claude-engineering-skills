@@ -52,8 +52,8 @@ argument:**
 
 ```bash
 # 1. With the Write tool (NOT a shell heredoc), write a NEW file per invocation,
-#    .audit/add-persona-SUFFIX.json, SUFFIX being unique (name slug + time), so
-#    a concurrent ADD in this worktree cannot overwrite it:
+#    .audit/add-persona-SUFFIX.json, SUFFIX being 8 random hex characters, so a
+#    concurrent ADD in this worktree cannot overwrite it:
 #    {"name":"…","description":"…","appUrl":"…","appName":null}
 # 2. Pass the PATH. Do not pipe the file: Windows PowerShell 5.1 re-encodes a
 #    pipe to a native command and corrupts non-ASCII text.

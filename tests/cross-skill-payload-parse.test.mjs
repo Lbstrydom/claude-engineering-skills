@@ -107,7 +107,17 @@ describe('--payload-file — the payload is read from disk, so no shell re-encod
   it('a missing file or a missing path is BAD_PAYLOAD at exit 2', async () => {
     for (const r of [await send(path.join(os.tmpdir(), 'no-such-payload.json')), await send('')]) {
       assert.equal(r.exitCode, 2);
+      assert.equal(r.envelope.error.code, 'BAD_PAYLOAD');
     }
+  });
+
+  it('precedence: --json wins over --payload-file, which wins over a trailing bare argument', async () => {
+    const inline = await withFile('{bad', (file) =>
+      dispatch(argv('record-regression-spec', '--payload-file', file, '--json', VALID), { deps: stubDeps(), cloudGate: 'ready' }));
+    assert.equal(inline.exitCode, 0, JSON.stringify(inline.envelope));
+    const fromFile = await withFile(VALID, (file) =>
+      dispatch(argv('record-regression-spec', '--payload-file', file, '{bad'), { deps: stubDeps(), cloudGate: 'ready' }));
+    assert.equal(fromFile.exitCode, 0, JSON.stringify(fromFile.envelope));
   });
 
   it('malformed content is BAD_PAYLOAD naming the flag', async () => {

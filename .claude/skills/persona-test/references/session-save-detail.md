@@ -117,8 +117,8 @@ finding being corrected** — payload via a Write-tool file under `.audit/`
 passed as `--payload-file`, not a shell-quoted `--json` string or heredoc
 (`references/shell-safe-payloads.md` §Manual correlation repair):
 
-1. Write `.audit/correlation-repair-SUFFIX.json` (unique `SUFFIX` per
-   invocation) with the Write tool:
+1. Write `.audit/correlation-repair-SUFFIX.json` (`SUFFIX`: 8 random hex
+   characters, per invocation) with the Write tool:
    ```json
    {
      "personaSessionId": "the sessionId from Phase 6",

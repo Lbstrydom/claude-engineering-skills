@@ -7,6 +7,8 @@ summary: Step 5 — persona-test applicability, target URL, deploy-topology gate
 Detect whether persona-test is applicable:
 - Skip if plan scope is `backend` only
 - Skip if `--no-persona` flag passed
+- Those two are deliberate skips and apply under every gate mode; every other
+  way of not running persona-test is judged by Step 5.0
 - Resolve the target URL in the same order `/persona-test` itself uses
   (Phase 0b): `--persona-url` flag → `PERSONA_TEST_APP_URL` env → (in
   `--autonomous` mode, where there's no human to ask) a running local dev
