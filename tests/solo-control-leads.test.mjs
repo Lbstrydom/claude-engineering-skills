@@ -264,6 +264,22 @@ describe('6ed9d58d — a timed-out call was sent and may be billed: it counts ag
     const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
     assert.ok(r.timedOutUsage);
   });
+  test('the SDK may not retry on its own: a retried timeout would never reach the budget', async () => {
+    const opts = [];
+    await _internals.runPass({ messages: { create: async (_p, o) => { opts.push(o); return ok(); } } }, 'm', _internals.PASSES[0], 'diff');
+    await _internals.runDeepseekPass({ chat: { completions: { create: async (_p, o) => { opts.push(o); throw timeout(); } } } }, 'deepseek-flash', _internals.PASSES[0], 'diff');
+    assert.deepEqual(opts.map((o) => o?.maxRetries), [0, 0, 0]);
+  });
+  test('a status anywhere on the cause chain is a refusal, not a client timeout', async () => {
+    const wrapped = Object.assign(new Error('request failed'), { cause: { status: 408, message: 'Request timed out' } });
+    const r = await _internals.runPass(client([wrapped, ok]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.timedOutUsage, undefined);
+  });
+  test('a timeout followed by a reply with no usage stays unmeasured, not priced as the timeout alone', async () => {
+    const bare = () => ({ content: ok().content });
+    const r = await _internals.runPass(client([timeout(), bare]), 'm', _internals.PASSES[0], 'diff');
+    assert.equal(r.replyWithoutUsage, true);
+  });
   test('negative control: a refused request is not a timeout and counts nothing', async () => {
     const refused = Object.assign(new Error('bad request timeout field'), { status: 400 });
     const r = await _internals.runPass(client([refused]), 'm', _internals.PASSES[0], 'diff');

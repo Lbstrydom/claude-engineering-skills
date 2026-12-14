@@ -122,7 +122,7 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
   let usageMissing = false; // a reply that reported no usage: the summed usage would be PARTIAL — null (unmeasured) beats a low price
   let usage = null; // accumulated over BOTH attempts — see sumUsage
   let timedOut = null; // worst case of the attempts that timed out: sent, maybe billed, never measured
-  const late = () => (timedOut ? { timedOutUsage: timedOut } : {});
+  const late = () => (timedOut ? { timedOutUsage: timedOut, ...(usageMissing ? { replyWithoutUsage: true } : {}) } : {});
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing, timedOut)) return budgetStopMiss(usageMissing ? null : usage, { replyWithoutUsage: usageMissing, ...late() }); // the retry is a SECOND paid call: re-check the budget with the first attempt's cost
     let resp;
@@ -134,7 +134,7 @@ export async function runPass(client, model, passName, diff, { reasoningEffort =
       // No `temperature`: Claude 4.7+ 400s on any non-default value, API 2026-10-21 removes it
       // everywhere (checked 2026-11-01); --repeats relies on stochastic decoding (samplingDegenerate).
       if (reasoningEffort) params.output_config = { effort: reasoningEffort };
-      resp = await client.messages.create(params, { timeoutMs: 300000 });
+      resp = await client.messages.create(params, { timeoutMs: 300000, maxRetries: 0 }); // an SDK retry would hide a billed timeout
     } catch (err) {
       // A provider/backend failure on ONE pass must NOT crash the whole run —
       // degrade to a conformance miss (0 findings) and move on.
@@ -197,7 +197,7 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
   let usageMissing = false;
   let usage = null; // accumulated over BOTH attempts — see sumUsage
   let timedOut = null; // see runPass
-  const late = () => (timedOut ? { timedOutUsage: timedOut } : {});
+  const late = () => (timedOut ? { timedOutUsage: timedOut, ...(usageMissing ? { replyWithoutUsage: true } : {}) } : {});
   for (let attempt = 1; attempt <= 2; attempt++) {
     if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing, timedOut)) return budgetStopMiss(usageMissing ? null : usage, { systemFingerprint: lastFingerprint, replyWithoutUsage: usageMissing, ...late() });
     let resp;
@@ -209,7 +209,7 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
     try {
       const params = { model, max_tokens: maxTokens, messages };
       if (reasoningEffort) params.thinking = { type: 'enabled', reasoning_effort: reasoningEffort };
-      resp = await client.chat.completions.create(params);
+      resp = await client.chat.completions.create(params, { maxRetries: 0 }); // see runPass
     } catch (err) {
       lastErr = (err?.error?.message || err?.message || String(err)).slice(0, 160);
       if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system + user + JSON_RETRY_SUFFIX, maxTokens));

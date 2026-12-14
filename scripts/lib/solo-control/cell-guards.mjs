@@ -51,8 +51,10 @@ export function retryBudgetVerdict(rows, budgetUsd, usage, resolvedModel, costFn
 }
 
 /** Did the client give up waiting? The request had been sent, so the provider may bill it. A refusal carries a status. */
-export const isClientTimeout = (err) => !err?.status && [err, err?.cause, err?.cause?.cause]
-  .some((e) => /time[ds]?[ _-]?out|AbortError/i.test(`${e?.name} ${e?.code} ${e?.message}`));
+export const isClientTimeout = (err) => {
+  const chain = [err, err?.cause, err?.cause?.cause].filter(Boolean);
+  return !chain.some((e) => e.status) && chain.some((e) => /time[ds]?[ _-]?out|AbortError/i.test(`${e.name} ${e.code} ${e.message}`));
+};
 
 /** The most a timed-out attempt can have billed: every output token allowed, and one input token per prompt byte (a token is at
  * least one byte) plus room for message framing. */
