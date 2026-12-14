@@ -43,8 +43,12 @@ export function resolveSpawnTarget({ cmd, args = [], platform = process.platform
     return resolveCmdShim({ base, explicitCmd: ext === '.cmd', args, execPath, exists, dirs: [cwd, ...pathDirs(pathEnv)], readFile, env, cwd }) ?? same;
   }
   const entryIn = (dir) => w.join(dir, 'node_modules', 'npm', 'bin', shim);
-  const fromPath = pathDirs(pathEnv)
-    .find((d) => exists(w.join(d, `${base}.cmd`)) && exists(entryIn(d)));
+  let fromPath;
+  for (const d of pathDirs(pathEnv)) {
+    // A native executable in an earlier directory (or beside the shim, by PATHEXT order) is what a shell runs.
+    if (!/\.cmd$/i.test(cmd) && ['.com', '.exe'].some((e) => exists(w.join(d, `${base}${e}`)))) return same;
+    if (exists(w.join(d, `${base}.cmd`)) && exists(entryIn(d))) { fromPath = d; break; }
+  }
   const entry = entryIn(fromPath ?? w.dirname(execPath));
   return fromPath !== undefined || exists(entry) ? { cmd: execPath, args: [entry, ...args], rewritten: true, entry } : same;
 }
