@@ -410,6 +410,74 @@
     {
       "line": "#    audit flags (a hand copy dropped --base). Audit's exit code. R=1; rounds 2+ also pass --round $R --ledger ….",
       "reason": "Step 3C block comment (2026-11-28, upstream dd3e4276): tells the AGENT to run the audit through cycle-cluster-scope.mjs --audit, which builds the whole openai-audit argv (--files, --changed, --diff, --base) and exits with the audit's own code. The enforcing half is the script — buildClusterAuditArgv / auditExtrasProblem / spawnClusterAudit, pinned by tests/cycle-cluster-audit-argv.test.mjs (real CLI) and tests/cycle-audit-scope-contract.test.mjs (the block itself runs --audit and hand-assembles no audit command, with the pre-fix block as negative control); /cycle has no exit code of its own."
+    },
+    {
+      "line": "Run the five checks in `references/cluster-gates.md` §Clustering preflight before any cluster work.",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "**Before acting on a §11 block or `--autonomous`**, read",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "`references/cluster-gates.md` §Implementation gate bullets. With no §11 block,",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "`--autonomous` runs the whole plan as one cluster, never a silent pause. With a",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "§11 block and no `--autonomous`, the pause resumes with the **required**",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "**4a. The gate scores IN-CLUSTER findings only** (`in-cluster` and `regression` gate; a later cluster's is `deferred-declared`, zero by the final gate; `out-of-scope` fails closed) — and a cluster is \"green\" only on the BROADEST test suite, never `test:unit` alone. Read `references/cluster-gates.md` from §4a to its end before the first cluster's fix-gate: the classification table, the test command, outcome capture and stale clusters.",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "**After the loop**: if any `gate-clear` cluster went `stale`, **halt + summarize**; resume only with `--authorize-stale-reaudit`.",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "After the last cluster clears and **before** the consolidated gate, execute the",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "plan's unclustered close-out step(s) → `references/consolidated-gate.md`.",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "Read `references/consolidated-gate.md` before it. **One** review over the",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "satisfied. **Max 2 consolidated rounds**; never replaced by GPT rebuttal.",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "(a missing target is printed in the Step 8 summary, never skipped silently), the",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "deploy-topology gate (`node scripts/cross-skill.mjs preview-gate --format human`;",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "`[HALT]` blocks ship until persona-test passes), and verdict handling.",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "| `references/persona-step.md` | Step 5 — persona-test applicability, target URL, deploy-topology gate and verdict handling. | Step 5 applies — frontend in scope and no `--no-persona`. |",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "| `references/cluster-gates.md` | Cluster-mode rules: §11 preflight, gate bullets, 4a scoring, test scope, outcome capture, stale clusters. | `hasClustering` or `--autonomous` — before Step 0.7's checks, the Step 3 gate, or a cluster's fix-gate. |",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
+    },
+    {
+      "line": "| `references/consolidated-gate.md` | Steps 3C.1 and 3C.2 — close-out execution and the consolidated final review over the union diff. | The last cluster has cleared (Step 3C.1 onwards). |",
+      "reason": "Progressive-disclosure split of /cycle (2026-12-14): a resident summary or reference-index row pointing at rules moved verbatim into references/. Agent-flow prose with no new gate; the underlying rules keep the dispositions already recorded in this file, and /cycle has no exit code of its own."
     }
   ]
 }

@@ -4,6 +4,21 @@ summary: Step 3 rubrics in full — same-file independence (column/constraint + 
 
 # Triage rubrics — Step 3 detail
 
+## Load-bearing test
+
+- **Load-bearing** — the new code calls into, reads state from, or otherwise
+  rides on the cited path → it is in-scope **for the fix/defer decision** even
+  if pre-existing. `fix-now`, or explicitly gate the feature on it and say so.
+  **Never silent-defer a load-bearing finding.**
+- **Independent** — the path fails identically with or without this change; the
+  new code does not depend on it → genuine `defer` (pre-existing debt).
+
+A pre-existing finding **in a file you changed** is a yellow flag, not a green
+one: you usually touched the file *because* your change now rides on its
+behaviour. Default such findings to "prove independence" rather than to defer.
+Passing tests don't clear this — a green suite only covers exercised paths, not
+the load-bearing path's failure modes.
+
 ## Same-file independence
 
 **Same-file independence needs more than "doesn't call it" (measured

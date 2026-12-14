@@ -112,6 +112,13 @@ scanner-local.
 
 ## Touch targets over activating regions (2026-07-31) — why
 
+`small-touch-target` measures **every region that activates the control**, not
+just the control's own border box. A wrapping `<label>` — or one associated via
+`label[for=…]`, both covered by the spec's `el.labels` — is part of the tap
+target, because clicking it activates the control. Regions are contiguous (no
+bounding-box union); the rule passes on the first region ≥24×24 and reports the
+largest; a control whose every region is undersized still fires.
+
 **Why this matters.** The visually-hidden-input + styled-label pattern is
 ubiquitous, and measuring only the input reports a *guaranteed* false positive.
 Field data from a consumer run (2026-07-31):
@@ -137,3 +144,17 @@ largest one (that is the number a verifier will measure).
 **Not a "has a label ⇒ exempt" escape hatch.** A control whose every activating
 region is undersized still fires, and a label that is not perceivable does not
 rescue one. Both are pinned in `tests/click-test-perceivability.test.mjs`.
+
+## Perceivability — demote, do not drop
+
+**Demote, do not drop.** A hidden element may become visible — that is exactly
+what `--with-modals` re-scans for — so dropping the finding destroys signal. The
+tag is **state-relative**: it says "not perceivable in *this* capture", never
+"never perceivable".
+
+## No confidence score
+
+Confidence is not a click-test concept — assertions are deterministic. Either
+the DOM violates the contract or it doesn't. If runs vary across same
+URL + commit, something non-deterministic (A/B test, random ID generator,
+load-order race) is involved; flag that meta-finding itself.

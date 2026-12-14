@@ -122,6 +122,10 @@ reader and writer resolve the durable location themselves, via the same
 common dir's parent IS the main checkout, and the main checkout is the one
 tree guaranteed to outlive the session.
 
+**A note that is never drained.** If no further run happens, the notes simply
+sit there unread — an acceptable loss for advisory documentation (never a
+gate), not a reason to force a push now.
+
 **Why not re-open the pushed status.md entry.** status.md is append-only, and
 this step runs AFTER that entry's commit already landed: writing into it now
 means a second commit and a second push, which re-triggers the same

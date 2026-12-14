@@ -34,7 +34,7 @@ export const HYDRATE_BOOTSTRAP_DEST = LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_DEST;
 
 /**
  * The consumer-side `skills:hydrate` npm script, as documented in
- * `docs/runbooks/consumer-adoption.md` §"Linked git worktrees" → Remedy 1.
+ * `docs/runbooks/consumer-adoption/linked-worktrees.md` → Remedy 1.
  *
  * **One line that never changes (2026-11-28).** Until then this constant was a
  * ~1,200-char `node -e` one-liner: a second implementation of the hydrator living in each
@@ -441,7 +441,7 @@ export const PENDING_NOTE_WRITE_RECIPE = 'node scripts/lib/worktree-preflight.mj
  * Closes the last two hand-copied spellings this subsystem had (2026-08-14):
  * `skills/ship-checked/SKILL.md` carries the pending-note path recipe twice — once
  * where Step 6.8 WRITES the file and once where Step 2 READS it — and
- * `docs/runbooks/consumer-adoption.md` carries the consumer `skills:hydrate`
+ * `docs/runbooks/consumer-adoption/linked-worktrees.md` carries the consumer `skills:hydrate`
  * one-liner. Nothing compared any of them.
  *
  * **N copies stay legal; disagreement does not.** Deliberately not "the recipe
@@ -471,7 +471,7 @@ export function checkDocumentedRecipes(rootDir, io = {}) {
     // subject claims a line only when no other subject's key appears on it.
     { file: 'skills/ship-checked/SKILL.md', marker: 'pending-note read', canonical: PENDING_NOTE_READ_RECIPE, needs: 'node scripts/lib/worktree-preflight.mjs' },
     { file: 'skills/ship-checked/SKILL.md', marker: 'pending-note write', canonical: PENDING_NOTE_WRITE_RECIPE, needs: 'node scripts/lib/worktree-preflight.mjs' },
-    { file: 'docs/runbooks/consumer-adoption.md', marker: '"skills:hydrate"', canonical: CONSUMER_HYDRATE_NPM_SCRIPT, needs: '"skills:hydrate"' },
+    { file: 'docs/runbooks/consumer-adoption/linked-worktrees.md', marker: '"skills:hydrate"', canonical: CONSUMER_HYDRATE_NPM_SCRIPT, needs: '"skills:hydrate"' },
   ];
   const mismatches = [];
   let checked = 0;

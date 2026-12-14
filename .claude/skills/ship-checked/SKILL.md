@@ -133,34 +133,20 @@ openP0, openP1, pendingVerificationP0, pendingVerificationP1}`.
 
 **Check `measured` BEFORE reading any count** (same rule as Step 0.5b).
 `measured: false` means the gate asked nothing — report it as UNMEASURED,
-naming the resolution it attempted, and never as "gate silent":
-
-```
-⚠ UX GATE — UNMEASURED (<reason>)
-  No repo slug resolved (tried: --repo, PERSONA_TEST_REPO_NAME, git remote).
-  This is NOT "no open P0s" — nothing was read.
-  Scope it: node scripts/cross-skill.mjs persona-outcomes summary --repo owner/name
-```
+naming the resolution it attempted, and never as "gate silent".
 
 **Closed failure semantics — never a NEW blocker**:
 - `cloud: false` → proceed without the UX gate, exactly as today.
-- `measured: false` → print the UNMEASURED card above, then proceed.
+- `measured: false` → print the UNMEASURED card, then proceed.
 - `sessionId: null` **with `measured: true`** → the gate is genuinely silent —
   name the repo it resolved (`scope.slug`, `scope.mode`).
 - `ok: false` (a real store/query failure) → log one warning line and fall
-  back to the legacy raw read, same `measured`/`scope` fields:
-  ```bash
-  node scripts/cross-skill.mjs get-persona-sessions-by-repo     --limit 1 --p0-only     --select persona,focus,verdict,p0_count,p1_count,created_at,debrief_md
-  ```
-  (uses that session's raw `p0_count`/`p1_count` as `open_p0_count`/`open_p1_count`).
+  back to the legacy raw read.
+- `pendingVerificationP0 > 0` → neither open nor clear: say so and proceed.
 
-**`pendingVerification*` is neither open nor clear** — a `fixed` label from the
-very session being read has no newer evidence either way. When
-`pendingVerificationP0 > 0`, print one line and proceed:
-
-```
-  <n> P0 fix(es) awaiting verification — re-run /persona-test to confirm.
-```
+The UNMEASURED card, the legacy read command and the pending line:
+`references/step-0-5-edge-cases.md` §0.5a — read it for any of the last
+four cases except a genuinely silent gate.
 
 Capture `openP0` + `openP1` (or the legacy fallback's `p0_count`/`p1_count`)
 as `open_p0_count`/`open_p1_count` for the ship_event record. If `openP0 > 0`
@@ -193,14 +179,8 @@ are "not applicable", **not** "no obligations". Report it as unmeasured; never
 render it as a clean backlog.
 
 **Watch `agedOut` — it should be 0**: non-zero means obligations expired from the
-14-day window while a locking practice was live (a real leak). `prePractice`
-expired before this repo's first lock (`practiceStart`) — not an obligation. Read
-past the window with `--all-ages`; `total`/`byMode` then describe the unwindowed
-set:
-
-```bash
-node scripts/cross-skill.mjs list-unlocked-fixes --all-ages
-```
+14-day window (a real leak). `--all-ages` reads past the window
+(`references/step-0-5-edge-cases.md` §0.5b).
 
 **Never hand-derive a repo id** — pass no flag (ambient identity) or
 `--repo <owner/repo>`; `--repo-id` is verified against `audit_repos`, and an
@@ -212,25 +192,12 @@ capped at 20, and `byMode.plan` rows are section references for which **no lock
 of any kind can ever exist**.
 
 **`danglingLocks` — a recorded lock whose test file is no longer there.**
-`count: null` means the question went unasked (cloud off, unresolved repo, a
-read that threw) — distinct from `0`. When `count > 0`, print the sampled rows
-and act on each:
+`count: null` means the question went unasked — distinct from `0`. When
+`count > 0`, act on each sampled row
+(`references/step-0-5-edge-cases.md` §0.5b).
 
-```bash
-node scripts/cross-skill.mjs repoint-regression-spec --finding FINDING_UUID --test tests/dangling-regression-lock.test.mjs --description "why the old artefact went away"
-```
-
-`--delete` instead of `--test` where no test discharges the finding at all —
-that is the honest outcome, not a lesser one: the finding returns to
-`unlocked_fixes` and gets raised again. The command refuses a missing target
-path, an unresolvable repo, and an ambiguous `(repo, finding)`. Incident
-history + why each of these rules exists: `references/pre-ship-gate-queries.md`
-§0.5b.
-
-`unlocked_fixes` has no UI-relevance filter — it fires identically for a
-DOM-facing fix and a pure backend/CLI one, and `/ux-lock` can only ever cover
-the former. Judge each row by `primary_file` before suggesting a fix, if
-`byMode.code > 0`:
+Judge each row by `primary_file` before suggesting a fix (`/ux-lock` covers only
+DOM-facing fixes), if `byMode.code > 0`:
 
 ```
 ⚠ REGRESSION LOCK GATE (non-blocking)
@@ -249,38 +216,10 @@ the former. Judge each row by `primary_file` before suggesting a fix, if
 (The React caveat's history → `references/flow-rationale.md` §0.5b — read when
 deciding whether /ux-lock fits a React surface.)
 
-If `agedOutByMode.code > 0`, print it too — lead with the CODE split, not the
-mixed `agedOut` total (a plan row can never be locked, so it is never a lost
-obligation):
-
-```
-⚠ OBLIGATIONS LOST TO THE WINDOW (non-blocking)
-  <agedOutByMode.code> code fix(es) aged out of the 14-day window UNLOCKED,
-  after this repo started locking (<practiceStart>)
-  (+ <agedOutByMode.plan> plan finding(s), which cannot be locked — not an obligation).
-  Waiting is not a way to clear this gate. Read them:
-    node scripts/cross-skill.mjs list-unlocked-fixes --all-ages
-  Then either lock them, or write them off in status.md so the decision is on
-  the record — an obligation discharged by silence is the thing this counts.
-```
-
-A plan-only `agedOut` (`agedOutByMode.code == 0`) prints nothing — that banner
-would be a false alarm. Do **not** print `prePractice` as a backlog — it is
-bookkeeping for findings that predate the practice, not work anybody owes.
-
-**Re-running existing regression specs before a push** (optional gate): drive
-them through the deterministic runner with the ship `run_context` so the
-`regression_spec_runs` rows are tagged correctly and written without the model:
-
-```bash
-node scripts/ux-lock-run.mjs spec --specs 'tests/e2e/*.spec.js' --commit "$(git rev-parse HEAD)" --run-context ship-gate
-```
-
-Optional: `--url BASE_URL` when the specs need a non-default base URL.
-
-A non-zero exit means a locked contract broke — treat as a `test-failure`
-block reason. Cloud off → it still runs + prints; Playwright missing → exit 5
-(skip the gate, don't fail the ship on a missing optional dep).
+If `agedOutByMode.code > 0`, print the lost-obligations card as well
+(`references/step-0-5-edge-cases.md` §0.5b); do **not** print `prePractice` as a
+backlog. To re-run locked specs before the push (optional gate), use that
+section too; a non-zero exit there is a `test-failure` block reason.
 
 ### 0.5e — Accepted findings that were never remediated
 
@@ -312,16 +251,9 @@ agedOutBySeverity:{HIGH,MEDIUM}, notYetDue, prePractice, practiceStart}`.
 `measured:false` means *nothing was measured*; an empty `rows` then means "not
 applicable", **not** "no unremediated acceptances".
 
-**Two bounds, and only one of them forgets**: `notYetDue` (under the 7-day
-floor) is in flight — **never add it to `agedOut`, never report it as a
-backlog**; mention it only if `total` is 0 and `notYetDue` is not. `agedOut`
-(over the 30-day ceiling, after `practiceStart`) is a real leak. `prePractice`
-is not an obligation. `--all-ages` drops both bounds; `total`/`byMode` then
-describe the unwindowed set:
-
-```bash
-node scripts/cross-skill.mjs list-unremediated-acceptances --all-ages
-```
+**`notYetDue` is in flight — never add it to `agedOut` or report it as a
+backlog.** `agedOut` is a real leak; `prePractice` is not an obligation
+(bounds and `--all-ages`: `references/step-0-5-edge-cases.md` §0.5e).
 
 **Use `byMode.total` as `unremediated_count` — not `rows.length`** (capped
 at 20). `byMode.plan` rows depend on the plan's status:
@@ -345,9 +277,6 @@ cursor — never `--offset`); `nextCursor: null` is the end
 node scripts/cross-skill.mjs list-unremediated-acceptances --limit 20 --after eyJ2IjoxLCJraW5kIjoidW5yZW1lZGlhdGVkIiwic2V2ZXJpdHlSYW5rIjowLCJhY2NlcHRlZEF0IjoiMjAyNi0wOS0xMyAxMDowMDowMC4wMDAwMDErMDAiLCJmaW5kaW5nSWQiOiIxMTExMTExMS0xMTExLTQxMTEtODExMS0xMTExMTExMTExMTEifQ
 ```
 
-The payload echoes the resolved `limit` (store clamps to 200), so a short page
-can be told from an exhausted one. `list-unlocked-fixes` pages the same way.
-
 ```
 ⚠ UNREMEDIATED ACCEPTANCES (non-blocking)
   <byDisposition.open> open · <byDisposition.acceptedPermanent> permanently accepted
@@ -364,23 +293,8 @@ can be told from an exhausted one. `list-unlocked-fixes` pages the same way.
 do not chase it.** Those rows are excluded from `open`/`total`; `open === total`
 always.
 
-If `agedOut > 0`, print it separately — split by mode, since the two halves
-close by different acts (a code row needs a fix; a plan row is an obligation
-only while its plan is still in flight):
-
-```
-⚠ ACCEPTANCES LOST TO THE CEILING (non-blocking)
-  <agedOutByMode.code> code finding(s) passed the 30-day ceiling still unremediated,
-  after this repo started recording remediations (<practiceStart>)
-  (+ <agedOutByMode.plan> plan section(s) — an obligation only while that plan is
-  still in flight; on a Complete plan it is a shipped design doc, write it off).
-  <agedOutBySeverity.HIGH> of the <agedOut> are HIGH, across both modes.
-  They will not appear above again. Read them:
-    node scripts/cross-skill.mjs list-unremediated-acceptances --all-ages
-  Then remediate, or close the loop with close-finding, or write them off
-  (close-finding --as dismissed, reasoning in status.md) — an obligation
-  discharged by silence is what this counts.
-```
+If `agedOut > 0`, print the ceiling card as well, split by mode
+(`references/step-0-5-edge-cases.md` §0.5e).
 
 **Close rows with `close-finding`, by the row's `audit_finding_id`** — not
 `finalize-outcomes` (it needs a live round's `--ledger`/`--result`) and not
@@ -397,10 +311,6 @@ drop it from the printed list.
 
 ### 0.5g — Migration realization gate (ENFORCED by the binary, checked HERE too)
 
-A commit that ships a migration is only half-shipped until the migration is
-APPLIED — a migration can be committed, tests green, pushed, and still be
-byte-for-byte inert if nobody ran `--migrate`.
-
 **Run the read-only preflight now, before Steps 1–6.2's doc work and the
 pre-push hook's readiness suite** — not just at Step 6.3:
 
@@ -411,9 +321,8 @@ node scripts/ship-commit.mjs --check-migrations
 - **The real enforcement stays at Step 6.3** — `ship-commit.mjs` performs the
   check again inside the commit path and exits 2 there regardless of whether
   this preflight ran. This early run is advisory, not a substitute gate.
-- **Unconditional when the cloud store is on** — deliberately NOT gated on
-  "the push range touches `supabase/migrations/`": a code-only commit can
-  depend on a migration left unapplied by an *earlier* push or a branch switch.
+- **Unconditional when the cloud store is on** — NOT gated on the push range
+  touching `supabase/migrations/` (why: `references/pre-ship-gate-queries.md` §0.5g).
 - **Cloud off / unreachable / no ledger ⇒ silently skipped**, never a block.
 - **On a block**: run `node scripts/setup-postgres.mjs --migrate`, then
   continue — Step 6.3 will pass without a retry once applied.
@@ -429,9 +338,6 @@ Raise a cap only for a credible engineering reason. After the last commit, run `
 ### 0.5h — Upstream issue queue (advisory, source-repo only)
 
 **Source-repo-gated** — run ONLY when `package.json.name === "claude-engineering-skills"`.
-Consumers FILE reports (`cross-skill.mjs upstream report`); this repo is where
-they get triaged, and nothing else prompts anyone to read them.
-
 ```bash
 npm run upstream:queues 2>/dev/null
 ```
@@ -451,12 +357,6 @@ Triage is a separate act (owning store, FULL uuid, freshness):
 ### 0.5i — Stalled comparison campaigns (advisory, source-repo only)
 
 **Source-repo-gated** — run ONLY when `package.json.name === "claude-engineering-skills"`.
-Campaigns are declared in `.campaigns/`, which exists only here; a consumer
-has no campaign to be stalled on.
-
-A campaign short of `targetN` is **not decision-eligible** — the spend is
-banked but the evidence cannot answer anything yet.
-
 ```bash
 node scripts/campaign.mjs stale 2>/dev/null
 ```
@@ -642,28 +542,10 @@ Only when `$ARGUMENTS` contains a plan file path:
 <!-- host-contract: input-acquisition; grammar=path+flags; empty=default -->
 _This site: `path+flags` — no path means skip the plan update entirely; do not search for a plausible plan to update._
 
-**Resuming after a blocked `/cycle --autonomous` run?** Treat the plan path as
-required, not optional — `/cycle`'s Step 7 handoff card names it explicitly
-(`/ship-checked docs/plans/<name>.md`) for exactly this reason: a bare run here
-skips this step entirely, and the plan's `Status:`/Implementation Log never
-picks up what the autonomous run did.
-
-1. **Read the plan**
-2. **Compare against git diff** — which planned items were implemented?
-3. **Update plan metadata**: `Status: Draft` → `In Progress` → `Complete`
-4. **Mark completed items** in the file-level table
-5. **Add implementation log entry** at the bottom:
-
-```markdown
-## Implementation Log
-
-### <Today's Date>
-- Completed: <what was built>
-- Remaining: <what is left>
-- Deviations: <any changes from the original plan and why>
-```
-
-6. **Flag deviations** — if implementation diverged, note what changed and why.
+**Then follow `references/plan-path-steps.md` §Step 5**: read the plan, compare
+it with the git diff, update `Status:` and the file-level table, append an
+Implementation Log entry and flag deviations. Resuming after a blocked
+`/cycle --autonomous` run? The plan path is required, not optional.
 
 ---
 
@@ -682,26 +564,9 @@ plan path in `$ARGUMENTS` (no plan means no declared file scope to diff
 against).
 
 A different PR may have merged to the default branch first, touching files this
-run also touched — which surfaces later as `mergeable: CONFLICTING` and can read
-like a CI flake. Catch it here (→ `references/flow-rationale.md` §Step 5.8 —
-read when a PR shows CONFLICTING or no CI run):
-
-```bash
-DEFAULT_BRANCH=$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name 2>/dev/null || echo main)
-git fetch origin "$DEFAULT_BRANCH"
-BASE=$(git merge-base HEAD "origin/$DEFAULT_BRANCH")
-git diff --name-only "$BASE" "origin/$DEFAULT_BRANCH"   # touched upstream since this branch's base
-```
-
-Intersect that list with the plan's declared scope — §7's File-Level Plan,
-plus §7b/§11 `Files:` bullets when present (reuse the paths Step 5 already
-read from the plan). An empty intersection: proceed silently, nothing to
-report.
-
-A non-empty intersection is a pause, not a stop: name the overlapping files and
-upstream commit(s), and let the operator pick rebase now (preferred, as below)
-or push and resolve on GitHub — say which. After a rebase or merge that
-resolved real overlap, re-run the full suite: zero conflict markers prove nothing.
+run also touched. Run the overlap check in `references/plan-path-steps.md`
+§Step 5.8 before Step 6: an overlap pauses the ship (it does not stop it), and
+after resolving real overlap you re-run the full suite.
 
 ---
 
@@ -748,13 +613,10 @@ Types: `feat`, `fix`, `refactor`, `docs`, `style`, `test`, `chore`.
 Keep first line under 72 chars. Body explains WHY, not WHAT.
 
 **Pass the message as a file or on stdin** (not `-m`, no shell interpolation).
-**Prefer stdin** — `--message-file -` reads from stdin (a heredoc works,
-leaves nothing behind; use `-`, not `/dev/stdin`, which Git-Bash resolves to
-a non-regular file). The file route (Write tool →
-`.claude/tmp/ship-commit-msg-<epoch>.txt`, then `--message-file <that
-path>`, deleted once the commit lands) works too, but never your session
-scratchpad dir — `--message-file` refuses any path outside `repoRoot`. Why
-stdin is preferred: `references/commit-provenance-deep-dive.md`.
+**Prefer stdin** — `--message-file -` (use `-`, not `/dev/stdin`). The file
+route is `.claude/tmp/ship-commit-msg-<epoch>.txt`, deleted once the commit
+lands; never your session scratchpad dir — `--message-file` refuses any path
+outside `repoRoot`. Why: `references/commit-provenance-deep-dive.md`.
 
 Leave out any `AI-*` lines — the helper is their only writer and rejects
 them (`reserved-trailer`).
@@ -806,13 +668,11 @@ node scripts/ship-commit.mjs --message-file ".claude/tmp/ship-commit-msg-$EPOCH.
 git push origin "$SHIP_BRANCH"
 ```
 
-Identity is a precondition, not a warning, because a concurrent session can
-amend/rebase/checkout between your first command and your commit, and only a
-sha+branch pair (not a content hash) catches it. **On a detached HEAD** pass
+Identity is a precondition, not a warning: a concurrent session can move HEAD
+between your first command and your commit. **On a detached HEAD** pass
 `--expect-detached` instead of `--expect-branch` — a head with no ref
 disposition is `incomplete-expectation` → exit 2. You may omit both flags
-only when a FRESH audit ran this session (the evidence marker supplies the
-bundle); an older marker reports `pre-bundle-evidence` and needs them passed
+only when a FRESH audit ran this session; `pre-bundle-evidence` means pass them
 explicitly. Full rationale: `references/commit-provenance-deep-dive.md`.
 
 **Shared working tree — `--path` is MANDATORY, not conditional.** `ship-commit`
@@ -821,16 +681,13 @@ index holds, so it requires you to declare what you are shipping. There is no
 override flag, deliberately. Add one `--path <file>` per file you
 are shipping.
 
-This commits those paths' worktree contents and leaves every other index
-entry staged and untouched. Untracked paths are handled (marked
-intent-to-add, rolled back if the run is rejected). Do **not** fall back to a
-bare `git commit -- <paths>` — it scopes correctly but drops the `AI-*`
+It commits those paths only and leaves every other index entry staged. Do
+**not** fall back to a bare `git commit -- <paths>` — it drops the `AI-*`
 provenance trailers, which is exactly what this helper exists to prevent.
 
 **A directory is refused, not expanded** — pass each file, including for a
-deleted directory. (Why, and the TOCTOU reasoning behind `--path`:
-`references/commit-provenance-deep-dive.md` §Step 6.3 scoping detail — read
-when a `--path` refusal surprises you.)
+deleted directory (`references/commit-provenance-deep-dive.md` §Step 6.3 scoping
+detail — read when a `--path` refusal surprises you).
 
 On `post-commit-drift` it exits 1 and prints a recovery command: **do not push.**
 
@@ -869,10 +726,7 @@ node scripts/security-memory/refresh-incidents.mjs
 ```
 
 **Call the script by path, never `npm run security:refresh`** — that alias
-exists in the source repo only (the sync never merges npm scripts into a
-consumer's `package.json`); the refresher itself **is** synced
-(`scripts/.claude-skills/security-memory/refresh-incidents.mjs`). Why:
-`references/post-push-advisories.md` §6.5.
+exists in the source repo only (`references/post-push-advisories.md` §6.5).
 
 After refresh, regex-match the HEAD commit subject against
 `/fix.*\bsecurity\b|\bcve\b|\bvuln\b|\bleak\b|\binjection\b|\bauth\b|\bxss\b|\bcsrf\b|\brce\b/i`
@@ -938,9 +792,6 @@ Advisory; never blocks the ship.
 
 ## Step 6.7 — Final-review credit (after successful push, advisory)
 
-The missing caller of `final-review-adjudicate` / `final-review-record-fix`
-(why: `references/post-push-advisories.md` §6.7).
-
 **Run AFTER the commit lands**, so the sha handed to `--commit` is the real one.
 `$REPO` is the `owner/repo` slug (same value `LEARNING_REPO_NAME` uses — the
 bare repo name silently misses the lookup):
@@ -951,35 +802,12 @@ node scripts/cross-skill.mjs final-review-pending --repo "$REPO" --render --comm
 
 Print its stdout verbatim. That is the whole integration — the command renders
 the finished card, so there is nothing to parse and no formatting decision here.
-Omit `--render` to get the versioned JSON instead (`schemaVersion`, `state`,
-`counts`, `items`) if you need it programmatically.
-
-**Walking the whole queue** (JSON form) pages by a **keyset cursor** on
-`nextCursor`, never an offset → `references/post-push-advisories.md` §6.7 — read
-when you need more than the card's one page.
-
-**A ruling on EITHER axis is a label** — `adjudication_outcome` (triage) or
-`user_action` (this step's durable override). When the card prints a
-`⚠ N finding(s) where the ship-time disposition and the triage ruling disagree
-in direction` line (`axisConflicts`), reconcile those by hand; everything else
-needs no special handling. Re-running the final reviewer does not erase prior
-rulings (`references/post-push-advisories.md` §6.7).
-
 **Advisory only — the reader always exits 0** across its three result states
 (`ready` / `disabled` / `unavailable`), emitting empty output when cloud is off
-or nothing is pending, and a single line carrying just a diagnostic CODE when
-the store is unreachable. A missing label is not a reason to stop a ship.
-
-Treat a stale sha as a reason to skip the card, not to re-render it: the
-`--commit` value should be the commit you just made.
-
-The card offers `accepted`/`dismissed` for unadjudicated findings, `accepted`
-only for a fixed-but-unlabelled one (a shipped fix implies the finding was
-real), and a complete `record-fix` line for an accepted-but-unfixed one. **You
-choose which finding a commit fixed** — the card lists candidates and their
-commands, and infers no attribution from "a file changed". Output is bounded
-(10 items) with a pointer to `final-review-stats --worksheet` for the full
-queue.
+or nothing is pending. A missing label is not a reason to stop a ship. **You
+choose which finding a commit fixed** — the card infers none. When it lists items
+or an `axisConflicts` line, or you need more than one page, read
+`references/final-review-card.md`.
 
 ---
 
@@ -1017,9 +845,7 @@ node scripts/lib/worktree-preflight.mjs pending-note write
 
 It resolves the MAIN checkout itself (never hand-write the path) and stamps the
 filename with the shipped sha and the time; the **next** run's Step 2 drains
-it. If no further run happens, the notes simply sit there unread — an
-acceptable loss for advisory documentation (never a gate), not a reason to force
-a push now. Incident history behind each of these rules:
+it. Never force a push for a note. Why:
 `references/post-push-advisories.md` §6.8.
 
 **Three terminal states, and only three**: `verified`, `failed`, `unverified`.
@@ -1103,6 +929,9 @@ situations — read them only when the trigger applies.
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 6.8 — the push succeeded and the artifact must be verified from the consumer side. |
 | `references/ci-merge.md` | ci-merge.mjs - wait on every check of the pushed head, reject red or UNSTABLE, update BEHIND, squash-merge. | A push opened or updated a PR: waiting on CI, or merging. |
 | `references/budget-crossing.md` | Step 0.5j — a size ceiling raised again within 30 days stops the ship without a move, census, split or override. | The change raises a size ceiling. |
+| `references/step-0-5-edge-cases.md` | Step 0.5a/b/e conditional cases - unmeasured card, legacy read, lost-window and ceiling cards, dangling locks. | A Step 0.5a/b/e payload is unmeasured or failed, shows aged-out or dangling rows, or you re-run locked specs. |
+| `references/plan-path-steps.md` | Steps 5 and 5.8 - the plan update procedure and the pre-push overlap check against the default branch. | `$ARGUMENTS` contains a plan file path (Steps 5 and 5.8). |
+| `references/final-review-card.md` | Step 6.7 - reading the final-review card: paging, the two ruling axes, stale shas, what each row offers. | Step 6.7's card lists items or an `axisConflicts` line, or you need more than one page. |
 | `references/claims-check.md` | Step 1.5 claims check — every figure in a write-up traces to an artifact and carries its provenance label. | Step 1.5 — the change carries a write-up, results doc or status report. |
 | `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 

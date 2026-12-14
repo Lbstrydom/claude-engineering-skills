@@ -1,5 +1,5 @@
 ---
-summary: Consistency-mode runner steps (Step C2) and the Step C4 report fence, including the RIG BROKEN callout.
+summary: Consistency-mode runner steps (Step C2), the Step C4 report fence with RIG BROKEN callout, and Step C5.
 ---
 
 # Consistency mode — runner steps and report fence
@@ -20,7 +20,15 @@ The runner:
 6. Emits candidate `regression_specs` rows for P1+ contradictions (fingerprint-upserted).
 7. Verifies the canary's `expectedContradictions` and decides the exit code.
 
-## Report fence (SKILL.md Step C4)
+The runner resolves the manifest + canary, drives `canary.journeySteps[]` with
+no LLM in the loop, diffs DOM vs network ground truth, and checks
+`expectedContradictions`.
+
+## Report fence (Step C4)
+
+Render the `CONSISTENCY MODE REPORT` fence (Canary, URL, Verdict, Exit,
+counts; FINDINGS sorted P0 first, tie-break by surfaceId; OVERALL). On a
+`broken` verdict, lead with the `⚠ RIG BROKEN` callout.
 
 Render this fence to stdout:
 
@@ -54,4 +62,7 @@ verdict is `broken`, lead with a one-line callout above the report:
   Manifest drift or attribute regression suspected — fix before next run.
 ```
 
----
+### Step C5 — Skip the persona debrief
+
+Consistency mode does NOT produce a Phase 5b debrief. The exit code + the
+findings fence is the entire report — rig output, not persona perception.

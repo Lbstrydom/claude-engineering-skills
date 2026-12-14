@@ -144,8 +144,7 @@ git ls-files --others --exclude-standard -z | xargs -0 -r -I{} git diff --no-ind
 cat .audit/$SID-untracked-diff-stderr.log   # non-empty = a real failure occurred, not the expected exit
 ```
 
-`|| true` absorbs only `git diff --no-index`'s expected exit 1; it writes nothing to
-stderr in that case, so **a non-empty stderr log is a genuine failure — check it
+**A non-empty stderr log is a genuine failure — check it
 before trusting the patch.** → `references/round-recipes.md` §untracked-file append
 — read when that log is non-empty.
 
@@ -166,16 +165,14 @@ ignored). → `references/round-recipes.md` §R2+ scope — read when tempted to
 ### Automatic waves and rubrics (no flag)
 
 - **Requirements rubric + checklist** — `.requirements/ledger.json` → `<requirements_rubric>`,
-  `.audit-loop/checklist.json` → `<checklist>` (if `AUDIT_CHECKLIST_INJECT=1`). `[stale]` → `node scripts/requirements.mjs extract
-  --files <…>` then `reconcile`. → `references/round-recipes.md` §Requirements rubric, §Checklist.
+  `.audit-loop/checklist.json` → `<checklist>` (if `AUDIT_CHECKLIST_INJECT=1`). →
+  `references/round-recipes.md` §Requirements rubric, §Checklist — read when a `[stale]`
+  or `[checklist]` line appears.
 - **Duplication wave (Wave 5)** — a near-duplicate of an indexed symbol becomes a
   `[Duplication]` finding that **gates convergence like a `quickfix` finding**. JS/TS
-  files only — another language is outside its coverage, never "clean". Intentional
-  duplicate → `@duplicate-justification` pragma above the declaration (never under
-  `tests/`, which is not read); a pragma whose target doesn't match raises its own
-  `Orphaned suppression pragma` finding. Opt out with `--passes` omitting
-  `duplication`. → `references/duplication-wave.md` — read when a `[Duplication]`
-  finding is intentional or a pragma is not honoured.
+  files only — another language is outside its coverage, never "clean".
+  → `references/duplication-wave.md` — read when a `[Duplication]` finding is
+  intentional, a pragma is not honoured, or you want the wave off for a run.
 
 ### Handle results
 
@@ -211,18 +208,12 @@ didn't touch this line" is NOT a defer pass. Before any `out-of-scope` finding
 routes to `defer`, apply the test: *does the correctness or stability of the
 change I'm shipping depend on the cited code path?*
 
-- **Load-bearing** — the new code calls into, reads state from, or otherwise
-  rides on the cited path → it is in-scope **for the fix/defer decision** even
-  if pre-existing. `fix-now`, or explicitly gate the feature on it and say so.
-  **Never silent-defer a load-bearing finding.**
-- **Independent** — the path fails identically with or without this change; the
-  new code does not depend on it → genuine `defer` (pre-existing debt).
-
-A pre-existing finding **in a file you changed** is a yellow flag, not a green
-one: you usually touched the file *because* your change now rides on its
-behaviour. Default such findings to "prove independence" rather than to defer.
-Passing tests don't clear this — a green suite only covers exercised paths, not
-the load-bearing path's failure modes.
+**Load-bearing** (the new code calls into, reads state from or rides on the path)
+→ `fix-now`, or gate the feature on it and say so; **never silent-defer it**.
+**Independent** (fails identically with or without this change) → `defer`. A
+pre-existing finding in a file you changed: prove independence before deferring.
+→ `references/triage-rubrics.md` §Load-bearing test — read before deferring any
+out-of-scope finding.
 
 **Same-file independence needs more than "doesn't call it".** For a finding in a
 file the diff touches, the independence sentence must truthfully state BOTH (a) the
@@ -249,14 +240,9 @@ Each finding has `is_mechanical: true/false` from GPT:
 
 HIGH and MEDIUM: ALWAYS GPT deliberation (after verification, below). LOW: Claude decides locally.
 
-Settle a contested HIGH/MEDIUM finding with a quoted line first: `node scripts/verify-findings.mjs --sid "$SID" --round N
---triage <file> --out .audit/$SID-rN-verify.json`, then `--check` it. A verdict is evidence for triage, not a ruling; send
-`inconclusive`, `over-cap` and `failed` items, and any verdict you still dispute, to rebuttal (`references/contested-verification.md`):
-
-```bash
-REBUTTAL_FILE=.claude/tmp/rebuttal.md   # the rebuttal text you wrote for the disputed finding(s)
-node scripts/openai-audit.mjs rebuttal "$PLAN_FILE" "$REBUTTAL_FILE" --out .audit/$SID-resolution.json 2>.audit/$SID-rebuttal-stderr.log
-```
+Settle a contested HIGH/MEDIUM finding with a quoted line first (`node scripts/verify-findings.mjs`). A verdict is evidence for triage, not a ruling; send
+`inconclusive`, `over-cap` and `failed` items, and any verdict you still dispute, to rebuttal.
+→ `references/contested-verification.md` — read before verifying or rebutting any finding (both commands).
 
 ### Convergence
 
@@ -295,12 +281,10 @@ APPROVE/CONCERNS/REJECT shape) → only when none is available, output
 **An audit's instance count is a floor, not a scope** — the *tool* enumerates, not you.
 **Trigger is mechanical**: `affectedFiles.length > 1` (or an explicit `crossCutting: true`
 you set at triage); single-file findings are exempt. For each cross-cutting finding,
-record a **structured** `detector` (`kind`, `pattern`, `globs`, `baseline`,
-`disposition`) on its ledger entry — never a shell command. Dispositions key on
-`<path>::<trimmed matched line>`, never a line number. **The detector's output IS the
-fix scope** — fix or disposition everything it finds, not only the instances the audit
-named. → `references/detector-census.md` §Step 3.7 — read when recording a detector
-(schema + key format).
+record a **structured** `detector` on its ledger entry — never a shell command.
+**The detector's output IS the fix scope** — fix or disposition everything it finds, not
+only the instances the audit named. → `references/detector-census.md` §Step 3.7 — read
+when recording a detector (schema + disposition key format).
 
 ## Step 3.5 — Update Adjudication Ledger
 
@@ -327,16 +311,8 @@ too (cloud tables, and `.audit/outcomes.jsonl` locally). Best-effort: a failure 
 `[finalize] WARN` and the audit proceeds.
 
 **Manual fallback — only if that WARN appeared**, or on **non-Claude-Code / cloud-off
-CI** where the orchestrator path didn't fire (inside `/cycle` it is fully covered):
-
-```bash
-ROUND=2   # the round number just completed
-node scripts/write-code-outcomes.mjs --result ".audit/$SID-r$ROUND-result.json" --ledger .audit/$SID-ledger.json --round "$ROUND"
-```
-
-Both paths share `finalizeRoundOutcomes`, so they are idempotent (cloud re-labels; the
-local append is marker-guarded). The ledger must already carry per-finding rulings
-(Step 3.5): **`labelled: 0` with a non-zero `total` is a failure to fix, never a pass.**
+CI** where the orchestrator path didn't fire: `references/outcome-recording.md`.
+**`labelled: 0` with a non-zero `total` is a failure to fix, never a pass.**
 
 ---
 
@@ -403,20 +379,10 @@ For each finding fixed **with a new test, assertion or contract**: a green suite
 does not distinguish "the fix worked" from "the check stopped looking". Only
 revert-and-watch-it-go-red does, and it costs seconds.
 
-1. Revert the fix (the fix only — not the test).
-2. Run → **confirm RED**, and read the failure text: it must name the actual
-   defect, not fail for an unrelated reason.
-3. Where the fix closes **independent** failure modes, revert them **one at a
-   time**. Two defects on one line mask each other — that is how a container
-   health check shipped broken for months, each bug making the other invisible.
-4. Restore → confirm GREEN. Record that you ran it, and what the red said.
-
-A before/after observation of a pre-existing defect is **not** a negative control.
-An "expect empty" assertion needs a vacuous-pass guard (one assertion proving the
-probe can find something it must find). When the check itself fails, suspect the
-instrument first. A guard worth keeping past this session gets the
-`examples/contract-test-scaffold.md` skeleton (disposition + retirement fields).
-→ `references/verification-discipline.md` §3, §5.
+Revert the fix only (not the test) → **confirm RED** on the actual defect →
+restore → confirm GREEN. Independent failure modes are reverted **one at a time**.
+→ `references/guard-proof.md` — read when you fixed a finding with a new test,
+assertion or contract (procedure, negative controls, vacuous-pass guard).
 
 ---
 
@@ -444,12 +410,10 @@ Exit 0 = every detector reached zero and every match is dispositioned; exit 1 =
 blocked; exit 2 = the ledger could not be read, which is "no census happened"
 and never a pass.
 
-**At each detector's own `globs`, NOT the round's changed files** — a diff-scoped
-re-run misses both the unfixed class members and any occurrence the fix itself just
-wrote. Convergence requires `blocked === false`; `baseline` reports progress, never
-the pass condition. A detector that errors here is reported `errored` in Step 6's
-census, never folded into "reached zero". → `references/detector-census.md` §Step 5.0b
-— read when a detector result is disputed.
+**At each detector's own `globs`, NOT the round's changed files.** Convergence requires
+`blocked === false`; `baseline` reports progress, never the pass condition. A detector
+that errors here is reported `errored` in Step 6's census, never folded into "reached
+zero". → `references/detector-census.md` §Step 5.0b — read when a detector result is disputed.
 
 ### Step 5.0c — Budget second crossing (blocks convergence)
 
@@ -473,10 +437,8 @@ failed is a different thing from never-attempted (`references/verification-disci
 States: `completed` · `errored` · `unavailable` · `ineligible` · `not-reached` · `uncovered` (file-level, never `ineligible`). Definitions: `references/convergence-report.md` §named states.
 
 **Per-round record.** `arch-memory` is resolved once by Step 0.5 and carried into
-every round's census (`ineligible` under `--scope=diff`). The five passes and three
-mechanical waves are seeded `pending` at each round's start; on an aborted round every
-untouched row finalizes `not-reached` (never left `pending`) — it signals a killed
-process or hard timeout. Render the current round's rows plus `arch-memory`.
+every round's census. Passes and mechanical waves are seeded `pending` each round; an
+untouched row finalizes `not-reached`, never left `pending`.
 → `references/convergence-report.md` §per-round execution record — read when a row's
 state is ambiguous.
 
@@ -485,11 +447,8 @@ then a `CENSUS` block — one `<identifier>  <state>  (<reason>)` row per pass, 
 `arch-memory` and `file coverage`. → `references/convergence-report.md` §example
 report card — read before printing a report with a non-`completed` row.
 
-**A wave row over a change it could not read says so.** The four JS/TS-only waves (`orphan-introduced`, `event-wiring-symmetry`,
-`duplication`, `adjacency`) report `ineligible (0 of N changed files are js/ts; nothing was examined)` — never `completed`,
-`ANALYZED_CLEAN`, `clean` or `not-triggered` — when none of the changed files is one they can read; a partial one adds
-`examined k of n`. The tool pre-pass likewise names each project's state (`ok` / `failed` / `timeout` / `deadline_exceeded` /
-`ambiguous_project` / `no_project` / `skipped_budget` / `no_tool`) in `_coverage.tools`; none of them is a clean lint.
+**A wave row over a change it could not read says so** — `ineligible`, never `completed` or clean.
+→ `references/convergence-report.md` §wave rows — read when changed files are not all JS/TS or a tool pre-pass project is not `ok`.
 
 Identifiers are the real pass and wave names, never invented labels. Every non-`completed` row carries a concrete reason in parentheses.
 
@@ -506,33 +465,11 @@ Save convergence snapshot to `docs/plans/<name>-audit-summary.md`.
 
 Do not close the loop in Step 6 — completion requires Step 7.
 
-### Step 6.5 — Regenerate Telemetry Dashboard (advisory, source-repo only)
+### Step 6.5 / 6.5b — Telemetry dashboard + solo control (source-repo only)
 
-**Source-repo-gated** — run ONLY when
-`package.json.name === "claude-engineering-skills"`; skip silently elsewhere. Never
-blocks the audit. Print the `file://…/dashboard/telemetry.html` link; never stage it.
-
-```bash
-node scripts/build-dashboard.mjs telemetry 2>&1 || true
-```
-
-→ `references/convergence-report.md` §Step 6.5 — read when running it in a consumer.
-
-### Step 6.5b — Solo author-model control (background, toggle-gated)
-
-**Source-repo-gated** — run ONLY when `package.json.name === "claude-engineering-skills"`
-(skip silently in consumers). Fire it **in the background, non-blocking** (it takes
-minutes; it must not delay or gate the audit result). It self-gates on the
-`arm-eval` shadow toggle and is incremental, so firing it unconditionally is safe;
-a failure is logged and ignored.
-
-```bash
-node scripts/solo-control-audit.mjs run --model claude-sonnet-5
-node scripts/solo-control-audit.mjs run --model claude-fable-5
-# run each backgrounded / in its own terminal — they're independent, not chained
-```
-
-→ `references/convergence-report.md` §Step 6.5b — read when asked why it runs.
+Run ONLY when `package.json.name === "claude-engineering-skills"`; skip silently
+elsewhere. Advisory: neither blocks the audit. → `references/post-report-steps.md`
+§Step 6.5 — read in the source repo after the report card (both commands).
 
 ### Step 6.6 — Recommended next (à-la-carte advisor)
 
@@ -545,16 +482,14 @@ node scripts/cross-skill.mjs recommend-skills --findings ".audit/$SID-r$FINAL_RO
 ```
 
 Print the card verbatim if non-empty; **if it's empty, say nothing** (silence is
-correct, not a failure). A nudge, never a gate. → `references/convergence-report.md`
+correct, not a failure). A nudge, never a gate. → `references/post-report-steps.md`
 §Step 6.6 — read when explaining a recommendation.
 
 ### Step 6.7 — Cross-surface honesty clause (GREEN ≠ REALIZED)
 
-When the change introduces a user-visible DYNAMIC value that duplicates or re-derives
-one another surface shows (or a `derived-state-parity` finding was raised), a green
-audit does not prove they agree at runtime: do not close it on "looks correct" —
-require a shared SSoT, a parity assertion, or a declared `data-engine-claim` surface.
-→ `references/convergence-report.md` §Step 6.7 — read when that pattern appears.
+A green audit does not prove two surfaces agree at runtime. → `references/post-report-steps.md`
+§Step 6.7 — read when the change adds a user-visible dynamic value another surface
+also shows, or a `derived-state-parity` finding was raised.
 
 ---
 
@@ -616,12 +551,8 @@ stays the reviewer's own word:
 | `approve_with_debt` | Done — also for `CONCERNS`/`CONCERNS_REMAINING`. Every remaining finding is `release_blocking: false`: capture them (below), list them in the report. Do **not** re-run the reviewer and do **not** ask the user to override. |
 | `blocked` | `gateDispositionDetail.reasons` names why (a release-blocking finding, a HIGH `wrongly_dismissed`, `REJECT`, or coverage gate). Round 1 → Step 7.1: fix the blocking items, rebuild the transcript, run round 2. Round 2 → present the named blocking items to the user; there is no round 3. |
 
-Round 2 takes the round-1 result as structured memory — its findings are
-settled, and a re-raise is dropped in code unless marked `is_reopened`:
-
-```bash
-node scripts/gemini-review.mjs review "$PLAN_FILE" .audit/$SID-transcript-v2.json --round 2 --prior .audit/$SID-gemini-result.json --out .audit/$SID-gemini-result-v2.json 2>.audit/$SID-gemini-stderr-v2.log
-```
+Round 2 takes the round-1 result as structured memory (`--round 2 --prior`):
+`references/gemini-gate.md` §Step 7.1 — read when round 1 is `blocked`.
 
 Capture non-blocking findings as debt from the result that closed the gate
 (`-v2` after round 2; release-blocking ones are never captured; `--dry-run`
@@ -667,14 +598,17 @@ situations — read them only when the trigger applies.
 | `references/budget-crossing.md` | Step 5.0c — a ceiling raised again within 30 days without a move, census, split or override is a HIGH finding. | The diff raises a size ceiling. |
 | `references/detector-census.md` | Detector-first census — the ledger detector schema, disposition keys, and why Step 5.0b re-runs at full scope. | Step 3.7 — a finding spans more than one file, OR Step 5.0b — a detector result is disputed. |
 | `references/ledger-format.md` | Adjudication ledger schema + writer invocation example for each finding outcome. | Step 3.5 — about to write ledger entries, OR diagnosing R2+ suppression misbehaviour. |
+| `references/post-report-steps.md` | Steps 6.5–6.7 — telemetry dashboard, solo control, recommender ranking, cross-surface honesty clause. | Step 6.5/6.5b in the source repo, OR explaining a Step 6.6 recommendation, OR the Step 6.7 pattern appears. |
+| `references/guard-proof.md` | Step 4.5 — prove a new guard red-then-green: procedure, negative controls, vacuous-pass guard. | Step 4.5 — a finding was fixed with a new test, assertion or contract. |
+| `references/outcome-recording.md` | Step 3.5b — the manual triage-outcome command, for when the automatic recording did not run. | Step 3.5b — a `[finalize] WARN` appeared, OR the orchestrator path did not fire. |
 | `references/debt-capture.md` | Phase D debt ledger — persist out-of-scope valid findings so they don't re-surface. | Step 3.6 — candidate deferrals present, OR Step 5.1 — debt resolution prompt firing, OR periodically to cluster/resolve the accumulated backlog (see its "Periodic Debt Health" section). |
-| `references/convergence-report.md` | Step 6–7 detail — census bookkeeping, example report card, source-repo steps, cross-surface clause, RUN_ID history. | Step 6 — printing a report with a non-`completed` row, OR Step 7 — `RUN_ID` is empty or `FINAL_REVIEW_SHADOW` is set. |
+| `references/convergence-report.md` | Step 6–7 detail — census bookkeeping, unread-change wave rows, example report card, RUN_ID history. | Step 6 — printing a report with a non-`completed` row, OR Step 7 — `RUN_ID` is empty or `FINAL_REVIEW_SHADOW` is set. |
 | `references/gemini-gate.md` | Step 7 Gemini independent review protocol — transcript, verdict handling, re-review loop. | Step 7 starting, OR Gemini returned CONCERNS/REJECT and need deliberation rules. |
 | `references/meta-review.md` | Automatic meta-review at the round cap: triggers, guard, records, overrides, opt-out. | Exit 4 `META_*`, or a round admitted. |
 | `references/round-cap-and-structural-card.md` | Enforced GPT round cap (plan 3/5, code 6/8), exit 4 CAPPED, and the structural-or-stop card read at the cap. | A round exited 4, OR the audit reached round 6 without converging. |
 | `references/delta-verify.md` | Delta verify: a cheap audit of a small commit after the audit. | A small fix after the audit finished or capped. |
 | `references/resume.md` | --resume - finish an INCOMPLETE round by replaying the passes that completed, so a 429 or timeout does not re-pay them. | A round ended INCOMPLETE from 429/timeout passes. |
-| `references/contested-verification.md` | Quoted-line verification of contested findings: flow, item states, exit codes. | Step 3 - a finding is disputed or re-raised after a dismissal. |
+| `references/contested-verification.md` | Quoted-line verification of contested findings: flow, item states, exit codes. | Step 3 - a finding is disputed or re-raised after a dismissal, OR about to send a rebuttal. |
 | `references/prerequisite-ladder.md` | Step 0 prerequisite ladder — absent helper bundle or auditor route, and reporting a run that did not happen. | Step 0 — a prerequisite did not resolve (helper scripts missing, no GPT route), OR about to report a run that degraded or did not happen. |
 | `references/pivot-rule.md` | Pivot rule - findings recurring in one file or concern for 3 consecutive rounds mean rethink the design, not loop. | Step 3 - same file or concern accepted in 3 consecutive rounds. |
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 4.5 — a finding was fixed WITH a new test or guard and it must be proven red-then-green, OR authoring a contract test from a one-off check. ALSO Step 6 — about to emit the convergence report's pass/wave census, to apply §7's named-state rule. |

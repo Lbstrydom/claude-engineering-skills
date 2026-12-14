@@ -1,0 +1,69 @@
+---
+summary: The list and add sub-commands — usage, URL validation, the file-on-stdin add payload, roster output.
+---
+
+# Sub-commands: LIST and ADD
+
+## Sub-command: LIST
+
+**Usage**: `list [url]`
+
+Resolve the URL in order: positional argument → `PERSONA_TEST_APP_URL` env →
+ask the user.
+
+**Validate the URL before it reaches a shell.** It is user- or env-derived, and
+double quotes do **not** neutralise `$(…)` or backticks — the same defect class
+as the ADD payload below. Parse it with `new URL(value)` and reject it outright
+if the parse fails or the string contains any of `` $ ` ; | & < > ( ) `` or a
+newline. Only a value that survived that check is substituted below:
+
+```bash
+node scripts/cross-skill.mjs list-personas --url "<validated url>"
+```
+
+Response `{"ok": true, "cloud": true|false, "rows": [/* persona_dashboard rows */]}`
+(graceful no-op when cloud is off). Render a `PERSONA ROSTER — <app_name or url>`
+table (NAME · LAST TESTED · VERDICT · SESSIONS) sorted **never-tested first,
+then oldest last-tested**, then one `SUGGESTION:` line naming who to run next.
+
+STOP — do not proceed to the test phases.
+
+---
+
+## Sub-command: ADD
+
+**Usage**: `add "<name>" "<description>" <url> [app name]`
+
+Parse from `$ARGUMENTS` after `add`:
+
+<!-- host-contract: input-acquisition; grammar=subcommand; empty=ask-and-stop -->
+_This site: `subcommand` — name, description and url are required; a missing one prints usage and stops rather than registering a partial persona._
+
+1. **name** — first quoted string
+2. **description** — second quoted string
+3. **url** — URL following the quoted strings
+4. **app_name** — everything after the URL (optional)
+
+If name, description, or url is missing, output usage and STOP.
+
+Upsert (idempotent on `name + app_url`). **Write the payload to a file with the
+editor, then pass the file — never interpolate the user's strings into a
+single-quoted shell argument:**
+
+```bash
+# 1. Write .audit/add-persona.json with the Write tool (NOT a shell heredoc):
+#    {"name":"…","description":"…","appUrl":"…","appName":null}
+# 2. Pipe it on stdin — a pipe passes bytes, never shell-parsed text, and
+#    (unlike `<` redirection, which PowerShell does not support) `cat | …`
+#    parses the same way in bash and PowerShell (`cat` is a built-in
+#    PowerShell alias for `Get-Content`):
+cat .audit/add-persona.json | node scripts/cross-skill.mjs add-persona --stdin
+```
+
+Do not substitute `--name`/`--description`/`--url` flags — they put the free
+text back on the command line. → `references/shell-safe-payloads.md` §ADD — read
+when asked why a file, or tempted to inline the strings.
+
+Response `{"ok": true, "cloud": ..., "personaId": ..., "existed": bool}`.
+Report success with `personaId`. STOP.
+

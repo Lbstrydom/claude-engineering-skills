@@ -4,7 +4,8 @@ summary: Why /cycle's linear steps are shaped as they are — inline dispatch, p
 
 # Orchestration rationale — the linear (non-cluster) steps
 
-`SKILL.md` keeps every step's rule and command resident. This file holds the
+`SKILL.md`, or the reference it names for that step, holds each step's rule and
+command. This file holds the
 reasoning and history behind them, moved verbatim. Read the section for the step
 whose rule is being questioned.
 

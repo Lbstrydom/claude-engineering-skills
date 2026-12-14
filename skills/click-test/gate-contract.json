@@ -87,6 +87,18 @@
     {
       "line": "alone and gets its own label so /ship-checked can gate appropriately.",
       "reason": "Rename 2026-11-24 (/ship -> /ship-checked): the enforcement-verb match is the \"check\" inside the skill NAME ship-checked, not a gate this skill enforces. The sentence was dispositionless before the rename because it named /ship; its meaning is unchanged."
+    },
+    {
+      "line": "`--viewport <W>x<H>`; supplying two → fail with usage. None → `desktop`",
+      "reason": "Progressive-disclosure resident form of Phase 0 item 9 (full text moved to references/run-setup.md). Same agent-behavioural refusal already contracted as 'arg-validation-refusals' (click-test has no CLI to exit)."
+    },
+    {
+      "line": "(1280×720). Unknown preset name → fail. → `references/run-setup.md`",
+      "reason": "Continuation of the same Phase 0 item 9 resident form; same 'arg-validation-refusals' disposition."
+    },
+    {
+      "line": "safety classifier and `--max-triggers`. Apply the classifier to each trigger",
+      "reason": "Pointer to the Phase 4b detail moved to references/dynamic-surface-scan.md. The match is the flag name `--max-triggers`, an argument the agent honours while driving the browser; no CLI exit code exists to assert."
     }
   ]
 }

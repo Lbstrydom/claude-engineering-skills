@@ -386,6 +386,16 @@ describe('checkDocumentedRecipes — N copies legal, disagreement not', () => {
     assert.ok(r.checked >= 3, `expected >=3 occurrences, checked ${r.checked}`);
   });
 
+  it('THE REAL RUNBOOK still yields exactly one hydrate recipe line', () => {
+    // The SKILL.md subjects are blanked, so the count is the runbook's alone: a split or
+    // move that leaves the recipe behind reads 0, which `ok` would not notice.
+    const r = checkDocumentedRecipes(ROOT, {
+      readFile: (p) => (p.includes('SKILL.md') ? '' : fs.readFileSync(p, 'utf-8')),
+    });
+    assert.equal(r.checked, 1);
+    assert.equal(r.ok, true, `drifted: ${JSON.stringify(r.mismatches)}`);
+  });
+
   it('accepts the SAME recipe appearing many times — copies are not the defect', () => {
     const many = [
       'blah', PENDING_NOTE_READ_RECIPE, 'text', `> ${PENDING_NOTE_READ_RECIPE}`, 'more',
