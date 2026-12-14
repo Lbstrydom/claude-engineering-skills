@@ -13,10 +13,11 @@ first".
 `DEST` is the branch the change targets (usually `main`):
 
 ```bash
-git fetch origin "$DEST"
-s=0; node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --json || s=$?
+s=0
+git fetch origin "$DEST" && { node scripts/budget-crossing-gate.mjs --base "origin/$DEST" --head HEAD --json || s=$?; } || s=2
 ```
 
+A failed fetch leaves a stale `origin/$DEST`, so the gate does not run: that is exit 2 with no JSON.
 Only exit 0 is a measured pass; 3 and 4 measured nothing. The `|| s=$?` keeps a `set -e` shell running so the JSON is
 mapped by the table below; `s` is the JSON's `exitCode` (no JSON is exit 2).
 

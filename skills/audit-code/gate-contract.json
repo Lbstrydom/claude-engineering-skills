@@ -278,6 +278,62 @@
         "tests/post-cap-route.test.mjs"
       ],
       "proof": "process"
+    },
+    {
+      "id": "unresolved-prerequisite-never-proceeds",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "**Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).",
+      "reason": "operative form of the unresolved prerequisite never proceed rule, condensed by the spine restructure. An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
+    },
+    {
+      "id": "load-bearing-never-silent-defer",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "Out-of-scope, by impact not authorship: **load-bearing** (the change depends on that path) → `fix-now` or gate the feature, **never silent-defer**; independent → may defer. Same file is independent only with no shared column/constraint/invariant AND not the SAME transaction instance.",
+      "reason": "operative form of the load bearing never silent defer rule, condensed by the spine restructure. Triage is judgement on the model side; whether a cited path is load-bearing has no mechanical oracle."
+    },
+    {
+      "id": "defer-never-because-larger",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "A `defer` names root cause, rejected fix, residual risk, independence (`references/triage-rubrics.md`); untruthful → `fix-now`. **Never `defer` because the correct fix is merely larger.**",
+      "reason": "operative form of the defer never for size rule, condensed by the spine restructure. Judgement about why a finding was deferred; no oracle can read it."
+    },
+    {
+      "id": "guard-proven-red-then-green",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "**Step 4.5**: a new test/guard must **confirm RED** with the fix reverted, then GREEN.",
+      "reason": "operative form of the guard proven red then green rule, condensed by the spine restructure. An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
+    },
+    {
+      "id": "labelled-zero-is-a-failure",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "Automatic; `[finalize] WARN`, non-Claude-Code or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**",
+      "reason": "operative form of the labelled zero is failure rule, condensed by the spine restructure. How the model reads the outcome count; the writer exits 0 by design (best-effort)."
+    },
+    {
+      "id": "final-gate-skip-is-declared",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "skip): Gemini → Claude → **independent adversarial agent** → none: output `FINAL_GATE_SKIPPED`, don't claim full final-gate validation.",
+      "reason": "operative form of the final gate ladder rule, condensed by the spine restructure. Which reviewer the model falls back to is orchestration; a cli-exit recipe cannot assert that the agent ran a final gate."
+    },
+    {
+      "id": "final-review-two-round-cap",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "**Before Step 7, read `references/final-gate.md`.** Build the transcript with the builder (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**",
+      "reason": "operative form of the final review two round cap rule, condensed by the spine restructure. gemini-review.mjs refuses --round 3; the closed cli-exit recipe needs a transcript fixture it cannot express, so it is stated here and not executed."
+    },
+    {
+      "id": "release-blocking-never-debt",
+      "kind": "document-only",
+      "statedIn": "skills/audit-code/SKILL.md",
+      "stated": "Release-blocking findings are never debt.",
+      "reason": "operative form of the release blocking never debt rule, condensed by the spine restructure. debt-auto-capture excludes release-blocking findings; no oracle in the closed registry drives it from a review result."
     }
   ],
   "ignoredCandidates": [
@@ -902,40 +958,16 @@
       "reason": "operative form of the empty input ask and stop rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
     },
     {
-      "line": "**Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).",
-      "reason": "operative form of the unresolved prerequisite never proceed rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
-    },
-    {
       "line": "**R2+ scope is the diff**: never add `--scope`. `[Duplication]` **gates convergence like `quickfix`**. `INCOMPLETE` (lost passes) → `--resume`, else offer a higher timeout or partial results.",
       "reason": "operative form of the r2 scope and duplication gate rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). What the agent passes on R2+ and how it reads the duplication wave and lost passes. The duplication finding gates through is_quick_fix in the convergence oracle already bound by convergence-threshold; the flag-passing and resume instructions are agent behaviour."
-    },
-    {
-      "line": "Out-of-scope, by impact not authorship: **load-bearing** (the change depends on that path) → `fix-now` or gate the feature, **never silent-defer**; independent → may defer. Same file is independent only with no shared column/constraint/invariant AND not the SAME transaction instance.",
-      "reason": "operative form of the load bearing never silent defer rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Triage is judgement on the model side; whether a cited path is load-bearing has no mechanical oracle."
-    },
-    {
-      "line": "A `defer` names root cause, rejected fix, residual risk, independence (`references/triage-rubrics.md`); untruthful → `fix-now`. **Never `defer` because the correct fix is merely larger.**",
-      "reason": "operative form of the defer never for size rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Judgement about why a finding was deferred; no oracle can read it."
     },
     {
       "line": "`is_mechanical` → fix now. Else deliberate: HIGH/MEDIUM rebuttals ALWAYS go to GPT, LOW decided locally; first read `references/contested-verification.md`.",
       "reason": "operative form of the rebuttal always gpt rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
     },
     {
-      "line": "skip): Gemini → Claude → **independent adversarial agent** → none: output `FINAL_GATE_SKIPPED`, don't claim full final-gate validation.",
-      "reason": "operative form of the final gate ladder rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Which reviewer the model falls back to is orchestration; a cli-exit recipe cannot assert that the agent ran a final gate."
-    },
-    {
       "line": "Multi-file or `crossCutting` finding → a **structured** `detector` on the ledger entry, never a shell command; **its output IS the fix scope**.",
       "reason": "operative form of the detector structured never shell rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). What the model writes onto a ledger entry; the fix-scope half is enforced by the detector re-run (detector-blocks-convergence)."
-    },
-    {
-      "line": "Automatic; `[finalize] WARN`, non-Claude-Code or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**",
-      "reason": "operative form of the labelled zero is failure rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). How the model reads the outcome count; the writer exits 0 by design (best-effort)."
-    },
-    {
-      "line": "**Step 4.5**: a new test/guard must **confirm RED** with the fix reverted, then GREEN.",
-      "reason": "operative form of the guard proven red then green rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). An orchestration rule the model enacts while following the skill; no CLI exit code of /audit-code states it and no oracle in the closed registry binds it."
     },
     {
       "line": "Exit 1 = blocked; 2 = ledger unreadable, \"no census happened\", never a pass. Each detector's own `globs`.",
@@ -948,14 +980,6 @@
     {
       "line": "A `CENSUS` row per pass and wave; non-`completed` rows give a reason; unread changes are `ineligible`, never clean.",
       "reason": "operative form of the census unread is ineligible rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). Report composition by the agent; same disposition as convergence-census-and-label."
-    },
-    {
-      "line": "**Before Step 7, read `references/final-gate.md`.** Build the transcript with the builder (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**",
-      "reason": "operative form of the final review two round cap rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). gemini-review.mjs refuses --round 3; the closed cli-exit recipe needs a transcript fixture it cannot express, so it is stated here and not executed."
-    },
-    {
-      "line": "Release-blocking findings are never debt.",
-      "reason": "operative form of the release blocking never debt rule, condensed by the spine restructure; not a new contracted gate (the census is unchanged). debt-auto-capture excludes release-blocking findings; no oracle in the closed registry drives it from a review result."
     }
   ]
 }
