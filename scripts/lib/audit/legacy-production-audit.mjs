@@ -75,6 +75,7 @@ import {
   PassFindingsSchema,
 } from './map-reduce-scheduler.mjs';
 import { finalizeRun } from './run-finalization.mjs';
+import { describeDepth, resolveAuditDepth } from './audit-depth.mjs';
 import { readDiffFile } from './diff-input.mjs';
 import { READ_BUDGETS } from './read-budgets.mjs';
 import {
@@ -422,13 +423,25 @@ async function runLegacyProductionAuditImpl(ctx) {
     process.stderr.write(`  File scope: ${fileFilter.length} files → ${scopedBackend.length} BE + ${scopedFrontend.length} FE in scope\n`);
   }
 
-  // Helper: should a pass run? Checks --passes filter + repo profile relevance
+  // How deep this round goes, from the risk of the change. On `ctx` so the round record and the gate evidence read it.
+  const depth = resolveAuditDepth({
+    changed: coverageChanged, excluded: coverageExcluded, subject: fileFilter, scopeMode, passFilter, requested: ctx.depthArg,
+  });
+  ctx.auditDepth = depth;
+  process.stderr.write(`  ${describeDepth(depth)}\n`);
+
+  // Helper: should a pass run? Checks --passes filter, the round's depth and repo profile relevance
   const shouldRunPass = (name) => {
     if (passFilter && !passFilter.includes(name)) return false;
+    if (depth.skippedPasses.includes(name)) {
+      process.stderr.write(`  ${name} SKIPPED (depth light)\n`);
+      return false;
+    }
     if (repoProfile?.passRelevance && repoProfile.passRelevance[name] === false) {
       process.stderr.write(`  ${name} SKIPPED (repo profile: not relevant${repoProfile.passSkips?.[name] ? ` — ${repoProfile.passSkips[name]}` : ''})\n`);
       return false;
     }
+    if (!depth.effectivePasses.includes(name)) depth.effectivePasses.push(name);
     return true;
   };
 

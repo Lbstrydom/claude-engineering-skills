@@ -282,6 +282,7 @@ export async function runPersistence(data, assembled, mergedResult, persistenceS
         auditedTree: ctx.auditedTree ?? null,
         auditedBranch: ctx.auditedBranch,
         resumed: resumeSummary()?.resumed === true,
+        auditDepth: ctx.auditDepth?.depth ?? null,
       });
       if (!gateEvidenceResult.written) {
         mergedResult._gateEvidenceUnwritten = gateEvidenceResult.reason;
