@@ -44,9 +44,8 @@ this step; its own remediation gate is Step R.
   Decide from the names; **open no file for this** (the audit reads content, with
   its own sensitive-path filter). **EMPTY** means no listed path belongs to the
   plan. A matching path alone proves nothing (an unrelated edit, a stray note), so
-  **show the user the matching paths and ask whether they implement the plan**;
-  no answer, or a no, is EMPTY. In autonomous mode you wrote the changes: name the
-  planned step each matching path carries out, and none named is EMPTY.
+  **show the user the matching paths and ask whether they implement the plan**,
+  whatever the flags; no answer, or a no, is EMPTY.
   If empty → **do NOT audit a no-op.** Tell the operator the plan looks
   unimplemented and offer the fork, naming the EXACT command for each side
   (adding `--autonomous` to a `code` run does nothing): (1) re-run as
