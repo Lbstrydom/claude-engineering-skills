@@ -42,13 +42,16 @@ full emulation, use `/persona-test --mode consistency` (code-driven Playwright).
 Cache-bust script (when it runs). Both APIs (`serviceWorker`, `caches`) can
 be undefined globally in non-secure contexts (HTTP-only test URLs) —
 referencing them throws `ReferenceError` BEFORE optional chaining is
-evaluated. Always check `typeof` first:
+evaluated. Always check `typeof` first.
+
+**Before evaluating, substitute `TARGET_ORIGIN`** with the origin of the
+resolved `url`; the script removes nothing on any other origin.
 
 ```js
 // browser_evaluate
 (async () => {
   // The origin of `url`, own app or --force-cache-bust alike: a redirect can land on someone else's.
-  const TARGET = 'https://the-app.example';
+  const TARGET = 'TARGET_ORIGIN'; // REPLACE with new URL(url).origin before evaluating
   if (location.origin !== TARGET) return { unregistered: 0, cachesDeleted: 0, failed: [`wrong-origin ${location.origin}`] };
   let unregistered = 0, cachesDeleted = 0;
   const failed = []; // what failed: "list-sw", "sw <scope>", "list-caches", "cache <name>"
