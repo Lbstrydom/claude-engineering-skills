@@ -107,7 +107,7 @@ sees.
 
 ## Living record at cluster boundaries
 
-`resume` is **read-only/idempotent**. `scaffold` and the checkpoint commits are **side-effecting**: never re-run or skip on
+`resume` is **read-only/idempotent**. `scaffold` and the checkpoint commits are **side-effecting**: after a compaction, never re-run or skip on
 inference; if this session's own output does not show it completed, stop and report.
 
 The plan file is the record a fresh session resumes from; `.audit/` state belongs to one

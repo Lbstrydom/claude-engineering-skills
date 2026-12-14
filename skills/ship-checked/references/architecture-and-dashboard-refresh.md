@@ -1,5 +1,5 @@
 ---
-summary: Why the arch-map and dashboard pages are Category A, 0.5c's failure-mode matrix, and 0.5c/0.5d history.
+summary: Step 0.5c/d background.
 ---
 
 # Architecture-memory and dashboard refresh — design rationale

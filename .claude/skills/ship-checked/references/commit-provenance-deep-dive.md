@@ -1,5 +1,5 @@
 ---
-summary: Step 6.2/6.3's AI-Gate and worktree-identity deep-dive — why each value/flag exists and the incidents behind them.
+summary: AI-Gate and identity detail.
 ---
 
 # Commit provenance and worktree identity — design rationale

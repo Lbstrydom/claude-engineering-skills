@@ -1,5 +1,5 @@
 ---
-summary: Step 0.5h — triaging a consumer's upstream report: the owning store, the FULL uuid, and the freshness check.
+summary: Triaging upstream reports.
 ---
 
 # Triaging an upstream report (moved from SKILL.md Step 0.5h)

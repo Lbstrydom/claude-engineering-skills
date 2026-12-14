@@ -1,10 +1,10 @@
 ---
-summary: Step 0.5's pre-ship nudges (0.5a/b/e/g/h/i) — the incident history behind each rule, kept out of the routine flow.
+summary: Step 0.5 incident history.
 ---
 
 # Step 0.5's pre-ship gate queries — incident history and design rationale
 
-The main `SKILL.md` document keeps the operative content for each of these
+The Step 0.5 phase references (`pre-ship-gates.md`, `pre-ship-nudges.md`) keep the operative content for these
 nudges (the command, the return shape, the one or two rules that change
 printed output, the warning-card template). This file carries the "why" —
 the specific measured defect each current rule closes, so a future change

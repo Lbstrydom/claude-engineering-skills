@@ -852,6 +852,102 @@
     {
       "line": "it. Never force a push for a note. Why:",
       "reason": "Re-wrapped when Step detail moved to the skill's references/ (progressive disclosure). Same rule, Step 6.8's advisory pending note: agent behaviour with no exit code."
+    },
+    {
+      "line": "> offer this skill, never run it. A built-in `/ship` run (no `AI-*` trailers) ran no gate: say so.",
+      "reason": "Operative form of the explicit-invocation and built-in /ship rules; frontmatter disable-model-invocation is linted by skills:check."
+    },
+    {
+      "line": "See `references/usage.md`. Never add an override flag yourself.",
+      "reason": "Usage synopsis: agent-facing rule that override flags come from the user; no exit code; no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
+    },
+    {
+      "line": "message; never a path from earlier conversation. Empty → ship without updating a plan.",
+      "reason": "Input-acquisition rule already declared by the host-contract marker above it."
+    },
+    {
+      "line": "**Before Phase 0, read `references/pre-ship-gates.md`.**",
+      "reason": "Unconditional phase pointer, not a gate claim."
+    },
+    {
+      "line": "A failed query is logged, never a new blocker. Order: a, b, e, g, j, h, i, f, then 0.5c, 0.5d.",
+      "reason": "Restates step-0-5-gates-non-blocking (document-only)."
+    },
+    {
+      "line": "Never pass `--repo \"$PERSONA_TEST_REPO_NAME\"`. `measured: false` means the gate asked nothing:",
+      "reason": "Restates persona-gate-unmeasured-is-not-silent, whose stated text is the measured:false clause on this line."
+    },
+    {
+      "line": "report UNMEASURED, never \"gate silent\".",
+      "reason": "Second half of persona-gate-unmeasured-is-not-silent."
+    },
+    {
+      "line": "Never blocks, no override flag. Count `byMode.total`; print the UNREMEDIATED ACCEPTANCES",
+      "reason": "Restates unremediated-acceptances-never-blocks."
+    },
+    {
+      "line": "`node scripts/ship-commit.mjs --check-migrations` — on a block, apply migrations first.",
+      "reason": "Real gate enforced by ship-commit.mjs at Step 6.3 (database-state trigger, covered by tests/db-schema-realization-live.test.mjs); no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
+    },
+    {
+      "line": "After the last commit, run `node scripts/budget-crossing-gate.mjs --base \"origin/$DEST\" --text-file .claude/tmp/pr-body.md`:",
+      "reason": "Command line of the Step 0.5j budget gate; the script name carries the verb."
+    },
+    {
+      "line": "exit 1 or 2 **stops the ship**. `references/budget-crossing.md`.",
+      "reason": "Real gate: scripts/budget-crossing-gate.mjs exits 1/2 and has its own tests; no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
+    },
+    {
+      "line": "Never copy CLAUDE.md over AGENTS.md. Run `node scripts/check-context-drift.mjs --strict`.",
+      "reason": "Instruction about what not to copy; the command after it (check-context-drift --strict) is the enforcing check; no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
+    },
+    {
+      "line": "No path → skip; never search for one. Else **read `references/plan-path-steps.md`**. Required after a blocked",
+      "reason": "Step 5 skip rule from the input-acquisition contract; agent flow, no exit code."
+    },
+    {
+      "line": "By name. Never `.env`, credentials, `node_modules/` or generated files.",
+      "reason": "Staging prohibition addressed to the agent; same class as category-a-never-staged."
+    },
+    {
+      "line": "Never hand-write `AI-*` lines. `--gate`: `passed`, `converged`, `waived`, `not-run`;",
+      "reason": "Agent-facing rule; ship-commit rejects AI-* lines (reserved-trailer, tests/commit-trailers.test.mjs); no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
+    },
+    {
+      "line": "Run the block in `references/commit-push.md` §6.3.",
+      "reason": "Pointer to the command block, not a claim."
+    },
+    {
+      "line": "Exit `2`: follow `AGENT FIX:` (max 2 retries); `1`: report, do not loop. On `post-commit-drift`",
+      "reason": "ship-commit exit contract and post-commit drift (tests/ship-commit-worktree-identity.test.mjs); the action is agent flow; no new gates[] id because tests/gate-honesty.test.mjs pins the id list for this skill."
+    },
+    {
+      "line": "**Before Steps 6.5–7, read `references/post-push.md`.** Advisory, after a successful push, never prompting.",
+      "reason": "Unconditional phase pointer; \"never prompting\" describes advisory steps."
+    },
+    {
+      "line": "States: `verified`, `failed`, `unverified`. **`unverified` must name a concrete blocked prerequisite**,",
+      "reason": "Step 6.8 terminal-state rule; judgement with no oracle."
+    },
+    {
+      "line": "never bare \"not applicable\". **Never inherit the producer-side green.**",
+      "reason": "Step 6.8 discipline addressed to the agent; no oracle."
+    },
+    {
+      "line": "| `references/pre-ship-gates.md` | Phase 0 and Steps 0.5a-0.5b. | Phase 0 (mandatory). |",
+      "reason": "Reference-table row, not a claim."
+    },
+    {
+      "line": "| `references/pre-ship-gate-queries.md` | Step 0.5 incident history. | A nudge is debugged. |",
+      "reason": "Reference-table row, not a claim."
+    },
+    {
+      "line": "| `references/architecture-and-dashboard-refresh.md` | Step 0.5c/d background. | 0.5c/d fails. |",
+      "reason": "Reference-table row, not a claim."
+    },
+    {
+      "line": "| `references/commit-provenance-deep-dive.md` | AI-Gate and identity detail. | Provenance refusal. |",
+      "reason": "Reference-table row, not a claim."
     }
   ]
 }

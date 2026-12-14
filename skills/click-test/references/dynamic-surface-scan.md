@@ -4,7 +4,7 @@ summary: Phase 4b — trigger discovery, per-trigger scan and close flow, destru
 
 # Phase 4b — Dynamic-surface Scan (`--with-modals` only)
 
-Trigger discovery is read-only; each click is **side-effecting**: never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
+Trigger discovery is read-only; each click is **side-effecting**: after a compaction, never re-run or skip on inference: if this session's own output does not show it completed, stop and report the observed state.
 
 Modals mount duplicate IDs only while open, which the static scan cannot see
 (→ `references/scan-rules-detail.md` §Why `--with-modals` exists).
