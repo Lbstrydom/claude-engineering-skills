@@ -342,10 +342,18 @@ function validateGates(gates, { owner, approvedStatedIn, isApproved, repoRoot })
     const statedAbs = path.resolve(repoRoot, gate.statedIn);
     if (!existsFile(statedAbs)) {
       errors.push(`[${owner}][${gate.id}] statedIn file does not exist: ${gate.statedIn}`);
-    } else if (!fileTextContains(statedAbs, gate.stated)) {
+      continue;
+    }
+    // Contained like the other two paths: a symlinked statedIn must not be read from outside the repo.
+    const statedCheck = resolveContainedPath(gate.statedIn, repoRoot);
+    if (!statedCheck.ok) {
+      errors.push(`[${owner}][${gate.id}] statedIn path invalid (${statedCheck.reason}): ${gate.statedIn}`);
+      continue;
+    }
+    if (!fileTextContains(statedAbs, gate.stated)) {
       errors.push(`[${owner}][${gate.id}] stated "${gate.stated}" (${gate.statedIn}); not found verbatim — prose/contract have drifted`);
     }
-    if (isRuleStatedIn(gate.statedIn) && existsFile(statedAbs)) errors.push(...checkRuleApplies({ owner, gate, statedAbs }));
+    if (isRuleStatedIn(gate.statedIn)) errors.push(...checkRuleApplies({ owner, gate, statedAbs }));
   }
 
   return errors;
@@ -357,7 +365,10 @@ function validateGates(gates, { owner, approvedStatedIn, isApproved, repoRoot })
  */
 function checkRuleApplies({ owner, gate, statedAbs }) {
   const tag = `[${owner}][${gate.id}]`;
-  const parsed = parseRuleFile(fs.readFileSync(statedAbs, 'utf-8'));
+  let text;
+  try { text = fs.readFileSync(statedAbs, 'utf-8'); }
+  catch (e) { return [`${tag} statedIn ${gate.statedIn}: cannot read (${e.code})`]; }
+  const parsed = parseRuleFile(text);
   if (parsed.kind !== 'scoped') {
     return [`${tag} statedIn ${gate.statedIn}: the rule is ${parsed.kind === 'invalid' ? `invalid (${parsed.reason})` : 'unconditional (no `paths:`)'}; a gate sentence needs a path-scoped rule`];
   }

@@ -87,13 +87,20 @@ describe('loadPathRules', () => {
     try { fs.symlinkSync(path.join(root, 'gone'), path.join(root, '.claude/rules'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
     assert.equal(loadPathRules({ repoRoot: root }).status, 'unmeasured');
   });
-  test('a dangling .claude link is unmeasured, and a file that grows mid-read is refused', (t) => {
-    const root = repo({ 'x.txt': '' });
-    try { fs.symlinkSync(path.join(root, 'gone'), path.join(root, '.claude'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
-    assert.equal(loadPathRules({ repoRoot: root }).status, 'unmeasured');
+  test('a file that grows mid-read is refused', () => {
     const grow = repo({ '.claude/rules/a.md': rule(['x/**']) });
     const r = loadPathRules({ repoRoot: grow, fs: { ...fs, readSync: (fd, buf, off, len) => len } });
     assert.match(r.problems[0].reason, /ECHANGED|grew/);
+  });
+  test('an entry that is not a regular file is unmeasured', () => {
+    const fifo = repo({ '.claude/rules/a.md': rule(['x/**']) });
+    const r = loadPathRules({ repoRoot: fifo, fs: { ...fs, lstatSync: () => ({ isSymbolicLink: () => false, isFile: () => false, size: 0 }) } });
+    assert.match(r.problems[0].reason, /not a regular file/);
+  });
+  test('a dangling .claude link is unmeasured', (t) => {
+    const root = repo({ 'x.txt': '' });
+    try { fs.symlinkSync(path.join(root, 'gone'), path.join(root, '.claude'), process.platform === 'win32' ? 'junction' : 'dir'); } catch (e) { t.skip(`symlink: ${e.code}`); return; }
+    assert.equal(loadPathRules({ repoRoot: root }).status, 'unmeasured');
   });
   test('a linked rules directory, a linked subdirectory and a non-file are unmeasured', (t) => {
     const root = repo({ 'elsewhere/a.md': rule(['x/**'], 'ALIASED'), '.claude/x.txt': '' });
@@ -105,9 +112,6 @@ describe('loadPathRules', () => {
     const sub = repo({ 'elsewhere/a.md': rule(['x/**']), '.claude/rules/b.md': rule(['y/**']) });
     fs.symlinkSync(path.join(sub, 'elsewhere'), path.join(sub, '.claude/rules/shared'), process.platform === 'win32' ? 'junction' : 'dir');
     assert.equal(loadPathRules({ repoRoot: sub }).status, 'unmeasured');
-    const fifo = repo({ '.claude/rules/a.md': rule(['x/**']) });
-    const notFile = loadPathRules({ repoRoot: fifo, fs: { ...fs, lstatSync: () => ({ isSymbolicLink: () => false, isFile: () => false, size: 0 }) } });
-    assert.match(notFile.problems[0].reason, /not a regular file/);
   });
   test('file count, entry count and file size are bounded', () => {
     const many = Object.fromEntries(Array.from({ length: LIMITS.files + 1 }, (_, i) => [`.claude/rules/r${String(i).padStart(3, '0')}.md`, rule(['x/**'])]));

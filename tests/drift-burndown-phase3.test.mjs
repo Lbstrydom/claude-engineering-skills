@@ -3,16 +3,11 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { clampToSchema } from '../scripts/lib/solo-control/cold-pass-support.mjs';
 import { setActiveEmbeddingModelCmd } from '../scripts/lib/cross-skill/commands/arch-refresh.mjs';
 
 import { extractHeapMb, describeExtractHeapExit } from '../scripts/symbol-index/refresh-subprocess.mjs';
 import { _internals as hook } from '../scripts/install-prepush-hook.mjs';
-
-const REPO = path.resolve(import.meta.dirname, '..');
 
 describe('3fcd684b9891: clampToSchema survives a non-object classification', () => {
   test('a string classification no longer throws; an object one is still clamped', () => {
