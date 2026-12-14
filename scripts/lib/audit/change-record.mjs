@@ -55,7 +55,9 @@ export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowI
     // or a section the parser did not recognise — so absence stays UNKNOWN (the hunk map then treats the file as
     // wholly changed), never a measured "no changed line" (code audit R2 H2/H3/H5). A null entry is unknown too.
     const measured = hunksByPath ? hunksByPath.get(normalizePath(p)) : null;
-    return Array.isArray(measured) ? { ...rec, hunks: measured } : rec;
+    const entry = Array.isArray(measured) ? { ...rec, hunks: measured } : rec;
+    // Without name-status a rename's source is lost: depth selection must not trust such an entry.
+    return nameStatusError ? { ...entry, kindKnown: false } : entry;
   });
 
   const infra = allowInfraScope ? [] : everyChanged.filter((f) => isAuditInfraFile(f));

@@ -54,7 +54,7 @@ export async function buildAuditRunContext(cliArgs) {
     debtLedgerPath = undefined, debtEventsPath = undefined, escalateRecurring = null,
     sessionCacheHit = null, scopeMode = null, planFile = null, runId = null, auditIdentity = null, allowInfraScope = false,
     outFile = null, model = null, allowTiered = false, __runDuplicationAnalysis = null, __runAdjacencyAnalysis = null,
-    coverageChanged = null, coverageExcluded = null, requiredSubjects = null,
+    coverageChanged = null, coverageExcluded = null, requiredSubjects = null, depthArg = 'auto',
     // docs/plans/stage0-evidence-relevance-split.md decision #5: the tiered
     // pipeline's Stage 0 blame/impact adapters need the current HEAD sha
     // (import-graph freshness validation) and dirty-tree status (both
@@ -158,7 +158,7 @@ export async function buildAuditRunContext(cliArgs) {
     passFilter, fileFilter, round, ledgerFile, diffFile, diffText, changedFiles, auditBaseCommit, __runDuplicationAnalysis, __runAdjacencyAnalysis, repoProfile, bandit, fpTracker,
     noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath,
     escalateRecurring, scopeMode, planFile, runId, auditIdentity, allowInfraScope,
-    outFile, model, sessionCacheHit, allowTiered, commitSha, workingTreeDirty, coverageChanged, coverageExcluded, requiredSubjects,
+    outFile, model, sessionCacheHit, allowTiered, commitSha, workingTreeDirty, coverageChanged, coverageExcluded, requiredSubjects, depthArg,
     generatorOutcomes: [],
     // `anthropicReadiness` travels WITH the client so a downstream consumer can
     // tell a routine keyless skip from a real construction defect, instead of

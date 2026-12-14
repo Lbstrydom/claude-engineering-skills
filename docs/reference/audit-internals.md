@@ -53,6 +53,11 @@ about, which is part of why it was the one condensed. Both are marked
 
 - **Adaptive sizing** — `computePassLimits()` scales token limits and timeouts to
   context size.
+- **Depth by risk** — `scripts/lib/audit/audit-depth.mjs` decides per round. `light` runs `structure`,
+  `sustainability`, `quickfix` and the mechanical waves and skips `wiring`, `backend`, `frontend`. Under `--depth auto`
+  (default) only a diff of documentation (`docs/` markdown outside `docs/audit/`, root README, non-code) and generated files is light; tests need `--depth light`, which is refused when any
+  file is sensitive, an audit rule, rule-scoped or source. Anything unknown is `full`, and `AUDIT_DEPTH=full` forces it.
+  A non-full round says so on the summary line, in `_depth`, in the gate evidence and as `AI-Audit-Depth`.
 - **Graceful degradation** — `safeCallGPT()` catches failures and returns empty
   results instead of crashing.
 - **Semantic dedup** — content-hash IDs (`semanticId()`) give exact cross-round

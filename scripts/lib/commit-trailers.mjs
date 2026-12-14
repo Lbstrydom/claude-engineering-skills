@@ -173,6 +173,9 @@ export function findReservedTrailers(text) {
   return trailers.filter((t) => RESERVED_TRAILER_RE.test(`${t.key}:`));
 }
 
+/** What a code-audit round can have run (`lib/audit/audit-depth.mjs`); the gate-evidence writer and reader share it. */
+export const AUDIT_DEPTH_VALUES = Object.freeze(['full', 'light', 'custom', 'unclassified']);
+
 /**
  * Resolve audit evidence per the §F1.3b table.
  *
@@ -220,6 +223,13 @@ export function resolveEvidence({ auditRunPath, headCommitTs, noRunId = false, f
   // (lib/ship-preauth.mjs). Never required: a marker without it is still valid evidence that an audit ran.
   const round = Number.isInteger(parsed?.round) ? parsed.round : null;
   const result = { state: fresh ? 'fresh' : 'stale', runId, ts, auditedTree, auditedSha, round };
+  // Forwarded by PRESENCE: a marker written before the field has none. A value this reader does not know (a newer
+  // writer, a corrupted file) reads as `unclassified`, never as full. It does not change what the marker licenses.
+  if (Object.hasOwn(parsed ?? {}, 'auditDepth')) {
+    const known = AUDIT_DEPTH_VALUES.includes(parsed.auditDepth);
+    if (!known) process.stderr.write(`ship-commit: unknown auditDepth ${JSON.stringify(parsed.auditDepth)} in gate evidence — recorded as unclassified\n`);
+    result.auditDepth = known ? parsed.auditDepth : 'unclassified';
+  }
   // `auditedBranch` is forwarded by PRESENCE, and the property is only DEFINED
   // on the result when the marker carried it. That distinction is the contract:
   // an explicit `null` means "detached at capture" — a COMPLETE identity bundle —
@@ -587,6 +597,10 @@ export function formatTrailerBlock(v) {
   // Plan: docs/plans/gate-taxonomy-remediated-ships.md §2.3.
   if (v.gate === 'passed' && TREE_ID_RE.test(v.auditedTree ?? '')) {
     lines.push(`AI-Audited-Tree: ${v.auditedTree}`);
+  }
+  // How deep the run AI-Run-ID names went; only a round that was not full says so. AI-Gate is decided without it.
+  if (v.runId && v.auditDepth !== 'full' && AUDIT_DEPTH_VALUES.includes(v.auditDepth)) {
+    lines.push(`AI-Audit-Depth: ${v.auditDepth}`);
   }
   // The final review's RESULT for the run AI-Run-ID names (docs/plans/copilot-feedback-item4.md section 2.2 B3). The caller
   // passes the disposition of a final-review marker BOUND to that run's gate evidence (final-review-marker.mjs

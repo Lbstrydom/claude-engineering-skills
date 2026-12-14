@@ -28,7 +28,7 @@
 
 import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
-import { RUN_ID_RE, TREE_ID_RE } from '../commit-trailers.mjs';
+import { RUN_ID_RE, TREE_ID_RE, AUDIT_DEPTH_VALUES } from '../commit-trailers.mjs';
 
 /**
  * The marker's schema, matched to `resolveEvidence`'s validation exactly:
@@ -70,7 +70,7 @@ export const GATE_EVIDENCE_NO_RUN_ID = 'no-cloud-run-id';
  * @returns {{runId: string, sid: string|null, round: number|null, auditedSha: string|null, auditedTree: string|null, auditedBranch: string|null, ts: string}}
  */
 export function buildGateEvidence(input) {
-  const { runId, sid = null, round = null, auditedSha = null, auditedTree = null, nowIso, resumed = false } = input ?? {};
+  const { runId, sid = null, round = null, auditedSha = null, auditedTree = null, nowIso, resumed = false, auditDepth = null } = input ?? {};
 
   // `auditedBranch` is REQUIRED, and an omitted argument throws rather than
   // defaulting. This is the presence-vs-null contract on the WRITE side: `null`
@@ -118,6 +118,8 @@ export function buildGateEvidence(input) {
     ts: nowIso ?? new Date().toISOString(),
     // Provenance, not a demotion: present ONLY on a round finished with `--resume`, so every other marker stays byte-identical.
     ...(resumed === true ? { resumed: true } : {}),
+    // What the round ran. Absent means "not recorded", never "full".
+    ...(AUDIT_DEPTH_VALUES.includes(auditDepth) ? { auditDepth } : {}),
   };
 }
 
@@ -156,6 +158,7 @@ export function writeGateEvidence({
   log = (m) => process.stderr.write(m),
   adapters = {},
   resumed = false,
+  auditDepth = null,
   ...rest
 } = {}) {
   const write = adapters.atomicWriteFileSync || atomicWriteFileSync;
@@ -196,7 +199,7 @@ export function writeGateEvidence({
   let payload;
   try {
     payload = buildGateEvidence({
-      runId, sid, round, auditedSha, auditedTree, resumed,
+      runId, sid, round, auditedSha, auditedTree, resumed, auditDepth,
       ...(hasBranch ? { auditedBranch: rest.auditedBranch } : {}),
     });
   } catch (e) {

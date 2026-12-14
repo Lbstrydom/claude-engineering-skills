@@ -73,6 +73,7 @@ import { processFindings, formatAuditSummaryLine } from './lib/audit/findings-pi
 import { tallySeverities } from './lib/finding-scope.mjs';
 import { applyCanaryToUnsupportedPipeline } from './lib/audit/canary.mjs';
 import { buildChangeRecord } from './lib/audit/change-record.mjs';
+import { readDepthArgOrExit, stampTieredDepth } from './lib/audit/audit-depth.mjs';
 import { emitOrphanRunMetrics } from './lib/audit/orphan-metrics.mjs';
 import { PlanFpTracker } from './lib/plan-fp-tracker.mjs';
 import {
@@ -389,12 +390,12 @@ function printAuditResult(mergedResult, { outFile, jsonMode }) {
   const {
     verdict, findings: allFindings = [], _pass_timings: passTimings = {},
     _usage: totalUsage = {}, _failed_passes: failedPasses = [],
-    _passes_total: passesTotal = null, _coverage: coverage = null, _canary: canary = null, _resume: resume = null,
+    _passes_total: passesTotal = null, _depth: depth = null, _coverage: coverage = null, _canary: canary = null, _resume: resume = null,
   } = mergedResult;
   const { high, medium, low, preExisting } = tallySeverities(allFindings); // pre-existing findings are listed, not counted
   const totalLatencyMs = totalUsage.latency_ms ?? 0;
   const summaryLine = formatAuditSummaryLine({
-    verdict, high, medium, low, failedPasses, passesTotal, latencyMs: totalLatencyMs, coverage, canary, preExisting, resume,
+    verdict, high, medium, low, failedPasses, passesTotal, latencyMs: totalLatencyMs, coverage, canary, preExisting, resume, depth,
   });
   if (outFile) {
     writeOutput(mergedResult, outFile, summaryLine);
@@ -526,7 +527,7 @@ export async function runMultiPassCodeAudit(openai, planContent, projectContext,
   // only by the CLI's main(). Without it, a flipped flag routed fully-mocked
   // test harnesses into real multi-provider execution.
   if (tieredAuditConfig.pipelineEnabled && ctx.allowTiered) {
-    const mergedResult = withResumeSummary(stampRunNotices(stampAuditRound(applyCanaryToUnsupportedPipeline(await runTieredAuditPipeline(ctx)), opts.round, diffBaseToStamp(opts), ctx), opts));
+    const mergedResult = withResumeSummary(stampRunNotices(stampAuditRound(stampTieredDepth(applyCanaryToUnsupportedPipeline(await runTieredAuditPipeline(ctx))), opts.round, diffBaseToStamp(opts), ctx), opts));
     printAuditResult(mergedResult, { outFile, jsonMode });
     return mergedResult;
   }
@@ -937,7 +938,7 @@ async function main() {
     // allowTiered: true — main() is the ONE production CLI entrypoint allowed
     // to execute the tiered pipeline / shadow (see buildAuditRunContext).
     if (planless.planless && !effectiveFileFilter?.length) { console.error('Error: --planless found no changed files to audit, and only a plan can supply plan scope'); process.exit(1); }
-    const codeResult = await runMultiPassCodeAudit(openai, planContent, projectContext, jsonMode, outFile, historyContext, { resume, planless: planless.planless, passFilter, fileFilter: effectiveFileFilter, coverageChanged, explicitBaseResolved: Boolean(allowlistBase), coverageExcluded, round, ledgerFile: ledgerPath, diffFile, changedFiles, auditBaseCommit: diffBase, repoProfile, bandit, fpTracker, noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath, escalateRecurring, sessionCacheHit: cacheHit, scopeMode, planFile, runId: explicitRunId, auditIdentity, allowInfraScope, allowTiered: true, commitSha: ctxCommitSha, workingTreeDirty: ctxWorkingTreeDirty, requiredSubjects: required.subjects });
+    const codeResult = await runMultiPassCodeAudit(openai, planContent, projectContext, jsonMode, outFile, historyContext, { resume, planless: planless.planless, passFilter, fileFilter: effectiveFileFilter, coverageChanged, explicitBaseResolved: Boolean(allowlistBase), coverageExcluded, round, ledgerFile: ledgerPath, diffFile, changedFiles, auditBaseCommit: diffBase, repoProfile, bandit, fpTracker, noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath, escalateRecurring, sessionCacheHit: cacheHit, scopeMode, planFile, runId: explicitRunId, auditIdentity, allowInfraScope, allowTiered: true, commitSha: ctxCommitSha, workingTreeDirty: ctxWorkingTreeDirty, requiredSubjects: required.subjects, depthArg: readDepthArgOrExit(args) });
     // An INCOMPLETE run measured less than the change, and exiting 0 made that
     // indistinguishable from a pass to anything checking `$?` (2026-09-04
     // consumer report). 3, not 1: 1 already means "the CLI itself errored" on
