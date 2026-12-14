@@ -110,14 +110,20 @@ export async function runFrictionLog(args, deps = {}) {
   const cwd      = deps.cwd || process.cwd();
   const ts       = new Date().toISOString();
 
-  // Try cloud first.
-  const ls = deps.learningStore || await import('./learning-store.mjs');
-  if (typeof ls.initLearningStore === 'function') {
-    await ls.initLearningStore().catch(() => {});
-  }
-  const cloudEnabled = typeof ls.isCloudEnabled === 'function' && await ls.isCloudEnabled();
-
+  // Try cloud first. Loading and probing the store can throw too, and neither may drop the note.
+  let ls;
+  let cloudEnabled = false;
   let cloudResult = null;
+  try {
+    ls = deps.learningStore || await import('./learning-store.mjs');
+    if (typeof ls.initLearningStore === 'function') {
+      await ls.initLearningStore().catch(() => {});
+    }
+    cloudEnabled = typeof ls.isCloudEnabled === 'function' && await ls.isCloudEnabled();
+  } catch (err) {
+    cloudResult = { ok: false, error: err?.message || String(err) };
+  }
+
   if (cloudEnabled) {
     const repoId = repoName ? await ls.getRepoIdByName(repoName).catch(() => null) : null;
     const auditRunId = repoId ? await ls.getMostRecentAuditRunIdForRepo(repoId).catch(() => null) : null;

@@ -35,11 +35,10 @@ export function atomicWriteFileSyncImpl(filePath, data, {
   // atomic rename replaces the file's CONTENTS, not the symlink itself.
   // Without this, the rename destroys the symlink and breaks the operator's
   // dotfile manager. Best-effort: if lstat/realpath errors, fall through.
-  try {
-    if (fs.lstatSync(absPath).isSymbolicLink()) {
-      absPath = fs.realpathSync(absPath);
-    }
-  } catch { /* target doesn't exist yet — first write — no symlink to follow */ }
+  let isLink = false;
+  try { isLink = fs.lstatSync(absPath).isSymbolicLink(); } catch { /* target doesn't exist yet — first write */ }
+  // An exclusive write must see the link itself as "already there", so it is followed only for a replacing write.
+  if (isLink && !exclusive) absPath = followSymlink(absPath);
   const dir = path.dirname(absPath);
   fs.mkdirSync(dir, { recursive: true });
   // Collision-resistant AND created exclusively (`wx`): a temp name left behind (a failed post-link cleanup) is still a hard link to
@@ -86,6 +85,17 @@ export function atomicWriteFileSyncImpl(filePath, data, {
  *   the write fail with `EEXIST` rather than replace an existing file, without a
  *   check-then-write race. Default (false) is today's atomic replace.
  */
+/**
+ * The file a link names. A DANGLING link is refused: replacing it would destroy the link, and writing through it would mean
+ * re-implementing the filesystem's own target resolution (`..` after another link) for a file that is not there.
+ */
+function followSymlink(linkPath) {
+  try { return fs.realpathSync(linkPath); } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    throw new Error(`[file-io] refusing to write ${linkPath}: it is a symlink whose target does not exist. Create the target, or remove the link.`);
+  }
+}
+
 export function atomicWriteFileSync(filePath, data, { mode, exclusive } = {}) {
   atomicWriteFileSyncImpl(filePath, data, { mode, exclusive });
 }

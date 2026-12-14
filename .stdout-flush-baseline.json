@@ -1,7 +1,7 @@
 {
   "_description": "Reachable `process.exit()` sites preceded by a stdout write, per scripts/check-stdout-flush.mjs. Drift-only ratchet: a net-new site fails, and so does an unrecorded shrink. Shrink this list; never grow it. Re-baseline deliberately with --update. The fix for an entry is `await finishAndExit(code)` from scripts/lib/cli-io.mjs.",
-  "total": 185,
-  "envelope": 89,
+  "total": 180,
+  "envelope": 84,
   "files": {
     "scripts/audit-full.mjs": 4,
     "scripts/audit-loop.mjs": 2,
@@ -83,7 +83,7 @@
     "scripts/sync-shared-audit-refs.mjs": 2,
     "scripts/sync-to-repos.mjs": 1,
     "scripts/update-auditloop.mjs": 1,
-    "scripts/ux-lock-run.mjs": 7,
+    "scripts/ux-lock-run.mjs": 2,
     "scripts/verify-anchor-contract.mjs": 1,
     "scripts/visual-audit.mjs": 3
   },
@@ -262,13 +262,8 @@
     "scripts/sync-shared-audit-refs.mjs::main::process.stdout.write->exit(0)#1",
     "scripts/sync-to-repos.mjs::main[if>then]::console.log->exit(1)#1",
     "scripts/update-auditloop.mjs::<module>[if>then/try>catch/if>then]::main() → stdout->exit(2)#1",
-    "scripts/ux-lock-run.mjs::fail::emit->exit(dynamic)#1",
-    "scripts/ux-lock-run.mjs::cmdSpec[if>then]::emit->exit(dynamic)#1",
-    "scripts/ux-lock-run.mjs::cmdSpec[if>then]::emit->exit(dynamic)#2",
     "scripts/ux-lock-run.mjs::cmdSpec[if>then]::emit->exit(6)#1",
     "scripts/ux-lock-run.mjs::cmdSpec::emit->exit(dynamic)#1",
-    "scripts/ux-lock-run.mjs::cmdVerify[if>then]::emit->exit(dynamic)#1",
-    "scripts/ux-lock-run.mjs::cmdVerify[if>then]::emit->exit(dynamic)#2",
     "scripts/verify-anchor-contract.mjs::main::console.log->exit(dynamic)#1",
     "scripts/visual-audit.mjs::main[if>then]::emit() → stdout->exit(0)#1",
     "scripts/visual-audit.mjs::main[if>then]::emit() → stdout->exit(1)#1",
