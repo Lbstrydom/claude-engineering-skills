@@ -370,6 +370,7 @@ source comments that no docs linter sees — stays valid.
 | [vcs-protocol Tech-Debt Cluster — Verification & Ledger Reconciliation](./refactor-vcs-protocol.md) | `Complete` | §4 ledger reconciliation executed 2026-08-01; no code change was ever proposed… |
 | [Visual-Audit Contract Validation Debt (2026-07-26 triage)](./refactor-visual-audit-contract-2026-07.md) | `Complete` | all 8 entries closed (7 via `visual-contract-semantic-validation.md`; `fa6e120c` 2026-08-09, see Closing Note) |
 | [Repo-Wide Reference-Integrity Gate](./reference-integrity-gate.md) | `Complete` | all three clusters implemented, converged, final-gated (consolidated Gemini APPROVE), and landed on `main`… |
+| [Memory that checks itself — reference liveness for memory notes and agent-context files](./reference-liveness-memory-check.md) | `Complete` |  |
 | [Remediation-State Fix-Lifecycle Writer (un-starve `unlocked_fixes` + the /ship missing-spec gate)](./remediation-state-fix-lifecycle.md) | `Complete` |  |
 | [Remediation-State Verification Reconciler (out-of-band, LLM-checked)](./remediation-state-verification-reconciler.md) | `Complete` |  |
 | [Repo-context budget honesty — sections fitted by priority, coverage reported](./repo-context-budget-honesty.md) | `Complete` |  |
@@ -499,6 +500,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary: REDUCE decides by reference (upstream aa0298f2)](./reduce-rehydrate-findings-by-ref-audit-summary.md) |  |
 | [Audit summary — arch-memory / symbol-index manifest transport](./refactor-arch-memory-symbol-index-2026-07-audit-summary.md) |  |
 | [Audit Summary — refactor-architecture-debt-remainder-2026-07](./refactor-architecture-debt-remainder-2026-07-audit-summary.md) |  |
+| [Code audit summary: reference liveness](./reference-liveness-memory-check-audit-summary.md) |  |
 | [Audit Summary — Requirements Layer](./requirements-layer-audit-summary.md) |  |
 | [Audit convergence summary — runs-findings write-boundary hardening](./runs-findings-write-boundary-hardening-audit-summary.md) |  |
 | [Audit Summary — symbol-index-bugs](./symbol-index-bugs-audit-summary.md) |  |

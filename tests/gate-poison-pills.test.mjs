@@ -579,6 +579,8 @@ const MANDATORY = {
   // Added 2026-10-28 (docs/plans/own-model-telemetry-pr3.md): the offline capture-column coverage gate.
   'own-model:coverage:gate': ['own-model-coverage-gate-rejects-a-config-with-no-scan-boundary'],
   'gitignore:policy:gate': ['gitignore-policy-rejects-undeclared-rules'],
+  // Added 2026-12-14 with the gate (docs/plans/reference-liveness-memory-check.md): a dead `npm run` alias in AGENTS.md.
+  'docs:context-refs:gate': ['context-refs-rejects-a-dead-alias'],
   // Added 2026-08-12 with the emit() exit-code coupling (cross-skill-command-
   // registry §2b F4). Post-2026-07-31, so a pill is mandatory. The gate does not
   // re-check the runtime coupling — that is one seam, owned by

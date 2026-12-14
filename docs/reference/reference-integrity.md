@@ -196,3 +196,25 @@ parser (the leading lookbehind includes `/`).
 of bare filenames silently absolves real typos; that is why legacy literals
 (`X.md`, `feature.md`, `my-feature.md`) were migrated to the marked form rather
 than exempted.
+
+## Reference liveness
+
+`check-doc-citations` also checks that the repo paths, `npm run` aliases and memory-index links a note names
+still exist, not only that pinned lines still match.
+
+| Invocation | Reads | Exit |
+|---|---|---|
+| `npm run docs:context-refs:gate` | `AGENTS.md`, `CLAUDE.md`, the path-rule files | fails on a stale or unchecked reference in an agent-context file |
+| `npm run memory:check` | the harness memory dir (local only; never in `check`) | report-only; an absent dir or zero references exits 1 as unmeasured |
+
+Verdicts: `ok`; `renamed`, `deleted`, `never-tracked`, `escapes-repo`, `alias-missing`, `link-missing` (stale);
+`ignored` (generated, or listed in `scripts/lib/doc-ref-exclusions.mjs`, never stale). History is consulted before
+ignore rules, so a file that was tracked and removed stays `deleted`. A path is only read as a reference when its first
+segment is a top-level directory this repo has ever had. Pinned `path:line (sha)` citations stay report-only.
+
+No `last-verified` stamp: a stored date goes stale the moment the repo moves, and re-running the check is cheap.
+In running prose a path is a directory-qualified token with a file extension (`./` allowed). An extensionless file,
+a directory or a root-level file name is read only when it is a whole inline-code span, because prose such as
+`and/or` would otherwise be read as a path.
+Symbols are not checked (too many false positives for notes that do not say which repo they are about).
+
