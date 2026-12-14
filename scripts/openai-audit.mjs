@@ -1077,7 +1077,7 @@ async function main() {
 
       const { kept, suppressed, reopened } = suppressReRaises(result.findings, ledger, { changedFiles: [] });
       result.findings = [...kept, ...reopened];
-      result._suppression = { kept: kept.length, suppressed: suppressed.length, reopened: reopened.length };
+      result._suppression = { kept: kept.length, suppressed: suppressed.length, reopened: reopened.length, suppressedFindings: suppressed.map((s) => s.finding) };
 
       process.stderr.write(`  [plan-r2] Post-suppression: Kept ${kept.length} | Suppressed ${suppressed.length} | Reopened ${reopened.length}\n`);
     }
