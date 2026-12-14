@@ -13,13 +13,12 @@ description: |
   Full command syntax: see the Usage section in this skill.
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -369,6 +368,6 @@ situations — read them only when the trigger applies.
 | `references/artifact-context.md` | Why --with-artifact beats more architecture context, what the policy pack attaches, and the context budgets. | Step 0 — deciding whether to override arch auto-attach, OR the user asks why/what the artifact and policy pack send. |
 | `references/debate-round.md` | Step 3 debate rendering — the debate block template and the debateSkipped reasons and skipped-block template. | Step 3 — the helper JSON has a non-empty `debate` array or a non-null `debateSkipped`. |
 | `references/synthesis-and-capture.md` | Why the synthesis keeps a one-voice-only row (dated A/B), and how the automatic arm-eval capture behaves. | Step 4/4.5 — asked why the one-voice row exists, OR what the arm-eval capture did. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /brainstorm —

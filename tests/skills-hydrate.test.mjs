@@ -26,7 +26,7 @@ import {
 import { displayDlx } from '../scripts/lib/package-manager.mjs';
 import { MANIFEST_RELATIVE_PATH } from '../scripts/lib/sync-manifest.mjs';
 import {
-  markerNamedNpmScripts, checkMarkerRemedies, checkDocumentedRecipes,
+  checkMarkerCommand, checkMarkerRemedies, checkDocumentedRecipes,
   MARKER_BLOCK, PENDING_NOTE_READ_RECIPE, PENDING_NOTE_WRITE_RECIPE,
   CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy, hydrateRecipeVintage, HYDRATE_BOOTSTRAP_DEST,
 } from '../scripts/lib/worktree-preflight.mjs';
@@ -249,10 +249,20 @@ describe('resolveMainWorktree', () => {
 });
 
 describe('checkMarkerRemedies — the gate on the gate', () => {
-  it('derives the script name from MARKER_BLOCK, not a hard-coded copy', () => {
-    // Derived, so an edit to the remedy cannot drift from what is verified.
-    assert.deepEqual(markerNamedNpmScripts(), ['skills:hydrate']);
-    assert.ok(MARKER_BLOCK.includes('npm run skills:hydrate'));
+  it('the block names its command by path, and the path exists here', () => {
+    const r = checkMarkerCommand(path.resolve(import.meta.dirname, '..'));
+    assert.deepEqual(r, { ok: true, aliases: [], paths: ['scripts/hydrate-bootstrap.mjs'], missingPaths: [] });
+  });
+
+  it('fails the retired alias spelling, a missing path, and a block naming no command', () => {
+    const root = path.resolve(import.meta.dirname, '..');
+    const old = checkMarkerCommand(root, { block: '> Run\n> `npm run skills:hydrate` first' });
+    assert.equal(old.ok, false);
+    assert.deepEqual(old.aliases, ['skills:hydrate']);
+    const gone = checkMarkerCommand(root, { block: '`node scripts/no-such-file.mjs`' });
+    assert.equal(gone.ok, false);
+    assert.deepEqual(gone.missingPaths, ['scripts/no-such-file.mjs']);
+    assert.equal(checkMarkerCommand(root, { block: 'no command here' }).ok, false);
   });
 
   it('passes when package.json defines every named script', () => {

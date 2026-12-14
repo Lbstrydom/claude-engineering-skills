@@ -17,13 +17,12 @@ description: |
 allowed-tools: Bash(node scripts/cross-skill.mjs preview-gate --format human)
 ---
 
-> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> `scripts/.claude-skills/` is absent (`git worktree add` does not populate it),
-> so every command below that uses it dies on `MODULE_NOT_FOUND`. Run
-> `npm run skills:hydrate` first; if no such script exists,
-> `references/worktree-preflight.md` holds the entry to add (ask the user first:
-> it edits `package.json`). Keys are not copied: put them in
-> `~/.audit-loop.env`, which every worktree reads.
+> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
+> not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run
+> `node scripts/hydrate-bootstrap.mjs` first; if that file is absent,
+> `references/worktree-preflight.md` says how to get it. Keys are not copied:
+> put them in `~/.audit-loop.env`, which every worktree reads.
 
 ## Usage
 
@@ -614,6 +613,6 @@ situations — read them only when the trigger applies.
 | `references/clustered-execution.md` | Step 3C detail — cluster-state schema, author-tier hint, scope-flag incident, 4a measurement, round-2 rationale. | Step 3C — first read/write of `.audit/cycle-cluster-state.json`, an `author-tier:` hint, OR a cluster's scope, class or gate is contested. |
 | `references/orchestration-rationale.md` | Why /cycle's linear steps are shaped as they are — inline dispatch, plan deps, empty-diff guard, persona URL, ship. | A linear step's rule (Steps 0–7, outside 3C) is questioned or looks safe to skip. |
 | `references/ci-wait.md` | Step 7 CI wait - every check on the pushed head, into the done report; no merging. | Step 7 - a PR was pushed; before the done report. |
-| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND this repo has no `skills:hydrate` script. |
+| `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | A command dies with `MODULE_NOT_FOUND` in a linked worktree AND the hydrate bootstrap file is absent. |
 
 — end of /cycle —

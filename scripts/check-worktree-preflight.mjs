@@ -34,6 +34,7 @@ import {
   EXEMPTIONS,
   checkSkill,
   checkMarkerRemedies,
+  checkMarkerCommand,
   checkDocumentedRecipes,
   skillsInvokingSyncedTooling,
 } from './lib/worktree-preflight.mjs';
@@ -86,7 +87,9 @@ function main() {
   const remedies = checkMarkerRemedies(ROOT);
   // Every documented copy of a canonical recipe must still quote the constant.
   const recipes = checkDocumentedRecipes(ROOT);
-  const ok = failures.length === 0 && remedies.ok && recipes.ok;
+  // The command the block prints is named by path, and the path exists.
+  const command = checkMarkerCommand(ROOT);
+  const ok = failures.length === 0 && remedies.ok && recipes.ok && command.ok;
 
   if (json) {
     process.stdout.write(`${JSON.stringify({
@@ -96,6 +99,7 @@ function main() {
       failures,
       remedies,
       recipes,
+      command,
     }, null, 2)}\n`);
     return finishAndExit(ok ? 0 : 1);
   }
@@ -110,9 +114,19 @@ function main() {
     }
   }
 
+  if (!command.ok) {
+    const code = command.aliases.length ? 'wtpf/marker-names-alias' : 'wtpf/marker-path-missing';
+    process.stdout.write(
+      `${R}✗${X} MARKER_BLOCK ${D}${code} — name the command as \`node scripts/…\` by a path that exists `
+      + `(aliases: ${command.aliases.join(', ') || 'none'}; missing: ${command.missingPaths.join(', ') || 'none'}; `
+      + `paths named: ${command.paths.length}).${X}\n`,
+    );
+    process.stderr.write(`${code} scripts/lib/worktree-preflight.mjs:MARKER_BLOCK\n`);
+  }
+
   if (remedies.missing.length > 0) {
     process.stdout.write(
-      `${R}✗${X} package.json ${D}wtpf/remedy-missing — the marker tells readers to run `
+      `${R}✗${X} package.json ${D}wtpf/remedy-missing — the preflight remedy runs `
       + `${remedies.missing.map(n => `\`npm run ${n}\``).join(', ')}, which package.json does not define. `
       + `Add the script (it must ride on TRACKED content to reach a worktree at all).${X}\n`,
     );
@@ -153,7 +167,7 @@ function main() {
       process.stderr.write(`wtpf/remedy-circular package.json:scripts.${name}\n`);
     }
     process.stderr.write(
-      `${R}The worktree-preflight marker prescribes a remedy package.json does not define, `
+      `${R}The worktree-preflight reference prescribes a remedy package.json does not define, `
       + `or defines in a place a fresh worktree cannot reach, `
       + `so the instruction cannot be followed where it is printed.${X}\n`,
     );

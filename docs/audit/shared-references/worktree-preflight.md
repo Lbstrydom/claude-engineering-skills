@@ -6,8 +6,9 @@ summary: Worktree preflight remedy — the skills:hydrate npm script to add when
 
 The SKILL.md marker says: in a linked git worktree `scripts/.claude-skills/` is
 absent (it is gitignored, so `git worktree add` does not populate it), and every
-command that uses it dies on a bare `MODULE_NOT_FOUND`. The fix is the
-`skills:hydrate` npm script, which copies the tooling tree in from the main checkout.
+command that uses it dies on a bare `MODULE_NOT_FOUND`. The fix is the tracked
+bootstrap the marker names, which copies the tooling tree in from the main checkout.
+Hooks and fleet messages run it through a `skills:hydrate` script in `package.json`.
 
 This is the canonical copy. Consuming skills carry a
 `references/worktree-preflight.md` synced by

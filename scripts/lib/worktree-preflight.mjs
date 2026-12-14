@@ -67,13 +67,12 @@ export const CONSUMER_HYDRATE_NPM_SCRIPT = `"skills:hydrate": "node ${HYDRATE_BO
  * reaches the same reader. `checkSkill` pins `CONSUMER_HYDRATE_NPM_SCRIPT` in that
  * file byte-for-byte, so moving the recipe kept the anti-drift property.
  */
-export const MARKER_BLOCK = `> **Worktree preflight** — in a linked git worktree the gitignored tooling tree
-> \`scripts/.claude-skills/\` is absent (\`git worktree add\` does not populate it),
-> so every command below that uses it dies on \`MODULE_NOT_FOUND\`. Run
-> \`npm run skills:hydrate\` first; if no such script exists,
-> \`references/worktree-preflight.md\` holds the entry to add (ask the user first:
-> it edits \`package.json\`). Keys are not copied: put them in
-> \`~/.audit-loop.env\`, which every worktree reads.`;
+export const MARKER_BLOCK = `> **Worktree preflight** — in a linked git worktree of a consumer repo the
+> gitignored \`scripts/.claude-skills/\` tree is absent (\`git worktree add\` does
+> not populate it), so commands that use it die on \`MODULE_NOT_FOUND\`. Run
+> \`node ${LAYOUT_CONSTANTS.HYDRATE_BOOTSTRAP_SRC}\` first; if that file is absent,
+> \`references/worktree-preflight.md\` says how to get it. Keys are not copied:
+> put them in \`~/.audit-loop.env\`, which every worktree reads.`;
 
 /** The shared reference every in-scope skill carries, holding the hydrate recipe. */
 export const PREFLIGHT_REFERENCE = 'worktree-preflight.md';
@@ -103,26 +102,31 @@ export const PREFLIGHT_REFERENCE = 'worktree-preflight.md';
 export const MARKER_KEY = '**Worktree preflight**';
 
 /**
- * Every `npm run <script>` the marker block instructs the reader to run.
+ * Does the marker block name its command BY PATH, and does that path exist?
  *
- * Derived from `MARKER_BLOCK` rather than hard-coded, so a future edit to the
- * remedy cannot drift from what gets verified — the same reason the block is
- * one constant instead of 16 paragraphs.
+ * Synced content must not name an `npm run` alias (AGENTS.md, seven shapes #5): the
+ * sync rewrites a `node scripts/…` path into the consumer layout and cannot rewrite an
+ * alias, which exists only where a consumer added it by hand. A block naming no command
+ * at all fails too, so the check cannot pass having read nothing.
  *
- * @param {string} [block]
- * @returns {string[]} script names, de-duplicated, in order of appearance
+ * @param {string} rootDir
+ * @param {{block?: string, fileExists?: (p: string) => boolean}} [io]
+ * @returns {{ok: boolean, aliases: string[], paths: string[], missingPaths: string[]}}
  */
-export function markerNamedNpmScripts(block = MARKER_BLOCK) {
-  const names = [];
-  // Tolerates the backslash-escaped backticks the constant carries in source.
-  for (const m of block.matchAll(/npm run ([a-z0-9:_-]+)/gi)) {
-    if (!names.includes(m[1])) names.push(m[1]);
-  }
-  return names;
+export function checkMarkerCommand(rootDir, io = {}) {
+  const block = io.block ?? MARKER_BLOCK;
+  const exists = io.fileExists ?? fs.existsSync;
+  const aliases = [...block.matchAll(/\b(?:npm|pnpm|yarn|bun) run ([a-z0-9:_-]+)/gi)].map((m) => m[1]);
+  const paths = [...block.matchAll(/\bnode (scripts\/[\w./-]+\.mjs)/g)].map((m) => m[1]);
+  const missingPaths = paths.filter((p) => !exists(path.join(rootDir, p)));
+  return { ok: aliases.length === 0 && paths.length > 0 && missingPaths.length === 0, aliases, paths, missingPaths };
 }
 
+/** The package.json script names a consumer's hydrate entry uses, read off the documented recipe. */
+const REMEDY_SCRIPT_NAMES = Object.freeze(Object.keys(JSON.parse(`{${CONSUMER_HYDRATE_NPM_SCRIPT}}`)));
+
 /**
- * Does every script the marker names actually EXIST in `package.json`?
+ * Is the consumer's `skills:hydrate` entry (which hooks and fleet messages run) usable?
  *
  * **Why this is a gate and not a note** (added 2026-08-14). The marker check
  * above proves the block is PRESENT in all 16 skills. It never asked whether
@@ -159,7 +163,7 @@ export function markerNamedNpmScripts(block = MARKER_BLOCK) {
 export function checkMarkerRemedies(rootDir, io = {}) {
   const read = io.readPackageJson
     ?? ((dir) => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf-8')));
-  const checked = markerNamedNpmScripts();
+  const checked = [...REMEDY_SCRIPT_NAMES];
   let scripts = {};
   try {
     scripts = read(rootDir)?.scripts ?? {};

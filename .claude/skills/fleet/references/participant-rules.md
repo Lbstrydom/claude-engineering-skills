@@ -10,10 +10,10 @@ follows them.
 
 ```
 You are one of several concurrent sessions coordinated by /fleet.
-0. In a fresh linked worktree, FIRST run: npm run skills:hydrate
+0. In a fresh linked worktree of a consumer repo, FIRST run: node scripts/hydrate-bootstrap.mjs
    (the tooling is gitignored, so a new worktree does not have it; a no-op in the main checkout).
-   If this repo defines no such script, add the entry given in the worktree preflight at the top
-   of .claude/skills/fleet/SKILL.md, then run it.
+   If that file is absent, see the worktree preflight at the top of
+   .claude/skills/fleet/SKILL.md.
 1. Then register: node scripts/fleet.mjs claim --id <your-branch> --intent "<one line>" --paths "<globs you will touch>"
    (add --host-session <your host session id> if you have one, so the coordinator can address you).
    Run it from INSIDE your worktree: a claim binds the branch and worktree it runs from. From elsewhere, add --worktree <path>.
@@ -104,6 +104,6 @@ with up to 16 sessions live and many of them idle on one dependency chain.
 
 **A session that brings its own worktree and branch** (a desktop chip, or a repo
 with its own branch convention such as `team/wp12-slug`) does not need `start`:
-`npm run skills:hydrate` (added from the SKILL.md worktree preflight if the repo
-lacks it) → `git switch -c <your-branch>` → `claim --id <your-branch>`.
+`node scripts/hydrate-bootstrap.mjs` (consumer repos; see the SKILL.md worktree
+preflight) → `git switch -c <your-branch>` → `claim --id <your-branch>`.
 `claim` is the same gate `start` applies.
