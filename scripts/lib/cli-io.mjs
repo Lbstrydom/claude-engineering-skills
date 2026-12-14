@@ -86,7 +86,8 @@ export function ensureDir(dir) {
   try {
     fs.mkdirSync(dir, { recursive: true });
   } catch (err) {
-    if (err.code !== 'EEXIST') throw err;
+    // Recursive mkdir succeeds on an existing directory, so EEXIST means something else occupies the path.
+    if (err.code !== 'EEXIST' || !fs.statSync(dir).isDirectory()) throw err;
   }
 }
 

@@ -411,11 +411,13 @@ export function repoScopeLabels(identities, registry = []) {
   const seen = new Set(identities.length > 0 ? [identities[0].uuid] : []);
   const norm = (p) => (p ? (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p)) : null);
   let anonymous = 0;
+  // A registry alias may itself look like `sibling-<n>`: that name belongs to its consumer, never to a generated label.
+  const registered = new Set(registry.map((r) => r?.alias));
   for (const { uuid, path: where } of identities.slice(1)) {
     if (seen.has(uuid)) continue;
     seen.add(uuid);
     const hit = registry.find((r) => ALIAS_RE.test(r?.alias ?? '') && norm(where) && norm(r.path) === norm(where));
-    anonymous += hit ? 0 : 1;
+    if (!hit) do { anonymous += 1; } while (registered.has(`sibling-${anonymous}`));
     const label = hit ? hit.alias : `sibling-${anonymous}`;
     if (!labels.includes(label)) labels.push(label);
   }
