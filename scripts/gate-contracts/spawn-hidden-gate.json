@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "gate": "spawn:hidden:gate",
+  "guards": "scripts and hooks spawn child processes hidden by default: no new direct use of child_process outside scripts/lib/child-process.mjs",
+  "gates": [
+    {
+      "id": "spawn-hidden-gate-detects-a-new-direct-child-process-use",
+      "kind": "executable",
+      "statedIn": "AGENTS.md",
+      "stated": "Spawn through `scripts/lib/child-process.mjs`, never `node:child_process`",
+      "implementation": "scripts/check-hidden-spawns.mjs",
+      "tests": [
+        "tests/hidden-spawns.test.mjs",
+        "tests/gate-poison-pills.test.mjs"
+      ],
+      "proof": "process",
+      "oracle": "poison-pill",
+      "poisonPill": {
+        "isolation": "tmpdir",
+        "argv": [
+          "scripts/check-hidden-spawns.mjs"
+        ],
+        "overlay": {
+          ".hidden-spawn-baseline.json": "tests/fixtures/poison/hidden-spawn-baseline-understated.json"
+        },
+        "expectExit": 1,
+        "expectStderr": "DRIFT",
+        "why": "The real baseline with 12 identities removed: the tree as it would look if twelve new direct child_process uses had landed. Each can open a visible console window on Windows when its parent has no console, and nothing fails anywhere else: the call works, tests pass, only a window flashes."
+      }
+    }
+  ]
+}
