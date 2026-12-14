@@ -122,6 +122,7 @@ describe('--depth', () => {
     assert.equal(parseDepthArg([], {}).requested, 'auto');
     assert.equal(parseDepthArg(['--depth', 'light'], {}).requested, 'light');
     assert.ok(parseDepthArg(['--depth'], {}).error);
+    assert.ok(parseDepthArg(['--depth', 'light', '--depth', 'full'], {}).error);
     assert.ok(parseDepthArg(['--depth', 'ful'], {}).error);
     assert.ok(parseDepthArg([], { AUDIT_DEPTH: 'light' }).error);
     assert.equal(parseDepthArg([], { AUDIT_DEPTH: 'full' }).requested, 'auto');

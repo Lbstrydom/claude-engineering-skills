@@ -147,6 +147,8 @@ export const stampTieredDepth = (result) => Object.assign(result, {
  */
 export function parseDepthArg(args, env = process.env) {
   const i = args.indexOf('--depth');
+  // A second one would be ignored, so `--depth light --depth full` would run light.
+  if (i !== args.lastIndexOf('--depth')) return { error: '--depth given more than once' };
   const requested = i === -1 ? 'auto' : args[i + 1];
   if (!DEPTH_ARGS.includes(requested)) return { error: `--depth must be one of ${DEPTH_ARGS.join('|')} (got: ${requested ?? 'nothing'})` };
   if (env.AUDIT_DEPTH && env.AUDIT_DEPTH !== 'full') return { error: `--depth must be one of ${DEPTH_ARGS.join('|')}; AUDIT_DEPTH accepts only "full" (got: ${env.AUDIT_DEPTH})` };
