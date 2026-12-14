@@ -481,7 +481,7 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 > [`gitignore-policy.md`](docs/reference/gitignore-policy.md).
 >
 > **An exit that stdout can reach must drain first.** On Windows a piped
-> `process.stdout` is asynchronous — `npm run x`, `x | tee` and every CI capture
+> `process.stdout` is asynchronous — an `npm run` script, a `| tee` and every CI capture
 > are pipes — so `process.exit()` **discards whatever has not flushed**, and a
 > truncated JSON envelope reads to its caller as a parse error blamed on the wrong
 > thing. Use **`await finishAndExit(code)`** ([cli-io.mjs](scripts/lib/cli-io.mjs))

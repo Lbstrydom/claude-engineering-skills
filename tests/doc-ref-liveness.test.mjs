@@ -47,7 +47,7 @@ before(() => {
   git('commit', '-q', '-m', 'B');
   write('fresh/new.js', 'f\n');
 });
-after(() => fs.rmSync(REPO, { recursive: true, force: true }));
+after(() => fs.rmSync(REPO, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
 
 describe('extractReferences', () => {
   const vocabulary = new Set(['src']);
@@ -59,8 +59,16 @@ describe('extractReferences', () => {
   it('skips globs, placeholders, URLs and fenced blocks', () => {
     assert.deepEqual(refs('src/*.js src/<name>.js https://x.dev/src/a.js\n```\nsrc/fenced.js\n```'), []);
   });
-  it('reads npm aliases, not wildcard families or placeholders', () => {
-    assert.deepEqual(refs('`npm run good:alias`. `npm run plans:*` `npm run x`', ['npm']), ['good:alias']);
+  it('reads npm aliases, one-character ones too, and not wildcard families', () => {
+    assert.deepEqual(refs('`npm run good:alias`. `npm run plans:*` `npm run x`', ['npm']), ['good:alias', 'x']);
+  });
+  it('reads extensionless, directory and root names only from a whole code span', () => {
+    const opts = { vocabulary, rootNames: new Set(['package.json']), kinds: ['path'] };
+    const got = extractReferences('`src/run` `src/lib/` `package.json` `and/or` `n/a` src/bare package.json', opts);
+    assert.deepEqual(got.map((r) => r.ref), ['src/run', 'src/lib', 'package.json']);
+  });
+  it('reads a ./ prefix as the same path', () => {
+    assert.deepEqual(refs('./src/a.js ../src/b.js'), ['src/a.js']);
   });
   it('gives a pinned path to the pin alone', () => {
     assert.deepEqual(refs('src/a.js:3 (abc1234)', ['path']), []);
@@ -91,6 +99,36 @@ describe('scanReferences verdicts', () => {
   it('still sees references under a top-level directory removed whole', () => {
     assert.equal(verdictOf(scan('wholedir/only.js'), 'wholedir/only.js'), 'deleted');
   });
+  it('sees a file removed by the merge commit itself', () => {
+    git('checkout', '-q', '-b', 'side');
+    write('src/side.js', 's\n');
+    git('add', 'src/side.js');
+    git('commit', '-q', '-m', 'side');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-ff', '--no-commit', 'side');
+    git('rm', '-q', '-f', 'src/live.js');
+    git('commit', '-q', '-m', 'merge dropping live.js');
+    try {
+      assert.equal(verdictOf(scan('src/live.js'), 'src/live.js'), 'deleted');
+    } finally {
+      git('reset', '-q', '--hard', 'HEAD~1');
+      git('branch', '-q', '-D', 'side');
+    }
+  });
+  it('reports a removed directory and a removed root file', () => {
+    assert.equal(verdictOf(scan('`wholedir`/x `wholedir/`'), 'wholedir'), 'deleted');
+    write('ROOT.md', 'r\n');
+    git('add', 'ROOT.md');
+    git('commit', '-q', '-m', 'root');
+    git('rm', '-q', 'ROOT.md');
+    git('commit', '-q', '-m', 'rm root');
+    assert.equal(verdictOf(scan('see `ROOT.md`'), 'ROOT.md'), 'deleted');
+  });
+  it('keeps a generated file exempt while another removed path is still reported', () => {
+    const r = scan('docs/architecture-map.md src/gone.js', { kinds: ['path'] });
+    assert.equal(r.findings.find((f) => f.ref === 'src/gone.js').verdict, 'deleted');
+    assert.ok(!r.findings.some((f) => f.ref === 'docs/architecture-map.md' && f.verdict !== 'ignored'));
+  });
   it('costs a constant number of git calls however many paths are missing', () => {
     const reader = createGitReader({ repoRoot: REPO });
     scan('src/gone.js src/never.js src/other.js src/more.js', { reader });
@@ -108,7 +146,7 @@ describe('scanReferences verdicts', () => {
       const r = scanReferences([{ label: 'n.md', text: 'npm run good:alias' }], { repoRoot: dir, kinds: ['npm'] });
       assert.equal(r.summary.unresolvedGated, 1);
       assert.equal(r.summary.complete, false);
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
   it('pins never count toward the gated references', () => {
     assert.equal(gatedCount(scan('src/live.js:1 (deadbee)', { kinds: ['pin'] }).summary), 0);
@@ -132,7 +170,7 @@ describe('inputs', () => {
     fs.writeFileSync(path.join(dir, 'MEMORY.md'), 'x\n');
     fs.writeFileSync(path.join(dir, 'b.md'), 'y\n');
   });
-  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
 
   it('reads direct markdown children', () => {
     const r = readMemoryInputs(dir);

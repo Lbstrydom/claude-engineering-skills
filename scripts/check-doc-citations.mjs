@@ -39,7 +39,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
-import { scanDocuments } from './lib/doc-citations.mjs';
+import { LIMITS, scanDocuments } from './lib/doc-citations.mjs';
 import { REFERENCE_KINDS, gatedCount, scanReferences } from './lib/doc-ref-liveness.mjs';
 import { readContextInputs, readMemoryInputs } from './lib/doc-ref-inputs.mjs';
 import { resolveMainRoot } from './lib/pinned-worktree/paths.mjs';
@@ -54,8 +54,20 @@ const VALUE_FLAGS = ['--format', '--repo-root', '--kinds'];
 
 const VERDICT_COLOUR = { ok: G, moved: Y, drifted: R, unresolvable: R };
 
+/** Named documents, bounded the same way as the other two input sets. */
+function readDocumentInputs(docs) {
+  const inputs = [];
+  const inputErrors = [];
+  docs.forEach((d, i) => {
+    if (i >= LIMITS.documentsPerRun) inputErrors.push({ label: d, reason: 'document-budget' });
+    else if (fs.statSync(d).size > LIMITS.documentBytes) inputErrors.push({ label: d, reason: 'document-too-large' });
+    else inputs.push({ label: d, text: fs.readFileSync(d, 'utf8') });
+  });
+  return { inputs, inputErrors };
+}
+
 /** `--memory`, `--agent-context` or `--kinds`: the liveness scan. Sets the exit code, never exits. */
-async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds }) {
+async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds, requireCitations }) {
   const fail = (message) => { process.stderr.write(`${R}${message}${X}\n`); process.exitCode = 1; };
   let inputs;
   let inputErrors = [];
@@ -72,7 +84,7 @@ async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContex
   } else if (agentContext) {
     ({ inputs, inputErrors } = readContextInputs(repoRoot));
   } else {
-    inputs = docs.map((d) => ({ label: d, text: fs.readFileSync(d, 'utf8') }));
+    ({ inputs, inputErrors } = readDocumentInputs(docs));
   }
 
   const { summary, findings } = scanReferences(inputs, { repoRoot, kinds, memoryEntries, inputErrors });
@@ -100,7 +112,9 @@ async function runLiveness({ docs, repoRoot, asJson, gating, memory, agentContex
   if ((memory || agentContext || gating) && kinds.some((k) => k !== 'pin') && measured === 0) {
     return fail('unmeasured: 0 gated references parsed. A clean report over zero references is not a pass.');
   }
-  if (gating && (summary.stale > 0 || summary.unresolvedGated > 0 || !summary.complete)) {
+  if (requireCitations && summary.parsed.pin === 0) return fail('--require-citations: parsed 0 pinned citations.');
+  // Report-only covers stale references, never a scan that did not check everything.
+  if (!summary.complete || (gating && summary.stale > 0)) {
     process.stderr.write(`${R}stale or unchecked reference(s): fix the reference in the file named above.${X}\n`);
     process.exitCode = 1;
   }
@@ -132,7 +146,7 @@ async function main() {
   const kindsArg = flagValue('--kinds');
   const kinds = kindsArg
     ? kindsArg.split(',').map((k) => k.trim())
-    : (memory || agentContext ? REFERENCE_KINDS.filter((k) => memory || k !== 'index-link') : ['pin']);
+    : (memory || agentContext || gating ? REFERENCE_KINDS.filter((k) => memory || k !== 'index-link') : ['pin']);
   const badKind = kinds.find((k) => !REFERENCE_KINDS.includes(k));
   if (badKind !== undefined || (argv.includes('--kinds') && !kindsArg)) {
     process.stderr.write(`${R}--kinds takes a comma list of ${REFERENCE_KINDS.join('|')}${X}\n`);
@@ -140,6 +154,14 @@ async function main() {
   }
   if ((memory && agentContext) || ((memory || agentContext) && docs.length > 0)) {
     process.stderr.write(`${R}--memory and --agent-context take no documents and not each other${X}\n`);
+    process.exit(2);
+  }
+  if (gating && !kinds.some((k) => k !== 'pin')) {
+    process.stderr.write(`${R}--gating needs a gated kind (path, npm): pins never gate${X}\n`);
+    process.exit(2);
+  }
+  if (!memory && kinds.includes('index-link')) {
+    process.stderr.write(`${R}--kinds index-link needs --memory${X}\n`);
     process.exit(2);
   }
   const liveness = memory || agentContext || gating || kindsArg !== null;
@@ -158,7 +180,7 @@ async function main() {
 
   if (liveness) {
     try {
-      await runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds });
+      await runLiveness({ docs, repoRoot, asJson, gating, memory, agentContext, kinds, requireCitations: argv.includes('--require-citations') });
     } catch (err) {
       process.stderr.write(`${R}check-doc-citations: scan failed — ${err.message}${X}\n`);
       process.exitCode = 1;

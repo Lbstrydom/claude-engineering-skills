@@ -213,5 +213,8 @@ ignore rules, so a file that was tracked and removed stays `deleted`. A path is 
 segment is a top-level directory this repo has ever had. Pinned `path:line (sha)` citations stay report-only.
 
 No `last-verified` stamp: a stored date goes stale the moment the repo moves, and re-running the check is cheap.
+In running prose a path is a directory-qualified token with a file extension (`./` allowed). An extensionless file,
+a directory or a root-level file name is read only when it is a whole inline-code span, because prose such as
+`and/or` would otherwise be read as a path.
 Symbols are not checked (too many false positives for notes that do not say which repo they are about).
 

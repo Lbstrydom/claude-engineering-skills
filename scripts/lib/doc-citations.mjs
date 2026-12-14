@@ -188,7 +188,7 @@ export function createGitReader({ repoRoot, limits = LIMITS, now = () => Date.no
       if (budget()) return { ok: false, reason: budget() };
       try {
         const tokens = git(
-          ['log', '-z', '--diff-filter=DR', '-M', '--name-status', '--format=%x00%H'],
+          ['log', '-z', '--diff-merges=first-parent', '--diff-filter=DR', '-M', '--name-status', '--format=%x00%H'],
           { maxBuffer: limits.historyBytes },
         ).toString('utf8').split('\0').map((t) => t.replace(/^\n+/, ''));
         const removed = new Map();

@@ -22,7 +22,12 @@ export const GATED_KINDS = Object.freeze(['path', 'npm', 'index-link']);
 export const STALE_VERDICTS = Object.freeze(['renamed', 'deleted', 'never-tracked', 'escapes-repo', 'alias-missing', 'link-missing']);
 
 /** A directory-qualified file token. Lookbehind keeps `a/b.md` inside a longer path or URL from matching. */
-const PATH_RE = /(?<![\w./-])((?:[\w.-]+\/)+[\w.@-]*[\w@-]\.[A-Za-z0-9]+)(?![\w/*-])/g;
+const PATH_RE = /(?<![\w./-])(?:\.\/)?((?:[\w.-]+\/)+[\w.@-]*[\w@-]\.[A-Za-z0-9]+)(?![\w/*-])/g;
+/**
+ * A whole inline-code span is a MARKED reference, so it may name what prose cannot safely: an
+ * extensionless file or directory (`scripts/lib`), or a root-level file (`package.json`).
+ */
+const SPAN_RE = /`(?:\.\/)?((?:[\w.@-]+\/)*[\w.@-]*[\w@-])(\/?)`/g;
 const NPM_RE = /npm run ([A-Za-z][\w:.-]*)(\*?)/g;
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+\.md)\)/g;
 /** An index-link target must be a direct child of the memory dir. */
@@ -38,27 +43,41 @@ function maskPins(lineText, pins) {
 
 /**
  * @param {string} text
- * @param {{vocabulary: Set<string>, kinds: string[], isIndex?: boolean}} opts
+ * @param {{vocabulary: Set<string>, kinds: string[], isIndex?: boolean, rootNames?: Set<string>}} opts
  * @returns {Array<{kind: string, ref: string, docLine: number}>}
  */
-export function extractReferences(text, { vocabulary, kinds, isIndex = false }) {
+export function extractReferences(text, { vocabulary, kinds, isIndex = false, rootNames = new Set() }) {
   const fences = fencedRanges(text);
   const inFence = (i) => fences.some(([a, b]) => i >= a && i <= b);
-  const pins = extractCitations(text).filter((c) => c.kind !== 'unpinned');
+  const pinsByLine = new Map();
+  for (const c of extractCitations(text)) {
+    if (c.kind === 'unpinned') continue;
+    if (!pinsByLine.has(c.docLine)) pinsByLine.set(c.docLine, []);
+    pinsByLine.get(c.docLine).push(c);
+  }
   const out = [];
   text.split('\n').forEach((raw, idx) => {
     if (inFence(idx)) return;
-    const line = maskPins(raw, pins.filter((p) => p.docLine === idx + 1));
+    const line = maskPins(raw, pinsByLine.get(idx + 1) ?? []);
     const docLine = idx + 1;
     if (kinds.includes('path')) {
+      const bare = new Set();
       for (const m of line.matchAll(PATH_RE)) {
-        if (vocabulary.has(m[1].split('/')[0])) out.push({ kind: 'path', ref: m[1], docLine });
+        if (!vocabulary.has(m[1].split('/')[0])) continue;
+        bare.add(m[1]);
+        out.push({ kind: 'path', ref: m[1], docLine });
+      }
+      for (const m of line.matchAll(SPAN_RE)) {
+        const ref = m[1];
+        // A trailing slash marks a directory, so a single segment then answers to the vocabulary.
+        const marked = ref.includes('/') || m[2] ? vocabulary.has(ref.split('/')[0]) : rootNames.has(ref);
+        if (marked && !bare.has(ref)) out.push({ kind: 'path', ref, docLine });
       }
     }
     if (kinds.includes('npm')) {
       for (const m of line.matchAll(NPM_RE)) {
         const alias = m[1].replace(/[.]+$/, '');
-        if (m[2] === '*' || /[:-]$/.test(alias) || alias.length < 2) continue; // a wildcard family or a placeholder (`x`)
+        if (m[2] === '*' || /[:-]$/.test(alias)) continue; // a wildcard family, not one alias
         out.push({ kind: 'npm', ref: alias, docLine });
       }
     }
@@ -75,16 +94,20 @@ export function extractReferences(text, { vocabulary, kinds, isIndex = false }) 
 function buildVocabulary(reader, repoRoot, fs) {
   const head = reader.headTopLevel();
   const hist = reader.removalHistory();
-  if (!head.ok || !hist.ok) return { ok: false, names: new Set() };
+  if (!head.ok || !hist.ok) return { ok: false, names: new Set(), rootNames: new Set() };
   let entries;
-  try { entries = fs.readdirSync(repoRoot, { withFileTypes: true }); } catch { return { ok: false, names: new Set() }; }
+  try { entries = fs.readdirSync(repoRoot, { withFileTypes: true }); } catch { return { ok: false, names: new Set(), rootNames: new Set() }; }
   const local = entries.filter((e) => e.isDirectory() && e.name !== '.git').map((e) => e.name);
   const ignored = reader.ignoredAmong(local.map((n) => `${n}/`));
-  if (!ignored.ok) return { ok: false, names: new Set() };
+  if (!ignored.ok) return { ok: false, names: new Set(), rootNames: new Set() };
   const names = new Set(head.names);
   for (const n of local) if (!ignored.ignored.has(`${n}/`)) names.add(n);
-  for (const p of hist.removed.keys()) if (p.includes('/')) names.add(p.split('/')[0]);
-  return { ok: true, names };
+  const rootNames = new Set(head.names);
+  for (const p of hist.removed.keys()) {
+    if (p.includes('/')) names.add(p.split('/')[0]);
+    else rootNames.add(p);
+  }
+  return { ok: true, names, rootNames };
 }
 
 /** Exists under the root; and if a symlink is on the way, its target stays inside the root. */
@@ -126,7 +149,12 @@ function resolvePaths(refs, { reader, repoRoot, fs }) {
     if (rec?.renamedTo) verdicts.set(p, { verdict: 'renamed', newPath: rec.renamedTo, sha: rec.sha });
     else if (rec) verdicts.set(p, { verdict: 'deleted', sha: rec.sha });
     else if (!hist.ok) verdicts.set(p, { verdict: 'unresolvable', reason: hist.reason });
-    else unknown.push(p);
+    else {
+      // A directory has no record of its own: it is gone when history removed files under it.
+      const under = [...hist.removed].find(([k]) => k.startsWith(`${p}/`));
+      if (under) verdicts.set(p, { verdict: 'deleted', sha: under[1].sha });
+      else unknown.push(p);
+    }
   }
   const ignored = reader.ignoredAmong(unknown);
   for (const p of unknown) {
@@ -176,11 +204,11 @@ export function scanReferences(inputs, {
     findings.push(...pins.findings.map((f) => ({ ...f, kind: 'pin' })));
   }
 
-  const vocab = kinds.includes('path') ? buildVocabulary(git, repoRoot, fs) : { ok: true, names: new Set() };
+  const vocab = kinds.includes('path') ? buildVocabulary(git, repoRoot, fs) : { ok: true, names: new Set(), rootNames: new Set() };
   if (!vocab.ok) incomplete('vocabulary');
   const all = [];
   for (const i of inputs) {
-    const refs = extractReferences(i.text, { vocabulary: vocab.names, kinds, isIndex: INDEX_NAME_RE.test(i.label) });
+    const refs = extractReferences(i.text, { vocabulary: vocab.names, rootNames: vocab.rootNames, kinds, isIndex: INDEX_NAME_RE.test(i.label) });
     all.push(...refs.map((r) => ({ ...r, document: i.label })));
   }
 

@@ -35,8 +35,8 @@ before(() => {
   fs.writeFileSync(path.join(MEM, 'note.md'), 'run npm run gone\n');
 });
 after(() => {
-  fs.rmSync(REPO, { recursive: true, force: true });
-  fs.rmSync(MEM, { recursive: true, force: true });
+  fs.rmSync(REPO, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  fs.rmSync(MEM, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 
 describe('--agent-context --gating', () => {
@@ -74,6 +74,27 @@ describe('--memory', () => {
     assert.equal(r.status, 0);
     assert.match(r.stdout, /note\.md/);
     assert.ok(!r.stdout.includes(MEM));
+  });
+});
+
+describe('option combinations', () => {
+  it('--gating gates paths and aliases without --kinds', () => {
+    context('npm run nope\n');
+    assert.equal(run(['AGENTS.md', '--gating']).status, 1);
+    context('src/a.js npm run ok\n');
+    assert.equal(run(['AGENTS.md', '--gating']).status, 0);
+  });
+  it('rejects pin-only gating and index-link outside --memory', () => {
+    assert.equal(run(['AGENTS.md', '--gating', '--kinds', 'pin']).status, 2);
+    assert.equal(run(['AGENTS.md', '--kinds', 'index-link']).status, 2);
+  });
+  it('an incomplete report-only scan exits 1', () => {
+    const big = path.join(MEM, 'big.md');
+    fs.writeFileSync(big, 'x'.repeat(2 * 1024 * 1024 + 1));
+    try { assert.equal(run(['--memory'], { FRICTION_MEMORY_DIR: MEM }).status, 1); } finally { fs.unlinkSync(big); }
+  });
+  it('--require-citations still applies to a liveness scan', () => {
+    assert.equal(run(['--agent-context', '--require-citations']).status, 1);
   });
 });
 

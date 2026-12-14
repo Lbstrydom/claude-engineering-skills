@@ -15,6 +15,7 @@
 export const GENERATED_UNTRACKED_TARGETS = new Set([
   'docs/architecture-map.md',
   'scripts/.sync-manifest.json',
+  'skills.manifest.json',
 ]);
 
 /** Files a CONSUMER repo writes or carries, which never exist in this source repo. */
@@ -23,4 +24,15 @@ export const CONSUMER_WRITTEN_TARGETS = new Set([
   '.githooks/pre-push.local',
 ]);
 
-export const isExpectedAbsent = (p) => GENERATED_UNTRACKED_TARGETS.has(p) || CONSUMER_WRITTEN_TARGETS.has(p);
+/** Retired locations that agent-context files name in order to forbid them. Absence is the claim. */
+export const RETIRED_TARGETS = new Set([
+  '.github/skills',
+  '.agents/skills',
+  '.githooks/post-merge',
+]);
+
+/** Where the sync deploys this tooling inside a CONSUMER repo; nothing lives there in this one. */
+const CONSUMER_LAYOUT_ROOT = 'scripts/.claude-skills';
+
+export const isExpectedAbsent = (p) => GENERATED_UNTRACKED_TARGETS.has(p) || CONSUMER_WRITTEN_TARGETS.has(p)
+  || RETIRED_TARGETS.has(p) || p === CONSUMER_LAYOUT_ROOT || p.startsWith(`${CONSUMER_LAYOUT_ROOT}/`);
