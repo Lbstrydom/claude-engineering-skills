@@ -433,6 +433,15 @@ describe('suppressed re-raises count towards recurrence (debt b74b6cf23c00)', ()
     assert.equal(audit.clusters[0].findingCount, 1);
     assert.equal(audit.unclusteredReraises, 0);
   });
+  it('a suppressed re-raise with a blank category is unmeasured, not linked by its section', () => {
+    const planned = (category) => ({ category, section: '§2.3 Retry', severity: 'MEDIUM', detail: 'd' });
+    const audit = clusterAuditRounds([
+      { round: 1, findings: [planned('Retry budget')] },
+      { round: 2, findings: [], suppressed: 1, suppressedFindings: [planned('   ')] },
+    ], 'plan');
+    assert.equal(audit.clusters[0].recurrence, 1);
+    assert.equal(audit.clusters[0].unkeyedSuppressed, 1);
+  });
   it('plan mode links a suppressed re-raise through its section anchor', () => {
     const planned = (category, section) => ({ category, section, severity: 'MEDIUM', detail: 'd' });
     const audit = clusterAuditRounds([

@@ -133,7 +133,7 @@ export function clusterAuditRounds(rounds, mode, { fileIndex = null } = {}) {
     const stored = r.suppressedFindings || [];
     let keyed = 0;
     for (const f of stored) {
-      const item = f?.category ? { f, round: r.round, files: cardFilesOf(f, mode, fileIndex), suppressed: true } : null;
+      const item = normaliseCategoryKey(f?.category) ? { f, round: r.round, files: cardFilesOf(f, mode, fileIndex), suppressed: true } : null;
       if (item && linkKeys(item).length) { reraises.push(item); keyed += 1; }
     }
     unkeyedSuppressed += Math.max(0, Math.max(r.suppressed || 0, stored.length) - keyed);
