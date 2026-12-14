@@ -247,6 +247,11 @@ describe('COVERAGE — no z.toJSONSchema call site escapes the registry', () => 
       ['VisualContractSchema', 'check-visual-contract-doc-drift.mjs NOT provider-facing — aged-out-acceptance-remainder.md §4 (e3da8d42). z.toJSONSchema(VisualContractSchema) is read ONLY to diff its `properties` key set against the visual-audit contract reference doc\'s own JSONC example; the JSON form is never sent to any provider, and VisualContractSchema\'s two `.refine()` calls (theme-name/surface-id uniqueness) are deliberately allowed to drop from that comparison since the drift gate compares KEY SETS, not runtime validation. The two matches (one real call site, one in this file\'s own docstring naming it) both key on this same name.'],
     ]);
 
+    // VerdictSchema is not exported, so its exemption rests on this: the declaration is exactly the flat, refinement-free one.
+    const matcher = fs.readFileSync(path.join(REPO, 'scripts', 'lib', 'model-eval', 'concern-matcher.mjs'), 'utf-8');
+    assert.match(matcher, /const VerdictSchema = z\.object\(\{\s*verdict: z\.enum\(VERDICTS\),\s*quote: z\.string\(\),\s*\}\)\.strict\(\);/,
+      'VerdictSchema changed: confirm it is still refinement-free and update this pin, or register it instead of exempting it');
+
     const unregistered = [];
     for (const file of files) {
       const src = fs.readFileSync(file, 'utf-8');

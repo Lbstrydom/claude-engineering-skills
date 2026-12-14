@@ -33,11 +33,17 @@ test('an empty replay window has explicit null statistics, never NaN or -Infinit
 });
 
 // ── G2 ─────────────────────────────────────────────────────────────────────
-test('controlRows removes its temp dir (the cleanup is in a finally, so a throw cannot leak it either)', () => {
+test('controlRows removes its temp dir (the cleanup is in a finally, so a throw cannot leak it either)', (t) => {
   const dir = mk('checklist-r4c-');
   fs.mkdirSync(path.join(dir, '.audit-loop'));
   const entry = { id: 'x', trigger: { paths: ['a/**'] }, check: 'c', incident: 'i', control: { path: 'a/b', text: 't', negativePath: 'z' } };
   fs.writeFileSync(path.join(dir, '.audit-loop', 'checklist.json'), JSON.stringify({ version: 1, entries: [entry] }));
+  // A temp root of this test's own: os.tmpdir() reads these at call time, so no other process's directories are counted.
+  const own = mk('checklist-r4-tmp-');
+  const saved = ['TMPDIR', 'TEMP', 'TMP'].map((k) => [k, process.env[k]]);
+  t.after(() => { for (const [k, v] of saved) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  for (const [k] of saved) process.env[k] = own;
+  assert.equal(os.tmpdir(), own, 'control: the redirect took');
   const leftovers = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('checklist-controls-'));
   const before = leftovers().length;
   assert.equal(controlRows({ repoRoot: dir })[0].verdict, 'pass');

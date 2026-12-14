@@ -75,16 +75,19 @@ test('--verify-frozen exits non-zero on any mismatch and zero when the instrumen
   assert.equal(JSON.parse(bad.stdout).ok, false);
 });
 
-test('--confirmation verifies the checklist it was GIVEN: a custom, non-frozen checklist is refused', () => {
+test('--confirmation verifies the checklist it was GIVEN: a custom, non-frozen checklist is refused', (t) => {
   const out = mk('checklist-conf-');
   const custom = path.join(out, 'custom.json');
   fs.writeFileSync(custom, JSON.stringify({ version: 1, entries: [E('x', { paths: ['a'] })] }));
   const r = spawnSync(process.execPath, [PILOT, '--replay', '--confirmation', '--tip', 'HEAD', '--count', '1', '--checklist', custom, '--out-dir', path.join(out, 'o')], { cwd: REPO, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /refused: the instrument is not the frozen one \(checklist differ/);
-  const ok = spawnSync(process.execPath, [PILOT, '--replay', '--confirmation', '--tip', execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(), '--skip', String(execFileSync('git', ['log', '--first-parent', '--format=%s', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).split('\n').map((l) => /\(#(\d+)\)$/.exec(l)?.[1]).filter(Boolean).map(Number).findIndex((n) => n < 380)), '--count', '1', '--out-dir', path.join(out, 'o2')], { cwd: REPO, encoding: 'utf8' });
-  assert.equal(ok.status, 0, ok.stderr);
   assert.equal(spawnSync(process.execPath, [PILOT, '--kernel', '--confirmation'], { cwd: REPO, encoding: 'utf8' }).status, 2, '--confirmation only applies to --replay');
+  // The accepting half needs history reaching below PR 380; a shallow checkout has none, and `--skip -1` is not that case.
+  const older = execFileSync('git', ['log', '--first-parent', '--format=%s', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).split('\n').map((l) => /\(#(\d+)\)$/.exec(l)?.[1]).filter(Boolean).map(Number).findIndex((n) => n < 380);
+  if (older < 0) return t.skip('shallow history: no PR below 380, so the accepting half was not run (the refusal above was)');
+  const ok = spawnSync(process.execPath, [PILOT, '--replay', '--confirmation', '--tip', execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(), '--skip', String(older), '--count', '1', '--out-dir', path.join(out, 'o2')], { cwd: REPO, encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
 });
 
 // ── item 5: no suffix fallback at the validator ─────────────────────────────

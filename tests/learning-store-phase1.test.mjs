@@ -105,18 +105,15 @@ describe('learning-store / Phase 1 per-repo filter contract (H1 fix)', () => {
     );
   });
 
-  it('all three weekly-review reads have explicit repo_id filter (grep contract)', async () => {
+  it('each weekly-review read scopes its OWN query to repo_id and binds it first (source contract)', async () => {
     const fs = await import('node:fs');
-    // M3 P3 — the contract moved with the read functions. They now live
-    // in scripts/lib/store/learning-decisions.mjs and use raw SQL with
-    // a `repo_id = $1` predicate instead of the legacy `.eq('repo_id', repoId)`.
-    // The contract is the same — each read MUST scope to repo_id.
-    const src = fs.readFileSync('scripts/lib/store/learning-decisions.mjs', 'utf-8');
-    const sqlMatches = (src.match(/WHERE\s+repo_id\s*=\s*\$1/gi) || []).length;
-    assert.ok(
-      sqlMatches >= 3,
-      `expected ≥3 "WHERE repo_id = $1" predicates in learning-decisions.mjs, found ${sqlMatches}`
-    );
+    const src = fs.readFileSync('scripts/lib/store/learning-decisions.mjs', 'utf-8').replace(/\r\n/g, '\n');
+    for (const name of ['readPendingTriageFindings', 'readNoBrainerRecommendations', 'readStaleClusters']) {
+      const body = new RegExp(`^export async function ${name}\\b[\\s\\S]*?^}`, 'm').exec(src)?.[0];
+      assert.ok(body, `${name}: not found, so its filter was not checked`);
+      // One match over one call: the predicate and its binding belong to the same query.
+      assert.match(body, /many\(\s*`[^`]*WHERE\s+repo_id\s*=\s*\$1(?=\s+(?:AND|LIMIT|ORDER)\b|\s*`)[^`]*`\s*,\s*\[\s*repoId\s*,/i, `${name}: no query of its own filters repo_id = $1 bound to repoId`);
+    }
   });
 });
 
