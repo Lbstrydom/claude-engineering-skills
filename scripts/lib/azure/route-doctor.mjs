@@ -26,6 +26,7 @@
  */
 
 import { claudeRouteReport, openAiRouteReport, classifyAzureTransportFailure } from '../azure-route-report.mjs';
+import { redactSecrets } from '../secret-patterns.mjs';
 
 const G = '\x1b[32m', R = '\x1b[31m', Y = '\x1b[33m', D = '\x1b[2m', X = '\x1b[0m';
 
@@ -35,7 +36,7 @@ const G = '\x1b[32m', R = '\x1b[31m', Y = '\x1b[33m', D = '\x1b[2m', X = '\x1b[0
  * @param {() => Promise<any>} probe
  * @returns {Promise<{outcome:'verified'|'failed', status:number|null, code:string|null, detail:string|null}>}
  */
-async function runProbe(probe) {
+export async function runProbe(probe) {
   if (!probe) return { outcome: 'skipped', status: null, code: null, detail: 'no probe wired' };
   try {
     await probe();
@@ -47,7 +48,8 @@ async function runProbe(probe) {
       status,
       code: classifyAzureTransportFailure(err),
       // Provider message only — never the request body, never a header value.
-      detail: String(err?.error?.error?.message || err?.error?.message || err?.message || '')
+      // Redact BEFORE truncating, so a cut can never leave half a key the patterns no longer match.
+      detail: redactSecrets(String(err?.error?.error?.message || err?.error?.message || err?.message || '')).text
         .replace(/\s+/g, ' ').slice(0, 160) || null,
     };
   }
