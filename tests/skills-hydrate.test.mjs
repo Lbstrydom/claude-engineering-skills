@@ -28,7 +28,7 @@ import { MANIFEST_RELATIVE_PATH } from '../scripts/lib/sync-manifest.mjs';
 import {
   checkMarkerCommand, checkMarkerRemedies, checkDocumentedRecipes,
   MARKER_BLOCK, PENDING_NOTE_READ_RECIPE, PENDING_NOTE_WRITE_RECIPE,
-  CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy, hydrateRecipeVintage, HYDRATE_BOOTSTRAP_DEST,
+  CONSUMER_HYDRATE_NPM_SCRIPT, isCircularRemedy, hydrateRecipeVintage, HYDRATE_BOOTSTRAP_DEST, circularHydrateEntry,
 } from '../scripts/lib/worktree-preflight.mjs';
 import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
 
@@ -629,6 +629,23 @@ describe('the doctor reads what a worktree made from HEAD receives (audit R1 H1/
     assert.equal(checkMarkerRemedies(root).ok, true);
     fs.appendFileSync(path.join(root, HYDRATE_BOOTSTRAP_DEST), '// a newer sync\n');
     assert.deepEqual(checkMarkerRemedies(root).bootstrapUncommitted, ['skills:hydrate'], 'HEAD holds the older blob');
+  });
+
+  it('the SYNC does not report its own not-yet-committed bootstrap revision as "not committed"', () => {
+    const root = committedConsumer(canonical);
+    fs.appendFileSync(path.join(root, HYDRATE_BOOTSTRAP_DEST), '// a newer sync\n');
+    assert.equal(circularHydrateEntry('c', root), null, 'HEAD carries a bootstrap and the entry');
+  });
+
+  it('the SYNC still reports a bootstrap or an entry that HEAD does not carry at all', () => {
+    const noFile = committedConsumer(canonical);
+    git(noFile, 'rm', '-q', '--cached', HYDRATE_BOOTSTRAP_DEST);
+    commit(noFile);
+    assert.deepEqual(circularHydrateEntry('c', noFile).bootstrapUncommitted, ['skills:hydrate']);
+
+    const noEntry = committedConsumer({});
+    fs.writeFileSync(path.join(noEntry, 'package.json'), JSON.stringify({ name: 'c', scripts: canonical }));
+    assert.deepEqual(circularHydrateEntry('c', noEntry).bootstrapUncommitted, ['skills:hydrate']);
   });
 
   it('the alias chain is compared after resolution on both sides', () => {

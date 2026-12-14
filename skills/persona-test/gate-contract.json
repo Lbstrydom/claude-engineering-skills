@@ -274,8 +274,8 @@
       "reason": "Skill-slimming resident form (Cluster B) of Step P7. Same link-persona-pair behaviour as the already-dispositioned 'A refusal exits 1 with a code naming it' line: enforced in the cross-skill command, contracted by the registry golden suite."
     },
     {
-      "line": "| `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file on stdin, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |",
-      "reason": "Reference-index row added by the Cluster B slim (the Summary column must byte-match the file's summary frontmatter). Points at the add-persona/record-correlation --stdin convention already dispositioned above; adds no gate."
+      "line": "| `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |",
+      "reason": "Reference-index row added by the Cluster B slim (the Summary column must byte-match the file's summary frontmatter). Points at the add-persona/record-correlation --payload-file convention already dispositioned above; adds no gate."
     }
   ]
 }

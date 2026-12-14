@@ -114,10 +114,11 @@ Compute `personaFindingHash()` the same way the auto-correlator does
 (`references/audit-correlation.md`) so the repair matches the row it corrects.
 **When one of the two repair cases applies, run exactly one command per
 finding being corrected** — payload via a Write-tool file under `.audit/`
-piped on `--stdin`, not a shell-quoted `--json` string or heredoc
+passed as `--payload-file`, not a shell-quoted `--json` string or heredoc
 (`references/shell-safe-payloads.md` §Manual correlation repair):
 
-1. Write `.audit/correlation-repair.json` with the Write tool:
+1. Write `.audit/correlation-repair-SUFFIX.json` (unique `SUFFIX` per
+   invocation) with the Write tool:
    ```json
    {
      "personaSessionId": "the sessionId from Phase 6",
@@ -130,9 +131,9 @@ piped on `--stdin`, not a shell-quoted `--json` string or heredoc
      "matchRationale": "one line"
    }
    ```
-2. Pipe it in:
+2. Pass the path (do not pipe: PowerShell 5.1 corrupts non-ASCII text):
    ```bash
-   cat .audit/correlation-repair.json | node scripts/cross-skill.mjs record-correlation --stdin
+   node scripts/cross-skill.mjs record-correlation --payload-file .audit/correlation-repair-SUFFIX.json
    ```
 
 Idempotent (dedupes on session + hash + audit finding). Do **not** loop this

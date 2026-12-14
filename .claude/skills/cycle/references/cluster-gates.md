@@ -57,7 +57,7 @@ Three properties stop this becoming an escape hatch, and all three are load-bear
 
 ## Convergence test scope
 
-**Convergence test scope — run the BROADEST suite, not unit-only (load-bearing for destructive clusters).** When "iterate to green" runs the project's tests at the cluster boundary, use the widest command the repo defines (`test:all` / `test:integration` / `test:e2e` — fall back to plain `test` / the full `node --test`), **never `test:unit` alone** (→ `references/clustered-execution.md` §Why the broadest test suite — read when a unit-only green is proposed). A cluster is "green" only when the integration tier passes; a `test:unit`-only green on a destructive cluster is a false-green and does **not** clear the fix-gate.
+**Convergence test scope — run the BROADEST suite, not unit-only (load-bearing for destructive clusters).** When "iterate to green" runs the project's tests at the cluster boundary, run every suite the repo defines, unit, integration and end-to-end: one `test:all` / `test` script only when its body shows it includes them (a name such as `test:integration` or `test:e2e` does not imply inclusion), otherwise each suite's command; **never `test:unit` alone** (→ `references/clustered-execution.md` §Why the broadest test suite — read when a unit-only green is proposed). A cluster is "green" only when the integration tier passes; a `test:unit`-only green on a destructive cluster is a false-green and does **not** clear the fix-gate.
 
 ## 4.5 — Finalize outcomes
 

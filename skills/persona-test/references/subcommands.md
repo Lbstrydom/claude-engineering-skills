@@ -1,5 +1,5 @@
 ---
-summary: The list and add sub-commands — usage, URL validation, the file-on-stdin add payload, roster output.
+summary: The list and add sub-commands — usage, URL validation, the add payload file, roster output.
 ---
 
 # Sub-commands: LIST and ADD
@@ -47,18 +47,20 @@ _This site: `subcommand` — name, description and url are required; a missing o
 If name, description, or url is missing, output usage and STOP.
 
 Upsert (idempotent on `name + app_url`). **Write the payload to a file with the
-editor, then pass the file — never interpolate the user's strings into a
-single-quoted shell argument:**
+editor, then pass the file — never interpolate the user's strings into a shell
+argument:**
 
 ```bash
-# 1. Write .audit/add-persona.json with the Write tool (NOT a shell heredoc):
+# 1. With the Write tool (NOT a shell heredoc), write a NEW file per invocation,
+#    .audit/add-persona-SUFFIX.json, SUFFIX being unique (name slug + time), so
+#    a concurrent ADD in this worktree cannot overwrite it:
 #    {"name":"…","description":"…","appUrl":"…","appName":null}
-# 2. Pipe it on stdin — a pipe passes bytes, never shell-parsed text, and
-#    (unlike `<` redirection, which PowerShell does not support) `cat | …`
-#    parses the same way in bash and PowerShell (`cat` is a built-in
-#    PowerShell alias for `Get-Content`):
-cat .audit/add-persona.json | node scripts/cross-skill.mjs add-persona --stdin
+# 2. Pass the PATH. Do not pipe the file: Windows PowerShell 5.1 re-encodes a
+#    pipe to a native command and corrupts non-ASCII text.
+node scripts/cross-skill.mjs add-persona --payload-file .audit/add-persona-SUFFIX.json
 ```
+
+Delete the file once the command reports success.
 
 Do not substitute `--name`/`--description`/`--url` flags — they put the free
 text back on the command line. → `references/shell-safe-payloads.md` §ADD — read

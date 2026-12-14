@@ -645,7 +645,7 @@ situations — read them only when the trigger applies.
 | File | Summary | Read when |
 |---|---|---|
 | `references/report-format.md` | The Phase 5 report fence — header, FINDINGS, COVERAGE, STEP TIMINGS and OVERALL layout. | About to render the Phase 5 report. |
-| `references/subcommands.md` | The list and add sub-commands — usage, URL validation, the file-on-stdin add payload, roster output. | The first word of `$ARGUMENTS` is `list` or `add`. |
+| `references/subcommands.md` | The list and add sub-commands — usage, URL validation, the add payload file, roster output. | The first word of `$ARGUMENTS` is `list` or `add`. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading $ARGUMENTS on a host that does not substitute it, or deciding what empty input means at a site. |
 | `references/audit-correlation.md` | Pre-test audit enrichment + post-test persona↔audit correlation emission — full rules. | `audit_link = true` AND (Phase 0d fetches audit candidates OR Phase 6b's manual-repair path is needed). |
 | `references/browser-tool-detection.md` | The browser-driver contract — capabilities, driver table, selection order, minimum sets, degraded/blocked evidence. | Phase 1 tool selection fails on first try, OR the user is on Windows and Playwright MCP tools aren't appearing. |
@@ -657,7 +657,7 @@ situations — read them only when the trigger applies.
 | `references/persona-debrief-format.md` | Full persona debrief generation rules, tone guide, and output wrapper. | About to write the Phase 5b debrief. |
 | `references/session-history.md` | Post-session history readback — recurring-issue surface + cross-session pattern detection. | Phase 6c runs AND Supabase is configured. |
 | `references/interop.md` | How persona-test interacts with /ship-checked, /plan, and /audit-code/audit-plan — integration contracts. | User asks about cross-skill effects, OR a sibling skill needs to reference persona-test data. |
-| `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file on stdin, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |
+| `references/shell-safe-payloads.md` | Why ADD and record-correlation payloads go through a Write-tool file, never a shell-quoted --json string. | Running `add` or a Phase 6b manual repair and tempted to inline the strings, OR asked why a file is used. |
 | `references/device-profile.md` | Phase 1a detail — device prep contract shape, mobile tag semantics, viewport-only limits, MCP launch flags, pair mode. | Phase 1a — the prep contract is unclear, a touch/UA/DPR bug is suspected, OR a pair run resolves two devices. |
 | `references/run-loop-detail.md` | Why the run-loop rules exist — cloud probe, auth at connect, cache-bust, stateful missions, Ready-for-users. | The cloud probe disagrees with env, the target is login-gated, OR a capped verdict is contested. |
 | `references/session-save-detail.md` | Phase 6/6b detail — session-id minting, clickPath edges, response fields, correlationSummary, manual repair. | Phase 6/6b — `memory_enabled` (clickPath shape), a response field is unclear, `attempted: false` / `reason` set, OR a manual repair. |
