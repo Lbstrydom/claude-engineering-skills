@@ -16,11 +16,21 @@
  *     stays byte-identical while a fresh caller (azure-doctor) leaves the user's
  *     formatting untouched.
  *
+ * **dotenv is the oracle.** What a value "reads back as" is decided by the
+ * installed `dotenv` (via `parseEnvText` in shared-cloud-config.mjs, which is
+ * already inside the single-oracle import chain), never by a second parser here.
+ * A write picks the first encoding (bare, then `"`, `'`, backtick) that dotenv
+ * reads back unchanged, and the finished file is parsed once more before it is
+ * returned; a value no encoding can carry is refused WITHOUT echoing it (it may
+ * be a secret).
+ *
  * @module scripts/lib/env-setting
  */
 
+import { parseEnvText } from './shared-cloud-config.mjs';
+
 /** Escape a string for use as a literal inside a RegExp. */
-// @duplicate-justification: target=scripts/lib/cli-io.mjs:escapeRegExp reason=this module documents itself as intentionally dependency-free/pure (no imports) so a second .env mutator can unit-test it in isolation; importing cli-io.mjs (which pulls in node:fs/node:crypto for its own unrelated helpers) would be a backwards coupling for a 2-line utility, so the copy stays local and justified here instead
+// @duplicate-justification: target=scripts/lib/cli-io.mjs:escapeRegExp reason=this module stays pure (no IO; its only import is the dotenv-parse seam in shared-cloud-config.mjs) so a second .env mutator can unit-test it in isolation; importing cli-io.mjs (which pulls in node:fs/node:crypto for its own unrelated helpers) would be a backwards coupling for a 2-line utility, so the copy stays local and justified here instead
 function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -43,8 +53,27 @@ function detectEol(text) {
  */
 function assertSingleLine(label, v) {
   if (typeof v === 'string' && /[\r\n]/.test(v)) {
-    throw new TypeError(`applyEnvSetting: ${label} must not contain a line break (got ${JSON.stringify(v)})`);
+    // The value is never echoed: it may be a secret. Key and comment are not secret.
+    const got = label === 'value' ? '' : ` (got ${JSON.stringify(v)})`;
+    throw new TypeError(`applyEnvSetting: ${label} must not contain a line break${got}`);
   }
+}
+
+/**
+ * Encode `value` so dotenv reads exactly `value` back for `key`, or return null.
+ * Bare form first (keeps every previously-safe write byte-identical), then the
+ * three quote styles. Each candidate is checked against dotenv itself, so a value
+ * with `#`, edge whitespace, quotes or backslashes gets whichever form survives and
+ * one no form can carry (e.g. all three quote kinds plus a `#`) yields null.
+ * @returns {string|null}
+ */
+function encodeForDotenv(key, value) {
+  for (const enc of [value, `"${value}"`, `'${value}'`, `\`${value}\``]) {
+    let parsed;
+    try { parsed = parseEnvText(`${key}=${enc}`); } catch { continue; }
+    if (Object.hasOwn(parsed, key) && parsed[key] === value) return enc;
+  }
+  return null;
 }
 
 /**
@@ -67,13 +96,26 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
   assertSingleLine('comment', comment);
   const eol = detectEol(existingText || '');
   const eolEsc = escapeRegExp(eol);
-  const keyRe = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`);
+  if (typeof key !== 'string' || !/^[\w.-]+$/.test(key)) {
+    throw new TypeError(`applyEnvSetting: key ${JSON.stringify(key)} is not a name dotenv can read`);
+  }
+  // dotenv's own assignment forms: optional `export `, then `KEY=` or `KEY: `.
+  const keyRe = new RegExp(`^\\s*(export\\s+)?${escapeRegExp(key)}(?:\\s*=|:\\s)`);
+  const encoded = value === null ? null : encodeForDotenv(key, value);
+  if (value !== null && encoded === null) {
+    throw new TypeError(
+      `applyEnvSetting: the value for ${key} cannot be written so that dotenv reads it back unchanged ` +
+      '(it mixes characters that no bare, double-quoted, single-quoted or backtick form can carry). ' +
+      'Nothing was written; the value is not shown. Encode it (e.g. base64) before storing.');
+  }
   const lines = existingText && existingText.length ? existingText.split(/\r?\n/) : [];
   // ALL matching lines. dotenv resolves a duplicated key to the LAST assignment,
   // so we must act on the last (audit H3): editing the first while a later dupe
   // wins would report success yet leave the effective value unchanged.
   const matchIdx = [];
   lines.forEach((l, i) => { if (keyRe.test(l)) matchIdx.push(i); });
+  // Keep the `export ` prefix of the line we replace (the last one, the one dotenv uses).
+  const exportPrefix = matchIdx.length && /^\s*export\s/.test(lines[matchIdx[matchIdx.length - 1]]) ? 'export ' : '';
 
   if (value === null) {
     // REMOVE. No key → genuine no-op (input returned verbatim). Remove ALL dupes
@@ -88,11 +130,11 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
     // INSERT. Separate from prior content with one blank line if needed.
     if (lines.length && lines[lines.length - 1].trim() !== '') lines.push('');
     if (comment) lines.push(comment);
-    lines.push(`${key}=${value}`);
+    lines.push(`${key}=${encoded}`);
   } else {
     // REPLACE the LAST (dotenv-effective) assignment; drop earlier dupes of the
     // SAME key so the file matches what dotenv actually resolves.
-    lines[matchIdx[matchIdx.length - 1]] = `${key}=${value}`;
+    lines[matchIdx[matchIdx.length - 1]] = `${exportPrefix}${key}=${encoded}`;
     for (let k = matchIdx.length - 2; k >= 0; k--) lines.splice(matchIdx[k], 1);
   }
 
@@ -107,12 +149,26 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
     // (audit L1/M1). Only GUARANTEE the file ends with a newline — never strip.
     if (!text.endsWith(eol)) text += eol;
   }
+  // Final guard: dotenv must read the finished file as intended. Catches what a
+  // line-based edit cannot see (e.g. a half-open quote earlier in the file that
+  // swallows our line) instead of writing a file that silently reads wrong.
+  const after = parseEnvText(text);
+  const ok = value === null ? !Object.hasOwn(after, key) : after[key] === value;
+  if (!ok) {
+    throw new TypeError(
+      `applyEnvSetting: dotenv would not read ${key} as intended from the edited file ` +
+      '(an earlier line may be malformed or still define the key). Nothing was written; the value is not shown.');
+  }
   return { text, changed: true };
 }
 
 /**
  * Resolve a key's value AND whether an active process-environment value would
  * shadow the file we can write (plan §2 / H6→H10).
+ *
+ * `fileValue` is what dotenv itself reads for the key (quotes stripped, inline
+ * comments dropped, last assignment wins, `export KEY=` honoured), so it compares
+ * equal to the live `process.env` value dotenv would have produced from the same file.
  *
  * We do NOT claim to recover the value's *origin* — once dotenv has merged, a
  * `process.env` value is indistinguishable from one loaded out of a `.env`, and
@@ -129,12 +185,8 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
  */
 export function resolveEnvValue(key, opts = {}) {
   const { envFileText = '' } = opts;
-  const keyLineRe = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=(.*)$`);
-  let fileValue = null;
-  for (const line of envFileText.split(/\r?\n/)) {
-    const m = keyLineRe.exec(line);
-    if (m) fileValue = m[1]; // last wins, mirroring dotenv
-  }
+  const parsed = parseEnvText(envFileText);
+  const fileValue = Object.hasOwn(parsed, key) ? parsed[key] : null;
   const live = process.env[key];
   return { fileValue, liveValue: (live === undefined ? null : live) };
 }
