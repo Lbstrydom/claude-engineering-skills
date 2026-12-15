@@ -19,6 +19,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDegradedGapAssessment, chunkForGapChallenge, GAP_BATCH_SIZE,
+  GAP_PROMPT, selectGapReassessTargets, MAX_FORCED_REASSESS_IDS,
 } from '../scripts/lib/requirements/gap-challenge.mjs';
 
 describe('isDegradedGapAssessment', () => {
@@ -91,5 +92,79 @@ describe('chunkForGapChallenge', () => {
     // module exists to fix.
     assert.ok(GAP_BATCH_SIZE < 228, `GAP_BATCH_SIZE (${GAP_BATCH_SIZE}) has no safety margin below the ~228-token ceiling`);
     assert.ok(GAP_BATCH_SIZE > 0);
+  });
+});
+
+describe('GAP_PROMPT — a requirement that leaves something out is not a contradiction', () => {
+  // Live case (debt a79c6f7a6ad0): REQ-safety-35fd325f was labelled
+  // "contradictory" because it omits another requirement's trimming and
+  // case-normalisation. Omission is not incompatibility.
+  const contradictory = GAP_PROMPT.slice(GAP_PROMPT.indexOf('"contradictory"'));
+
+  it('defines contradictory as obligations that cannot both hold', () => {
+    assert.match(contradictory, /cannot both hold|incompatible/i);
+  });
+
+  it('says outright that omitting or not mentioning a behaviour is NOT a contradiction', () => {
+    assert.match(contradictory, /omit|leav\w* out|not mention/i);
+    assert.match(contradictory, /\bnot a contradiction\b|\bis NOT\b/i);
+  });
+
+  it('still keeps the other three classes and the strict-JSON contract', () => {
+    for (const c of ['"none"', '"observed-but-unintended"', '"untested"']) assert.ok(GAP_PROMPT.includes(c), c);
+    assert.ok(GAP_PROMPT.includes('STRICT JSON ONLY'));
+  });
+});
+
+describe('selectGapReassessTargets — a forced re-check of NAMED requirements', () => {
+  const req = (id, conflictsWith = [], gap = 'contradictory') => ({
+    id, assertion: `a ${id}`, kind: 'safety', evidence: { tests: [] },
+    gap: { requirementId: id, gap, conflictsWith, rationale: 'genuine verdict' },
+  });
+  const ledger = [req('A', ['B']), req('B', ['A']), req('C', [], 'none'), req('D', ['A'])];
+
+  it('selects the named ids even though their gap is NOT degraded (the reason this exists)', () => {
+    assert.equal(isDegradedGapAssessment(ledger[0].gap), false);
+    const { targets } = selectGapReassessTargets(ledger, ['A']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+  });
+
+  it('adds the recorded conflict peers as CONTEXT only, so a real contradiction stays detectable', () => {
+    const { targets, context } = selectGapReassessTargets(ledger, ['A']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+    assert.deepEqual(context.map((r) => r.id), ['B']);
+  });
+
+  it('a peer that is itself named is a target, never also context', () => {
+    const { targets, context } = selectGapReassessTargets(ledger, ['A', 'B']);
+    assert.deepEqual(targets.map((r) => r.id).sort(), ['A', 'B']);
+    assert.deepEqual(context, []);
+  });
+
+  it('reports unknown ids instead of silently dropping them', () => {
+    const { targets, unknown } = selectGapReassessTargets(ledger, ['A', 'NOPE']);
+    assert.deepEqual(unknown, ['NOPE']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+  });
+
+  it('an entry with no gap record has no peers and is still a valid target', () => {
+    const bare = [{ id: 'X', assertion: 'x', kind: 'safety', evidence: { tests: [] } }];
+    const { targets, context } = selectGapReassessTargets(bare, ['X']);
+    assert.equal(targets.length, 1);
+    assert.deepEqual(context, []);
+  });
+
+  it('de-duplicates repeated ids and trims blanks', () => {
+    const { targets } = selectGapReassessTargets(ledger, ['A', ' A ', '']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+  });
+
+  it('refuses a request over MAX_FORCED_REASSESS_IDS: this is a surgical tool, not a re-run of the ledger', () => {
+    const many = Array.from({ length: MAX_FORCED_REASSESS_IDS + 1 }, (_, i) => `R${i}`);
+    assert.throws(() => selectGapReassessTargets(ledger, many), /at most/i);
+  });
+
+  it('refuses an empty id list rather than falling back to "everything"', () => {
+    assert.throws(() => selectGapReassessTargets(ledger, []), /at least one/i);
   });
 });

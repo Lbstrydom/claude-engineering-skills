@@ -22,7 +22,7 @@ import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { withFileLock } from './lib/file-lock.mjs';
 import { extractRequirements } from './lib/requirements/extract.mjs';
-import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment } from './lib/requirements/gap-challenge.mjs';
+import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, selectGapReassessTargets } from './lib/requirements/gap-challenge.mjs';
 import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus } from './lib/requirements/ledger.mjs';
 import { renderRequirementsMap } from './lib/requirements/render.mjs';
 import { CandidatesFileSchema, GapsFileSchema, OverridesSchema } from './lib/requirements/schema.mjs';
@@ -39,7 +39,7 @@ const HELP = `requirements — extract / reconcile / index / render the de-facto
 
   node scripts/requirements.mjs extract --files <a,b,...> [--runs 2]
   node scripts/requirements.mjs reconcile
-  node scripts/requirements.mjs reassess-gaps [--dry-run]
+  node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>]
   node scripts/requirements.mjs index [--json]
   node scripts/requirements.mjs render [--out docs/requirements-map.md]
 `;
@@ -62,6 +62,8 @@ const KNOWN_FLAGS = [
   '--out', '--check',
   // reassess-gaps: preview the tally without writing the ledger
   '--dry-run',
+  // reassess-gaps: force a re-check of NAMED requirements, whatever their recorded verdict
+  '--ids',
   // global
   '--help',
 ];
@@ -215,13 +217,28 @@ async function cmdReassessGaps(argv, baseDir) {
         }
       })();
 
-      const toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
+      // `--ids` forces a re-check of NAMED requirements (a genuine verdict a human
+      // disputes); without it only degraded placeholders are re-assessed. Unknown
+      // ids are refused BEFORE the paid call, and only the targets are written
+      // back: `context` peers are sent to the classifier so a contradiction stays
+      // detectable, never modified.
+      const idsArg = flag(argv, '--ids');
+      let toReassess; let context = [];
+      if (argv.includes('--ids')) {
+        const sel = selectGapReassessTargets(ledger.requirements, (idsArg || '').split(','));
+        if (sel.unknown.length > 0) throw new Error(`--ids names unknown requirement id(s): ${sel.unknown.join(', ')}`);
+        toReassess = sel.targets; context = sel.context;
+      } else {
+        toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
+      }
       if (toReassess.length === 0) {
         process.stdout.write(`reassess-gaps: 0/${ledger.requirements.length} requirement(s) need reassessment — nothing to do\n`);
         return;
       }
 
-      const assessments = await classifyGapsBatched(toReassess);
+      const classified = await classifyGapsBatched([...toReassess, ...context]);
+      const targetIds = new Set(toReassess.map((r) => r.id));
+      const assessments = classified.filter((a) => targetIds.has(a.requirementId));
       // classifyGaps's own contract guarantees one assessment per candidate
       // (defaulting to a 'not assessed' placeholder for anything the LLM
       // missed) — so this can only diverge if that contract breaks. A loud

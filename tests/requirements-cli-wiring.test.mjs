@@ -61,3 +61,28 @@ describe('every command that WRITES the ledger loads its prior strictly', () => 
     assert.ok(callLines.filter((l) => !l.includes('strict')).length >= 2, 'index and render must keep the never-throw contract');
   });
 });
+
+describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
+  const blockOf = (from, to) => SRC.slice(SRC.indexOf(from), SRC.indexOf(to));
+  const reassessBlock = blockOf('async function cmdReassessGaps', 'function cmdIndex');
+
+  it('--ids is a known flag, or assertKnownFlags rejects it', () => {
+    const flags = SRC.slice(SRC.indexOf('const KNOWN_FLAGS'), SRC.indexOf('function gitSha'));
+    assert.ok(flags.includes("'--ids'"));
+  });
+
+  it('is documented in the help text', () => {
+    assert.match(SRC.slice(SRC.indexOf('const HELP'), SRC.indexOf('const KNOWN_FLAGS')), /reassess-gaps[^\n]*--ids/);
+  });
+
+  it('selects through selectGapReassessTargets and only WRITES the named targets, never the context peers', () => {
+    assert.ok(reassessBlock.includes('selectGapReassessTargets('));
+    assert.match(reassessBlock, /for \(const req of toReassess\)/);
+    assert.ok(reassessBlock.includes('context'), 'context peers go to the classifier alongside the targets');
+  });
+
+  it('fails closed on an unknown id: exit non-zero, nothing written', () => {
+    assert.match(reassessBlock, /unknown/);
+    assert.ok(reassessBlock.indexOf('unknown') < reassessBlock.indexOf('classifyGapsBatched'), 'unknown ids are refused BEFORE any paid call');
+  });
+});

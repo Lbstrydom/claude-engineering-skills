@@ -27,8 +27,11 @@ below, assign exactly one gap class:
   accidental behaviour, not a deliberate invariant.
 - "untested"                — a real invariant with no linked test in its
   evidence.tests.
-- "contradictory"           — it conflicts with another requirement in the
-  list (give the conflicting ids in conflictsWith).
+- "contradictory"           — it and another requirement in the list assert
+  INCOMPATIBLE obligations: both cannot hold for the same input (give the
+  conflicting ids in conflictsWith, and be able to name that input). A
+  requirement that merely omits, narrows or does not mention a behaviour
+  another one states is NOT a contradiction: that is "none" or "untested".
 
 Output STRICT JSON ONLY:
 {"assessments":[{"requirementId":"REQ-...","gap":"none|observed-but-unintended|untested|contradictory",
@@ -200,4 +203,45 @@ export async function classifyGapsBatched(candidates, { timeoutMs, batchSize = G
     out.push(...await classifyGaps(batch, { timeoutMs }));
   }
   return out;
+}
+
+/**
+ * Most requirement ids one forced re-check may name. It is a surgical tool for
+ * a verdict a human disputes, not a way to re-run the ledger (`extract` and the
+ * degraded-only default of `reassess-gaps` cover that), so the cost of one
+ * invocation is bounded by construction.
+ */
+export const MAX_FORCED_REASSESS_IDS = 20;
+
+/**
+ * Pick the requirements a forced `reassess-gaps --ids` re-checks.
+ *
+ * The default `reassess-gaps` selects only DEGRADED assessments
+ * (`isDegradedGapAssessment`), so a genuine but WRONG verdict (a real
+ * "contradictory" that is only an omission) can never be re-checked. This
+ * selects by id regardless of the recorded verdict.
+ *
+ * `context` holds each target's recorded `conflictsWith` peers that are not
+ * themselves targets. `classifyGaps` only accepts a `conflictsWith` id present
+ * in the SAME call, so a target classified alone could never be judged
+ * contradictory even when it truly is; the peers ride along to be read, and the
+ * caller writes back the targets only.
+ *
+ * @param {object[]} requirements - ledger entries
+ * @param {string[]} ids
+ * @returns {{targets: object[], context: object[], unknown: string[]}}
+ */
+export function selectGapReassessTargets(requirements, ids) {
+  const wanted = [...new Set((ids || []).map((x) => String(x).trim()).filter(Boolean))];
+  if (wanted.length === 0) throw new Error('--ids needs at least one requirement id');
+  if (wanted.length > MAX_FORCED_REASSESS_IDS) {
+    throw new Error(`--ids takes at most ${MAX_FORCED_REASSESS_IDS} requirement ids (got ${wanted.length})`);
+  }
+  const byId = new Map(requirements.map((r) => [r.id, r]));
+  const unknown = wanted.filter((id) => !byId.has(id));
+  const targets = wanted.filter((id) => byId.has(id)).map((id) => byId.get(id));
+  const targetIds = new Set(targets.map((r) => r.id));
+  const peerIds = new Set(targets.flatMap((r) => r.gap?.conflictsWith || []));
+  const context = [...peerIds].filter((id) => !targetIds.has(id) && byId.has(id)).map((id) => byId.get(id));
+  return { targets, context, unknown };
 }
