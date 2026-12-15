@@ -261,7 +261,7 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
       // a gap, so it keeps `needs-review` unless the operator confirms with
       // --assume-unambiguous (the plain degraded-only path is unchanged).
       applyGapAssessments(toReassess, assessments, overrides,
-        { conservativeAmbiguity: argv.includes('--ids') && !argv.includes('--assume-unambiguous') });
+        { conservativeAmbiguity: argv.includes('--ids'), assumeUnambiguous: argv.includes('--assume-unambiguous') });
       // A forced re-check can clear a `contradictory` gap on an entry whose
       // needs-review status ALSO came from ambiguity; `ambiguous` is never
       // persisted, so that cannot be reconstructed here (`reconcile` recomputes

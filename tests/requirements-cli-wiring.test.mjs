@@ -156,6 +156,14 @@ describe('cmdReassessGaps --ids — executed against a temporary ledger with an 
     assert.equal(loadLedger({ baseDir: dir2 }).requirements.find((r) => r.id === A).status, 'active');
   });
 
+  it('SEQUENCE — a held run, then --assume-unambiguous on the same ledger, promotes', async () => {
+    const dir = tempBase();
+    await cmdReassessGaps(['--ids', A], dir, { classify: async (c) => fresh(c) });
+    assert.equal(loadLedger({ baseDir: dir }).requirements.find((r) => r.id === A).status, 'needs-review');
+    await cmdReassessGaps(['--ids', A, '--assume-unambiguous'], dir, { classify: async (c) => fresh(c) });
+    assert.equal(loadLedger({ baseDir: dir }).requirements.find((r) => r.id === A).status, 'active');
+  });
+
   it('--dry-run classifies but leaves the ledger byte-identical', async () => {
     const dir = tempBase(); const before = bytes(dir); let called = 0;
     await cmdReassessGaps(['--ids', A, '--dry-run'], dir, { classify: async (c) => { called++; return fresh(c); } });

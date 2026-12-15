@@ -339,6 +339,14 @@ describe('applyGapAssessments — only the named targets are written', () => {
     assert.equal(t.status, 'active');
   });
 
+  it('assumeUnambiguous wins over the status inference, so it promotes a previously HELD entry (clean gap, needs-review)', () => {
+    const held = { ...entry('T', 'none'), status: 'needs-review' };
+    applyGapAssessments([held], [fresh('T')], {}, { conservativeAmbiguity: true });
+    assert.equal(held.status, 'needs-review', 'without confirmation it stays held');
+    applyGapAssessments([held], [fresh('T')], {}, { conservativeAmbiguity: true, assumeUnambiguous: true });
+    assert.equal(held.status, 'active');
+  });
+
   it('conservativeAmbiguity leaves an entry that was NOT in review for a gap unchanged in behaviour', () => {
     const t = { ...entry('T', 'none'), status: 'active' };
     applyGapAssessments([t], [fresh('T')], {}, { conservativeAmbiguity: true });

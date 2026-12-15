@@ -252,20 +252,24 @@ export function reconcile({
  * @param {object[]} targets - ledger entries to update, in place
  * @param {object[]} assessments - one per target, matched by `requirementId`
  * @param {Record<string, unknown>} overrides
- * @param {{conservativeAmbiguity?: boolean}} [opts] - `ambiguous` is never persisted, so
+ * @param {{conservativeAmbiguity?: boolean, assumeUnambiguous?: boolean}} [opts] - `ambiguous` is never persisted, so
  *   for an entry already `needs-review` because of a `contradictory` /
  *   `observed-but-unintended` gap, ambiguity cannot be ruled out from the ledger
  *   (both reasons look identical). With `conservativeAmbiguity` such an entry is
  *   treated as ambiguous, so clearing its gap does not promote it to `active`.
+ *   `assumeUnambiguous` is the operator's confirmation that there is none: it
+ *   wins, so a second run can promote an entry the conservative run held (a held
+ *   entry's gap is clean by then, which `inferAmbiguousFromStatus` would read as
+ *   ambiguity).
  */
-export function applyGapAssessments(targets, assessments, overrides = {}, { conservativeAmbiguity = false } = {}) {
+export function applyGapAssessments(targets, assessments, overrides = {}, { conservativeAmbiguity = false, assumeUnambiguous = false } = {}) {
   const byId = new Map(assessments.map((a) => [a.requirementId, a]));
   for (const req of targets) {
     const a = byId.get(req.id);
     if (!a) throw new Error(`no assessment for ${req.id} — contract violation`);
     const reviewGap = ['contradictory', 'observed-but-unintended'].includes(req.gap?.gap);
-    const wasAmbiguous = inferAmbiguousFromStatus(req)
-      || (conservativeAmbiguity && req.status === 'needs-review' && reviewGap);
+    const wasAmbiguous = !assumeUnambiguous && (inferAmbiguousFromStatus(req)
+      || (conservativeAmbiguity && req.status === 'needs-review' && reviewGap));
     req.gap = { ...a, requirementId: req.id };
     req.status = statusFor({ req, gap: req.gap, override: overrides[req.id], ambiguous: wasAmbiguous });
   }
