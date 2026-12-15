@@ -84,7 +84,7 @@ export function assignId(c) {
  *
  * With `samePairs` (`{a: [run, index], b: [run, index]}`, from `pairReads`) two paired items always share a
  * cluster, whatever their wording or kind; the kind is still the first in `REQUIREMENT_KINDS`. Such a cluster
- * keeps the first read's text unless that is over the 200-character limit and another is not. Call this ONCE
+ * keeps its longest text within the 200-character limit (first read on a tie). Call this ONCE
  * with every read and every pair, so run counts stay right for 3 or more reads. Without pairs nothing changes.
  *
  * In a file of `judgedFiles` the model has compared the reads, so its answer replaces word overlap between
@@ -130,7 +130,9 @@ export function mergeRequirements(runResults, totalRuns, { samePairs = [], judge
   return clusters.map((c) => {
     const uniq = (arr) => [...new Set(arr.filter(Boolean))];
     const texts = c.items.map((i) => i.assertion.trim());
-    const whole = c.paired && texts[0].length > ASSERTION_MAX ? (texts.find((t) => t.length <= ASSERTION_MAX) ?? texts[0]) : c.rep.assertion.trim();
+    // A paired cluster keeps its longest text within the limit, so a detail only one read stated survives the merge.
+    const fits = texts.filter((t) => t.length <= ASSERTION_MAX).sort((a, b) => b.length - a.length);
+    const whole = c.paired ? (fits[0] ?? texts[0]) : c.rep.assertion.trim();
     const merged = {
       assertion: whole,
       kind: REQUIREMENT_KINDS.find((k) => c.items.some((i) => i.kind === k)) ?? c.rep.kind,

@@ -229,7 +229,7 @@ describe('pairReads + mergeRequirements — three reads', () => {
     assert.equal(rest.length, 0);
     assert.equal(m.seenInRuns, 2);
     assert.equal(m.confidence, 'low');
-    assert.equal(m.assertion, 'Alpha text about guarding the path.', "the first read's text survives");
+    assert.equal(m.assertion, 'Totally different wording of that same guard.', 'the fuller text survives');
   });
 
   it('a rule in all 3 reads, worded differently each time, is one rule seen 3 times', async () => {
