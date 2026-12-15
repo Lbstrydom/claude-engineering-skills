@@ -62206,14 +62206,12 @@
       },
       "seenInRuns": 1,
       "confidence": "low",
-      "status": "needs-review",
+      "status": "inferred-only",
       "gap": {
         "requirementId": "REQ-correctness-f2e30276",
-        "gap": "contradictory",
-        "conflictsWith": [
-          "REQ-safety-35fd325f"
-        ],
-        "rationale": "It requires normalization that the conflicting requirement does not permit."
+        "gap": "untested",
+        "conflictsWith": [],
+        "rationale": "Scope normalization, precedence, and defaulting appear intentional but have no linked tests."
       }
     },
     {

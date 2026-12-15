@@ -16,10 +16,10 @@ pie title Active invariants by kind
 | Status | Count |
 |---|---|
 | 🟢 active — enforced by /audit-code | 458 |
-| 🟡 needs-review — awaiting your call | 32 |
-| ⚪ inferred-only — refine backlog | 3802 |
+| 🟡 needs-review — awaiting your call | 31 |
+| ⚪ inferred-only — refine backlog | 3803 |
 
-## 🟡 Needs review (32)
+## 🟡 Needs review (31)
 
 | Gap | Assertion | Files |
 |---|---|---|
@@ -39,7 +39,6 @@ pie title Active invariants by kind
 | untested | A persisted false-positive pattern must set auto_suppress only when its accepted plus dismissed count meets learningConfig.minFpSamples and its EMA is below 0.15. | scripts/lib/store/bandit-fp.mjs |
 | untested | A false-positive pattern may be marked auto_suppress only when its accepted-plus-dismissed sample count meets learningConfig.minFpSamples and its EMA is below 0.15. | scripts/lib/store/bandit-fp.mjs |
 | untested | A pass-selection decision with findings but no adjudicated findings must remain unresolved, while a zero-finding run must resolve as `low-yield` with reward zero. | scripts/learning/backfill-outcomes.mjs |
-| contradictory | Envelope scope resolution must accept only full, thin, or gap after trimming and case-normalizing input, prioritize CLI scope over environment scope, and otherwise default to full. | scripts/lib/final-review/scope.mjs |
 | contradictory | An arm is scored only when its type is neither replicate nor control. | scripts/lib/comparison/arms.mjs |
 | contradictory | Purpose-health query windows must be finite integer day counts clamped to the inclusive range 1 through 365, defaulting to 30 days for invalid input. | scripts/lib/store/purpose-health.mjs |
 | contradictory | A snapshot must count as complete only if it has contractEpoch e3-scoped-envelope and every scoped arm successfully ran, with solo arms requiring a primary verdict and non-solo arms requiring shadowSt | scripts/lib/bakeoff/summary.mjs, scripts/lib/bakeoff/log.mjs |
@@ -839,7 +838,7 @@ pie title Active invariants by kind
 | `scripts/lib/final-review-credit.mjs` | 0 | 0 | 7 |
 | `scripts/lib/final-review/envelope.mjs` | 0 | 0 | 10 |
 | `scripts/lib/final-review/gap-projection.mjs` | 1 | 0 | 7 |
-| `scripts/lib/final-review/scope.mjs` | 0 | 1 | 5 |
+| `scripts/lib/final-review/scope.mjs` | 0 | 0 | 6 |
 | `scripts/lib/finalize-outcomes.mjs` | 1 | 0 | 6 |
 | `scripts/lib/find-rmsync-sites.mjs` | 0 | 0 | 6 |
 | `scripts/lib/finding-match.mjs` | 3 | 0 | 18 |
