@@ -228,6 +228,9 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
       if (argv.includes('--assume-unambiguous') && !argv.includes('--ids')) {
         throw new Error('--assume-unambiguous only applies together with --ids');
       }
+      for (const f of ['--ids', '--with']) {
+        if (argv.includes(f) && !flag(argv, f)?.replace(/[\s,]/g, '')) throw new Error(`${f} needs a value (comma-separated requirement ids)`);
+      }
       let toReassess; let assessments;
       if (argv.includes('--ids')) {
         let sent = [];

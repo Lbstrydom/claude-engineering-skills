@@ -36,7 +36,7 @@ describe('reassess-gaps preserves ambiguity-driven needs-review status', () => {
     // needs-review entry the moment its (unrelated) degraded gap gets
     // reassessed. Found live 2026-08-12: 7 of 14 real needs-review entries had
     // exactly this shape.
-    assert.match(applyBlock, /const wasAmbiguous = inferAmbiguousFromStatus\(req\)/,
+    assert.match(applyBlock, /const wasAmbiguous = [^;]*inferAmbiguousFromStatus\(req\)/,
       'the ambiguity flag must be RECOMPUTED from prior state, not assumed false');
     assert.ok(!/ambiguous:\s*false/.test(applyBlock),
       'a literal ambiguous:false here is the exact regression this pins');
@@ -98,6 +98,15 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
       { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /--with only applies together with --ids/);
+  });
+
+  it('BEHAVIOUR — a value-less --ids or --with is refused before any paid call', () => {
+    for (const args of [['--ids'], ['--ids', 'REQ-x', '--with'], ['--ids', ' , ']]) {
+      const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', ...args],
+        { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+      assert.notEqual(r.status, 0, args.join(' '));
+      assert.match(r.stderr, /needs a value/, args.join(' '));
+    }
   });
 
   it('BEHAVIOUR — an unknown id exits non-zero before any paid call (no key is set, so a call would fail differently)', () => {
