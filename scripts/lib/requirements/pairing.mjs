@@ -99,7 +99,8 @@ export function mergePairingStats(a, b) {
   return out;
 }
 
-export const PAIRING_SENTINEL = 'latest-gpt';
+// The lite tier, chosen on the tuning half of the labels (plan §4); re-run scripts/requirements-pairing-eval.mjs before changing it.
+export const PAIRING_SENTINEL = 'latest-gpt-mini';
 
 /** Production call: one chat completion on a resolved model. */
 export function makePairingCall({ model, timeoutMs = 120_000 }) {
