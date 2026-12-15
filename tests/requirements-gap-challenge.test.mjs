@@ -153,6 +153,18 @@ describe('selectGapReassessTargets — a forced re-check of NAMED requirements',
     assert.equal(targets.length + context.length, GAP_BATCH_SIZE);
   });
 
+  it('--with adds a read-only peer with no recorded conflict, and an unknown --with id is refused', () => {
+    const { context } = selectGapReassessTargets(ledger, ['C'], ['B']);
+    assert.deepEqual(context.map((r) => r.id), ['B']);
+    assert.throws(() => selectGapReassessTargets(ledger, ['C'], ['NOPE']), /--with names unknown/);
+  });
+
+  it('reports a recorded peer id that is no longer in the ledger instead of dropping it silently', () => {
+    const { missingPeers, context } = selectGapReassessTargets([req('A', ['GONE'])], ['A']);
+    assert.deepEqual(missingPeers, ['GONE']);
+    assert.deepEqual(context, []);
+  });
+
   it('a peer that is itself named is a target, never also context', () => {
     const { targets, context } = selectGapReassessTargets(ledger, ['A', 'B']);
     assert.deepEqual(targets.map((r) => r.id).sort(), ['A', 'B']);

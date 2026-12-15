@@ -39,7 +39,7 @@ const HELP = `requirements — extract / reconcile / index / render the de-facto
 
   node scripts/requirements.mjs extract --files <a,b,...> [--runs 2]
   node scripts/requirements.mjs reconcile
-  node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>]
+  node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>] [--with <REQ-c>]
   node scripts/requirements.mjs index [--json]
   node scripts/requirements.mjs render [--out docs/requirements-map.md]
 `;
@@ -63,7 +63,7 @@ const KNOWN_FLAGS = [
   // reassess-gaps: preview the tally without writing the ledger
   '--dry-run',
   // reassess-gaps: force a re-check of NAMED requirements, whatever their recorded verdict
-  '--ids',
+  '--ids', '--with',
   // global
   '--help',
 ];
@@ -224,7 +224,8 @@ async function cmdReassessGaps(argv, baseDir) {
       let toReassess; let assessments;
       if (argv.includes('--ids')) {
         ({ targets: toReassess, assessments } = await forcedGapReassessment(
-          ledger.requirements, (flag(argv, '--ids') || '').split(','), classifyGaps));
+          ledger.requirements, (flag(argv, '--ids') || '').split(','), classifyGaps,
+          (flag(argv, '--with') || '').split(',')));
       } else {
         toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
         if (toReassess.length === 0) {
