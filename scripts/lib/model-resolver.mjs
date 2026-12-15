@@ -773,7 +773,7 @@ export function pickNewestClaude(pool, tier) {
 }
 
 /**
- * @param {string[]} pool
+ * @param {string[]} pool  (null/'mini' never pick a premium SKU unless nothing else exists: compareVersions is version-first)
  * @param {null|'mini'|'nano'} variant - null excludes every lite SKU (mini/nano/
  *   luna/…); 'mini' selects the newest LITE SKU regardless of its literal
  *   suffix (mini/nano/luna all satisfy SENTINEL_TO_TIER's `latest-gpt-mini`
@@ -791,8 +791,8 @@ export function pickNewestOpenAI(pool, variant = null) {
     return p.variant === variant;
   });
   if (parsed.length === 0) return null;
-  parsed.sort(compareVersions);
-  return parsed[0].original;
+  const np = parsed.filter(p => !p.isPremium), pick = (variant === null || variant === 'mini') && np.length ? np : parsed;
+  return pick.sort(compareVersions)[0].original;
 }
 
 // ── Deprecated remap + warning ──────────────────────────────────────────────

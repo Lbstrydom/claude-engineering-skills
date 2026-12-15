@@ -228,6 +228,25 @@ describe('pickNewestOpenAI', () => {
     assert.equal(pickNewestOpenAI(pool, 'mini'), 'gpt-6-luna');
   });
 
+  // gpt-6.3 shipped astra-only (2026-12-15): version-first ordering made the newest generation win.
+  const LIVE_SHAPE = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-6-astra'];
+
+  it('a newer premium-only generation never beats an older non-premium model', () => {
+    assert.equal(pickNewestOpenAI(LIVE_SHAPE), 'gpt-6.2-sol');
+    assert.equal(pickNewestOpenAI([...LIVE_SHAPE].reverse()), 'gpt-6.2-sol', 'independent of list order');
+    assert.equal(pickNewestOpenAI(['gpt-6.3-astra', 'gpt-6.1-terra']), 'gpt-6.1-terra');
+  });
+
+  it('a premium-only pool falls back to the newest premium model', () => {
+    assert.equal(pickNewestOpenAI(['gpt-6.3-astra', 'gpt-6.2-astra']), 'gpt-6.3-astra');
+  });
+
+  it('latest-gpt via resolveModel skips the premium head of an injected catalog, an explicit pin still resolves', () => {
+    setCatalog('openai', LIVE_SHAPE);
+    assert.equal(resolveModel('latest-gpt', { silent: true }), 'gpt-6.2-sol');
+    assert.equal(resolveModel('gpt-6.3-astra', { silent: true }), 'gpt-6.3-astra');
+  });
+
   it('variant=mini matches ANY lite SKU by literal name, not just "mini" — regression for a renamed cheap tier (mini -> luna)', () => {
     const pool = ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'];
     assert.equal(pickNewestOpenAI(pool, 'mini'), 'gpt-5.6-luna');

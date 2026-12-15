@@ -36,6 +36,15 @@
 // tokens, which none does today.
 
 export const modelPricing = Object.freeze({
+  // OpenAI — GPT-6.3 (read 2026-12-15 from developers.openai.com/api/docs/pricing, Standard tier).
+  // Only astra (premium) is listed for 6.3: no sol, terra or luna. Same rates as gpt-6.2-astra.
+  // `latest-gpt` never auto-selects it (pickNewestOpenAI prefers non-premium); this row serves explicit pins.
+  'gpt-6.3-astra': {
+    tiers: [
+      { maxInputTokens: 272_000, input: 8.00, output: 40.00, cachedInput: 0.40 },
+      { maxInputTokens: Infinity, input: 16.00, output: 60.00, cachedInput: 0.80 },
+    ],
+  },
   // OpenAI — GPT-6.2 (read 2026-11-20 from developers.openai.com/api/docs/pricing, Standard tier,
   // short context <=272K / long context >272K). The page lists only astra and sol for 6.2 (no terra, no luna).
   // `latest-gpt` resolved to gpt-6.2-sol from the live catalog while this row was missing: costStatus
