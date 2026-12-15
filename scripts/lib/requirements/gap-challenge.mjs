@@ -271,6 +271,31 @@ export function pickTargetAssessments(assessments, targets) {
   return targets.map((t) => {
     const a = byId.get(t.id);
     if (!a) throw new Error(`no assessment returned for ${t.id} — contract violation`);
+    // The classifier fills a placeholder for a candidate it missed; writing it
+    // would replace a genuine recorded verdict (and its conflict links) with
+    // "not assessed". Refuse the whole run so nothing is persisted.
+    if (isDegradedGapAssessment(a)) {
+      throw new Error(`${t.id} was not genuinely assessed (${a.rationale}); the ledger is unchanged`);
+    }
     return a;
   });
+}
+
+/**
+ * The forced re-check without any ledger mutation: select the named targets
+ * and their conflict peers, classify them in ONE call through the injected
+ * `classify`, and return the targets' assessments only. The caller decides
+ * whether to persist (`--dry-run` persists nothing).
+ *
+ * @param {object[]} requirements
+ * @param {string[]} ids
+ * @param {(candidates: object[]) => Promise<object[]>} classify - `classifyGaps` in production
+ * @returns {Promise<{targets: object[], assessments: object[], sent: string[]}>}
+ */
+export async function forcedGapReassessment(requirements, ids, classify) {
+  const { targets, context, unknown } = selectGapReassessTargets(requirements, ids);
+  if (unknown.length > 0) throw new Error(`--ids names unknown requirement id(s): ${unknown.join(', ')}`);
+  const sent = [...targets, ...context];
+  const assessments = pickTargetAssessments(await classify(sent), targets);
+  return { targets, assessments, sent: sent.map((r) => r.id) };
 }

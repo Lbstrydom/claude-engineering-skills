@@ -76,9 +76,9 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
     assert.match(SRC.slice(SRC.indexOf('const HELP'), SRC.indexOf('const KNOWN_FLAGS')), /reassess-gaps[^\n]*--ids/);
   });
 
-  it('selects through selectGapReassessTargets and writes back via pickTargetAssessments only', () => {
-    assert.ok(reassessBlock.includes('selectGapReassessTargets('));
-    assert.ok(reassessBlock.includes('pickTargetAssessments('));
+  it('routes --ids through forcedGapReassessment and still writes only outside --dry-run', () => {
+    assert.ok(reassessBlock.includes('forcedGapReassessment('), 'the command goes through the tested seam');
+    assert.match(reassessBlock, /if \(!dryRun\) writeLedger/);
   });
 
   it('BEHAVIOUR — an unknown id exits non-zero, before any paid call, and leaves the ledger byte-identical', () => {

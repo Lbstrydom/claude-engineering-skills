@@ -22,7 +22,7 @@ import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { withFileLock } from './lib/file-lock.mjs';
 import { extractRequirements } from './lib/requirements/extract.mjs';
-import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, selectGapReassessTargets, pickTargetAssessments } from './lib/requirements/gap-challenge.mjs';
+import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, forcedGapReassessment } from './lib/requirements/gap-challenge.mjs';
 import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus } from './lib/requirements/ledger.mjs';
 import { renderRequirementsMap } from './lib/requirements/render.mjs';
 import { CandidatesFileSchema, GapsFileSchema, OverridesSchema } from './lib/requirements/schema.mjs';
@@ -218,29 +218,21 @@ async function cmdReassessGaps(argv, baseDir) {
       })();
 
       // `--ids` forces a re-check of NAMED requirements (a genuine verdict a human
-      // disputes); without it only degraded placeholders are re-assessed. Unknown
-      // ids are refused BEFORE the paid call, and only the targets are written
-      // back: `context` peers are sent to the classifier so a contradiction stays
-      // detectable, never modified.
-      const idsArg = flag(argv, '--ids');
-      let toReassess; let context = [];
+      // disputes) in ONE call with their conflict peers; without it only degraded
+      // placeholders are re-assessed. Unknown ids and unassessed targets throw
+      // before anything is written; `--dry-run` writes nothing.
+      let toReassess; let assessments;
       if (argv.includes('--ids')) {
-        const sel = selectGapReassessTargets(ledger.requirements, (idsArg || '').split(','));
-        if (sel.unknown.length > 0) throw new Error(`--ids names unknown requirement id(s): ${sel.unknown.join(', ')}`);
-        toReassess = sel.targets; context = sel.context;
+        ({ targets: toReassess, assessments } = await forcedGapReassessment(
+          ledger.requirements, (flag(argv, '--ids') || '').split(','), classifyGaps));
       } else {
         toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
+        if (toReassess.length === 0) {
+          process.stdout.write(`reassess-gaps: 0/${ledger.requirements.length} requirement(s) need reassessment — nothing to do\n`);
+          return;
+        }
+        assessments = await classifyGapsBatched(toReassess);
       }
-      if (toReassess.length === 0) {
-        process.stdout.write(`reassess-gaps: 0/${ledger.requirements.length} requirement(s) need reassessment — nothing to do\n`);
-        return;
-      }
-
-      // Forced: ONE call (a conflict id is valid only within its own call), so
-      // targets and their peers cannot be split across batches.
-      const assessments = context.length > 0 || argv.includes('--ids')
-        ? pickTargetAssessments(await classifyGaps([...toReassess, ...context]), toReassess)
-        : await classifyGapsBatched(toReassess);
       // classifyGaps's own contract guarantees one assessment per candidate
       // (defaulting to a 'not assessed' placeholder for anything the LLM
       // missed) — so this can only diverge if that contract breaks. A loud

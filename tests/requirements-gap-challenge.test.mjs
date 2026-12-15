@@ -19,7 +19,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDegradedGapAssessment, chunkForGapChallenge, GAP_BATCH_SIZE,
-  GAP_PROMPT, selectGapReassessTargets, pickTargetAssessments, MAX_FORCED_REASSESS_IDS,
+  GAP_PROMPT, selectGapReassessTargets, pickTargetAssessments, forcedGapReassessment, MAX_FORCED_REASSESS_IDS,
 } from '../scripts/lib/requirements/gap-challenge.mjs';
 
 describe('isDegradedGapAssessment', () => {
@@ -193,7 +193,46 @@ describe('pickTargetAssessments — context verdicts are never written back', ()
     const out = pickTargetAssessments([a('B', 'untested'), a('A', 'none')], [{ id: 'A' }]);
     assert.deepEqual(out.map((x) => x.requirementId), ['A']);
   });
+  it('refuses a PLACEHOLDER for a target, which would overwrite a genuine recorded verdict', () => {
+    const placeholder = { requirementId: 'A', gap: 'none', conflictsWith: [], rationale: 'not assessed' };
+    assert.throws(() => pickTargetAssessments([placeholder], [{ id: 'A' }]), /not genuinely assessed/);
+  });
   it('throws when a target has no assessment instead of skipping it', () => {
     assert.throws(() => pickTargetAssessments([a('B', 'none')], [{ id: 'A' }]), /A/);
+  });
+});
+
+describe('forcedGapReassessment — orchestration with an injected classifier', () => {
+  const req = (id, conflictsWith = [], gap = 'contradictory') => ({
+    id, assertion: id, kind: 'safety', evidence: { tests: [] },
+    gap: { requirementId: id, gap, conflictsWith, rationale: 'genuine' },
+  });
+  const ok = (id, gap = 'none') => ({ requirementId: id, gap, conflictsWith: [], rationale: 'fresh verdict' });
+  const ledger = [req('A', ['B']), req('B', ['A']), req('Z', [], 'none')];
+
+  it('sends targets and peers in ONE call, never an unrelated requirement, and returns targets only', async () => {
+    const calls = [];
+    const r = await forcedGapReassessment(ledger, ['A'], async (c) => { calls.push(c.map((x) => x.id)); return c.map((x) => ok(x.id)); });
+    assert.deepEqual(calls, [['A', 'B']]);
+    assert.deepEqual(r.assessments.map((a) => a.requirementId), ['A']);
+    assert.deepEqual(r.targets.map((t) => t.id), ['A']);
+  });
+
+  it('an unknown id throws BEFORE the classifier is called', async () => {
+    let called = false;
+    await assert.rejects(forcedGapReassessment(ledger, ['A', 'NOPE'], async () => { called = true; return []; }), /unknown requirement id/);
+    assert.equal(called, false);
+  });
+
+  it('a placeholder for a target aborts the run (nothing to persist)', async () => {
+    await assert.rejects(
+      forcedGapReassessment(ledger, ['A'], async (c) => c.map((x) => ({ requirementId: x.id, gap: 'none', conflictsWith: [], rationale: 'not assessed' }))),
+      /not genuinely assessed/);
+  });
+
+  it('does not mutate the ledger entries it reads', async () => {
+    const snapshot = JSON.stringify(ledger);
+    await forcedGapReassessment(ledger, ['A'], async (c) => c.map((x) => ok(x.id)));
+    assert.equal(JSON.stringify(ledger), snapshot);
   });
 });
