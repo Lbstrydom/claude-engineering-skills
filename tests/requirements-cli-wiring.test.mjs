@@ -5,7 +5,7 @@
  * mock the whole provider). Same technique other CLI-wiring tests in this
  * repo use.
  */
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -97,7 +97,7 @@ function runCli(args) {
     const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', ...args],
       { cwd: dir, encoding: 'utf-8', env: { ...process.env, AUDIT_ALLOW_FOREIGN_CWD: '1', OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
     return { ...r, ledgerUnchanged: before.equals(fs.readFileSync(path.join(dir, '.requirements', 'ledger.json'))) };
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }
 
 describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
@@ -160,8 +160,11 @@ describe('cmdReassessGaps --ids — executed against a temporary ledger with an 
     appliesTo: [], evidence: { code: [], tests: [] }, seenInRuns: 2, confidence: 'high',
   });
   const gapOf = (id, g, conflictsWith = []) => ({ requirementId: id, gap: g, conflictsWith, rationale: 'genuine verdict' });
+  const made = [];
+  after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
   function tempBase() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'req-reassess-'));
+    made.push(dir);
     fs.mkdirSync(path.join(dir, '.requirements'), { recursive: true });
     const l = reconcile({
       candidates: [cand('REQ-correctness-aaaaaaaa'), cand('REQ-correctness-bbbbbbbb'), cand('REQ-correctness-cccccccc')],
