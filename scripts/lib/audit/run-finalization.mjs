@@ -129,6 +129,8 @@ export async function finalizeRun(data, writeOutcomes) {
   const pathRules = data.ctx?.pathRules;
   if (pathRules?.status === 'partial' || pathRules?.status === 'unmeasured') mergedResult._pathRules = pathRules;
 
+  if (data.ctx?.requirementsRubric) mergedResult._requirementsRubric = data.ctx.requirementsRubric; // in scope / shown / omitted (a count)
+
   // Always written by the legacy runner, `full` included, so an absent `_depth` can only mean an older result.
   if (data.ctx?.auditDepth) mergedResult._depth = data.ctx.auditDepth;
 

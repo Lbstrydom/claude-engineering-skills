@@ -378,9 +378,10 @@ async function runLegacyProductionAuditImpl(ctx) {
   process.stderr.write(`  Frontend: ${frontend.length} files + ${shared.length} shared\n`);
   if (splitBackend) process.stderr.write(`  Backend split: YES (>${BACKEND_SPLIT_THRESHOLD} files → separate route + service passes)\n`);
 
-  let { historyBlock, fileListContext, requirementsRubric, reqTargets } = buildPromptContext({
+  let { historyBlock, fileListContext, requirementsRubric, requirementsMeta, reqTargets } = buildPromptContext({
     historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles,
   });
+  ctx.requirementsRubric = requirementsMeta; // reaches the round JSON as `_requirementsRubric`
   requirementsRubric = withPathRulesBlock(requirementsRubric, { targetPaths: reqTargets, baseDir: process.cwd() }, ctx); // .claude/rules tripwires for the files in scope
   // Wrapper: thread the requirements rubric into every pass prompt, and (AUDIT_CANARY=1 only) plant the known-answer canary.
   const roundCanary = createRoundCanary(process.env, { seed: `${round || 1}:${Date.now()}` });

@@ -27,7 +27,7 @@
  * @module scripts/lib/brainstorm/policy-context
  */
 import { loadSection } from '../doc-sections.mjs';
-import { getRequirementsContext } from '../requirements/context.mjs';
+import { getRequirementsContext, rubricNote } from '../requirements/context.mjs';
 import { estimateTokens } from './provider-limits.mjs';
 
 /**
@@ -101,6 +101,7 @@ export function loadPolicyPack({
       if (!req.degraded && req.block) {
         parts.push(req.block);
         requirementCount = req.inScopeCount;
+        process.stderr.write(`  [requirements] policy rubric: ${req.shownCount}/${req.inScopeCount} in-scope shown${rubricNote(req)}\n`);
         ledgerStale = req.stale;
       }
     } catch {

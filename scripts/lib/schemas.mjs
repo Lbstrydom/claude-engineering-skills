@@ -975,6 +975,7 @@ export const AuditRunResultSchema = z.object({
     omitted: z.array(z.object({ file: z.string(), reason: z.string() })),
     problems: z.array(z.object({ file: z.string(), reason: z.string() })), // at most 10: what could not be read
   }).optional(),
+  _requirementsRubric: z.object({ inScope: z.number().int().nonnegative(), shown: z.number().int().nonnegative(), omitted: z.number().int().nonnegative() }).optional(), // rubric rules in scope / given / left out (budget)
   _canary: z.object({ status: z.enum(['detected', 'missed', 'not-planted', 'pass-failed', 'unsupported-pipeline']), planted: z.array(z.string()), detectedIn: z.array(z.string()), missedIn: z.array(z.string()), failedIn: z.array(z.string()), chars: z.number().int().nonnegative(), path: z.string().nullable() }).optional(),
   // Was `z.record(z.string(), z.any()).optional()` — "any key of any type",
   // which declared the opposite of what ExecutionMetaSchema claimed two hundred

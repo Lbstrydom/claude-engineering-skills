@@ -68,12 +68,17 @@ When `.requirements/ledger.json` exists, every code-audit pass is given a
 `<requirements_rubric>` block — the repo's de-facto invariants (security /
 safety / correctness / behavioural / persistence) the diff must not
 violate. It is assembled by `getRequirementsContext` and injected through
-the shared prompt builder; in-scope active requirements appear in full,
-the rest as an index. No flag needed — ledger absent → audit is
-unaffected. A stale ledger (in-scope files changed since extraction) or
-uncovered target files surface as a `[requirements]` stderr line; if you
-see `[stale]`, run `node scripts/requirements.mjs extract --files <…>`
-then `reconcile` to refresh it. See `docs/plans/requirements-layer.md`.
+the shared prompt builder. In-scope active rules are ranked (changed file named
+exactly, then a glob, then a file the change imports), taken one per governing
+file in turn, and shown whole until the 6,000-token budget is spent; none is cut.
+A `[requirements] ... [N omitted — budget]` stderr line, an
+"N in-scope rule(s) not shown" line in the block, and `_requirementsRubric`
+(`inScope`, `shown`, `omitted` as a count) on the round mean the reviewer did
+not get every rule; the index of other rules is then left out. No flag needed —
+ledger absent → audit is unaffected. A stale ledger or uncovered target files
+surface as `[stale]` / `[N uncovered]`; if you see `[stale]`, run
+`node scripts/requirements.mjs extract --files <…>` then `reconcile`.
+See `docs/plans/requirements-layer.md` and `docs/plans/requirements-matching.md`.
 
 ## Path rules (automatic)
 

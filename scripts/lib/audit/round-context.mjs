@@ -6,7 +6,7 @@
  */
 import { computeImpactSet } from '../ledger.mjs';
 import { getRepoContext } from '../repo-context.mjs';
-import { getRequirementsContext } from '../requirements/context.mjs';
+import { getRequirementsContext, rubricNote, rubricMeta } from '../requirements/context.mjs';
 import { validateLedgerForR2 } from './run-persistence.mjs';
 
 export function prepareRoundContext({ round, ledgerFile, changedFiles, found }) {
@@ -119,17 +119,18 @@ export function buildPromptContext({ historyContext, planFound, found, missing, 
 
   // Requirements rubric (Plan-Phase B — requirements-layer): the de-facto-requirements ledger as an audit rubric, so a pass can
   // flag a diff that violates a repo invariant. Static across rounds → cacheable msg #1. Non-blocking: absent / unreadable → ''.
-  let requirementsRubric = '';
+  let requirementsRubric = '', requirementsMeta = null;
   const reqTargets = (changedFiles && changedFiles.length) ? changedFiles : found;
   try {
     const rq = getRequirementsContext({ targetPaths: reqTargets, baseDir: process.cwd() });
     if (rq.block) {
       requirementsRubric = rq.block;
-      process.stderr.write(`  [requirements] rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rq.stale ? ' [stale]' : ''}${rq.uncoveredTargets.length ? ` [${rq.uncoveredTargets.length} uncovered]` : ''}\n`);
+      requirementsMeta = rubricMeta(rq);
+      process.stderr.write(`  [requirements] rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rubricNote(rq)}${rq.stale ? ' [stale]' : ''}${rq.uncoveredTargets.length ? ` [${rq.uncoveredTargets.length} uncovered]` : ''}\n`);
     }
   } catch (err) {
     process.stderr.write(`  [requirements] skipped (non-blocking) — ${err.message}\n`);
   }
 
-  return { historyBlock, fileListContext, requirementsRubric, reqTargets };
+  return { historyBlock, fileListContext, requirementsRubric, requirementsMeta, reqTargets };
 }

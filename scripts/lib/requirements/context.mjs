@@ -16,6 +16,7 @@ import { loadLedger, deriveIndex } from './ledger.mjs';
 import { listRepoFiles } from '../repo-inventory.mjs';
 import { parseImports, resolveSpecifier } from '../module-graph.mjs';
 import { estimateTokens } from '../repo-context.mjs';
+import { REQUIREMENT_KINDS } from './schema.mjs';
 
 const DEFAULT_MAX_TOKENS = 6000;
 
@@ -44,6 +45,108 @@ function changedSince(sinceSha, baseDir) {
   }
 }
 
+const FILE_MAX = 120;      // an omitted-line path is clipped to this
+const ALSO_MAX = 3;        // unchanged paths named on a rule's line before `+N`
+const OMITTED_FILES = 5;   // files named on the omitted line
+
+const clip = (f) => (f.length > FILE_MAX ? `${f.slice(0, FILE_MAX - 1)}…` : f);
+const governOf = (r) => [...new Set([...(r.appliesTo || []), ...(r.provenance || []).map((p) => p.file)])];
+const kindOrder = (k) => { const i = REQUIREMENT_KINDS.indexOf(k); return i < 0 ? REQUIREMENT_KINDS.length : i; };
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Best rank (0 exact, 1 glob, 2 imported) of a rule, with the governed paths that earned it; null = out of scope. */
+function rankOf(rule, targets, imported) {
+  let best = null;
+  for (const g of governOf(rule)) {
+    const rank = targets.includes(g) ? 0 : targets.some((t) => globMatch(t, g)) ? 1 : imported.has(g) ? 2 : null;
+    if (rank === null || (best && rank > best.rank)) continue;
+    if (best && rank === best.rank) best.files.push(g); else best = { rank, files: [g] };
+  }
+  return best;
+}
+
+function ruleLine(rule, heading, targets) {
+  const gov = governOf(rule);
+  const changed = targets.filter((t) => gov.some((g) => g === t || globMatch(t, g)));
+  const rest = gov.filter((g) => g !== heading && !changed.includes(g));
+  const named = [...changed.filter((t) => t !== heading), ...rest.slice(0, ALSO_MAX)];
+  if (rest.length > ALSO_MAX) named.push(`+${rest.length - ALSO_MAX}`);
+  return `- [${rule.id} · ${rule.kind}] ${rule.assertion}${named.length ? ` (also: ${named.join(', ')})` : ''}`;
+}
+
+/** Shown rules grouped under a `### file` heading, files in order of first appearance. */
+function renderSection(shown) {
+  const groups = new Map();
+  for (const s of shown) (groups.get(s.file) || groups.set(s.file, []).get(s.file)).push(s.line);
+  return [...groups].map(([f, lines]) => `### ${f}\n${lines.join('\n')}\n`).join('');
+}
+
+/** The omitted notice: total, the five files with most omitted rules, `and N more file(s)`. */
+function omittedLine(omitted, withFiles = true) {
+  const head = `${omitted.length} in-scope rule(s) not shown (budget)`;
+  if (!withFiles) return `${head}\n`;
+  const per = new Map();
+  for (const o of omitted) per.set(o.file, (per.get(o.file) || 0) + 1);
+  const ranked = [...per].sort((a, b) => b[1] - a[1] || byText(a[0], b[0]));
+  const parts = ranked.slice(0, OMITTED_FILES).map(([f, n]) => `${clip(f)} x${n}`);
+  if (ranked.length > OMITTED_FILES) parts.push(`and ${ranked.length - OMITTED_FILES} more file(s)`);
+  return `${head}: ${parts.join(', ')}\n`;
+}
+
+/** Largest `omittedLine` for n omitted rules: reserved before fitting. */
+function omittedLineMax(n) {
+  const part = `${'x'.repeat(FILE_MAX)} x${n}`;
+  return `${n} in-scope rule(s) not shown (budget): ${Array(OMITTED_FILES).fill(part).join(', ')}, and ${n} more file(s)\n`;
+}
+
+/**
+ * Choose which in-scope active rules an audit is given. Pure.
+ * Order: rank (exact, glob, imported), then one rule per governing file in turn, then
+ * checkable, kind, id. Whole rules are taken until one does not fit; none is cut.
+ *
+ * @param {object} args
+ * @param {object[]} args.rules - ledger entries (any status; only `active` are considered)
+ * @param {string[]} args.targets - changed files
+ * @param {Set<string>} args.importedByTargets - files the changed files import
+ * @param {number} args.budgetTokens - the whole block's token budget
+ * @param {string} [args.fixed] - every other character of the block, reserved first
+ * @returns {{shown:{id:string,file:string,rank:number,line:string}[], omitted:{id:string,file:string,rank:number}[],
+ *   inScope:number, section:string, omittedText:string}}
+ */
+export function selectRubric({ rules, targets, importedByTargets, budgetTokens, fixed = '' }) {
+  const ranked = [];
+  for (const rule of rules) {
+    if (rule.status !== 'active') continue;
+    const b = rankOf(rule, targets, importedByTargets);
+    if (b) ranked.push({ rule, rank: b.rank, file: [...b.files].sort(byText)[0] });
+  }
+  const order = [];
+  for (let rank = 0; rank <= 2; rank++) {
+    const files = new Map();
+    for (const e of ranked.filter((x) => x.rank === rank)) (files.get(e.file) || files.set(e.file, []).get(e.file)).push(e);
+    const queues = [...files].sort((a, b) => byText(a[0], b[0])).map(([, q]) => q.sort((a, b) =>
+      (b.rule.checkable ? 1 : 0) - (a.rule.checkable ? 1 : 0) || kindOrder(a.rule.kind) - kindOrder(b.rule.kind) || byText(a.rule.id, b.rule.id)));
+    for (let i = 0; queues.some((q) => i < q.length); i++) for (const q of queues) if (i < q.length) order.push(q[i]);
+  }
+  const make = (e) => ({ id: e.rule.id, file: e.file, rank: e.rank, line: ruleLine(e.rule, e.file, targets) });
+  const cost = (shown, extra) => estimateTokens(fixed + renderSection(shown) + extra);
+  const all = order.map(make);
+  if (cost(all, '') <= budgetTokens) return { shown: all, omitted: [], inScope: all.length, section: renderSection(all), omittedText: '' };
+
+  const reserve = omittedLineMax(all.length);
+  const shown = [];
+  for (const s of all) { if (cost([...shown, s], reserve) > budgetTokens) break; shown.push(s); }
+  const omitted = all.slice(shown.length).map(({ id, file, rank }) => ({ id, file, rank }));
+  const section = renderSection(shown);
+  const omittedText = [omittedLine(omitted), omittedLine(omitted, false), '']
+    .find((t) => estimateTokens(fixed + section + t) <= budgetTokens) ?? '';
+  return { shown, omitted, inScope: all.length, section, omittedText };
+}
+
+/** `[requirements]` stderr suffix and the result-JSON record for one rubric (omitted is a count there). */
+export const rubricNote = (rq) => (rq.omitted?.length ? ` [${rq.omitted.length} omitted — budget]` : '');
+export const rubricMeta = (rq) => ({ inScope: rq.inScopeCount, shown: rq.shownCount, omitted: rq.omitted.length });
+
 /**
  * Build the requirements-rubric context block for an audit.
  *
@@ -55,12 +158,13 @@ function changedSince(sinceSha, baseDir) {
  *   code-audit framing. `/brainstorm` overrides it because a brainstorm has
  *   no diff to verify — telling the model to check one it was never given
  *   invites it to invent the diff.
- * @returns {{block:string, indexCount:number, inScopeCount:number,
- *   tokensEst:number, degraded:boolean, stale:boolean, uncoveredTargets:string[]}}
+ * @returns {{block:string, indexCount:number, inScopeCount:number, shownCount:number,
+ *   omitted:{id:string,file:string,rank:number}[], tokensEst:number, degraded:boolean,
+ *   stale:boolean, uncoveredTargets:string[]}}
  */
 export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd(), maxTokens = DEFAULT_MAX_TOKENS, intro = DEFAULT_RUBRIC_INTRO } = {}) {
   const empty = {
-    block: '', indexCount: 0, inScopeCount: 0, tokensEst: 0,
+    block: '', indexCount: 0, inScopeCount: 0, shownCount: 0, omitted: [], tokensEst: 0,
     degraded: true, stale: false, uncoveredTargets: [],
   };
   const ledger = loadLedger({ baseDir });
@@ -81,12 +185,6 @@ export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd
       if (r.kind === 'repo') importedByTargets.add(r.resolved);
     }
   }
-  const isInScope = (req) => {
-    const govern = [...(req.appliesTo || []), ...(req.provenance || []).map((p) => p.file)];
-    return govern.some((g) =>
-      targets.some((tp) => globMatch(tp, g) || tp === g)        // direct
-      || importedByTargets.has(g));                              // forward-transitive
-  };
 
   // ── Coverage (audit R2-H2) ──
   const covered = new Set(ledger.coveredFiles || []);
@@ -98,41 +196,41 @@ export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd
     ? (ledger.coveredFiles || []).some((f) => changed.has(f))
     : false;
 
-  // ── Assemble, respecting the budget (audit L1 degradation order) ──
-  // Active requirements only enter the enforced rubric; `needs-review` /
-  // `inferred-only` appear in the index as landscape, not as rubric.
-  const inScopeActive = ledger.requirements.filter((r) => r.status === 'active' && isInScope(r));
-  const fullText = inScopeActive.map((r) =>
-    `- [${r.id} · ${r.kind}] ${r.assertion}\n  (governs: ${[...(r.appliesTo || []), ...(r.provenance || []).map((p) => p.file)].join(', ') || '—'})`);
-  const indexLines = index
-    .filter((r) => !inScopeActive.some((a) => a.id === r.id))
-    .map((r) => `- [${r.id} · ${r.kind} · ${r.status}] ${r.assertion}`);
-
   const header = [];
   if (stale) header.push('⚠ requirements ledger may be stale — in-scope files changed since extraction (run `requirements.mjs extract`)');
   if (uncoveredTargets.length) header.push(`ℹ ${uncoveredTargets.length} target file(s) not yet extracted — rubric coverage is partial`);
 
-  let body = `<requirements_rubric>\n${intro}\n`;
-  if (header.length) body += header.join('\n') + '\n';
-  body += `\n## In-scope invariants (enforce):\n${fullText.join('\n') || '(none directly in scope)'}\n`;
-  // Degradation: in-scope full text is never dropped; the index is added
-  // only while it fits, then collapsed to per-kind summary counts.
-  let idxSection = `\n## Other active/known invariants (index):\n${indexLines.join('\n')}\n`;
-  if (estimateTokens(body + idxSection) > maxTokens) {
+  // Active requirements only enter the enforced rubric; `needs-review` / `inferred-only` appear in the
+  // index as landscape. Fixed text is reserved first, so the block can never pass `maxTokens`.
+  const inScopeCount = ledger.requirements.filter((r) => r.status === 'active'
+    && rankOf(r, targets, importedByTargets)).length;
+  const close = '</requirements_rubric>';
+  const open = `<requirements_rubric>\n${intro}\n${header.length ? header.join('\n') + '\n' : ''}\n## In-scope invariants (enforce):\n`;
+  const fixed = open + (inScopeCount ? '' : '(none directly in scope)\n') + close;
+  const sel = selectRubric({ rules: ledger.requirements, targets, importedByTargets, budgetTokens: maxTokens, fixed });
+  const shownIds = new Set(sel.shown.map((s) => s.id));
+  const body = open + (inScopeCount ? sel.section + sel.omittedText : '(none directly in scope)\n');
+
+  // The index goes last: left out when any in-scope rule was omitted, else in full if it fits, else summarised if that fits.
+  let idxSection = '';
+  if (!sel.omitted.length) {
+    const indexLines = index.filter((r) => !shownIds.has(r.id)).map((r) => `- [${r.id} · ${r.kind} · ${r.status}] ${r.assertion}`);
+    const full = `\n## Other active/known invariants (index):\n${indexLines.join('\n')}\n`;
     const byKind = {};
     for (const r of index) { byKind[r.kind] = (byKind[r.kind] || 0) + 1; }
-    idxSection = `\n## Other invariants (${index.length} total, summarised — budget):\n`
+    const summary = `\n## Other invariants (${index.length} total, summarised — budget):\n`
       + Object.entries(byKind).map(([k, n]) => `- ${k}: ${n}`).join('\n') + '\n';
+    idxSection = [full, summary, ''].find((t) => estimateTokens(body + t + close) <= maxTokens);
   }
-  let block = body + idxSection + `</requirements_rubric>`;
-  if (estimateTokens(block) > maxTokens) {
-    block = block.slice(0, Math.max(0, maxTokens * 4 - 40)) + '\n[truncated]\n</requirements_rubric>';
-  }
+  let block = body + idxSection + close;
+  if (estimateTokens(block) > maxTokens) block = '';   // not even the frame fits
 
   return {
     block,
     indexCount: index.length,
-    inScopeCount: inScopeActive.length,
+    inScopeCount,
+    shownCount: sel.shown.length,
+    omitted: sel.omitted,
     tokensEst: estimateTokens(block),
     degraded: false,
     stale,
