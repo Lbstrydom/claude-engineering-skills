@@ -38,7 +38,7 @@ for (const n of only.length ? only.map(Number) : groups.map((_, i) => i + 1)) {
   git('checkout', '-q', 'HEAD', '--', 'scripts');
   const ledger = path.join(cwd, '.requirements/ledger.json');
   if (LEDGER[arm]) fs.copyFileSync(path.join(OUT, LEDGER[arm]), ledger); else fs.rmSync(ledger, { force: true });
-  const patch = path.join(DATA, 'patches', `${KIND}${n}.patch`);
+  const patch = path.join(DATA, 'patches', `${KIND}${n}.diff`);
   git('apply', patch);
   const changed = git('diff', '--name-only', '--', 'scripts').trim().split('\n').sort().join();
   if (changed !== [...files].sort().join()) throw new Error(`${tag}: patch changed ${changed}`);

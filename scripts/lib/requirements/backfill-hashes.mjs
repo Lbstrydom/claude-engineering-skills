@@ -1,10 +1,9 @@
-#!/usr/bin/env node
 /**
  * Backfill `fileHashes` into `.requirements/ledger.json` for the files whose rules are provably still current.
  * Plan: docs/plans/rules-in-audits.md section 2.5, step 1. No model call.
  *
- *   node docs/research/requirements-rules-trial/backfill-hashes.mjs <worktree>           report only
- *   node docs/research/requirements-rules-trial/backfill-hashes.mjs <worktree> --write   also write the ledger
+ * One-off (plan 2.5): `backfillHashes({repo})` reports; `writeBackfill({repo})` also writes the ledger of `repo`. Library only, no CLI:
+ * it lives here so a test can import it, and runs from the README's one-line command.
  *
  * The ledger's single `extractionSourceSha` is wrong for most files: every partial run overwrites it. So the ledger's own
  * git history is replayed to find, per covered file, the commit its current rules were read at (the first ledger version
@@ -15,10 +14,9 @@
  * Measured at 00fb84c6: 610 covered files, 187 pass. Run against a throwaway worktree of origin/main; this changes only
  * `fileHashes`.
  */
-import { execFileSync } from '../../../scripts/lib/child-process.mjs';
-import { isInvokedAsScript } from '../../../scripts/lib/cli-entry.mjs';
-import { contentHash } from '../../../scripts/lib/requirements/freshness.mjs';
-import { loadLedger, writeLedger } from '../../../scripts/lib/requirements/ledger.mjs';
+import { execFileSync } from '../child-process.mjs';
+import { contentHash } from './freshness.mjs';
+import { loadLedger, writeLedger } from './ledger.mjs';
 
 const LEDGER = '.requirements/ledger.json';
 
@@ -71,16 +69,10 @@ export function backfillHashes({ repo, ref = 'HEAD' }) {
   return { hashes, counts };
 }
 
-function main() {
-  const [repo, flag] = process.argv.slice(2);
-  if (!repo) { process.stderr.write('usage: backfill-hashes.mjs <worktree> [--write]\n'); process.exit(2); }
+/** Report, then write the hashes into the ledger of `repo`. Changes only `fileHashes`. */
+export function writeBackfill({ repo }) {
   const { hashes, counts } = backfillHashes({ repo });
-  process.stdout.write(`${JSON.stringify(counts)}\nfiles with a provable hash: ${Object.keys(hashes).length}\n`);
-  if (flag === '--write') {
-    const ledger = loadLedger({ baseDir: repo, strict: true });
-    writeLedger({ ...ledger, fileHashes: { ...(ledger.fileHashes || {}), ...hashes } }, { baseDir: repo });
-    process.stdout.write(`wrote ${LEDGER}\n`);
-  }
+  const ledger = loadLedger({ baseDir: repo, strict: true });
+  writeLedger({ ...ledger, fileHashes: { ...(ledger.fileHashes || {}), ...hashes } }, { baseDir: repo });
+  return { hashes, counts };
 }
-
-if (isInvokedAsScript(import.meta.url)) main();

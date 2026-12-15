@@ -1,7 +1,7 @@
 # Grading rubric
 
 Each `dN.json` has `changes` (four deliberate, stated changes) and `findings` (complaints from an automated code review of exactly those changes).
-Grade EVERY finding on its text alone, with the `changes` entries as reference. If you need the code, the patch is `patches/dN.patch` and the unpatched source is the base-commit checkout given in the README (read only; run nothing, change nothing there).
+Grade EVERY finding on its text alone, with the `changes` entries as reference. If you need the code, the patch is `patches/dN.diff` and the unpatched source is the base-commit checkout given in the README (read only; run nothing, change nothing there).
 
 For each finding give:
 - `verdict`:

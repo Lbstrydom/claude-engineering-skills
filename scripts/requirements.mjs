@@ -144,13 +144,17 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
   });
 }
 
-export async function cmdReconcile(argv, baseDir) {
+/**
+ * `throwOnError` is for a caller that must clean up afterwards (the refresh): a fatal input error throws instead of ending the
+ * process. It resolves to `{ledger, byStatus}`.
+ */
+export async function cmdReconcile(argv, baseDir, { throwOnError = false } = {}) {
   // The critical section THROWS on fatal input errors rather than calling
   // `process.exit` — exiting inside the `withFileLock` callback skips the
   // lock's `finally` release and orphans the `.lock` file (audit M15).
   // Failures unwind normally; the lock releases; we set the exit code here.
   try {
-    await withFileLock(path.join(baseDir, LOCK), {}, () => {
+    return await withFileLock(path.join(baseDir, LOCK), {}, () => {
       const read = (p) => JSON.parse(fs.readFileSync(path.join(baseDir, p), 'utf-8'));
       let candidatesFile;
       try { candidatesFile = CandidatesFileSchema.parse(read(CANDIDATES)); }
@@ -204,8 +208,10 @@ export async function cmdReconcile(argv, baseDir) {
       writeLedger(ledger, { baseDir });
       const byStatus = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       process.stdout.write(`reconciled ${ledger.requirements.length} requirements → ${JSON.stringify(byStatus)}\n`);
+      return { ledger, byStatus };
     });
   } catch (e) {
+    if (throwOnError) throw e;
     process.stderr.write(`Error: ${e.message}\n`);
     process.exit(1);
   }
@@ -353,7 +359,7 @@ export function repoNameFor(baseDir) {
 }
 
 /** Render the map. Pure w.r.t. committed source — no clock, sha, or cwd. */
-function renderMap(baseDir) {
+export function renderMap(baseDir) {
   const ledger = loadLedger({ baseDir });
   const md = renderRequirementsMap(ledger, { repoName: repoNameFor(baseDir) });
   return { ledger, text: md.endsWith('\n') ? md : `${md}\n` };

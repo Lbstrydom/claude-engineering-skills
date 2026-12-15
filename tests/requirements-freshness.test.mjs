@@ -12,7 +12,7 @@ import { contentHash } from '../scripts/lib/requirements/freshness.mjs';
 import { extractRequirements } from '../scripts/lib/requirements/extract.mjs';
 import { answerNothing } from '../scripts/lib/requirements/pairing.mjs';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
-import { backfillHashes } from '../docs/research/requirements-rules-trial/backfill-hashes.mjs';
+import { backfillHashes } from '../scripts/lib/requirements/backfill-hashes.mjs';
 import { reconcile, writeLedger } from '../scripts/lib/requirements/ledger.mjs';
 
 const made = [];
@@ -103,7 +103,7 @@ describe('extractRequirements records a hash of the bytes it read', () => {
   });
 });
 
-// ── the one-off hash backfill (docs/research/requirements-rules-trial/backfill-hashes.mjs) ─────────────────────
+// ── the one-off hash backfill (scripts/lib/requirements/backfill-hashes.mjs) ─────────────────────
 
 describe('backfill-hashes — a hash only for a file whose content is unchanged since its rules were read', () => {
   const git = (cwd, ...a) => { const r = spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf-8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };

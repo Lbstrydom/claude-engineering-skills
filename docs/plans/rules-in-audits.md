@@ -14,13 +14,13 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 
 - [x] Measurements for the size limit, freshness and hash backfill (2026-12-15)
 - [x] Phase 1 — record a content hash per file (2026-12-15, branch `feat/rules-in-audits`, local commit, not pushed)
-- [ ] Phase 2 — the refresh command and its pull request
+- [x] Phase 2 — the refresh command and its pull request (2026-12-16, same branch, local commit, not pushed; batch timing NOT measured, left for the one-off refresh)
 - [ ] Phase 3 — one-off ledger refresh
 - [ ] Phase 4 — the audit reads the new rules
 - [ ] Phase 5 — the extra check, before Phase 4 merges
 - [ ] Phase 6 — weekly check, write-up, debt row
 
-**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) is still open and 6,000 stays. Cluster A (Phases 1 and 2) is being built; nothing is pushed.
+**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) is still open and 6,000 stays. Cluster A (Phases 1 and 2) is built and committed locally; it is in audit; nothing is pushed. Next: Phase 3 (the one-off refresh, which also measures one batch).
 
 ## Surprises & Discoveries
 
@@ -37,6 +37,7 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - D5 — Plan audits keep today's text and today's `active`-only choice. Rejected: a new untested wording for them.
 - D6 — Louis settled question 2 (2026-12-15): `inferred-only` rules are shown only for files the change names, as planned (D2 stands).
 - D7 — Louis settled question 3 (2026-12-15): the refresh runs weekly; `staleCount` is reviewed after a month, and a shorter interval is decided then.
+- D9 — Phase 2 additions the plan did not name (2026-12-16). (a) `extract.mjs` gives every path refusal `code: 'PATH_REFUSED'` and `file`, so the refresh leaves that one file out (listed in the PR text) and retries the batch without spending; before this a refused link killed the whole batch. (b) `cmdReconcile` takes `{throwOnError}` so the refresh can clean up instead of exiting. (c) The commit/push/PR steps of disposition landing moved into `scripts/lib/pr-landing.mjs`, which both callers use; the disposition tests are unedited. (d) `backfill-hashes.mjs` lives in `scripts/lib/requirements/` (a docs file may not import scripts: the layering test). (e) Trial patches are stored as `.diff`, which `docs:refs:gate` can classify.
 - D8 — Louis settled question 4 (2026-12-15): the extra check of section 3 will run, inside the $30 approval for that step, with a hard cap of $6.
 - Open: question 1, the size limit. 6,000 stays until Louis answers.
 
@@ -244,7 +245,7 @@ The trial had every rule current. With a weekly refresh, about half the rules of
 
 After Phases 1 and 2 merge, two data PRs, one after the other:
 
-1. **Hashes for the 187 unchanged files**, no model call. `docs/research/requirements-rules-trial/backfill-hashes.mjs` (committed in Phase 1) replays the ledger's git history to find each file's extraction commit. It writes the hash only when the content is the same at that commit, at the commit that landed it, and at HEAD: 187 of 187 pass (measured). This PR changes only `fileHashes`. It must merge first, because the refresh starts from `origin/main` and reads every file without a hash.
+1. **Hashes for the 187 unchanged files**, no model call. `scripts/lib/requirements/backfill-hashes.mjs` (committed in Phase 1) replays the ledger's git history to find each file's extraction commit. It writes the hash only when the content is the same at that commit, at the commit that landed it, and at HEAD: 187 of 187 pass (measured). This PR changes only `fileHashes`. It must merge first, because the refresh starts from `origin/main` and reads every file without a hash.
 2. **The refresh**: `node scripts/requirements-refresh.mjs --dry-run` must list about 415 files and 8 gone ones; then the same command with `--max-usd 15 --max-minutes 600` (about $13, approved). If it stops at the limit, a second run continues after the first PR merges; more than $15 in total goes back to Louis.
 
 The 681 scripts without rules are out of scope.
@@ -264,7 +265,7 @@ The new wording tells the model to stay silent about a rule the plan changes. Th
 
 **One extra check is worth running**, because neither trial covered it. It runs on the Phase 4 branch, before merge.
 
-- **Cases.** Each of the 7 groups has 4 files, each with one planned change (`d<n>.patch`) and one planted bug (`g<n>.patch`). Take the planned change in two files and the planted bug in the other two, then swap: 14 combined diffs. All 14 apply cleanly at e232443e (measured, `git apply --cached` on a temporary index).
+- **Cases.** Each of the 7 groups has 4 files, each with one planned change (`d<n>.diff`) and one planted bug (`g<n>.diff`). Take the planned change in two files and the planted bug in the other two, then swap: 14 combined diffs. All 14 apply cleanly at e232443e (measured, `git apply --cached` on a temporary index).
 - **Ledger.** The trial's ledger has no hashes, so the Phase 4 reader would hide every rule and the check would measure nothing. The run script first stamps a hash for every covered file from its content at e232443e, and each audit's base is e232443e. Before any paid call it builds all 14 rule blocks and stops unless `staleCount`, `noHashCount` and `unverifiedCount` are 0 in each.
 - **Plan text.** The planned changes are stated as in the trial. Each file with a planted bug gets one vague line: "`<file>`: tidy up and make more robust."
 - **Runs.** 14 diffs × 2 repeats = 28 audits, about $2.70 (expected, at $0.095 each).
@@ -292,9 +293,9 @@ Assumptions that could change: cost per file (3.2 cents), the share of files cha
 
 ## 7. Files and phases
 
-**Phase 1 — Record a content hash per file**: hash on extract, merge on reconcile, schema fields, `dropGoneFiles`. Readers do not change. It also commits the trial's inputs, so later phases can be repeated from the repo. Files: `docs/research/requirements-rules-trial/README.md` (create), `docs/research/requirements-rules-trial/backfill-hashes.mjs` (create), `scripts/lib/requirements/freshness.mjs` (create), `scripts/lib/requirements/schema.mjs` (modify), `scripts/lib/requirements/extract.mjs` (modify), `scripts/lib/requirements/ledger.mjs` (modify), `scripts/requirements.mjs` (modify), `tests/requirements-freshness.test.mjs` (create), `tests/requirements-ledger.test.mjs` (modify), `tests/requirements-extract.test.mjs` (modify)
+**Phase 1 — Record a content hash per file**: hash on extract, merge on reconcile, schema fields, `dropGoneFiles`. Readers do not change. It also commits the trial's inputs, so later phases can be repeated from the repo. Files: `docs/research/requirements-rules-trial/README.md` (create), `scripts/lib/requirements/backfill-hashes.mjs` (create), `scripts/lib/requirements/freshness.mjs` (create), `scripts/lib/requirements/schema.mjs` (modify), `scripts/lib/requirements/extract.mjs` (modify), `scripts/lib/requirements/ledger.mjs` (modify), `scripts/requirements.mjs` (modify), `tests/requirements-freshness.test.mjs` (create), `tests/requirements-ledger.test.mjs` (modify), `tests/requirements-extract.test.mjs` (modify)
 
-**Phase 2 — The refresh command and its pull request**: shared PR steps, selection, spend limit. Files: `scripts/lib/requirements/spend-guard.mjs` (create), `scripts/requirements-pairing-eval.mjs` (modify), `scripts/lib/requirements/gap-challenge.mjs` (modify), `scripts/requirements.mjs` (modify), `tests/requirements-pairing.test.mjs` (modify), `scripts/lib/pr-landing.mjs` (create), `scripts/lib/upstream/disposition-landing.mjs` (modify), `scripts/requirements-refresh.mjs` (create), `tests/requirements-refresh.test.mjs` (create)
+**Phase 2 — The refresh command and its pull request**: shared PR steps, selection, spend limit. Files: `scripts/lib/requirements/spend-guard.mjs` (create), `scripts/requirements-pairing-eval.mjs` (modify), `scripts/lib/requirements/gap-challenge.mjs` (modify), `scripts/requirements.mjs` (modify), `tests/requirements-pairing.test.mjs` (modify), `scripts/lib/pr-landing.mjs` (create), `scripts/lib/upstream/disposition-landing.mjs` (modify), `scripts/requirements-refresh.mjs` (create), `tests/requirements-refresh.test.mjs` (create), `scripts/lib/requirements/extract.mjs` (modify, PATH_REFUSED), `tests/requirements-extract.test.mjs` and `tests/requirements-gap-challenge.test.mjs` (modify)
 
 **Phase 3 — One-off ledger refresh**: section 2.5; a data PR. Files: `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify)
 

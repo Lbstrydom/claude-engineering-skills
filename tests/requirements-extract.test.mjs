@@ -97,6 +97,11 @@ describe('extractRequirements — input guards (audit H2/H4/M8)', () => {
       /file not found/,
     );
   });
+  it('every refusal carries code PATH_REFUSED and names the file, so a caller can leave that file out and go on', async () => {
+    for (const f of ['../../etc/passwd', '.env', 'does-not-exist.mjs']) {
+      await assert.rejects(extractRequirements({ files: [f], baseDir, runs: 1 }), (e) => e.code === 'PATH_REFUSED' && e.file === f, f);
+    }
+  });
   it('rejects an empty file set', async () => {
     await assert.rejects(extractRequirements({ files: [], baseDir, runs: 1 }), /files required/);
   });

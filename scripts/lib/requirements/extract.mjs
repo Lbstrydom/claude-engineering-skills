@@ -453,6 +453,9 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
     catch { return path.resolve(baseDir); }
   })();
   const escapesRoot = (p) => p !== repoRoot && !p.startsWith(repoRoot + path.sep);
+  // A refusal names its file and carries a code, so a caller that works through many files (the refresh) can leave the one
+  // refused file out and go on. Every refusal happens BEFORE any file is sent anywhere.
+  const refuse = (message, file) => Object.assign(new Error(message), { code: 'PATH_REFUSED', file });
   let fileBodies = [];
   // The hash of what was read, taken from the SAME bytes the model is shown (before redaction): a later edit on disk
   // cannot make a rule look fresher than the text it came from.
@@ -462,12 +465,12 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
     // Lexical containment FIRST — reject `../` escapes before any FS access.
     const abs = path.resolve(repoRoot, rel);
     if (escapesRoot(abs)) {
-      throw new Error(`refusing a path that escapes the repo root: ${rel}`);
+      throw refuse(`refusing a path that escapes the repo root: ${rel}`, f);
     }
     if (isPathSensitive(rel)) {
-      throw new Error(`refusing to extract from a sensitive path: ${rel}`);
+      throw refuse(`refusing to extract from a sensitive path: ${rel}`, f);
     }
-    if (!fs.existsSync(abs)) throw new Error(`file not found: ${rel}`);
+    if (!fs.existsSync(abs)) throw refuse(`file not found: ${rel}`, f);
     // Symlink guard — resolve the REAL target and re-check BOTH escape and
     // sensitivity on it (audit H2/H4): a benign-named in-repo symlink can
     // still point at a sensitive file (e.g. `innocent.mjs` → `.env`), which
@@ -475,11 +478,11 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
     let realAbs = abs;
     try { realAbs = fs.realpathSync(abs); } catch { /* keep lexical abs */ }
     if (escapesRoot(realAbs)) {
-      throw new Error(`refusing a path whose symlink target escapes the repo root: ${rel}`);
+      throw refuse(`refusing a path whose symlink target escapes the repo root: ${rel}`, f);
     }
     const realRel = path.relative(repoRoot, realAbs).replace(/\\/g, '/');
     if (isPathSensitive(realRel)) {
-      throw new Error(`refusing a path whose resolved target is sensitive: ${rel} → ${realRel}`);
+      throw refuse(`refusing a path whose resolved target is sensitive: ${rel} → ${realRel}`, f);
     }
     // Defence-in-depth: redact any secret-shaped content from the body.
     const bytes = fs.readFileSync(abs);
