@@ -123,7 +123,7 @@ export function buildPromptContext({ historyContext, planFound, found, missing, 
   const reqTargets = (changedFiles && changedFiles.length) ? changedFiles : found;
   try {
     const rq = getRequirementsContext({ targetPaths: reqTargets, baseDir: process.cwd() });
-    if (rq.block) {
+    if (rq.block || rq.omitted.length) {
       requirementsRubric = rq.block;
       requirementsMeta = rubricMeta(rq);
       process.stderr.write(`  [requirements] rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rubricNote(rq)}${rq.stale ? ' [stale]' : ''}${rq.uncoveredTargets.length ? ` [${rq.uncoveredTargets.length} uncovered]` : ''}\n`);

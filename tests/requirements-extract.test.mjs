@@ -313,6 +313,9 @@ describe('mergeRequirements — samePairs (plan: requirements-matching §2.2)', 
     const merged = mergeRequirements([[x], [y], [z]], 3, { judged: [{ run: 1, file }] });
     assert.equal(merged.length, 2, "y stays apart from x; z, from the unjudged read, merges by word overlap");
     assert.deepEqual(merged.map((m) => m.seenInRuns).sort(), [1, 2]);
+    // Read 2 fell back and read 3 was judged: x and y were never compared, so word overlap still merges them.
+    const late = mergeRequirements([[x], [y], []], 3, { judged: [{ run: 2, file }] });
+    assert.deepEqual(late.map((r) => r.seenInRuns), [2]);
     // Read 1 counts as judged because a later read was: an unpaired near-duplicate inside it is not folded.
     assert.equal(mergeRequirements([[x, y]], 1, { judged: [{ run: 1, file }] }).length, 2);
     assert.equal(mergeRequirements([[x, y]], 1).length, 1);

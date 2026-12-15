@@ -387,7 +387,7 @@ describe('a block never looks complete when rules were omitted', () => {
     for (let maxTokens = 130; maxTokens >= 20 && !emptiedWithOmitted; maxTokens -= 1) {
       const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens });
       if (!r.omitted.length) continue;
-      if (r.block === '') emptiedWithOmitted += 1;
+      if (r.block === '') { emptiedWithOmitted += 1; assert.deepEqual([r.shownCount, r.omitted.length], [0, r.inScopeCount], 'nothing sent, so every rule is reported omitted'); }
       else assert.match(r.block, /\d+ in-scope rule\(s\) not shown/, `budget ${maxTokens}`);
     }
     assert.ok(emptiedWithOmitted > 0, 'the scan must reach a budget where not even the short count fits');

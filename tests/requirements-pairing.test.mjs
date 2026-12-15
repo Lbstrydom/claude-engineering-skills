@@ -107,6 +107,8 @@ describe('pairRequirements — a failed call is never "no duplicates"', () => {
   it('a call that throws is a failed call, not an exception', async () => {
     const { stats } = await pairRequirements({ groups: [group(['one rule'], ['one rule'])], call: async () => { throw new Error('net'); } });
     assert.equal(stats.fallbackGroups, 1);
+    const sync = await pairRequirements({ groups: [group(['one rule'], ['one rule'])], call: () => { throw new Error('before any promise'); } });
+    assert.equal(sync.stats.fallbackGroups, 1);
   });
 });
 

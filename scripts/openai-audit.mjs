@@ -1000,8 +1000,8 @@ async function main() {
     let reqBlock = '';
     try {
       const rq = await getPlanRequirementsRubric(planContent, { allowInfraFiles: allowInfraScope });
-      if (rq.block) {
-        reqBlock = `\n\n${rq.block}`; reqMeta = rubricMeta(rq);
+      if (rq.block || rq.omitted.length) {
+        reqBlock = rq.block && `\n\n${rq.block}`; reqMeta = rubricMeta(rq);
         process.stderr.write(`  [requirements] plan rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rubricNote(rq)}${rq.stale ? ' [stale]' : ''}\n`);
       }
     } catch (err) {

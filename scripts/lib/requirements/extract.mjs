@@ -97,7 +97,10 @@ export function assignId(c) {
  * @returns {object[]} merged `RequirementCandidate`-shaped objects
  */
 export function mergeRequirements(runResults, totalRuns, { samePairs = [], judged = [] } = {}) {
-  const isJudged = (run, file) => judged.some((j) => j.file === file && j.run >= run);
+  // Read r's pairing compared it with the EARLIER reads, so against a cluster holding one of those only its own answer
+  // counts; inside a single read any answer from that read onwards does.
+  const isJudged = (run, file, cl) => judged.some((j) => j.file === file
+    && (j.run === run || (j.run > run && [...cl.runs].every((r) => r === run))));
   const clusters = []; // { rep, runs:Set, items:[], paired }
   const partners = new Map();
   for (const { a, b } of samePairs) {
@@ -111,7 +114,7 @@ export function mergeRequirements(runResults, totalRuns, { samePairs = [], judge
       if (!it || !it.assertion || !it.kind) return;
       const key = `${runIdx}:${itemIdx}`;
       const forced = (partners.get(key) || []).map((k) => placed.get(k)).find(Boolean);
-      const overruled = (cl) => isJudged(runIdx, fileOf(it))
+      const overruled = (cl) => isJudged(runIdx, fileOf(it), cl)
         && normalizeAssertion(cl.rep.assertion) !== normalizeAssertion(it.assertion);
       const similar = forced ? [] : clusters.filter((cl) => !overruled(cl) &&
         jaccardSimilarity(normalizeAssertion(cl.rep.assertion), normalizeAssertion(it.assertion)) >= MERGE_THRESHOLD);

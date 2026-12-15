@@ -102,10 +102,12 @@ export function mergePairingStats(a, b) {
 // The lite tier, chosen on the tuning half of the labels (plan §4); re-run scripts/requirements-pairing-eval.mjs before changing it.
 export const PAIRING_SENTINEL = 'latest-gpt-mini';
 
+export const PAIRING_SYSTEM_PROMPT = 'Answer with the requested JSON only.';
+
 /** Production call: one chat completion on a resolved model. */
 export function makePairingCall({ model, timeoutMs = 120_000 }) {
   return ({ prompt, maxTokens }) => callOpenAI({
-    topic: prompt, model, maxTokens, timeoutMs, systemPrompt: 'Answer with the requested JSON only.',
+    topic: prompt, model, maxTokens, timeoutMs, systemPrompt: PAIRING_SYSTEM_PROMPT,
   });
 }
 
@@ -221,7 +223,7 @@ export async function pairRequirements({ groups, call }) {
 
   // One attempt: the answered units are placed, the rest are returned.
   const attempt = async (us) => {
-    const r = await Promise.resolve(call({ prompt: buildPrompt(us, groups), maxTokens: PAIRING_MAX_OUTPUT_TOKENS })).catch((e) => ({ state: 'error', errorMessage: e?.message }));
+    const r = await Promise.resolve().then(() => call({ prompt: buildPrompt(us, groups), maxTokens: PAIRING_MAX_OUTPUT_TOKENS })).catch((e) => ({ state: 'error', errorMessage: e?.message }));
     addUsage(stats.usage, r);
     const answer = r?.state === 'success' ? readAnswer(r.text, us, groups, stats) : us.map(() => null);
     us.forEach((u, i) => { if (answer[i]) result[u.gi].pairs.push(...answer[i]); });

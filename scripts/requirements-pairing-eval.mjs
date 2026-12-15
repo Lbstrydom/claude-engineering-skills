@@ -6,7 +6,8 @@ import './lib/help-guard-run.mjs';
  *
  * Fixture: {"files":[{"file","batch","rows":[[id,assertion,anchor],...],"pairs":[[a,b,"same|contains|overlap|conflict"],...]}]}.
  * Batches 0-4 are the tuning split, 5-9 the held-out split (run once, on the frozen prompt and model).
- * Each `same` pair is put on opposite sides; every other row gets a side from a seeded hash.
+ * Each `same` pair is put on opposite sides; every other row gets a side from a seeded hash. Three rows that are all
+ * the same rule cannot all be apart, so one of their pairs is not scored; the report counts those.
  * Prints found/total and correct/returned with 95% intervals, the word-overlap baseline on the same
  * split, spend, and every returned `same` the labels call something else, with both texts.
  *
@@ -29,7 +30,7 @@ import { resolveModel } from './lib/model-resolver.mjs';
 import { isPriced, costFromUsage } from './lib/model-pricing.mjs';
 import { estimateTokens } from './lib/repo-context.mjs';
 import {
-  pairRequirements, wordOverlapPairs, makePairingCall, answerNothing, PAIRING_MAX_OUTPUT_TOKENS, PAIRING_SENTINEL, describeCost,
+  pairRequirements, wordOverlapPairs, makePairingCall, answerNothing, PAIRING_SYSTEM_PROMPT, PAIRING_MAX_OUTPUT_TOKENS, PAIRING_SENTINEL, describeCost,
 } from './lib/requirements/pairing.mjs';
 
 const KNOWN_FLAGS = ['--split', '--model', '--max-usd', '--out', '--fixture', '--seed', '--dry-run', '--help'];
@@ -66,7 +67,8 @@ export function buildFile(f, seed) {
   const R = side.flatMap((s, i) => (s === 'R' ? [i] : []));
   const labels = new Map(f.pairs.map(([a, b, rel]) => [pairKey(a, b), rel]));
   const truth = f.pairs.filter(([a, b, rel]) => rel === 'same' && side[a] !== side[b]).map(([a, b]) => pairKey(a, b));
-  return { file: f.file, rows: f.rows, L, R, labels, truth: new Set(truth) };
+  const same = new Set(f.pairs.filter(([, , rel]) => rel === 'same').map(([a, b]) => pairKey(a, b)));
+  return { file: f.file, rows: f.rows, L, R, labels, truth: new Set(truth), unscored: same.size - new Set(truth).size };
 }
 
 const asItem = (row) => ({ assertion: row[1], anchor: row[2] ?? '' });
@@ -101,12 +103,13 @@ export async function runEval({ fixture, split, call, seed = 'pairing-v1' }) {
   const sames = (pairs) => pairs.filter((p) => p.relation === 'same').map((p) => [p.l, p.r]);
   const matcher = score(builds, out.groups.map((g) => sames(g.pairs)));
   const baseline = score(builds, builds.map((b) => sames(wordOverlapPairs(groupOf(b).left, groupOf(b).right))));
-  return { split, files: builds.length, matcher, baseline, stats: out.stats, fallbackGroups: out.stats.fallbackGroups };
+  const unscored = builds.reduce((t, b) => t + b.unscored, 0);
+  return { split, files: builds.length, unscored, matcher, baseline, stats: out.stats, fallbackGroups: out.stats.fallbackGroups };
 }
 
 /** Upper bound of one call in USD: estimated input plus the full output cap; null when the model is unpriced. */
 export function callUpperBoundUsd(prompt, model) {
-  return costFromUsage({ input_tokens: estimateTokens(prompt), output_tokens: PAIRING_MAX_OUTPUT_TOKENS }, model).totalUsd;
+  return costFromUsage({ input_tokens: estimateTokens(PAIRING_SYSTEM_PROMPT + prompt), output_tokens: PAIRING_MAX_OUTPUT_TOKENS }, model).totalUsd;
 }
 
 /**
@@ -137,7 +140,7 @@ const line = (name, s) => `${name}: found ${s.found}/${s.total} ${pct(s.foundCI.
   + `correct ${s.correct}/${s.returned} ${pct(s.correctCI.rate)} [${pct(s.correctCI.lo)}-${pct(s.correctCI.hi)}]`;
 
 export function formatReport(r) {
-  const lines = [`split ${r.split}: ${r.files} file(s), fallback groups ${r.fallbackGroups}`, line('model   ', r.matcher), line('baseline', r.baseline)];
+  const lines = [`split ${r.split}: ${r.files} file(s), fallback groups ${r.fallbackGroups}, labelled pairs not scored ${r.unscored}`, line('model   ', r.matcher), line('baseline', r.baseline)];
   lines.push(`spend: ${r.spend === null ? 'n/a' : `$${r.spend.toFixed(4)} (reserved-bound accounting)`}; measured: ${describeCost(r.stats.usage)} over ${r.stats.usage.calls} call(s)`);
   lines.push(`returned "same" that the labels call something else: ${r.matcher.wrong.length}`);
   for (const w of r.matcher.wrong) lines.push(`  [${w.label}] ${w.file}\n    ${w.left[0]}: ${w.left[1]}\n    ${w.right[0]}: ${w.right[1]}`);
@@ -181,7 +184,10 @@ async function main() {
   const result = { ...(await runEval({ fixture, split, call, seed })), modelId: model, spend: state.spent, stoppedByBudget: state.stopped };
   const outPath = flagValue(argv, '--out');
   if (outPath) fs.writeFileSync(path.resolve(outPath), `${JSON.stringify(result, null, 2)}\n`);
-  process.stdout.write(`${formatReport(result)}\n`);
+  if (outPath) {
+    process.stderr.write(`${formatReport(result)}\n`);
+    process.stdout.write(`${line(`${split} ${model}`, result.matcher)}; spend $${state.spent.toFixed(4)}\n`);
+  } else process.stdout.write(`${formatReport(result)}\n`);
   const incomplete = incompleteMessage(result, state, maxUsd);
   if (incomplete) fail(incomplete, 1);
 }

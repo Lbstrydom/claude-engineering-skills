@@ -226,14 +226,16 @@ export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd
   }
   let block = body + idxSection + close;
   // Not even the frame fits, or rules were omitted and not even the short count did: a block that looks complete is worse than none.
-  if (estimateTokens(block) > maxTokens || (sel.omitted.length && !sel.omittedText)) block = '';
+  // Then nothing was shown, so every in-scope rule counts as omitted and the callers report it.
+  const dropped = estimateTokens(block) > maxTokens || (sel.omitted.length > 0 && !sel.omittedText);
+  if (dropped) block = '';
 
   return {
     block,
     indexCount: index.length,
     inScopeCount,
-    shownCount: sel.shown.length,
-    omitted: sel.omitted,
+    shownCount: dropped ? 0 : sel.shown.length,
+    omitted: dropped ? [...sel.shown.map(({ id, file, rank }) => ({ id, file, rank })), ...sel.omitted] : sel.omitted,
     tokensEst: estimateTokens(block),
     degraded: false,
     stale,
