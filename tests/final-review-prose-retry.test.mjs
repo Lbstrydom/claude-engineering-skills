@@ -28,9 +28,30 @@ describe('anthropic transport: a prose-only answer under tool_choice:auto', () =
 
   it('with forceToolChoice the request forces the named tool, and a tool call is accepted', async () => {
     const client = mkClient([called({ verdict: 'APPROVE' })]);
-    const r = await REVIEW_TRANSPORTS.anthropic(client, args({ forceToolChoice: true }));
+    const r = await REVIEW_TRANSPORTS.anthropic(client, args({ model: 'claude-opus-4-1', forceToolChoice: true }));
     assert.deepEqual(client.seen[0].tool_choice, { type: 'tool', name: ANTHROPIC_REVIEW_TOOL_NAME });
     assert.match(r.text, /APPROVE/);
+  });
+});
+
+describe('forced retry is model-aware (report 28ec4e27: Opus 5.5 400s on a forced tool_choice)', () => {
+  it('a model that cannot be forced never gets tool_choice tool/any; it gets auto + strict tool + instruction', async () => {
+    for (const model of ['claude-opus-5-5', 'claude-fable-5-1', 'unknown-azure-deployment']) {
+      const client = mkClient([called({ verdict: 'APPROVE' })]);
+      const r = await REVIEW_TRANSPORTS.anthropic(client, args({ model, forceToolChoice: true }));
+      const req = client.seen[0];
+      assert.deepEqual(req.tool_choice, { type: 'auto' }, model);
+      assert.equal(req.tools[0].strict, true, model);
+      assert.match(req.system, /calling the submit_review tool exactly once/, model);
+      assert.match(r.text, /APPROVE/);
+    }
+  });
+
+  it('a forcible model still gets the forced named tool on the retry', async () => {
+    const client = mkClient([called({ verdict: 'APPROVE' })]);
+    await REVIEW_TRANSPORTS.anthropic(client, args({ model: 'claude-opus-4-1', forceToolChoice: true }));
+    assert.deepEqual(client.seen[0].tool_choice, { type: 'tool', name: ANTHROPIC_REVIEW_TOOL_NAME });
+    assert.equal(client.seen[0].tools[0].strict, undefined);
   });
 });
 
@@ -58,7 +79,7 @@ describe('runReviewWithRetry wiring (injected client, no network)', () => {
   const run = async (client) => {
     const { runReviewWithRetry } = await import('../scripts/gemini-review.mjs');
     const t = JSON.stringify({ mode: 'code', rounds: [], changed_files: [], code_files: [], resolutions: [] });
-    return runReviewWithRetry('claude-opus', client, '# plan\n', t, '', 'code');
+    return runReviewWithRetry('claude-opus', client, '# plan\n', t, '', 'code', 'claude-opus-4-1');
   };
 
   it('a prose-only first answer is retried ONCE with the tool call forced, and the retry result is returned', async () => {
