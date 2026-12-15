@@ -109,6 +109,13 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
     }
   });
 
+  it('BEHAVIOUR — --dry-run=true is refused, never ignored (it would write the ledger)', () => {
+    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--dry-run=true'],
+      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /with a space/);
+  });
+
   it('BEHAVIOUR — the inline form --ids=X is refused, never read as "no --ids" (which would run the paid default path)', () => {
     const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--ids=REQ-x'],
       { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
