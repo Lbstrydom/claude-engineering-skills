@@ -180,7 +180,7 @@ function readAnswer(text, units, groups, stats) {
   const times = new Map();
   for (const g of parsed.groups) times.set(g?.g, (times.get(g?.g) ?? 0) + 1);
   for (const g of parsed.groups) {
-    const u = units[g?.g];
+    const u = Number.isInteger(g?.g) ? units[g.g] : undefined;
     if (!u || times.get(g.g) > 1 || !Array.isArray(g.pairs)) { stats.refusedInvalid += 1; continue; }
     out[g.g] = [];
     const usedL = new Set();

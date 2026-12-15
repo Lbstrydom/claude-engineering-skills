@@ -87,7 +87,7 @@ describe('pairRequirements — a failed call is never "no duplicates"', () => {
   });
 
   it('unparseable and wrong-shape answers count as failed', async () => {
-    for (const text of ['not json', '{"pairs":[]}']) {
+    for (const text of ['not json', '{"pairs":[]}', '{"groups":[{"g":"map","pairs":[{"l":0,"r":0,"n":1}]}]}']) {
       const { stats } = await pairRequirements({ groups: [group(['one rule'], ['one rule'])], call: async () => ok(null, { text }) });
       assert.equal(stats.fallbackGroups, 1, text);
     }
