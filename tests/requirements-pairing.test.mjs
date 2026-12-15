@@ -487,6 +487,15 @@ describe('withBudget — the bound is reserved before the call', () => {
 describe('spend-guard — one limit over every kind of call (plan: docs/plans/rules-in-audits.md §2.4 step 6)', () => {
   const fresh = () => ({ spent: 0, calls: 0, stopped: false });
 
+  it('a reported cost that is NaN or negative never corrects the reserve (the reserve stays)', async () => {
+    for (const bad of [NaN, -5, Infinity]) {
+      const state = fresh();
+      const call = withBudget(async () => ({ state: 'success', estimatedCostUsd: bad }), { model: 'gpt-5', maxUsd: 10, state });
+      await call({ prompt: 'x'.repeat(400) });
+      assert.ok(Number.isFinite(state.spent) && state.spent > 0, `spent stays a finite reserve for ${bad}`);
+    }
+  });
+
   it('reserves the full output cap the call asks for, not a fixed one, and the model the call names', () => {
     const small = callUpperBoundUsd('x'.repeat(400), 'gpt-5', 1000);
     const big = callUpperBoundUsd('x'.repeat(400), 'gpt-5', 16000);

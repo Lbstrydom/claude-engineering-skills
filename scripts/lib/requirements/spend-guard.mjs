@@ -45,7 +45,7 @@ export function withBudget(call, { model, maxUsd, state }) {
     state.spent += bound;
     const r = await call(a);
     state.calls += 1;
-    if (typeof r?.estimatedCostUsd === 'number') state.spent += r.estimatedCostUsd - bound;
+    if (Number.isFinite(r?.estimatedCostUsd) && r.estimatedCostUsd >= 0) state.spent += r.estimatedCostUsd - bound;
     return r;
   };
 }
