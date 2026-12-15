@@ -50,7 +50,7 @@ export function backfillHashes({ repo, ref = 'HEAD' }) {
   const tree = (c) => {
     if (!c) return null;
     if (!treeCache.has(c)) {
-      try { treeCache.set(c, new Map(git('ls-tree', '-r', c).trim().split('\n').filter(Boolean).map((x) => { const [m, f] = x.split('\t'); return [f, m.split(' ')[2]]; }))); } catch { treeCache.set(c, null); }
+      try { treeCache.set(c, new Map(git('ls-tree', '-r', '-z', c).split('\0').filter(Boolean).map((x) => { const [m, f] = x.split('\t'); const [mode, , blob] = m.split(' '); return [f, mode === '120000' ? `link:${blob}` : blob]; }))); } catch { treeCache.set(c, null); }
     }
     return treeCache.get(c);
   };
@@ -62,6 +62,7 @@ export function backfillHashes({ repo, ref = 'HEAD' }) {
     const atRead = tree(readAt.get(f)); const atLanding = tree(landedAt.get(f));
     if (!head.has(f)) { counts.gone++; continue; }
     if (!atRead || !atLanding) { counts.unknown++; continue; }
+    if (String(head.get(f)).startsWith('link:')) { counts.unknown++; continue; }   // a link's blob is its target path, not the body extraction read
     if (atRead.get(f) === head.get(f) && atLanding.get(f) === head.get(f)) { counts.same++; hashes[f] = contentHash(show(ref, f)); continue; }
     counts.changed++;
     if (naive && naive.get(f) === head.get(f)) counts.naiveWrongUnchanged++;
@@ -71,6 +72,8 @@ export function backfillHashes({ repo, ref = 'HEAD' }) {
 
 /** Report, then write the hashes into the ledger of `repo`. Changes only `fileHashes`. */
 export function writeBackfill({ repo }) {
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', LEDGER], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  if (dirty) throw new Error(`${LEDGER} in ${repo} differs from HEAD: run the backfill on a clean worktree of origin/main`);
   const { hashes, counts } = backfillHashes({ repo });
   const ledger = loadLedger({ baseDir: repo, strict: true });
   // Never overwrite a hash that is already recorded: the working-tree ledger may be newer than HEAD's history.

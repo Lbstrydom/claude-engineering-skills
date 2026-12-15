@@ -110,7 +110,8 @@ function orderByRecency(run, wt, files) {
  * order; a unit larger than `size` goes in a batch of its own. Pure.
  *
  * @param {{stale: string[], ledger: object, size: number}} a `stale` is already in recency order
- * @returns {{batches: string[][], companions: string[]}} `companions` are the files added only because a shared rule names them
+ * @returns {{batches: string[][], companions: string[], unitOf: Map<string, string[]>}} `companions` are the files added only because a
+ *   chain of shared rules joins them to a stale file; `unitOf` gives every file of the unit a file belongs to
  */
 export function groupBatches({ stale, ledger, size }) {
   const covered = new Set(ledger.coveredFiles);
@@ -122,11 +123,13 @@ export function groupBatches({ stale, ledger, size }) {
   for (const f of stale) add(f);
   for (const r of ledger.requirements) {
     const files = [...new Set((r.provenance || []).map((p) => p.file))].filter((f) => covered.has(f));
-    if (files.length > 1 && files.some((f) => staleSet.has(f))) for (const f of files.slice(1)) join(files[0], f);
+    if (files.length > 1) for (const f of files.slice(1)) join(files[0], f);   // every link, so A-B and B-C make one unit with A
   }
   const units = new Map();
   for (const f of stale) { const k = find(f); if (!units.has(k)) units.set(k, []); }
   for (const f of parent.keys()) { const k = find(f); if (units.has(k)) units.get(k).push(f); }
+  const unitOf = new Map();
+  for (const u of units.values()) for (const f of u) unitOf.set(f, [...new Set(u)]);
   const order = [...units.values()].map((u) => ({ files: [...new Set(u)], first: Math.min(...u.filter((f) => staleSet.has(f)).map((f) => stale.indexOf(f))) }))
     .sort((a, b) => a.first - b.first);
   const batches = []; let cur = [];
@@ -137,7 +140,7 @@ export function groupBatches({ stale, ledger, size }) {
     if (cur.length >= size) { batches.push(cur); cur = []; }
   }
   if (cur.length) batches.push(cur);
-  return { batches, companions: [...parent.keys()].filter((f) => !staleSet.has(f)) };
+  return { batches, companions: [...new Set([...unitOf.keys()])].filter((f) => !staleSet.has(f)), unitOf };
 }
 
 /** Remove throwaway worktrees (and their branches) that an earlier, killed run left behind. */
@@ -147,10 +150,15 @@ function removeLeftovers({ run, repoRoot, log }) {
   if (!ok(listed)) return;
   for (const block of listed.stdout.split(/\r?\n\r?\n/)) {
     const wtPath = /^worktree (.+)$/m.exec(block)?.[1];
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
     if (!wtPath || !new RegExp(`${WORKTREE_PREFIX}[^/\\\\]*[/\\\\]wt$`).test(wtPath)) continue;
     // A worktree kept after a failure holds the only copy of paid work: never swept.
-    if (fs.existsSync(path.join(path.dirname(wtPath), KEPT_MARKER))) { log(`  [refresh] keeping ${wtPath}: an earlier run kept it for recovery\n`); continue; }
-    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+    // The marker is the loud signal; the state of the worktree is the one that cannot fail to be written: a commit beyond the
+    // base, or any uncommitted change, is work somebody paid for.
+    const ahead = branch ? git(['rev-list', '--count', `${LANDING_BASE_REF}..${branch}`], repoRoot) : null;
+    const dirty = git(['status', '--porcelain'], wtPath);
+    const holdsWork = fs.existsSync(path.join(path.dirname(wtPath), KEPT_MARKER)) || (ok(ahead ?? { status: 1 }) && Number(ahead.stdout.trim()) > 0) || !ok(dirty) || dirty.stdout.trim() !== '';
+    if (holdsWork) { log(`  [refresh] keeping ${wtPath}: it holds work from an earlier run\n`); continue; }
     log(`  [refresh] removing a worktree an earlier run left behind: ${wtPath}\n`);
     git(['worktree', 'remove', '--force', wtPath], repoRoot);
     try { fs.rmSync(path.dirname(wtPath), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best effort */ }
@@ -238,8 +246,8 @@ export async function runRefresh({
     const stale = dropped.ledger.coveredFiles.filter((f) => hashes[f] !== current(f));
     const ordered = orderByRecency(run, wt, stale);
     if (ordered.note) say(`  [refresh] note: ${ordered.note}\n`);
-    const { batches, companions } = groupBatches({ stale: ordered.files, ledger: dropped.ledger, size: batchSize });
-    return { ledger, dropped, gone, selected: ordered.files, companions, batches, current };
+    const { batches, companions, unitOf } = groupBatches({ stale: ordered.files, ledger: dropped.ledger, size: batchSize });
+    return { ledger, dropped, gone, selected: ordered.files, companions, batches, unitOf, current };
   }
 
   const execute = async () => {
@@ -322,7 +330,11 @@ export async function runRefresh({
             // One refused path (a link out of the repo, a sensitive target) never made a model call: leave it out and go on.
             if (e?.code === 'PATH_REFUSED' && files.includes(e.file)) {
               say(`  [refresh] refused ${e.file}: ${e.message}\n`);
-              refused.push(e.file); files = files.filter((f) => f !== e.file);
+              // The rest of its unit is dropped too: reading them without the refused file would remove the rules they share with it.
+              const unit = new Set(plan.unitOf.get(e.file) ?? [e.file]);
+              refused.push(e.file);
+              for (const f of files) if (unit.has(f) && f !== e.file) say(`  [refresh] ${f} is left for the next run: a rule it shares with ${e.file} cannot be read whole\n`);
+              files = files.filter((f) => !unit.has(f));
               if (files.length === 0) return 'empty';
               continue;
             }
@@ -412,7 +424,11 @@ async function main() {
   if (args.help) { process.stdout.write(HELP); return; }
   if (args.error) { process.stderr.write(`Error: ${args.error}\n\n${HELP}`); process.exitCode = 2; return; }
   assertRepoRoot(import.meta.url);
-  const res = await runRefresh({ repoRoot: process.cwd(), maxUsd: args.maxUsd, maxMinutes: args.maxMinutes, dryRun: args.dryRun });
+  // The extract and reconcile commands print status lines to stdout; this CLI's stdout is one JSON line, so they go to stderr.
+  const realWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => process.stderr.write(chunk, ...rest);
+  let res;
+  try { res = await runRefresh({ repoRoot: process.cwd(), maxUsd: args.maxUsd, maxMinutes: args.maxMinutes, dryRun: args.dryRun }); } finally { process.stdout.write = realWrite; }
   process.stdout.write(`${JSON.stringify({ outcome: res.outcome, prUrl: res.prUrl ?? null, branch: res.branch ?? null, error: res.error ?? null, refreshed: res.refreshed?.length ?? null, left: res.left?.length ?? null, spent: res.spent ?? null })}\n`);
   process.exitCode = res.exitCode;
 }

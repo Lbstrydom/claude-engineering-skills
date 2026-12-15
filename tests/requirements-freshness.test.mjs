@@ -12,7 +12,7 @@ import { contentHash } from '../scripts/lib/requirements/freshness.mjs';
 import { extractRequirements } from '../scripts/lib/requirements/extract.mjs';
 import { answerNothing } from '../scripts/lib/requirements/pairing.mjs';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
-import { backfillHashes } from '../scripts/lib/requirements/backfill-hashes.mjs';
+import { backfillHashes, writeBackfill } from '../scripts/lib/requirements/backfill-hashes.mjs';
 import { reconcile, writeLedger } from '../scripts/lib/requirements/ledger.mjs';
 
 const made = [];
@@ -149,6 +149,29 @@ describe('backfill-hashes — a hash only for a file whose content is unchanged 
     assert.ok(!('b.mjs' in hashes), 'b.mjs was read before it changed: no hash');
     assert.ok('a.mjs' in hashes);
     assert.equal(counts.naiveWrongUnchanged, 1, 'the single recorded sha would have called it unchanged');
+  });
+
+  it('a file with a non-ASCII name is found (git quotes such paths unless asked for NUL-separated output)', () => {
+    const dir = tempRepo({ 'caf\u00e9.mjs': 'export const c = 1;\n' });
+    git(dir, 'init', '-q'); git(dir, 'add', '.'); git(dir, 'commit', '-q', '-m', 'sources');
+    const extracted = git(dir, 'rev-parse', 'HEAD');
+    writeLedger(reconcile({ candidates: [rule('REQ-correctness-aaaaaaaa', 'caf\u00e9.mjs')], coveredFiles: ['caf\u00e9.mjs'], extractionSourceSha: extracted }), { baseDir: dir });
+    git(dir, 'add', '.requirements/ledger.json'); git(dir, 'commit', '-q', '-m', 'ledger');
+    const { hashes, counts } = backfillHashes({ repo: dir });
+    assert.ok('caf\u00e9.mjs' in hashes, JSON.stringify(counts));
+  });
+
+  it('writeBackfill refuses a ledger that differs from HEAD, and never overwrites a recorded hash', () => {
+    const { dir } = fixture();
+    const p = path.join(dir, '.requirements/ledger.json');
+    const l = JSON.parse(fs.readFileSync(p, 'utf-8'));
+    fs.writeFileSync(p, `${JSON.stringify({ ...l, fileHashes: { 'a.mjs': 'f'.repeat(64) } }, null, 2)}\n`);
+    assert.throws(() => writeBackfill({ repo: dir }), /differs from HEAD/);
+    git(dir, 'add', '.requirements/ledger.json'); git(dir, 'commit', '-q', '-m', 'ledger with a hash');
+    writeBackfill({ repo: dir });
+    const after = JSON.parse(fs.readFileSync(p, 'utf-8'));
+    assert.equal(after.fileHashes['a.mjs'], 'f'.repeat(64), 'the recorded hash stays');
+    assert.ok(after.fileHashes['b.mjs'], 'a missing one is filled');
   });
 
   it('a file that no longer exists gets no hash', () => {

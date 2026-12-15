@@ -399,13 +399,26 @@ export function dropGoneFiles(ledger, goneFiles) {
     for (const p of live) readAgain.add(p.file);
     requirements.push({ ...r, provenance: live });
   }
+  // A kept rule must not point at a removed one. A contradiction whose every other side is gone is no contradiction: its gap goes
+  // and its status is worked out again without it (an accepted override keeps its status).
+  const removedIds = new Set(removed);
+  const repaired = [];
+  const consistent = requirements.map((r) => {
+    const cw = r.gap?.conflictsWith;
+    if (!cw || !cw.some((id) => removedIds.has(id))) return r;
+    repaired.push(r.id);
+    const left = cw.filter((id) => !removedIds.has(id));
+    if (left.length > 0) return { ...r, gap: { ...r.gap, conflictsWith: left } };
+    const { gap: _dropped, ...rest } = r;
+    return { ...rest, status: r.status === 'needs-review' ? statusFor({ req: r, gap: null, override: null, ambiguous: inferAmbiguousFromStatus(r) }) : r.status };
+  });
   const unvouched = (f) => gone.has(f) || readAgain.has(f);
   const next = {
     ...ledger,
     coveredFiles: (ledger.coveredFiles || []).filter((f) => !gone.has(f)),
-    requirements,
+    requirements: consistent,
     identityAliases: Object.fromEntries(Object.entries(ledger.identityAliases || {}).filter(([, target]) => !removed.includes(target))),
   };
   if (ledger.fileHashes) next.fileHashes = Object.fromEntries(Object.entries(ledger.fileHashes).filter(([f]) => !unvouched(f)));
-  return { ledger: next, removed, trimmed, readAgain: [...readAgain].sort() };
+  return { ledger: next, removed, trimmed, readAgain: [...readAgain].sort(), repaired };
 }

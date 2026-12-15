@@ -588,6 +588,24 @@ describe('dropGoneFiles', () => {
     priorLedger: { requirements: [], coveredFiles: [], identityAliases: { 'REQ-correctness-eeeeeeee': 'REQ-correctness-aaaaaaaa', 'REQ-correctness-ffffffff': 'REQ-correctness-cccccccc' } },
   });
 
+  it('a kept rule never points at a removed one: the dangling conflict goes, and a contradiction with no side left is no contradiction', () => {
+    const base = ledgerOf();
+    const withGap = (conflicts, status) => ({
+      ...base,
+      requirements: base.requirements.map((r) => (r.id === 'REQ-correctness-dddddddd'
+        ? { ...r, status, gap: { requirementId: r.id, gap: 'contradictory', conflictsWith: conflicts, rationale: 'x' } } : r)),
+    });
+    const only = dropGoneFiles(withGap(['REQ-correctness-aaaaaaaa'], 'needs-review'), ['gone.mjs']);
+    const d = only.ledger.requirements.find((r) => r.id === 'REQ-correctness-dddddddd');
+    assert.equal(d.gap, undefined, 'the contradiction is gone');
+    assert.equal(d.status, 'active', 'its status is worked out again without it');
+    assert.deepEqual(only.repaired, ['REQ-correctness-dddddddd']);
+    const some = dropGoneFiles(withGap(['REQ-correctness-aaaaaaaa', 'REQ-correctness-cccccccc'], 'needs-review'), ['gone.mjs']);
+    const d2 = some.ledger.requirements.find((r) => r.id === 'REQ-correctness-dddddddd');
+    assert.deepEqual(d2.gap.conflictsWith, ['REQ-correctness-cccccccc']);
+    assert.equal(d2.status, 'needs-review');
+  });
+
   it('removes a rule whose files are all gone, trims a rule with a live file, and leaves the rest', () => {
     const before = ledgerOf();
     const snapshot = JSON.stringify(before);

@@ -443,7 +443,22 @@ describe('runRefresh — overrides', () => {
 });
 
 describe('runRefresh — audit round 1 fixes', () => {
-  it('a worktree KEPT after a failure is never swept by the next run (it holds the only copy of paid work)', async () => {
+  it('a refused file takes its whole unit out of the batch, so a shared rule is never reconciled without it', async () => {
+    const w = makeWorld();
+    fs.writeFileSync(path.join(w.clone, '.env'), 'SECRET=1\n');
+    const l = loadLedger({ baseDir: w.clone });
+    const rules = l.requirements.map((r) => (r.id === idOf(4) ? { ...r, provenance: [{ file: 'scripts/d.mjs', anchor: 'fn' }, { file: '.env', anchor: 'fn' }] } : r));
+    writeLedger({ ...l, coveredFiles: [...l.coveredFiles, '.env'], requirements: rules }, { baseDir: w.clone });
+    g(w.clone, 'add', '-f', '.env'); g(w.clone, 'commit', '-q', '-am', 'rule 4 names d and a sensitive file'); g(w.clone, 'push', '-q', 'origin', 'main');
+    const m = makeProviders({ onCall: (_k, topic) => assert.ok(!/SECRET=1/.test(topic), 'the secret never reaches a model') });
+    const res = await runRefresh({ ...base(w), run: makeRun().run, providers: m.providers });
+    assert.deepEqual(res.refused, ['.env']);
+    assert.ok(!m.seen.extract.some((files) => files.includes('scripts/d.mjs')), 'd.mjs was not read without its partner');
+    assert.ok(res.left.includes('scripts/d.mjs'));
+    if (res.branch) assert.ok(ledgerOn(w, res.branch).requirements.some((r) => r.id === idOf(4)), 'the shared rule is still in the ledger');
+  });
+
+  it('a worktree KEPT after a failure is never swept by the next run, even without its marker (it holds the only copy of paid work)', async () => {
     const w = makeWorld();
     const failed = await runRefresh({
       ...base(w), providers: makeProviders().providers,
@@ -451,6 +466,7 @@ describe('runRefresh — audit round 1 fixes', () => {
     });
     assert.equal(failed.outcome, 'push-failed');
     const kept = failed.worktree;
+    fs.rmSync(path.join(path.dirname(kept), '.kept-for-recovery'), { force: true });   // the marker may be missing: the commit alone must protect it
     const next = await runRefresh({ ...base(w, { stamp: 'T9' }), run: makeRun().run, providers: makeProviders().providers });
     assert.ok(fs.existsSync(kept), 'the kept worktree is still there');
     assert.match(g(w.clone, 'branch', '--list', 'chore/requirements-refresh-T1'), /T1/, 'and so is its branch');
@@ -476,6 +492,13 @@ describe('groupBatches — a rule that names several files is never split across
     const out = groupBatches({ stale: ['d', 'b'], ledger: l, size: 2 });
     assert.deepEqual(out.companions, ['a']);
     assert.deepEqual(out.batches, [['d', 'a'], ['b']]);
+  });
+  it('is TRANSITIVE: A-B and B-C make one unit with A, though only A is stale', () => {
+    const l = ledger([['a', 'b'], ['b', 'c'], ['x', 'y']], ['a', 'b', 'c', 'x', 'y']);
+    const out = groupBatches({ stale: ['a'], ledger: l, size: 8 });
+    assert.deepEqual(out.batches, [['a', 'b', 'c']]);
+    assert.deepEqual(out.companions.sort(), ['b', 'c']);
+    assert.deepEqual(out.unitOf.get('c').sort(), ['a', 'b', 'c']);
   });
   it('a unit larger than the batch size goes alone, and a rule naming only current files joins nothing', () => {
     const l = ledger([['d', 'a', 'c'], ['x', 'y']], ['a', 'c', 'd', 'x', 'y']);
