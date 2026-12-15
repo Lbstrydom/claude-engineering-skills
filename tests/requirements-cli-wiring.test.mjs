@@ -75,6 +75,31 @@ describe('every command that WRITES the ledger loads its prior strictly', () => 
   });
 });
 
+/**
+ * Run the real CLI in a DISPOSABLE directory holding its own valid ledger, so the
+ * developer's checkout, ledger and lock are never touched or contended for.
+ * Returns the spawn result plus whether the fixture ledger is byte-identical.
+ */
+function runCli(args) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'req-cli-'));
+  try {
+    fs.mkdirSync(path.join(dir, '.requirements'), { recursive: true });
+    writeLedger(reconcile({
+      candidates: [{
+        id: 'REQ-correctness-aaaaaaaa', assertion: 'The fixture requirement holds for every input.', kind: 'correctness', checkable: true,
+        provenance: [{ file: 'scripts/lib/requirements/ledger.mjs', anchor: 'reconcile' }],
+        appliesTo: [], evidence: { code: [], tests: [] }, seenInRuns: 2, confidence: 'high',
+      }],
+      coveredFiles: ['scripts/lib/requirements/ledger.mjs'],
+      gapAssessments: [{ requirementId: 'REQ-correctness-aaaaaaaa', gap: 'none', conflictsWith: [], rationale: 'genuine' }],
+    }), { baseDir: dir });
+    const before = fs.readFileSync(path.join(dir, '.requirements', 'ledger.json'));
+    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', ...args],
+      { cwd: dir, encoding: 'utf-8', env: { ...process.env, AUDIT_ALLOW_FOREIGN_CWD: '1', OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    return { ...r, ledgerUnchanged: before.equals(fs.readFileSync(path.join(dir, '.requirements', 'ledger.json'))) };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
 describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
   const blockOf = (from, to) => SRC.slice(SRC.indexOf(from), SRC.indexOf(to));
   const reassessBlock = blockOf('async function cmdReassessGaps', 'function cmdIndex');
@@ -94,38 +119,35 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
   });
 
   it('BEHAVIOUR — --with without --ids is refused before any paid call', () => {
-    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--with', 'REQ-x'],
-      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    const r = runCli(['--with', 'REQ-x']);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /--with only applies together with --ids/);
   });
 
   it('BEHAVIOUR — a value-less --ids or --with is refused before any paid call', () => {
     for (const args of [['--ids'], ['--ids', 'REQ-x', '--with'], ['--ids', ' , ']]) {
-      const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', ...args],
-        { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+      const r = runCli(args);
       assert.notEqual(r.status, 0, args.join(' '));
       assert.match(r.stderr, /needs a value/, args.join(' '));
     }
   });
 
   it('BEHAVIOUR — --dry-run=true is refused, never ignored (it would write the ledger)', () => {
-    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--dry-run=true'],
-      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    const r = runCli(['--dry-run=true']);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /with a space/);
+    assert.ok(r.ledgerUnchanged);
   });
 
   it('BEHAVIOUR — the inline form --ids=X is refused, never read as "no --ids" (which would run the paid default path)', () => {
-    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--ids=REQ-x'],
-      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    const r = runCli(['--ids=REQ-x']);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /with a space/);
+    assert.ok(r.ledgerUnchanged);
   });
 
   it('BEHAVIOUR — an unknown id exits non-zero before any paid call (no key is set, so a call would fail differently)', () => {
-    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--ids', 'REQ-does-not-exist'],
-      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    const r = runCli(['--ids', 'REQ-does-not-exist']);
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /unknown requirement id/);
   });
