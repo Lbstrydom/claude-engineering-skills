@@ -64,7 +64,7 @@ import { ArchIntentConfigError } from './lib/arch-intent/errors.mjs';
 import { detectRepoStack } from './lib/repo-stack.mjs';
 import { getRepoContext } from './lib/repo-context.mjs';
 import { resolveRangeSnapshot, makeGitRunner } from './lib/worktree-identity.mjs';
-import { getRequirementsContext, getPlanRequirementsRubric } from './lib/requirements/context.mjs';
+import { getRequirementsContext, getPlanRequirementsRubric, rubricNote, rubricMeta } from './lib/requirements/context.mjs';
 import { ArchIntentPassSchema } from './lib/schemas.mjs';
 import { detectOrphansIntroduced } from './lib/audit/orphan-introduced.mjs';
 import { resolveDiffScope } from './lib/audit/diff-scope-resolver.mjs';
@@ -952,7 +952,7 @@ async function main() {
   }
 
   // Plan and rebuttal modes → single call
-  let systemPrompt, schema, schemaName, userPrompt;
+  let systemPrompt, schema, schemaName, userPrompt, reqMeta = null;
 
   if (mode === 'rebuttal') {
     const rebuttalContent = readFileOrDie(rebuttalFile);
@@ -995,16 +995,14 @@ async function main() {
       }
     }
 
-    // Requirements rubric (2026-07-13 parity with code mode): surface the
-    // de-facto-requirements ledger against the plan's own referenced files —
-    // a plan that violates an active repo invariant gets flagged at DESIGN
-    // time, the cheapest point to catch it. Non-blocking: ledger absent → ''.
+    // Requirements rubric (parity with code mode): the ledger against the plan's own referenced files, so a
+    // violated invariant is flagged at DESIGN time. Non-blocking: ledger absent → ''.
     let reqBlock = '';
     try {
       const rq = await getPlanRequirementsRubric(planContent, { allowInfraFiles: allowInfraScope });
-      if (rq.block) {
-        reqBlock = `\n\n${rq.block}`;
-        process.stderr.write(`  [requirements] plan rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rq.stale ? ' [stale]' : ''}\n`);
+      if (rq.block || rq.omitted.length) {
+        reqBlock = rq.block && `\n\n${rq.block}`; reqMeta = rubricMeta(rq);
+        process.stderr.write(`  [requirements] plan rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rubricNote(rq)}${rq.stale ? ' [stale]' : ''}\n`);
       }
     } catch (err) {
       process.stderr.write(`  [requirements] skipped (non-blocking) — ${err.message}\n`);
@@ -1048,6 +1046,7 @@ async function main() {
       passName: mode
     });
     const { result, latencyMs, model: servedModel } = reply;
+    if (reqMeta) result._requirementsRubric = reqMeta;
     const usage = withRequestCost(reply.usage, servedModel);
 
     // Plan mode: suppress recurring scope-pressure findings via PlanFpTracker

@@ -15,10 +15,11 @@ import crypto from 'node:crypto';
 import { isPathSensitive, redactSecrets } from '../sensitive-egress-gate.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
-import { resolveModel, refreshModelCatalog } from '../model-resolver.mjs';
+import { resolveModel } from '../model-resolver.mjs';
 import { ASSERTION_MAX, REQUIREMENT_KINDS, RawExtractionItemSchema, withAssertion } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
 import { estimateTokens } from '../repo-context.mjs';
+import { addUsage, newUsage, newPairingStats, mergePairingStats, pairRequirements, defaultPairingCall } from './pairing.mjs';
 
 const MERGE_THRESHOLD = 0.6;            // assertion jaccard sim to count as "same"
 // `CHUNK_TOKEN_BUDGET` caps a batch's *input*; it is deliberately small
@@ -81,30 +82,61 @@ export function assignId(c) {
  * `seenInRuns` counts distinct runs it appeared in (audit: spike found a
  * single run misses ~1 real invariant).
  *
+ * With `samePairs` (`{a: [run, index], b: [run, index]}`, from `pairReads`) two paired items always share a
+ * cluster, whatever their wording or kind; the kind is still the first in `REQUIREMENT_KINDS`. Such a cluster
+ * keeps its longest text within the 200-character limit (first read on a tie). Call this ONCE
+ * with every read and every pair, so run counts stay right for 3 or more reads. Without pairs nothing changes.
+ *
+ * `judged` lists `{run, file}` for each read the model compared in a file. An item of read r in file f is judged
+ * when some read >= r was judged for f; its answer replaces word overlap, so only an identical text merges
+ * unpaired, even within one read. A read that fell back is not listed and keeps word overlap.
+ *
  * @param {Array<Array<object>>} runResults - one raw-item array per run
  * @param {number} totalRuns
+ * @param {{samePairs?: {a: number[], b: number[]}[], judged?: {run: number, file: string}[]}} [opts]
  * @returns {object[]} merged `RequirementCandidate`-shaped objects
  */
-export function mergeRequirements(runResults, totalRuns) {
-  const clusters = []; // { rep, runs:Set, items:[] }
+export function mergeRequirements(runResults, totalRuns, { samePairs = [], judged = [] } = {}) {
+  // Read r's pairing compared it with the EARLIER reads, so against a cluster holding one of those only its own answer
+  // counts; inside a single read any answer from that read onwards does.
+  const isJudged = (run, file, cl) => judged.some((j) => j.file === file
+    && (j.run === run || (j.run > run && [...cl.runs].every((r) => r === run))));
+  const clusters = []; // { rep, runs:Set, items:[], paired }
+  const partners = new Map();
+  for (const { a, b } of samePairs) {
+    const [ka, kb] = [a.join(':'), b.join(':')];
+    partners.set(ka, [...(partners.get(ka) || []), kb]);
+    partners.set(kb, [...(partners.get(kb) || []), ka]);
+  }
+  const placed = new Map();
   runResults.forEach((items, runIdx) => {
-    for (const it of items || []) {
-      if (!it || !it.assertion || !it.kind) continue;
-      const similar = clusters.filter((cl) =>
+    (items || []).forEach((it, itemIdx) => {
+      if (!it || !it.assertion || !it.kind) return;
+      const key = `${runIdx}:${itemIdx}`;
+      const forced = (partners.get(key) || []).map((k) => placed.get(k)).find(Boolean);
+      const overruled = (cl) => isJudged(runIdx, fileOf(it), cl)
+        && normalizeAssertion(cl.rep.assertion) !== normalizeAssertion(it.assertion);
+      const similar = forced ? [] : clusters.filter((cl) => !overruled(cl) &&
         jaccardSimilarity(normalizeAssertion(cl.rep.assertion), normalizeAssertion(it.assertion)) >= MERGE_THRESHOLD);
       const files = new Set((it.provenance || []).map((p) => p.file));
-      let c = similar.find((cl) => cl.items.some((i) => i.kind === it.kind))
+      let c = forced
+        ?? similar.find((cl) => cl.items.some((i) => i.kind === it.kind))
         ?? similar.find((cl) => !cl.runs.has(runIdx)
           && polarity(cl.rep.assertion) === polarity(it.assertion)
           && cl.items.some((i) => (i.provenance || []).some((p) => files.has(p.file))));
       if (!c) { c = { rep: it, runs: new Set(), items: [] }; clusters.push(c); }
+      if (partners.has(key)) c.paired = true;
       c.runs.add(runIdx);
       c.items.push(it);
-    }
+      placed.set(key, c);
+    });
   });
   return clusters.map((c) => {
     const uniq = (arr) => [...new Set(arr.filter(Boolean))];
-    const whole = c.rep.assertion.trim();
+    const texts = c.items.map((i) => i.assertion.trim());
+    // A paired cluster keeps its longest text within the limit, so a detail only one read stated survives the merge.
+    const fits = texts.filter((t) => t.length <= ASSERTION_MAX).sort((a, b) => b.length - a.length);
+    const whole = c.paired ? (fits[0] ?? texts[0]) : c.rep.assertion.trim();
     const merged = {
       assertion: whole,
       kind: REQUIREMENT_KINDS.find((k) => c.items.some((i) => i.kind === k)) ?? c.rep.kind,
@@ -281,7 +313,7 @@ function batchFiles(fileBodies) {
  *   reported as covered, or `reconcile` would scoped-replace its prior
  *   requirements with an empty set (silent data loss — Gemini wrongly_dismissed H1).
  */
-async function extractOneRun(batches, model, timeoutMs) {
+async function extractOneRun(batches, model, timeoutMs, call, usage) {
   const items = [];
   const covered = new Set();
   let batchesFailed = 0;
@@ -306,7 +338,8 @@ async function extractOneRun(batches, model, timeoutMs) {
         const header = (fb.parts ?? 1) > 1 ? `${fb.file} (part ${fb.part}/${fb.parts})` : fb.file;
         return `\n### ${header}\n\`\`\`\n${fb.body}\n\`\`\``;
       }).join('\n');
-      const r = await callOpenAI({ topic: `${EXTRACTION_PROMPT}\n\nFILES:${code}`, model, maxTokens: EXTRACT_MAX_OUTPUT_TOKENS, timeoutMs });
+      const r = await call({ topic: `${EXTRACTION_PROMPT}\n\nFILES:${code}`, model, maxTokens: EXTRACT_MAX_OUTPUT_TOKENS, timeoutMs });
+      addUsage(usage, r);
       if (r.state !== 'success') throw new Error(`LLM call ${r.state}: ${r.errorMessage || ''}`);
       let parsed;
       try {
@@ -354,6 +387,46 @@ async function extractOneRun(batches, model, timeoutMs) {
   return { items, covered };
 }
 
+const fileOf = (it) => it.provenance?.[0]?.file ?? 'unknown';
+const pairItem = (it) => ({ assertion: it.assertion, anchor: it.provenance?.[0]?.anchor ?? '' });
+
+/**
+ * Pair the reads left to right: the clusters so far against the next read, per file. Returns the `same` pairs as
+ * `[run, index]` references for ONE `mergeRequirements` call; a group the model could not answer is counted in
+ * `stats.fallbackGroups` and merges by word overlap.
+ *
+ * @param {object[][]} reads
+ * @param {{call: Function}} deps
+ */
+export async function pairReads(reads, { call }) {
+  let stats = newPairingStats();
+  const samePairs = [];
+  const judged = [];
+  const valid = (run) => (reads[run] || []).map((item, i) => ({ item, ref: [run, i] })).filter((x) => x.item?.assertion && x.item.kind);
+  let clusters = reads.length ? valid(0) : [];
+  for (let k = 1; k < reads.length; k++) {
+    const right = valid(k);
+    const files = [...new Set(right.map((x) => fileOf(x.item)))].sort();
+    const sets = files.map((f) => ({ f, left: clusters.filter((x) => fileOf(x.item) === f), right: right.filter((x) => fileOf(x.item) === f) }))
+      .filter((x) => x.left.length > 0);
+    const out = await pairRequirements({
+      call, groups: sets.map((x) => ({ key: x.f, file: x.f, left: x.left.map((y) => pairItem(y.item)), right: x.right.map((y) => pairItem(y.item)) })),
+    });
+    stats = mergePairingStats(stats, out.stats);
+    const absorbed = new Set();
+    out.groups.forEach((g, gi) => {
+      if (!g.fallback) judged.push({ run: k, file: sets[gi].f });
+      for (const p of g.pairs) {
+        if (p.relation !== 'same') continue;
+        samePairs.push({ a: sets[gi].left[p.l].ref, b: sets[gi].right[p.r].ref });
+        absorbed.add(sets[gi].right[p.r]);
+      }
+    });
+    clusters = [...clusters, ...right.filter((x) => !absorbed.has(x))];
+  }
+  return { samePairs, judged, stats };
+}
+
 /**
  * Extract de-facto requirements from `files`.
  *
@@ -362,9 +435,12 @@ async function extractOneRun(batches, model, timeoutMs) {
  * @param {string} [args.baseDir]
  * @param {number} [args.runs=2]
  * @param {number} [args.timeoutMs=120000]
- * @returns {Promise<{candidates: object[], coveredFiles: string[], runsSucceeded: number, runsRequested: number}>}
+ * @param {Function} [args.call] extraction provider call (default `callOpenAI`; injected in tests)
+ * @param {Function} [args.pairCall] pairing call (default: the production pairing call)
+ * @returns {Promise<{candidates: object[], coveredFiles: string[], runsSucceeded: number, runsRequested: number,
+ *   pairing: object, usage: object}>} `usage` is extraction only; `pairing.usage` is the pairing calls
  */
-export async function extractRequirements({ files, baseDir = process.cwd(), runs = 2, timeoutMs = 120_000 }) {
+export async function extractRequirements({ files, baseDir = process.cwd(), runs = 2, timeoutMs = 120_000, call = callOpenAI, pairCall = null }) {
   if (!Array.isArray(files) || files.length === 0) throw new Error('extractRequirements: files required');
 
   // Sensitive-egress guard — refuse user-specified sensitive paths before
@@ -430,12 +506,13 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
   }
   fileBodies = expanded;
 
-  await refreshModelCatalog().catch(() => {});
+  // The reviewed, priced pool, never the live catalog: it can resolve to a premium SKU at 8x the price.
   const model = resolveModel('latest-gpt');
   const batches = batchFiles(fileBodies);
+  const usage = newUsage();
 
   const settled = await Promise.allSettled(
-    Array.from({ length: runs }, () => extractOneRun(batches, model, timeoutMs)),
+    Array.from({ length: runs }, () => extractOneRun(batches, model, timeoutMs, call, usage)),
   );
   const ok = settled.filter((s) => s.status === 'fulfilled').map((s) => s.value);
   const failed = settled.length - ok.length;
@@ -453,7 +530,11 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
   const coveredFiles = [...new Set(ok.flatMap((o) => [...o.covered]))].sort();
 
   // `seenInRuns` is counted over the runs that ACTUALLY succeeded.
-  const candidates = mergeRequirements(ok.map((o) => o.items), ok.length);
+  const reads = ok.map((o) => o.items);
+  const paired = reads.length > 1
+    ? await pairReads(reads, { call: pairCall ?? await defaultPairingCall({ timeoutMs }) })
+    : { samePairs: [], judged: [], stats: newPairingStats() };
+  const candidates = mergeRequirements(reads, ok.length, paired);
   // Degraded extraction (fewer runs succeeded than requested) — no item can
   // honestly be `high` confidence on a shrunken comparison set (audit L3).
   if (ok.length < runs) {
@@ -461,5 +542,5 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
       if (c.confidence === 'high') c.confidence = 'medium';
     }
   }
-  return { candidates, coveredFiles, runsSucceeded: ok.length, runsRequested: runs };
+  return { candidates, coveredFiles, runsSucceeded: ok.length, runsRequested: runs, pairing: paired.stats, usage };
 }

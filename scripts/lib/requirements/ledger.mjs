@@ -122,43 +122,61 @@ export function statusFor({ req, gap, override, ambiguous }) {
   return 'active';
 }
 
+/** The prior a candidate reaches by exact id or alias, or null. The one oracle for both `reconcile` and the pairing. */
+export function matchesByIdentity(cand, priorById, aliases) {
+  if (priorById.has(cand.id)) return cand.id;
+  const target = aliases[cand.id];
+  return target && priorById.has(target) ? target : null;
+}
+
+const STATUS_PREFERENCE = { active: 0, 'needs-review': 1 };
+const byPreference = (a, b) => (STATUS_PREFERENCE[a.status] ?? 2) - (STATUS_PREFERENCE[b.status] ?? 2) || a.id.localeCompare(b.id);
+
+/**
+ * Map every override key through the final aliases to its frozen id. Keys that land on one id merge when they
+ * agree or set different fields; accept against reject, or two edited texts, throws naming the ids.
+ */
+function resolveOverrides(overrides, aliases, liveIds) {
+  const out = {}; const keys = {};
+  for (const [key, o] of Object.entries(overrides)) {
+    const id = !liveIds.has(key) && aliases[key] ? aliases[key] : key;
+    const prev = out[id];
+    (keys[id] ||= []).push(key);
+    if (!prev) { out[id] = o; continue; }
+    if ((prev.decision && o.decision && prev.decision !== o.decision) || (prev.assertion && o.assertion && prev.assertion !== o.assertion)) {
+      throw new Error(`conflicting overrides for ${id}: keys ${keys[id].join(', ')} disagree (accept vs reject, or different edited text) — keep one`);
+    }
+    out[id] = { decision: prev.decision ?? o.decision, assertion: prev.assertion ?? o.assertion };
+  }
+  return out;
+}
+
 /**
  * Reconcile a fresh extraction into the active ledger. PURE.
  *
  * Scoped partial merge (audit G1): prior requirements OUTSIDE the new
  * `coveredFiles` are retained untouched; only in-scope ones are replaced.
  * Identity is frozen (audit H1/R2-M1): a candidate matches a prior
- * requirement by exact id → alias → unambiguous 1:1 reword, reusing the
- * prior's frozen id. `seenInRuns`/`confidence` merge as high-water marks
- * (audit G2). Status per `statusFor`.
+ * requirement by exact id → alias → `rewords` (priors the pairing step called the same rule)
+ * → unambiguous 1:1 word-overlap reword, reusing the prior's frozen id. Several priors
+ * folded into one candidate keep the preferred one (an exact/alias match, then active,
+ * then needs-review, then lowest id); the rest become aliases of it. `seenInRuns`/`confidence`
+ * merge as high-water marks over every matched prior (audit G2), so duplicates never add up.
+ * Overrides are looked up by frozen id, through the updated aliases. Status per `statusFor`.
  *
  * @param {object} args
+ * @param {string[]} [args.judgedFiles] files whose refresh pairing got a real answer: no word-overlap reword there
+ * @param {{warnings: string[], folds: object[]}} [args.report] filled with ignored rewords and every fold
  * @returns {object} a `RequirementsLedger`
  */
 export function reconcile({
-  candidates = [], coveredFiles = [], gapAssessments = [], overrides = {},
-  priorLedger = null, commitSha = null, extractionSourceSha = null,
+  candidates = [], coveredFiles = [], gapAssessments = [], overrides = {}, rewords = [], judgedFiles = [],
+  priorLedger = null, commitSha = null, extractionSourceSha = null, report = { warnings: [], folds: [] },
 }) {
   const prior = priorLedger || { requirements: [], coveredFiles: [], identityAliases: {} };
   const gapById = new Map(gapAssessments.map((g) => [g.requirementId, g]));
   const newCovered = new Set(coveredFiles);
   const inNewScope = (req) => (req.provenance || []).some((p) => newCovered.has(p.file));
-
-  // (1) Prior requirements outside the new extraction scope — retained, with
-  // the CURRENT overrides applied. Applying them only to fresh candidates left
-  // a retained requirement's correction unreachable until its file happened to
-  // be re-extracted: the committed REQ-persistence-7bc1224d correction never
-  // reached ledger.json, and /audit-code kept auditing against the stale text.
-  const retained = prior.requirements
-    .filter((r) => !inNewScope(r))
-    .filter((r) => overrides[r.id]?.decision !== 'reject')
-    .map((r) => {
-      const override = overrides[r.id];
-      if (!override) return r;
-      const req = withAssertion(r, override.assertion || r.assertion);
-      req.status = override.decision === 'accept' ? 'active' : r.status;
-      return req;
-    });
   const priorInScope = prior.requirements.filter((r) => inNewScope(r));
   const priorById = new Map(priorInScope.map((r) => [r.id, r]));
   const aliases = { ...(prior.identityAliases || {}) };
@@ -166,23 +184,75 @@ export function reconcile({
   // (2) Match each candidate to a prior in-scope requirement.
   const matchedPriorIds = new Set();
   const exactMatched = [];     // { cand, priorId }
-  const unmatched = [];        // candidates with no exact/alias match
+  let unmatched = [];          // candidates with no exact/alias match
   for (const cand of candidates) {
-    const aliasTarget = aliases[cand.id];
-    if (priorById.has(cand.id)) {
-      exactMatched.push({ cand, priorId: cand.id }); matchedPriorIds.add(cand.id);
-    } else if (aliasTarget && priorById.has(aliasTarget)) {
-      exactMatched.push({ cand, priorId: aliasTarget }); matchedPriorIds.add(aliasTarget);
-    } else {
-      unmatched.push(cand);
+    const priorId = matchesByIdentity(cand, priorById, aliases);
+    if (priorId) { exactMatched.push({ cand, priorId }); matchedPriorIds.add(priorId); } else unmatched.push(cand);
+  }
+  const ambiguousIds = new Set();
+  // Two candidates reaching one prior (one by id, one by alias) must not make two entries with its id:
+  // the one whose own id it is wins, else the first; the other keeps its own id and goes to review.
+  for (const priorId of new Set(exactMatched.map((m) => m.priorId))) {
+    const rivals = exactMatched.filter((m) => m.priorId === priorId);
+    if (rivals.length < 2) continue;
+    const winner = rivals.find((m) => m.cand.id === priorId) ?? rivals[0];
+    for (const m of rivals) {
+      if (m === winner) continue;
+      exactMatched.splice(exactMatched.indexOf(m), 1);
+      if (m.cand.id !== priorId) delete aliases[m.cand.id];
+      ambiguousIds.add(m.cand.id);
+      report.warnings.push(`candidate ${m.cand.id} also resolved to ${priorId}, which ${winner.cand.id} keeps — kept under its own id, needs-review`);
     }
+  }
+  const exactOf = new Map(exactMatched.map((m) => [m.cand, m]));
+
+  // (2b) Rewords: priors the pairing step called the same rule as a candidate.
+  const aliasResolved = []; // { cand, priorId }
+  const foldedPriors = new Map(); // cand -> the other priors folded into its frozen one
+  const claimed = new Set();
+  const foldedIds = new Set();
+  const rewordOf = new Map();
+  for (const w of rewords) if (!rewordOf.has(w.candidateId)) rewordOf.set(w.candidateId, w);
+  for (const cand of candidates) {
+    const w = rewordOf.get(cand.id);
+    if (!w) continue;
+    const primary = exactOf.get(cand);
+    const usable = [];
+    for (const p of w.priors) {
+      const cur = priorById.get(p.id);
+      if (p.id === primary?.priorId) continue;
+      if (!cur || cur.assertion !== p.assertion) { report.warnings.push(`reword ${cand.id}: ${p.id} is gone or its text changed since pairing — ignored`); continue; }
+      if (claimed.has(p.id)) { ambiguousIds.add(cand.id); report.warnings.push(`reword ${cand.id}: ${p.id} already taken by another candidate — needs-review`); continue; }
+      if (matchedPriorIds.has(p.id)) { report.warnings.push(`reword ${cand.id}: ${p.id} is matched by id or alias — ignored`); continue; }
+      usable.push(cur);
+    }
+    if (usable.length === 0) continue;
+    const group = primary ? [priorById.get(primary.priorId), ...usable] : usable;
+    const frozen = primary ? priorById.get(primary.priorId) : [...usable].sort(byPreference)[0];
+    const others = group.filter((p) => p.id !== frozen.id);
+    for (const p of usable) { claimed.add(p.id); matchedPriorIds.add(p.id); }
+    for (const o of others) {
+      aliases[o.id] = frozen.id; foldedIds.add(o.id);
+      for (const k of Object.keys(aliases)) if (aliases[k] === o.id) aliases[k] = frozen.id;
+    }
+    if (!primary) {
+      if (cand.id !== frozen.id) aliases[cand.id] = frozen.id;
+      aliasResolved.push({ cand, priorId: frozen.id });
+      unmatched = unmatched.filter((c) => c !== cand);
+    }
+    foldedPriors.set(cand, others);
+    report.folds.push({
+      candidateId: cand.id, frozenId: frozen.id, keptAssertion: frozen.assertion,
+      folded: others.map((o) => ({ id: o.id, assertion: o.assertion })),
+    });
   }
 
   // (3) Unambiguous 1:1 reword aliasing for the leftovers.
   const vanished = priorInScope.filter((r) => !matchedPriorIds.has(r.id));
-  const aliasResolved = []; // { cand, priorId }
-  const ambiguousIds = new Set();
+  const judged = new Set(judgedFiles);
+  const answered = (c) => { const own = (c.provenance || []).map((p) => p.file).filter((f) => newCovered.has(f)); return own.length > 0 && own.every((f) => judged.has(f)); };
   for (const cand of unmatched) {
+    if (answered(cand)) continue;   // the model compared this file's rules: "different" stands, word overlap does not override it
     const sims = vanished
       .map((v) => ({ v, s: jaccardSimilarity(norm(cand.assertion), norm(v.assertion)) }))
       .filter((x) => x.s >= ALIAS_SIM_THRESHOLD && x.v.kind === cand.kind)
@@ -203,19 +273,39 @@ export function reconcile({
     if (sims.length >= 1) ambiguousIds.add(cand.id); // split/merge/ambiguous → needs-review
   }
 
+  // Overrides by FROZEN id, through the final aliases; a conflict throws before anything is built.
+  const ov = resolveOverrides(overrides, aliases, new Set(prior.requirements.map((r) => r.id).filter((id) => !foldedIds.has(id))));
+
+  // (1) Prior requirements outside the new extraction scope — retained, with
+  // the CURRENT overrides applied. Applying them only to fresh candidates left
+  // a retained requirement's correction unreachable until its file happened to
+  // be re-extracted: the committed REQ-persistence-7bc1224d correction never
+  // reached ledger.json, and /audit-code kept auditing against the stale text.
+  const retained = prior.requirements
+    .filter((r) => !inNewScope(r))
+    .filter((r) => ov[r.id]?.decision !== 'reject')
+    .map((r) => {
+      const override = ov[r.id];
+      if (!override) return r;
+      const req = withAssertion(r, override.assertion || r.assertion);
+      req.status = override.decision === 'accept' ? 'active' : r.status;
+      return req;
+    });
+
   // (4) Build the reconciled in-scope set.
+  const matchOf = new Map([...exactMatched, ...aliasResolved].map((m) => [m.cand, m]));
   const reconciledInScope = [];
   for (const cand of candidates) {
-    const override = overrides[cand.id];
-    if (override?.decision === 'reject') continue;          // dropped from the ledger
-    const match = [...exactMatched, ...aliasResolved].find((m) => m.cand === cand);
+    const match = matchOf.get(cand);
     const priorReq = match ? priorById.get(match.priorId) : null;
     const frozenId = priorReq ? priorReq.id : cand.id;       // frozen-at-birth identity
+    const override = ov[frozenId];
+    if (override?.decision === 'reject') continue;          // dropped from the ledger
+    const group = [priorReq, ...(foldedPriors.get(cand) || [])].filter(Boolean);
 
-    // High-water-mark merge of seenInRuns / confidence (audit G2).
-    const seenInRuns = Math.max(cand.seenInRuns || 1, priorReq?.seenInRuns || 0);
-    const confidence = (CONFIDENCE_RANK[cand.confidence] >= CONFIDENCE_RANK[priorReq?.confidence ?? 'low'])
-      ? cand.confidence : priorReq.confidence;
+    // High-water-mark merge of seenInRuns / confidence over every matched prior (audit G2).
+    const seenInRuns = Math.max(cand.seenInRuns || 1, ...group.map((p) => p.seenInRuns || 0));
+    const confidence = group.reduce((best, p) => (CONFIDENCE_RANK[p.confidence] > CONFIDENCE_RANK[best] ? p.confidence : best), cand.confidence);
 
     const gap = gapById.get(cand.id) || null;
     const req = {

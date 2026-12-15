@@ -24,6 +24,7 @@ import { withFileLock } from './lib/file-lock.mjs';
 import { extractRequirements } from './lib/requirements/extract.mjs';
 import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, forcedGapReassessment } from './lib/requirements/gap-challenge.mjs';
 import { loadLedger, writeLedger, reconcile, deriveIndex, applyGapAssessments } from './lib/requirements/ledger.mjs';
+import { pairWithPriors, defaultPairingCall, mergePairingStats, sumUsage, describeCost, newUsage, addUsage } from './lib/requirements/pairing.mjs';
 import { renderRequirementsMap } from './lib/requirements/render.mjs';
 import { CandidatesFileSchema, GapsFileSchema, OverridesSchema } from './lib/requirements/schema.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -81,7 +82,8 @@ function flag(argv, name) {
   return i !== -1 && argv[i + 1] ? argv[i + 1] : null;
 }
 
-async function cmdExtract(argv, baseDir) {
+export async function cmdExtract(argv, baseDir, deps = {}) {
+  const { extract = extractRequirements, classifyBatched = classifyGapsBatched, pairPriors = pairWithPriors, makeCall = defaultPairingCall } = deps;
   const filesArg = flag(argv, '--files');
   if (!filesArg) { process.stderr.write('Error: extract requires --files <a,b,...>\n'); process.exit(1); }
   const files = filesArg.split(',').map((s) => s.trim()).filter(Boolean);
@@ -100,13 +102,23 @@ async function cmdExtract(argv, baseDir) {
 
   await withFileLock(path.join(baseDir, LOCK), {}, async () => {
     const sourceSha = gitSha();
-    const { candidates, coveredFiles, runsSucceeded, runsRequested } =
-      await extractRequirements({ files, baseDir, runs });
-    const gaps = await classifyGaps(candidates);
+    // Strict and FIRST: an unusable ledger must stop the run before any paid call.
+    const ledger = loadLedger({ baseDir, strict: true });
+    const ex = await extract({ files, baseDir, runs });
+    const { candidates, coveredFiles, runsSucceeded, runsRequested } = ex;
+    const gapUsage = newUsage();
+    const gaps = await classifyBatched(candidates, { onResult: (r) => addUsage(gapUsage, r) });
+    // Pair every candidate with the covered files' priors that no candidate reaches by id or alias.
+    let call;
+    const { rewords, judgedFiles = [], stats } = await pairPriors({
+      candidates, priors: ledger.requirements, aliases: ledger.identityAliases, coveredFiles,
+      call: async (a) => (call ??= await makeCall())(a),
+    });
+    const pairing = mergePairingStats(ex.pairing, stats);
 
     fs.mkdirSync(path.join(baseDir, REQ_DIR), { recursive: true });
     const candidatesFile = {
-      generatedAt: new Date().toISOString(), extractionSourceSha: sourceSha, coveredFiles, candidates,
+      generatedAt: new Date().toISOString(), extractionSourceSha: sourceSha, coveredFiles, candidates, rewords, judgedFiles, pairing,
     };
     const gapsFile = { generatedAt: new Date().toISOString(), assessments: gaps };
     // Validate BOTH before writing EITHER — a schema failure aborts with no
@@ -121,11 +133,16 @@ async function cmdExtract(argv, baseDir) {
     atomicWriteFileSync(path.join(baseDir, GAPS), JSON.stringify(gapsFile, null, 2) + '\n');
     atomicWriteFileSync(path.join(baseDir, CANDIDATES), JSON.stringify(candidatesFile, null, 2) + '\n');
     process.stderr.write(`  [requirements] extract: ${candidates.length} candidate(s) from ${coveredFiles.length} file(s); ${runsSucceeded}/${runsRequested} runs\n`);
+    process.stderr.write(`  [requirements] pairing: ${pairing.sameCount} same, ${pairing.containsCount} contains, ${pairing.overlapCount} overlap; ${rewords.length} reworded candidate(s) matched to priors\n`);
+    if (pairing.fallbackGroups > 0) {
+      process.stderr.write(`  [requirements] WARN: ${pairing.fallbackGroups}/${pairing.groups} pairing group(s) FAILED and used the word-overlap rule — duplicates there may remain\n`);
+    }
+    process.stderr.write(`  [requirements] cost (measured): extraction ${describeCost(ex.usage)} + gaps ${describeCost(gapUsage)} + pairing ${describeCost(pairing.usage)} = ${describeCost(sumUsage(ex.usage, gapUsage, pairing.usage))}\n`);
     process.stdout.write(`extracted ${candidates.length} candidates → ${CANDIDATES} + ${GAPS}\n`);
   });
 }
 
-async function cmdReconcile(argv, baseDir) {
+export async function cmdReconcile(argv, baseDir) {
   // The critical section THROWS on fatal input errors rather than calling
   // `process.exit` — exiting inside the `withFileLock` callback skips the
   // lock's `finally` release and orphans the `.lock` file (audit M15).
@@ -163,15 +180,24 @@ async function cmdReconcile(argv, baseDir) {
         }
       })();
 
+      const report = { warnings: [], folds: [] };
       const ledger = reconcile({
         candidates: candidatesFile.candidates,
         coveredFiles: candidatesFile.coveredFiles,
         gapAssessments: gapsFile.assessments,
         overrides,
+        rewords: candidatesFile.rewords || [],
+        judgedFiles: candidatesFile.judgedFiles || [],
+        report,
         priorLedger: loadLedger({ baseDir, strict: true }),
         commitSha: gitSha(),
         extractionSourceSha: candidatesFile.extractionSourceSha,
       });
+      // A conflicting override threw above, before this write. Every fold is shown with both texts and ids.
+      for (const w of report.warnings) process.stderr.write(`  [requirements] WARN: ${w}\n`);
+      for (const f of report.folds) {
+        for (const o of f.folded) process.stderr.write(`  [requirements] fold: ${o.id} "${o.assertion}" -> ${f.frozenId} "${f.keptAssertion}"\n`);
+      }
       writeLedger(ledger, { baseDir });
       const byStatus = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       process.stdout.write(`reconciled ${ledger.requirements.length} requirements → ${JSON.stringify(byStatus)}\n`);

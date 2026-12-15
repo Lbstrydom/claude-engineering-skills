@@ -257,3 +257,67 @@ it('an assertion over the limit is cut at a word boundary and marked; the ledger
   assert.deepEqual(clipAssertion(req.assertion), { assertion: req.assertion, clipped: true });
   assert.deepEqual(clipAssertion('       a'), { assertion: '       a', clipped: false });
 });
+
+describe('mergeRequirements — samePairs (plan: requirements-matching §2.2)', () => {
+  const a = raw({ assertion: 'Alpha wording about the guard.' });
+  const b = raw({ assertion: 'Entirely different phrasing of it.' });
+
+  it('without pairs two unrelated wordings stay two rules; with the pair they are one, seen in 2 runs', () => {
+    assert.equal(mergeRequirements([[a], [b]], 2).length, 2);
+    const merged = mergeRequirements([[a], [b]], 2, { samePairs: [{ a: [0, 0], b: [1, 0] }] });
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].seenInRuns, 2);
+    assert.equal(merged[0].confidence, 'high');
+  });
+
+  it('the pair order does not matter and a third read is counted once', () => {
+    const c = raw({ assertion: 'Yet another unrelated wording here.' });
+    const merged = mergeRequirements([[a], [b], [c]], 3, { samePairs: [{ a: [2, 0], b: [1, 0] }, { a: [1, 0], b: [0, 0] }] });
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].seenInRuns, 3);
+  });
+
+  it('an item the pairs do not name still merges by word overlap, as today', () => {
+    const merged = mergeRequirements([[a], [a]], 2, { samePairs: [] });
+    assert.equal(merged[0].seenInRuns, 2);
+  });
+
+  it('in a judged file the model overrules word overlap between reads; identical text still merges', () => {
+    const x = raw({ assertion: 'The lock timeout must never exceed 30000 milliseconds in total.' });
+    const y = raw({ assertion: 'The lock timeout must never exceed 60000 milliseconds in total.' });
+    const judged = [{ run: 1, file: x.provenance[0].file }];
+    assert.equal(mergeRequirements([[x], [y]], 2).length, 1, 'word overlap alone would merge them');
+    assert.equal(mergeRequirements([[x], [y]], 2, { judged }).length, 2);
+    assert.equal(mergeRequirements([[x], [x]], 2, { judged }).length, 1);
+  });
+
+  it('two similar rules in one judged read stay two rules, each paired with its own paraphrase', () => {
+    const f = (t) => raw({ assertion: t });
+    const a1 = f('The lock timeout must never exceed 30 seconds in total.');
+    const a2 = f('The lock timeout must never exceed 60 seconds in total.');
+    const b1 = f('Waiting for the lock ends after half a minute at most.');
+    const b2 = f('A full minute is the longest anyone may wait for the lock.');
+    const judged = [{ run: 1, file: a1.provenance[0].file }];
+    const samePairs = [{ a: [0, 0], b: [1, 0] }, { a: [0, 1], b: [1, 1] }];
+    assert.equal(mergeRequirements([[a1, a2], [b1, b2]], 2, { samePairs }).length, 1, 'unjudged: word overlap still folds the two rules of one read');
+    const merged = mergeRequirements([[a1, a2], [b1, b2]], 2, { samePairs, judged });
+    assert.equal(merged.length, 2);
+    assert.deepEqual(merged.map((m) => m.seenInRuns), [2, 2]);
+  });
+
+  it('judged status is per read: read 2 judged and read 3 fallen back keeps read 2 apart and lets word overlap act on read 3 only', () => {
+    const x = raw({ assertion: 'The lock timeout must never exceed 30 seconds in total.' });
+    const y = raw({ assertion: 'The lock timeout must never exceed 60 seconds in total.' });
+    const z = raw({ assertion: 'The lock timeout must never exceed 30 seconds in total here.' });
+    const file = x.provenance[0].file;
+    const merged = mergeRequirements([[x], [y], [z]], 3, { judged: [{ run: 1, file }] });
+    assert.equal(merged.length, 2, "y stays apart from x; z, from the unjudged read, merges by word overlap");
+    assert.deepEqual(merged.map((m) => m.seenInRuns).sort(), [1, 2]);
+    // Read 2 fell back and read 3 was judged: x and y were never compared, so word overlap still merges them.
+    const late = mergeRequirements([[x], [y], []], 3, { judged: [{ run: 2, file }] });
+    assert.deepEqual(late.map((r) => r.seenInRuns), [2]);
+    // Read 1 counts as judged because a later read was: an unpaired near-duplicate inside it is not folded.
+    assert.equal(mergeRequirements([[x, y]], 1, { judged: [{ run: 1, file }] }).length, 2);
+    assert.equal(mergeRequirements([[x, y]], 1).length, 1);
+  });
+});

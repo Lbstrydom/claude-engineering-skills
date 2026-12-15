@@ -31,3 +31,25 @@ node scripts/requirements.mjs render                      # → docs/requirement
 
 Requirements are surfaced to `/audit-code` as an invariant rubric via
 `scripts/lib/requirements/context.mjs`.
+
+## Matching by meaning
+
+`extract` runs the file `--runs` times, then asks a model (`scripts/lib/requirements/pairing.mjs`) which
+rules in two lists are the SAME rule, per source file. It answers with list positions, at most one relation
+per left entry; only `same` merges, and the code refuses out-of-range positions, unknown relations and a
+`same` whose numbers disagree. All reads and all pairs go to `mergeRequirements` once, so a rule seen in
+two of three reads has `seenInRuns: 2`.
+
+On a refresh, `extract` also pairs every new candidate with the covered files' prior entries that no
+candidate reaches by id or alias, and writes `rewords` to `candidates.json`. `reconcile` (pure, no provider)
+folds those priors into one frozen id: an exact/alias match first, then `active`, then `needs-review`, then
+the lowest id. The others become `identityAliases`, and every fold is printed with both ids and both texts.
+`seenInRuns` stays a high-water mark, so two once-seen copies do not add up. An override is looked up by the
+frozen id, through the aliases, so a decision keyed by a folded id still applies; two overrides that
+resolve to one id and disagree stop `reconcile` before it writes.
+
+A pairing call that fails or is cut off is halved once, then its group uses the old word-overlap rule and is
+counted in `pairing.fallbackGroups` (printed as a warning): it is never read as "no duplicates". `extract`
+prints the measured cost; the gap pass reports no usage, so it is named as not metered. Score the matcher
+with `node scripts/requirements-pairing-eval.mjs --split tune --max-usd <n>` (`--dry-run` prints the calls
+and the cost upper bound).

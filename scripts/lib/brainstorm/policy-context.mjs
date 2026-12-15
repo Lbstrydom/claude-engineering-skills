@@ -27,7 +27,7 @@
  * @module scripts/lib/brainstorm/policy-context
  */
 import { loadSection } from '../doc-sections.mjs';
-import { getRequirementsContext } from '../requirements/context.mjs';
+import { getRequirementsContext, rubricNote } from '../requirements/context.mjs';
 import { estimateTokens } from './provider-limits.mjs';
 
 /**
@@ -98,9 +98,9 @@ export function loadPolicyPack({
         intro: 'Invariants the code already enforces for the file(s) under discussion. '
           + 'A proposal must not break these.',
       });
-      if (!req.degraded && req.block) {
-        parts.push(req.block);
-        requirementCount = req.inScopeCount;
+      if (!req.degraded && (req.block || req.omitted.length)) {
+        if (req.block) { parts.push(req.block); requirementCount = req.inScopeCount; }
+        process.stderr.write(`  [requirements] policy rubric: ${req.shownCount}/${req.inScopeCount} in-scope shown${rubricNote(req)}\n`);
         ledgerStale = req.stale;
       }
     } catch {

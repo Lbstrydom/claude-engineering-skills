@@ -10,7 +10,7 @@
  * @module scripts/lib/requirements/gap-challenge
  */
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
-import { resolveModel, refreshModelCatalog } from '../model-resolver.mjs';
+import { resolveModel } from '../model-resolver.mjs';
 import { GAP_CLASSES, GapAssessmentSchema } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
 
@@ -42,10 +42,10 @@ Output STRICT JSON ONLY:
  * benign all-`none` assessment set rather than throwing (#16).
  *
  * @param {object[]} candidates - `RequirementCandidate`s
- * @param {{timeoutMs?: number}} [opts]
+ * @param {{timeoutMs?: number, onResult?: (r: object) => void}} [opts] `onResult` sees the raw provider result (cost)
  * @returns {Promise<object[]>} one `GapAssessment` per candidate
  */
-export async function classifyGaps(candidates, { timeoutMs = 120_000 } = {}) {
+export async function classifyGaps(candidates, { timeoutMs = 120_000, onResult } = {}) {
   const benign = (reason) => candidates.map((c) => ({
     requirementId: c.id, gap: 'none', conflictsWith: [],
     rationale: reason || 'not assessed',
@@ -59,12 +59,12 @@ export async function classifyGaps(candidates, { timeoutMs = 120_000 } = {}) {
 
   let parsed;
   try {
-    await refreshModelCatalog().catch(() => {});
     const model = resolveModel('latest-gpt');
     const r = await callOpenAI({
       topic: `${GAP_PROMPT}\n\nREQUIREMENTS:\n${JSON.stringify(list, null, 1)}`,
       model, maxTokens: GAP_MAX_OUTPUT_TOKENS, timeoutMs,
     });
+    onResult?.(r);
     if (r.state !== 'success') {
       // Advisory pass — degrade rather than block (#16) — but LOUDLY: a
       // silent all-`none` set would hide a systematic LLM outage (audit
@@ -197,10 +197,10 @@ export function chunkForGapChallenge(candidates, batchSize = GAP_BATCH_SIZE) {
  * @param {{timeoutMs?: number, batchSize?: number}} [opts]
  * @returns {Promise<object[]>}
  */
-export async function classifyGapsBatched(candidates, { timeoutMs, batchSize = GAP_BATCH_SIZE } = {}) {
+export async function classifyGapsBatched(candidates, { timeoutMs, batchSize = GAP_BATCH_SIZE, onResult } = {}) {
   const out = [];
   for (const batch of chunkForGapChallenge(candidates, batchSize)) {
-    out.push(...await classifyGaps(batch, { timeoutMs }));
+    out.push(...await classifyGaps(batch, { timeoutMs, onResult }));
   }
   return out;
 }
