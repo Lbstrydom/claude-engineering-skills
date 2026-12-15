@@ -110,7 +110,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
     const gaps = await classifyBatched(candidates, { onResult: (r) => addUsage(gapUsage, r) });
     // Pair every candidate with the covered files' priors that no candidate reaches by id or alias.
     let call;
-    const { rewords, stats } = await pairPriors({
+    const { rewords, judgedFiles = [], stats } = await pairPriors({
       candidates, priors: ledger.requirements, aliases: ledger.identityAliases, coveredFiles,
       call: async (a) => (call ??= await makeCall())(a),
     });
@@ -118,7 +118,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
 
     fs.mkdirSync(path.join(baseDir, REQ_DIR), { recursive: true });
     const candidatesFile = {
-      generatedAt: new Date().toISOString(), extractionSourceSha: sourceSha, coveredFiles, candidates, rewords, pairing,
+      generatedAt: new Date().toISOString(), extractionSourceSha: sourceSha, coveredFiles, candidates, rewords, judgedFiles, pairing,
     };
     const gapsFile = { generatedAt: new Date().toISOString(), assessments: gaps };
     // Validate BOTH before writing EITHER — a schema failure aborts with no
@@ -187,6 +187,7 @@ export async function cmdReconcile(argv, baseDir) {
         gapAssessments: gapsFile.assessments,
         overrides,
         rewords: candidatesFile.rewords || [],
+        judgedFiles: candidatesFile.judgedFiles || [],
         report,
         priorLedger: loadLedger({ baseDir, strict: true }),
         commitSha: gitSha(),

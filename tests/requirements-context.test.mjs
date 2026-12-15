@@ -378,3 +378,18 @@ describe('a rule with a broad pattern', () => {
     assert.match(shown[0].line, /\(also: scripts\/lib\/\*\.mjs\)$/);
   });
 });
+
+describe('a block never looks complete when rules were omitted', () => {
+  it('scanning budgets: omitted rules mean a notice in the block, or no block at all', () => {
+    const candidates = Array.from({ length: 12 }, (_, i) => cand({ hash: `a000000${i.toString(16)}`, assertion: `Invariant number ${i} holds for every call.` }));
+    const dir = withLedger({ candidates, coveredFiles: ['src/a.mjs'], gapAssessments: candidates.map((c) => gap(c.id)) });
+    let emptiedWithOmitted = 0;
+    for (let maxTokens = 130; maxTokens >= 20 && !emptiedWithOmitted; maxTokens -= 1) {
+      const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens });
+      if (!r.omitted.length) continue;
+      if (r.block === '') emptiedWithOmitted += 1;
+      else assert.match(r.block, /\d+ in-scope rule\(s\) not shown/, `budget ${maxTokens}`);
+    }
+    assert.ok(emptiedWithOmitted > 0, 'the scan must reach a budget where not even the short count fits');
+  });
+});

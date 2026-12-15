@@ -225,7 +225,8 @@ export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd
     idxSection = [full, summary, ''].find((t) => estimateTokens(body + t + close) <= maxTokens);
   }
   let block = body + idxSection + close;
-  if (estimateTokens(block) > maxTokens) block = '';   // not even the frame fits
+  // Not even the frame fits, or rules were omitted and not even the short count did: a block that looks complete is worse than none.
+  if (estimateTokens(block) > maxTokens || (sel.omitted.length && !sel.omittedText)) block = '';
 
   return {
     block,

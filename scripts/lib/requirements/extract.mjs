@@ -87,16 +87,17 @@ export function assignId(c) {
  * keeps its longest text within the 200-character limit (first read on a tie). Call this ONCE
  * with every read and every pair, so run counts stay right for 3 or more reads. Without pairs nothing changes.
  *
- * In a file of `judgedFiles` the model has compared the reads, so its answer replaces word overlap between
- * reads: only an identical text still merges there unpaired.
+ * `judged` lists `{run, file}` for each read the model compared in a file. An item of read r in file f is judged
+ * when some read >= r was judged for f; its answer replaces word overlap, so only an identical text merges
+ * unpaired, even within one read. A read that fell back is not listed and keeps word overlap.
  *
  * @param {Array<Array<object>>} runResults - one raw-item array per run
  * @param {number} totalRuns
- * @param {{samePairs?: {a: number[], b: number[]}[], judgedFiles?: Iterable<string>}} [opts]
+ * @param {{samePairs?: {a: number[], b: number[]}[], judged?: {run: number, file: string}[]}} [opts]
  * @returns {object[]} merged `RequirementCandidate`-shaped objects
  */
-export function mergeRequirements(runResults, totalRuns, { samePairs = [], judgedFiles = [] } = {}) {
-  const judged = new Set(judgedFiles);
+export function mergeRequirements(runResults, totalRuns, { samePairs = [], judged = [] } = {}) {
+  const isJudged = (run, file) => judged.some((j) => j.file === file && j.run >= run);
   const clusters = []; // { rep, runs:Set, items:[], paired }
   const partners = new Map();
   for (const { a, b } of samePairs) {
@@ -110,7 +111,7 @@ export function mergeRequirements(runResults, totalRuns, { samePairs = [], judge
       if (!it || !it.assertion || !it.kind) return;
       const key = `${runIdx}:${itemIdx}`;
       const forced = (partners.get(key) || []).map((k) => placed.get(k)).find(Boolean);
-      const overruled = (cl) => judged.has(fileOf(it)) && !cl.runs.has(runIdx)
+      const overruled = (cl) => isJudged(runIdx, fileOf(it))
         && normalizeAssertion(cl.rep.assertion) !== normalizeAssertion(it.assertion);
       const similar = forced ? [] : clusters.filter((cl) => !overruled(cl) &&
         jaccardSimilarity(normalizeAssertion(cl.rep.assertion), normalizeAssertion(it.assertion)) >= MERGE_THRESHOLD);
@@ -397,7 +398,7 @@ const pairItem = (it) => ({ assertion: it.assertion, anchor: it.provenance?.[0]?
 export async function pairReads(reads, { call }) {
   let stats = newPairingStats();
   const samePairs = [];
-  const judged = new Set(); const fellBack = new Set();
+  const judged = [];
   const valid = (run) => (reads[run] || []).map((item, i) => ({ item, ref: [run, i] })).filter((x) => x.item?.assertion && x.item.kind);
   let clusters = reads.length ? valid(0) : [];
   for (let k = 1; k < reads.length; k++) {
@@ -411,7 +412,7 @@ export async function pairReads(reads, { call }) {
     stats = mergePairingStats(stats, out.stats);
     const absorbed = new Set();
     out.groups.forEach((g, gi) => {
-      (g.fallback ? fellBack : judged).add(sets[gi].f);
+      if (!g.fallback) judged.push({ run: k, file: sets[gi].f });
       for (const p of g.pairs) {
         if (p.relation !== 'same') continue;
         samePairs.push({ a: sets[gi].left[p.l].ref, b: sets[gi].right[p.r].ref });
@@ -420,7 +421,7 @@ export async function pairReads(reads, { call }) {
     });
     clusters = [...clusters, ...right.filter((x) => !absorbed.has(x))];
   }
-  return { samePairs, judgedFiles: [...judged].filter((f) => !fellBack.has(f)), stats };
+  return { samePairs, judged, stats };
 }
 
 /**
@@ -529,7 +530,7 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
   const reads = ok.map((o) => o.items);
   const paired = reads.length > 1
     ? await pairReads(reads, { call: pairCall ?? await defaultPairingCall({ timeoutMs }) })
-    : { samePairs: [], judgedFiles: [], stats: newPairingStats() };
+    : { samePairs: [], judged: [], stats: newPairingStats() };
   const candidates = mergeRequirements(reads, ok.length, paired);
   // Degraded extraction (fewer runs succeeded than requested) — no item can
   // honestly be `high` confidence on a shrunken comparison set (audit L3).

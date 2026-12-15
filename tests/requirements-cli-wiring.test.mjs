@@ -298,6 +298,23 @@ describe('extract and reconcile with the pairing wiring', () => {
     assert.equal(extracted, 0);
   });
 
+  it('PATH — a file the refresh pairing judged is not word-overlap aliased: "3 attempts" is not "5 attempts"; an older candidates file still is', async () => {
+    const five = 'The retry loop in the worker stops after 5 attempts.';
+    const three = 'The retry loop in the worker stops after 3 attempts.';
+    const extractThree = async () => ({ candidates: [mk(NEW, three)], coveredFiles: [F], runsSucceeded: 2, runsRequested: 2, pairing: stats(), usage: usage() });
+    const seed = (dir) => writeLedger(reconcile({ candidates: [mk(OLD, five)], coveredFiles: [F], gapAssessments: [] }), { baseDir: dir });
+    const idsAfter = async (pairPriors) => {
+      const dir = tmp(); seed(dir);
+      await runExtract(dir, { extract: extractThree, pairPriors });
+      await cmdReconcileFor(dir);
+      return loadLedger({ baseDir: dir }).requirements.map((r) => r.id);
+    };
+    const answered = async () => ({ rewords: [], judgedFiles: [F], stats: stats() });
+    const fellBack = async () => ({ rewords: [], judgedFiles: [], stats: { ...stats(), fallbackGroups: 1, groups: 1 } });
+    assert.deepEqual(await idsAfter(answered), [NEW], 'the model said they differ');
+    assert.deepEqual(await idsAfter(fellBack), [OLD], 'a fallback group is not on the list, so today\'s rule applies');
+  });
+
   it('reconcile folds the old entry into the candidate, and a conflicting override stops it before the ledger is written', async () => {
     const dir = tmp(); seedLedger(dir);
     await runExtract(dir);

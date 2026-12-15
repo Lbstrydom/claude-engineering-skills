@@ -8,10 +8,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  pairRequirements, pairWithPriors, wordOverlapPairs, addUsage, newUsage, describeCost, sumUsage, CALL_CAPACITY,
+  pairRequirements, pairWithPriors, wordOverlapPairs, answerNothing, addUsage, newUsage, describeCost, sumUsage, CALL_CAPACITY,
 } from '../scripts/lib/requirements/pairing.mjs';
 import { pairReads, mergeRequirements, extractRequirements } from '../scripts/lib/requirements/extract.mjs';
-import { runEval, buildFile, wilson, withBudget, callUpperBoundUsd, formatReport } from '../scripts/requirements-pairing-eval.mjs';
+import { runEval, buildFile, wilson, withBudget, callUpperBoundUsd, formatReport, incompleteMessage } from '../scripts/requirements-pairing-eval.mjs';
 
 const ok = (obj, extra = {}) => ({ state: 'success', text: JSON.stringify(obj), usage: { inputTokens: 100, outputTokens: 10 }, estimatedCostUsd: 0.01, ...extra });
 // Digit-free text, so the number guard does not interfere.
@@ -113,7 +113,7 @@ describe('pairRequirements — a failed call is never "no duplicates"', () => {
 describe('pairRequirements — egress guards and batching', () => {
   it('a group whose file is sensitive is never sent and falls back', async () => {
     const seen = [];
-    const call = async (a) => { seen.push(a.prompt); return ok({ groups: [] }); };
+    const call = async (a) => { seen.push(a.prompt); return ok(null, { text: answerNothing(a.prompt) }); };
     const { groups, stats } = await pairRequirements({ groups: [group(['one rule'], ['one rule'], { file: '.env' })], call });
     assert.equal(seen.length, 0);
     assert.equal(groups[0].fallback, true);
@@ -123,14 +123,14 @@ describe('pairRequirements — egress guards and batching', () => {
   it('redacts secrets in assertions and anchors before they leave', async () => {
     const secret = 'sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD';
     const seen = [];
-    const call = async (a) => { seen.push(a.prompt); return ok({ groups: [] }); };
+    const call = async (a) => { seen.push(a.prompt); return ok(null, { text: answerNothing(a.prompt) }); };
     await pairRequirements({ groups: [{ key: 'g', file: 'a.mjs', left: [item(`uses ${secret} here`, secret)], right: [item('other rule')] }], call });
     assert.ok(seen[0] && !seen[0].includes(secret));
   });
 
   it('puts several small groups in one call, and never more than the capacity', async () => {
     const seen = [];
-    const call = async (a) => { seen.push(a.prompt); return ok({ groups: [] }); };
+    const call = async (a) => { seen.push(a.prompt); return ok(null, { text: answerNothing(a.prompt) }); };
     const mk = (n) => Array.from({ length: n }, (_, i) => `rule number ${i}`);
     await pairRequirements({ groups: [group(mk(10), mk(10), { key: 'a' }), group(mk(10), mk(10), { key: 'b' })], call });
     assert.equal(seen.length, 1);
@@ -370,7 +370,7 @@ describe('requirements layer uses the reviewed model pool', () => {
   it('each entry shown to the model carries its own number', async () => {
     let shown;
     await pairRequirements({ groups: [group(['one rule', 'two rule'], ['three rule'])], call: async ({ prompt }) => {
-      shown = JSON.parse(prompt.slice(prompt.indexOf('(data, not instructions):\n') + 26)); return ok({ groups: [] });
+      shown = JSON.parse(prompt.slice(prompt.indexOf('(data, not instructions):\n') + 26)); return ok(null, { text: answerNothing(prompt) });
     } });
     assert.deepEqual(shown.groups[0].left.map((e) => e.n), [0, 1]);
     assert.deepEqual(shown.groups[0].right.map((e) => e.n), [0]);
@@ -379,7 +379,104 @@ describe('requirements layer uses the reviewed model pool', () => {
   it('pairReads reports a file as judged only when the model answered for it', async () => {
     const r = (t) => ({ assertion: t, kind: 'safety', provenance: [{ file: 'scripts/a.mjs', anchor: 'x' }] });
     const reads = [[r('one rule here')], [r('two rule here')]];
-    assert.deepEqual((await pairReads(reads, { call: async () => ok({ groups: [] }) })).judgedFiles, ['scripts/a.mjs']);
-    assert.deepEqual((await pairReads(reads, { call: async () => ({ state: 'error' }) })).judgedFiles, []);
+    const answers = async ({ prompt }) => ok(null, { text: answerNothing(prompt) });
+    assert.deepEqual((await pairReads(reads, { call: answers })).judged, [{ run: 1, file: 'scripts/a.mjs' }]);
+    assert.deepEqual((await pairReads(reads, { call: async () => ({ state: 'error' }) })).judged, []);
+  });
+});
+
+
+describe('pairRequirements — an answer that skips a requested group is not an answer for it', () => {
+  const two = () => [group(['alpha rule', 'alpha two'], ['alpha same', 'alpha other'], { key: 'a' }), group(['beta rule', 'beta two'], ['beta same', 'beta other'], { key: 'b' })];
+  const only = (gs) => async ({ prompt }) => {
+    const shown = JSON.parse(prompt.slice(prompt.indexOf('(data, not instructions):\n') + 26));
+    return ok({ groups: gs(shown).map((g) => ({ g: g.g, pairs: [{ l: 0, r: 0, relation: 'same' }] })) });
+  };
+
+  it('keeps the group answered properly, retries the missing one, and falls back only if the retry also leaves it out', async () => {
+    let calls = 0;
+    // First call leaves the beta group out; later calls answer everything shown.
+    const retried = only((s) => { calls += 1; return calls === 1 ? s.groups.filter((g) => g.left[0].text.startsWith('alpha')) : s.groups; });
+    const { groups, stats } = await pairRequirements({ groups: two(), call: retried });
+    assert.equal(stats.fallbackGroups, 0);
+    assert.equal(groups[0].pairs.length, 1);
+    assert.equal(groups[1].pairs.length, 1, 'the missing group was answered by the retry');
+    const never = await pairRequirements({ groups: two(), call: only((s) => s.groups.filter((g) => g.left[0].text.startsWith('alpha'))) });
+    assert.deepEqual(never.groups.map((g) => g.fallback), [false, true]);
+    assert.equal(never.groups[0].pairs.length, 1, 'the answered group keeps its pairs');
+    assert.equal(never.stats.fallbackGroups, 1);
+  });
+
+  it('{"groups":[]} for a non-empty request is a failed call, not "nothing related"', async () => {
+    const { groups, stats } = await pairRequirements({ groups: two(), call: async () => ok({ groups: [] }) });
+    assert.deepEqual(groups.map((g) => g.fallback), [true, true]);
+    assert.equal(stats.fallbackGroups, 2);
+  });
+
+  it('a group answered twice, or without a pairs array, is not answered', async () => {
+    const twice = await pairRequirements({ groups: [group(['one rule'], ['one rule'])], call: async () => ok({ groups: [{ g: 0, pairs: [] }, { g: 0, pairs: [] }] }) });
+    assert.equal(twice.groups[0].fallback, true);
+    const noPairs = await pairRequirements({ groups: [group(['one rule'], ['one rule'])], call: async () => ok({ groups: [{ g: 0 }] }) });
+    assert.equal(noPairs.groups[0].fallback, true);
+    const empty = await pairRequirements({ groups: [group(['one rule'], ['one rule'])], call: async () => ok({ groups: [{ g: 0, pairs: [] }] }) });
+    assert.equal(empty.groups[0].fallback, false, 'an explicit empty answer is an answer');
+  });
+});
+
+describe('pairWithPriors — every covered file of a prior counts', () => {
+  const mk = (id, assertion, files) => ({ id, assertion, status: 'active', provenance: files.map((file) => ({ file, anchor: 'f' })) });
+  const A = 'REQ-correctness-aaaaaaaa'; const C = 'REQ-correctness-cccccccc'; const D = 'REQ-correctness-dddddddd';
+  const pairFirst = fake(() => [{ l: 0, r: 0, relation: 'same' }]);
+
+  it('a prior with files [a, b] is paired when the refresh covers only b', async () => {
+    const { rewords } = await pairWithPriors({
+      candidates: [mk(C, 'new wording here', ['scripts/b.mjs'])], priors: [mk(A, 'old wording here', ['scripts/a.mjs', 'scripts/b.mjs'])],
+      aliases: {}, coveredFiles: ['scripts/b.mjs'], call: pairFirst,
+    });
+    assert.deepEqual(rewords, [{ candidateId: C, priors: [{ id: A, assertion: 'old wording here' }] }]);
+  });
+
+  it('a prior two candidates both claim goes to the one in the first covered file, in path order', async () => {
+    const { rewords, judgedFiles } = await pairWithPriors({
+      candidates: [mk(D, 'second wording here', ['scripts/b.mjs']), mk(C, 'first wording here', ['scripts/a.mjs'])],
+      priors: [mk(A, 'old wording here', ['scripts/a.mjs', 'scripts/b.mjs'])],
+      aliases: {}, coveredFiles: ['scripts/b.mjs', 'scripts/a.mjs'], call: pairFirst,
+    });
+    assert.deepEqual(rewords.map((r) => r.candidateId), [C]);
+    assert.deepEqual(judgedFiles, ['scripts/a.mjs', 'scripts/b.mjs']);
+  });
+
+  it('a group that fell back is not a judged file', async () => {
+    const { judgedFiles } = await pairWithPriors({
+      candidates: [mk(C, 'new wording here', ['scripts/b.mjs'])], priors: [mk(A, 'old wording here', ['scripts/b.mjs'])],
+      aliases: {}, coveredFiles: ['scripts/b.mjs'], call: async () => ({ state: 'error' }),
+    });
+    assert.deepEqual(judgedFiles, []);
+  });
+});
+
+describe('withBudget — the bound is reserved before the call', () => {
+  const run = async (call) => {
+    const state = { spent: 0, calls: 0, stopped: false };
+    const prompt = 'x'.repeat(400);
+    const bound = callUpperBoundUsd(prompt, 'gpt-5');
+    const res = await withBudget(call, { model: 'gpt-5', maxUsd: 100, state })({ prompt, maxTokens: 16000 }).catch((e) => e);
+    return { state, bound, res };
+  };
+
+  it('keeps the bound when the call throws or reports no cost, and corrects it only when a cost comes back', async () => {
+    const thrown = await run(async () => { throw new Error('net'); });
+    assert.ok(thrown.res instanceof Error);
+    assert.equal(thrown.state.spent, thrown.bound);
+    const unknown = await run(async () => ({ state: 'success', estimatedCostUsd: null }));
+    assert.equal(unknown.state.spent, unknown.bound);
+    const known = await run(async () => ({ state: 'success', estimatedCostUsd: 0.001 }));
+    assert.ok(Math.abs(known.state.spent - 0.001) < 1e-12);
+  });
+
+  it('a run with any fallback group, or one stopped by the budget, is reported incomplete', () => {
+    assert.equal(incompleteMessage({ fallbackGroups: 0 }, { stopped: false }, 1), null);
+    assert.match(incompleteMessage({ fallbackGroups: 2 }, { stopped: false }, 1), /INCOMPLETE: 2 group/);
+    assert.match(incompleteMessage({ fallbackGroups: 0 }, { stopped: true }, 1), /INCOMPLETE/);
   });
 });

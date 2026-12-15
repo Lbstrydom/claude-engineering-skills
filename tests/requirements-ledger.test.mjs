@@ -476,3 +476,47 @@ describe('reconcile — rewords fold duplicate priors', () => {
     assert.deepEqual(l.requirements.map((r) => r.id), [C]);
   });
 });
+
+describe('reconcile — two candidates reaching one prior', () => {
+  const F = 'scripts/lib/requirements/ledger.mjs';
+  const P = 'REQ-correctness-aaaaaaaa'; const Q = 'REQ-correctness-bbbbbbbb';
+  const prior = { requirements: [{ ...cand({ id: P, assertion: 'The prior entry text here.' }), status: 'active', gap: null }], coveredFiles: [F], identityAliases: { [Q]: P } };
+  const byId = cand({ id: P, assertion: 'The prior entry text here.' });
+  const byAlias = cand({ id: Q, assertion: 'A reworded version of that text.' });
+
+  for (const [name, order] of [['id first', [byId, byAlias]], ['alias first', [byAlias, byId]]]) {
+    it(`never makes two entries with one id, and the candidate whose own id it is wins (${name})`, () => {
+      const report = { warnings: [], folds: [] };
+      const l = reconcile({ candidates: order, coveredFiles: [F], priorLedger: prior, report });
+      const ids = l.requirements.map((r) => r.id);
+      assert.equal(new Set(ids).size, ids.length, `duplicate ids: ${ids}`);
+      assert.deepEqual(ids.sort(), [P, Q]);
+      assert.equal(l.requirements.find((r) => r.id === P).assertion, 'The prior entry text here.');
+      assert.equal(l.requirements.find((r) => r.id === Q).status, 'needs-review');
+      assert.equal(l.identityAliases[Q], undefined, 'its alias entry is removed');
+      assert.equal(report.warnings.length, 1);
+    });
+  }
+
+  it('two candidates reaching one prior by alias: the first wins', () => {
+    const R = 'REQ-correctness-cccccccc';
+    const p2 = { ...prior, identityAliases: { [Q]: P, [R]: P } };
+    const l = reconcile({ candidates: [cand({ id: Q, assertion: 'First aliased wording here.' }), cand({ id: R, assertion: 'Second aliased wording.' })], coveredFiles: [F], priorLedger: p2 });
+    const ids = l.requirements.map((r) => r.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.ok(ids.includes(P) && ids.includes(R));
+  });
+});
+
+describe('reconcile — word-overlap reword is skipped in judged files', () => {
+  const F = 'scripts/lib/requirements/ledger.mjs';
+  const OLD = 'REQ-correctness-aaaaaaaa'; const NEW = 'REQ-correctness-cccccccc';
+  const prior = { requirements: [{ ...cand({ id: OLD, assertion: 'The retry loop in the worker stops after 5 attempts.' }), status: 'active', gap: null }], coveredFiles: [F], identityAliases: {} };
+  const c = cand({ id: NEW, assertion: 'The retry loop in the worker stops after 3 attempts.' });
+
+  it('without judgedFiles the near-duplicate takes the old id, as today; with the file judged it does not', () => {
+    assert.deepEqual(reconcile({ candidates: [c], coveredFiles: [F], priorLedger: prior }).requirements.map((r) => r.id), [OLD]);
+    assert.deepEqual(reconcile({ candidates: [c], coveredFiles: [F], priorLedger: prior, judgedFiles: [F] }).requirements.map((r) => r.id), [NEW]);
+    assert.deepEqual(reconcile({ candidates: [c], coveredFiles: [F], priorLedger: prior, judgedFiles: ['other.mjs'] }).requirements.map((r) => r.id), [OLD]);
+  });
+});

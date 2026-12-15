@@ -164,7 +164,7 @@ export const PairingStatsSchema = z.object({
   }),
 });
 
-/** Candidates file = extraction output before reconcile. `rewords` and `pairing` are absent in an older file. */
+/** Candidates file = extraction output before reconcile. `rewords`, `judgedFiles` and `pairing` are absent in an older file. */
 export const CandidatesFileSchema = z.object({
   generatedAt: z.string().min(1),
   extractionSourceSha: z.string().nullable(),
@@ -172,6 +172,7 @@ export const CandidatesFileSchema = z.object({
   candidates: z.array(RequirementCandidateSchema)
     .refine(uniqueIds((c) => c.id), { message: 'duplicate requirement id in candidates' }),
   rewords: z.array(RewordSchema).optional(),
+  judgedFiles: z.array(z.string()).optional(),   // files whose refresh pairing got a real answer
   pairing: PairingStatsSchema.optional(),
 });
 

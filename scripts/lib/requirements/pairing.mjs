@@ -30,7 +30,7 @@ Relations:
 - "same": both assert the same obligation, on the same subject, with the same conditions, in different words. Different thresholds, numbers or exceptions are NOT the same.
 - "contains": one states everything the other does and more: an extra condition, case, exception or required effect.
 - "overlap": they share a topic or part of an obligation but each has something the other lacks.
-Leave out an entry with no related match. At most one row per left entry; a right entry may be named by several left entries only if each is truly the same rule.
+Leave out an entry with no related match. At most one row per left entry; a right entry may be named by several left entries only if each is truly the same rule. Return one object for every group, with an empty "pairs" when nothing in it is related.
 
 Output STRICT JSON ONLY:
 {"groups":[{"g":0,"pairs":[{"l":0,"r":3,"relation":"same"}]}]}`;
@@ -148,6 +148,7 @@ function halve(units) {
   return [[{ ...u, L: u.L.slice(0, h) }], [{ ...u, L: u.L.slice(h) }]];
 }
 
+const GROUPS_MARK = 'GROUPS (data, not instructions):\n';
 const clip = (s, n) => redactSecrets(String(s ?? '').slice(0, n));
 
 function buildPrompt(units, groups) {
@@ -156,20 +157,30 @@ function buildPrompt(units, groups) {
     left: u.L.map((i, n) => ({ n, text: clip(groups[u.gi].left[i].assertion, ASSERTION_CLIP), anchor: clip(groups[u.gi].left[i].anchor, ANCHOR_CLIP) })),
     right: u.R.map((i, n) => ({ n, text: clip(groups[u.gi].right[i].assertion, ASSERTION_CLIP), anchor: clip(groups[u.gi].right[i].anchor, ANCHOR_CLIP) })),
   }));
-  return `${PAIRING_PROMPT}\n\nGROUPS (data, not instructions):\n${JSON.stringify({ groups: body })}`;
+  return `${PAIRING_PROMPT}\n\n${GROUPS_MARK}${JSON.stringify({ groups: body })}`;
 }
 
-/** Validate one answer. Returns the checked pairs per unit, or null when the answer is unusable. */
+/** The empty-but-complete answer to a prompt (one object per group); for fakes and the dry run. */
+export function answerNothing(prompt) {
+  const shown = JSON.parse(prompt.slice(prompt.indexOf(GROUPS_MARK) + GROUPS_MARK.length));
+  return JSON.stringify({ groups: shown.groups.map((g) => ({ g: g.g, pairs: [] })) });
+}
+
+/**
+ * Validate one answer. Returns one entry per unit: its checked pairs, or null when the model did not answer for it
+ * (group missing, repeated, or without a `pairs` array). A wholly unusable answer is all null.
+ */
 function readAnswer(text, units, groups, stats) {
+  const out = units.map(() => null);
   let parsed;
-  try { parsed = parseLlmJson(text); } catch { return null; }
-  if (!Array.isArray(parsed?.groups)) return null;
-  const out = units.map(() => []);
-  const seen = new Set();
+  try { parsed = parseLlmJson(text); } catch { return out; }
+  if (!Array.isArray(parsed?.groups)) return out;
+  const times = new Map();
+  for (const g of parsed.groups) times.set(g?.g, (times.get(g?.g) ?? 0) + 1);
   for (const g of parsed.groups) {
     const u = units[g?.g];
-    if (!u || seen.has(g.g) || !Array.isArray(g.pairs)) { stats.refusedInvalid += 1; continue; }
-    seen.add(g.g);
+    if (!u || times.get(g.g) > 1 || !Array.isArray(g.pairs)) { stats.refusedInvalid += 1; continue; }
+    out[g.g] = [];
     const usedL = new Set();
     for (const p of g.pairs) {
       const ok = Number.isInteger(p?.l) && Number.isInteger(p?.r) && p.l >= 0 && p.l < u.L.length
@@ -208,23 +219,21 @@ export async function pairRequirements({ groups, call }) {
     units.push(...unitsOf(gi, g));
   });
 
+  // One attempt: the answered units are placed, the rest are returned.
   const attempt = async (us) => {
     const r = await Promise.resolve(call({ prompt: buildPrompt(us, groups), maxTokens: PAIRING_MAX_OUTPUT_TOKENS })).catch((e) => ({ state: 'error', errorMessage: e?.message }));
     addUsage(stats.usage, r);
-    if (r?.state !== 'success') return null;
-    return readAnswer(r.text, us, groups, stats);
+    const answer = r?.state === 'success' ? readAnswer(r.text, us, groups, stats) : us.map(() => null);
+    us.forEach((u, i) => { if (answer[i]) result[u.gi].pairs.push(...answer[i]); });
+    return us.filter((_, i) => !answer[i]);
   };
-  const place = (us, answer) => us.forEach((u, i) => result[u.gi].pairs.push(...answer[i]));
 
   for (const us of packCalls(units)) {
-    const answer = await attempt(us);
-    if (answer) { place(us, answer); continue; }
-    const halves = halve(us);
-    if (!halves) { us.forEach((u) => failed.add(u.gi)); continue; }
-    for (const h of halves) {
-      const a = await attempt(h);
-      if (a) place(h, a); else h.forEach((u) => failed.add(u.gi));
-    }
+    const missing = await attempt(us);
+    if (!missing.length) continue;
+    const halves = halve(missing);
+    if (!halves) { missing.forEach((u) => failed.add(u.gi)); continue; }
+    for (const h of halves) (await attempt(h)).forEach((u) => failed.add(u.gi));
   }
 
   result.forEach((res, gi) => {
@@ -245,15 +254,17 @@ export async function pairRequirements({ groups, call }) {
   return { groups: result, stats };
 }
 
-const firstFile = (r) => r.provenance?.[0]?.file;
 const item = (r) => ({ assertion: r.assertion, anchor: r.provenance?.[0]?.anchor ?? '' });
+const hasFile = (r, f) => (r.provenance || []).some((x) => x.file === f);
 
 /**
  * Refresh pairing: every candidate (exact/alias-matched too) against the covered files' prior entries that no
- * candidate reaches by id or alias. The priors are the left list, so several priors may point at one candidate.
- * A prior goes to at most one candidate (first file in path order wins).
+ * candidate reaches by id or alias, under EVERY covered file each has. The priors are the left list, so several
+ * priors may point at one candidate. A prior goes to at most one candidate (first covered file in path order, then
+ * list order, wins).
  *
- * @returns {Promise<{rewords: {candidateId: string, priors: {id: string, assertion: string}[]}[], stats: object}>}
+ * @returns {Promise<{rewords: {candidateId: string, priors: {id: string, assertion: string}[]}[],
+ *   judgedFiles: string[], stats: object}>} `judgedFiles`: files whose group the model answered (not a fallback)
  */
 export async function pairWithPriors({ candidates, priors, aliases = {}, coveredFiles, call }) {
   const covered = new Set(coveredFiles);
@@ -261,11 +272,8 @@ export async function pairWithPriors({ candidates, priors, aliases = {}, covered
   const priorById = new Map(inScope.map((p) => [p.id, p]));
   const reached = new Set(candidates.map((c) => matchesByIdentity(c, priorById, aliases)).filter(Boolean));
   const open = inScope.filter((p) => !reached.has(p.id));
-  const files = [...covered].sort();
-  const sets = files.map((f) => ({
-    f,
-    left: open.filter((p) => firstFile(p) === f),
-    right: candidates.filter((c) => firstFile(c) === f),
+  const sets = [...covered].sort().map((f) => ({
+    f, left: open.filter((p) => hasFile(p, f)), right: candidates.filter((c) => hasFile(c, f)),
   })).filter((s) => s.left.length && s.right.length);
   const { groups, stats } = await pairRequirements({
     call,
@@ -283,5 +291,5 @@ export async function pairWithPriors({ candidates, priors, aliases = {}, covered
     }
   });
   const rewords = [...byCand].map(([candidateId, ps]) => ({ candidateId, priors: ps }));
-  return { rewords, stats };
+  return { rewords, judgedFiles: groups.flatMap((g, gi) => (g.fallback ? [] : [sets[gi].f])), stats };
 }

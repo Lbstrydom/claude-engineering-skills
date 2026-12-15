@@ -165,11 +165,12 @@ function resolveOverrides(overrides, aliases, liveIds) {
  * Overrides are looked up by frozen id, through the updated aliases. Status per `statusFor`.
  *
  * @param {object} args
+ * @param {string[]} [args.judgedFiles] files whose refresh pairing got a real answer: no word-overlap reword there
  * @param {{warnings: string[], folds: object[]}} [args.report] filled with ignored rewords and every fold
  * @returns {object} a `RequirementsLedger`
  */
 export function reconcile({
-  candidates = [], coveredFiles = [], gapAssessments = [], overrides = {}, rewords = [],
+  candidates = [], coveredFiles = [], gapAssessments = [], overrides = {}, rewords = [], judgedFiles = [],
   priorLedger = null, commitSha = null, extractionSourceSha = null, report = { warnings: [], folds: [] },
 }) {
   const prior = priorLedger || { requirements: [], coveredFiles: [], identityAliases: {} };
@@ -188,10 +189,25 @@ export function reconcile({
     const priorId = matchesByIdentity(cand, priorById, aliases);
     if (priorId) { exactMatched.push({ cand, priorId }); matchedPriorIds.add(priorId); } else unmatched.push(cand);
   }
+  const ambiguousIds = new Set();
+  // Two candidates reaching one prior (one by id, one by alias) must not make two entries with its id:
+  // the one whose own id it is wins, else the first; the other keeps its own id and goes to review.
+  for (const priorId of new Set(exactMatched.map((m) => m.priorId))) {
+    const rivals = exactMatched.filter((m) => m.priorId === priorId);
+    if (rivals.length < 2) continue;
+    const winner = rivals.find((m) => m.cand.id === priorId) ?? rivals[0];
+    for (const m of rivals) {
+      if (m === winner) continue;
+      exactMatched.splice(exactMatched.indexOf(m), 1);
+      if (m.cand.id !== priorId) delete aliases[m.cand.id];
+      ambiguousIds.add(m.cand.id);
+      report.warnings.push(`candidate ${m.cand.id} also resolved to ${priorId}, which ${winner.cand.id} keeps — kept under its own id, needs-review`);
+    }
+  }
+  const exactOf = new Map(exactMatched.map((m) => [m.cand, m]));
 
   // (2b) Rewords: priors the pairing step called the same rule as a candidate.
   const aliasResolved = []; // { cand, priorId }
-  const ambiguousIds = new Set();
   const foldedPriors = new Map(); // cand -> the other priors folded into its frozen one
   const claimed = new Set();
   const foldedIds = new Set();
@@ -200,7 +216,7 @@ export function reconcile({
   for (const cand of candidates) {
     const w = rewordOf.get(cand.id);
     if (!w) continue;
-    const primary = exactMatched.find((m) => m.cand === cand);
+    const primary = exactOf.get(cand);
     const usable = [];
     for (const p of w.priors) {
       const cur = priorById.get(p.id);
@@ -233,7 +249,10 @@ export function reconcile({
 
   // (3) Unambiguous 1:1 reword aliasing for the leftovers.
   const vanished = priorInScope.filter((r) => !matchedPriorIds.has(r.id));
+  const judged = new Set(judgedFiles);
+  const answered = (c) => { const own = (c.provenance || []).map((p) => p.file).filter((f) => newCovered.has(f)); return own.length > 0 && own.every((f) => judged.has(f)); };
   for (const cand of unmatched) {
+    if (answered(cand)) continue;   // the model compared this file's rules: "different" stands, word overlap does not override it
     const sims = vanished
       .map((v) => ({ v, s: jaccardSimilarity(norm(cand.assertion), norm(v.assertion)) }))
       .filter((x) => x.s >= ALIAS_SIM_THRESHOLD && x.v.kind === cand.kind)
@@ -274,9 +293,10 @@ export function reconcile({
     });
 
   // (4) Build the reconciled in-scope set.
+  const matchOf = new Map([...exactMatched, ...aliasResolved].map((m) => [m.cand, m]));
   const reconciledInScope = [];
   for (const cand of candidates) {
-    const match = [...exactMatched, ...aliasResolved].find((m) => m.cand === cand);
+    const match = matchOf.get(cand);
     const priorReq = match ? priorById.get(match.priorId) : null;
     const frozenId = priorReq ? priorReq.id : cand.id;       // frozen-at-birth identity
     const override = ov[frozenId];

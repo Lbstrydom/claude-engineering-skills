@@ -29,7 +29,7 @@ import { resolveModel } from './lib/model-resolver.mjs';
 import { isPriced, costFromUsage } from './lib/model-pricing.mjs';
 import { estimateTokens } from './lib/repo-context.mjs';
 import {
-  pairRequirements, wordOverlapPairs, makePairingCall, PAIRING_MAX_OUTPUT_TOKENS, PAIRING_SENTINEL, describeCost,
+  pairRequirements, wordOverlapPairs, makePairingCall, answerNothing, PAIRING_MAX_OUTPUT_TOKENS, PAIRING_SENTINEL, describeCost,
 } from './lib/requirements/pairing.mjs';
 
 const KNOWN_FLAGS = ['--split', '--model', '--max-usd', '--out', '--fixture', '--seed', '--dry-run', '--help'];
@@ -109,16 +109,27 @@ export function callUpperBoundUsd(prompt, model) {
   return costFromUsage({ input_tokens: estimateTokens(prompt), output_tokens: PAIRING_MAX_OUTPUT_TOKENS }, model).totalUsd;
 }
 
-/** Wrap `call` so no call starts unless spend plus its upper bound fits `maxUsd`. */
+/**
+ * Wrap `call` so no call starts unless spend plus its upper bound fits `maxUsd`. The bound is reserved BEFORE the
+ * call and kept when the call throws or reports no cost; it is corrected only when a cost comes back.
+ */
 export function withBudget(call, { model, maxUsd, state }) {
   return async (a) => {
     const bound = callUpperBoundUsd(a.prompt, model);
     if (bound === null || state.spent + bound > maxUsd) { state.stopped = true; return { state: 'error', errorMessage: 'budget reached' }; }
+    state.spent += bound;
     const r = await call(a);
-    state.spent += typeof r?.estimatedCostUsd === 'number' ? r.estimatedCostUsd : bound;   // unknown cost: assume the bound
     state.calls += 1;
+    if (typeof r?.estimatedCostUsd === 'number') state.spent += r.estimatedCostUsd - bound;
     return r;
   };
+}
+
+/** Why a finished run is not a full measurement of the model, or null. */
+export function incompleteMessage(result, state, maxUsd) {
+  if (state.stopped) return `INCOMPLETE: the next call would pass --max-usd ${maxUsd}; the figures above are NOT a full run`;
+  if (result.fallbackGroups > 0) return `INCOMPLETE: ${result.fallbackGroups} group(s) fell back to word overlap; the figures above do not measure the model`;
+  return null;
 }
 
 const pct = (x) => (x === null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
@@ -159,7 +170,7 @@ async function main() {
 
   if (dry) {
     const prompts = [];
-    const recorder = async ({ prompt }) => { prompts.push(prompt); return { state: 'success', text: '{"groups":[]}', usage: { inputTokens: 0, outputTokens: 0 }, estimatedCostUsd: 0 }; };
+    const recorder = async ({ prompt }) => { prompts.push(prompt); return { state: 'success', text: answerNothing(prompt), usage: { inputTokens: 0, outputTokens: 0 }, estimatedCostUsd: 0 }; };
     await runEval({ fixture, split, call: recorder, seed });
     const bound = prompts.reduce((t, p) => t + callUpperBoundUsd(p, model), 0);
     process.stdout.write(`dry run: ${prompts.length} call(s) on ${model}; cost upper bound $${bound.toFixed(4)} (no retries); nothing was sent\n`);
@@ -171,7 +182,8 @@ async function main() {
   const outPath = flagValue(argv, '--out');
   if (outPath) fs.writeFileSync(path.resolve(outPath), `${JSON.stringify(result, null, 2)}\n`);
   process.stdout.write(`${formatReport(result)}\n`);
-  if (state.stopped) { fail(`stopped: the next call would pass --max-usd ${maxUsd}; the figures above are NOT a full run`, 1); }
+  const incomplete = incompleteMessage(result, state, maxUsd);
+  if (incomplete) fail(incomplete, 1);
 }
 
 if (isInvokedAsScript(import.meta.url)) {
