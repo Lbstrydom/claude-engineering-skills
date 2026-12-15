@@ -128,6 +128,10 @@ describe('parseEnvText / serializeEnvValue', () => {
     }
   });
 
+  it('a value opening with a quote is never emitted bare (it pairs with a quote on a later line)', () => {
+    assert.equal(serializeEnvValue(`"leading-quote-and'inside`), '`"leading-quote-and\'inside`');
+  });
+
   it('a value that round-tripped before (no backslash) is written byte-identically', () => {
     assert.equal(serializeEnvValue('hello world'), '"hello world"');
     assert.equal(serializeEnvValue('has"quote'), `'has"quote'`);
@@ -283,6 +287,37 @@ describe('diffSharedEnv add/change/remove/unchanged', () => {
 // ── writeSharedEnv ────────────────────────────────────────────────────────
 
 describe('writeSharedEnv', () => {
+  it('adjacent unmatched-quote values: both read back (H2 repro) via a file, not just alone', () => {
+    const file = path.join(mkdtemp(), '.audit-loop.env');
+    const m = { AUDIT_DB_URL: `"foo'bar`, OPENAI_API_KEY: `abc'foo"` };
+    writeSharedEnv(file, m);
+    const parsed = parseEnvFile(file);
+    assert.equal(parsed.AUDIT_DB_URL, m.AUDIT_DB_URL);
+    assert.equal(parsed.OPENAI_API_KEY, m.OPENAI_API_KEY);
+  });
+
+  it('property: every pair of awkward values (managed + preserved neighbours) reads back or the write is refused with the old file untouched', () => {
+    const VALS = ['plain', 'abc#def', ' lead', 'trail ', '"q', "'q", '`q', `"foo'bar`, `abc'foo"`, `"a"b'`, "it's",
+      'a\\b', 'a\\nb', 'x\ny', '', 'a b', ' "\'`#'];
+    let ok = 0; let refused = 0;
+    for (const v1 of VALS) for (const v2 of VALS) {
+      const file = path.join(mkdtemp(), '.audit-loop.env');
+      const oldText = 'EXTRA=`keep"it\'`\n';
+      fs.writeFileSync(file, oldText);
+      try { writeSharedEnv(file, { AUDIT_DB_URL: v1, OPENAI_API_KEY: v2 }); } catch {
+        refused += 1;
+        assert.equal(fs.readFileSync(file, 'utf8'), oldText, 'refusal leaves the old file untouched');
+        continue;
+      }
+      const p = parseEnvFile(file);
+      assert.equal(p.AUDIT_DB_URL, v1, JSON.stringify([v1, v2]));
+      assert.equal(p.OPENAI_API_KEY, v2, JSON.stringify([v1, v2]));
+      assert.equal(p.EXTRA, 'keep"it\'');
+      ok += 1;
+    }
+    assert.ok(ok > 200 && refused >= 1, `ok=${ok} refused=${refused}`);
+  });
+
   it('rewriting the file twice leaves backslash-bearing values unchanged (no doubling per rewrite)', () => {
     const dir = mkdtemp();
     const file = path.join(dir, '.audit-loop.env');

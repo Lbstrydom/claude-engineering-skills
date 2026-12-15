@@ -68,7 +68,11 @@ function assertSingleLine(label, v) {
  * @returns {string|null}
  */
 function encodeForDotenv(key, value) {
-  for (const enc of [value, `"${value}"`, `'${value}'`, `\`${value}\``]) {
+  // Never bare when it opens with a quote: dotenv would pair that quote with one on a
+  // LATER line (a neighbour), so it is unsafe beside other assignments even if it reads
+  // back alone.
+  const bare = /^["'`]/.test(value) ? [] : [value];
+  for (const enc of [...bare, `"${value}"`, `'${value}'`, `\`${value}\``]) {
     let parsed;
     try { parsed = parseEnvText(`${key}=${enc}`); } catch { continue; }
     if (Object.hasOwn(parsed, key) && parsed[key] === value) return enc;
@@ -152,7 +156,20 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
   // Final guard: dotenv must read the finished file as intended. Catches what a
   // line-based edit cannot see (e.g. a half-open quote earlier in the file that
   // swallows our line) instead of writing a file that silently reads wrong.
+  // It also requires every OTHER key to read exactly as before and no new key to
+  // appear: an assignment-looking line inside another key's multi-line quoted
+  // value is matched by the line edit but is not an assignment, so editing it would
+  // silently change that other key. Refuse (naming the key, never a value).
   const after = parseEnvText(text);
+  const before = parseEnvText(existingText || '');
+  const changedOthers = new Set();
+  for (const k of Object.keys(before)) if (k !== key && after[k] !== before[k]) changedOthers.add(k);
+  for (const k of Object.keys(after)) if (k !== key && !Object.hasOwn(before, k)) changedOthers.add(k);
+  if (changedOthers.size) {
+    throw new TypeError(
+      `applyEnvSetting: editing ${key} would change other key(s) ${[...changedOthers].join(', ')} ` +
+      '(an assignment-looking line inside a multi-line quoted value). Nothing was written; values are not shown.');
+  }
   const ok = value === null ? !Object.hasOwn(after, key) : after[key] === value;
   if (!ok) {
     throw new TypeError(

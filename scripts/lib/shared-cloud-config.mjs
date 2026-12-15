@@ -332,11 +332,15 @@ export function serializeEnvValue(value) {
   const hasDouble = value.includes('"');
   const hasSingle = value.includes("'");
   const dqEscaped = `"${value.replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
+  // A bare value opening with a quote is unsafe in a FILE: dotenv pairs that quote
+  // with one on a later line (a neighbouring assignment), though it reads back alone.
+  const opensWithQuote = /^["'`]/.test(value);
+  const bareOk = !opensWithQuote;
   const preferred = /^[A-Za-z0-9._:/?=&@%+~-]*$/.test(value) ? value
-    : (hasDouble && hasSingle) ? value
+    : (hasDouble && hasSingle) ? (bareOk ? value : `\`${value}\``)
     : hasDouble ? `'${value}'`
     : dqEscaped;
-  const candidates = [preferred, dqEscaped, `"${value}"`, `'${value}'`, `\`${value}\``, value];
+  const candidates = [preferred, dqEscaped, `"${value}"`, `'${value}'`, `\`${value}\``, ...(bareOk ? [value] : [])];
   for (const enc of candidates) {
     let parsed;
     try { parsed = parseEnvText(`X=${enc}`); } catch { continue; }
@@ -496,8 +500,22 @@ export function writeSharedEnv(filePath, managedVars, { mode = 0o600 } = {}) {
       '# stripped by the next `setup:cloud` or sync trigger.');
     for (const [k, v] of Object.entries(preserved)) lines.push(`${k}=${serializeEnvValue(v)}`);
   }
+  const text = lines.join('\n') + '\n';
+  // Validate at the persistence boundary: every encoding passed alone, but dotenv
+  // reads the whole file, where a neighbour can change how a line parses. Refuse
+  // (old file untouched), naming keys only, never values.
+  const intended = { ...preserved };
+  for (const k of SHARED_VARS) if (managedVars[k] !== undefined) intended[k] = String(managedVars[k] ?? '');
+  const got = parseEnvText(text);
+  const bad = Object.keys(intended).filter((k) => got[k] !== intended[k]);
+  const extra = Object.keys(got).filter((k) => !Object.hasOwn(intended, k));
+  if (bad.length || extra.length) {
+    throw new Error(
+      `writeSharedEnv: dotenv would not read the finished file as intended (key(s): ${[...bad, ...extra].join(', ')}). ` +
+      'The existing file was left untouched; values are not shown.');
+  }
   // Atomic write with secure mode at open (file-io.mjs extension).
-  atomicWriteFileSync(filePath, lines.join('\n') + '\n', { mode });
+  atomicWriteFileSync(filePath, text, { mode });
   // Windows: mode is largely ignored at file creation; best-effort chmod
   // after for parity (Windows ACLs aren't meaningfully changed by chmod
   // either, so this is symbolic).

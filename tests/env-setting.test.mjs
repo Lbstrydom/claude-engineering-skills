@@ -5,12 +5,11 @@
  */
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { applyEnvSetting, resolveEnvValue } from '../scripts/lib/env-setting.mjs';
-
-// dotenv is the oracle for "what reads back". Loaded via require, not an import
-// statement: tests/env-loading-single-oracle.test.mjs forbids naming the package outside its chain.
-const dotenv = createRequire(import.meta.url)('dotenv');
+// parseEnvText is the oracle: it IS dotenv.parse (shared-cloud-config.mjs, inside the
+// single-oracle chain). No second route to the package is opened from a test.
+import { parseEnvText } from '../scripts/lib/shared-cloud-config.mjs';
+const dotenv = { parse: parseEnvText };
 
 describe('applyEnvSetting — insert / replace / remove', () => {
   test('insert appends key (+ optional comment) preserving prior lines', () => {
@@ -217,11 +216,25 @@ describe('applyEnvSetting — value must read back through dotenv', () => {
     assert.ok(refused >= 1, 'control: at least one value must be refused, or the refusal branch is untested');
   });
 
-  test('the same table also round-trips when REPLACING an existing (export) line', () => {
+  // The ONLY values in the table that no dotenv form can carry (all three quote kinds
+  // plus an edge/`#` blocker). Every other value must be written, never refused.
+  const MUST_REFUSE = new Set([' "\'`#', '"\'`#x']);
+
+  test('replacing an existing (export) line: exactly MUST_REFUSE is refused, all else round-trips', () => {
     for (const v of AWKWARD) {
-      let text;
-      try { ({ text } = applyEnvSetting('export K=old\n', 'K', v)); } catch { continue; }
+      if (MUST_REFUSE.has(v)) {
+        assert.throws(() => applyEnvSetting('export K=old\n', 'K', v), /cannot be written so that dotenv reads it back/, JSON.stringify(v));
+        continue;
+      }
+      const { text } = applyEnvSetting('export K=old\n', 'K', v);
       assert.equal(dotenv.parse(text).K, v, JSON.stringify(v));
+    }
+  });
+
+  test('the insert table has the same refuse set', () => {
+    for (const v of AWKWARD) {
+      if (MUST_REFUSE.has(v)) { assert.throws(() => applyEnvSetting('A=1\n', 'K', v), TypeError); continue; }
+      assert.equal(dotenv.parse(applyEnvSetting('A=1\n', 'K', v).text).K, v, JSON.stringify(v));
     }
   });
 
@@ -294,5 +307,49 @@ describe('resolveEnvValue — fileValue is what dotenv reads', () => {
   test('absent key is still null; empty value is empty string', () => {
     assert.equal(resolveEnvValue(KEY, { envFileText: 'OTHER=1\n' }).fileValue, null);
     assert.equal(resolveEnvValue(KEY, { envFileText: `${KEY}=\n` }).fileValue, '');
+  });
+});
+
+describe('applyEnvSetting — never changes another key', () => {
+  const SPAN = 'A="before\nexport K=old\nafter"\nK=old2\n';
+  test('set K: an assignment-looking line inside A\'s multi-line value is not edited; refused naming A', () => {
+    assert.throws(() => applyEnvSetting(SPAN, 'K', 'new'), (e) => /\bA\b/.test(e.message) && !e.message.includes('new') && !e.message.includes('old'));
+  });
+  test('remove K: same file is refused rather than corrupting A', () => {
+    assert.throws(() => applyEnvSetting(SPAN, 'K', null), /would change other key\(s\) A/);
+  });
+  test('a plain K=secret line inside another multi-line value is protected too', () => {
+    assert.throws(() => applyEnvSetting('A="hello\nK=secret\nworld"\nK=old\n', 'K', 'new'), /other key\(s\) A/);
+  });
+  test('a file with no such span still edits normally (control)', () => {
+    const { text } = applyEnvSetting('A="multi\nline"\nK=old\n', 'K', 'new');
+    assert.equal(text, 'A="multi\nline"\nK=new\n');
+  });
+  test('a value opening with a quote is never written bare', () => {
+    for (const v of [`"foo'bar`, `'x`, '`y']) {
+      const t = applyEnvSetting('', 'K', v).text;
+      assert.ok(!t.startsWith(`K=${v}`) || /^K=(["'`]).*\1\n$/s.test(t), JSON.stringify(t));
+      assert.equal(dotenv.parse(t).K, v);
+    }
+  });
+});
+
+describe('applyEnvSetting — property: awkward values side by side', () => {
+  const VALS = ['plain', 'abc#def', ' lead', 'trail ', '"q', "'q", '`q', `"foo'bar`, `abc'foo"`, `"a"b'`, "it's",
+    'a\\b', 'a\\nb', '', 'a b', '$X', ' "\'`#'];
+  test('every pair: both keys read back, or the write is refused (never a wrong file)', () => {
+    let ok = 0; let refused = 0;
+    for (const v1 of VALS) for (const v2 of VALS) {
+      for (const [k1, k2] of [['A', 'B'], ['B', 'A']]) {
+        let t;
+        try { t = applyEnvSetting(applyEnvSetting('', k1, v1).text, k2, v2).text; } catch { refused += 1; continue; }
+        const got = dotenv.parse(t);
+        assert.equal(got[k1], v1, `${JSON.stringify([v1, v2])} k1`);
+        assert.equal(got[k2], v2, `${JSON.stringify([v1, v2])} k2`);
+        ok += 1;
+      }
+    }
+    assert.ok(ok > refused * 4, `ok=${ok} refused=${refused}: most pairs must be writable`);
+    assert.ok(refused >= 1, 'control: the unrepresentable value must be refused');
   });
 });
