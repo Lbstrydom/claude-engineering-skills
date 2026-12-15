@@ -242,7 +242,7 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
         ({ targets: toReassess, assessments, sent } = await forcedGapReassessment(
           ledger.requirements, (flag(argv, '--ids') || '').split(','), classify,
           (flag(argv, '--with') || '').split(',')));
-        if (sent.length === toReassess.length) {
+        if (toReassess.length === 1 && sent.length === 1) {
           // Peers come from RECORDED conflicts plus --with only; none were found.
           process.stderr.write('  [requirements] NOTE: no conflict peers were sent, so this re-check cannot find a contradiction with any other requirement (name candidates with --with)\n');
         }
