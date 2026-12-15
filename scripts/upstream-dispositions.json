@@ -212,6 +212,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "28ec4e27-f33b-4276-a4ab-d77464c362a5",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/final-review-prose-retry.test.mjs"
+      },
+      "recordedAt": "2026-12-15T05:59:27.876Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "29a9f4cf-a66f-4da4-a030-1128bf78b6c8",
       "storeFingerprint": "c7177057dcafa55d",
       "state": "fixed",
