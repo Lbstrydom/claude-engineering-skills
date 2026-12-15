@@ -26,11 +26,10 @@ import { withFileLock, LockTimeoutError } from './lib/file-lock.mjs';
 import { resolveMainRoot } from './lib/pinned-worktree/paths.mjs';
 import { resolveModel } from './lib/model-resolver.mjs';
 import { spawnRunner, ok, why } from './lib/sync-base-lag.mjs';
-import { callOpenAI } from './lib/brainstorm/openai-adapter.mjs';
 import {
   BASE_BRANCH, LANDING_BASE_REF, NET_TIMEOUT_MS, commitOnly, fetchBase, gitWith, openPr, parsePrUrl, pushBranch, startBranchWorktree,
 } from './lib/pr-landing.mjs';
-import { extractRequirements } from './lib/requirements/extract.mjs';
+import { defaultModelCall, extractRequirements } from './lib/requirements/extract.mjs';
 import { contentHash } from './lib/requirements/freshness.mjs';
 import { classifyGapsBatched } from './lib/requirements/gap-challenge.mjs';
 import { LEDGER_PATH, dropGoneFiles, loadLedger, writeLedger } from './lib/requirements/ledger.mjs';
@@ -83,7 +82,7 @@ const defaultRender = (wt) => { atomicWriteFileSync(path.join(wt, MAP_PATH), ren
 
 /** The real provider calls. `pair` is built per run, from the model it will be priced at. */
 function defaultProviders(pairModel) {
-  return { extract: callOpenAI, gap: callOpenAI, pair: makePairingCall({ model: pairModel }) };
+  return { extract: defaultModelCall, gap: defaultModelCall, pair: makePairingCall({ model: pairModel }) };
 }
 
 /** Files of `files` ordered by the time they last changed on `HEAD` of `wt`, newest first (name order for ties and unknowns). */

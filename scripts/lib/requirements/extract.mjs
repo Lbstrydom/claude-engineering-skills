@@ -15,6 +15,9 @@ import crypto from 'node:crypto';
 import { isPathSensitive, redactSecrets } from '../sensitive-egress-gate.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
+
+/** The default provider call of this domain, for a caller outside it (the refresh) that wraps it with a spend limit. */
+export const defaultModelCall = callOpenAI;
 import { resolveModel } from '../model-resolver.mjs';
 import { ASSERTION_MAX, REQUIREMENT_KINDS, RawExtractionItemSchema, withAssertion } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';

@@ -20,7 +20,7 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - [ ] Phase 5 — the extra check, before Phase 4 merges
 - [ ] Phase 6 — weekly check, write-up, debt row
 
-**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) is still open and 6,000 stays. Cluster A (Phases 1 and 2) is built and committed locally; it is in audit; nothing is pushed. Next: Phase 3 (the one-off refresh, which also measures one batch).
+**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) was settled later the same day: 12,000 (D10). Cluster A (Phases 1 and 2) is built and committed locally; it is in audit; nothing is pushed. Next: Phase 3 (the one-off refresh, which also measures one batch).
 
 ## Surprises & Discoveries
 
@@ -39,7 +39,7 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - D7 — Louis settled question 3 (2026-12-15): the refresh runs weekly; `staleCount` is reviewed after a month, and a shorter interval is decided then.
 - D9 — Phase 2 additions the plan did not name (2026-12-16). (a) `extract.mjs` gives every path refusal `code: 'PATH_REFUSED'` and `file`, so the refresh leaves that one file out (listed in the PR text) and retries the batch without spending; before this a refused link killed the whole batch. (b) `cmdReconcile` takes `{throwOnError}` so the refresh can clean up instead of exiting. (c) The commit/push/PR steps of disposition landing moved into `scripts/lib/pr-landing.mjs`, which both callers use; the disposition tests are unedited. (d) `backfill-hashes.mjs` lives in `scripts/lib/requirements/` (a docs file may not import scripts: the layering test). (e) Trial patches are stored as `.diff`, which `docs:refs:gate` can classify.
 - D8 — Louis settled question 4 (2026-12-15): the extra check of section 3 will run, inside the $30 approval for that step, with a hard cap of $6.
-- Open: question 1, the size limit. 6,000 stays until Louis answers.
+- D10 — Louis settled question 1 (2026-12-16): raise the rules limit from 6,000 to 12,000 tokens. The change itself (`DEFAULT_MAX_TOKENS`) belongs to Phase 4 and is NOT made in Cluster A; the extra check of section 3 runs with it. Blocks over 6,000 tokens were not tested, which is why the check runs with the change.
 
 ## Outcomes & Retrospective
 
@@ -191,7 +191,7 @@ Why hide everything when the base cannot be resolved: comparing with the working
 
 ### 2.3 Size limit and order
 
-The limit stays 6,000 until Louis answers question 1.
+The limit becomes 12,000 in Phase 4 (D10); it stays 6,000 until then.
 
 When the block is over the limit, rules of imported files go first, then rules matched by a pattern, then rules of the changed files themselves. Within a level files take turns, so one file with many rules cannot push out the others. Within a file, rules that can be checked come first, then by kind (security first), then id. This order is kept: the trial used it, and in the trial groups only rules of imported files are dropped (54 of 132). `active` rules do not go before `inferred-only` ones of the same file: the trial treated them alike, and adding the second kind gave the larger part of the gain (74 to 94, against 63 to 74 for the refresh).
 
@@ -322,7 +322,7 @@ Row b3be17977d0c is in no local debt ledger on this machine, so it is probably o
 | Weekly refresh leaves about half of changed files' rules hidden | Counted in every result; question 3 |
 | Wording tested on one model and one repo | Stated in the write-up; consumers get it too, through the sync |
 | Consumers lose their rules at the sync | Loud line; a $1 refresh straight after |
-| Blocks over 6,000 tokens were never tested | Limit unchanged; question 1 |
+| Blocks over 6,000 tokens were never tested | Limit raised to 12,000 in Phase 4 (D10); the extra check runs with it |
 | Moving the PR steps breaks disposition landing | Its tests must pass unchanged |
 | A refresh PR conflicts with another ledger edit | Close it; the next run rebuilds from main |
 | Renamed files lose their rules until they are extracted again | Same as today; counted as uncovered |
@@ -365,7 +365,7 @@ Each oracle is written first and must fail on today's code, or on the named wron
 
 ## 10. Questions for Louis
 
-1. **Size limit.** *Still open with Louis; 6,000 stays.* Keep 6,000 (23% of recent PRs cut, 31% at full coverage) or raise it? 12,000 cuts 10% (13%) and costs up to 6,000 more input tokens per pass on large PRs. Blocks that size were not tested. Suggestion: 12,000, after this plan ships.
+1. **Size limit.** *Settled 2026-12-16: 12,000, changed in Phase 4 (D10), not in Cluster A.* Keep 6,000 (23% of recent PRs cut, 31% at full coverage) or raise it? 12,000 cuts 10% (13%) and costs up to 6,000 more input tokens per pass on large PRs. Blocks that size were not tested. Suggestion: 12,000, after this plan ships.
 2. **Scope of `inferred-only`.** *Settled 2026-12-15: files the change names only, as planned (D6).* You approved showing them; the plan shows them only for files the PR names, because that is what was tested. Agree?
 3. **How often to refresh.** *Settled 2026-12-15: start weekly, review `staleCount` after a month (D7).* Weekly, as approved, keeps 66% of changed files current for about $12 a month. Every two days gives 76% for about $17. Suggestion: start weekly and look at `staleCount` after a month.
 4. **The extra check.** *Settled 2026-12-15: it runs, inside the step's $30 approval, cap $6 (D8).* About $4.20, cap $6, with the pass rule in section 3. Run it?
