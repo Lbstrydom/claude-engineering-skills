@@ -357,3 +357,122 @@ describe('applyGapAssessments — only the named targets are written', () => {
     assert.throws(() => applyGapAssessments([entry('T', 'none')], [fresh('Q')], {}), /no assessment for T/);
   });
 });
+
+// ── Rewords: two priors that are one rule collapse into one id (plan: requirements-matching §2.2) ──
+describe('reconcile — rewords fold duplicate priors', () => {
+  const F = 'scripts/lib/requirements/ledger.mjs';
+  const A = 'REQ-correctness-aaaaaaaa'; const B = 'REQ-correctness-bbbbbbbb'; const C = 'REQ-correctness-cccccccc'; const D = 'REQ-correctness-dddddddd';
+  const entry = (id, text, over = {}) => ({ ...cand({ id, assertion: text, seenInRuns: 1, confidence: 'low' }), status: 'inferred-only', gap: null, ...over });
+  const priorOf = (...reqs) => ({ requirements: reqs, coveredFiles: [F], identityAliases: {} });
+  const reword = (candidateId, ...ps) => ({ candidateId, priors: ps.map((p) => ({ id: p.id, assertion: p.assertion })) });
+  const get = (l, id) => l.requirements.find((r) => r.id === id);
+
+  it('folds two priors into the preferred one (active, then needs-review, then lowest id) and aliases the rest', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.', { status: 'needs-review' });
+    const b = entry(B, 'Prior copy bravo of the rule.', { status: 'active', seenInRuns: 2, confidence: 'high' });
+    const l = reconcile({
+      candidates: [cand({ id: C, assertion: 'A third wording of the rule.', seenInRuns: 1, confidence: 'low' })], coveredFiles: [F],
+      priorLedger: priorOf(a, b), rewords: [reword(C, a, b)],
+    });
+    assert.deepEqual(l.requirements.map((r) => r.id), [B], 'one entry left, the active one');
+    assert.equal(l.identityAliases[A], B);
+    assert.equal(l.identityAliases[C], B, 'the new wording is an alias too');
+  });
+
+  it('adds no seenInRuns: two once-seen copies stay once seen (high-water mark, not a sum)', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.'); const b = entry(B, 'Prior copy bravo of the rule.');
+    const l = reconcile({
+      candidates: [cand({ id: C, assertion: 'A third wording of the rule.', seenInRuns: 1, confidence: 'low' })], coveredFiles: [F],
+      priorLedger: priorOf(a, b), rewords: [reword(C, a, b)],
+    });
+    assert.equal(l.requirements[0].seenInRuns, 1);
+    assert.equal(l.requirements[0].status, 'inferred-only');
+  });
+
+  it('an entry that already matches by id is the survivor, and the other priors fold into it', () => {
+    const a = entry(A, 'The exact match entry text.'); const b = entry(B, 'A duplicate wording of that rule.');
+    const report = { warnings: [], folds: [] };
+    const l = reconcile({
+      candidates: [cand({ id: A, assertion: 'The exact match entry text.' })], coveredFiles: [F],
+      priorLedger: priorOf(a, b), rewords: [reword(A, b)], report,
+    });
+    assert.deepEqual(l.requirements.map((r) => r.id), [A]);
+    assert.equal(l.identityAliases[B], A);
+    assert.equal(report.folds[0].folded[0].assertion, 'A duplicate wording of that rule.', 'the fold report carries both texts');
+    assert.equal(report.folds[0].keptAssertion, 'The exact match entry text.');
+  });
+
+  it('repoints an existing alias that pointed at a folded id', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.'); const b = entry(B, 'Prior copy bravo of the rule.', { status: 'active', seenInRuns: 2 });
+    const prior = { ...priorOf(a, b), identityAliases: { [D]: A } };
+    const l = reconcile({ candidates: [cand({ id: C, assertion: 'A third wording of the rule.' })], coveredFiles: [F], priorLedger: prior, rewords: [reword(C, a, b)] });
+    assert.equal(l.identityAliases[D], B);
+  });
+
+  it('an override keyed by the FROZEN id applies when the rule is reworded', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.');
+    const l = reconcile({
+      candidates: [cand({ id: C, assertion: 'A reworded copy of the rule.', seenInRuns: 1, confidence: 'low' })], coveredFiles: [F],
+      priorLedger: priorOf(a), rewords: [reword(C, a)], overrides: { [A]: { decision: 'accept' } },
+    });
+    assert.equal(get(l, A).status, 'active');
+  });
+
+  it('an override keyed by a FOLDED id still applies, on the first refresh and on every later one', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.'); const b = entry(B, 'Prior copy bravo of the rule.', { status: 'active', seenInRuns: 2 });
+    const overrides = { [A]: { assertion: 'The human-edited wording of the rule.' } };
+    const first = reconcile({ candidates: [cand({ id: C, assertion: 'A third wording of the rule.' })], coveredFiles: [F], priorLedger: priorOf(a, b), rewords: [reword(C, a, b)], overrides });
+    assert.equal(first.requirements.length, 1);
+    assert.equal(first.requirements[0].assertion, 'The human-edited wording of the rule.');
+    const second = reconcile({ candidates: [cand({ id: C, assertion: 'A third wording of the rule.' })], coveredFiles: [F], priorLedger: first, overrides });
+    assert.equal(second.requirements[0].id, B);
+    assert.equal(second.requirements[0].assertion, 'The human-edited wording of the rule.');
+    const third = reconcile({ candidates: [cand({ id: C, assertion: 'A third wording of the rule.' })], coveredFiles: [F], priorLedger: second, overrides });
+    assert.equal(third.requirements[0].assertion, 'The human-edited wording of the rule.');
+  });
+
+  it('applies a folded-id override to a RETAINED entry too', () => {
+    const r = entry(B, 'An entry outside the covered files.', { provenance: [{ file: 'scripts/other.mjs', anchor: 'x' }] });
+    const prior = { requirements: [r], coveredFiles: ['scripts/other.mjs'], identityAliases: { [A]: B } };
+    const l = reconcile({ candidates: [cand({ id: C })], coveredFiles: [F], priorLedger: prior, overrides: { [A]: { decision: 'accept' } } });
+    assert.equal(get(l, B).status, 'active');
+  });
+
+  it('conflicting overrides on one resolved id throw and name the ids', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.'); const b = entry(B, 'Prior copy bravo of the rule.', { status: 'active', seenInRuns: 2 });
+    const args = { candidates: [cand({ id: C, assertion: 'A third wording of the rule.' })], coveredFiles: [F], priorLedger: priorOf(a, b), rewords: [reword(C, a, b)] };
+    assert.throws(() => reconcile({ ...args, overrides: { [A]: { decision: 'reject' }, [B]: { decision: 'accept' } } }), new RegExp(`${A}, ${B}|${B}, ${A}`));
+    assert.throws(() => reconcile({ ...args, overrides: { [A]: { assertion: 'One edited wording here.' }, [B]: { assertion: 'Another edited wording.' } } }), /conflicting overrides/);
+    // Agreeing or complementary keys merge.
+    const merged = reconcile({ ...args, overrides: { [A]: { decision: 'accept' }, [B]: { assertion: 'The merged edited wording.' } } });
+    assert.equal(merged.requirements[0].status, 'active');
+    assert.equal(merged.requirements[0].assertion, 'The merged edited wording.');
+  });
+
+  it('a prior that is gone, or whose text changed since pairing, is ignored with a warning and the candidate takes today\'s path', () => {
+    const a = entry(A, 'The text now in the ledger.');
+    const report = { warnings: [], folds: [] };
+    const l = reconcile({
+      candidates: [cand({ id: C, assertion: 'A brand new rule altogether.' })], coveredFiles: [F], priorLedger: priorOf(a),
+      rewords: [{ candidateId: C, priors: [{ id: A, assertion: 'The text that was paired.' }, { id: D, assertion: 'Never existed here.' }] }], report,
+    });
+    assert.equal(report.warnings.length, 2);
+    assert.equal(report.folds.length, 0);
+    assert.deepEqual(l.requirements.map((r) => r.id), [C], 'the unmatched prior leaves, as on any refresh');
+  });
+
+  it('two candidates claiming one prior: the first keeps it, the other is needs-review', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.');
+    const c1 = cand({ id: C, assertion: 'First claimant wording here.', seenInRuns: 2, confidence: 'high' });
+    const c2 = cand({ id: D, assertion: 'Second claimant wording there.', seenInRuns: 2, confidence: 'high' });
+    const l = reconcile({ candidates: [c1, c2], coveredFiles: [F], priorLedger: priorOf(a), rewords: [reword(C, a), reword(D, a)] });
+    assert.equal(get(l, A).status, 'active');
+    assert.equal(get(l, D).status, 'needs-review');
+  });
+
+  it('WITHOUT rewords behaviour is today\'s: a reworded candidate with no overlap gets a new id', () => {
+    const a = entry(A, 'Prior copy alpha of the rule.');
+    const l = reconcile({ candidates: [cand({ id: C, assertion: 'Something completely different in words.' })], coveredFiles: [F], priorLedger: priorOf(a) });
+    assert.deepEqual(l.requirements.map((r) => r.id), [C]);
+  });
+});

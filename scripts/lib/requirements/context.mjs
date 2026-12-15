@@ -67,9 +67,11 @@ function rankOf(rule, targets, imported) {
 
 function ruleLine(rule, heading, targets) {
   const gov = governOf(rule);
-  const changed = targets.filter((t) => gov.some((g) => g === t || globMatch(t, g)));
-  const rest = gov.filter((g) => g !== heading && !changed.includes(g));
-  const named = [...changed.filter((t) => t !== heading), ...rest.slice(0, ALSO_MAX)];
+  // A pattern that covers a changed file is named as the pattern: spelling out its files took up to two thirds of the block.
+  const covers = (g) => targets.some((t) => t === g || globMatch(t, g));
+  const others = gov.filter((g) => g !== heading);
+  const rest = others.filter((g) => !covers(g));
+  const named = [...others.filter(covers), ...rest.slice(0, ALSO_MAX)];
   if (rest.length > ALSO_MAX) named.push(`+${rest.length - ALSO_MAX}`);
   return `- [${rule.id} · ${rule.kind}] ${rule.assertion}${named.length ? ` (also: ${named.join(', ')})` : ''}`;
 }

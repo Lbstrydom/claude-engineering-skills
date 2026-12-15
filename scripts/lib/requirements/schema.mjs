@@ -142,13 +142,37 @@ export const OverrideEntrySchema = z.object({
 // is rejected so it surfaces rather than silently overriding nothing.
 export const OverridesSchema = z.record(RequirementIdSchema, OverrideEntrySchema);
 
-/** Candidates file = extraction output before reconcile. */
+/** Priors the pairing step called the same rule as one candidate (`reconcile` folds them into one id). */
+export const RewordSchema = z.object({
+  candidateId: RequirementIdSchema,
+  priors: z.array(z.object({ id: RequirementIdSchema, assertion: z.string() })).min(1),
+});
+
+/** What the pairing steps counted; `usage.costUsd` is a lower bound while `unknownCostCalls` > 0. */
+export const PairingStatsSchema = z.object({
+  groups: z.number().int().min(0),
+  fallbackGroups: z.number().int().min(0),
+  sameCount: z.number().int().min(0),
+  containsCount: z.number().int().min(0),
+  overlapCount: z.number().int().min(0),
+  refusedNumbers: z.number().int().min(0),
+  refusedInvalid: z.number().int().min(0),
+  droppedDuplicates: z.number().int().min(0),
+  usage: z.object({
+    calls: z.number().int().min(0), inputTokens: z.number().min(0), outputTokens: z.number().min(0),
+    costUsd: z.number().min(0), unknownCostCalls: z.number().int().min(0),
+  }),
+});
+
+/** Candidates file = extraction output before reconcile. `rewords` and `pairing` are absent in an older file. */
 export const CandidatesFileSchema = z.object({
   generatedAt: z.string().min(1),
   extractionSourceSha: z.string().nullable(),
   coveredFiles: z.array(z.string()),
   candidates: z.array(RequirementCandidateSchema)
     .refine(uniqueIds((c) => c.id), { message: 'duplicate requirement id in candidates' }),
+  rewords: z.array(RewordSchema).optional(),
+  pairing: PairingStatsSchema.optional(),
 });
 
 /** Gaps file = gap-challenge output (one assessment per candidate id). */

@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 import { reconcile, writeLedger, loadLedger } from '../scripts/lib/requirements/ledger.mjs';
-import { cmdReassessGaps } from '../scripts/requirements.mjs';
+import { cmdReassessGaps, cmdExtract } from '../scripts/requirements.mjs';
+import { CandidatesFileSchema } from '../scripts/lib/requirements/schema.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'utf-8');
@@ -231,3 +232,89 @@ describe('cmdReassessGaps --ids — executed against a temporary ledger with an 
     assert.ok(before.equals(bytes(dir)));
   });
 });
+
+// ── extract: batched gaps, refresh pairing, measured cost; reconcile: rewords + conflicts ──
+describe('extract and reconcile with the pairing wiring', () => {
+  const F = 'scripts/lib/requirements/ledger.mjs';
+  const made = [];
+  after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
+  const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'req-extract-cli-')); made.push(d); fs.mkdirSync(path.join(d, '.requirements'), { recursive: true }); return d; };
+  const mk = (id, assertion, over = {}) => ({
+    id, assertion, kind: 'correctness', checkable: true, provenance: [{ file: F, anchor: 'reconcile' }],
+    appliesTo: [], evidence: { code: [], tests: [] }, seenInRuns: 2, confidence: 'high', ...over,
+  });
+  const usage = () => ({ calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, unknownCostCalls: 0 });
+  const stats = () => ({ groups: 0, fallbackGroups: 0, sameCount: 0, containsCount: 0, overlapCount: 0, refusedNumbers: 0, refusedInvalid: 0, droppedDuplicates: 0, usage: usage() });
+  const NEW = 'REQ-correctness-cccccccc'; const OLD = 'REQ-correctness-aaaaaaaa';
+
+  async function runExtract(dir, over = {}) {
+    const calls = { batched: 0, plain: 0 };
+    const errs = [];
+    const real = process.stderr.write.bind(process.stderr);
+    process.stderr.write = (s) => { errs.push(String(s)); return true; };
+    try {
+      await cmdExtract(['--files', F], dir, {
+        extract: async () => ({ candidates: [mk(NEW, 'A reworded copy of the rule.')], coveredFiles: [F], runsSucceeded: 2, runsRequested: 2,
+          pairing: stats(), usage: { ...usage(), calls: 2, costUsd: 0.2 } }),
+        classifyBatched: async (c) => { calls.batched += 1; return c.map((x) => ({ requirementId: x.id, gap: 'none', conflictsWith: [], rationale: 'ok' })); },
+        pairPriors: async () => ({ rewords: [{ candidateId: NEW, priors: [{ id: OLD, assertion: 'The old wording of the rule.' }] }], stats: { ...stats(), sameCount: 1, fallbackGroups: 1, groups: 2, usage: { ...usage(), calls: 1, unknownCostCalls: 1 } } }),
+        makeCall: async () => { throw new Error('no provider in tests'); },
+        ...over,
+      });
+    } finally { process.stderr.write = real; }
+    return { calls, errs: errs.join('') };
+  }
+  const seedLedger = (dir) => writeLedger(reconcile({
+    candidates: [mk(OLD, 'The old wording of the rule.')], coveredFiles: [F],
+    gapAssessments: [{ requirementId: OLD, gap: 'none', conflictsWith: [], rationale: 'genuine' }],
+  }), { baseDir: dir });
+
+  it('cmdExtract classifies gaps with classifyGapsBatched', async () => {
+    const dir = tmp(); seedLedger(dir);
+    const { calls } = await runExtract(dir);
+    assert.equal(calls.batched, 1);
+    assert.match(SRC.slice(SRC.indexOf('export async function cmdExtract'), SRC.indexOf('async function cmdReconcile')), /classifyBatched = classifyGapsBatched/);
+  });
+
+  it('writes rewords and pairing into candidates.json, which still validates; prints a fallback warning and a cost that is not zero when unknown', async () => {
+    const dir = tmp(); seedLedger(dir);
+    const { errs } = await runExtract(dir);
+    const file = CandidatesFileSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, '.requirements', 'candidates.json'), 'utf-8')));
+    assert.equal(file.rewords[0].candidateId, NEW);
+    assert.equal(file.pairing.fallbackGroups, 1);
+    assert.match(errs, /WARN: 1\/2 pairing group\(s\) FAILED/);
+    assert.match(errs, /pairing at least \$0\.0000 \(1 call\(s\) of unknown cost\)/);
+    assert.match(errs, /\+ gaps \$/, 'the gap pass is part of the cost');
+  });
+
+  it('an older candidates.json with no rewords or pairing still parses', () => {
+    assert.doesNotThrow(() => CandidatesFileSchema.parse({ generatedAt: 'x', extractionSourceSha: null, coveredFiles: [F], candidates: [mk(NEW, 'A reworded copy of the rule.')] }));
+  });
+
+  it('an unusable ledger stops extract before any paid call', async () => {
+    const dir = tmp(); fs.writeFileSync(path.join(dir, '.requirements', 'ledger.json'), '{not json');
+    let extracted = 0;
+    await assert.rejects(runExtract(dir, { extract: async () => { extracted += 1; } }), /cannot be loaded/);
+    assert.equal(extracted, 0);
+  });
+
+  it('reconcile folds the old entry into the candidate, and a conflicting override stops it before the ledger is written', async () => {
+    const dir = tmp(); seedLedger(dir);
+    await runExtract(dir);
+    const before = fs.readFileSync(path.join(dir, '.requirements', 'ledger.json'));
+    fs.writeFileSync(path.join(dir, '.requirements', 'overrides.json'), JSON.stringify({ [OLD]: { decision: 'reject' }, [NEW]: { decision: 'accept' } }));
+    const realExit = process.exit; const realErr = process.stderr.write.bind(process.stderr); let code = null; let err = '';
+    process.exit = (c) => { code = c; throw new Error('exit'); };
+    process.stderr.write = (s) => { err += s; return true; };
+    try { await cmdReconcileFor(dir).catch(() => {}); } finally { process.exit = realExit; process.stderr.write = realErr; }
+    assert.equal(code, 1);
+    assert.match(err, /conflicting overrides/);
+    assert.ok(before.equals(fs.readFileSync(path.join(dir, '.requirements', 'ledger.json'))), 'nothing was written');
+  });
+});
+
+/** Run the real `reconcile` command in `dir` (it refuses a foreign cwd unless told, so go through the CLI module). */
+async function cmdReconcileFor(dir) {
+  const { cmdReconcile } = await import('../scripts/requirements.mjs');
+  return cmdReconcile([], dir);
+}

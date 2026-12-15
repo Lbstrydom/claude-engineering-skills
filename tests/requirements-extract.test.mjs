@@ -257,3 +257,37 @@ it('an assertion over the limit is cut at a word boundary and marked; the ledger
   assert.deepEqual(clipAssertion(req.assertion), { assertion: req.assertion, clipped: true });
   assert.deepEqual(clipAssertion('       a'), { assertion: '       a', clipped: false });
 });
+
+describe('mergeRequirements — samePairs (plan: requirements-matching §2.2)', () => {
+  const a = raw({ assertion: 'Alpha wording about the guard.' });
+  const b = raw({ assertion: 'Entirely different phrasing of it.' });
+
+  it('without pairs two unrelated wordings stay two rules; with the pair they are one, seen in 2 runs', () => {
+    assert.equal(mergeRequirements([[a], [b]], 2).length, 2);
+    const merged = mergeRequirements([[a], [b]], 2, { samePairs: [{ a: [0, 0], b: [1, 0] }] });
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].seenInRuns, 2);
+    assert.equal(merged[0].confidence, 'high');
+  });
+
+  it('the pair order does not matter and a third read is counted once', () => {
+    const c = raw({ assertion: 'Yet another unrelated wording here.' });
+    const merged = mergeRequirements([[a], [b], [c]], 3, { samePairs: [{ a: [2, 0], b: [1, 0] }, { a: [1, 0], b: [0, 0] }] });
+    assert.equal(merged.length, 1);
+    assert.equal(merged[0].seenInRuns, 3);
+  });
+
+  it('an item the pairs do not name still merges by word overlap, as today', () => {
+    const merged = mergeRequirements([[a], [a]], 2, { samePairs: [] });
+    assert.equal(merged[0].seenInRuns, 2);
+  });
+
+  it('in a judged file the model overrules word overlap between reads; identical text still merges', () => {
+    const x = raw({ assertion: 'The lock timeout must never exceed 30000 milliseconds in total.' });
+    const y = raw({ assertion: 'The lock timeout must never exceed 60000 milliseconds in total.' });
+    const judgedFiles = [x.provenance[0].file];
+    assert.equal(mergeRequirements([[x], [y]], 2).length, 1, 'word overlap alone would merge them');
+    assert.equal(mergeRequirements([[x], [y]], 2, { judgedFiles }).length, 2);
+    assert.equal(mergeRequirements([[x], [x]], 2, { judgedFiles }).length, 1);
+  });
+});

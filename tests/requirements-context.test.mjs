@@ -365,3 +365,16 @@ describe('finalizeRun — _requirementsRubric reaches the round JSON', () => {
     assert.equal(without.mergedResult._requirementsRubric, undefined);
   });
 });
+
+describe('a rule with a broad pattern', () => {
+  it('names the pattern, not every changed file it matches', () => {
+    const targets = Array.from({ length: 30 }, (_, i) => `scripts/lib/f${i}.mjs`);
+    const rule = {
+      id: 'REQ-safety-00000001', kind: 'safety', status: 'active', assertion: 'Every module must obey.', checkable: true,
+      appliesTo: ['scripts/lib/*.mjs'], provenance: [{ file: 'scripts/lib/f3.mjs', anchor: 'x' }],
+    };
+    const { shown } = selectRubric({ rules: [rule], targets, importedByTargets: new Set(), budgetTokens: 2000 });
+    assert.equal(shown[0].file, 'scripts/lib/f3.mjs');
+    assert.match(shown[0].line, /\(also: scripts\/lib\/\*\.mjs\)$/);
+  });
+});
