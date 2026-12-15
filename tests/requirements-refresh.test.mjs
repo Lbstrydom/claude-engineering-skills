@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-import { runRefresh, parseRefreshArgs } from '../scripts/requirements-refresh.mjs';
+import { runRefresh, parseRefreshArgs, groupBatches } from '../scripts/requirements-refresh.mjs';
 import { reconcile, writeLedger, loadLedger } from '../scripts/lib/requirements/ledger.mjs';
 import { contentHash } from '../scripts/lib/requirements/freshness.mjs';
 import { renderRequirementsMap } from '../scripts/lib/requirements/render.mjs';
@@ -466,5 +466,44 @@ describe('runRefresh — audit round 1 fixes', () => {
     await runRefresh({ ...base(w, { stamp: 'T5' }), run: gh2.run, providers: makeProviders().providers });
     const list = gh2.gh().find((c) => c[2] === 'list' && c.includes('--base'));
     assert.equal(list[list.indexOf('--limit') + 1], '1000');
+  });
+});
+
+describe('groupBatches — a rule that names several files is never split across batches (audit: H1)', () => {
+  const ledger = (rules, covered) => ({ coveredFiles: covered, requirements: rules.map((files, i) => ({ id: `r${i}`, provenance: files.map((file) => ({ file })) })) });
+  it('joins a stale file with the current files its rule names, keeps recency order, and never splits a unit', () => {
+    const l = ledger([['d', 'a'], ['b'], ['x', 'y']], ['a', 'b', 'd', 'x', 'y']);
+    const out = groupBatches({ stale: ['d', 'b'], ledger: l, size: 2 });
+    assert.deepEqual(out.companions, ['a']);
+    assert.deepEqual(out.batches, [['d', 'a'], ['b']]);
+  });
+  it('a unit larger than the batch size goes alone, and a rule naming only current files joins nothing', () => {
+    const l = ledger([['d', 'a', 'c'], ['x', 'y']], ['a', 'c', 'd', 'x', 'y']);
+    const out = groupBatches({ stale: ['d'], ledger: l, size: 2 });
+    assert.deepEqual(out.batches, [['d', 'a', 'c']]);
+    assert.deepEqual(out.companions.sort(), ['a', 'c']);
+  });
+  it('a file the ledger does not cover is not pulled in', () => {
+    const out = groupBatches({ stale: ['d'], ledger: ledger([['d', 'z']], ['d']), size: 8 });
+    assert.deepEqual(out.batches, [['d']]);
+    assert.deepEqual(out.companions, []);
+  });
+});
+
+describe('runRefresh — a rule naming a changed file and a current file', () => {
+  it('reads the current file in the SAME run, so its share of the rule is not lost while its hash says current', async () => {
+    const w = makeWorld();
+    const l = loadLedger({ baseDir: w.clone });
+    const rules = l.requirements.map((r) => (r.id === idOf(4) ? { ...r, provenance: [{ file: 'scripts/d.mjs', anchor: 'fn' }, { file: 'scripts/a.mjs', anchor: 'fn' }] } : r));
+    writeLedger({ ...l, requirements: rules }, { baseDir: w.clone });
+    g(w.clone, 'commit', '-q', '-am', 'rule 4 names d and a'); g(w.clone, 'push', '-q', 'origin', 'main');
+    const m = makeProviders();
+    const res = await runRefresh({ ...base(w), run: makeRun().run, providers: m.providers });
+    assert.equal(res.exitCode, 0, JSON.stringify(res));
+    assert.deepEqual(res.companions, ['scripts/a.mjs']);
+    assert.ok(m.seen.extract.some((files) => files.includes('scripts/d.mjs') && files.includes('scripts/a.mjs')), 'one call read both');
+    const after = ledgerOn(w, res.branch);
+    assert.ok(after.requirements.some((r) => r.provenance.some((p) => p.file === 'scripts/a.mjs') && r.assertion.includes('refreshed')), 'a.mjs has a rule again');
+    assert.equal(after.fileHashes['scripts/a.mjs'], contentHash(SRC('a')));
   });
 });

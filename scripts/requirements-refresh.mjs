@@ -9,7 +9,9 @@ import './lib/help-guard-run.mjs';
  *
  * The invoking checkout is never read for its ledger and never written: a throwaway worktree is cut from the freshly fetched
  * `origin/main`, the code runs from here and works on that worktree, and the PR is never merged here. One spend limit covers
- * every model call (`lib/requirements/spend-guard.mjs`). Exit codes: 0 done, or nothing to do, or a limit reached · 1 a failure,
+ * every model call (`lib/requirements/spend-guard.mjs`): before each call it reserves an upper bound (input at one token per byte,
+ * output at the full cap), so --max-usd is not passed unless a price changes mid-run. The reported spend is that bound corrected
+ * by each call's real cost. Exit codes: 0 done, or nothing to do, or a limit reached · 1 a failure,
  * a refusal (open PR, lock held) or nothing finished · 2 usage.
  *
  * @module scripts/requirements-refresh
@@ -33,7 +35,7 @@ import { defaultModelCall, extractRequirements } from './lib/requirements/extrac
 import { contentHash } from './lib/requirements/freshness.mjs';
 import { classifyGapsBatched } from './lib/requirements/gap-challenge.mjs';
 import { LEDGER_PATH, dropGoneFiles, loadLedger, writeLedger } from './lib/requirements/ledger.mjs';
-import { PAIRING_SENTINEL, makePairingCall } from './lib/requirements/pairing.mjs';
+import { PAIRING_SENTINEL, PAIRING_SYSTEM_PROMPT, makePairingCall } from './lib/requirements/pairing.mjs';
 import { withBudget } from './lib/requirements/spend-guard.mjs';
 import { cmdExtract, cmdReconcile, renderMap } from './requirements.mjs';
 
@@ -98,6 +100,44 @@ function orderByRecency(run, wt, files) {
     }
   }
   return { files: [...files].sort((a, b) => (latest.get(b) ?? 0) - (latest.get(a) ?? 0) || (a < b ? -1 : 1)), note: null };
+}
+
+/**
+ * Group the stale files into batches that never split a rule across batches. A rule that names more than one file is replaced or
+ * dropped when ANY of its files is read again (`reconcile` keeps a prior rule only when none of its files is in the run), so its
+ * other files must be read in the SAME run, else their share of the rule is lost while their hash still says "current".
+ * Files joined by a shared rule form one unit; units keep the recency order of their newest stale member and are packed in
+ * order; a unit larger than `size` goes in a batch of its own. Pure.
+ *
+ * @param {{stale: string[], ledger: object, size: number}} a `stale` is already in recency order
+ * @returns {{batches: string[][], companions: string[]}} `companions` are the files added only because a shared rule names them
+ */
+export function groupBatches({ stale, ledger, size }) {
+  const covered = new Set(ledger.coveredFiles);
+  const parent = new Map();
+  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
+  const add = (x) => { if (!parent.has(x)) parent.set(x, x); };
+  const join = (a, b) => { add(a); add(b); parent.set(find(a), find(b)); };
+  const staleSet = new Set(stale);
+  for (const f of stale) add(f);
+  for (const r of ledger.requirements) {
+    const files = [...new Set((r.provenance || []).map((p) => p.file))].filter((f) => covered.has(f));
+    if (files.length > 1 && files.some((f) => staleSet.has(f))) for (const f of files.slice(1)) join(files[0], f);
+  }
+  const units = new Map();
+  for (const f of stale) { const k = find(f); if (!units.has(k)) units.set(k, []); }
+  for (const f of parent.keys()) { const k = find(f); if (units.has(k)) units.get(k).push(f); }
+  const order = [...units.values()].map((u) => ({ files: [...new Set(u)], first: Math.min(...u.filter((f) => staleSet.has(f)).map((f) => stale.indexOf(f))) }))
+    .sort((a, b) => a.first - b.first);
+  const batches = []; let cur = [];
+  for (const { files } of order) {
+    const sorted = [...files].sort((a, b) => (staleSet.has(a) ? stale.indexOf(a) : 1e9) - (staleSet.has(b) ? stale.indexOf(b) : 1e9) || (a < b ? -1 : 1));
+    if (cur.length && cur.length + sorted.length > size) { batches.push(cur); cur = []; }
+    cur.push(...sorted);
+    if (cur.length >= size) { batches.push(cur); cur = []; }
+  }
+  if (cur.length) batches.push(cur);
+  return { batches, companions: [...parent.keys()].filter((f) => !staleSet.has(f)) };
 }
 
 /** Remove throwaway worktrees (and their branches) that an earlier, killed run left behind. */
@@ -175,12 +215,12 @@ export async function runRefresh({
     const work = startBranchWorktree({ run, repoRoot, tmpBase, prefix: 'requirements-dryrun-', baseRef: LANDING_BASE_REF, branch: `chore/requirements-dryrun-${stamp}` });
     try {
       const plan = planWork(work.wt);
-      const usd = plan.selected.length * EXPECTED_USD_PER_FILE;
-      say(`  [refresh] dry run: ${plan.selected.length} file(s) to read again, ${plan.gone.length} gone; expected cost about $${usd.toFixed(2)} `
+      const usd = (plan.selected.length + plan.companions.length) * EXPECTED_USD_PER_FILE;
+      say(`  [refresh] dry run: ${plan.selected.length + plan.companions.length} file(s) to read again (${plan.companions.length} only because a rule names them with a changed file), ${plan.gone.length} gone; expected cost about $${usd.toFixed(2)} `
         + `(expected, at ${EXPECTED_USD_PER_FILE * 100} cents a file). Nothing was sent.\n`);
-      for (const f of plan.selected) say(`    ${f}\n`);
+      for (const f of [...plan.selected, ...plan.companions]) say(`    ${f}\n`);
       for (const f of plan.gone) say(`    ${f}  (gone)\n`);
-      return done(0, 'dry-run', { selected: plan.selected, gone: plan.gone, expectedUsd: usd });
+      return done(0, 'dry-run', { selected: plan.selected, companions: plan.companions, gone: plan.gone, expectedUsd: usd });
     } finally { work.discard(); }
   };
 
@@ -198,7 +238,8 @@ export async function runRefresh({
     const stale = dropped.ledger.coveredFiles.filter((f) => hashes[f] !== current(f));
     const ordered = orderByRecency(run, wt, stale);
     if (ordered.note) say(`  [refresh] note: ${ordered.note}\n`);
-    return { ledger, dropped, gone, selected: ordered.files, current };
+    const { batches, companions } = groupBatches({ stale: ordered.files, ledger: dropped.ledger, size: batchSize });
+    return { ledger, dropped, gone, selected: ordered.files, companions, batches, current };
   }
 
   const execute = async () => {
@@ -263,7 +304,7 @@ export async function runRefresh({
       const raw = providers ?? defaultProviders(pairModel);
       const extractCall = withBudget(raw.extract, { model: extractModel, maxUsd, state });
       const gapCall = withBudget(raw.gap, { model: extractModel, maxUsd, state });
-      const pairCall = withBudget(raw.pair, { model: pairModel, maxUsd, state });
+      const pairCall = withBudget(raw.pair, { model: pairModel, maxUsd, state, systemPrompt: PAIRING_SYSTEM_PROMPT });
       const deps = {
         extract: (a) => extractRequirements({ ...a, call: extractCall, pairCall }),
         classifyBatched: (c, o) => classifyGapsBatched(c, { ...o, call: gapCall }),
@@ -271,7 +312,8 @@ export async function runRefresh({
       };
 
       const refused = []; let stoppedBy = null; let failure = null; let batchesDone = 0;
-      const queue = [...plan.selected];
+      const queue = plan.batches.map((b) => [...b]);
+      const readFiles = new Set();
       const runBatch = async (files) => {
         for (;;) {
           try {
@@ -295,16 +337,17 @@ export async function runRefresh({
       while (queue.length) {
         if (state.stopped) { stoppedBy = 'spend'; break; }
         if (minutes() >= maxMinutes) { stoppedBy = 'time'; break; }
-        const batch = queue.splice(0, batchSize);
+        const batch = queue.shift();
         const result = await runBatch(batch);
         if (result === 'spend') { stoppedBy = 'spend'; break; }
         if (result === 'failed') { stoppedBy = 'failure'; break; }
-        if (result === 'done') batchesDone += 1;
+        if (result === 'done') { batchesDone += 1; for (const f of batch) readFiles.add(f); }
       }
       const after = loadLedger({ baseDir: wt, strict: true });
-      const refreshed = plan.selected.filter((f) => after.fileHashes?.[f] && after.fileHashes[f] === plan.current(f));
-      const left = plan.selected.filter((f) => !refreshed.includes(f));
-      const facts = { selected: plan.selected, refreshed, left, refused, gone: plan.gone, orphanOverrides, spent: state.spent, stoppedBy, error: failure, branch };
+      const everything = [...plan.selected, ...plan.companions];
+      const refreshed = everything.filter((f) => readFiles.has(f) && !refused.includes(f) && after.fileHashes?.[f] && after.fileHashes[f] === plan.current(f));
+      const left = everything.filter((f) => !refreshed.includes(f) && !refused.includes(f));
+      const facts = { selected: plan.selected, companions: plan.companions, refreshed, left, refused, gone: plan.gone, orphanOverrides, spent: state.spent, stoppedBy, error: failure, branch };
       say(`  [refresh] ${refreshed.length} read again, ${left.length} left, spend $${state.spent.toFixed(4)} (upper bound), ${minutes().toFixed(1)} min${stoppedBy ? `; stopped by: ${stoppedBy}` : ''}\n`);
 
       if (batchesDone === 0 && plan.gone.length === 0) {

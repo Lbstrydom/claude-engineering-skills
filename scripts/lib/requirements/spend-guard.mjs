@@ -10,23 +10,28 @@
  * @module scripts/lib/requirements/spend-guard
  */
 import { isPriced, costFromUsage } from '../model-pricing.mjs';
-import { estimateTokens } from '../repo-context.mjs';
+import { BRAINSTORM_SYSTEM_PROMPT } from '../brainstorm/prompt.mjs';
 
 /** The output cap every requirements call asks for (extraction, gap and pairing alike). */
 export const DEFAULT_OUTPUT_CAP = 16_000;
-/** Allowance for a system prompt or message framing that the caller's arguments do not show. */
+/** Allowance for the message framing around the two texts (role markers, separators). */
 export const FRAMING_TOKENS = 100;
 
 /**
- * Upper bound of one call in USD: estimated input plus the full output cap; null when the model is unpriced.
+ * Upper bound of one call in USD; null when the model is unpriced. Input is counted as one token per UTF-8 byte of the user
+ * text AND the system prompt: a token is never shorter than a byte, so this cannot undercount (a chars/4 estimate did, by a
+ * fifth on dense code), at the price of reserving about 3 times the real input. Output is the full cap, which the provider
+ * enforces (`max_completion_tokens`; reasoning tokens count inside it). It does not cover a price change mid-run.
  * @param {string} prompt
  * @param {string} model
  * @param {number} [maxTokens]
+ * @param {string} [systemPrompt] the system prompt the call sends (the brainstorm one unless the caller names its own)
  * @returns {number|null}
  */
-export function callUpperBoundUsd(prompt, model, maxTokens = DEFAULT_OUTPUT_CAP) {
+export function callUpperBoundUsd(prompt, model, maxTokens = DEFAULT_OUTPUT_CAP, systemPrompt = BRAINSTORM_SYSTEM_PROMPT) {
   if (!isPriced(model)) return null;
-  return costFromUsage({ input_tokens: estimateTokens(String(prompt ?? '')) + FRAMING_TOKENS, output_tokens: maxTokens }, model).totalUsd;
+  const input = Buffer.byteLength(String(prompt ?? ''), 'utf8') + Buffer.byteLength(String(systemPrompt ?? ''), 'utf8') + FRAMING_TOKENS;
+  return costFromUsage({ input_tokens: input, output_tokens: maxTokens }, model).totalUsd;
 }
 
 /**
@@ -36,11 +41,12 @@ export function callUpperBoundUsd(prompt, model, maxTokens = DEFAULT_OUTPUT_CAP)
  * `model`; the output cap is `a.maxTokens`. `state` is shared by every wrapper of one run: `{spent, calls, stopped}`.
  *
  * @param {(a: object) => Promise<object>} call
- * @param {{model: string, maxUsd: number, state: {spent: number, calls: number, stopped: boolean}}} opts
+ * @param {{model: string, maxUsd: number, state: {spent: number, calls: number, stopped: boolean}, systemPrompt?: string}} opts
+ *   `systemPrompt` is the one the wrapped call sends when its arguments do not carry one (pairing sends its own)
  */
-export function withBudget(call, { model, maxUsd, state }) {
+export function withBudget(call, { model, maxUsd, state, systemPrompt }) {
   return async (a) => {
-    const bound = callUpperBoundUsd(a.prompt ?? a.topic, a.model ?? model, a.maxTokens ?? DEFAULT_OUTPUT_CAP);
+    const bound = callUpperBoundUsd(a.prompt ?? a.topic, a.model ?? model, a.maxTokens ?? DEFAULT_OUTPUT_CAP, a.systemPrompt ?? systemPrompt);
     if (bound === null || state.spent + bound > maxUsd) { state.stopped = true; return { state: 'error', errorMessage: 'budget reached' }; }
     state.spent += bound;
     const r = await call(a);

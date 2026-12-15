@@ -496,6 +496,15 @@ describe('spend-guard — one limit over every kind of call (plan: docs/plans/ru
     }
   });
 
+  it('input is counted one token per UTF-8 byte plus the system prompt, so dense text and multi-byte text cannot undercount', () => {
+    const ascii = callUpperBoundUsd('x'.repeat(4000), 'gpt-5', 1000);
+    const wide = callUpperBoundUsd('\u20ac'.repeat(4000), 'gpt-5', 1000);   // 3 bytes each
+    const withSys = callUpperBoundUsd('x'.repeat(4000), 'gpt-5', 1000, 'y'.repeat(8000));
+    assert.ok(wide > ascii && withSys > ascii, 'bytes and a longer system prompt both raise the reserve');
+    const chars4 = (4000 / 4 + 100) * 1.25e-6 + 1000 * 10e-6;   // the old chars/4 estimate at gpt-5 list price, as a floor to beat
+    assert.ok(ascii > chars4, 'it is above the old chars/4 estimate');
+  });
+
   it('reserves the full output cap the call asks for, not a fixed one, and the model the call names', () => {
     const small = callUpperBoundUsd('x'.repeat(400), 'gpt-5', 1000);
     const big = callUpperBoundUsd('x'.repeat(400), 'gpt-5', 16000);
