@@ -269,13 +269,20 @@ describe('applyEnvSetting — value must read back through dotenv', () => {
     assert.throws(() => applyEnvSetting('', 'BAD KEY', 'v'), /not a name dotenv can read/);
   });
 
-  test('a file whose earlier malformed quote swallows the line is refused, not silently written wrong', () => {
-    // `A="open` has no closing quote on its line; dotenv reads it as bare text, but a
-    // later stray quote can make a block. The post-edit parse is the backstop.
-    const start = 'A="open\nK=old\nB="close"\n';
-    let out;
-    try { out = applyEnvSetting(start, 'K', 'new').text; } catch { return; }
-    assert.equal(dotenv.parse(out).K, 'new');
+  test('a malformed quote earlier in the file does not stop an edit dotenv reads correctly', () => {
+    const { text } = applyEnvSetting('A="open\nK=old\nB="close"\n', 'K', 'new');
+    assert.equal(text, 'A="open\nK=new\nB="close"\n');
+    assert.equal(dotenv.parse(text).K, 'new');
+  });
+
+  test('a trailing backslash never hides the closing quote from a later line', () => {
+    // `K=" abc\"` reads back alone, but a quote on any later line would pair with it.
+    assert.throws(() => applyEnvSetting('', 'K', ' abc\\'), /cannot be written/);
+    assert.equal(applyEnvSetting('', 'K', 'abc\\').text, 'K=abc\\\n');
+  });
+
+  test('removing a key behind a lone-CR line break is refused, not reported as nothing to do', () => {
+    assert.throws(() => applyEnvSetting('A=1\rexport K=old\r', 'K', null), /line was not found/);
   });
 
   test('untouched lines stay byte for byte (comments, blanks, CRLF) when a quoted value is written', () => {
@@ -350,8 +357,9 @@ describe('applyEnvSetting — never changes another key (dotenv judges which lin
     assert.equal(applyEnvSetting('K=1\nA="x\nK=2\ny"\nexport K=3\n', 'K', 'z').text, 'A="x\nK=2\ny"\nexport K=z\n');
   });
   test('the final guard error counts other keys, never names them', () => {
-    // K's own edit cannot be made clean: a malformed earlier quote swallows the appended line.
-    try { applyEnvSetting('A="open\nS3CR3T=1\n', 'K', 'v'); } catch (e) { noLeak(e); }
+    // The quote in K's new value closes A's open one, so A would swallow S3CR3T and K.
+    assert.throws(() => applyEnvSetting('A="open\nS3CR3T=1\n', 'K', 'x"'),
+      (e) => /would change \d+ other key\(s\)/.test(e.message) && noLeak(e));
   });
   test('a file with no such span still edits normally (control)', () => {
     const { text } = applyEnvSetting('A="multi\nline"\nK=old\n', 'K', 'new');

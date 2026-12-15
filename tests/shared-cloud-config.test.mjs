@@ -55,6 +55,10 @@ describe('parseEnvText / serializeEnvValue', () => {
     assert.equal(parsed.KEY3, '');
   });
 
+  it('serializeEnvValue keeps a trailing backslash safe beside later lines, or refuses', () => {
+    assert.equal(parseEnvText(`X=${serializeEnvValue('C:\\x y\\')}\nB="#z"\n`).X, 'C:\\x y\\');
+    assert.throws(() => serializeEnvValue(' abc\\'), /no dotenv encoding/);
+  });
   it('serializeEnvValue passes through plain alphanumerics', () => {
     assert.equal(serializeEnvValue('abc-123_xyz'), 'abc-123_xyz');
     assert.equal(serializeEnvValue('postgres://u:p@host:5432/db?ssl=true'), 'postgres://u:p@host:5432/db?ssl=true');

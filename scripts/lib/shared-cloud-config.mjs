@@ -327,6 +327,20 @@ export function composeLocalEnvStack(parsedStack, { launchNamesDsn = false } = {
 // try the remaining forms in a fixed order. If none reads back, throw WITHOUT
 // echoing the value (it may be a secret). Values that round-tripped before are
 // written byte-identically.
+/**
+ * Does `enc` read back as exactly `value`, alone AND with other settings after it?
+ * A form can pass alone and still be unsafe: in `" a\\"` the last backslash hides the
+ * closing quote, so dotenv pairs the opening one with a quote on a LATER line.
+ */
+export function readsBackAs(enc, value) {
+  return ['"', "'", '`'].every((q) => {
+    try {
+      const p = parseEnvText(`X=${enc}\nZ=${q}#z${q}\n`);
+      return p.X === value && p.Z === '#z' && Object.keys(p).length === 2;
+    } catch { return false; }
+  });
+}
+
 export function serializeEnvValue(value) {
   if (typeof value !== 'string') value = String(value ?? '');
   const hasDouble = value.includes('"');
@@ -342,9 +356,7 @@ export function serializeEnvValue(value) {
     : dqEscaped;
   const candidates = [preferred, dqEscaped, `"${value}"`, `'${value}'`, `\`${value}\``, ...(bareOk ? [value] : [])];
   for (const enc of candidates) {
-    let parsed;
-    try { parsed = parseEnvText(`X=${enc}`); } catch { continue; }
-    if (Object.hasOwn(parsed, 'X') && parsed.X === value) return enc;
+    if (readsBackAs(enc, value)) return enc;
   }
   throw new Error(
     'serializeEnvValue: no dotenv encoding reads this value back unchanged (bare-form blocker ' +

@@ -27,7 +27,7 @@
  * @module scripts/lib/env-setting
  */
 
-import { parseEnvText } from './shared-cloud-config.mjs';
+import { parseEnvText, readsBackAs } from './shared-cloud-config.mjs';
 
 /** Escape a string for use as a literal inside a RegExp. */
 // @duplicate-justification: target=scripts/lib/cli-io.mjs:escapeRegExp reason=this module stays pure (no IO; its only import is the dotenv-parse seam in shared-cloud-config.mjs) so a second .env mutator can unit-test it in isolation; importing cli-io.mjs (which pulls in node:fs/node:crypto for its own unrelated helpers) would be a backwards coupling for a 2-line utility, so the copy stays local and justified here instead
@@ -60,22 +60,20 @@ function assertSingleLine(label, v) {
 }
 
 /**
- * Encode `value` so dotenv reads exactly `value` back for `key`, or return null.
+ * Encode `value` so dotenv reads exactly `value` back, or return null.
  * Bare form first (keeps every previously-safe write byte-identical), then the
  * three quote styles. Each candidate is checked against dotenv itself, so a value
  * with `#`, edge whitespace, quotes or backslashes gets whichever form survives and
  * one no form can carry (e.g. all three quote kinds plus a `#`) yields null.
  * @returns {string|null}
  */
-function encodeForDotenv(key, value) {
+function encodeForDotenv(value) {
   // Never bare when it opens with a quote: dotenv would pair that quote with one on a
   // LATER line (a neighbour), so it is unsafe beside other assignments even if it reads
   // back alone.
   const bare = /^["'`]/.test(value) ? [] : [value];
   for (const enc of [...bare, `"${value}"`, `'${value}'`, `\`${value}\``]) {
-    let parsed;
-    try { parsed = parseEnvText(`${key}=${enc}`); } catch { continue; }
-    if (Object.hasOwn(parsed, key) && parsed[key] === value) return enc;
+    if (readsBackAs(enc, value)) return enc;
   }
   return null;
 }
@@ -131,7 +129,7 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
   }
   // dotenv's own assignment forms: optional `export `, then `KEY=` or `KEY: `.
   const keyRe = new RegExp(`^\\s*(export\\s+)?${escapeRegExp(key)}(?:\\s*=|:\\s)`);
-  const encoded = value === null ? null : encodeForDotenv(key, value);
+  const encoded = value === null ? null : encodeForDotenv(value);
   if (value !== null && encoded === null) {
     throw new TypeError(
       `applyEnvSetting: the value for ${key} cannot be written so that dotenv reads it back unchanged ` +
@@ -152,7 +150,14 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
   if (value === null) {
     // REMOVE. No key → genuine no-op (input returned verbatim). Remove ALL dupes
     // (+ each managed comment directly above) so nothing stale survives.
-    if (matchIdx.length === 0) return { text: existingText, changed: false };
+    if (matchIdx.length === 0) {
+      // dotenv also breaks lines at a lone CR, which the split above does not: never report
+      // "nothing to remove" while dotenv still reads the key.
+      if (Object.hasOwn(parseEnvText(existingText || ''), key)) {
+        throw new TypeError(`applyEnvSetting: dotenv reads ${key} from this file but its line was not found (unusual line endings); edit it by hand. Nothing was written.`);
+      }
+      return { text: existingText, changed: false };
+    }
     for (let k = matchIdx.length - 1; k >= 0; k--) {
       const idx = matchIdx[k];
       lines.splice(idx, 1);
