@@ -227,9 +227,14 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
       }
       let toReassess; let assessments;
       if (argv.includes('--ids')) {
-        ({ targets: toReassess, assessments } = await forcedGapReassessment(
+        let sent = [];
+        ({ targets: toReassess, assessments, sent } = await forcedGapReassessment(
           ledger.requirements, (flag(argv, '--ids') || '').split(','), classify,
           (flag(argv, '--with') || '').split(',')));
+        if (sent.length === toReassess.length) {
+          // Peers come from RECORDED conflicts plus --with only; none were found.
+          process.stderr.write('  [requirements] NOTE: no conflict peers were sent, so this re-check cannot find a contradiction with any other requirement (name candidates with --with)\n');
+        }
       } else {
         toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
         if (toReassess.length === 0) {
