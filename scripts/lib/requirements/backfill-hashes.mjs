@@ -73,6 +73,7 @@ export function backfillHashes({ repo, ref = 'HEAD' }) {
 export function writeBackfill({ repo }) {
   const { hashes, counts } = backfillHashes({ repo });
   const ledger = loadLedger({ baseDir: repo, strict: true });
-  writeLedger({ ...ledger, fileHashes: { ...(ledger.fileHashes || {}), ...hashes } }, { baseDir: repo });
+  // Never overwrite a hash that is already recorded: the working-tree ledger may be newer than HEAD's history.
+  writeLedger({ ...ledger, fileHashes: { ...hashes, ...(ledger.fileHashes || {}) } }, { baseDir: repo });
   return { hashes, counts };
 }

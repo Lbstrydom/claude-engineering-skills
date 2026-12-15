@@ -42,6 +42,7 @@ const MAP_PATH = 'docs/requirements-map.md';
 const OVERRIDES_PATH = '.requirements/overrides.json';
 const BRANCH_PREFIX = 'chore/requirements-refresh-';
 const WORKTREE_PREFIX = 'requirements-refresh-';
+const KEPT_MARKER = '.kept-for-recovery';
 const DEFAULT_BATCH = 8;
 const DEFAULT_MAX_MINUTES = 40;
 /** Expected cost of reading one file again (3.2 cents; measured on the 2026-12-14 trial, see the plan section 6). */
@@ -108,6 +109,8 @@ function removeLeftovers({ run, repoRoot, log }) {
   for (const block of listed.stdout.split(/\r?\n\r?\n/)) {
     const wtPath = /^worktree (.+)$/m.exec(block)?.[1];
     if (!wtPath || !new RegExp(`${WORKTREE_PREFIX}[^/\\\\]*[/\\\\]wt$`).test(wtPath)) continue;
+    // A worktree kept after a failure holds the only copy of paid work: never swept.
+    if (fs.existsSync(path.join(path.dirname(wtPath), KEPT_MARKER))) { log(`  [refresh] keeping ${wtPath}: an earlier run kept it for recovery\n`); continue; }
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
     log(`  [refresh] removing a worktree an earlier run left behind: ${wtPath}\n`);
     git(['worktree', 'remove', '--force', wtPath], repoRoot);
@@ -167,7 +170,9 @@ export async function runRefresh({
   const done = (exitCode, outcome, extra = {}) => ({ exitCode, outcome, ...extra });
 
   const inspect = async () => {
-    // A dry run changes nothing that outlives it: no lock, no leftovers swept, no PR, and its own worktree prefix.
+    // A dry run changes nothing that outlives it: no lock, no leftovers swept, no PR, and its own worktree prefix. It fetches first,
+    // so it reports what the real run would do.
+    try { fetchBase({ run, repoRoot, reason: 'the dry run reads the current main' }); } catch (e) { return done(1, 'fetch-failed', { error: e.message }); }
     const work = startBranchWorktree({ run, repoRoot, tmpBase, prefix: 'requirements-dryrun-', baseRef: LANDING_BASE_REF, branch: `chore/requirements-dryrun-${stamp}` });
     try {
       const plan = planWork(work.wt);
@@ -183,11 +188,14 @@ export async function runRefresh({
   /** What needs doing in `wt`: the gone files, and the covered files whose content does not match their hash, newest change first. */
   function planWork(wt) {
     const ledger = loadLedger({ baseDir: wt, strict: true });
-    const exists = (f) => { try { fs.lstatSync(path.join(wt, f)); return true; } catch { return false; } };
+    // Gone means the path does not exist. Any other error (permissions, I/O) is not evidence of deletion: it stops the run.
+    const exists = (f) => { try { fs.lstatSync(path.join(wt, f)); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } };
     const gone = ledger.coveredFiles.filter((f) => !exists(f));
     const dropped = dropGoneFiles(ledger, gone);
     const hashes = dropped.ledger.fileHashes || {};
-    const current = (f) => { try { return contentHash(fs.readFileSync(path.join(wt, f))); } catch { return null; } };
+    // Only a regular file is hashed: a link is never followed here (it could point outside the repo or at a device); it counts as
+    // stale and the extraction guard refuses it.
+    const current = (f) => { try { const abs = path.join(wt, f); return fs.lstatSync(abs).isFile() ? contentHash(fs.readFileSync(abs)) : null; } catch { return null; } };
     const stale = dropped.ledger.coveredFiles.filter((f) => hashes[f] !== current(f));
     const ordered = orderByRecency(run, wt, stale);
     if (ordered.note) say(`  [refresh] note: ${ordered.note}\n`);
@@ -202,7 +210,7 @@ export async function runRefresh({
     try { fetchBase({ run, repoRoot, reason: 'the refresh is cut from the current main' }); } catch (e) { return done(1, 'fetch-failed', { error: e.message }); }
 
     // An open refresh PR means nobody merged the last one: say so and stop, before any paid call.
-    const open = run('gh', ['pr', 'list', '--state', 'open', '--base', BASE_BRANCH, '--json', 'url,title,headRefName', '--limit', '50'], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
+    const open = run('gh', ['pr', 'list', '--state', 'open', '--base', BASE_BRANCH, '--json', 'url,title,headRefName', '--limit', '1000'], { cwd: repoRoot, timeoutMs: NET_TIMEOUT_MS });
     if (!ok(open)) return done(1, 'gh-failed', { error: `gh pr list failed: ${why(open)}` });
     let openPrs = [];
     try { openPrs = JSON.parse(open.stdout || '[]'); } catch { return done(1, 'gh-failed', { error: 'gh pr list printed no JSON' }); }
@@ -237,6 +245,7 @@ export async function runRefresh({
     try { work = startBranchWorktree({ run, repoRoot, tmpBase, prefix: WORKTREE_PREFIX, baseRef: LANDING_BASE_REF, branch }); } catch (e) { return done(1, 'worktree-failed', { error: e.message }); }
     const { wt } = work;
     let keep = false;
+    const markKept = () => { keep = true; try { fs.writeFileSync(path.join(path.dirname(wt), KEPT_MARKER), `${new Date(now()).toISOString()}\n`); } catch { /* best effort */ } };
     try {
       const plan = planWork(wt);
       if (plan.gone.length === 0 && plan.selected.length === 0) {
@@ -306,18 +315,18 @@ export async function runRefresh({
 
       // Check the result before anything leaves this machine.
       try { render(wt); loadLedger({ baseDir: wt, strict: true }); } catch (e) {
-        keep = true;
+        markKept();
         say(`  [refresh] the map or the schema check failed: ${e.message}\n  The worktree is kept at ${wt} (branch ${branch}). Nothing was pushed.\n`);
         return done(1, 'check-failed', { ...facts, worktree: wt, error: e.message });
       }
       const text = prText({ ...facts, removed: plan.dropped.removed, trimmed: plan.dropped.trimmed, minutes: minutes() });
       try { commitOnly({ run, wt, paths: [LEDGER_PATH, MAP_PATH], title: text.title }); } catch (e) {
-        keep = true;
+        markKept();
         say(`  [refresh] ${e.message}\n  The worktree is kept at ${wt} (branch ${branch}).\n`);
         return done(1, 'commit-failed', { ...facts, worktree: wt, error: e.message });
       }
       try { pushBranch({ run, wt, branch }); } catch (e) {
-        keep = true;
+        markKept();
         say(`  [refresh] ${e.message}\n  The commit is in the worktree ${wt} on branch ${branch}. Push it with:\n    git -C "${wt}" push origin ${branch}:${branch}\n`);
         return done(1, 'push-failed', { ...facts, worktree: wt, error: e.message });
       }
@@ -362,7 +371,7 @@ async function main() {
   if (args.error) { process.stderr.write(`Error: ${args.error}\n\n${HELP}`); process.exitCode = 2; return; }
   assertRepoRoot(import.meta.url);
   const res = await runRefresh({ repoRoot: process.cwd(), maxUsd: args.maxUsd, maxMinutes: args.maxMinutes, dryRun: args.dryRun });
-  process.stdout.write(`${JSON.stringify({ outcome: res.outcome, prUrl: res.prUrl ?? null, branch: res.branch ?? null, refreshed: res.refreshed?.length ?? null, left: res.left?.length ?? null, spent: res.spent ?? null })}\n`);
+  process.stdout.write(`${JSON.stringify({ outcome: res.outcome, prUrl: res.prUrl ?? null, branch: res.branch ?? null, error: res.error ?? null, refreshed: res.refreshed?.length ?? null, left: res.left?.length ?? null, spent: res.spent ?? null })}\n`);
   process.exitCode = res.exitCode;
 }
 

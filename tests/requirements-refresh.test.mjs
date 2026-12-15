@@ -441,3 +441,30 @@ describe('runRefresh — overrides', () => {
     assert.ok(!branchFiles(w, res.branch).includes('.requirements/overrides.json'), 'the file is not part of the PR');
   });
 });
+
+describe('runRefresh — audit round 1 fixes', () => {
+  it('a worktree KEPT after a failure is never swept by the next run (it holds the only copy of paid work)', async () => {
+    const w = makeWorld();
+    const failed = await runRefresh({
+      ...base(w), providers: makeProviders().providers,
+      run: makeRun({ fail: (cmd, args) => (cmd === 'git' && args[0] === 'push' ? { status: 1, stdout: '', stderr: 'no' } : null) }).run,
+    });
+    assert.equal(failed.outcome, 'push-failed');
+    const kept = failed.worktree;
+    const next = await runRefresh({ ...base(w, { stamp: 'T9' }), run: makeRun().run, providers: makeProviders().providers });
+    assert.ok(fs.existsSync(kept), 'the kept worktree is still there');
+    assert.match(g(w.clone, 'branch', '--list', 'chore/requirements-refresh-T1'), /T1/, 'and so is its branch');
+    assert.ok(next.exitCode === 0 || next.exitCode === 1);
+  });
+
+  it('asks gh for up to 1000 open PRs, and a dry run fetches first', async () => {
+    const w = makeWorld();
+    const gh = makeRun();
+    await runRefresh({ ...base(w), dryRun: true, run: gh.run, providers: makeProviders().providers });
+    assert.ok(gh.calls.some((c) => c[0] === 'git' && c[1] === 'fetch'), 'a dry run fetches');
+    const gh2 = makeRun();
+    await runRefresh({ ...base(w, { stamp: 'T5' }), run: gh2.run, providers: makeProviders().providers });
+    const list = gh2.gh().find((c) => c[2] === 'list' && c.includes('--base'));
+    assert.equal(list[list.indexOf('--limit') + 1], '1000');
+  });
+});
