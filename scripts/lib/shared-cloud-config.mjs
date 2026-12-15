@@ -306,54 +306,63 @@ export function composeLocalEnvStack(parsedStack, { launchNamesDsn = false } = {
 }
 
 // Round-trip-safe writer. Raw `KEY=value` doesn't round-trip values with
-// whitespace, quotes, $, #, newlines.
+// whitespace, quotes, `#`, newlines.
 //
-// dotenv quirks (empirically verified — see tests/shared-cloud-config.test.mjs):
-//   - Double-quoted: expands `\n` → newline, `\\` → `\`, but NOT `\"` → `"`.
-//   - Single-quoted: literal (no escape processing; embedded `'` terminates).
-//   - Unquoted (bare) value: read until newline, BUT `#` starts a comment
-//     and truncates the value. No escape processing inside the bare value.
-//     This is the lossless escape hatch for values containing both quote
-//     types — provided the value also avoids `#`.
+// dotenv quirks (verified against the installed dotenv, see tests/shared-cloud-config.test.mjs):
+//   - Double-quoted: expands ONLY `\n` and `\r` escapes. A backslash is otherwise
+//     LITERAL: `\\` stays two characters and `\"` stays backslash+quote, so a value
+//     is never escaped by doubling backslashes (that would double them on every
+//     rewrite). A literal backslash-n in the VALUE therefore cannot be written
+//     with the `\n` escape: it would read back as a line break.
+//   - Single-quoted / backtick: literal, no escape processing; may span lines.
+//   - Unquoted (bare) value: read to end of line; `#` starts a comment, edge
+//     whitespace is trimmed, a leading quote starts a quoted form.
+//   - A raw CR (alone or in CRLF) is normalised to LF before parsing, so a CR in
+//     a value is only expressible as the `\r` escape.
 //
-// Strategy:
-//   - Safe-alphanumeric → emit as-is (case A).
-//   - Contains `"` but no `'` → wrap in single quotes (lossless, case B).
-//   - Contains `'` but no `"` → wrap in double quotes + escape `\\` `\n` (case C).
-//   - Contains BOTH `"` AND `'` (case D) — Gemini-r3 corrected R2-audit's
-//     fail-fast: unquoted (bare) values ARE losslessly readable when none
-//     of dotenv's bare-value pitfalls apply (no newline; no surrounding
-//     whitespace; doesn't start with `'` / `"`, which would trigger
-//     quote-parsing). For these values, emit bare. Only throw when the
-//     value genuinely can't be represented in any dotenv form.
-//   - Otherwise → double-quote + escape backslashes + newlines.
+// Strategy: pick the form this function has always preferred (bare if plain;
+// `'..'` when the value has `"` but no `'`; `".."` with newlines escaped when it
+// has `'` or neither; bare when it has both quotes), but ACCEPT a form only if
+// dotenv itself reads it back as exactly the value. If the preferred form fails,
+// try the remaining forms in a fixed order. If none reads back, throw WITHOUT
+// echoing the value (it may be a secret). Values that round-tripped before are
+// written byte-identically.
+/**
+ * Does `enc` read back as exactly `value`, alone AND with other settings after it?
+ * A form can pass alone and still be unsafe: in `" a\\"` the last backslash hides the
+ * closing quote, so dotenv pairs the opening one with a quote on a LATER line.
+ */
+export function readsBackAs(enc, value) {
+  return ['"', "'", '`'].every((q) => {
+    try {
+      const p = parseEnvText(`X=${enc}\nZ=${q}#z${q}\n`);
+      return p.X === value && p.Z === '#z' && Object.keys(p).length === 2;
+    } catch { return false; }
+  });
+}
+
 export function serializeEnvValue(value) {
   if (typeof value !== 'string') value = String(value ?? '');
-  if (/^[A-Za-z0-9._:/?=&@%+~-]*$/.test(value)) return value;
   const hasDouble = value.includes('"');
   const hasSingle = value.includes("'");
-  if (hasDouble && hasSingle) {
-    // Gemini-r3 fix to R2-audit H1/H4: attempt lossless unquoted emission
-    // before throwing. Bare values parse verbatim — safe iff they don't
-    // collide with dotenv's lexer rules for the unquoted form.
-    const bareSafe =
-      !/[\r\n]/.test(value)                && // no newlines (would split lines)
-      !value.includes('#')                 && // `#` starts a comment (truncates)
-      !/^[\s]/.test(value) && !/[\s]$/.test(value) && // no surrounding WS
-      !/^["']/.test(value);                   // doesn't open with quote
-    if (bareSafe) return value;
-    throw new Error(
-      'serializeEnvValue: value contains both single and double quotes ' +
-      'AND has a bare-form blocker (newline / `#` / leading or trailing ' +
-      'whitespace / leading quote). No lossless dotenv encoding exists. ' +
-      'Pre-encode the value (JSON / base64) before writing to the shared file.'
-    );
+  const dqEscaped = `"${value.replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
+  // A bare value opening with a quote is unsafe in a FILE: dotenv pairs that quote
+  // with one on a later line (a neighbouring assignment), though it reads back alone.
+  const opensWithQuote = /^["'`]/.test(value);
+  const bareOk = !opensWithQuote;
+  const preferred = /^[A-Za-z0-9._:/?=&@%+~-]*$/.test(value) ? value
+    : (hasDouble && hasSingle) ? (bareOk ? value : `\`${value}\``)
+    : hasDouble ? `'${value}'`
+    : dqEscaped;
+  const candidates = [preferred, dqEscaped, `"${value}"`, `'${value}'`, `\`${value}\``, ...(bareOk ? [value] : [])];
+  for (const enc of candidates) {
+    if (readsBackAs(enc, value)) return enc;
   }
-  if (hasDouble) return `'${value}'`;
-  const escaped = value
-    .replace(/\\/g, '\\\\')
-    .replace(/\n/g, '\\n');
-  return `"${escaped}"`;
+  throw new Error(
+    'serializeEnvValue: no dotenv encoding reads this value back unchanged (bare-form blocker ' +
+    'and every quote style fails, e.g. all three quote kinds with a `#` or edge whitespace). ' +
+    'The value is not shown. Pre-encode it (JSON / base64) before writing to the shared file.'
+  );
 }
 
 // ── Source-repo identity ───────────────────────────────────────────────────
@@ -503,8 +512,25 @@ export function writeSharedEnv(filePath, managedVars, { mode = 0o600 } = {}) {
       '# stripped by the next `setup:cloud` or sync trigger.');
     for (const [k, v] of Object.entries(preserved)) lines.push(`${k}=${serializeEnvValue(v)}`);
   }
+  const text = lines.join('\n') + '\n';
+  // Validate at the persistence boundary: every encoding passed alone, but dotenv
+  // reads the whole file, where a neighbour can change how a line parses. Refuse
+  // (old file untouched), naming keys only, never values.
+  const intended = { ...preserved };
+  for (const k of SHARED_VARS) if (managedVars[k] !== undefined) intended[k] = String(managedVars[k] ?? '');
+  const got = parseEnvText(text);
+  const bad = Object.keys(intended).filter((k) => got[k] !== intended[k]);
+  const extra = Object.keys(got).filter((k) => !Object.hasOwn(intended, k));
+  if (bad.length || extra.length) {
+    // Name only keys from the fixed managed list; other names may be fragments of a secret.
+    const named = bad.filter((k) => SHARED_VARS.includes(k));
+    const others = bad.length - named.length + extra.length;
+    throw new Error(
+      `writeSharedEnv: dotenv would not read the finished file as intended (managed key(s): ${named.join(', ') || 'none'}; ` +
+      `${others} other key(s) affected). The existing file was left untouched; values and other names are not shown.`);
+  }
   // Atomic write with secure mode at open (file-io.mjs extension).
-  atomicWriteFileSync(filePath, lines.join('\n') + '\n', { mode });
+  atomicWriteFileSync(filePath, text, { mode });
   // Windows: mode is largely ignored at file creation; best-effort chmod
   // after for parity (Windows ACLs aren't meaningfully changed by chmod
   // either, so this is symbolic).

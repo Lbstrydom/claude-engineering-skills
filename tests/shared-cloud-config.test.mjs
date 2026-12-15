@@ -55,6 +55,10 @@ describe('parseEnvText / serializeEnvValue', () => {
     assert.equal(parsed.KEY3, '');
   });
 
+  it('serializeEnvValue keeps a trailing backslash safe beside later lines, or refuses', () => {
+    assert.equal(parseEnvText(`X=${serializeEnvValue('C:\\x y\\')}\nB="#z"\n`).X, 'C:\\x y\\');
+    assert.throws(() => serializeEnvValue(' abc\\'), /no dotenv encoding/);
+  });
   it('serializeEnvValue passes through plain alphanumerics', () => {
     assert.equal(serializeEnvValue('abc-123_xyz'), 'abc-123_xyz');
     assert.equal(serializeEnvValue('postgres://u:p@host:5432/db?ssl=true'), 'postgres://u:p@host:5432/db?ssl=true');
@@ -65,7 +69,8 @@ describe('parseEnvText / serializeEnvValue', () => {
     // Values containing `"` use single-quote wrap (dotenv-lossless).
     assert.equal(serializeEnvValue('has"quote'), `'has"quote'`);
     assert.equal(serializeEnvValue('has\nnewline'), '"has\\nnewline"');
-    assert.equal(serializeEnvValue('has\\backslash'), '"has\\\\backslash"');
+    // dotenv does NOT unescape `\\`, so a backslash is written as-is (never doubled).
+    assert.equal(serializeEnvValue('has\\backslash'), '"has\\backslash"');
   });
 
   it('round-trip: write + parse returns original value (cases dotenv supports)', () => {
@@ -98,15 +103,45 @@ describe('parseEnvText / serializeEnvValue', () => {
     }
   });
 
-  it('throws on mixed-quote values that have bare-form blockers (newline / `#` / leading quote / surrounding WS)', () => {
-    // These values are GENUINELY unrepresentable: bare form would be
-    // mis-tokenised (truncated at `#`, mis-quoted-form-parsed, or split
-    // across lines), and both quote wraps would be lossy.
-    assert.throws(() => serializeEnvValue(`has"both'and\nnewline`),       /bare-form blocker/);
-    assert.throws(() => serializeEnvValue(`has"both'and#hash`),           /bare-form blocker/);
-    assert.throws(() => serializeEnvValue(`"leading-quote-and'inside`),    /bare-form blocker/);
-    assert.throws(() => serializeEnvValue(` leading-WS-with"both'quotes`), /bare-form blocker/);
-    assert.throws(() => serializeEnvValue(`trailing-WS-with"both'quotes `),/bare-form blocker/);
+  it('refuses ONLY values no dotenv form can carry, without echoing them', () => {
+    // All three quote kinds plus a bare blocker (`#` / edge whitespace): every
+    // form fails. Values with a mere blocker (newline, `#`, leading quote,
+    // edge whitespace) and two quote kinds are carried by another form now.
+    const secret = ` s3cr3t"with'all\`three#`;
+    let err;
+    try { serializeEnvValue(secret); } catch (e) { err = e; }
+    assert.ok(err, 'must throw');
+    assert.match(err.message, /bare-form blocker/);
+    assert.ok(!err.message.includes('s3cr3t'), 'the value must not appear in the error');
+    for (const v of [`has"both'and\nnewline`, `has"both'and#hash`, `"leading-quote-and'inside`,
+      ` leading-WS-with"both'quotes`, `trailing-WS-with"both'quotes `]) {
+      assert.equal(parseEnvText(`X=${serializeEnvValue(v)}`).X, v, JSON.stringify(v));
+    }
+  });
+
+  const AWKWARD = [
+    'a\\b', 'C:\\new\\x y', 'a\\\\b', 'trail\\', '\\', 'a\\nb' /* literal backslash-n */, '\\r',
+    'x\ny\\z', 'x\\n\ny' /* literal \n AND a real line break */, 'a\r\nb\\c', 'a\rb',
+    "it's a\\b", 'say "hi" \\ now', 'abc#def', ' lead', 'trail ', '', '$HOME', 'a=b', 'multi\nline',
+  ];
+
+  it('round-trip table (backslashes, literal \\n, line breaks): dotenv reads back the same value', () => {
+    for (const v of AWKWARD) {
+      const enc = serializeEnvValue(v);
+      assert.equal(parseEnvText(`X=${enc}\n`).X, v, `${JSON.stringify(v)} serialized as ${JSON.stringify(enc)}`);
+    }
+  });
+
+  it('a value opening with a quote is never emitted bare (it pairs with a quote on a later line)', () => {
+    assert.equal(serializeEnvValue(`"leading-quote-and'inside`), '`"leading-quote-and\'inside`');
+  });
+
+  it('a value that round-tripped before (no backslash) is written byte-identically', () => {
+    assert.equal(serializeEnvValue('hello world'), '"hello world"');
+    assert.equal(serializeEnvValue('has"quote'), `'has"quote'`);
+    assert.equal(serializeEnvValue('has\nnewline'), '"has\\nnewline"');
+    assert.equal(serializeEnvValue(`mix"and'inside`), `mix"and'inside`);
+    assert.equal(serializeEnvValue('plain-1.2'), 'plain-1.2');
   });
 });
 
@@ -256,6 +291,66 @@ describe('diffSharedEnv add/change/remove/unchanged', () => {
 // ── writeSharedEnv ────────────────────────────────────────────────────────
 
 describe('writeSharedEnv', () => {
+  it('adjacent unmatched-quote values: both read back (H2 repro) via a file, not just alone', () => {
+    const file = path.join(mkdtemp(), '.audit-loop.env');
+    const m = { AUDIT_DB_URL: `"foo'bar`, OPENAI_API_KEY: `abc'foo"` };
+    writeSharedEnv(file, m);
+    const parsed = parseEnvFile(file);
+    assert.equal(parsed.AUDIT_DB_URL, m.AUDIT_DB_URL);
+    assert.equal(parsed.OPENAI_API_KEY, m.OPENAI_API_KEY);
+  });
+
+  it('property: every pair of representable values writes and reads back; only the unrepresentable value is refused (specific error, old file untouched)', () => {
+    const VALS = ['plain', 'abc#def', ' lead', 'trail ', '"q', "'q", '`q', `"foo'bar`, `abc'foo"`, `"a"b'`, "it's",
+      'a\\b', 'a\\nb', 'x\ny', '', 'a b', ' "\'`#'];
+    const UNREP = new Set([' "\'`#']);
+    let refused = 0;
+    for (const v1 of VALS) for (const v2 of VALS) {
+      const file = path.join(mkdtemp(), '.audit-loop.env');
+      const oldText = 'EXTRA=`keep"it\'`\n';
+      fs.writeFileSync(file, oldText);
+      const run = () => writeSharedEnv(file, { AUDIT_DB_URL: v1, OPENAI_API_KEY: v2 });
+      if (UNREP.has(v1) || UNREP.has(v2)) {
+        assert.throws(run, (e) => /no dotenv encoding reads this value back/.test(e.message), JSON.stringify([v1, v2]));
+        assert.equal(fs.readFileSync(file, 'utf8'), oldText, 'refusal leaves the old file untouched');
+        refused += 1; continue;
+      }
+      run();
+      const p = parseEnvFile(file);
+      assert.equal(p.AUDIT_DB_URL, v1, JSON.stringify([v1, v2]));
+      assert.equal(p.OPENAI_API_KEY, v2, JSON.stringify([v1, v2]));
+      assert.equal(p.EXTRA, 'keep"it\'');
+    }
+    assert.ok(refused > 0, 'control: refusal branch exercised');
+  });
+
+  it('a preserved multi-line secret value survives a rewrite unchanged (its inner `sk-verysecret=` line is not an assignment)', () => {
+    const file = path.join(mkdtemp(), '.audit-loop.env');
+    fs.writeFileSync(file, 'S3CR3T_KEY="line1\nsk-verysecret=abc\nline3"\n');
+    writeSharedEnv(file, { AUDIT_DB_URL: 'plain' });
+    const p = parseEnvFile(file);
+    assert.equal(p.S3CR3T_KEY, 'line1\nsk-verysecret=abc\nline3');
+    assert.equal(Object.keys(p).sort().join(','), 'AUDIT_DB_URL,S3CR3T_KEY');
+  });
+
+  it('rewriting the file twice leaves backslash-bearing values unchanged (no doubling per rewrite)', () => {
+    const dir = mkdtemp();
+    const file = path.join(dir, '.audit-loop.env');
+    const managed = { AUDIT_DB_URL: 'C:\\new\\x y', OPENAI_API_KEY: 'a\\nb' };
+    fs.writeFileSync(file, 'EXTRA_KEY=\'p\\q "r"\'\nEXTRA_TWO="s\\\\t"\n');
+    const extraBefore = parseEnvFile(file);
+    writeSharedEnv(file, managed);
+    const first = fs.readFileSync(file, 'utf8');
+    writeSharedEnv(file, managed);
+    writeSharedEnv(file, managed);
+    assert.equal(fs.readFileSync(file, 'utf8'), first, 'a rewrite must be a fixed point');
+    const parsed = parseEnvFile(file);
+    assert.equal(parsed.AUDIT_DB_URL, managed.AUDIT_DB_URL);
+    assert.equal(parsed.OPENAI_API_KEY, managed.OPENAI_API_KEY);
+    assert.equal(parsed.EXTRA_KEY, extraBefore.EXTRA_KEY, 'preserved unmanaged value survives 3 rewrites');
+    assert.equal(parsed.EXTRA_TWO, extraBefore.EXTRA_TWO);
+  });
+
   it('writes file and parses back identically', () => {
     const dir = mkdtemp();
     const file = path.join(dir, '.audit-loop.env');
