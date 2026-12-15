@@ -78,7 +78,7 @@ not get every rule; the index of other rules is then left out. No flag needed �
 ledger absent → audit is unaffected. A stale ledger or uncovered target files
 surface as `[stale]` / `[N uncovered]`; if you see `[stale]`, run
 `node scripts/requirements.mjs extract --files <…>` then `reconcile`.
-See `docs/plans/requirements-layer.md` and `docs/plans/requirements-matching.md`.
+See `docs/plans/requirements-layer.md`.
 
 ## Path rules (automatic)
 
