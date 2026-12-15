@@ -27,7 +27,7 @@ describe('reassess-gaps preserves ambiguity-driven needs-review status', () => {
 
   it('the command writes through applyGapAssessments', () => {
     const block = SRC.slice(SRC.indexOf('async function cmdReassessGaps'), SRC.indexOf('function cmdIndex'));
-    assert.ok(block.includes('applyGapAssessments(toReassess, assessments, overrides)'));
+    assert.ok(block.includes('applyGapAssessments(toReassess, assessments, overrides,'));
   });
 
   it('recomputes status through inferAmbiguousFromStatus, not a hardcoded false', () => {
@@ -36,7 +36,7 @@ describe('reassess-gaps preserves ambiguity-driven needs-review status', () => {
     // needs-review entry the moment its (unrelated) degraded gap gets
     // reassessed. Found live 2026-08-12: 7 of 14 real needs-review entries had
     // exactly this shape.
-    assert.match(applyBlock, /const wasAmbiguous = inferAmbiguousFromStatus\(req\);/,
+    assert.match(applyBlock, /const wasAmbiguous = inferAmbiguousFromStatus\(req\)/,
       'the ambiguity flag must be RECOMPUTED from prior state, not assumed false');
     assert.ok(!/ambiguous:\s*false/.test(applyBlock),
       'a literal ambiguous:false here is the exact regression this pins');
@@ -142,9 +142,18 @@ describe('cmdReassessGaps --ids — executed against a temporary ledger with an 
     const after = loadLedger({ baseDir: dir });
     const get = (l, id) => l.requirements.find((r) => r.id === id);
     assert.equal(get(after, A).gap.rationale, 'fresh verdict');
-    assert.equal(get(after, A).status, 'active');
+    assert.equal(get(after, A).status, 'needs-review', 'ambiguity cannot be ruled out, so the status is held');
     assert.deepEqual(get(after, B), get(before, B), 'the context peer is never written');
     assert.deepEqual(get(after, C), get(before, C), 'a bystander is never written');
+  });
+
+  it('by default a forced re-check keeps needs-review (ambiguity cannot be ruled out); --assume-unambiguous promotes', async () => {
+    const dir = tempBase();
+    await cmdReassessGaps(['--ids', A], dir, { classify: async (c) => fresh(c) });
+    assert.equal(loadLedger({ baseDir: dir }).requirements.find((r) => r.id === A).status, 'needs-review');
+    const dir2 = tempBase();
+    await cmdReassessGaps(['--ids', A, '--assume-unambiguous'], dir2, { classify: async (c) => fresh(c) });
+    assert.equal(loadLedger({ baseDir: dir2 }).requirements.find((r) => r.id === A).status, 'active');
   });
 
   it('--dry-run classifies but leaves the ledger byte-identical', async () => {

@@ -312,7 +312,7 @@ it('a clipped row is not checkable, and a complete override restores it, in scop
 describe('applyGapAssessments — only the named targets are written', () => {
   const entry = (id, gapKind) => ({
     id, assertion: id, kind: 'safety', status: 'needs-review', evidence: { code: ['x.mjs'], tests: [] },
-    seenInRuns: 1, confidence: 'low',
+    seenInRuns: 2, confidence: 'high',
     gap: { requirementId: id, gap: gapKind, conflictsWith: gapKind === 'contradictory' ? ['P'] : [], rationale: 'old' },
   });
   const fresh = (id) => ({ requirementId: id, gap: 'none', conflictsWith: [], rationale: 'new verdict' });
@@ -324,6 +324,25 @@ describe('applyGapAssessments — only the named targets are written', () => {
     assert.equal(target.gap.rationale, 'new verdict');
     assert.notEqual(target.status, 'needs-review', 'status follows the new, clean verdict');
     assert.equal(JSON.stringify(peer), peerBefore);
+  });
+
+  it('conservativeAmbiguity: clearing a contradictory gap does NOT promote an entry that may also be ambiguous', () => {
+    const t = entry('T', 'contradictory');
+    applyGapAssessments([t], [fresh('T')], {}, { conservativeAmbiguity: true });
+    assert.equal(t.status, 'needs-review');
+    assert.equal(t.gap.rationale, 'new verdict', 'the corrected verdict is still recorded');
+  });
+
+  it('NEGATIVE CONTROL — without it (the default) the same entry is promoted, so the option is what holds it back', () => {
+    const t = entry('T', 'contradictory');
+    applyGapAssessments([t], [fresh('T')], {});
+    assert.equal(t.status, 'active');
+  });
+
+  it('conservativeAmbiguity leaves an entry that was NOT in review for a gap unchanged in behaviour', () => {
+    const t = { ...entry('T', 'none'), status: 'active' };
+    applyGapAssessments([t], [fresh('T')], {}, { conservativeAmbiguity: true });
+    assert.equal(t.status, 'active');
   });
 
   it('throws when a target has no assessment', () => {

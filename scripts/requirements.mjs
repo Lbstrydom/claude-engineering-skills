@@ -39,7 +39,7 @@ const HELP = `requirements — extract / reconcile / index / render the de-facto
 
   node scripts/requirements.mjs extract --files <a,b,...> [--runs 2]
   node scripts/requirements.mjs reconcile
-  node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>] [--with <REQ-c>]
+  node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>] [--with <REQ-c>] [--assume-unambiguous]
   node scripts/requirements.mjs index [--json]
   node scripts/requirements.mjs render [--out docs/requirements-map.md]
 `;
@@ -63,7 +63,7 @@ const KNOWN_FLAGS = [
   // reassess-gaps: preview the tally without writing the ledger
   '--dry-run',
   // reassess-gaps: force a re-check of NAMED requirements, whatever their recorded verdict
-  '--ids', '--with',
+  '--ids', '--with', '--assume-unambiguous',
   // global
   '--help',
 ];
@@ -225,6 +225,9 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
       if (argv.includes('--with') && !argv.includes('--ids')) {
         throw new Error('--with only applies together with --ids');
       }
+      if (argv.includes('--assume-unambiguous') && !argv.includes('--ids')) {
+        throw new Error('--assume-unambiguous only applies together with --ids');
+      }
       let toReassess; let assessments;
       if (argv.includes('--ids')) {
         let sent = [];
@@ -254,7 +257,11 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
       }
       const byStatusBefore = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       const statusBefore = new Map(toReassess.map((r) => [r.id, r.status]));
-      applyGapAssessments(toReassess, assessments, overrides);
+      // A forced re-check cannot rule out ambiguity on an entry that was in review for
+      // a gap, so it keeps `needs-review` unless the operator confirms with
+      // --assume-unambiguous (the plain degraded-only path is unchanged).
+      applyGapAssessments(toReassess, assessments, overrides,
+        { conservativeAmbiguity: argv.includes('--ids') && !argv.includes('--assume-unambiguous') });
       // A forced re-check can clear a `contradictory` gap on an entry whose
       // needs-review status ALSO came from ambiguity; `ambiguous` is never
       // persisted, so that cannot be reconstructed here (`reconcile` recomputes

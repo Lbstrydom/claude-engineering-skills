@@ -252,13 +252,20 @@ export function reconcile({
  * @param {object[]} targets - ledger entries to update, in place
  * @param {object[]} assessments - one per target, matched by `requirementId`
  * @param {Record<string, unknown>} overrides
+ * @param {{conservativeAmbiguity?: boolean}} [opts] - `ambiguous` is never persisted, so
+ *   for an entry already `needs-review` because of a `contradictory` /
+ *   `observed-but-unintended` gap, ambiguity cannot be ruled out from the ledger
+ *   (both reasons look identical). With `conservativeAmbiguity` such an entry is
+ *   treated as ambiguous, so clearing its gap does not promote it to `active`.
  */
-export function applyGapAssessments(targets, assessments, overrides = {}) {
+export function applyGapAssessments(targets, assessments, overrides = {}, { conservativeAmbiguity = false } = {}) {
   const byId = new Map(assessments.map((a) => [a.requirementId, a]));
   for (const req of targets) {
     const a = byId.get(req.id);
     if (!a) throw new Error(`no assessment for ${req.id} — contract violation`);
-    const wasAmbiguous = inferAmbiguousFromStatus(req);
+    const reviewGap = ['contradictory', 'observed-but-unintended'].includes(req.gap?.gap);
+    const wasAmbiguous = inferAmbiguousFromStatus(req)
+      || (conservativeAmbiguity && req.status === 'needs-review' && reviewGap);
     req.gap = { ...a, requirementId: req.id };
     req.status = statusFor({ req, gap: req.gap, override: overrides[req.id], ambiguous: wasAmbiguous });
   }
