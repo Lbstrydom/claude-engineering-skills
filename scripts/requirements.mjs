@@ -228,6 +228,10 @@ export async function cmdReassessGaps(argv, baseDir, deps = {}) {
       if (argv.includes('--assume-unambiguous') && !argv.includes('--ids')) {
         throw new Error('--assume-unambiguous only applies together with --ids');
       }
+      // `--ids=X` passes assertKnownFlags (inline values) but this command reads
+      // space-separated values only: it would silently fall into the paid default path.
+      const inline = argv.find((a) => /^--(ids|with)=/.test(a));
+      if (inline) throw new Error(`write ${inline.split('=')[0]} <value> with a space, not ${inline.split('=')[0]}=value`);
       for (const f of ['--ids', '--with']) {
         if (argv.includes(f) && !flag(argv, f)?.replace(/[\s,]/g, '')) throw new Error(`${f} needs a value (comma-separated requirement ids)`);
       }
