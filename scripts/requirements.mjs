@@ -23,7 +23,7 @@ import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { withFileLock } from './lib/file-lock.mjs';
 import { extractRequirements } from './lib/requirements/extract.mjs';
 import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, forcedGapReassessment } from './lib/requirements/gap-challenge.mjs';
-import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus } from './lib/requirements/ledger.mjs';
+import { loadLedger, writeLedger, reconcile, deriveIndex, applyGapAssessments } from './lib/requirements/ledger.mjs';
 import { renderRequirementsMap } from './lib/requirements/render.mjs';
 import { CandidatesFileSchema, GapsFileSchema, OverridesSchema } from './lib/requirements/schema.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -221,6 +221,9 @@ async function cmdReassessGaps(argv, baseDir) {
       // disputes) in ONE call with their conflict peers; without it only degraded
       // placeholders are re-assessed. Unknown ids and unassessed targets throw
       // before anything is written; `--dry-run` writes nothing.
+      if (argv.includes('--with') && !argv.includes('--ids')) {
+        throw new Error('--with only applies together with --ids');
+      }
       let toReassess; let assessments;
       if (argv.includes('--ids')) {
         ({ targets: toReassess, assessments } = await forcedGapReassessment(
@@ -243,18 +246,8 @@ async function cmdReassessGaps(argv, baseDir) {
       if (assessments.length !== toReassess.length) {
         throw new Error(`classifyGapsBatched returned ${assessments.length} assessments for ${toReassess.length} candidates — contract violation`);
       }
-      const byId = new Map(assessments.map((a) => [a.requirementId, a]));
-
       const byStatusBefore = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
-      for (const req of toReassess) {
-        // Computed on the OLD gap, before it is overwritten below — see
-        // `inferAmbiguousFromStatus`'s docstring for why this must not be a
-        // hardcoded `false`.
-        const wasAmbiguous = inferAmbiguousFromStatus(req);
-        const a = byId.get(req.id);
-        req.gap = { ...a, requirementId: req.id };
-        req.status = statusFor({ req, gap: req.gap, override: overrides[req.id], ambiguous: wasAmbiguous });
-      }
+      applyGapAssessments(toReassess, assessments, overrides);
       const byStatusAfter = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       const stillDegraded = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap)).length;
 

@@ -241,3 +241,25 @@ export function reconcile({
     identityAliases: aliases,
   };
 }
+
+/**
+ * Write fresh gap assessments onto exactly the entries they were made for and
+ * recompute their status through the same `statusFor` `reconcile` uses
+ * (`ambiguous` is read from the entry's OLD gap, before it is overwritten).
+ * Mutates ONLY the entries in `targets`: context peers sent to the classifier
+ * are never touched.
+ *
+ * @param {object[]} targets - ledger entries to update, in place
+ * @param {object[]} assessments - one per target, matched by `requirementId`
+ * @param {Record<string, unknown>} overrides
+ */
+export function applyGapAssessments(targets, assessments, overrides = {}) {
+  const byId = new Map(assessments.map((a) => [a.requirementId, a]));
+  for (const req of targets) {
+    const a = byId.get(req.id);
+    if (!a) throw new Error(`no assessment for ${req.id} — contract violation`);
+    const wasAmbiguous = inferAmbiguousFromStatus(req);
+    req.gap = { ...a, requirementId: req.id };
+    req.status = statusFor({ req, gap: req.gap, override: overrides[req.id], ambiguous: wasAmbiguous });
+  }
+}

@@ -15,24 +15,33 @@ import { spawnSync } from '../scripts/lib/child-process.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'utf-8');
 
+const LEDGER_SRC = fs.readFileSync(path.join(HERE, '..', 'scripts', 'lib', 'requirements', 'ledger.mjs'), 'utf-8');
+
 describe('reassess-gaps preserves ambiguity-driven needs-review status', () => {
+  // The write step lives in ledger.mjs's `applyGapAssessments`; the command must
+  // route through it, and it must keep both pins below.
+  const applyBlock = LEDGER_SRC.slice(LEDGER_SRC.indexOf('export function applyGapAssessments'));
+
+  it('the command writes through applyGapAssessments', () => {
+    const block = SRC.slice(SRC.indexOf('async function cmdReassessGaps'), SRC.indexOf('function cmdIndex'));
+    assert.ok(block.includes('applyGapAssessments(toReassess, assessments, overrides)'));
+  });
+
   it('recomputes status through inferAmbiguousFromStatus, not a hardcoded false', () => {
     // The regression: `ambiguous` is never persisted, so a naive recompute
     // that hardcodes `false` silently demotes every ambiguity-driven
     // needs-review entry the moment its (unrelated) degraded gap gets
     // reassessed. Found live 2026-08-12: 7 of 14 real needs-review entries had
     // exactly this shape.
-    const block = SRC.slice(SRC.indexOf('async function cmdReassessGaps'), SRC.indexOf('function cmdIndex'));
-    assert.match(block, /const wasAmbiguous = inferAmbiguousFromStatus\(req\);/,
+    assert.match(applyBlock, /const wasAmbiguous = inferAmbiguousFromStatus\(req\);/,
       'the ambiguity flag must be RECOMPUTED from prior state, not assumed false');
-    assert.ok(!/ambiguous:\s*false/.test(block),
-      'a literal ambiguous:false anywhere in this command is the exact regression this pins');
+    assert.ok(!/ambiguous:\s*false/.test(applyBlock),
+      'a literal ambiguous:false here is the exact regression this pins');
   });
 
   it('the ambiguity inference runs on the OLD gap, before req.gap is overwritten', () => {
-    const block = SRC.slice(SRC.indexOf('async function cmdReassessGaps'), SRC.indexOf('function cmdIndex'));
-    const inferIdx = block.indexOf('inferAmbiguousFromStatus(req)');
-    const overwriteIdx = block.indexOf('req.gap = { ...a, requirementId: req.id };');
+    const inferIdx = applyBlock.indexOf('inferAmbiguousFromStatus(req)');
+    const overwriteIdx = applyBlock.indexOf('req.gap = { ...a, requirementId: req.id };');
     assert.ok(inferIdx > 0 && overwriteIdx > 0, 'both statements must exist');
     assert.ok(inferIdx < overwriteIdx,
       'inferring ambiguity AFTER overwriting req.gap would read the NEW gap, defeating the whole inference');
@@ -79,6 +88,16 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
   it('routes --ids through forcedGapReassessment and still writes only outside --dry-run', () => {
     assert.ok(reassessBlock.includes('forcedGapReassessment('), 'the command goes through the tested seam');
     assert.match(reassessBlock, /if \(!dryRun\) writeLedger/);
+  });
+
+  it('BEHAVIOUR — --with without --ids is refused before any paid call, and the ledger stays byte-identical', () => {
+    const ledgerPath = path.join(HERE, '..', '.requirements', 'ledger.json');
+    const before = fs.readFileSync(ledgerPath);
+    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--with', 'REQ-x'],
+      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /--with only applies together with --ids/);
+    assert.ok(before.equals(fs.readFileSync(ledgerPath)));
   });
 
   it('BEHAVIOUR — an unknown id exits non-zero, before any paid call, and leaves the ledger byte-identical', () => {

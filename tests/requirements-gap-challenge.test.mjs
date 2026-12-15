@@ -159,10 +159,8 @@ describe('selectGapReassessTargets — a forced re-check of NAMED requirements',
     assert.throws(() => selectGapReassessTargets(ledger, ['C'], ['NOPE']), /--with names unknown/);
   });
 
-  it('reports a recorded peer id that is no longer in the ledger instead of dropping it silently', () => {
-    const { missingPeers, context } = selectGapReassessTargets([req('A', ['GONE'])], ['A']);
-    assert.deepEqual(missingPeers, ['GONE']);
-    assert.deepEqual(context, []);
+  it('REFUSES a recorded peer id that is no longer in the ledger (a verdict without it would overwrite the record)', () => {
+    assert.throws(() => selectGapReassessTargets([req('A', ['GONE'])], ['A']), /no longer in the ledger: GONE/);
   });
 
   it('a peer that is itself named is a target, never also context', () => {
@@ -246,5 +244,14 @@ describe('forcedGapReassessment — orchestration with an injected classifier', 
     const snapshot = JSON.stringify(ledger);
     await forcedGapReassessment(ledger, ['A'], async (c) => c.map((x) => ok(x.id)));
     assert.equal(JSON.stringify(ledger), snapshot);
+  });
+});
+
+describe('forcedGapReassessment — a stale recorded peer stops the run before the classifier', () => {
+  it('does not call the classifier', async () => {
+    let called = false;
+    const stale = [{ id: 'A', assertion: 'a', kind: 'safety', evidence: { tests: [] }, gap: { requirementId: 'A', gap: 'contradictory', conflictsWith: ['GONE'], rationale: 'genuine' } }];
+    await assert.rejects(forcedGapReassessment(stale, ['A'], async () => { called = true; return []; }), /no longer in the ledger/);
+    assert.equal(called, false);
   });
 });

@@ -234,12 +234,13 @@ export const MAX_FORCED_REASSESS_IDS = 20;
  * @param {object[]} requirements - ledger entries
  * `extraContextIds` (`--with`) names further read-only peers when no conflict is
  * recorded yet but a human knows of one; they are counted against the same
- * one-call limit. A recorded peer id no longer in the ledger is reported in
- * `missingPeers` (the caller warns) rather than dropped silently.
+ * one-call limit. A recorded peer id no longer in the ledger is REFUSED before
+ * any paid call: the classifier cannot judge a conflict without the peer, and a
+ * verdict without it would overwrite the recorded one.
  *
  * @param {string[]} ids
  * @param {string[]} [extraContextIds]
- * @returns {{targets: object[], context: object[], unknown: string[], missingPeers: string[]}}
+ * @returns {{targets: object[], context: object[], unknown: string[]}}
  */
 export function selectGapReassessTargets(requirements, ids, extraContextIds = []) {
   const wanted = [...new Set((ids || []).map((x) => String(x).trim()).filter(Boolean))];
@@ -260,12 +261,16 @@ export function selectGapReassessTargets(requirements, ids, extraContextIds = []
   if (unknownExtra.length > 0) throw new Error(`--with names unknown requirement id(s): ${unknownExtra.join(', ')}`);
   for (const id of extra) peerIds.add(id);
   const missingPeers = [...peerIds].filter((id) => !byId.has(id));
+  if (missingPeers.length > 0) {
+    throw new Error(`recorded conflict peer(s) no longer in the ledger: ${missingPeers.join(', ')}. `
+      + 'The classifier cannot judge that conflict without them; restore the requirement or reconcile the stale link first.');
+  }
   const context = [...peerIds].filter((id) => !targetIds.has(id) && byId.has(id)).map((id) => byId.get(id));
   if (targets.length + context.length > GAP_BATCH_SIZE) {
     throw new Error(`the named requirements have ${context.length} recorded conflict peers; `
       + `${targets.length + context.length} exceeds the one-call limit of ${GAP_BATCH_SIZE}. Name fewer ids.`);
   }
-  return { targets, context, unknown, missingPeers };
+  return { targets, context, unknown };
 }
 
 /**
@@ -302,15 +307,12 @@ export function pickTargetAssessments(assessments, targets) {
  * @param {string[]} ids
  * @param {(candidates: object[]) => Promise<object[]>} classify - `classifyGaps` in production
  * @param {string[]} [extraContextIds]
- * @returns {Promise<{targets: object[], assessments: object[], sent: string[], missingPeers: string[]}>}
+ * @returns {Promise<{targets: object[], assessments: object[], sent: string[]}>}
  */
 export async function forcedGapReassessment(requirements, ids, classify, extraContextIds = []) {
-  const { targets, context, unknown, missingPeers } = selectGapReassessTargets(requirements, ids, extraContextIds);
+  const { targets, context, unknown } = selectGapReassessTargets(requirements, ids, extraContextIds);
   if (unknown.length > 0) throw new Error(`--ids names unknown requirement id(s): ${unknown.join(', ')}`);
   const sent = [...targets, ...context];
-  if (missingPeers.length > 0) {
-    process.stderr.write(`  [requirements] WARN: recorded conflict peer(s) no longer in the ledger, not sent: ${missingPeers.join(', ')}\n`);
-  }
   const assessments = pickTargetAssessments(await classify(sent), targets);
-  return { targets, assessments, sent: sent.map((r) => r.id), missingPeers };
+  return { targets, assessments, sent: sent.map((r) => r.id) };
 }
