@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from '../scripts/lib/child-process.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'utf-8');
@@ -75,14 +76,19 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
     assert.match(SRC.slice(SRC.indexOf('const HELP'), SRC.indexOf('const KNOWN_FLAGS')), /reassess-gaps[^\n]*--ids/);
   });
 
-  it('selects through selectGapReassessTargets and only WRITES the named targets, never the context peers', () => {
+  it('selects through selectGapReassessTargets and writes back via pickTargetAssessments only', () => {
     assert.ok(reassessBlock.includes('selectGapReassessTargets('));
-    assert.match(reassessBlock, /for \(const req of toReassess\)/);
-    assert.ok(reassessBlock.includes('context'), 'context peers go to the classifier alongside the targets');
+    assert.ok(reassessBlock.includes('pickTargetAssessments('));
   });
 
-  it('fails closed on an unknown id: exit non-zero, nothing written', () => {
-    assert.match(reassessBlock, /unknown/);
-    assert.ok(reassessBlock.indexOf('unknown') < reassessBlock.indexOf('classifyGapsBatched'), 'unknown ids are refused BEFORE any paid call');
+  it('BEHAVIOUR — an unknown id exits non-zero, before any paid call, and leaves the ledger byte-identical', () => {
+    const ledgerPath = path.join(HERE, '..', '.requirements', 'ledger.json');
+    const before = fs.existsSync(ledgerPath) ? fs.readFileSync(ledgerPath) : null;
+    const r = spawnSync(process.execPath, [path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'reassess-gaps', '--ids', 'REQ-does-not-exist'],
+      { cwd: path.join(HERE, '..'), encoding: 'utf-8', env: { ...process.env, OPENAI_API_KEY: '', AZURE_OPENAI_ENDPOINT: '' } });
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, /unknown requirement id/);
+    const after = fs.existsSync(ledgerPath) ? fs.readFileSync(ledgerPath) : null;
+    assert.ok(before === null ? after === null : after !== null && before.equals(after), 'ledger must be untouched');
   });
 });

@@ -22,7 +22,7 @@ import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { withFileLock } from './lib/file-lock.mjs';
 import { extractRequirements } from './lib/requirements/extract.mjs';
-import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, selectGapReassessTargets } from './lib/requirements/gap-challenge.mjs';
+import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, selectGapReassessTargets, pickTargetAssessments } from './lib/requirements/gap-challenge.mjs';
 import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus } from './lib/requirements/ledger.mjs';
 import { renderRequirementsMap } from './lib/requirements/render.mjs';
 import { CandidatesFileSchema, GapsFileSchema, OverridesSchema } from './lib/requirements/schema.mjs';
@@ -236,9 +236,11 @@ async function cmdReassessGaps(argv, baseDir) {
         return;
       }
 
-      const classified = await classifyGapsBatched([...toReassess, ...context]);
-      const targetIds = new Set(toReassess.map((r) => r.id));
-      const assessments = classified.filter((a) => targetIds.has(a.requirementId));
+      // Forced: ONE call (a conflict id is valid only within its own call), so
+      // targets and their peers cannot be split across batches.
+      const assessments = context.length > 0 || argv.includes('--ids')
+        ? pickTargetAssessments(await classifyGaps([...toReassess, ...context]), toReassess)
+        : await classifyGapsBatched(toReassess);
       // classifyGaps's own contract guarantees one assessment per candidate
       // (defaulting to a 'not assessed' placeholder for anything the LLM
       // missed) — so this can only diverge if that contract breaks. A loud

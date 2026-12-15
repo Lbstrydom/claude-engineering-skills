@@ -19,7 +19,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDegradedGapAssessment, chunkForGapChallenge, GAP_BATCH_SIZE,
-  GAP_PROMPT, selectGapReassessTargets, MAX_FORCED_REASSESS_IDS,
+  GAP_PROMPT, selectGapReassessTargets, pickTargetAssessments, MAX_FORCED_REASSESS_IDS,
 } from '../scripts/lib/requirements/gap-challenge.mjs';
 
 describe('isDegradedGapAssessment', () => {
@@ -132,13 +132,31 @@ describe('selectGapReassessTargets — a forced re-check of NAMED requirements',
   it('adds the recorded conflict peers as CONTEXT only, so a real contradiction stays detectable', () => {
     const { targets, context } = selectGapReassessTargets(ledger, ['A']);
     assert.deepEqual(targets.map((r) => r.id), ['A']);
+    assert.deepEqual(context.map((r) => r.id), ['B', 'D']);   // B: A names it; D: names A
+  });
+
+  it('finds a ONE-SIDED conflict: B records conflictsWith A, A records nothing', () => {
+    // A forced re-check updates only the target, so this state is normal.
+    const asym = [req('A', [], 'none'), req('B', ['A'])];
+    const { context } = selectGapReassessTargets(asym, ['A']);
     assert.deepEqual(context.map((r) => r.id), ['B']);
+  });
+
+  it('refuses a target whose peers cannot fit in ONE call, rather than splitting them', () => {
+    const peers = Array.from({ length: GAP_BATCH_SIZE }, (_, i) => req(`P${i}`, ['A']));
+    assert.throws(() => selectGapReassessTargets([req('A', peers.map((p) => p.id)), ...peers], ['A']), /one-call limit/);
+  });
+
+  it('a target plus peers exactly at the limit is accepted', () => {
+    const peers = Array.from({ length: GAP_BATCH_SIZE - 1 }, (_, i) => req(`P${i}`, ['A']));
+    const { targets, context } = selectGapReassessTargets([req('A', peers.map((p) => p.id)), ...peers], ['A']);
+    assert.equal(targets.length + context.length, GAP_BATCH_SIZE);
   });
 
   it('a peer that is itself named is a target, never also context', () => {
     const { targets, context } = selectGapReassessTargets(ledger, ['A', 'B']);
     assert.deepEqual(targets.map((r) => r.id).sort(), ['A', 'B']);
-    assert.deepEqual(context, []);
+    assert.deepEqual(context.map((r) => r.id), ['D']);   // B is a target, so never also context
   });
 
   it('reports unknown ids instead of silently dropping them', () => {
@@ -166,5 +184,16 @@ describe('selectGapReassessTargets — a forced re-check of NAMED requirements',
 
   it('refuses an empty id list rather than falling back to "everything"', () => {
     assert.throws(() => selectGapReassessTargets(ledger, []), /at least one/i);
+  });
+});
+
+describe('pickTargetAssessments — context verdicts are never written back', () => {
+  const a = (id, gap) => ({ requirementId: id, gap, conflictsWith: [], rationale: 'r' });
+  it('returns the targets\' assessments in target order and drops the peers\'', () => {
+    const out = pickTargetAssessments([a('B', 'untested'), a('A', 'none')], [{ id: 'A' }]);
+    assert.deepEqual(out.map((x) => x.requirementId), ['A']);
+  });
+  it('throws when a target has no assessment instead of skipping it', () => {
+    assert.throws(() => pickTargetAssessments([a('B', 'none')], [{ id: 'A' }]), /A/);
   });
 });

@@ -221,11 +221,15 @@ export const MAX_FORCED_REASSESS_IDS = 20;
  * "contradictory" that is only an omission) can never be re-checked. This
  * selects by id regardless of the recorded verdict.
  *
- * `context` holds each target's recorded `conflictsWith` peers that are not
- * themselves targets. `classifyGaps` only accepts a `conflictsWith` id present
- * in the SAME call, so a target classified alone could never be judged
- * contradictory even when it truly is; the peers ride along to be read, and the
- * caller writes back the targets only.
+ * `context` holds every requirement recorded as in conflict with a target, in
+ * EITHER direction (the target names it, or it names the target: a forced
+ * re-check updates only the targets, so the relation is often one-sided), that
+ * is not itself a target. `classifyGaps` only accepts a `conflictsWith` id
+ * present in the SAME call, so the whole set must go in ONE call:
+ * `targets + context` may not exceed `GAP_BATCH_SIZE`, and a larger set is
+ * refused rather than split, because a split silently separates a target from
+ * the peer it conflicts with. Peers ride along to be read; only targets are
+ * written back (`pickTargetAssessments`).
  *
  * @param {object[]} requirements - ledger entries
  * @param {string[]} ids
@@ -242,6 +246,31 @@ export function selectGapReassessTargets(requirements, ids) {
   const targets = wanted.filter((id) => byId.has(id)).map((id) => byId.get(id));
   const targetIds = new Set(targets.map((r) => r.id));
   const peerIds = new Set(targets.flatMap((r) => r.gap?.conflictsWith || []));
+  for (const r of requirements) {
+    if ((r.gap?.conflictsWith || []).some((id) => targetIds.has(id))) peerIds.add(r.id);
+  }
   const context = [...peerIds].filter((id) => !targetIds.has(id) && byId.has(id)).map((id) => byId.get(id));
+  if (targets.length + context.length > GAP_BATCH_SIZE) {
+    throw new Error(`the named requirements have ${context.length} recorded conflict peers; `
+      + `${targets.length + context.length} exceeds the one-call limit of ${GAP_BATCH_SIZE}. Name fewer ids.`);
+  }
   return { targets, context, unknown };
+}
+
+/**
+ * Keep only the assessments for the named targets, in target order, and fail
+ * loudly if one is missing: the classifier assessed the context peers too, and
+ * those verdicts must never be written back.
+ *
+ * @param {object[]} assessments
+ * @param {object[]} targets
+ * @returns {object[]}
+ */
+export function pickTargetAssessments(assessments, targets) {
+  const byId = new Map(assessments.map((a) => [a.requirementId, a]));
+  return targets.map((t) => {
+    const a = byId.get(t.id);
+    if (!a) throw new Error(`no assessment returned for ${t.id} — contract violation`);
+    return a;
+  });
 }
