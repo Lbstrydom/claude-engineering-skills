@@ -201,7 +201,8 @@ async function cmdReconcile(argv, baseDir) {
  * `overrides.json` so a human accept-decision on a requirement cannot be
  * silently overwritten by a gap re-assessment.
  */
-async function cmdReassessGaps(argv, baseDir) {
+export async function cmdReassessGaps(argv, baseDir, deps = {}) {
+  const { classify = classifyGaps, classifyBatched = classifyGapsBatched } = deps;
   const dryRun = argv.includes('--dry-run');
   try {
     await withFileLock(path.join(baseDir, LOCK), {}, async () => {
@@ -227,7 +228,7 @@ async function cmdReassessGaps(argv, baseDir) {
       let toReassess; let assessments;
       if (argv.includes('--ids')) {
         ({ targets: toReassess, assessments } = await forcedGapReassessment(
-          ledger.requirements, (flag(argv, '--ids') || '').split(','), classifyGaps,
+          ledger.requirements, (flag(argv, '--ids') || '').split(','), classify,
           (flag(argv, '--with') || '').split(',')));
       } else {
         toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
@@ -235,7 +236,7 @@ async function cmdReassessGaps(argv, baseDir) {
           process.stdout.write(`reassess-gaps: 0/${ledger.requirements.length} requirement(s) need reassessment — nothing to do\n`);
           return;
         }
-        assessments = await classifyGapsBatched(toReassess);
+        assessments = await classifyBatched(toReassess);
       }
       // classifyGaps's own contract guarantees one assessment per candidate
       // (defaulting to a 'not assessed' placeholder for anything the LLM
@@ -247,7 +248,15 @@ async function cmdReassessGaps(argv, baseDir) {
         throw new Error(`classifyGapsBatched returned ${assessments.length} assessments for ${toReassess.length} candidates — contract violation`);
       }
       const byStatusBefore = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
+      const statusBefore = new Map(toReassess.map((r) => [r.id, r.status]));
       applyGapAssessments(toReassess, assessments, overrides);
+      // A forced re-check can clear a `contradictory` gap on an entry whose
+      // needs-review status ALSO came from ambiguity; `ambiguous` is never
+      // persisted, so that cannot be reconstructed here (`reconcile` recomputes
+      // it on the next extract). Show every status change so a human sees it.
+      for (const r of toReassess) {
+        if (statusBefore.get(r.id) !== r.status) process.stdout.write(`  ${r.id}: ${statusBefore.get(r.id)} -> ${r.status} (gap: ${r.gap.gap})\n`);
+      }
       const byStatusAfter = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       const stillDegraded = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap)).length;
 

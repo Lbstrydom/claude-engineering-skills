@@ -10,7 +10,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
+import { reconcile, writeLedger, loadLedger } from '../scripts/lib/requirements/ledger.mjs';
+import { cmdReassessGaps } from '../scripts/requirements.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = fs.readFileSync(path.join(HERE, '..', 'scripts', 'requirements.mjs'), 'utf-8');
@@ -109,5 +112,64 @@ describe('reassess-gaps --ids (forced re-check of named requirements)', () => {
     assert.match(r.stderr, /unknown requirement id/);
     const after = fs.existsSync(ledgerPath) ? fs.readFileSync(ledgerPath) : null;
     assert.ok(before === null ? after === null : after !== null && before.equals(after), 'ledger must be untouched');
+  });
+});
+
+describe('cmdReassessGaps --ids — executed against a temporary ledger with an injected classifier', () => {
+  const cand = (id) => ({
+    id, assertion: `The ${id} step holds.`, kind: 'correctness', checkable: true,
+    provenance: [{ file: 'scripts/lib/requirements/ledger.mjs', anchor: 'reconcile' }],
+    appliesTo: [], evidence: { code: [], tests: [] }, seenInRuns: 2, confidence: 'high',
+  });
+  const gapOf = (id, g, conflictsWith = []) => ({ requirementId: id, gap: g, conflictsWith, rationale: 'genuine verdict' });
+  function tempBase() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'req-reassess-'));
+    fs.mkdirSync(path.join(dir, '.requirements'), { recursive: true });
+    const l = reconcile({
+      candidates: [cand('REQ-correctness-aaaaaaaa'), cand('REQ-correctness-bbbbbbbb'), cand('REQ-correctness-cccccccc')],
+      coveredFiles: ['scripts/lib/requirements/ledger.mjs'],
+      gapAssessments: [
+        gapOf('REQ-correctness-aaaaaaaa', 'contradictory', ['REQ-correctness-bbbbbbbb']),
+        gapOf('REQ-correctness-bbbbbbbb', 'contradictory', ['REQ-correctness-aaaaaaaa']),
+        gapOf('REQ-correctness-cccccccc', 'none'),
+      ],
+    });
+    writeLedger(l, { baseDir: dir });
+    return dir;
+  }
+  const A = 'REQ-correctness-aaaaaaaa'; const B = 'REQ-correctness-bbbbbbbb'; const C = 'REQ-correctness-cccccccc';
+  const fresh = (c) => c.map((x) => ({ requirementId: x.id, gap: 'none', conflictsWith: [], rationale: 'fresh verdict' }));
+  const bytes = (dir) => fs.readFileSync(path.join(dir, '.requirements', 'ledger.json'));
+
+  it('a real run updates ONLY the named target, sends target+peer in one call, and leaves peer and bystander untouched', async () => {
+    const dir = tempBase(); const calls = [];
+    const before = loadLedger({ baseDir: dir });
+    await cmdReassessGaps(['--ids', A], dir, { classify: async (c) => { calls.push(c.map((x) => x.id)); return fresh(c); } });
+    assert.deepEqual(calls, [[A, B]]);
+    const after = loadLedger({ baseDir: dir });
+    const get = (l, id) => l.requirements.find((r) => r.id === id);
+    assert.equal(get(after, A).gap.rationale, 'fresh verdict');
+    assert.equal(get(after, A).status, 'active');
+    assert.deepEqual(get(after, B), get(before, B), 'the context peer is never written');
+    assert.deepEqual(get(after, C), get(before, C), 'a bystander is never written');
+  });
+
+  it('--dry-run classifies but leaves the ledger byte-identical', async () => {
+    const dir = tempBase(); const before = bytes(dir); let called = 0;
+    await cmdReassessGaps(['--ids', A, '--dry-run'], dir, { classify: async (c) => { called++; return fresh(c); } });
+    assert.equal(called, 1);
+    assert.ok(before.equals(bytes(dir)));
+  });
+
+  it('a placeholder verdict for the target aborts and leaves the ledger byte-identical', async () => {
+    const dir = tempBase(); const before = bytes(dir);
+    const realExit = process.exit; let code = null;
+    process.exit = (c) => { code = c; throw new Error('exit'); };
+    try {
+      await cmdReassessGaps(['--ids', A], dir, { classify: async (c) => c.map((x) => ({ requirementId: x.id, gap: 'none', conflictsWith: [], rationale: 'not assessed' })) })
+        .catch(() => {});
+    } finally { process.exit = realExit; }
+    assert.equal(code, 1);
+    assert.ok(before.equals(bytes(dir)));
   });
 });
