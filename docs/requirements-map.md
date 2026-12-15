@@ -16,10 +16,10 @@ pie title Active invariants by kind
 | Status | Count |
 |---|---|
 | 🟢 active — enforced by /audit-code | 458 |
-| 🟡 needs-review — awaiting your call | 33 |
-| ⚪ inferred-only — refine backlog | 3801 |
+| 🟡 needs-review — awaiting your call | 32 |
+| ⚪ inferred-only — refine backlog | 3802 |
 
-## 🟡 Needs review (33)
+## 🟡 Needs review (32)
 
 | Gap | Assertion | Files |
 |---|---|---|
@@ -50,7 +50,6 @@ pie title Active invariants by kind
 | contradictory | An unreadable optional diff file must degrade diffText to null and log the failure instead of throwing during audit-context construction. | scripts/lib/audit/legacy-production-audit.mjs |
 | untested | Model-shadow execution and any failure while classifying a model-shadow failure must never propagate out of telemetry or abort the primary audit. | scripts/lib/audit/run-telemetry.mjs |
 | untested | Collection must refuse a declared preflight artifact unless the artifact exists, its recomputed SHA-256 equals the declared digest, and its disposition is pass. | scripts/lib/bakeoff/spawn.mjs |
-| contradictory | Envelope scope resolution must accept only full, thin, or gap; prefer a nonblank CLI scope over a nonblank environment scope; and report a supplied invalid scope with ok:false instead of silently trea | scripts/lib/final-review/scope.mjs |
 | untested | Observation-only shadow execution failures, including failures while classifying the original shadow failure, must not abort the primary audit result path. | scripts/lib/audit/run-telemetry.mjs |
 | contradictory | Purpose-health windowDays must be converted to a floored integer bounded from 1 through 365 before it is used in database queries. | scripts/lib/store/purpose-health.mjs |
 | untested | Round-2-or-later orphan-introduced and event-wiring-symmetry passes must consume the already validated in-memory ledger rather than independently parsing the ledger file. | scripts/lib/audit/legacy-production-audit.mjs |
@@ -840,7 +839,7 @@ pie title Active invariants by kind
 | `scripts/lib/final-review-credit.mjs` | 0 | 0 | 7 |
 | `scripts/lib/final-review/envelope.mjs` | 0 | 0 | 10 |
 | `scripts/lib/final-review/gap-projection.mjs` | 1 | 0 | 7 |
-| `scripts/lib/final-review/scope.mjs` | 0 | 2 | 4 |
+| `scripts/lib/final-review/scope.mjs` | 0 | 1 | 5 |
 | `scripts/lib/finalize-outcomes.mjs` | 1 | 0 | 6 |
 | `scripts/lib/find-rmsync-sites.mjs` | 0 | 0 | 6 |
 | `scripts/lib/finding-match.mjs` | 3 | 0 | 18 |
