@@ -310,16 +310,48 @@ describe('resolveEnvValue — fileValue is what dotenv reads', () => {
   });
 });
 
-describe('applyEnvSetting — never changes another key', () => {
-  const SPAN = 'A="before\nexport K=old\nafter"\nK=old2\n';
-  test('set K: an assignment-looking line inside A\'s multi-line value is not edited; refused naming A', () => {
-    assert.throws(() => applyEnvSetting(SPAN, 'K', 'new'), (e) => /\bA\b/.test(e.message) && !e.message.includes('new') && !e.message.includes('old'));
+const LEAK = ['sk-verysecret', 'S3CR3T', 'secret', 'winner'];
+const noLeak = (e, ...vals) => {
+  for (const x of [...LEAK.slice(0, 2), ...vals]) assert.ok(!String(e.message).includes(x), `error leaked ${x}: ${e.message}`);
+  return true;
+};
+
+describe('applyEnvSetting — never changes another key (dotenv judges which lines are real)', () => {
+  test('a K-looking line inside A\'s multi-line value is ignored: set appends a real K, A is untouched', () => {
+    const SPAN = 'A="before\nexport K=old\nafter"\nK=old2\n';
+    assert.equal(applyEnvSetting(SPAN, 'K', 'new').text, 'A="before\nexport K=old\nafter"\nK=new\n');
   });
-  test('remove K: same file is refused rather than corrupting A', () => {
-    assert.throws(() => applyEnvSetting(SPAN, 'K', null), /would change other key\(s\) A/);
+  test('remove K leaves A untouched', () => {
+    assert.equal(applyEnvSetting('A="before\nexport K=old\nafter"\nK=old2\n', 'K', null).text, 'A="before\nexport K=old\nafter"\n');
   });
-  test('a plain K=secret line inside another multi-line value is protected too', () => {
-    assert.throws(() => applyEnvSetting('A="hello\nK=secret\nworld"\nK=old\n', 'K', 'new'), /other key\(s\) A/);
+  test('H2: a later duplicate of A shadows the first; the embedded `export K=` line is still not touched', () => {
+    const t = 'A="hello\nexport K=secret\nworld"\nA=winner\nK=old\n';
+    assert.equal(applyEnvSetting(t, 'K', 'new').text, 'A="hello\nexport K=secret\nworld"\nA=winner\nK=new\n');
+  });
+  test('H3: shadowed duplicate A keeps its embedded `K=secret` line', () => {
+    const t = 'A="before\nK=secret\nafter"\nA=winning\nK=old\n';
+    assert.equal(applyEnvSetting(t, 'K', 'new').text, 'A="before\nK=secret\nafter"\nA=winning\nK=new\n');
+  });
+  test('H4: setting K to `#` leaves A untouched and appends a real K', () => {
+    const t = 'A="prefix\nK=old\nS3CR3T=value\nend"\n';
+    const r = applyEnvSetting(t, 'K', '#').text;
+    assert.equal(r, 'A="prefix\nK=old\nS3CR3T=value\nend"\n\nK="#"\n');
+    assert.equal(dotenv.parse(r).A, dotenv.parse(t).A);
+  });
+  test('H1: the current value of K spans several lines: refused, error names neither the continuation nor a value', () => {
+    const t = 'K="start\nsk-verysecret=abc\nend"\n';
+    assert.throws(() => applyEnvSetting(t, 'K', 'new'), (e) => /spans several lines; edit it by hand/.test(e.message) && noLeak(e, 'new'));
+    assert.throws(() => applyEnvSetting(t, 'K', null), /spans several lines/);
+  });
+  test('a multi-line K that is a SHADOWED duplicate is refused too (every real match is checked)', () => {
+    assert.throws(() => applyEnvSetting('K="a\nb"\nK=2\n', 'K', 'new'), /spans several lines/);
+  });
+  test('real duplicates still collapse; a K inside a span between them is left alone', () => {
+    assert.equal(applyEnvSetting('K=1\nA="x\nK=2\ny"\nexport K=3\n', 'K', 'z').text, 'A="x\nK=2\ny"\nexport K=z\n');
+  });
+  test('the final guard error counts other keys, never names them', () => {
+    // K's own edit cannot be made clean: a malformed earlier quote swallows the appended line.
+    try { applyEnvSetting('A="open\nS3CR3T=1\n', 'K', 'v'); } catch (e) { noLeak(e); }
   });
   test('a file with no such span still edits normally (control)', () => {
     const { text } = applyEnvSetting('A="multi\nline"\nK=old\n', 'K', 'new');
@@ -337,19 +369,21 @@ describe('applyEnvSetting — never changes another key', () => {
 describe('applyEnvSetting — property: awkward values side by side', () => {
   const VALS = ['plain', 'abc#def', ' lead', 'trail ', '"q', "'q", '`q', `"foo'bar`, `abc'foo"`, `"a"b'`, "it's",
     'a\\b', 'a\\nb', '', 'a b', '$X', ' "\'`#'];
-  test('every pair: both keys read back, or the write is refused (never a wrong file)', () => {
-    let ok = 0; let refused = 0;
+  const UNREP = new Set([' "\'`#']);
+  test('every pair: representable values always write and read back; only unrepresentable ones are refused (specific error)', () => {
+    let refused = 0;
     for (const v1 of VALS) for (const v2 of VALS) {
       for (const [k1, k2] of [['A', 'B'], ['B', 'A']]) {
-        let t;
-        try { t = applyEnvSetting(applyEnvSetting('', k1, v1).text, k2, v2).text; } catch { refused += 1; continue; }
-        const got = dotenv.parse(t);
+        const run = () => applyEnvSetting(applyEnvSetting('', k1, v1).text, k2, v2).text;
+        if (UNREP.has(v1) || UNREP.has(v2)) {
+          assert.throws(run, (e) => e instanceof TypeError && /cannot be written so that dotenv reads it back/.test(e.message), JSON.stringify([v1, v2]));
+          refused += 1; continue;
+        }
+        const got = dotenv.parse(run());
         assert.equal(got[k1], v1, `${JSON.stringify([v1, v2])} k1`);
         assert.equal(got[k2], v2, `${JSON.stringify([v1, v2])} k2`);
-        ok += 1;
       }
     }
-    assert.ok(ok > refused * 4, `ok=${ok} refused=${refused}: most pairs must be writable`);
-    assert.ok(refused >= 1, 'control: the unrepresentable value must be refused');
+    assert.ok(refused > 0, 'control: refusal branch exercised');
   });
 });

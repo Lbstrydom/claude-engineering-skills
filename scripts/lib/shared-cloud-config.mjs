@@ -510,9 +510,12 @@ export function writeSharedEnv(filePath, managedVars, { mode = 0o600 } = {}) {
   const bad = Object.keys(intended).filter((k) => got[k] !== intended[k]);
   const extra = Object.keys(got).filter((k) => !Object.hasOwn(intended, k));
   if (bad.length || extra.length) {
+    // Name only keys from the fixed managed list; other names may be fragments of a secret.
+    const named = bad.filter((k) => SHARED_VARS.includes(k));
+    const others = bad.length - named.length + extra.length;
     throw new Error(
-      `writeSharedEnv: dotenv would not read the finished file as intended (key(s): ${[...bad, ...extra].join(', ')}). ` +
-      'The existing file was left untouched; values are not shown.');
+      `writeSharedEnv: dotenv would not read the finished file as intended (managed key(s): ${named.join(', ') || 'none'}; ` +
+      `${others} other key(s) affected). The existing file was left untouched; values and other names are not shown.`);
   }
   // Atomic write with secure mode at open (file-io.mjs extension).
   atomicWriteFileSync(filePath, text, { mode });

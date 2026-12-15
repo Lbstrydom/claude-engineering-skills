@@ -296,26 +296,37 @@ describe('writeSharedEnv', () => {
     assert.equal(parsed.OPENAI_API_KEY, m.OPENAI_API_KEY);
   });
 
-  it('property: every pair of awkward values (managed + preserved neighbours) reads back or the write is refused with the old file untouched', () => {
+  it('property: every pair of representable values writes and reads back; only the unrepresentable value is refused (specific error, old file untouched)', () => {
     const VALS = ['plain', 'abc#def', ' lead', 'trail ', '"q', "'q", '`q', `"foo'bar`, `abc'foo"`, `"a"b'`, "it's",
       'a\\b', 'a\\nb', 'x\ny', '', 'a b', ' "\'`#'];
-    let ok = 0; let refused = 0;
+    const UNREP = new Set([' "\'`#']);
+    let refused = 0;
     for (const v1 of VALS) for (const v2 of VALS) {
       const file = path.join(mkdtemp(), '.audit-loop.env');
       const oldText = 'EXTRA=`keep"it\'`\n';
       fs.writeFileSync(file, oldText);
-      try { writeSharedEnv(file, { AUDIT_DB_URL: v1, OPENAI_API_KEY: v2 }); } catch {
-        refused += 1;
+      const run = () => writeSharedEnv(file, { AUDIT_DB_URL: v1, OPENAI_API_KEY: v2 });
+      if (UNREP.has(v1) || UNREP.has(v2)) {
+        assert.throws(run, (e) => /no dotenv encoding reads this value back/.test(e.message), JSON.stringify([v1, v2]));
         assert.equal(fs.readFileSync(file, 'utf8'), oldText, 'refusal leaves the old file untouched');
-        continue;
+        refused += 1; continue;
       }
+      run();
       const p = parseEnvFile(file);
       assert.equal(p.AUDIT_DB_URL, v1, JSON.stringify([v1, v2]));
       assert.equal(p.OPENAI_API_KEY, v2, JSON.stringify([v1, v2]));
       assert.equal(p.EXTRA, 'keep"it\'');
-      ok += 1;
     }
-    assert.ok(ok > 200 && refused >= 1, `ok=${ok} refused=${refused}`);
+    assert.ok(refused > 0, 'control: refusal branch exercised');
+  });
+
+  it('a preserved multi-line secret value survives a rewrite unchanged (its inner `sk-verysecret=` line is not an assignment)', () => {
+    const file = path.join(mkdtemp(), '.audit-loop.env');
+    fs.writeFileSync(file, 'S3CR3T_KEY="line1\nsk-verysecret=abc\nline3"\n');
+    writeSharedEnv(file, { AUDIT_DB_URL: 'plain' });
+    const p = parseEnvFile(file);
+    assert.equal(p.S3CR3T_KEY, 'line1\nsk-verysecret=abc\nline3');
+    assert.equal(Object.keys(p).sort().join(','), 'AUDIT_DB_URL,S3CR3T_KEY');
   });
 
   it('rewriting the file twice leaves backslash-bearing values unchanged (no doubling per rewrite)', () => {

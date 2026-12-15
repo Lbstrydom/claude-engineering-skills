@@ -81,6 +81,32 @@ function encodeForDotenv(key, value) {
 }
 
 /**
+ * Is `lines[i]` (already matched by `keyRe`) a real assignment of `key`, per dotenv?
+ * Rename ONLY the key on that line to a probe name that occurs nowhere in the file
+ * and parse the whole file: if the probe shows up as a key it is a real assignment,
+ * otherwise the line sits inside another value and is ignored. A unique probe also
+ * sees through later duplicates of the same key. For a real assignment, parse the
+ * renamed line ALONE too: a different value means it spans several lines, and
+ * replacing one line would leave the rest behind as new assignments, so refuse.
+ * Errors name only `key`, never a value.
+ */
+function isRealAssignment(lines, i, key, eol) {
+  const all = lines.join(eol);
+  let probe = '__ENV_SETTING_PROBE__';
+  for (let n = 0; all.includes(probe); n++) probe = `__ENV_SETTING_PROBE_${n}__`;
+  const renamed = lines[i].replace(new RegExp(`^(\\s*(?:export\\s+)?)${escapeRegExp(key)}(?=\\s*=|:\\s)`), `$1${probe}`);
+  const probed = lines.slice();
+  probed[i] = renamed;
+  const whole = parseEnvText(probed.join(eol));
+  if (!Object.hasOwn(whole, probe)) return false;
+  const alone = parseEnvText(renamed);
+  if (!Object.hasOwn(alone, probe) || alone[probe] !== whole[probe]) {
+    throw new TypeError(`applyEnvSetting: the current value of ${key} spans several lines; edit it by hand. Nothing was written.`);
+  }
+  return true;
+}
+
+/**
  * Compute new `.env` contents after inserting / replacing / removing one key.
  *
  * @param {string} existingText - current file contents ('' when the file is absent)
@@ -116,8 +142,10 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
   // ALL matching lines. dotenv resolves a duplicated key to the LAST assignment,
   // so we must act on the last (audit H3): editing the first while a later dupe
   // wins would report success yet leave the effective value unchanged.
+  // Only REAL assignments count. A line the regex matches may sit inside another key's
+  // multi-line quoted value; dotenv is the judge of which, never a second parser here.
   const matchIdx = [];
-  lines.forEach((l, i) => { if (keyRe.test(l)) matchIdx.push(i); });
+  lines.forEach((l, i) => { if (keyRe.test(l) && isRealAssignment(lines, i, key, eol)) matchIdx.push(i); });
   // Keep the `export ` prefix of the line we replace (the last one, the one dotenv uses).
   const exportPrefix = matchIdx.length && /^\s*export\s/.test(lines[matchIdx[matchIdx.length - 1]]) ? 'export ' : '';
 
@@ -166,9 +194,10 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
   for (const k of Object.keys(before)) if (k !== key && after[k] !== before[k]) changedOthers.add(k);
   for (const k of Object.keys(after)) if (k !== key && !Object.hasOwn(before, k)) changedOthers.add(k);
   if (changedOthers.size) {
+    // Count only: a name dotenv discovers may be a fragment of a secret.
     throw new TypeError(
-      `applyEnvSetting: editing ${key} would change other key(s) ${[...changedOthers].join(', ')} ` +
-      '(an assignment-looking line inside a multi-line quoted value). Nothing was written; values are not shown.');
+      `applyEnvSetting: editing ${key} would change ${changedOthers.size} other key(s). ` +
+      'Nothing was written; names and values of the others are not shown.');
   }
   const ok = value === null ? !Object.hasOwn(after, key) : after[key] === value;
   if (!ok) {
