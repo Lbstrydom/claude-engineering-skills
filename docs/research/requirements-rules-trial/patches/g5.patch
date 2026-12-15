@@ -1,0 +1,126 @@
+diff --git a/scripts/bandit.mjs b/scripts/bandit.mjs
+index b86b8b32..016e3e1b 100644
+--- a/scripts/bandit.mjs
++++ b/scripts/bandit.mjs
+@@ -400,7 +400,7 @@ export function computeUserImpactReward(userImpact) {
+     audit_missed:         0.0, // rare at per-finding level — mostly a pass-level signal
+   }[userImpact.correlationType];
+ 
+-  if (base == null) return null;
++  if (!base) return null;
+ 
+   // Persona P0 carries more signal weight than P3
+   const personaWeight = {
+@@ -417,15 +417,16 @@ export function computeUserImpactReward(userImpact) {
+  * Lower = trivially dismissed or rubber-stamped.
+  */
+ export function deliberationSignal(resolution) {
++  const { claude_position: position, gpt_ruling: ruling } = resolution;
+   let signal = 0.5;
+ 
+-  if (resolution.claude_position === 'challenge' && resolution.gpt_ruling === 'sustain') {
++  if (position === 'challenge' && ruling === 'sustain') {
+     signal += 0.3;
+   }
+-  if (resolution.gpt_ruling === 'compromise') {
++  if (ruling === 'compromise') {
+     signal += 0.15;
+   }
+-  if (resolution.claude_position === 'accept' && resolution.gpt_ruling === 'sustain') {
++  if (position === 'accept' && ruling === 'sustain') {
+     signal -= 0.1;
+   }
+   if (resolution.ruling_rationale && resolution.ruling_rationale.length > 200) {
+diff --git a/scripts/lib/neighbourhood-query.mjs b/scripts/lib/neighbourhood-query.mjs
+index 61306e39..707c2672 100644
+--- a/scripts/lib/neighbourhood-query.mjs
++++ b/scripts/lib/neighbourhood-query.mjs
+@@ -562,9 +562,9 @@ export async function getIncidentNeighbourhoodForIntent(adapters, args, repoRoot
+ 
+   // 5. Intent-rephrasing fallback (R-Gemini-G2): only when length > 0
+   //    AND no path-overlap AND every cosine < 0.5
+-  const noOverlap = candidates.every(c => !c.pathOverlap);
++  const noPathOverlap = candidates.every(c => !c.pathOverlap);
+   const allLowCosine = candidates.length > 0 && candidates.every(c => c.cosineScore < 0.5);
+-  if (candidates.length > 0 && noOverlap && allLowCosine) {
++  if (candidates.length > 0 && noPathOverlap && allLowCosine) {
+     // Single Haiku rephrase attempt (R3-M3 spec — Zod schema)
+     // Best-effort: wrapped in try so a failure here doesn't kill /plan.
+     // `cli` backend (CLAUDE_BACKEND=cli) draws from the Max 20x Agent SDK credit.
+@@ -620,11 +620,7 @@ export async function getIncidentNeighbourhoodForIntent(adapters, args, repoRoot
+         + SEC_W.mitigation * r.mitigationBonus
+         + SEC_W.recency    * r.recencyDecay,
+     }))
+-    .sort((a, b) =>
+-      a.pathOverlap === b.pathOverlap
+-        ? b.compositeScore - a.compositeScore
+-        : (b.pathOverlap ? 1 : -1)
+-    )
++    .sort((a, b) => b.compositeScore - a.compositeScore)
+     .slice(0, k);
+ 
+   return {
+diff --git a/scripts/model-eval-discovery.mjs b/scripts/model-eval-discovery.mjs
+index b0d00467..9bf709e1 100644
+--- a/scripts/model-eval-discovery.mjs
++++ b/scripts/model-eval-discovery.mjs
+@@ -280,14 +280,14 @@ async function main() {
+   const payload = buildPayload();
+   const estTokensIn = Math.round(payload.payloadChars / 4);
+   console.error(`payload: ${payload.files.length} files from a183c3f + redacted plan = ${payload.payloadChars} chars (~${estTokensIn} tok in/call)`);
+-  let estTotal = 0;
++  let estimatedTotalUsd = 0;
+   for (const a of arms) {
+     const [pi, po] = PRICE_ESTIMATE[a.label] ?? [0.5, 2];
+     const est = N * ((estTokensIn * pi) / 1e6 + (3000 * po) / 1e6);
+-    estTotal += est;
++    estimatedTotalUsd += est;
+     console.error(`  arm ${a.label.padEnd(20)} model=${a.model}  ~$${est.toFixed(2)} for n=${N}${a.providerPreferences ? '  [pinned]' : ''}`);
+   }
+-  console.error(`  estimated total: ~$${estTotal.toFixed(2)} (excl. provider-side variation)`);
++  console.error(`  estimated total: ~$${estimatedTotalUsd.toFixed(2)} (excl. provider-side variation)`);
+   if (DRY_RUN) { console.error('dry-run: no calls made.'); process.exit(0); }
+ 
+   const perArmRecords = new Map(arms.map((a) => [a.label, []]));
+@@ -295,7 +295,7 @@ async function main() {
+     const client = await createOpenAIClient({
+       oss: {
+         baseURL: arm.baseUrl || baseUrl,
+-        apiKey: arm.apiKeyEnv ? (process.env[arm.apiKeyEnv] || '').trim() : apiKey,
++        apiKey: process.env[arm.apiKeyEnv]?.trim() || apiKey,
+       },
+     });
+     const records = perArmRecords.get(arm.label);
+diff --git a/scripts/skills-fit-check.mjs b/scripts/skills-fit-check.mjs
+index fdeb52ef..50acca9c 100644
+--- a/scripts/skills-fit-check.mjs
++++ b/scripts/skills-fit-check.mjs
+@@ -89,12 +89,14 @@ export function runFitCheck(args) {
+   return { exitCode: 0, report };
+ }
+ 
++const CARD_WIDTH = 63;
++
+ export function renderCard(report) {
+   const { profile, verdicts } = report;
+   const groups = groupByLabel(verdicts);
+   const lines = [];
+ 
+-  const bar = '═'.repeat(63);
++  const bar = '═'.repeat(CARD_WIDTH);
+   lines.push(bar);
+   lines.push('  Skills fit-check — your repo profile');
+   lines.push(bar);
+@@ -156,10 +158,8 @@ function main() {
+     process.stderr.write(`[skills-fit-check] ${error}\n`);
+     process.exit(exitCode);
+   }
+-  if (args.json) {
+-    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+-  } else if (!args.quiet) {
+-    process.stdout.write(renderCard(report) + '\n');
++  if (!args.quiet) {
++    process.stdout.write((args.json ? JSON.stringify(report, null, 2) : renderCard(report)) + '\n');
+   }
+   return finishAndExit(exitCode);
+ }

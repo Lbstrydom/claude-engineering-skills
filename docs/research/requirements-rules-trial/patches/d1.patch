@@ -1,0 +1,237 @@
+diff --git a/scripts/azure-doctor.mjs b/scripts/azure-doctor.mjs
+index cd60eda1..09bc36a3 100644
+--- a/scripts/azure-doctor.mjs
++++ b/scripts/azure-doctor.mjs
+@@ -15,15 +15,16 @@
+  * file owns only the shared state machine and per-target wiring (`TARGETS`).
+  *
+  * Safety invariants:
+- *   - **`--json` / non-TTY NEVER writes** (H7) — "does it write?" is a function of
+- *     TTY alone; no flag overrides it.
++ *   - **`--json` NEVER writes** (H7), whatever else is passed.
++ *   - `--fix` writes only on consent: a yes at the prompt, or `--yes` on the command
++ *     line for provisioning scripts. Without a TTY and without `--yes` it refuses.
+  *   - A terminal `unverified` probe preserves the configured value and offers no
+  *     replacement (H5).
+  *   - The provenance-invalidation warning is embed-only (it warns about the
+  *     architectural-memory vector space) and best-effort; a failed snapshot read
+  *     never blocks a valid config fix (M7).
+  *
+- * Usage: node scripts/azure-doctor.mjs [--target embed|gpt|claude] [--fix] [--json] [--candidate <name>]... [--env-file <path>]
++ * Usage: node scripts/azure-doctor.mjs [--target embed|gpt|claude] [--fix [--yes]] [--json] [--candidate <name>]... [--env-file <path>]
+  *        node scripts/azure-doctor.mjs --routes [--json]   # read-only route table + probes
+  *
+  * @module scripts/azure-doctor
+@@ -95,7 +96,7 @@ export const EXIT = Object.freeze({
+   FIXABLE: 3,     // report-only: a better candidate verified; run --fix to lock it in
+   UNVERIFIED: 4,  // transient/auth/transport — not a config problem
+   NONE_FOUND: 5,  // every tried candidate was unsupported; supply --candidate
+-  REFUSED_CI: 6,  // --fix without a TTY: refuse to auto-write
++  REFUSED_CI: 6,  // --fix without a TTY or --yes: refuse to auto-write
+   DECLINED: 130,  // user answered 'n' at the confirm prompt
+   // The effective deployment answers, but it is NOT the configured one: a
+   // higher-precedence layer (the launch environment) overrides .env with a
+@@ -182,7 +183,8 @@ function reportExitCode(result, configured) {
+ /**
+  * The doctor state machine. All effects injected via `deps`.
+  *
+- * @param {{target?:'embed'|'gpt'|'claude', fix?:boolean, json?:boolean, candidates?:string[]}} options
++ * @param {{target?:'embed'|'gpt'|'claude', fix?:boolean, yes?:boolean, json?:boolean, candidates?:string[]}} options
++ *   `yes` answers the `fix` confirmation in advance; it does nothing without `fix`.
+  * @param {{
+  *   azure: typeof azureConfig,
+  *   client: object,
+@@ -289,14 +291,14 @@ export async function runAzureDoctor(options, deps) {
+         `Run \`npm run azure:doctor -- --fix\` to lock it in.`);
+     return { exitCode: EXIT.FIXABLE, wrote: false };
+   }
+-  if (!deps.isTTY) {
+-    // --fix without a TTY: refuse to auto-write (H7/R3). Print the actionable suggestion.
++  if (!deps.isTTY && !options.yes) {
++    // Nobody to ask and no --yes: refuse to auto-write (H7/R3). Print the actionable suggestion.
+     out(`Refusing to auto-write without a TTY. Set ${ENV_KEY}=${result.selected} yourself, ` +
+-        `or run \`--fix\` interactively.`);
++        `run \`--fix\` interactively, or pass \`--fix --yes\` to accept the verified deployment.`);
+     return { exitCode: EXIT.REFUSED_CI, wrote: false };
+   }
+ 
+-  // TTY + --fix: provenance-invalidation warning (best-effort, M7) + confirm + write.
++  // --fix: provenance-invalidation warning (best-effort, M7) + confirm (unless --yes) + write.
+   // Embed-only: it warns about the architectural-memory VECTOR SPACE, which only
+   // the embedding deployment identity affects. A GPT/Claude deployment swap has
+   // no analogous derived-index-invalidation concern.
+@@ -313,10 +315,12 @@ export async function runAzureDoctor(options, deps) {
+         `— rebuild after: npm run arch:refresh -- --full`);
+   }
+ 
+-  const answer = (await deps.prompt(`Lock in ${ENV_KEY}=${result.selected} in ${deps.envPath}? [y/N] `)).trim();
+-  if (!/^y(es)?$/i.test(answer)) {
+-    out('Aborted — no changes written.');
+-    return { exitCode: EXIT.DECLINED, wrote: false };
++  if (!options.yes) {
++    const answer = (await deps.prompt(`Lock in ${ENV_KEY}=${result.selected} in ${deps.envPath}? [y/N] `)).trim();
++    if (!/^y(es)?$/i.test(answer)) {
++      out('Aborted — no changes written.');
++      return { exitCode: EXIT.DECLINED, wrote: false };
++    }
+   }
+ 
+   const existing = deps.readEnvFile(deps.envPath);
+@@ -340,10 +344,11 @@ export async function runAzureDoctor(options, deps) {
+ }
+ 
+ function parseArgs(argv) {
+-  const options = { target: 'embed', fix: false, json: false, routes: false, candidates: [], envFile: '.env' };
++  const options = { target: 'embed', fix: false, yes: false, json: false, routes: false, candidates: [], envFile: '.env' };
+   for (let i = 2; i < argv.length; i++) {
+     const a = argv[i];
+     if (a === '--fix') options.fix = true;
++    else if (a === '--yes') options.yes = true;
+     else if (a === '--json') options.json = true;
+     // `--routes` is a read-only REPORT mode, never a writer: it reports every
+     // Azure wire route (endpoint, final path, deployment, api-version,
+diff --git a/scripts/brainstorm-round.mjs b/scripts/brainstorm-round.mjs
+index 61c3969f..325325ac 100644
+--- a/scripts/brainstorm-round.mjs
++++ b/scripts/brainstorm-round.mjs
+@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
+ import { resolveModel, refreshModelCatalog } from './lib/model-resolver.mjs';
+ import { redactSecrets } from './lib/secret-patterns.mjs';
+ import { atomicWriteFileSync } from './lib/file-io.mjs';
++import { findRepoRootFromCwd } from './lib/assert-repo-root.mjs';
+ import { BrainstormEnvelopeWriteSchema, BRAINSTORM_PROVIDERS } from './lib/brainstorm/schemas.mjs';
+ import { callOpenAI } from './lib/brainstorm/openai-adapter.mjs';
+ import { callGemini } from './lib/brainstorm/gemini-adapter.mjs';
+@@ -80,6 +81,8 @@ FLAGS — brainstorm-round mode
+   --no-arch              Force-skip architecture context (unanchored ideation)
+   --with-artifact <path> Attach the focal artifact verbatim (plan/diff/module).
+                          Repeatable. Auto-attaches the repo policy pack.
++                         Relative to the current directory, else to the repo
++                         root, so it works from any subfolder of the repo.
+                          Sensitive paths are refused, never sent.
+   --no-policy            Suppress the auto-attached policy pack
+                          Default: auto-attach when the topic shows architecture intent
+@@ -110,6 +113,17 @@ OUTPUT
+ const WITH_CONTEXT_PER_FLAG_MAX = 8_000;
+ const WITH_CONTEXT_TOTAL_MAX = 24_000;
+ 
++/**
++ * A `--with-artifact` path as the repo-root-relative ref the loader takes. A relative path naming a file from the current
++ * directory means that file; anything else is passed on as typed and so reads as repo-relative. Containment and the
++ * sensitive-path refusal stay the loader's: a ref that climbs out of the repo still climbs out after the join.
++ */
++function toRepoRef(ref, repoRoot) {
++  if (!ref || path.isAbsolute(ref) || !fs.existsSync(path.resolve(ref))) return ref;
++  const here = path.relative(fs.realpathSync.native(repoRoot), fs.realpathSync.native(process.cwd()));
++  return path.join(here, ref);
++}
++
+ function parseArgs(argv) {
+   // Detect save mode: first non-flag argv = 'save'
+   let mode = 'brainstorm';
+@@ -476,7 +490,10 @@ async function runBrainstormMode(args) {
+   let policyBlock = '';
+   let artifactSummary = null;
+   if (args.withArtifact.length > 0) {
+-    const loaded = loadArtifacts(args.withArtifact, { repoRoot: process.cwd() });
++    // Contained in the repository, not in the current directory: from a package subfolder the plan under discussion is
++    // usually elsewhere in the repo.
++    const repoRoot = findRepoRootFromCwd();
++    const loaded = loadArtifacts(args.withArtifact.map((ref) => toRepoRef(ref, repoRoot)), { repoRoot });
+     artifactBlock = loaded.text;
+     for (const r of loaded.refused) {
+       process.stderr.write(`  [brainstorm] ⚠ artifact REFUSED (${r.reason}): ${r.path}\n`);
+@@ -488,7 +505,7 @@ async function runBrainstormMode(args) {
+       process.stderr.write(`  [brainstorm] ⚠ artifact TRUNCATED: ${a.path} — ~${a.sentChars} of ${a.totalChars} chars attached (per-artifact budget ${loaded.perArtifactTokens} tokens)\n`);
+     }
+     if (!args.noPolicy && loaded.attached.length > 0) {
+-      const pack = loadPolicyPack({ artifactPaths: loaded.attached.map(a => a.path) });
++      const pack = loadPolicyPack({ artifactPaths: loaded.attached.map(a => a.path), baseDir: repoRoot });
+       policyBlock = pack.text;
+       if (pack.text) {
+         process.stderr.write(`  [brainstorm] attached policy pack: ${pack.requirementCount} in-scope invariant(s), ${pack.sectionsIncluded.length} doc section(s), ~${pack.totalTokens} tokens${pack.ledgerStale ? ' (⚠ ledger may be stale)' : ''}\n`);
+diff --git a/scripts/lib/assert-repo-root.mjs b/scripts/lib/assert-repo-root.mjs
+index a7315809..1b48068e 100644
+--- a/scripts/lib/assert-repo-root.mjs
++++ b/scripts/lib/assert-repo-root.mjs
+@@ -177,6 +177,20 @@ export function findRepoRootFromScript(importMetaUrl) {
+   return findExpectedRoot(scriptPath);
+ }
+ 
++/**
++ * Nearest directory at or above `dir` that holds a `.git` entry, or null.
++ * Filesystem only, for when the git binary cannot answer.
++ *
++ * @param {string} dir absolute path
++ * @returns {string | null}
++ */
++function findGitEntryAncestor(dir) {
++  for (let current = dir; ; current = path.dirname(current)) {
++    if (fs.existsSync(path.join(current, '.git'))) return current;
++    if (path.dirname(current) === current) return null;
++  }
++}
++
+ /**
+  * Resolve the git repo root containing `startDir`, memoised per directory.
+  *
+@@ -197,11 +211,14 @@ export function findRepoRootFromScript(importMetaUrl) {
+  * separate change; this lives where a domain-neutral repo-root primitive
+  * belongs.
+  *
+- * Falls back to `startDir` outside a git checkout (tarball install, CI export)
+- * — the pre-existing behaviour, so a non-git consumer is unaffected.
++ * When git cannot answer (no git binary in a slim container, a checkout owned by
++ * another user, a cwd inside `.git`), the nearest ancestor holding a `.git` entry
++ * is the root: a directory in a main checkout, a file in a linked worktree. Only
++ * with no such ancestor (tarball install, CI export) is `startDir` itself the
++ * answer.
+  *
+  * @param {string} [startDir]
+- * @returns {string} absolute repo root, or the resolved startDir
++ * @returns {string} absolute repo root, or the resolved startDir when there is none
+  */
+ export function findRepoRootFromCwd(startDir = process.cwd()) {
+   const key = path.resolve(startDir);
+@@ -212,7 +229,7 @@ export function findRepoRootFromCwd(startDir = process.cwd()) {
+       cwd: key, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+     }).trim();
+   } catch {
+-    root = key;
++    root = findGitEntryAncestor(key) ?? key;
+   }
+   // A spawn per call would be paid on every plan write; the root cannot change
+   // for a given directory within one process.
+diff --git a/scripts/lib/model-eval/verdict.mjs b/scripts/lib/model-eval/verdict.mjs
+index 865d3c94..0897f76a 100644
+--- a/scripts/lib/model-eval/verdict.mjs
++++ b/scripts/lib/model-eval/verdict.mjs
+@@ -276,8 +276,17 @@ function requiredMetric(metrics, key) {
+   return v;
+ }
+ 
+-/** Ratio check that treats a zero-baseline-to-nonzero-candidate regression as
+- * a hard fail, never a silently-passing ratio of 1.
++/**
++ * The highest candidate rate accepted for a lower-is-better metric when the
++ * baseline rate is exactly 0. No ratio exists there, and demanding exactly 0
++ * would let one false positive on a large corpus sink an otherwise better
++ * candidate, so the floor falls back to this small absolute bound.
++ */
++const ZERO_BASELINE_RATE_ALLOWANCE = 0.02;
++
++/** Ratio check. Against a zero baseline a lower-is-better rate passes up to
++ * ZERO_BASELINE_RATE_ALLOWANCE; anything above it is a hard fail, never a
++ * silently-passing ratio of 1.
+  *
+  * Round-8 audit H3 fix — for a higher-is-better metric (recall) a zero
+  * baseline used to auto-pass UNCONDITIONALLY, so candidate=0 vs baseline=0
+@@ -288,7 +297,7 @@ function requiredMetric(metrics, key) {
+  */
+ function ratioWithinBound(candidateVal, baselineVal, maxRatio, { higherIsWorse }) {
+   if (baselineVal === 0) {
+-    return higherIsWorse ? candidateVal === 0 : candidateVal > 0;
++    return higherIsWorse ? candidateVal <= ZERO_BASELINE_RATE_ALLOWANCE : candidateVal > 0;
+   }
+   const ratio = candidateVal / baselineVal;
+   return higherIsWorse ? ratio <= maxRatio : ratio >= maxRatio;

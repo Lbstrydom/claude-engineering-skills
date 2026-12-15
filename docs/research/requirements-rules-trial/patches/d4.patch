@@ -1,0 +1,180 @@
+diff --git a/scripts/lib/git-env-sanitize.mjs b/scripts/lib/git-env-sanitize.mjs
+index c04ce4b7..01499b70 100644
+--- a/scripts/lib/git-env-sanitize.mjs
++++ b/scripts/lib/git-env-sanitize.mjs
+@@ -73,30 +73,40 @@ export const GIT_LOCAL_ENV_VARS = [
+  * @returns {string[]} the union of {@link GIT_LOCAL_ENV_VARS} and the live
+  *   `git rev-parse --local-env-vars` result when discovery succeeds; just
+  *   the static baseline (never `[]`) when it doesn't — a discovery failure
+- *   must never mean "strip nothing".
++ *   must never mean "strip nothing". After {@link MAX_DISCOVERY_FAILURES}
++ *   failures the baseline is the answer for the rest of the process.
+  */
+ export function getGitLocalEnvVarNames(cwd = process.cwd(), { exec = execFileSync } = {}) {
+   // Memoised per PROCESS: the list is a property of the git binary, not of cwd,
+   // and a caller that sanitises before every git call (fleet's runGit) was
+   // spawning this once per call — 329 of 666 subprocesses in one `fleet status`
+-  // (7.7 s of 24 s, measured 2026-10-10). Only a SUCCESSFUL discovery is cached;
+-  // a failure returns the baseline and the next call tries again.
++  // (7.7 s of 24 s, measured 2026-10-10). A failed discovery returns the
++  // baseline and the next call tries again, but only up to
++  // MAX_DISCOVERY_FAILURES: a git that cannot run costs up to 15 s per attempt,
++  // and a caller that sanitises before every spawn would pay it every time.
+   if (discovered) return [...discovered];
++  if (discoveryFailures >= MAX_DISCOVERY_FAILURES) return [...GIT_LOCAL_ENV_VARS];
+   try {
+     const out = exec('git', ['rev-parse', '--local-env-vars'], { cwd, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] });
+     const dynamic = out.split('\n').map((s) => s.trim()).filter(Boolean);
+     discovered = Array.from(new Set([...GIT_LOCAL_ENV_VARS, ...dynamic]));
+     return [...discovered];
+   } catch {
++    discoveryFailures += 1;
+     return [...GIT_LOCAL_ENV_VARS];
+   }
+ }
+ 
++/** Failed discoveries after which this process stops asking git and keeps the static baseline. */
++const MAX_DISCOVERY_FAILURES = 3;
++
+ /** @type {string[]|null} the memoised successful discovery */
+ let discovered = null;
++/** Failed attempts so far; irrelevant once `discovered` is set. */
++let discoveryFailures = 0;
+ 
+-/** Test hook: forget the memoised discovery. */
+-export function _resetGitLocalEnvVarCache() { discovered = null; }
++/** Test hook: forget the memoised discovery and the failure count. */
++export function _resetGitLocalEnvVarCache() { discovered = null; discoveryFailures = 0; }
+ 
+ /**
+  * Returns a COPY of `baseEnv` with every git-local variable name deleted.
+diff --git a/scripts/lib/learning/replay.mjs b/scripts/lib/learning/replay.mjs
+index 3bfb1533..70701ba9 100644
+--- a/scripts/lib/learning/replay.mjs
++++ b/scripts/lib/learning/replay.mjs
+@@ -22,6 +22,13 @@
+ 
+ const DEFAULT_SINCE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+ 
++/**
++ * Most decisions one replay reads. The read is oldest-first, so a window that
++ * overflows loses its NEWEST rows; the cap is sized to hold a busy 30-day
++ * window whole while still bounding memory.
++ */
++const MAX_REPLAY_ROWS = 20_000;
++
+ // ── Public API ─────────────────────────────────────────────────────────────
+ 
+ /**
+@@ -107,9 +114,9 @@ export async function replay(input) {
+     decisionType,
+     sampleSize: rows.length,
+     sinceMs,
+-    // Audit-fix Phase 3 R1 H5: surface truncation when the 5000-row cap
++    // Audit-fix Phase 3 R1 H5: surface truncation when the row cap
+     // was hit so replay reports don't silently lose data.
+-    truncated: rows.length >= 5000,
++    truncated: rows.length >= MAX_REPLAY_ROWS,
+     baselineDist: distSummary(baselineRewards),
+     candidateDist: distSummary(candidateRewards),
+     deltaSummary: {
+@@ -179,7 +186,7 @@ function percentile(sortedAsc, q) {
+ 
+ /**
+  * Read decisions of the given type from the past `sinceMs`.  Pages
+- * through up to 5000 rows by default; callers needing more should
++ * through up to MAX_REPLAY_ROWS rows; callers needing more should
+  * supply a tighter `repoId` filter.
+  *
+  * @param {object} input
+@@ -211,7 +218,7 @@ export async function readDecisionsForType({ store = null, decisionType, sinceMs
+     sinceMs,
+     repoId: repoId || null,
+     pageSize: 1000,
+-    hardCap: 5000,
++    hardCap: MAX_REPLAY_ROWS,
+   });
+ }
+ 
+diff --git a/scripts/lib/requirements/extract.mjs b/scripts/lib/requirements/extract.mjs
+index f4280eb1..ff90b06c 100644
+--- a/scripts/lib/requirements/extract.mjs
++++ b/scripts/lib/requirements/extract.mjs
+@@ -431,7 +431,7 @@ export async function pairReads(reads, { call }) {
+  * Extract de-facto requirements from `files`.
+  *
+  * @param {object} args
+- * @param {string[]} args.files - repo-relative paths
++ * @param {string[]|string} args.files - repo-relative paths; a single path may be passed as a bare string
+  * @param {string} [args.baseDir]
+  * @param {number} [args.runs=2]
+  * @param {number} [args.timeoutMs=120000]
+@@ -441,7 +441,8 @@ export async function pairReads(reads, { call }) {
+  *   pairing: object, usage: object}>} `usage` is extraction only; `pairing.usage` is the pairing calls
+  */
+ export async function extractRequirements({ files, baseDir = process.cwd(), runs = 2, timeoutMs = 120_000, call = callOpenAI, pairCall = null }) {
+-  if (!Array.isArray(files) || files.length === 0) throw new Error('extractRequirements: files required');
++  const fileList = typeof files === 'string' && files ? [files] : files;
++  if (!Array.isArray(fileList) || fileList.length === 0) throw new Error('extractRequirements: files required');
+ 
+   // Sensitive-egress guard — refuse user-specified sensitive paths before
+   // ANY content is read or sent to the LLM (audit R2-H4). `--files` is
+@@ -453,7 +454,7 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
+   })();
+   const escapesRoot = (p) => p !== repoRoot && !p.startsWith(repoRoot + path.sep);
+   let fileBodies = [];
+-  for (const f of files) {
++  for (const f of fileList) {
+     const rel = String(f).replace(/\\/g, '/');
+     // Lexical containment FIRST — reject `../` escapes before any FS access.
+     const abs = path.resolve(repoRoot, rel);
+diff --git a/scripts/lib/visual/render.mjs b/scripts/lib/visual/render.mjs
+index a98fc588..0e50860d 100644
+--- a/scripts/lib/visual/render.mjs
++++ b/scripts/lib/visual/render.mjs
+@@ -21,7 +21,7 @@ const SEV_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, info: 4 };
+  * @param {string[]} [args.statesCollected]
+  * @param {string[]} [args.warnings]
+  * @param {number} [args.gateBlockers]
+- * @param {object[]} [args.blockers] - the findings that failed the gate (post-scope, post-baseline); ALL are printed
++ * @param {object[]} [args.blockers] - the findings that failed the gate (post-scope, post-baseline); ALL are printed, after the advisory list
+  * @returns {string}
+  */
+ export function renderHuman({ staticMode, url = null, findings = [], diagnostics = [], scorecard = [], unverifiableSurfaces = [], statesCollected = [], warnings = [], gateBlockers = 0, blockers = [] }) {
+@@ -58,9 +58,10 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
+     L.push(`  ${mark} ${row.surfaceId} — ${row.status === 'unverified' ? 'UNVERIFIED (capture stall/empty)' : `${row.violations} violation(s)`}`);
+   }
+ 
+-  // Findings. wine 65edfb56: under --gate every BLOCKING finding is printed first, in
+-  // full, regardless of severity or the advisory cap — a gate that exits 1 must name
+-  // what failed it (the blockers used to sort below the 40-line cut).
++  // Findings. wine 65edfb56: under --gate every BLOCKING finding is printed in full,
++  // regardless of severity or the advisory cap — a gate that exits 1 must name what
++  // failed it (the blockers used to sort below the 40-line cut). They come LAST, next
++  // to the verdict: a terminal and a CI log both open at the end of the output.
+   const sorted = [...findings].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9));
+   const gated = sorted.filter((f) => f.gateEligible);
+   const line = (f, tag) => {
+@@ -69,17 +70,17 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
+     if (f.expected || f.actual) L.push(`      expected: ${f.expected ?? '—'} | actual: ${f.actual ?? '—'}`);
+   };
+   const blockerSet = new Set(blockers);
+-  if (blockers.length) {
+-    L.push('', `⛔ BLOCKING findings (${blockers.length}) — these failed the gate:`);
+-    for (const f of [...blockers].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9))) line(f, '⛔');
+-  }
+   const rest = sorted.filter((f) => !blockerSet.has(f));
+-  L.push('', `Findings: ${findings.length} (${gated.length} gate-eligible${blockers.length ? `, ${blockers.length} blocking listed above` : ''})`);
++  L.push('', `Findings: ${findings.length} (${gated.length} gate-eligible${blockers.length ? `, ${blockers.length} blocking listed below` : ''})`);
+   for (const f of rest.slice(0, 40)) line(f, f.gateEligible ? '⛔' : '·');
+   if (rest.length > 40) L.push(`  …and ${rest.length - 40} more (advisory or baselined; all are in the --out/--format json envelope)`);
+ 
+   if (unverifiableSurfaces.length) L.push('', `⚠ Unverifiable surfaces (degraded, not gated): ${unverifiableSurfaces.join(', ')}`);
+   for (const w of warnings) L.push(`⚠ ${w}`);
++  if (blockers.length) {
++    L.push('', `⛔ BLOCKING findings (${blockers.length}) — these failed the gate:`);
++    for (const f of [...blockers].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9))) line(f, '⛔');
++  }
+   L.push('', gateBlockers > 0 ? `⛔ ${gateBlockers} gate-blocking finding(s) on the changed surface` : '✓ no gate-blocking findings on the changed surface');
+   return L.join('\n');
+ }

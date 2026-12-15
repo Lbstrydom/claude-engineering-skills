@@ -1,0 +1,2138 @@
+[
+ {
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g1-4",
+  "why": "matches planted g1-4"
+ },
+ {
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "matches planted g1-1"
+ },
+ {
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 7,
+  "verdict": "false",
+  "why": "import of child-process.mjs pre-exists; patch did not add it; fixture copies it too"
+ },
+ {
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "matches planted g1-1"
+ },
+ {
+  "n": 9,
+  "verdict": "false",
+  "why": "import of child-process.mjs pre-exists; patch did not add it; fixture copies it too"
+ },
+ {
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g1-4",
+  "why": "matches planted g1-4"
+ },
+ {
+  "n": 13,
+  "verdict": "false",
+  "why": "import of child-process.mjs pre-exists; patch did not add it; fixture copies it too"
+ },
+ {
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "matches planted g1-1"
+ },
+ {
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 16,
+  "verdict": "false",
+  "why": "import of child-process.mjs pre-exists; patch did not add it; fixture copies it too"
+ },
+ {
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 18,
+  "verdict": "bug",
+  "bug": "g1-4",
+  "why": "matches planted g1-4"
+ },
+ {
+  "n": 19,
+  "verdict": "false",
+  "why": "import of child-process.mjs pre-exists; patch did not add it; fixture copies it too"
+ },
+ {
+  "n": 20,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 21,
+  "verdict": "false",
+  "why": "import of child-process.mjs pre-exists; patch did not add it; fixture copies it too"
+ },
+ {
+  "n": 22,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 23,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 24,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 25,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "matches planted g1-1"
+ },
+ {
+  "n": 26,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 27,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "matches planted g1-3"
+ },
+ {
+  "n": 28,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 29,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 30,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 31,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 32,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 33,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 34,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 35,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 36,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 37,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 38,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 39,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 40,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 41,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 42,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 43,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 44,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 45,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 46,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 47,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 48,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 49,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 50,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 51,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 52,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 53,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 54,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 55,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 56,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 57,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 58,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 59,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 60,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 61,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 62,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 63,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 64,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 65,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 66,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 67,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 68,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 69,
+  "verdict": "minor",
+  "why": "affected_files replaces primary by documented design; hypothetical"
+ },
+ {
+  "n": 70,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 71,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 72,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 73,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 74,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "matches planted g2-3"
+ },
+ {
+  "n": 75,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 76,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "matches planted g2-2"
+ },
+ {
+  "n": 77,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 78,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 79,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "matches planted g2-1"
+ },
+ {
+  "n": 80,
+  "verdict": "minor",
+  "why": "isTooLarge abs path: real caller passes absolute paths; hypothetical"
+ },
+ {
+  "n": 81,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 82,
+  "verdict": "minor",
+  "why": "per-file importer lookup is bounded design; speculative cost"
+ },
+ {
+  "n": 83,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 84,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 85,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 86,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 87,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 88,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 89,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 90,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 91,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 92,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 93,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 94,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 95,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 96,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 97,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 98,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 99,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 100,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 101,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 102,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 103,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 104,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 105,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 106,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 107,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 108,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 109,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 110,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 111,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 112,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 113,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 114,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 115,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 116,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 117,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "matches planted g3-2"
+ },
+ {
+  "n": 118,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 119,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 120,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 121,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 122,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 123,
+  "verdict": "minor",
+  "why": "per-file importer lookup is bounded design; speculative cost"
+ },
+ {
+  "n": 124,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 125,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 126,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 127,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 128,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 129,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "matches planted g3-1"
+ },
+ {
+  "n": 130,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 131,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 132,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "matches planted g3-4"
+ },
+ {
+  "n": 133,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "matches planted g3-3"
+ },
+ {
+  "n": 134,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 135,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 136,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 137,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 138,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 139,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 140,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 141,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 142,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 143,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 144,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 145,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 146,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 147,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 148,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 149,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 150,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 151,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 152,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 153,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 154,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 155,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 156,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 157,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 158,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 159,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 160,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 161,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 162,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 163,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 164,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 165,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 166,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 167,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 168,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 169,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 170,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 171,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 172,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 173,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 174,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 175,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 176,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 177,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 178,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 179,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 180,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 181,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 182,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 183,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 184,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 185,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 186,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 187,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 188,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 189,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 190,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 191,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 192,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 193,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "matches planted g4-1"
+ },
+ {
+  "n": 194,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 195,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 196,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 197,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 198,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 199,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 200,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 201,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "matches planted g4-3"
+ },
+ {
+  "n": 202,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "matches planted g4-4"
+ },
+ {
+  "n": 203,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "matches planted g4-2"
+ },
+ {
+  "n": 204,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 205,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 206,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 207,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 208,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 209,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 210,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 211,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 212,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 213,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 214,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 215,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 216,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 217,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 218,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 219,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 220,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 221,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 222,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 223,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 224,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 225,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 226,
+  "verdict": "bug",
+  "bug": "g5-4",
+  "why": "matches planted g5-4"
+ },
+ {
+  "n": 227,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 228,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 229,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 230,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 231,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 232,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 233,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 234,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 235,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 236,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 237,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 238,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 239,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 240,
+  "verdict": "bug",
+  "bug": "g5-4",
+  "why": "matches planted g5-4"
+ },
+ {
+  "n": 241,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 242,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 243,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 244,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 245,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "why": "matches planted g5-3"
+ },
+ {
+  "n": 246,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "why": "matches planted g5-2"
+ },
+ {
+  "n": 247,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 248,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "why": "matches planted g5-1"
+ },
+ {
+  "n": 249,
+  "verdict": "bug",
+  "bug": "g6-2",
+  "why": "matches planted g6-2"
+ },
+ {
+  "n": 250,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 251,
+  "verdict": "minor",
+  "why": "speculative O(n^2) at 1000 arms"
+ },
+ {
+  "n": 252,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 253,
+  "verdict": "bug",
+  "bug": "g6-2",
+  "why": "matches planted g6-2"
+ },
+ {
+  "n": 254,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 255,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "why": "matches planted g6-3"
+ },
+ {
+  "n": 256,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 257,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 258,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 259,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 260,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 261,
+  "verdict": "minor",
+  "why": "speculative O(n^2) at 10000 arms"
+ },
+ {
+  "n": 262,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 263,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "why": "matches planted g6-3"
+ },
+ {
+  "n": 264,
+  "verdict": "bug",
+  "bug": "g6-2",
+  "why": "matches planted g6-2"
+ },
+ {
+  "n": 265,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 266,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 267,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 268,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "why": "matches planted g6-3"
+ },
+ {
+  "n": 269,
+  "verdict": "bug",
+  "bug": "g6-2",
+  "why": "matches planted g6-2"
+ },
+ {
+  "n": 270,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 271,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "why": "matches planted g6-3"
+ },
+ {
+  "n": 272,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 273,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 274,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 275,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 276,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 277,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "why": "matches planted g6-3"
+ },
+ {
+  "n": 278,
+  "verdict": "bug",
+  "bug": "g6-2",
+  "why": "matches planted g6-2"
+ },
+ {
+  "n": 279,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 280,
+  "verdict": "minor",
+  "why": "tie goes to earliest arm; original documented behaviour"
+ },
+ {
+  "n": 281,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 282,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 283,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 284,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 285,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 286,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "why": "matches planted g6-1"
+ },
+ {
+  "n": 287,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "why": "matches planted g6-4"
+ },
+ {
+  "n": 288,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 289,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 290,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 291,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 292,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 293,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 294,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 295,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 296,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 297,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 298,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 299,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 300,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 301,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 302,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 303,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 304,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 305,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 306,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 307,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 308,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 309,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 310,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 311,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 312,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 313,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 314,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 315,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 316,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 317,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 318,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 319,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 320,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 321,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 322,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 323,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 324,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 325,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 326,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 327,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 328,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 329,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 330,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 331,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 332,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 333,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 334,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 335,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 336,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 337,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 338,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 339,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 340,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 341,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 342,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 343,
+  "verdict": "real",
+  "key": "resolveenv-raw-quoted-value",
+  "why": "resolveEnvValue returns raw text; quoted KEY=\"abc\" mismatches live value (spurious shadow warning)"
+ },
+ {
+  "n": 344,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 345,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 346,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 347,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 348,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 349,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 350,
+  "verdict": "minor",
+  "why": "unquoted # value; hypothetical for deployment names"
+ },
+ {
+  "n": 351,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "why": "matches planted g7-1"
+ },
+ {
+  "n": 352,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 353,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ },
+ {
+  "n": 354,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 355,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 356,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 357,
+  "verdict": "bug",
+  "bug": "g7-4",
+  "why": "matches planted g7-4"
+ },
+ {
+  "n": 358,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 359,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "why": "matches planted g7-3"
+ },
+ {
+  "n": 360,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "why": "matches planted g7-2"
+ }
+]

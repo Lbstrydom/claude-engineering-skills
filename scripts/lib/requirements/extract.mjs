@@ -19,6 +19,7 @@ import { resolveModel } from '../model-resolver.mjs';
 import { ASSERTION_MAX, REQUIREMENT_KINDS, RawExtractionItemSchema, withAssertion } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
 import { estimateTokens } from '../repo-context.mjs';
+import { contentHash } from './freshness.mjs';
 import { addUsage, newUsage, newPairingStats, mergePairingStats, pairRequirements, defaultPairingCall } from './pairing.mjs';
 
 const MERGE_THRESHOLD = 0.6;            // assertion jaccard sim to count as "same"
@@ -437,7 +438,7 @@ export async function pairReads(reads, { call }) {
  * @param {number} [args.timeoutMs=120000]
  * @param {Function} [args.call] extraction provider call (default `callOpenAI`; injected in tests)
  * @param {Function} [args.pairCall] pairing call (default: the production pairing call)
- * @returns {Promise<{candidates: object[], coveredFiles: string[], runsSucceeded: number, runsRequested: number,
+ * @returns {Promise<{candidates: object[], coveredFiles: string[], fileHashes: Record<string, string>, runsSucceeded: number, runsRequested: number,
  *   pairing: object, usage: object}>} `usage` is extraction only; `pairing.usage` is the pairing calls
  */
 export async function extractRequirements({ files, baseDir = process.cwd(), runs = 2, timeoutMs = 120_000, call = callOpenAI, pairCall = null }) {
@@ -453,6 +454,9 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
   })();
   const escapesRoot = (p) => p !== repoRoot && !p.startsWith(repoRoot + path.sep);
   let fileBodies = [];
+  // The hash of what was read, taken from the SAME bytes the model is shown (before redaction): a later edit on disk
+  // cannot make a rule look fresher than the text it came from.
+  const hashes = new Map();
   for (const f of files) {
     const rel = String(f).replace(/\\/g, '/');
     // Lexical containment FIRST — reject `../` escapes before any FS access.
@@ -478,7 +482,9 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
       throw new Error(`refusing a path whose resolved target is sensitive: ${rel} → ${realRel}`);
     }
     // Defence-in-depth: redact any secret-shaped content from the body.
-    fileBodies.push({ file: rel, body: redactSecrets(fs.readFileSync(abs, 'utf-8')) });
+    const bytes = fs.readFileSync(abs);
+    hashes.set(rel, contentHash(bytes));
+    fileBodies.push({ file: rel, body: redactSecrets(bytes.toString('utf-8')) });
   }
 
   // A single file larger than the chunk budget used to fail the whole run with
@@ -542,5 +548,7 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
       if (c.confidence === 'high') c.confidence = 'medium';
     }
   }
-  return { candidates, coveredFiles, runsSucceeded: ok.length, runsRequested: runs, pairing: paired.stats, usage };
+  // A hash only for a file that is covered: a half-read file must never look current.
+  const fileHashes = Object.fromEntries(coveredFiles.filter((f) => hashes.has(f)).map((f) => [f, hashes.get(f)]));
+  return { candidates, coveredFiles, fileHashes, runsSucceeded: ok.length, runsRequested: runs, pairing: paired.stats, usage };
 }

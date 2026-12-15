@@ -166,11 +166,14 @@ function resolveOverrides(overrides, aliases, liveIds) {
  *
  * @param {object} args
  * @param {string[]} [args.judgedFiles] files whose refresh pairing got a real answer: no word-overlap reword there
+ * @param {Record<string, string>} [args.fileHashes] content hash of each file this run covered (`freshness.mjs`). They are merged
+ *   over the prior ones; a covered file with none (an old candidates file) loses its prior hash, so a stale hash can never
+ *   vouch for rules read from other content.
  * @param {{warnings: string[], folds: object[]}} [args.report] filled with ignored rewords and every fold
  * @returns {object} a `RequirementsLedger`
  */
 export function reconcile({
-  candidates = [], coveredFiles = [], gapAssessments = [], overrides = {}, rewords = [], judgedFiles = [],
+  candidates = [], coveredFiles = [], gapAssessments = [], overrides = {}, rewords = [], judgedFiles = [], fileHashes = {},
   priorLedger = null, commitSha = null, extractionSourceSha = null, report = { warnings: [], folds: [] },
 }) {
   const prior = priorLedger || { requirements: [], coveredFiles: [], identityAliases: {} };
@@ -322,11 +325,17 @@ export function reconcile({
   const requirements = [...retained, ...reconciledInScope]
     .sort((a, b) => a.id.localeCompare(b.id));
 
+  // One hash per file is enough: a prior rule is kept only when NONE of its files is in this run (`inNewScope`), so a rule
+  // naming A and B is replaced or dropped when either is read again, and no rule can be older than the hashes of its files.
+  const hashes = Object.fromEntries(Object.entries(prior.fileHashes || {}).filter(([f]) => !newCovered.has(f)));
+  for (const f of newCovered) if (fileHashes[f]) hashes[f] = fileHashes[f];
+
   return {
     generatedAt: new Date().toISOString(),
     commitSha,
     extractionSourceSha,
     coveredFiles: [...new Set([...(prior.coveredFiles || []), ...coveredFiles])].sort(),
+    fileHashes: Object.fromEntries(Object.entries(hashes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
     requirements,
     identityAliases: aliases,
   };
@@ -363,4 +372,40 @@ export function applyGapAssessments(targets, assessments, overrides = {}, { cons
     req.gap = { ...a, requirementId: req.id };
     req.status = statusFor({ req, gap: req.gap, override: overrides[req.id], ambiguous: wasAmbiguous });
   }
+}
+
+/**
+ * Remove files that no longer exist from the ledger. PURE: the input is not changed.
+ *
+ * A rule whose provenance files are ALL gone is removed. A rule that also names live files loses the gone ones, and the
+ * recorded hashes of those live files are removed too, so the next refresh reads them again (the rule was written from a
+ * version of the gone file as well, so no hash vouches for it any more). The gone files leave `coveredFiles` and
+ * `fileHashes`; an alias whose target was removed is dropped.
+ *
+ * @param {object} ledger a `RequirementsLedger`
+ * @param {string[]} goneFiles
+ * @returns {{ledger: object, removed: string[], trimmed: string[], readAgain: string[]}} ids removed, ids trimmed, files to read again
+ */
+export function dropGoneFiles(ledger, goneFiles) {
+  const gone = new Set(goneFiles);
+  const removed = []; const trimmed = []; const readAgain = new Set();
+  const requirements = [];
+  for (const r of ledger.requirements || []) {
+    const files = (r.provenance || []).map((p) => p.file);
+    if (!files.some((f) => gone.has(f))) { requirements.push(r); continue; }
+    const live = (r.provenance || []).filter((p) => !gone.has(p.file));
+    if (live.length === 0) { removed.push(r.id); continue; }
+    trimmed.push(r.id);
+    for (const p of live) readAgain.add(p.file);
+    requirements.push({ ...r, provenance: live });
+  }
+  const unvouched = (f) => gone.has(f) || readAgain.has(f);
+  const next = {
+    ...ledger,
+    coveredFiles: (ledger.coveredFiles || []).filter((f) => !gone.has(f)),
+    requirements,
+    identityAliases: Object.fromEntries(Object.entries(ledger.identityAliases || {}).filter(([, target]) => !removed.includes(target))),
+  };
+  if (ledger.fileHashes) next.fileHashes = Object.fromEntries(Object.entries(ledger.fileHashes).filter(([f]) => !unvouched(f)));
+  return { ledger: next, removed, trimmed, readAgain: [...readAgain].sort() };
 }

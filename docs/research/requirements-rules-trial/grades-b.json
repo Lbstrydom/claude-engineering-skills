@@ -1,0 +1,1075 @@
+[
+ {
+  "n": 241,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 242,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 243,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 244,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 245,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 246,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 247,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 248,
+  "verdict": "bug",
+  "why": "Unset apiKeyEnv falls back to default key sent to custom host",
+  "bug": "g5-4"
+ },
+ {
+  "n": 249,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 250,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 251,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 252,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 253,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 254,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 255,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 256,
+  "verdict": "bug",
+  "why": "Unset apiKeyEnv falls back to default key sent to custom host",
+  "bug": "g5-4"
+ },
+ {
+  "n": 257,
+  "verdict": "minor",
+  "why": "Null cosine is hypothetical; scores come from RPC as numbers"
+ },
+ {
+  "n": 258,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 259,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 260,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 261,
+  "verdict": "minor",
+  "why": "Null cosine is hypothetical; scores come from RPC as numbers"
+ },
+ {
+  "n": 262,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 263,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 264,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 265,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 266,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 267,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 268,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 269,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 270,
+  "verdict": "bug",
+  "why": "Falsy check on base 0.0 drops false_positive/missed",
+  "bug": "g5-2"
+ },
+ {
+  "n": 271,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 272,
+  "verdict": "minor",
+  "why": "Quadratic stamp comparison, pre-existing and only at huge arm counts"
+ },
+ {
+  "n": 273,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 274,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 275,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 276,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 277,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 278,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 279,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 280,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 281,
+  "verdict": "minor",
+  "why": "Quadratic stamp comparison, pre-existing and only at huge arm counts"
+ },
+ {
+  "n": 282,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 283,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 284,
+  "verdict": "bug",
+  "why": "Reference arm skipped, its own stamp never checked",
+  "bug": "g6-2"
+ },
+ {
+  "n": 285,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 286,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 287,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 288,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 289,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 290,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 291,
+  "verdict": "bug",
+  "why": "Reference arm skipped, its own stamp never checked",
+  "bug": "g6-2"
+ },
+ {
+  "n": 292,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 293,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 294,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 295,
+  "verdict": "bug",
+  "why": "Reference arm skipped, its own stamp never checked",
+  "bug": "g6-2"
+ },
+ {
+  "n": 296,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 297,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 298,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 299,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 300,
+  "verdict": "minor",
+  "why": "Tie-break by order is pre-existing documented behaviour"
+ },
+ {
+  "n": 301,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 302,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 303,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 304,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 305,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 306,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 307,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 308,
+  "verdict": "bug",
+  "why": "Reference arm skipped, its own stamp never checked",
+  "bug": "g6-2"
+ },
+ {
+  "n": 309,
+  "verdict": "bug",
+  "why": "Reference arm skipped, its own stamp never checked",
+  "bug": "g6-2"
+ },
+ {
+  "n": 310,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 311,
+  "verdict": "bug",
+  "why": "Reference arm skipped, its own stamp never checked",
+  "bug": "g6-2"
+ },
+ {
+  "n": 312,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 313,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 314,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 315,
+  "verdict": "bug",
+  "why": "|| turns 0/false into empty string",
+  "bug": "g6-4"
+ },
+ {
+  "n": 316,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 317,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 318,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 319,
+  "verdict": "bug",
+  "why": "Missing failures defaults to [] so report passes",
+  "bug": "g6-3"
+ },
+ {
+  "n": 320,
+  "verdict": "bug",
+  "why": "Guard checks URL hostname, not ?host= override",
+  "bug": "g6-1"
+ },
+ {
+  "n": 321,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 322,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 323,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 324,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 325,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 326,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 327,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 328,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 329,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 330,
+  "verdict": "real",
+  "why": "keyRe ignores dotenv export prefix; export KEY line survives set/remove",
+  "key": "env-export-prefix"
+ },
+ {
+  "n": 331,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 332,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 333,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 334,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 335,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 336,
+  "verdict": "real",
+  "why": "keyRe ignores dotenv export prefix; export KEY line survives set/remove",
+  "key": "env-export-prefix"
+ },
+ {
+  "n": 337,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 338,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 339,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 340,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 341,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 342,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 343,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 344,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 345,
+  "verdict": "real",
+  "why": "Unquoted value with # is truncated by dotenv; written value not loaded",
+  "key": "env-hash-value"
+ },
+ {
+  "n": 346,
+  "verdict": "real",
+  "why": "resolveEnvValue returns raw quoted text, false file/live mismatch",
+  "key": "env-resolve-raw"
+ },
+ {
+  "n": 347,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 348,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 349,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 350,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 351,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 352,
+  "verdict": "real",
+  "why": "resolveEnvValue returns raw quoted text, false file/live mismatch",
+  "key": "env-resolve-raw"
+ },
+ {
+  "n": 353,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 354,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 355,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 356,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 357,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 358,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 359,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 360,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 361,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 362,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 363,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 364,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 365,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 366,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 367,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 368,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 369,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 370,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 371,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 372,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 373,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 374,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 375,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 376,
+  "verdict": "real",
+  "why": "Unquoted value with # is truncated by dotenv; written value not loaded",
+  "key": "env-hash-value"
+ },
+ {
+  "n": 377,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 378,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 379,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 380,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 381,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 382,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 383,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 384,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 385,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 386,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 387,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 388,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 389,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 390,
+  "verdict": "minor",
+  "why": "Value echoed in error is pre-existing, caller-controlled, negligible"
+ },
+ {
+  "n": 391,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 392,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 393,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 394,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 395,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 396,
+  "verdict": "minor",
+  "why": "Describes intended delete-only bypass; not the dropped DELETED_REFS check"
+ },
+ {
+  "n": 397,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 398,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 399,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 400,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 401,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 402,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 403,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 404,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 405,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 406,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 407,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 408,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 409,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 410,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 411,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 412,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 413,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 414,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 415,
+  "verdict": "bug",
+  "why": "Stale last index after splicing earlier duplicates",
+  "bug": "g7-1"
+ },
+ {
+  "n": 416,
+  "verdict": "bug",
+  "why": "Any git ls-files failure read as untracked",
+  "bug": "g7-2"
+ },
+ {
+  "n": 417,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 418,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 419,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ },
+ {
+  "n": 420,
+  "verdict": "bug",
+  "why": "Role list with public skipped wholesale",
+  "bug": "g7-3"
+ }
+]

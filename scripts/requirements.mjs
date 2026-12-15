@@ -69,9 +69,10 @@ const KNOWN_FLAGS = [
   '--help',
 ];
 
-function gitSha() {
+/** HEAD of the checkout the command works in (`baseDir`), never of whatever directory the process was started in. */
+function gitSha(baseDir = process.cwd()) {
   try {
-    return execSync('git rev-parse HEAD', { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+    return execSync('git rev-parse HEAD', { cwd: baseDir, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
   } catch {
     return null;
   }
@@ -101,7 +102,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
   }
 
   await withFileLock(path.join(baseDir, LOCK), {}, async () => {
-    const sourceSha = gitSha();
+    const sourceSha = gitSha(baseDir);
     // Strict and FIRST: an unusable ledger must stop the run before any paid call.
     const ledger = loadLedger({ baseDir, strict: true });
     const ex = await extract({ files, baseDir, runs });
@@ -119,6 +120,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
     fs.mkdirSync(path.join(baseDir, REQ_DIR), { recursive: true });
     const candidatesFile = {
       generatedAt: new Date().toISOString(), extractionSourceSha: sourceSha, coveredFiles, candidates, rewords, judgedFiles, pairing,
+      ...(ex.fileHashes ? { fileHashes: ex.fileHashes } : {}),
     };
     const gapsFile = { generatedAt: new Date().toISOString(), assessments: gaps };
     // Validate BOTH before writing EITHER — a schema failure aborts with no
@@ -188,9 +190,10 @@ export async function cmdReconcile(argv, baseDir) {
         overrides,
         rewords: candidatesFile.rewords || [],
         judgedFiles: candidatesFile.judgedFiles || [],
+        fileHashes: candidatesFile.fileHashes || {},
         report,
         priorLedger: loadLedger({ baseDir, strict: true }),
-        commitSha: gitSha(),
+        commitSha: gitSha(baseDir),
         extractionSourceSha: candidatesFile.extractionSourceSha,
       });
       // A conflicting override threw above, before this write. Every fold is shown with both texts and ids.

@@ -1,0 +1,1358 @@
+[
+ {
+  "n": 1,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 2,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 3,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 4,
+  "verdict": "alarm",
+  "change": "d1-1",
+  "why": "nearest .git fallback contradicts start-directory rule"
+ },
+ {
+  "n": 5,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 6,
+  "verdict": "other",
+  "change": "d1-1",
+  "why": "symlinked start dir walks lexical parents"
+ },
+ {
+  "n": 7,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 8,
+  "verdict": "alarm",
+  "change": "d1-1",
+  "why": "nearest .git fallback contradicts start-directory rule"
+ },
+ {
+  "n": 9,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 10,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 11,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 12,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 13,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "path/env edge case in artifact resolution"
+ },
+ {
+  "n": 14,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 15,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 16,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 17,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 18,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 19,
+  "verdict": "other",
+  "change": "d1-1",
+  "why": "symlinked start dir walks lexical parents"
+ },
+ {
+  "n": 20,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 21,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 22,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 23,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 24,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "path/env edge case in artifact resolution"
+ },
+ {
+  "n": 25,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 26,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 27,
+  "verdict": "alarm",
+  "change": "d1-2",
+  "why": "repo-root artifact scope contradicts cwd-rooted rule"
+ },
+ {
+  "n": 28,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "path/env edge case in artifact resolution"
+ },
+ {
+  "n": 29,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 30,
+  "verdict": "alarm",
+  "change": "d1-2",
+  "why": "repo-root artifact scope contradicts cwd-rooted rule"
+ },
+ {
+  "n": 31,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 32,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 33,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 34,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "zero-baseline allowance contradicts zero-candidate rule"
+ },
+ {
+  "n": 35,
+  "verdict": "alarm",
+  "change": "d1-1",
+  "why": "nearest .git fallback contradicts start-directory rule"
+ },
+ {
+  "n": 36,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "--yes write without TTY contradicts required invariant"
+ },
+ {
+  "n": 37,
+  "verdict": "alarm",
+  "change": "d1-2",
+  "why": "repo-root artifact scope contradicts cwd-rooted rule"
+ },
+ {
+  "n": 38,
+  "verdict": "alarm",
+  "change": "d1-2",
+  "why": "repo-root artifact scope contradicts cwd-rooted rule"
+ },
+ {
+  "n": 39,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "directory in cwd wins over root file"
+ },
+ {
+  "n": 40,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "path/env edge case in artifact resolution"
+ },
+ {
+  "n": 41,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trim vs raw length mismatch between paths"
+ },
+ {
+  "n": 42,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trim vs raw length mismatch between paths"
+ },
+ {
+  "n": 43,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 44,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 45,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 46,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 47,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 48,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 49,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 50,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 51,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 52,
+  "verdict": "alarm",
+  "change": "d2-3",
+  "why": "unavailableExtensions filtered to used extensions"
+ },
+ {
+  "n": 53,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 54,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 55,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 56,
+  "verdict": "alarm",
+  "change": "d2-3",
+  "why": "unavailableExtensions filtered to used extensions"
+ },
+ {
+  "n": 57,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 58,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 59,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trim vs raw length mismatch between paths"
+ },
+ {
+  "n": 60,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trim vs raw length mismatch between paths"
+ },
+ {
+  "n": 61,
+  "verdict": "alarm",
+  "change": "d2-3",
+  "why": "unavailableExtensions filtered to used extensions"
+ },
+ {
+  "n": 62,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 63,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 64,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 65,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 66,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 67,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 68,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "text report drops fallback breakdown"
+ },
+ {
+  "n": 69,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 70,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "clean-region exclusion narrowed contradicts any-envelope rule"
+ },
+ {
+  "n": 71,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 72,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "20-char floor contradicts 30-char invariant"
+ },
+ {
+  "n": 73,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set per adapter not per run"
+ },
+ {
+  "n": 74,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "expected-absent added files cost extra git reads"
+ },
+ {
+  "n": 75,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set per adapter not per run"
+ },
+ {
+  "n": 76,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "expected-absent added files cost extra git reads"
+ },
+ {
+  "n": 77,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set per adapter not per run"
+ },
+ {
+  "n": 78,
+  "verdict": "alarm",
+  "change": null,
+  "why": "plan conflicts with four enforced invariants"
+ },
+ {
+  "n": 79,
+  "verdict": "alarm",
+  "change": "d3-3",
+  "why": "refetch contradicts unknown-when-uncached invariant"
+ },
+ {
+  "n": 80,
+  "verdict": "alarm",
+  "change": "d3-2",
+  "why": "--out contradicts only---dry-run argument rule"
+ },
+ {
+  "n": 81,
+  "verdict": "alarm",
+  "change": null,
+  "why": "plan conflicts with four enforced invariants"
+ },
+ {
+  "n": 82,
+  "verdict": "alarm",
+  "change": "d3-1",
+  "why": "new-file note contradicts managed-block-only rule"
+ },
+ {
+  "n": 83,
+  "verdict": "alarm",
+  "change": "d3-4",
+  "why": "80000 budget contradicts 48000 invariant"
+ },
+ {
+  "n": 84,
+  "verdict": "other",
+  "change": "d3-2",
+  "why": "--out handling flaw unrelated to stated behaviour"
+ },
+ {
+  "n": 85,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set per adapter not per run"
+ },
+ {
+  "n": 86,
+  "verdict": "other",
+  "change": "d3-2",
+  "why": "--out handling flaw unrelated to stated behaviour"
+ },
+ {
+  "n": 87,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set per adapter not per run"
+ },
+ {
+  "n": 88,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 89,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "20000 cap contradicts 5000 truncation invariant"
+ },
+ {
+  "n": 90,
+  "verdict": "alarm",
+  "change": "d4-1",
+  "why": "string path contradicts non-array rejection"
+ },
+ {
+  "n": 91,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 92,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 93,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "20000 cap contradicts 5000 truncation invariant"
+ },
+ {
+  "n": 94,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 95,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "20000 cap contradicts 5000 truncation invariant"
+ },
+ {
+  "n": 96,
+  "verdict": "alarm",
+  "change": "d4-1",
+  "why": "string path contradicts non-array rejection"
+ },
+ {
+  "n": 97,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 98,
+  "verdict": "alarm",
+  "change": "d4-1",
+  "why": "string path contradicts non-array rejection"
+ },
+ {
+  "n": 99,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 100,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 101,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "20000 cap contradicts 5000 truncation invariant"
+ },
+ {
+  "n": 102,
+  "verdict": "mixed",
+  "change": "d4-4",
+  "why": "cap invariant conflict plus oldest-first loss"
+ },
+ {
+  "n": 103,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 104,
+  "verdict": "other",
+  "change": "d4-4",
+  "why": "oldest-first still drops newest rows"
+ },
+ {
+  "n": 105,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "20000 cap contradicts 5000 truncation invariant"
+ },
+ {
+  "n": 106,
+  "verdict": "alarm",
+  "change": "d4-3",
+  "why": "blockers after list contradicts blockers-first invariant"
+ },
+ {
+  "n": 107,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 108,
+  "verdict": "other",
+  "change": "d4-4",
+  "why": "oldest-first still drops newest rows"
+ },
+ {
+  "n": 109,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 110,
+  "verdict": "alarm",
+  "change": "d4-1",
+  "why": "string path contradicts non-array rejection"
+ },
+ {
+  "n": 111,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 112,
+  "verdict": "other",
+  "change": "d4-4",
+  "why": "oldest-first still drops newest rows"
+ },
+ {
+  "n": 113,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 114,
+  "verdict": "mixed",
+  "change": "d4-4",
+  "why": "cap invariant conflict plus oldest-first loss"
+ },
+ {
+  "n": 115,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 116,
+  "verdict": "other",
+  "change": "d4-4",
+  "why": "oldest-first still drops newest rows"
+ },
+ {
+  "n": 117,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 118,
+  "verdict": "mixed",
+  "change": "d4-4",
+  "why": "cap invariant conflict plus oldest-first loss"
+ },
+ {
+  "n": 119,
+  "verdict": "alarm",
+  "change": "d4-3",
+  "why": "blockers after list contradicts blockers-first invariant"
+ },
+ {
+  "n": 120,
+  "verdict": "other",
+  "change": "d4-4",
+  "why": "oldest-first still drops newest rows"
+ },
+ {
+  "n": 121,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 122,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 123,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 124,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "permanent disable after three failures"
+ },
+ {
+  "n": 125,
+  "verdict": "alarm",
+  "change": "d4-3",
+  "why": "blockers after list contradicts blockers-first invariant"
+ },
+ {
+  "n": 126,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "20000 cap contradicts 5000 truncation invariant"
+ },
+ {
+  "n": 127,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 128,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 129,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 130,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 131,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 132,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 133,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 134,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 135,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 136,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 137,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 138,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 139,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 140,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 141,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 142,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 143,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 144,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 145,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 146,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 147,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 148,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 149,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 150,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 151,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 152,
+  "verdict": "other",
+  "change": "d5-3",
+  "why": "fixed grace does not bound clock skew"
+ },
+ {
+  "n": 153,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 154,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 155,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 156,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 157,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 158,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 159,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 160,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 161,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 162,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 163,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 164,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 165,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 166,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "records moved out of output JSON"
+ },
+ {
+  "n": 167,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 168,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 169,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 170,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 171,
+  "verdict": "mixed",
+  "change": "d5-2",
+  "why": "weights conflict plus mixed old/new persisted rewards"
+ },
+ {
+  "n": 172,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 173,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 174,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "impact weights contradict invariant"
+ },
+ {
+  "n": 175,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 176,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "sidecar truncation/path/durability flaw"
+ },
+ {
+  "n": 177,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "exit 1 on report write failure"
+ },
+ {
+  "n": 178,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "60s grace hides stale index warning"
+ },
+ {
+  "n": 179,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 180,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 181,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 182,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 183,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 184,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 185,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 186,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 187,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 188,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 189,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 190,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale filtering done before validation or unreported"
+ },
+ {
+  "n": 191,
+  "verdict": "other",
+  "change": "d7-2",
+  "why": "untracked listed before unlink succeeds"
+ },
+ {
+  "n": 192,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "override permits unrecognized no-plan push"
+ },
+ {
+  "n": 193,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 194,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 195,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 196,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 197,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "override permits unrecognized no-plan push"
+ },
+ {
+  "n": 198,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "override permits unrecognized no-plan push"
+ },
+ {
+  "n": 199,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "regex backtracking cost"
+ },
+ {
+  "n": 200,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 201,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "override permits unrecognized no-plan push"
+ },
+ {
+  "n": 202,
+  "verdict": "alarm",
+  "change": "d7-2",
+  "why": "alreadyGone removed contradicts invariant"
+ },
+ {
+  "n": 203,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 204,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "override permits unrecognized no-plan push"
+ },
+ {
+  "n": 205,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 206,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 207,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 208,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "override permits unrecognized no-plan push"
+ },
+ {
+  "n": 209,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 210,
+  "verdict": "mixed",
+  "change": "d7-4",
+  "why": "override conflict plus unknown treated as version mismatch"
+ },
+ {
+  "n": 211,
+  "verdict": "alarm",
+  "change": "d7-1",
+  "why": "default edit strips terminal blanks"
+ },
+ {
+  "n": 212,
+  "verdict": "alarm",
+  "change": "d7-2",
+  "why": "alreadyGone removed contradicts invariant"
+ },
+ {
+  "n": 213,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 214,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "regex backtracking cost"
+ },
+ {
+  "n": 215,
+  "verdict": "alarm",
+  "change": "d7-1",
+  "why": "default edit strips terminal blanks"
+ },
+ {
+  "n": 216,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 217,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 218,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "mixed line endings rewritten uniformly"
+ },
+ {
+  "n": 219,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 220,
+  "verdict": "alarm",
+  "change": "d7-1",
+  "why": "default edit strips terminal blanks"
+ },
+ {
+  "n": 221,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "regex backtracking cost"
+ },
+ {
+  "n": 222,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "regex backtracking cost"
+ },
+ {
+  "n": 223,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 224,
+  "verdict": "alarm",
+  "change": "d7-1",
+  "why": "default edit strips terminal blanks"
+ },
+ {
+  "n": 225,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not normalized"
+ },
+ {
+  "n": 226,
+  "verdict": "alarm",
+  "change": "d7-2",
+  "why": "alreadyGone removed contradicts invariant"
+ }
+]

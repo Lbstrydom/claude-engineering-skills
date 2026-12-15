@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus, applyGapAssessments } from '../scripts/lib/requirements/ledger.mjs';
+import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus, applyGapAssessments, dropGoneFiles } from '../scripts/lib/requirements/ledger.mjs';
 import { OverridesSchema } from '../scripts/lib/requirements/schema.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -518,5 +518,103 @@ describe('reconcile — word-overlap reword is skipped in judged files', () => {
     assert.deepEqual(reconcile({ candidates: [c], coveredFiles: [F], priorLedger: prior }).requirements.map((r) => r.id), [OLD]);
     assert.deepEqual(reconcile({ candidates: [c], coveredFiles: [F], priorLedger: prior, judgedFiles: [F] }).requirements.map((r) => r.id), [NEW]);
     assert.deepEqual(reconcile({ candidates: [c], coveredFiles: [F], priorLedger: prior, judgedFiles: ['other.mjs'] }).requirements.map((r) => r.id), [OLD]);
+  });
+});
+
+// ── per-file content hashes (plan: docs/plans/rules-in-audits.md §2.2, Phase 1) ─────────────────────────────────
+const H = (c) => c.repeat(64);
+const candIn = (id, files, over = {}) => cand({
+  id, assertion: `The ${id} rule holds for every input.`, provenance: files.map((file) => ({ file, anchor: 'fn' })), ...over,
+});
+
+describe('reconcile — fileHashes', () => {
+  it('records the hashes of the files it covered', () => {
+    const l = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'])], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': H('a') } });
+    assert.deepEqual(l.fileHashes, { 'a.mjs': H('a') });
+  });
+
+  it('merges the new hashes over the prior ones and keeps the hash of a file this run did not cover', () => {
+    const prior = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs']), candIn('REQ-correctness-bbbbbbbb', ['b.mjs'])], coveredFiles: ['a.mjs', 'b.mjs'], fileHashes: { 'a.mjs': H('1'), 'b.mjs': H('2') } });
+    const next = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'])], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': H('3') }, priorLedger: prior });
+    assert.deepEqual(next.fileHashes, { 'a.mjs': H('3'), 'b.mjs': H('2') });
+  });
+
+  it('a covered file without a hash (an old candidates file) loses its prior hash, and a hash for an uncovered file is ignored', () => {
+    const prior = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'])], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': H('1') } });
+    const next = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'])], coveredFiles: ['a.mjs'], priorLedger: prior, fileHashes: { 'z.mjs': H('9') } });
+    assert.deepEqual(next.fileHashes, {});
+  });
+
+  it('survives a write and a load, and an old ledger without the field still loads', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'req-hash-'));
+    try {
+      writeLedger(reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'])], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': H('a') } }), { baseDir: dir });
+      assert.deepEqual(loadLedger({ baseDir: dir, strict: true }).fileHashes, { 'a.mjs': H('a') });
+      const old = JSON.parse(fs.readFileSync(path.join(dir, '.requirements/ledger.json'), 'utf-8'));
+      delete old.fileHashes;
+      fs.writeFileSync(path.join(dir, '.requirements/ledger.json'), JSON.stringify(old));
+      assert.equal(loadLedger({ baseDir: dir, strict: true }).fileHashes, undefined);
+    } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+
+  it('a hash that is not 64 hex characters is refused at the write', () => {
+    const l = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'])], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': 'abc' } });
+    assert.throws(() => writeLedger(l, { baseDir: os.tmpdir() }), /schema validation/);
+  });
+
+  it('ONE HASH PER FILE IS ENOUGH — a rule naming A and B is never left beside the new hash of A, with or without a matching candidate', () => {
+    const files = ['a.mjs', 'b.mjs'];
+    const prior = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', files)], coveredFiles: files, fileHashes: { 'a.mjs': H('1'), 'b.mjs': H('2') } });
+    const oldText = prior.requirements[0].assertion;
+    // refreshed A with a candidate that matches the rule (its text changed)
+    const matched = reconcile({ candidates: [candIn('REQ-correctness-aaaaaaaa', ['a.mjs'], { assertion: 'The reworded rule now states the new behaviour.' })], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': H('3') }, priorLedger: prior });
+    assert.ok(matched.requirements.every((r) => r.assertion !== oldText), 'the old text is replaced, not kept beside the new hash');
+    // refreshed A with no candidate at all: the rule is dropped, not kept
+    const none = reconcile({ candidates: [candIn('REQ-correctness-cccccccc', ['a.mjs'])], coveredFiles: ['a.mjs'], fileHashes: { 'a.mjs': H('3') }, priorLedger: prior });
+    assert.ok(none.requirements.every((r) => r.assertion !== oldText));
+    assert.equal(none.fileHashes['a.mjs'], H('3'));
+  });
+});
+
+describe('dropGoneFiles', () => {
+  const ledgerOf = () => reconcile({
+    candidates: [
+      candIn('REQ-correctness-aaaaaaaa', ['gone.mjs']),
+      candIn('REQ-correctness-bbbbbbbb', ['gone.mjs', 'live.mjs']),
+      candIn('REQ-correctness-cccccccc', ['live.mjs']),
+      candIn('REQ-correctness-dddddddd', ['other.mjs']),
+    ],
+    coveredFiles: ['gone.mjs', 'live.mjs', 'other.mjs'], fileHashes: { 'gone.mjs': H('1'), 'live.mjs': H('2'), 'other.mjs': H('3') },
+    priorLedger: { requirements: [], coveredFiles: [], identityAliases: { 'REQ-correctness-eeeeeeee': 'REQ-correctness-aaaaaaaa', 'REQ-correctness-ffffffff': 'REQ-correctness-cccccccc' } },
+  });
+
+  it('removes a rule whose files are all gone, trims a rule with a live file, and leaves the rest', () => {
+    const before = ledgerOf();
+    const snapshot = JSON.stringify(before);
+    const { ledger, removed, trimmed } = dropGoneFiles(before, ['gone.mjs']);
+    assert.equal(JSON.stringify(before), snapshot, 'the input is not mutated');
+    assert.deepEqual(removed, ['REQ-correctness-aaaaaaaa']);
+    assert.deepEqual(trimmed, ['REQ-correctness-bbbbbbbb']);
+    assert.deepEqual(ledger.requirements.map((r) => r.id), ['REQ-correctness-bbbbbbbb', 'REQ-correctness-cccccccc', 'REQ-correctness-dddddddd']);
+    assert.deepEqual(ledger.requirements[0].provenance.map((p) => p.file), ['live.mjs']);
+  });
+
+  it('the gone file leaves coveredFiles and fileHashes; the hash of a trimmed rule\'s remaining file is removed so it is read again', () => {
+    const { ledger, readAgain } = dropGoneFiles(ledgerOf(), ['gone.mjs']);
+    assert.deepEqual(ledger.coveredFiles, ['live.mjs', 'other.mjs']);
+    assert.deepEqual(ledger.fileHashes, { 'other.mjs': H('3') });
+    assert.deepEqual(readAgain, ['live.mjs']);
+  });
+
+  it('an alias that pointed at a removed rule is dropped; one that points at a live rule stays', () => {
+    const { ledger } = dropGoneFiles(ledgerOf(), ['gone.mjs']);
+    assert.deepEqual(ledger.identityAliases, { 'REQ-correctness-ffffffff': 'REQ-correctness-cccccccc' });
+  });
+
+  it('with no gone files the ledger is returned unchanged', () => {
+    const l = ledgerOf();
+    const r = dropGoneFiles(l, []);
+    assert.deepEqual(r.ledger, l);
+    assert.deepEqual([r.removed, r.trimmed, r.readAgain], [[], [], []]);
   });
 });

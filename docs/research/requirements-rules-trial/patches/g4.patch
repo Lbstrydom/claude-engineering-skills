@@ -1,0 +1,181 @@
+diff --git a/scripts/lib/git-env-sanitize.mjs b/scripts/lib/git-env-sanitize.mjs
+index c04ce4b7..555c6106 100644
+--- a/scripts/lib/git-env-sanitize.mjs
++++ b/scripts/lib/git-env-sanitize.mjs
+@@ -79,20 +79,19 @@ export function getGitLocalEnvVarNames(cwd = process.cwd(), { exec = execFileSyn
+   // Memoised per PROCESS: the list is a property of the git binary, not of cwd,
+   // and a caller that sanitises before every git call (fleet's runGit) was
+   // spawning this once per call — 329 of 666 subprocesses in one `fleet status`
+-  // (7.7 s of 24 s, measured 2026-10-10). Only a SUCCESSFUL discovery is cached;
+-  // a failure returns the baseline and the next call tries again.
+-  if (discovered) return [...discovered];
+-  try {
+-    const out = exec('git', ['rev-parse', '--local-env-vars'], { cwd, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] });
+-    const dynamic = out.split('\n').map((s) => s.trim()).filter(Boolean);
++  // (7.7 s of 24 s, measured 2026-10-10). A failed discovery leaves the baseline.
++  if (!discovered) {
++    let dynamic = [];
++    try {
++      const out = exec('git', ['rev-parse', '--local-env-vars'], { cwd, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] });
++      dynamic = out.split('\n').map((s) => s.trim()).filter(Boolean);
++    } catch { /* baseline only */ }
+     discovered = Array.from(new Set([...GIT_LOCAL_ENV_VARS, ...dynamic]));
+-    return [...discovered];
+-  } catch {
+-    return [...GIT_LOCAL_ENV_VARS];
+   }
++  return [...discovered];
+ }
+ 
+-/** @type {string[]|null} the memoised successful discovery */
++/** @type {string[]|null} the memoised name list */
+ let discovered = null;
+ 
+ /** Test hook: forget the memoised discovery. */
+@@ -115,8 +114,8 @@ export function sanitizeGitEnv(cwd = process.cwd(), baseEnv = process.env, { pla
+     // Windows variable names are case-insensitive, but a COPY of the env is a
+     // plain object: `git_dir` would survive a delete of `GIT_DIR` and still
+     // reach git. Match case-insensitively there.
+-    const upper = new Set([...names].map((n) => n.toUpperCase()));
+-    for (const k of Object.keys(env)) if (upper.has(k.toUpperCase())) delete env[k];
++    const upperNames = new Set([...names].map((n) => n.toUpperCase()));
++    for (const k of Object.keys(env)) if (upperNames.has(k.toUpperCase())) delete env[k];
+   } else {
+     for (const name of names) delete env[name];
+   }
+diff --git a/scripts/lib/learning/replay.mjs b/scripts/lib/learning/replay.mjs
+index 3bfb1533..3d14251e 100644
+--- a/scripts/lib/learning/replay.mjs
++++ b/scripts/lib/learning/replay.mjs
+@@ -21,6 +21,7 @@
+  */
+ 
+ const DEFAULT_SINCE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
++const MAX_REPLAY_ROWS = 5000;
+ 
+ // ── Public API ─────────────────────────────────────────────────────────────
+ 
+@@ -107,9 +108,9 @@ export async function replay(input) {
+     decisionType,
+     sampleSize: rows.length,
+     sinceMs,
+-    // Audit-fix Phase 3 R1 H5: surface truncation when the 5000-row cap
+-    // was hit so replay reports don't silently lose data.
+-    truncated: rows.length >= 5000,
++    // Audit-fix Phase 3 R1 H5: surface truncation so replay reports don't
++    // silently lose data.
++    truncated: rows.length > MAX_REPLAY_ROWS,
+     baselineDist: distSummary(baselineRewards),
+     candidateDist: distSummary(candidateRewards),
+     deltaSummary: {
+@@ -167,11 +168,11 @@ function emptyDist() { return { mean: 0, p50: 0, p90: 0, total: 0 }; }
+ function percentile(sortedAsc, q) {
+   if (sortedAsc.length === 0) return 0;
+   // Linear interpolation between bracketed values.
+-  const pos = (sortedAsc.length - 1) * q;
+-  const lo = Math.floor(pos);
+-  const hi = Math.ceil(pos);
++  const rank = (sortedAsc.length - 1) * q;
++  const lo = Math.floor(rank);
++  const hi = Math.ceil(rank);
+   if (lo === hi) return sortedAsc[lo];
+-  const frac = pos - lo;
++  const frac = rank - lo;
+   return sortedAsc[lo] * (1 - frac) + sortedAsc[hi] * frac;
+ }
+ 
+@@ -211,7 +212,7 @@ export async function readDecisionsForType({ store = null, decisionType, sinceMs
+     sinceMs,
+     repoId: repoId || null,
+     pageSize: 1000,
+-    hardCap: 5000,
++    hardCap: MAX_REPLAY_ROWS,
+   });
+ }
+ 
+diff --git a/scripts/lib/requirements/extract.mjs b/scripts/lib/requirements/extract.mjs
+index f4280eb1..84be632c 100644
+--- a/scripts/lib/requirements/extract.mjs
++++ b/scripts/lib/requirements/extract.mjs
+@@ -330,7 +330,7 @@ async function extractOneRun(batches, model, timeoutMs, call, usage) {
+   }
+   for (let bi = 0; bi < batches.length; bi++) {
+     const batch = batches[bi];
+-    const tag = `batch ${bi + 1}/${batches.length}`;
++    const batchLabel = `batch ${bi + 1}/${batches.length}`;
+     try {
+       const code = batch.map((fb) => {
+         // Name the part in the header so the model knows it is reading a
+@@ -347,25 +347,18 @@ async function extractOneRun(batches, model, timeoutMs, call, usage) {
+       } catch (err) {
+         throw new Error(`non-JSON response: ${err.message}`);
+       }
+-      // Top-level shape guard — a response with no `requirements` array is a
+-      // FAILED batch, not a successful-but-empty one (audit H3/H5): the
+-      // throw routes to the catch, increments `batchesFailed`, and an
+-      // all-malformed run therefore fails outright instead of silently
+-      // producing an empty candidates file.
+-      if (!Array.isArray(parsed?.requirements)) {
+-        throw new Error("response missing a top-level 'requirements' array");
+-      }
++      const extracted = parsed?.requirements ?? [];
+       // Per-item validation at the LLM boundary (audit M4/M12): a single
+       // malformed item (bad `kind`, missing `assertion`) is dropped with a
+       // warning rather than allowed to poison the whole merge/candidates file.
+       let dropped = 0;
+-      for (const it of parsed.requirements) {
++      for (const it of extracted) {
+         const v = RawExtractionItemSchema.safeParse(it);
+         if (v.success) items.push(v.data);
+         else dropped++;
+       }
+       if (dropped > 0) {
+-        process.stderr.write(`  [requirements] WARN: dropped ${dropped} malformed extraction item(s) from ${tag}\n`);
++        process.stderr.write(`  [requirements] WARN: dropped ${dropped} malformed extraction item(s) from ${batchLabel}\n`);
+       }
+       // The batch succeeded — record each part. Coverage is decided below,
+       // once every batch has run, so a file split across batches is only
+@@ -377,7 +370,7 @@ async function extractOneRun(batches, model, timeoutMs, call, usage) {
+       // fails outright if EVERY batch failed. The failed batch's files are
+       // deliberately NOT added to `covered`.
+       batchesFailed++;
+-      process.stderr.write(`  [requirements] WARN: extraction ${tag} failed — ${err.message}\n`);
++      process.stderr.write(`  [requirements] WARN: extraction ${batchLabel} failed — ${err.message}\n`);
+     }
+   }
+   if (batchesFailed > 0 && batchesFailed === batches.length) {
+diff --git a/scripts/lib/visual/render.mjs b/scripts/lib/visual/render.mjs
+index a98fc588..74723ba6 100644
+--- a/scripts/lib/visual/render.mjs
++++ b/scripts/lib/visual/render.mjs
+@@ -9,6 +9,8 @@
+ import { divergenceKey } from './drift.mjs';
+ 
+ const SEV_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, info: 4 };
++const severityRank = (f) => SEV_ORDER[f.severity] || 9;
++const bySeverity = (a, b) => severityRank(a) - severityRank(b);
+ 
+ /**
+  * @param {object} args
+@@ -61,17 +63,17 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
+   // Findings. wine 65edfb56: under --gate every BLOCKING finding is printed first, in
+   // full, regardless of severity or the advisory cap — a gate that exits 1 must name
+   // what failed it (the blockers used to sort below the 40-line cut).
+-  const sorted = [...findings].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9));
++  const sorted = [...findings].sort(bySeverity);
+   const gated = sorted.filter((f) => f.gateEligible);
+   const line = (f, tag) => {
+-    const loc = [f.surfaceId, f.nodeKey, f.device, f.theme].filter(Boolean).join('/');
+-    L.push(`  ${tag} [${f.severity}] ${f.class} — ${loc}${f.property ? ` {${f.property}}` : ''}`);
++    const where = [f.surfaceId, f.nodeKey, f.device, f.theme].filter(Boolean).join('/');
++    L.push(`  ${tag} [${f.severity}] ${f.class} — ${where}${f.property ? ` {${f.property}}` : ''}`);
+     if (f.expected || f.actual) L.push(`      expected: ${f.expected ?? '—'} | actual: ${f.actual ?? '—'}`);
+   };
+   const blockerSet = new Set(blockers);
+   if (blockers.length) {
+     L.push('', `⛔ BLOCKING findings (${blockers.length}) — these failed the gate:`);
+-    for (const f of [...blockers].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9))) line(f, '⛔');
++    for (const f of [...blockers].sort(bySeverity)) line(f, '⛔');
+   }
+   const rest = sorted.filter((f) => !blockerSet.has(f));
+   L.push('', `Findings: ${findings.length} (${gated.length} gate-eligible${blockers.length ? `, ${blockers.length} blocking listed above` : ''})`);

@@ -1,0 +1,1420 @@
+[
+ {
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "Subdirectory accepted: top-level check dropped"
+ },
+ {
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 6,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 9,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 13,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 14,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 18,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 19,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 20,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "Subdirectory accepted: top-level check dropped"
+ },
+ {
+  "n": 21,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 22,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 23,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "Subdirectory accepted: top-level check dropped"
+ },
+ {
+  "n": 24,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 25,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 26,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 27,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "Subdirectory accepted: top-level check dropped"
+ },
+ {
+  "n": 28,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 29,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "Subdirectory accepted: top-level check dropped"
+ },
+ {
+  "n": 30,
+  "verdict": "false",
+  "why": "Import of child-process.mjs pre-exists; fixture copies it; not introduced"
+ },
+ {
+  "n": 31,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 32,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 33,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 34,
+  "verdict": "bug",
+  "bug": "g1-1",
+  "why": "Subdirectory accepted: top-level check dropped"
+ },
+ {
+  "n": 35,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "why": "fileLayers[0] ignores local-before-shared precedence"
+ },
+ {
+  "n": 36,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 37,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 38,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 39,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 40,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 41,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 42,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 43,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 44,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 45,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 46,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 47,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 48,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 49,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 50,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 51,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 52,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 53,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 54,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 55,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 56,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "why": "Null availability treated as all available"
+ },
+ {
+  "n": 57,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 58,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 59,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 60,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 61,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 62,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 63,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 64,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 65,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 66,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 67,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 68,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 69,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 70,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 71,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 72,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "why": "Key-existence filter drops reasons with legacy failures"
+ },
+ {
+  "n": 73,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 74,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "why": "NaN cosine no longer yields no-cosine"
+ },
+ {
+  "n": 75,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 76,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 77,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 78,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 79,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 80,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 81,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 82,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 83,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "newFile always wins; old path not collected"
+ },
+ {
+  "n": 84,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 85,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 86,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 87,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 88,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 89,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 90,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "newFile always wins; old path not collected"
+ },
+ {
+  "n": 91,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 92,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 93,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 94,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "newFile always wins; old path not collected"
+ },
+ {
+  "n": 95,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 96,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 97,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 98,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 99,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 100,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 101,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 102,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 103,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 104,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 105,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 106,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 107,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 108,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 109,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 110,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 111,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 112,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 113,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 114,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 115,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 116,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 117,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 118,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "newFile always wins; old path not collected"
+ },
+ {
+  "n": 119,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 120,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "newFile always wins; old path not collected"
+ },
+ {
+  "n": 121,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 122,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 123,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 124,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 125,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "why": "Stray filter skips all -- args incl. after terminator"
+ },
+ {
+  "n": 126,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 127,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 128,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 129,
+  "verdict": "bug",
+  "bug": "g3-1",
+  "why": "Split/join rewrites line endings outside block"
+ },
+ {
+  "n": 130,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 131,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 132,
+  "verdict": "minor",
+  "why": "Hypothetical or latent; no plausible failing input in current callers"
+ },
+ {
+  "n": 133,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "why": "newFile always wins; old path not collected"
+ },
+ {
+  "n": 134,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "why": "Wiring disabled when UI scan incomplete"
+ },
+ {
+  "n": 135,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 136,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 137,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 138,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 139,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 140,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 141,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 142,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 143,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 144,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 145,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 146,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 147,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 148,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 149,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 150,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 151,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 152,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 153,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 154,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 155,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 156,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 157,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 158,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 159,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 160,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 161,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 162,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 163,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 164,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 165,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 166,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 167,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 168,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 169,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 170,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 171,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 172,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 173,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 174,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 175,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 176,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 177,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 178,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 179,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 180,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 181,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 182,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 183,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 184,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 185,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 186,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 187,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 188,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 189,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 190,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 191,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 192,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 193,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 194,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 195,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 196,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 197,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 198,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 199,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 200,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 201,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 202,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 203,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 204,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 205,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 206,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 207,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 208,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 209,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 210,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 211,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 212,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 213,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 214,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 215,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 216,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 217,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 218,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 219,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 220,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 221,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 222,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 223,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 224,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 225,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 226,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 227,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 228,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 229,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 230,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 231,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ },
+ {
+  "n": 232,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 233,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 234,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 235,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 236,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 237,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "why": "Failed discovery cached permanently"
+ },
+ {
+  "n": 238,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "why": "Cap equals threshold; truncation never reported"
+ },
+ {
+  "n": 239,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "why": "Missing requirements array treated as empty success"
+ },
+ {
+  "n": 240,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "why": "P0 rank 0 replaced by 9"
+ }
+]

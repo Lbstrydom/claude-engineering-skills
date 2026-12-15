@@ -13,14 +13,14 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 ## Progress
 
 - [x] Measurements for the size limit, freshness and hash backfill (2026-12-15)
-- [ ] Phase 1 — record a content hash per file
+- [x] Phase 1 — record a content hash per file (2026-12-15, branch `feat/rules-in-audits`, local commit, not pushed)
 - [ ] Phase 2 — the refresh command and its pull request
 - [ ] Phase 3 — one-off ledger refresh
 - [ ] Phase 4 — the audit reads the new rules
 - [ ] Phase 5 — the extra check, before Phase 4 merges
 - [ ] Phase 6 — weekly check, write-up, debt row
 
-**Stopping point**: plan written and audited (2026-12-15); nothing built. Next: Louis answers section 10, then Cluster A.
+**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) is still open and 6,000 stays. Cluster A (Phases 1 and 2) is being built; nothing is pushed.
 
 ## Surprises & Discoveries
 
@@ -35,6 +35,10 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - D3 — Freshness is one sha256 per file, stored in the ledger and compared with the content at the branch's fork point. Rejected: compare with the working tree (hides the rules of every changed file), and a commit id per file (a file can change and change back, and a squash merge can make the commit unreachable).
 - D4 — Order of work: hashes, then refresh, then the reader. Rejected: reader first; 415 of 602 files would lose their rules until the refresh landed.
 - D5 — Plan audits keep today's text and today's `active`-only choice. Rejected: a new untested wording for them.
+- D6 — Louis settled question 2 (2026-12-15): `inferred-only` rules are shown only for files the change names, as planned (D2 stands).
+- D7 — Louis settled question 3 (2026-12-15): the refresh runs weekly; `staleCount` is reviewed after a month, and a shorter interval is decided then.
+- D8 — Louis settled question 4 (2026-12-15): the extra check of section 3 will run, inside the $30 approval for that step, with a hard cap of $6.
+- Open: question 1, the size limit. 6,000 stays until Louis answers.
 
 ## Outcomes & Retrospective
 
@@ -360,10 +364,10 @@ Each oracle is written first and must fail on today's code, or on the named wron
 
 ## 10. Questions for Louis
 
-1. **Size limit.** Keep 6,000 (23% of recent PRs cut, 31% at full coverage) or raise it? 12,000 cuts 10% (13%) and costs up to 6,000 more input tokens per pass on large PRs. Blocks that size were not tested. Suggestion: 12,000, after this plan ships.
-2. **Scope of `inferred-only`.** You approved showing them; the plan shows them only for files the PR names, because that is what was tested. Agree?
-3. **How often to refresh.** Weekly, as approved, keeps 66% of changed files current for about $12 a month. Every two days gives 76% for about $17. Suggestion: start weekly and look at `staleCount` after a month.
-4. **The extra check.** About $4.20, cap $6, with the pass rule in section 3. Run it?
+1. **Size limit.** *Still open with Louis; 6,000 stays.* Keep 6,000 (23% of recent PRs cut, 31% at full coverage) or raise it? 12,000 cuts 10% (13%) and costs up to 6,000 more input tokens per pass on large PRs. Blocks that size were not tested. Suggestion: 12,000, after this plan ships.
+2. **Scope of `inferred-only`.** *Settled 2026-12-15: files the change names only, as planned (D6).* You approved showing them; the plan shows them only for files the PR names, because that is what was tested. Agree?
+3. **How often to refresh.** *Settled 2026-12-15: start weekly, review `staleCount` after a month (D7).* Weekly, as approved, keeps 66% of changed files current for about $12 a month. Every two days gives 76% for about $17. Suggestion: start weekly and look at `staleCount` after a month.
+4. **The extra check.** *Settled 2026-12-15: it runs, inside the step's $30 approval, cap $6 (D8).* About $4.20, cap $6, with the pass rule in section 3. Run it?
 
 ## 11. Execution Clustering
 
