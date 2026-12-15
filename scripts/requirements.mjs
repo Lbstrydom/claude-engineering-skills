@@ -22,8 +22,8 @@ import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { withFileLock } from './lib/file-lock.mjs';
 import { extractRequirements } from './lib/requirements/extract.mjs';
-import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment } from './lib/requirements/gap-challenge.mjs';
-import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus } from './lib/requirements/ledger.mjs';
+import { classifyGaps, classifyGapsBatched, isDegradedGapAssessment, forcedGapReassessment } from './lib/requirements/gap-challenge.mjs';
+import { loadLedger, writeLedger, reconcile, deriveIndex, applyGapAssessments } from './lib/requirements/ledger.mjs';
 import { renderRequirementsMap } from './lib/requirements/render.mjs';
 import { CandidatesFileSchema, GapsFileSchema, OverridesSchema } from './lib/requirements/schema.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -39,7 +39,7 @@ const HELP = `requirements — extract / reconcile / index / render the de-facto
 
   node scripts/requirements.mjs extract --files <a,b,...> [--runs 2]
   node scripts/requirements.mjs reconcile
-  node scripts/requirements.mjs reassess-gaps [--dry-run]
+  node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>] [--with <REQ-c>] [--assume-unambiguous]
   node scripts/requirements.mjs index [--json]
   node scripts/requirements.mjs render [--out docs/requirements-map.md]
 `;
@@ -62,6 +62,8 @@ const KNOWN_FLAGS = [
   '--out', '--check',
   // reassess-gaps: preview the tally without writing the ledger
   '--dry-run',
+  // reassess-gaps: force a re-check of NAMED requirements, whatever their recorded verdict
+  '--ids', '--with', '--assume-unambiguous',
   // global
   '--help',
 ];
@@ -199,7 +201,8 @@ async function cmdReconcile(argv, baseDir) {
  * `overrides.json` so a human accept-decision on a requirement cannot be
  * silently overwritten by a gap re-assessment.
  */
-async function cmdReassessGaps(argv, baseDir) {
+export async function cmdReassessGaps(argv, baseDir, deps = {}) {
+  const { classify = classifyGaps, classifyBatched = classifyGapsBatched } = deps;
   const dryRun = argv.includes('--dry-run');
   try {
     await withFileLock(path.join(baseDir, LOCK), {}, async () => {
@@ -215,13 +218,42 @@ async function cmdReassessGaps(argv, baseDir) {
         }
       })();
 
-      const toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
-      if (toReassess.length === 0) {
-        process.stdout.write(`reassess-gaps: 0/${ledger.requirements.length} requirement(s) need reassessment — nothing to do\n`);
-        return;
+      // `--ids` forces a re-check of NAMED requirements (a genuine verdict a human
+      // disputes) in ONE call with their conflict peers; without it only degraded
+      // placeholders are re-assessed. Unknown ids and unassessed targets throw
+      // before anything is written; `--dry-run` writes nothing.
+      if (argv.includes('--with') && !argv.includes('--ids')) {
+        throw new Error('--with only applies together with --ids');
       }
-
-      const assessments = await classifyGapsBatched(toReassess);
+      if (argv.includes('--assume-unambiguous') && !argv.includes('--ids')) {
+        throw new Error('--assume-unambiguous only applies together with --ids');
+      }
+      // `--ids=X` / `--dry-run=true` pass assertKnownFlags (inline values) but this command
+      // reads exact flags and space-separated values only: `--ids=X` would silently take the
+      // paid default path and `--dry-run=true` would WRITE the ledger.
+      const inline = argv.find((a) => /^--[a-z-]+=/.test(a));
+      if (inline) throw new Error(`write ${inline.split('=')[0]} <value> with a space, not ${inline.split('=')[0]}=value`);
+      for (const f of ['--ids', '--with']) {
+        if (argv.includes(f) && !flag(argv, f)?.replace(/[\s,]/g, '')) throw new Error(`${f} needs a value (comma-separated requirement ids)`);
+      }
+      let toReassess; let assessments;
+      if (argv.includes('--ids')) {
+        let sent = [];
+        ({ targets: toReassess, assessments, sent } = await forcedGapReassessment(
+          ledger.requirements, (flag(argv, '--ids') || '').split(','), classify,
+          (flag(argv, '--with') || '').split(',')));
+        if (sent.length === toReassess.length) {
+          // Peers come from RECORDED conflicts plus --with only; none were found.
+          process.stderr.write('  [requirements] NOTE: no read-only context peers were sent, so a contradiction with a requirement outside the named ones cannot be found (name candidates with --with)\n');
+        }
+      } else {
+        toReassess = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap));
+        if (toReassess.length === 0) {
+          process.stdout.write(`reassess-gaps: 0/${ledger.requirements.length} requirement(s) need reassessment — nothing to do\n`);
+          return;
+        }
+        assessments = await classifyBatched(toReassess);
+      }
       // classifyGaps's own contract guarantees one assessment per candidate
       // (defaulting to a 'not assessed' placeholder for anything the LLM
       // missed) — so this can only diverge if that contract breaks. A loud
@@ -231,17 +263,19 @@ async function cmdReassessGaps(argv, baseDir) {
       if (assessments.length !== toReassess.length) {
         throw new Error(`classifyGapsBatched returned ${assessments.length} assessments for ${toReassess.length} candidates — contract violation`);
       }
-      const byId = new Map(assessments.map((a) => [a.requirementId, a]));
-
       const byStatusBefore = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
-      for (const req of toReassess) {
-        // Computed on the OLD gap, before it is overwritten below — see
-        // `inferAmbiguousFromStatus`'s docstring for why this must not be a
-        // hardcoded `false`.
-        const wasAmbiguous = inferAmbiguousFromStatus(req);
-        const a = byId.get(req.id);
-        req.gap = { ...a, requirementId: req.id };
-        req.status = statusFor({ req, gap: req.gap, override: overrides[req.id], ambiguous: wasAmbiguous });
+      const statusBefore = new Map(toReassess.map((r) => [r.id, r.status]));
+      // A forced re-check cannot rule out ambiguity on an entry that was in review for
+      // a gap, so it keeps `needs-review` unless the operator confirms with
+      // --assume-unambiguous (the plain degraded-only path is unchanged).
+      applyGapAssessments(toReassess, assessments, overrides,
+        { conservativeAmbiguity: argv.includes('--ids'), assumeUnambiguous: argv.includes('--assume-unambiguous') });
+      // A forced re-check can clear a `contradictory` gap on an entry whose
+      // needs-review status ALSO came from ambiguity; `ambiguous` is never
+      // persisted, so that cannot be reconstructed here (`reconcile` recomputes
+      // it on the next extract). Show every status change so a human sees it.
+      for (const r of toReassess) {
+        if (statusBefore.get(r.id) !== r.status) process.stdout.write(`  ${r.id}: ${statusBefore.get(r.id)} -> ${r.status} (gap: ${r.gap.gap})\n`);
       }
       const byStatusAfter = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       const stillDegraded = ledger.requirements.filter((r) => isDegradedGapAssessment(r.gap)).length;

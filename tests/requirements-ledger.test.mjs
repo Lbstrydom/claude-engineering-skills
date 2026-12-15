@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus } from '../scripts/lib/requirements/ledger.mjs';
+import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus, applyGapAssessments } from '../scripts/lib/requirements/ledger.mjs';
 import { OverridesSchema } from '../scripts/lib/requirements/schema.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -307,4 +307,53 @@ it('a clipped row is not checkable, and a complete override restores it, in scop
   assert.deepEqual([fixed.checkable, 'checkableIfWhole' in fixed], [true, false]);
   const retained = reconcile({ candidates: [], coveredFiles: [], gapAssessments: [], priorLedger: first, overrides });
   assert.equal(retained.requirements[0].checkable, true);
+});
+
+describe('applyGapAssessments — only the named targets are written', () => {
+  const entry = (id, gapKind) => ({
+    id, assertion: id, kind: 'safety', status: 'needs-review', evidence: { code: ['x.mjs'], tests: [] },
+    seenInRuns: 2, confidence: 'high',
+    gap: { requirementId: id, gap: gapKind, conflictsWith: gapKind === 'contradictory' ? ['P'] : [], rationale: 'old' },
+  });
+  const fresh = (id) => ({ requirementId: id, gap: 'none', conflictsWith: [], rationale: 'new verdict' });
+
+  it('updates the target and recomputes its status; a peer outside targets is byte-identical', () => {
+    const target = entry('T', 'contradictory'); const peer = entry('P', 'contradictory');
+    const peerBefore = JSON.stringify(peer);
+    applyGapAssessments([target], [fresh('T'), fresh('P')], {});
+    assert.equal(target.gap.rationale, 'new verdict');
+    assert.notEqual(target.status, 'needs-review', 'status follows the new, clean verdict');
+    assert.equal(JSON.stringify(peer), peerBefore);
+  });
+
+  it('conservativeAmbiguity: clearing a contradictory gap does NOT promote an entry that may also be ambiguous', () => {
+    const t = entry('T', 'contradictory');
+    applyGapAssessments([t], [fresh('T')], {}, { conservativeAmbiguity: true });
+    assert.equal(t.status, 'needs-review');
+    assert.equal(t.gap.rationale, 'new verdict', 'the corrected verdict is still recorded');
+  });
+
+  it('NEGATIVE CONTROL — without it (the default) the same entry is promoted, so the option is what holds it back', () => {
+    const t = entry('T', 'contradictory');
+    applyGapAssessments([t], [fresh('T')], {});
+    assert.equal(t.status, 'active');
+  });
+
+  it('assumeUnambiguous wins over the status inference, so it promotes a previously HELD entry (clean gap, needs-review)', () => {
+    const held = { ...entry('T', 'none'), status: 'needs-review' };
+    applyGapAssessments([held], [fresh('T')], {}, { conservativeAmbiguity: true });
+    assert.equal(held.status, 'needs-review', 'without confirmation it stays held');
+    applyGapAssessments([held], [fresh('T')], {}, { conservativeAmbiguity: true, assumeUnambiguous: true });
+    assert.equal(held.status, 'active');
+  });
+
+  it('conservativeAmbiguity leaves an entry that was NOT in review for a gap unchanged in behaviour', () => {
+    const t = { ...entry('T', 'none'), status: 'active' };
+    applyGapAssessments([t], [fresh('T')], {}, { conservativeAmbiguity: true });
+    assert.equal(t.status, 'active');
+  });
+
+  it('throws when a target has no assessment', () => {
+    assert.throws(() => applyGapAssessments([entry('T', 'none')], [fresh('Q')], {}), /no assessment for T/);
+  });
 });

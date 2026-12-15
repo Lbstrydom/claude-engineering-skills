@@ -27,8 +27,11 @@ below, assign exactly one gap class:
   accidental behaviour, not a deliberate invariant.
 - "untested"                — a real invariant with no linked test in its
   evidence.tests.
-- "contradictory"           — it conflicts with another requirement in the
-  list (give the conflicting ids in conflictsWith).
+- "contradictory"           — it and another requirement in the list assert
+  INCOMPATIBLE obligations: both cannot hold for the same input (give the
+  conflicting ids in conflictsWith, and be able to name that input). A
+  requirement that merely omits, narrows or does not mention a behaviour
+  another one states is NOT a contradiction: that is "none" or "untested".
 
 Output STRICT JSON ONLY:
 {"assessments":[{"requirementId":"REQ-...","gap":"none|observed-but-unintended|untested|contradictory",
@@ -200,4 +203,116 @@ export async function classifyGapsBatched(candidates, { timeoutMs, batchSize = G
     out.push(...await classifyGaps(batch, { timeoutMs }));
   }
   return out;
+}
+
+/**
+ * Most requirement ids one forced re-check may name. It is a surgical tool for
+ * a verdict a human disputes, not a way to re-run the ledger (`extract` and the
+ * degraded-only default of `reassess-gaps` cover that), so the cost of one
+ * invocation is bounded by construction.
+ */
+export const MAX_FORCED_REASSESS_IDS = 20;
+
+/**
+ * Pick the requirements a forced `reassess-gaps --ids` re-checks.
+ *
+ * The default `reassess-gaps` selects only DEGRADED assessments
+ * (`isDegradedGapAssessment`), so a genuine but WRONG verdict (a real
+ * "contradictory" that is only an omission) can never be re-checked. This
+ * selects by id regardless of the recorded verdict.
+ *
+ * `context` holds every requirement recorded as in conflict with a target, in
+ * EITHER direction (the target names it, or it names the target: a forced
+ * re-check updates only the targets, so the relation is often one-sided), that
+ * is not itself a target. `classifyGaps` only accepts a `conflictsWith` id
+ * present in the SAME call, so the whole set must go in ONE call:
+ * `targets + context` may not exceed `GAP_BATCH_SIZE`, and a larger set is
+ * refused rather than split, because a split silently separates a target from
+ * the peer it conflicts with. Peers ride along to be read; only targets are
+ * written back (`pickTargetAssessments`).
+ *
+ * @param {object[]} requirements - ledger entries
+ * `extraContextIds` (`--with`) names further read-only peers when no conflict is
+ * recorded yet but a human knows of one; they are counted against the same
+ * one-call limit. A recorded peer id no longer in the ledger is REFUSED before
+ * any paid call: the classifier cannot judge a conflict without the peer, and a
+ * verdict without it would overwrite the recorded one.
+ *
+ * @param {string[]} ids
+ * @param {string[]} [extraContextIds]
+ * @returns {{targets: object[], context: object[], unknown: string[]}}
+ */
+export function selectGapReassessTargets(requirements, ids, extraContextIds = []) {
+  const wanted = [...new Set((ids || []).map((x) => String(x).trim()).filter(Boolean))];
+  if (wanted.length === 0) throw new Error('--ids needs at least one requirement id');
+  if (wanted.length > MAX_FORCED_REASSESS_IDS) {
+    throw new Error(`--ids takes at most ${MAX_FORCED_REASSESS_IDS} requirement ids (got ${wanted.length})`);
+  }
+  const byId = new Map(requirements.map((r) => [r.id, r]));
+  const unknown = wanted.filter((id) => !byId.has(id));
+  const targets = wanted.filter((id) => byId.has(id)).map((id) => byId.get(id));
+  const targetIds = new Set(targets.map((r) => r.id));
+  const peerIds = new Set(targets.flatMap((r) => r.gap?.conflictsWith || []));
+  for (const r of requirements) {
+    if ((r.gap?.conflictsWith || []).some((id) => targetIds.has(id))) peerIds.add(r.id);
+  }
+  const extra = [...new Set((extraContextIds || []).map((x) => String(x).trim()).filter(Boolean))];
+  const unknownExtra = extra.filter((id) => !byId.has(id));
+  if (unknownExtra.length > 0) throw new Error(`--with names unknown requirement id(s): ${unknownExtra.join(', ')}`);
+  for (const id of extra) peerIds.add(id);
+  const missingPeers = [...peerIds].filter((id) => !byId.has(id));
+  if (missingPeers.length > 0) {
+    throw new Error(`recorded conflict peer(s) no longer in the ledger: ${missingPeers.join(', ')}. `
+      + 'The classifier cannot judge that conflict without them; restore the requirement or reconcile the stale link first.');
+  }
+  const context = [...peerIds].filter((id) => !targetIds.has(id) && byId.has(id)).map((id) => byId.get(id));
+  if (targets.length + context.length > GAP_BATCH_SIZE) {
+    throw new Error(`the named requirements have ${context.length} recorded conflict peers; `
+      + `${targets.length + context.length} exceeds the one-call limit of ${GAP_BATCH_SIZE}. Name fewer ids.`);
+  }
+  return { targets, context, unknown };
+}
+
+/**
+ * Keep only the assessments for the named targets, in target order, and fail
+ * loudly if one is missing: the classifier assessed the context peers too, and
+ * those verdicts must never be written back.
+ *
+ * @param {object[]} assessments
+ * @param {object[]} targets
+ * @returns {object[]}
+ */
+export function pickTargetAssessments(assessments, targets) {
+  const byId = new Map(assessments.map((a) => [a.requirementId, a]));
+  return targets.map((t) => {
+    const a = byId.get(t.id);
+    if (!a) throw new Error(`no assessment returned for ${t.id} — contract violation`);
+    // The classifier fills a placeholder for a candidate it missed; writing it
+    // would replace a genuine recorded verdict (and its conflict links) with
+    // "not assessed". Refuse the whole run so nothing is persisted.
+    if (isDegradedGapAssessment(a)) {
+      throw new Error(`${t.id} was not genuinely assessed (${a.rationale}); the ledger is unchanged`);
+    }
+    return a;
+  });
+}
+
+/**
+ * The forced re-check without any ledger mutation: select the named targets
+ * and their conflict peers, classify them in ONE call through the injected
+ * `classify`, and return the targets' assessments only. The caller decides
+ * whether to persist (`--dry-run` persists nothing).
+ *
+ * @param {object[]} requirements
+ * @param {string[]} ids
+ * @param {(candidates: object[]) => Promise<object[]>} classify - `classifyGaps` in production
+ * @param {string[]} [extraContextIds]
+ * @returns {Promise<{targets: object[], assessments: object[], sent: string[]}>}
+ */
+export async function forcedGapReassessment(requirements, ids, classify, extraContextIds = []) {
+  const { targets, context, unknown } = selectGapReassessTargets(requirements, ids, extraContextIds);
+  if (unknown.length > 0) throw new Error(`--ids names unknown requirement id(s): ${unknown.join(', ')}`);
+  const sent = [...targets, ...context];
+  const assessments = pickTargetAssessments(await classify(sent), targets);
+  return { targets, assessments, sent: sent.map((r) => r.id) };
 }

@@ -19,6 +19,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isDegradedGapAssessment, chunkForGapChallenge, GAP_BATCH_SIZE,
+  GAP_PROMPT, selectGapReassessTargets, pickTargetAssessments, forcedGapReassessment, MAX_FORCED_REASSESS_IDS,
 } from '../scripts/lib/requirements/gap-challenge.mjs';
 
 describe('isDegradedGapAssessment', () => {
@@ -91,5 +92,166 @@ describe('chunkForGapChallenge', () => {
     // module exists to fix.
     assert.ok(GAP_BATCH_SIZE < 228, `GAP_BATCH_SIZE (${GAP_BATCH_SIZE}) has no safety margin below the ~228-token ceiling`);
     assert.ok(GAP_BATCH_SIZE > 0);
+  });
+});
+
+describe('GAP_PROMPT — a requirement that leaves something out is not a contradiction', () => {
+  // Live case (debt a79c6f7a6ad0): REQ-safety-35fd325f was labelled
+  // "contradictory" because it omits another requirement's trimming and
+  // case-normalisation. Omission is not incompatibility.
+  const contradictory = GAP_PROMPT.slice(GAP_PROMPT.indexOf('"contradictory"'));
+
+  it('defines contradictory as obligations that cannot both hold', () => {
+    assert.match(contradictory, /cannot both hold|incompatible/i);
+  });
+
+  it('says outright that omitting or not mentioning a behaviour is NOT a contradiction', () => {
+    assert.match(contradictory, /omit|leav\w* out|not mention/i);
+    assert.match(contradictory, /\bnot a contradiction\b|\bis NOT\b/i);
+  });
+
+  it('still keeps the other three classes and the strict-JSON contract', () => {
+    for (const c of ['"none"', '"observed-but-unintended"', '"untested"']) assert.ok(GAP_PROMPT.includes(c), c);
+    assert.ok(GAP_PROMPT.includes('STRICT JSON ONLY'));
+  });
+});
+
+describe('selectGapReassessTargets — a forced re-check of NAMED requirements', () => {
+  const req = (id, conflictsWith = [], gap = 'contradictory') => ({
+    id, assertion: `a ${id}`, kind: 'safety', evidence: { tests: [] },
+    gap: { requirementId: id, gap, conflictsWith, rationale: 'genuine verdict' },
+  });
+  const ledger = [req('A', ['B']), req('B', ['A']), req('C', [], 'none'), req('D', ['A'])];
+
+  it('selects the named ids even though their gap is NOT degraded (the reason this exists)', () => {
+    assert.equal(isDegradedGapAssessment(ledger[0].gap), false);
+    const { targets } = selectGapReassessTargets(ledger, ['A']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+  });
+
+  it('adds the recorded conflict peers as CONTEXT only, so a real contradiction stays detectable', () => {
+    const { targets, context } = selectGapReassessTargets(ledger, ['A']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+    assert.deepEqual(context.map((r) => r.id), ['B', 'D']);   // B: A names it; D: names A
+  });
+
+  it('finds a ONE-SIDED conflict: B records conflictsWith A, A records nothing', () => {
+    // A forced re-check updates only the target, so this state is normal.
+    const asym = [req('A', [], 'none'), req('B', ['A'])];
+    const { context } = selectGapReassessTargets(asym, ['A']);
+    assert.deepEqual(context.map((r) => r.id), ['B']);
+  });
+
+  it('refuses a target whose peers cannot fit in ONE call, rather than splitting them', () => {
+    const peers = Array.from({ length: GAP_BATCH_SIZE }, (_, i) => req(`P${i}`, ['A']));
+    assert.throws(() => selectGapReassessTargets([req('A', peers.map((p) => p.id)), ...peers], ['A']), /one-call limit/);
+  });
+
+  it('a target plus peers exactly at the limit is accepted', () => {
+    const peers = Array.from({ length: GAP_BATCH_SIZE - 1 }, (_, i) => req(`P${i}`, ['A']));
+    const { targets, context } = selectGapReassessTargets([req('A', peers.map((p) => p.id)), ...peers], ['A']);
+    assert.equal(targets.length + context.length, GAP_BATCH_SIZE);
+  });
+
+  it('--with adds a read-only peer with no recorded conflict, and an unknown --with id is refused', () => {
+    const { context } = selectGapReassessTargets(ledger, ['C'], ['B']);
+    assert.deepEqual(context.map((r) => r.id), ['B']);
+    assert.throws(() => selectGapReassessTargets(ledger, ['C'], ['NOPE']), /--with names unknown/);
+  });
+
+  it('REFUSES a recorded peer id that is no longer in the ledger (a verdict without it would overwrite the record)', () => {
+    assert.throws(() => selectGapReassessTargets([req('A', ['GONE'])], ['A']), /no longer in the ledger: GONE/);
+  });
+
+  it('a peer that is itself named is a target, never also context', () => {
+    const { targets, context } = selectGapReassessTargets(ledger, ['A', 'B']);
+    assert.deepEqual(targets.map((r) => r.id).sort(), ['A', 'B']);
+    assert.deepEqual(context.map((r) => r.id), ['D']);   // B is a target, so never also context
+  });
+
+  it('reports unknown ids instead of silently dropping them', () => {
+    const { targets, unknown } = selectGapReassessTargets(ledger, ['A', 'NOPE']);
+    assert.deepEqual(unknown, ['NOPE']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+  });
+
+  it('an entry with no gap record has no peers and is still a valid target', () => {
+    const bare = [{ id: 'X', assertion: 'x', kind: 'safety', evidence: { tests: [] } }];
+    const { targets, context } = selectGapReassessTargets(bare, ['X']);
+    assert.equal(targets.length, 1);
+    assert.deepEqual(context, []);
+  });
+
+  it('de-duplicates repeated ids and trims blanks', () => {
+    const { targets } = selectGapReassessTargets(ledger, ['A', ' A ', '']);
+    assert.deepEqual(targets.map((r) => r.id), ['A']);
+  });
+
+  it('refuses a request over MAX_FORCED_REASSESS_IDS: this is a surgical tool, not a re-run of the ledger', () => {
+    const many = Array.from({ length: MAX_FORCED_REASSESS_IDS + 1 }, (_, i) => `R${i}`);
+    assert.throws(() => selectGapReassessTargets(ledger, many), /at most/i);
+  });
+
+  it('refuses an empty id list rather than falling back to "everything"', () => {
+    assert.throws(() => selectGapReassessTargets(ledger, []), /at least one/i);
+  });
+});
+
+describe('pickTargetAssessments — context verdicts are never written back', () => {
+  const a = (id, gap) => ({ requirementId: id, gap, conflictsWith: [], rationale: 'r' });
+  it('returns the targets\' assessments in target order and drops the peers\'', () => {
+    const out = pickTargetAssessments([a('B', 'untested'), a('A', 'none')], [{ id: 'A' }]);
+    assert.deepEqual(out.map((x) => x.requirementId), ['A']);
+  });
+  it('refuses a PLACEHOLDER for a target, which would overwrite a genuine recorded verdict', () => {
+    const placeholder = { requirementId: 'A', gap: 'none', conflictsWith: [], rationale: 'not assessed' };
+    assert.throws(() => pickTargetAssessments([placeholder], [{ id: 'A' }]), /not genuinely assessed/);
+  });
+  it('throws when a target has no assessment instead of skipping it', () => {
+    assert.throws(() => pickTargetAssessments([a('B', 'none')], [{ id: 'A' }]), /A/);
+  });
+});
+
+describe('forcedGapReassessment — orchestration with an injected classifier', () => {
+  const req = (id, conflictsWith = [], gap = 'contradictory') => ({
+    id, assertion: id, kind: 'safety', evidence: { tests: [] },
+    gap: { requirementId: id, gap, conflictsWith, rationale: 'genuine' },
+  });
+  const ok = (id, gap = 'none') => ({ requirementId: id, gap, conflictsWith: [], rationale: 'fresh verdict' });
+  const ledger = [req('A', ['B']), req('B', ['A']), req('Z', [], 'none')];
+
+  it('sends targets and peers in ONE call, never an unrelated requirement, and returns targets only', async () => {
+    const calls = [];
+    const r = await forcedGapReassessment(ledger, ['A'], async (c) => { calls.push(c.map((x) => x.id)); return c.map((x) => ok(x.id)); });
+    assert.deepEqual(calls, [['A', 'B']]);
+    assert.deepEqual(r.assessments.map((a) => a.requirementId), ['A']);
+    assert.deepEqual(r.targets.map((t) => t.id), ['A']);
+  });
+
+  it('an unknown id throws BEFORE the classifier is called', async () => {
+    let called = false;
+    await assert.rejects(forcedGapReassessment(ledger, ['A', 'NOPE'], async () => { called = true; return []; }), /unknown requirement id/);
+    assert.equal(called, false);
+  });
+
+  it('a placeholder for a target aborts the run (nothing to persist)', async () => {
+    await assert.rejects(
+      forcedGapReassessment(ledger, ['A'], async (c) => c.map((x) => ({ requirementId: x.id, gap: 'none', conflictsWith: [], rationale: 'not assessed' }))),
+      /not genuinely assessed/);
+  });
+
+  it('does not mutate the ledger entries it reads', async () => {
+    const snapshot = JSON.stringify(ledger);
+    await forcedGapReassessment(ledger, ['A'], async (c) => c.map((x) => ok(x.id)));
+    assert.equal(JSON.stringify(ledger), snapshot);
+  });
+});
+
+describe('forcedGapReassessment — a stale recorded peer stops the run before the classifier', () => {
+  it('does not call the classifier', async () => {
+    let called = false;
+    const stale = [{ id: 'A', assertion: 'a', kind: 'safety', evidence: { tests: [] }, gap: { requirementId: 'A', gap: 'contradictory', conflictsWith: ['GONE'], rationale: 'genuine' } }];
+    await assert.rejects(forcedGapReassessment(stale, ['A'], async () => { called = true; return []; }), /no longer in the ledger/);
+    assert.equal(called, false);
   });
 });
