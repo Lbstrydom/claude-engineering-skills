@@ -35,6 +35,7 @@ import { geminiConfig, finalReviewConfig } from '../config.mjs';
 import { azureThrottle } from '../azure-throttle.mjs';
 // The budget module is imported ONLY when AUDIT_BUDGET_LEDGER is set (its import chain loads the model resolver and local env).
 const budgetSeam = (spec, fn, extract) => (process.env.AUDIT_BUDGET_LEDGER ? import('../llm-budget.mjs').then((m) => m.withBudget(spec, fn, extract)) : fn());
+import { buildToolUseRequest, withToolInstruction } from '../anthropic-tool-choice.mjs';
 import { ANTHROPIC_REVIEW_TOOL_NAME, truncateToSchema } from './output-schemas.mjs';
 
 const TIMEOUT_MS = geminiConfig.timeoutMs;
@@ -244,11 +245,11 @@ export const REVIEW_TRANSPORTS = {
       }],
     };
     if (useTool) {
-      req.tools = [{
+      const tool = {
         name: ANTHROPIC_REVIEW_TOOL_NAME,
         description: 'Submit the structured final-review result. All fields are required.',
         input_schema: toolSchema,
-      }];
+      };
       // `auto`, NOT forced — measured 2026-08-03, three runs on one prompt:
       // no tools 127 thinking tokens, tools+auto 45, tools+FORCED 0. Forcing the
       // call silently disables reasoning on Opus 5 (no error, no warning), so the
@@ -265,7 +266,19 @@ export const REVIEW_TRANSPORTS = {
       //
       // `forceToolChoice` is the LAST-attempt escape (runReviewWithRetry): when `auto` has already answered in prose once, a forced call
       // trades the reasoning budget for a review that exists. Never the first attempt (see the measurement above).
-      req.tool_choice = forceToolChoice ? { type: 'tool', name: ANTHROPIC_REVIEW_TOOL_NAME } : { type: 'auto' };
+      //
+      // MODEL-AWARE (report 28ec4e27): Opus 5.5 / Fable / Mythos reject a forced tool_choice with HTTP 400, so the forced retry
+      // goes through the one capability oracle (`buildToolUseRequest`). A model that cannot be forced keeps `auto` and gets the
+      // documented replacement: a `strict` tool plus a system instruction naming it.
+      if (forceToolChoice) {
+        const forced = buildToolUseRequest(model, tool);
+        req.tools = forced.tools;
+        req.tool_choice = forced.tool_choice;
+        req.system = withToolInstruction(req.system, forced.instruction);
+      } else {
+        req.tools = [tool];
+        req.tool_choice = { type: 'auto' };
+      }
     }
     // Stream — non-streaming create() throws above the SDK's max_tokens ceiling.
     const r = await streamAnthropicMessage(client, req, { signal });
@@ -653,10 +666,11 @@ export async function streamAnthropicMessage(client, params, { signal } = {}) {
 
 /**
  * The options for the next attempt after a prose-only answer (AIO-3), or null when the error is not that. The model answered under
- * tool_choice:'auto' without calling submit_review; one retry forces the call, trading the reasoning budget for a review that exists.
+ * tool_choice:'auto' without calling submit_review; one retry forces the call, trading the reasoning budget for a review that exists. The transport decides HOW per model
+ * (buildToolUseRequest): a model that rejects forcing gets auto + a strict tool + an instruction, never a 400.
  */
 export function forcedToolOptions(err, options = {}, attempt = 1) {
   if (err?.noToolCall !== true || options.forceToolChoice) return null;
-  process.stderr.write(`  [final-review] no submit_review tool call on attempt ${attempt} — retrying with the tool call forced...\n`);
+  process.stderr.write(`  [final-review] no submit_review tool call on attempt ${attempt} — retrying with the tool call required...\n`);
   return { ...options, forceToolChoice: true };
 }
