@@ -171,7 +171,7 @@ function readOverrideIds(wt) {
   try { return Object.keys(JSON.parse(fs.readFileSync(path.join(wt, OVERRIDES_PATH), 'utf-8'))); } catch { return []; }
 }
 
-function prText({ refreshed, left, refused, gone, orphanOverrides, removed, trimmed, spent, stoppedBy, minutes, error }) {
+function prText({ refreshed, left, refused, gone, orphanOverrides, keptByHand, removed, trimmed, spent, stoppedBy, minutes, error }) {
   const list = (xs) => (xs.length ? xs.map((f) => `\`${f}\``).join(', ') : 'none');
   const title = `chore(requirements): refresh ledger rules (${refreshed.length} file(s) read again, ${gone.length} gone)`;
   const body = [
@@ -186,6 +186,7 @@ function prText({ refreshed, left, refused, gone, orphanOverrides, removed, trim
     `Left for the next run (${left.length}): ${list(left)}`,
     refused.length ? `\nRefused by the extraction guard (a sensitive path or a link out of the repo): ${list(refused)}` : null,
     orphanOverrides.length ? `\nOverrides in \`${OVERRIDES_PATH}\` that point at a removed rule (reported, not deleted): ${orphanOverrides.map((i) => `\`${i}\``).join(', ')}` : null,
+    keptByHand.length ? `\nRules accepted or reworded by hand that this read did not produce. They are kept; check that each still holds, or reject it in \`${OVERRIDES_PATH}\`: ${keptByHand.map((i) => `\`${i}\``).join(', ')}` : null,
   ].filter((x) => x !== null).join('\n');
   return { title, body };
 }
@@ -330,6 +331,7 @@ export async function runRefresh({
       const refused = []; let stoppedBy = null; let failure = null; let batchesDone = 0;
       const queue = plan.batches.map((b) => [...b]);
       const readFiles = new Set();
+      const keptByHand = new Set();
       let batchRead = [];
       const refuse = (file, why) => {
         // The rest of its unit is dropped too: reading them without it would remove the rules they share.
@@ -374,7 +376,7 @@ export async function runRefresh({
             const short = files.filter((f) => !covered.has(f));
             if (short.length) { failure = `extraction did not cover ${short.join(', ')} whole`; return 'failed'; }
           } catch (e) { failure = `cannot read the extraction result: ${e.message}`; return 'failed'; }
-          try { await cmdReconcile([], wt, { throwOnError: true }); } catch (e) { failure = e.message; return 'failed'; }
+          try { for (const id of (await cmdReconcile([], wt, { throwOnError: true })).kept) keptByHand.add(id); } catch (e) { failure = e.message; return 'failed'; }
           batchRead = files;
           return 'done';
         }
@@ -392,7 +394,7 @@ export async function runRefresh({
       const everything = [...plan.selected, ...plan.companions];
       const refreshed = everything.filter((f) => readFiles.has(f) && !refused.includes(f) && after.fileHashes?.[f] && after.fileHashes[f] === plan.current(f));
       const left = everything.filter((f) => !refreshed.includes(f) && !refused.includes(f));
-      const facts = { selected: plan.selected, companions: plan.companions, refreshed, left, refused, gone: plan.gone, orphanOverrides, spent: state.spent, stoppedBy, error: failure, branch };
+      const facts = { selected: plan.selected, companions: plan.companions, refreshed, left, refused, gone: plan.gone, orphanOverrides, keptByHand: [...keptByHand].sort(), spent: state.spent, stoppedBy, error: failure, branch };
       say(`  [refresh] ${refreshed.length} read again, ${left.length} left, spend $${state.spent.toFixed(4)} (upper bound), ${minutes().toFixed(1)} min${stoppedBy ? `; stopped by: ${stoppedBy}` : ''}\n`);
 
       if (batchesDone === 0 && plan.gone.length === 0) {

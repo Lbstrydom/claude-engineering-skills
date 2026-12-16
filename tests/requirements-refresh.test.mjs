@@ -442,6 +442,21 @@ describe('runRefresh — overrides', () => {
   });
 });
 
+describe('runRefresh — rules held by hand', () => {
+  it('a rule accepted by hand stays when the new read of its file does not produce it, and the PR text names it', async () => {
+    const w = makeWorld({ overrides: { [idOf(2)]: { decision: 'accept' } } });
+    const gh = makeRun();
+    const res = await runRefresh({ ...base(w), run: gh.run, providers: makeProviders().providers });
+    assert.equal(res.exitCode, 0, JSON.stringify(res));
+    const ids = JSON.parse(g(w.origin, 'show', `${res.branch}:${LEDGER}`)).requirements.map((r) => r.id);
+    assert.ok(ids.includes(idOf(2)));
+    assert.ok(!ids.includes(idOf(4)), 'CONTROL: the rule nobody touched, in the other file read again, is replaced');
+    assert.deepEqual(res.keptByHand, [idOf(2)]);
+    const create = gh.gh().find((c) => c[2] === 'create');
+    assert.match(create[create.indexOf('--body') + 1], new RegExp(`by hand.*${idOf(2)}`));
+  });
+});
+
 describe('runRefresh — audit round 1 fixes', () => {
   it('a refused file takes its whole unit out of the batch, so a shared rule is never reconciled without it', async () => {
     const w = makeWorld();

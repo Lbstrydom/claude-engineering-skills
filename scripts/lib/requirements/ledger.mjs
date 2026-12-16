@@ -163,18 +163,20 @@ function resolveOverrides(overrides, aliases, liveIds) {
  * then needs-review, then lowest id); the rest become aliases of it. `seenInRuns`/`confidence`
  * merge as high-water marks over every matched prior (audit G2), so duplicates never add up.
  * Overrides are looked up by frozen id, through the updated aliases. Status per `statusFor`.
+ * A prior rule a person accepted or reworded in overrides.json stays even when this read did not produce it: an
+ * extraction may not undo a human decision. It is named in `report.kept`, so the person can check it still holds.
  *
  * @param {object} args
  * @param {string[]} [args.judgedFiles] files whose refresh pairing got a real answer: no word-overlap reword there
  * @param {Record<string, string>} [args.fileHashes] content hash of each file this run covered (`freshness.mjs`). They are merged
  *   over the prior ones; a covered file with none (an old candidates file) loses its prior hash, so a stale hash can never
  *   vouch for rules read from other content.
- * @param {{warnings: string[], folds: object[]}} [args.report] filled with ignored rewords and every fold
+ * @param {{warnings: string[], folds: object[], kept?: string[]}} [args.report] filled with ignored rewords, every fold and every rule kept only by its override
  * @returns {object} a `RequirementsLedger`
  */
 export function reconcile({
   candidates = [], coveredFiles = [], gapAssessments = [], overrides = {}, rewords = [], judgedFiles = [], fileHashes = {},
-  priorLedger = null, commitSha = null, extractionSourceSha = null, report = { warnings: [], folds: [] },
+  priorLedger = null, commitSha = null, extractionSourceSha = null, report = { warnings: [], folds: [], kept: [] },
 }) {
   const prior = priorLedger || { requirements: [], coveredFiles: [], identityAliases: {} };
   const gapById = new Map(gapAssessments.map((g) => [g.requirementId, g]));
@@ -284,8 +286,14 @@ export function reconcile({
   // a retained requirement's correction unreachable until its file happened to
   // be re-extracted: the committed REQ-persistence-7bc1224d correction never
   // reached ledger.json, and /audit-code kept auditing against the stale text.
+  const heldByHand = (r) => !matchedPriorIds.has(r.id) && Boolean(ov[r.id]?.decision === 'accept' || ov[r.id]?.assertion);
+  for (const r of priorInScope) {
+    if (!heldByHand(r) || ov[r.id].decision === 'reject') continue;
+    (report.kept ||= []).push(r.id);
+    report.warnings.push(`${r.id} was accepted or reworded by hand and this read did not produce it — kept; check it still holds, or reject it in overrides.json`);
+  }
   const retained = prior.requirements
-    .filter((r) => !inNewScope(r))
+    .filter((r) => !inNewScope(r) || heldByHand(r))
     .filter((r) => ov[r.id]?.decision !== 'reject')
     .map((r) => {
       const override = ov[r.id];
@@ -327,6 +335,7 @@ export function reconcile({
 
   // One hash per file is enough: a prior rule is kept only when NONE of its files is in this run (`inNewScope`), so a rule
   // naming A and B is replaced or dropped when either is read again, and no rule can be older than the hashes of its files.
+  // The one exception is a rule held by hand: a person vouches for it, not the read.
   const hashes = Object.fromEntries(Object.entries(prior.fileHashes || {}).filter(([f]) => !newCovered.has(f)));
   for (const f of newCovered) if (fileHashes[f]) hashes[f] = fileHashes[f];
 

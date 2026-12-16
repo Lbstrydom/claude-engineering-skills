@@ -1,6 +1,6 @@
 # Requirements Map — claude-engineering-skills
 
-_Generated from `.requirements/ledger.json` — 8529 requirement(s) across 602 file(s). Do not hand-edit; regenerate with `node scripts/requirements.mjs render`._
+_Generated from `.requirements/ledger.json` — 8530 requirement(s) across 602 file(s). Do not hand-edit; regenerate with `node scripts/requirements.mjs render`._
 
 ## At a glance
 
@@ -10,12 +10,12 @@ pie title Active invariants by kind
   "safety" : 953
   "correctness" : 1477
   "behavioural" : 771
-  "persistence" : 386
+  "persistence" : 387
 ```
 
 | Status | Count |
 |---|---|
-| 🟢 active — enforced by /audit-code | 3917 |
+| 🟢 active — enforced by /audit-code | 3918 |
 | 🟡 needs-review — awaiting your call | 122 |
 | ⚪ inferred-only — refine backlog | 4490 |
 
@@ -3699,7 +3699,7 @@ pie title Active invariants by kind
 | `REQ-safety-e5796eb8` | Evidence normalization returns missing for absent, malformed or unsupported evidence. | scripts/lib/schemas.mjs |
 | `REQ-safety-e7009e56` | A quickfix pattern is skipped only when its acceptance rate is below the configured threshold and its hit count meets the minimum. | scripts/lib/learning/quickfix-stats.mjs |
 
-### persistence (386)
+### persistence (387)
 
 | ID | Assertion | Governs |
 |---|---|---|
@@ -3875,6 +3875,7 @@ pie title Active invariants by kind
 | `REQ-persistence-79dbb094` | A legacy-only ledger whose tracking state is tracked or unknown continues to be written in legacy form. | scripts/lib/debt-ledger.mjs |
 | `REQ-persistence-7a5fb51e` | Session appends validate the completed V2 envelope before writing it as a JSONL record. | scripts/lib/brainstorm/session-store.mjs |
 | `REQ-persistence-7a7d3954` | An arm-run insert that returns no ID is reported as a failure. | scripts/lib/store/campaign.mjs |
+| `REQ-persistence-7bc1224d` | A durable-write writer may declare rowKey (spill-replay-eligible) only when a real DB uniqueness constraint arbitrates its idempotency; a keyless writer is lost-only. | scripts/lib/audit-store-writers.mjs |
 | `REQ-persistence-7c502b42` | Security incidents are upserted using the repository ID and incident ID as the conflict key. | scripts/lib/store/security.mjs |
 | `REQ-persistence-7c801aa0` | Outside CI, a flush retains entries in memory when both cloud persistence and outbox writing fail. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-persistence-7e7332f5` | The trailer renderer emits AI-Final-Review only with a run ID and a recognized final-review disposition. | scripts/lib/commit-trailers.mjs |
@@ -4201,7 +4202,7 @@ pie title Active invariants by kind
 | `scripts/lib/audit-arms.mjs` | 0 | 0 | 5 |
 | `scripts/lib/audit-scope.mjs` | 24 | 0 | 16 |
 | `scripts/lib/audit-shadow.mjs` | 17 | 0 | 21 |
-| `scripts/lib/audit-store-writers.mjs` | 7 | 0 | 9 |
+| `scripts/lib/audit-store-writers.mjs` | 8 | 0 | 9 |
 | `scripts/lib/audit/adjacency-compose.mjs` | 4 | 0 | 4 |
 | `scripts/lib/audit/adjacency-detector.mjs` | 10 | 0 | 8 |
 | `scripts/lib/audit/adjacency-pass.mjs` | 3 | 0 | 10 |
