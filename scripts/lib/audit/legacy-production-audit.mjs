@@ -249,6 +249,7 @@ async function runLegacyProductionAuditImpl(ctx) {
     // In ctx since buildAuditRunContext but not destructured until 2026-08-13 (the orphan wave could not tell a dirty
     // tree from a clean one and hard-coded its range): see resolveOrphanScopeRefs.
     workingTreeDirty = false,
+    planless = false, // a code audit with no plan: the rubric keeps its old wording (rules-in-audits §2.1)
   } = ctx;
   const { openai } = providers;
 
@@ -379,7 +380,7 @@ async function runLegacyProductionAuditImpl(ctx) {
   if (splitBackend) process.stderr.write(`  Backend split: YES (>${BACKEND_SPLIT_THRESHOLD} files → separate route + service passes)\n`);
 
   let { historyBlock, fileListContext, requirementsRubric, requirementsMeta, reqTargets } = buildPromptContext({
-    historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles,
+    historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles, planless, auditBaseCommit, workingTreeDirty,
   });
   ctx.requirementsRubric = requirementsMeta; // reaches the round JSON as `_requirementsRubric`
   requirementsRubric = withPathRulesBlock(requirementsRubric, { targetPaths: reqTargets, baseDir: process.cwd() }, ctx); // .claude/rules tripwires for the files in scope

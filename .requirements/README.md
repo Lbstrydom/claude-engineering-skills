@@ -9,7 +9,7 @@ generated files. Plan: [`docs/plans/requirements-layer.md`](../docs/completed/re
 |---|---|---|---|
 | `candidates.json` | generated (`requirements extract`) | no — gitignored | raw 2×-merged extraction output; a transient input to `reconcile` |
 | `gaps.json` | generated (`requirements extract`) | no — gitignored | gap-challenge assessments; a transient input to `reconcile` |
-| `ledger.json` | generated (`requirements reconcile`) | **yes** | the reconciled requirements at every status (`active`, `needs-review`, `inferred-only`, `superseded`) — the single source of truth; the index is derived from it in-memory. Only `active` requirements enter the enforced `/audit-code` rubric. **Committed** so the rubric travels with the repo |
+| `ledger.json` | generated (`requirements reconcile`) | **yes** | the reconciled requirements at every status (`active`, `needs-review`, `inferred-only`, `superseded`) — the single source of truth; the index is derived from it in-memory. A code audit with a plan sees `active` rules and the `inferred-only` rules of the files it changes; every other reader sees `active` only. A rule is shown only when its files still match `fileHashes`. **Committed** so the rubric travels with the repo |
 | `overrides.json` | **hand-curated** | **yes** (when present) | per-id `accept` / `reject` / edited `assertion` — the human's deltas-only refine surface |
 
 > `candidates.json` + `gaps.json` are **gitignored extraction intermediates**
@@ -31,6 +31,9 @@ node scripts/requirements.mjs render                      # → docs/requirement
 
 Requirements are surfaced to `/audit-code` as an invariant rubric via
 `scripts/lib/requirements/context.mjs`.
+`fileHashes` (sha256 of each covered file with LF endings) says which version of a file the rules were read from. The
+audit compares it with the file at the fork point of the branch; a ledger without it shows no rules and says why on stderr
+(`N in-scope rule(s) hidden`). The block holds at most 12,000 tokens; `/brainstorm` keeps its own share.
 
 ## Matching by meaning
 

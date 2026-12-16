@@ -11,17 +11,27 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from '../child-process.mjs';
 import { loadLedger, deriveIndex } from './ledger.mjs';
 import { listRepoFiles } from '../repo-inventory.mjs';
 import { parseImports, resolveSpecifier } from '../module-graph.mjs';
 import { estimateTokens } from '../repo-context.mjs';
 import { REQUIREMENT_KINDS } from './schema.mjs';
+import { resolveForkPoint, hashesAtCommit, hashesOnDisk, partitionByFreshness, hiddenLine } from './freshness.mjs';
 
-const DEFAULT_MAX_TOKENS = 6000;
+/**
+ * The most tokens the rules block may take (plan docs/plans/rules-in-audits.md D10: raised from 6,000 on 2026-12-16).
+ * Inherited by code audits (planned and plan-less) and plan audits; /brainstorm passes its own share (about 1,000).
+ */
+const DEFAULT_MAX_TOKENS = 12000;
 
 /** Code-audit framing — the historical, and still default, rubric intro. */
 const DEFAULT_RUBRIC_INTRO = 'Verify the diff violates NONE of these repo invariants.';
+
+/**
+ * The wording a code audit WITH a plan is given (plan §2.1), byte for byte what the trial used
+ * (`docs/research/requirements-rules-trial/wording.txt`). Do not edit: a different text is an untested prompt.
+ */
+export const PLANNED_RUBRIC_INTRO = 'These repo invariants describe how the code behaved before this diff. The plan outranks them. First read what the plan says will change. Where the plan states a behaviour that makes an invariant untrue, that invariant is out of date: the change is intended, so raise NO finding for it at any severity, not even to note the conflict. Judge that change only by whether the code does what the plan states. Everywhere else, verify the diff violates NONE of them: an invariant broken by something the plan does not state is a finding.';
 
 /** Minimal glob match — `**` = any, `*` = any non-`/` run; else exact. */
 function globMatch(filePath, pattern) {
@@ -31,18 +41,6 @@ function globMatch(filePath, pattern) {
     .replace(/[.+^${}()|[\]\\]/g, '\\$&')
     .replace(/\*\*/g, '\x00').replace(/\*/g, '[^/]*').replace(/\x00/g, '.*') + '$');
   return re.test(filePath);
-}
-
-/** Files changed between `sinceSha` and HEAD (for freshness). [] when unknown. */
-function changedSince(sinceSha, baseDir) {
-  if (!sinceSha) return null;
-  try {
-    return new Set(execSync(`git diff --name-only ${sinceSha} HEAD`, {
-      cwd: baseDir, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'],
-    }).split('\n').map((l) => l.trim()).filter(Boolean));
-  } catch {
-    return null;
-  }
 }
 
 const FILE_MAX = 120;      // an omitted-line path is clipped to this
@@ -64,6 +62,12 @@ function rankOf(rule, targets, imported) {
   }
   return best;
 }
+
+/**
+ * Is a rule of this status shown at this rank (plan §2.1)? `active` always; `inferred-only` only in a code audit with a plan and
+ * only for a file the change names exactly (rank 0), the one setting that was tested; `needs-review` and `superseded` never.
+ */
+const statusShown = (status, rank, plannedCodeAudit) => status === 'active' || (plannedCodeAudit && status === 'inferred-only' && rank === 0);
 
 function ruleLine(rule, heading, targets) {
   const gov = governOf(rule);
@@ -102,12 +106,13 @@ function omittedLineMax(n) {
 }
 
 /**
- * Choose which in-scope active rules an audit is given. Pure.
+ * Choose which in-scope rules an audit is given. Pure. Status: see `statusShown`.
  * Order: rank (exact, glob, imported), then one rule per governing file in turn, then
  * checkable, kind, id. Whole rules are taken until one does not fit; none is cut.
  *
  * @param {object} args
- * @param {object[]} args.rules - ledger entries (any status; only `active` are considered)
+ * @param {object[]} args.rules - ledger entries (any status; `statusShown` decides)
+ * @param {boolean} [args.plannedCodeAudit] - also show `inferred-only` rules of the changed files themselves
  * @param {string[]} args.targets - changed files
  * @param {Set<string>} args.importedByTargets - files the changed files import
  * @param {number} args.budgetTokens - the whole block's token budget
@@ -115,12 +120,11 @@ function omittedLineMax(n) {
  * @returns {{shown:{id:string,file:string,rank:number,line:string}[], omitted:{id:string,file:string,rank:number}[],
  *   inScope:number, section:string, omittedText:string}}
  */
-export function selectRubric({ rules, targets, importedByTargets, budgetTokens, fixed = '' }) {
+export function selectRubric({ rules, targets, importedByTargets, budgetTokens, fixed = '', plannedCodeAudit = false }) {
   const ranked = [];
   for (const rule of rules) {
-    if (rule.status !== 'active') continue;
     const b = rankOf(rule, targets, importedByTargets);
-    if (b) ranked.push({ rule, rank: b.rank, file: [...b.files].sort(byText)[0] });
+    if (b && statusShown(rule.status, b.rank, plannedCodeAudit)) ranked.push({ rule, rank: b.rank, file: [...b.files].sort(byText)[0] });
   }
   const order = [];
   for (let rank = 0; rank <= 2; rank++) {
@@ -147,10 +151,28 @@ export function selectRubric({ rules, targets, importedByTargets, budgetTokens, 
 
 /** `[requirements]` stderr suffix and the result-JSON record for one rubric (omitted is a count there). */
 export const rubricNote = (rq) => (rq.omitted?.length ? ` [${rq.omitted.length} omitted — budget]` : '');
-export const rubricMeta = (rq) => ({ inScope: rq.inScopeCount, shown: rq.shownCount, omitted: rq.omitted.length });
+
+/** stderr lines for a rubric: what was hidden and how to fix it, and which commit the rules were compared at. */
+export function rubricNotices(rq) {
+  const out = [];
+  if (rq.hiddenLine) out.push(`  [requirements] ${rq.hiddenLine} (read those files again: \`requirements.mjs extract --files <…>\` then \`reconcile\`)\n`);
+  if (rq.forkNote) out.push(`  [requirements] ${rq.forkNote}\n`);
+  return out;
+}
+export const rubricMeta = (rq) => ({
+  inScope: rq.inScopeCount, shown: rq.shownCount, omitted: rq.omitted.length,
+  staleCount: rq.staleCount ?? 0, noHashCount: rq.noHashCount ?? 0, unverifiedCount: rq.unverifiedCount ?? 0,
+});
 
 /**
  * Build the requirements-rubric context block for an audit.
+ *
+ * Which wording and which rules a reader gets (plan §2.1): a code audit WITH a plan (`plannedCodeAudit`) gets `PLANNED_RUBRIC_INTRO`
+ * and `active` rules plus `inferred-only` rules of the changed files; every other reader keeps its own text and `active` rules.
+ * The two change together, never apart: the mixed pair (old text, more rules) was measured at 5.9 false alarms per audit.
+ *
+ * Freshness (plan §2.2): a rule is shown only when every file it was read from still has the recorded content hash. With `fork`
+ * the file is compared as it was at the branch's fork point; without it (plan audit, brainstorm) as it is on disk.
  *
  * @param {object} [args]
  * @param {string[]} [args.targetPaths] - the diff's changed files
@@ -160,14 +182,21 @@ export const rubricMeta = (rq) => ({ inScope: rq.inScopeCount, shown: rq.shownCo
  *   code-audit framing. `/brainstorm` overrides it because a brainstorm has
  *   no diff to verify — telling the model to check one it was never given
  *   invites it to invent the diff.
+ * @param {boolean} [args.plannedCodeAudit] - the reader is a code audit with a plan; throws with `intro`
+ * @param {{auditBase?: string|null, workingTreeDirty?: boolean}} [args.fork] - the audit's base; present for any audit of a diff
  * @returns {{block:string, indexCount:number, inScopeCount:number, shownCount:number,
  *   omitted:{id:string,file:string,rank:number}[], tokensEst:number, degraded:boolean,
- *   stale:boolean, uncoveredTargets:string[]}}
+ *   stale:boolean, staleCount:number, noHashCount:number, unverifiedCount:number, hiddenLine:string|null, forkNote:string|null,
+ *   uncoveredTargets:string[]}}
  */
-export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd(), maxTokens = DEFAULT_MAX_TOKENS, intro = DEFAULT_RUBRIC_INTRO } = {}) {
+export function getRequirementsContext({
+  targetPaths = [], baseDir = process.cwd(), maxTokens = DEFAULT_MAX_TOKENS, intro, plannedCodeAudit = false, fork,
+} = {}) {
+  if (plannedCodeAudit && intro !== undefined) throw new Error('getRequirementsContext: plannedCodeAudit sets its own wording; it cannot be given an intro');
+  const wording = intro ?? (plannedCodeAudit ? PLANNED_RUBRIC_INTRO : DEFAULT_RUBRIC_INTRO);
   const empty = {
     block: '', indexCount: 0, inScopeCount: 0, shownCount: 0, omitted: [], tokensEst: 0,
-    degraded: true, stale: false, uncoveredTargets: [],
+    degraded: true, stale: false, staleCount: 0, noHashCount: 0, unverifiedCount: 0, hiddenLine: null, forkNote: null, uncoveredTargets: [],
   };
   const ledger = loadLedger({ baseDir });
   if (!ledger.requirements.length) return empty;
@@ -192,37 +221,52 @@ export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd
   const covered = new Set(ledger.coveredFiles || []);
   const uncoveredTargets = targets.filter((tp) => !covered.has(tp));
 
-  // ── Freshness (audit M3) ──
-  const changed = changedSince(ledger.extractionSourceSha, baseDir);
-  const stale = changed
-    ? (ledger.coveredFiles || []).some((f) => changed.has(f))
-    : false;
+  // ── Freshness: which in-scope rules still describe the code they were read from ──
+  const candidates = ledger.requirements.filter((r) => {
+    const b = rankOf(r, targets, importedByTargets);
+    return b && statusShown(r.status, b.rank, plannedCodeAudit);
+  });
+  const files = candidates.flatMap((r) => r.provenance.map((p) => p.file));
+  let forkNote = null, unverifiedReason = '';
+  let compared = null;   // Map file -> hash now, or null when nothing could be compared
+  if (!candidates.length) compared = new Map();
+  else if (fork) {
+    const fp = resolveForkPoint({ baseDir, auditBase: fork.auditBase, workingTreeDirty: fork.workingTreeDirty });
+    if (!fp.ok) unverifiedReason = fp.reason;
+    else {
+      forkNote = fp.note;
+      const at = hashesAtCommit({ baseDir, commit: fp.forkSha, paths: files });
+      if (at.ok) compared = at.hashes; else unverifiedReason = at.reason;
+    }
+  } else compared = hashesOnDisk({ baseDir, paths: files }).hashes;
+  let fresh = [], staleCount = 0, noHashCount = 0, unverifiedCount = 0;
+  if (compared) ({ fresh, staleCount, noHashCount } = partitionByFreshness({ rules: candidates, fileHashes: ledger.fileHashes || {}, current: compared }));
+  else unverifiedCount = candidates.length;
+  const hidden = hiddenLine({ staleCount, noHashCount, unverifiedCount, unverifiedReason });
+  const stale = hidden !== null;
 
   const header = [];
-  if (stale) header.push('⚠ requirements ledger may be stale — in-scope files changed since extraction (run `requirements.mjs extract`)');
+  if (hidden) header.push(hidden);
   if (uncoveredTargets.length) header.push(`ℹ ${uncoveredTargets.length} target file(s) not yet extracted — rubric coverage is partial`);
 
-  // Active requirements only enter the enforced rubric; `needs-review` / `inferred-only` appear in the
-  // index as landscape. Fixed text is reserved first, so the block can never pass `maxTokens`.
-  const inScopeCount = ledger.requirements.filter((r) => r.status === 'active'
-    && rankOf(r, targets, importedByTargets)).length;
+  // Fixed text is reserved first, so the block can never pass `maxTokens`. The index is a count per kind only: its full form
+  // listed the text of rules this block must hide (changed files, `needs-review`).
+  const inScopeCount = fresh.length;
+  const none = hidden ? '(none shown)\n' : '(none directly in scope)\n';
   const close = '</requirements_rubric>';
-  const open = `<requirements_rubric>\n${intro}\n${header.length ? header.join('\n') + '\n' : ''}\n## In-scope invariants (enforce):\n`;
-  const fixed = open + (inScopeCount ? '' : '(none directly in scope)\n') + close;
-  const sel = selectRubric({ rules: ledger.requirements, targets, importedByTargets, budgetTokens: maxTokens, fixed });
-  const shownIds = new Set(sel.shown.map((s) => s.id));
-  const body = open + (inScopeCount ? sel.section + sel.omittedText : '(none directly in scope)\n');
+  const open = `<requirements_rubric>\n${wording}\n${header.length ? header.join('\n') + '\n' : ''}\n## In-scope invariants (enforce):\n`;
+  const fixed = open + (inScopeCount ? '' : none) + close;
+  const sel = selectRubric({ rules: fresh, targets, importedByTargets, budgetTokens: maxTokens, fixed, plannedCodeAudit });
+  const body = open + (inScopeCount ? sel.section + sel.omittedText : none);
 
-  // The index goes last: left out when any in-scope rule was omitted, else in full if it fits, else summarised if that fits.
+  // The count per kind goes last, and only when no in-scope rule was omitted and it fits.
   let idxSection = '';
   if (!sel.omitted.length) {
-    const indexLines = index.filter((r) => !shownIds.has(r.id)).map((r) => `- [${r.id} · ${r.kind} · ${r.status}] ${r.assertion}`);
-    const full = `\n## Other active/known invariants (index):\n${indexLines.join('\n')}\n`;
     const byKind = {};
     for (const r of index) { byKind[r.kind] = (byKind[r.kind] || 0) + 1; }
     const summary = `\n## Other invariants (${index.length} total, summarised — budget):\n`
       + Object.entries(byKind).map(([k, n]) => `- ${k}: ${n}`).join('\n') + '\n';
-    idxSection = [full, summary, ''].find((t) => estimateTokens(body + t + close) <= maxTokens);
+    idxSection = [summary, ''].find((t) => estimateTokens(body + t + close) <= maxTokens);
   }
   let block = body + idxSection + close;
   // Not even the frame fits, or rules were omitted and not even the short count did: a block that looks complete is worse than none.
@@ -238,7 +282,7 @@ export function getRequirementsContext({ targetPaths = [], baseDir = process.cwd
     omitted: dropped ? [...sel.shown.map(({ id, file, rank }) => ({ id, file, rank })), ...sel.omitted] : sel.omitted,
     tokensEst: estimateTokens(block),
     degraded: false,
-    stale,
+    stale, staleCount, noHashCount, unverifiedCount, hiddenLine: hidden, forkNote,
     uncoveredTargets,
   };
 }

@@ -6,7 +6,7 @@
  */
 import { computeImpactSet } from '../ledger.mjs';
 import { getRepoContext } from '../repo-context.mjs';
-import { getRequirementsContext, rubricNote, rubricMeta } from '../requirements/context.mjs';
+import { getRequirementsContext, rubricNote, rubricMeta, rubricNotices } from '../requirements/context.mjs';
 import { validateLedgerForR2 } from './run-persistence.mjs';
 
 export function prepareRoundContext({ round, ledgerFile, changedFiles, found }) {
@@ -76,7 +76,10 @@ export function prepareRoundContext({ round, ledgerFile, changedFiles, found }) 
   return { isR2Plus, ledger, impactSet, suppressionUnavailable, ledgerInvalidEntryCount, ledgerStats };
 }
 
-export function buildPromptContext({ historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles }) {
+export function buildPromptContext({
+  historyContext, planFound, found, missing, addedFromScope, scopeMode, changedFiles,
+  planless = false, auditBaseCommit = null, workingTreeDirty = false, baseDir = process.cwd(),
+}) {
   // History context for round 2+ (prevents re-raising resolved findings)
   const historyBlock = historyContext ? `\n${historyContext}\n` : '';
 
@@ -122,11 +125,15 @@ export function buildPromptContext({ historyContext, planFound, found, missing, 
   let requirementsRubric = '', requirementsMeta = null;
   const reqTargets = (changedFiles && changedFiles.length) ? changedFiles : found;
   try {
-    const rq = getRequirementsContext({ targetPaths: reqTargets, baseDir: process.cwd() });
+    // A code audit with a plan gets the tested wording and its rules; one without a plan keeps today's (rules-in-audits §2.1).
+    const rq = getRequirementsContext({
+      targetPaths: reqTargets, baseDir, plannedCodeAudit: !planless, fork: { auditBase: auditBaseCommit, workingTreeDirty },
+    });
     if (rq.block || rq.omitted.length) {
       requirementsRubric = rq.block;
       requirementsMeta = rubricMeta(rq);
       process.stderr.write(`  [requirements] rubric: ${rq.inScopeCount} in-scope / ${rq.indexCount} indexed (~${rq.tokensEst} tok)${rubricNote(rq)}${rq.stale ? ' [stale]' : ''}${rq.uncoveredTargets.length ? ` [${rq.uncoveredTargets.length} uncovered]` : ''}\n`);
+      for (const line of rubricNotices(rq)) process.stderr.write(line);
     }
   } catch (err) {
     process.stderr.write(`  [requirements] skipped (non-blocking) — ${err.message}\n`);

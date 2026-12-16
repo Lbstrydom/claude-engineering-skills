@@ -68,16 +68,21 @@ When `.requirements/ledger.json` exists, every code-audit pass is given a
 `<requirements_rubric>` block — the repo's de-facto invariants (security /
 safety / correctness / behavioural / persistence) the diff must not
 violate. It is assembled by `getRequirementsContext` and injected through
-the shared prompt builder. In-scope active rules are ranked (changed file named
-exactly, then a glob, then a file the change imports), taken one per governing
-file in turn, and shown whole until the 6,000-token budget is spent; none is cut.
+the shared prompt builder. A code audit WITH a plan is told the plan outranks the rules (a
+behaviour the plan states makes a rule out of date: no finding for it) and gets `active` rules plus the
+`inferred-only` rules of the files the change names; `--planless`, plan audits and brainstorm keep the
+older wording and `active` rules only. A rule is shown only when each file it was read from still has the content hash
+recorded in the ledger, compared with that file at the branch's fork point from `origin/<default>`. In-scope
+rules are ranked (changed file named exactly, then a glob, then a file the change imports), taken one per governing
+file in turn, and shown whole until the 12,000-token budget is spent; none is cut.
 A `[requirements] ... [N omitted — budget]` stderr line, an
 "N in-scope rule(s) not shown" line in the block, and `_requirementsRubric`
 (`inScope`, `shown`, `omitted` as a count) on the round mean the reviewer did
-not get every rule; the index of other rules is then left out. No flag needed —
-ledger absent → audit is unaffected. A stale ledger or uncovered target files
-surface as `[stale]` / `[N uncovered]`; if you see `[stale]`, run
-`node scripts/requirements.mjs extract --files <…>` then `reconcile`.
+not get every rule; the index of other rules (a count per kind, never rule text) is then left out. No flag needed —
+ledger absent → audit is unaffected. "N in-scope rule(s) hidden" (block and stderr; `staleCount`, `noHashCount`,
+`unverifiedCount` on the round) means rules were left out because their files changed since they were read, were never
+hashed, or could not be compared; the fix is `node scripts/requirements.mjs extract --files <…>` then
+`reconcile` for those files. `[N uncovered]` marks target files with no rules at all.
 See `docs/plans/requirements-layer.md`.
 
 ## Path rules (automatic)
