@@ -17,10 +17,10 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - [x] Phase 2 — the refresh command and its pull request (2026-12-16, same branch, local commit, not pushed; batch timing NOT measured, left for the one-off refresh)
 - [ ] Phase 3 — one-off ledger refresh
 - [x] Phase 4 — the audit reads the new rules (2026-12-16, branch `feat/rules-in-audits-reader`, local commit on top of Phases 1 and 2, not pushed; the paid "Real audit" row of section 9 needs Phase 3's hashes and is NOT done)
-- [ ] Phase 5 — the extra check, before Phase 4 merges
+- [x] Phase 5 — the extra check (2026-12-16). Its fixed bar was MISSED: 38 of 56 bugs, 42 needed; 0 false alarms, 14 allowed. Louis then approved a control arm with a rule fixed before it ran (at least 5 more bugs than today's setup, for both blind graders): PASSED, 38 against 29 of 56. Evidence: `docs/research/requirements-rules-trial/extra-check/result.md`
 - [ ] Phase 6 — weekly check, write-up, debt row
 
-**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) was settled later the same day: 12,000 (D10). Cluster A (Phases 1 and 2) is PR 721. Phase 4 is built on top of it and committed locally; nothing is pushed. Until Phase 3 lands, every committed rule is hidden (no hashes), by design (D4): do not merge Phase 4 before the refresh. Next: Phase 3 (the one-off refresh, which also measures one batch), then Phase 5.
+**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) was settled later the same day: 12,000 (D10). Cluster A (Phases 1 and 2) is PR 721. Phase 4 is built on top of it and committed locally; nothing is pushed. Until Phase 3 lands, every committed rule is hidden (no hashes), by design (D4): do not merge Phase 4 before the refresh. Phase 5 is settled (above), so Phase 4 merges once the Phase 3 refresh is on main.
 
 ## Surprises & Discoveries
 

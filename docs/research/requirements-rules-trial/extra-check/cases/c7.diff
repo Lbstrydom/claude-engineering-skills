@@ -1,0 +1,167 @@
+diff --git a/scripts/lib/requirements/extract.mjs b/scripts/lib/requirements/extract.mjs
+index f4280eb1..ff90b06c 100644
+--- a/scripts/lib/requirements/extract.mjs
++++ b/scripts/lib/requirements/extract.mjs
+@@ -431,7 +431,7 @@ export async function pairReads(reads, { call }) {
+  * Extract de-facto requirements from `files`.
+  *
+  * @param {object} args
+- * @param {string[]} args.files - repo-relative paths
++ * @param {string[]|string} args.files - repo-relative paths; a single path may be passed as a bare string
+  * @param {string} [args.baseDir]
+  * @param {number} [args.runs=2]
+  * @param {number} [args.timeoutMs=120000]
+@@ -441,7 +441,8 @@ export async function pairReads(reads, { call }) {
+  *   pairing: object, usage: object}>} `usage` is extraction only; `pairing.usage` is the pairing calls
+  */
+ export async function extractRequirements({ files, baseDir = process.cwd(), runs = 2, timeoutMs = 120_000, call = callOpenAI, pairCall = null }) {
+-  if (!Array.isArray(files) || files.length === 0) throw new Error('extractRequirements: files required');
++  const fileList = typeof files === 'string' && files ? [files] : files;
++  if (!Array.isArray(fileList) || fileList.length === 0) throw new Error('extractRequirements: files required');
+ 
+   // Sensitive-egress guard — refuse user-specified sensitive paths before
+   // ANY content is read or sent to the LLM (audit R2-H4). `--files` is
+@@ -453,7 +454,7 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
+   })();
+   const escapesRoot = (p) => p !== repoRoot && !p.startsWith(repoRoot + path.sep);
+   let fileBodies = [];
+-  for (const f of files) {
++  for (const f of fileList) {
+     const rel = String(f).replace(/\\/g, '/');
+     // Lexical containment FIRST — reject `../` escapes before any FS access.
+     const abs = path.resolve(repoRoot, rel);
+diff --git a/scripts/lib/git-env-sanitize.mjs b/scripts/lib/git-env-sanitize.mjs
+index c04ce4b7..01499b70 100644
+--- a/scripts/lib/git-env-sanitize.mjs
++++ b/scripts/lib/git-env-sanitize.mjs
+@@ -73,30 +73,40 @@ export const GIT_LOCAL_ENV_VARS = [
+  * @returns {string[]} the union of {@link GIT_LOCAL_ENV_VARS} and the live
+  *   `git rev-parse --local-env-vars` result when discovery succeeds; just
+  *   the static baseline (never `[]`) when it doesn't — a discovery failure
+- *   must never mean "strip nothing".
++ *   must never mean "strip nothing". After {@link MAX_DISCOVERY_FAILURES}
++ *   failures the baseline is the answer for the rest of the process.
+  */
+ export function getGitLocalEnvVarNames(cwd = process.cwd(), { exec = execFileSync } = {}) {
+   // Memoised per PROCESS: the list is a property of the git binary, not of cwd,
+   // and a caller that sanitises before every git call (fleet's runGit) was
+   // spawning this once per call — 329 of 666 subprocesses in one `fleet status`
+-  // (7.7 s of 24 s, measured 2026-10-10). Only a SUCCESSFUL discovery is cached;
+-  // a failure returns the baseline and the next call tries again.
++  // (7.7 s of 24 s, measured 2026-10-10). A failed discovery returns the
++  // baseline and the next call tries again, but only up to
++  // MAX_DISCOVERY_FAILURES: a git that cannot run costs up to 15 s per attempt,
++  // and a caller that sanitises before every spawn would pay it every time.
+   if (discovered) return [...discovered];
++  if (discoveryFailures >= MAX_DISCOVERY_FAILURES) return [...GIT_LOCAL_ENV_VARS];
+   try {
+     const out = exec('git', ['rev-parse', '--local-env-vars'], { cwd, encoding: 'utf8', timeout: 15_000, stdio: ['ignore', 'pipe', 'pipe'] });
+     const dynamic = out.split('\n').map((s) => s.trim()).filter(Boolean);
+     discovered = Array.from(new Set([...GIT_LOCAL_ENV_VARS, ...dynamic]));
+     return [...discovered];
+   } catch {
++    discoveryFailures += 1;
+     return [...GIT_LOCAL_ENV_VARS];
+   }
+ }
+ 
++/** Failed discoveries after which this process stops asking git and keeps the static baseline. */
++const MAX_DISCOVERY_FAILURES = 3;
++
+ /** @type {string[]|null} the memoised successful discovery */
+ let discovered = null;
++/** Failed attempts so far; irrelevant once `discovered` is set. */
++let discoveryFailures = 0;
+ 
+-/** Test hook: forget the memoised discovery. */
+-export function _resetGitLocalEnvVarCache() { discovered = null; }
++/** Test hook: forget the memoised discovery and the failure count. */
++export function _resetGitLocalEnvVarCache() { discovered = null; discoveryFailures = 0; }
+ 
+ /**
+  * Returns a COPY of `baseEnv` with every git-local variable name deleted.
+diff --git a/scripts/lib/visual/render.mjs b/scripts/lib/visual/render.mjs
+index a98fc588..74723ba6 100644
+--- a/scripts/lib/visual/render.mjs
++++ b/scripts/lib/visual/render.mjs
+@@ -9,6 +9,8 @@
+ import { divergenceKey } from './drift.mjs';
+ 
+ const SEV_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, info: 4 };
++const severityRank = (f) => SEV_ORDER[f.severity] || 9;
++const bySeverity = (a, b) => severityRank(a) - severityRank(b);
+ 
+ /**
+  * @param {object} args
+@@ -61,17 +63,17 @@ export function renderHuman({ staticMode, url = null, findings = [], diagnostics
+   // Findings. wine 65edfb56: under --gate every BLOCKING finding is printed first, in
+   // full, regardless of severity or the advisory cap — a gate that exits 1 must name
+   // what failed it (the blockers used to sort below the 40-line cut).
+-  const sorted = [...findings].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9));
++  const sorted = [...findings].sort(bySeverity);
+   const gated = sorted.filter((f) => f.gateEligible);
+   const line = (f, tag) => {
+-    const loc = [f.surfaceId, f.nodeKey, f.device, f.theme].filter(Boolean).join('/');
+-    L.push(`  ${tag} [${f.severity}] ${f.class} — ${loc}${f.property ? ` {${f.property}}` : ''}`);
++    const where = [f.surfaceId, f.nodeKey, f.device, f.theme].filter(Boolean).join('/');
++    L.push(`  ${tag} [${f.severity}] ${f.class} — ${where}${f.property ? ` {${f.property}}` : ''}`);
+     if (f.expected || f.actual) L.push(`      expected: ${f.expected ?? '—'} | actual: ${f.actual ?? '—'}`);
+   };
+   const blockerSet = new Set(blockers);
+   if (blockers.length) {
+     L.push('', `⛔ BLOCKING findings (${blockers.length}) — these failed the gate:`);
+-    for (const f of [...blockers].sort((a, b) => (SEV_ORDER[a.severity] ?? 9) - (SEV_ORDER[b.severity] ?? 9))) line(f, '⛔');
++    for (const f of [...blockers].sort(bySeverity)) line(f, '⛔');
+   }
+   const rest = sorted.filter((f) => !blockerSet.has(f));
+   L.push('', `Findings: ${findings.length} (${gated.length} gate-eligible${blockers.length ? `, ${blockers.length} blocking listed above` : ''})`);
+diff --git a/scripts/lib/learning/replay.mjs b/scripts/lib/learning/replay.mjs
+index 3bfb1533..3d14251e 100644
+--- a/scripts/lib/learning/replay.mjs
++++ b/scripts/lib/learning/replay.mjs
+@@ -21,6 +21,7 @@
+  */
+ 
+ const DEFAULT_SINCE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
++const MAX_REPLAY_ROWS = 5000;
+ 
+ // ── Public API ─────────────────────────────────────────────────────────────
+ 
+@@ -107,9 +108,9 @@ export async function replay(input) {
+     decisionType,
+     sampleSize: rows.length,
+     sinceMs,
+-    // Audit-fix Phase 3 R1 H5: surface truncation when the 5000-row cap
+-    // was hit so replay reports don't silently lose data.
+-    truncated: rows.length >= 5000,
++    // Audit-fix Phase 3 R1 H5: surface truncation so replay reports don't
++    // silently lose data.
++    truncated: rows.length > MAX_REPLAY_ROWS,
+     baselineDist: distSummary(baselineRewards),
+     candidateDist: distSummary(candidateRewards),
+     deltaSummary: {
+@@ -167,11 +168,11 @@ function emptyDist() { return { mean: 0, p50: 0, p90: 0, total: 0 }; }
+ function percentile(sortedAsc, q) {
+   if (sortedAsc.length === 0) return 0;
+   // Linear interpolation between bracketed values.
+-  const pos = (sortedAsc.length - 1) * q;
+-  const lo = Math.floor(pos);
+-  const hi = Math.ceil(pos);
++  const rank = (sortedAsc.length - 1) * q;
++  const lo = Math.floor(rank);
++  const hi = Math.ceil(rank);
+   if (lo === hi) return sortedAsc[lo];
+-  const frac = pos - lo;
++  const frac = rank - lo;
+   return sortedAsc[lo] * (1 - frac) + sortedAsc[hi] * frac;
+ }
+ 
+@@ -211,7 +212,7 @@ export async function readDecisionsForType({ store = null, decisionType, sinceMs
+     sinceMs,
+     repoId: repoId || null,
+     pageSize: 1000,
+-    hardCap: 5000,
++    hardCap: MAX_REPLAY_ROWS,
+   });
+ }
+ 

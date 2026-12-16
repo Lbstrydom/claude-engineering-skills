@@ -1,0 +1,169 @@
+diff --git a/scripts/skills-fit-check.mjs b/scripts/skills-fit-check.mjs
+index fdeb52ef..6079beba 100644
+--- a/scripts/skills-fit-check.mjs
++++ b/scripts/skills-fit-check.mjs
+@@ -10,7 +10,8 @@
+  *
+  * Exit codes:
+  *   0 — diagnostic ran successfully (FITS/PARTIAL/MISMATCH labels printed)
+- *   1 — runtime error reading the repo
++ *   1 — runtime error reading the repo, or the JSON report could not be
++ *       written (the card or --json output is still printed)
+  *
+  * @module scripts/skills-fit-check
+  */
+@@ -54,7 +55,8 @@ Options:
+   -h, --help           Print this help and exit
+ 
+ Writes a JSON report to ${FIT_CHECK_REPORT_PATH} in the repo root for
+-downstream tooling (dashboards, CI gates).
++downstream tooling (dashboards, CI gates). Exits 1 if the report cannot be
++written; the card or --json output is still printed.
+ `;
+ 
+ export function runFitCheck(args) {
+@@ -82,14 +84,16 @@ export function runFitCheck(args) {
+   try {
+     atomicWriteFileSync(path.join(repoRoot, FIT_CHECK_REPORT_PATH), JSON.stringify(report, null, 2));
+   } catch (e) {
+-    // Report-write is best-effort — never block the stdout output.
++    // The caller still prints the result, but the run fails: a CI gate that goes
++    // on to read the file would otherwise find none, or an older run's.
+     process.stderr.write(`[skills-fit-check] could not persist report: ${e.message}\n`);
++    return { exitCode: 1, report, reportWritten: false };
+   }
+ 
+-  return { exitCode: 0, report };
++  return { exitCode: 0, report, reportWritten: true };
+ }
+ 
+-export function renderCard(report) {
++export function renderCard(report, { reportWritten = true } = {}) {
+   const { profile, verdicts } = report;
+   const groups = groupByLabel(verdicts);
+   const lines = [];
+@@ -132,7 +136,9 @@ export function renderCard(report) {
+   }
+   lines.push('');
+   lines.push('────');
+-  lines.push(`Wrote ${FIT_CHECK_REPORT_PATH} for downstream tooling.`);
++  lines.push(reportWritten
++    ? `Wrote ${FIT_CHECK_REPORT_PATH} for downstream tooling.`
++    : `Could not write ${FIT_CHECK_REPORT_PATH}; downstream tooling has no result from this run.`);
+   lines.push('Re-run after stack changes: npm run skills:fit-check');
+   return lines.join('\n');
+ }
+@@ -151,7 +157,7 @@ function main() {
+     process.stdout.write(HELP);
+     return finishAndExit(0);
+   }
+-  const { exitCode, report, error } = runFitCheck(args);
++  const { exitCode, report, error, reportWritten } = runFitCheck(args);
+   if (error) {
+     process.stderr.write(`[skills-fit-check] ${error}\n`);
+     process.exit(exitCode);
+@@ -159,7 +165,7 @@ function main() {
+   if (args.json) {
+     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+   } else if (!args.quiet) {
+-    process.stdout.write(renderCard(report) + '\n');
++    process.stdout.write(renderCard(report, { reportWritten }) + '\n');
+   }
+   return finishAndExit(exitCode);
+ }
+diff --git a/scripts/bandit.mjs b/scripts/bandit.mjs
+index b86b8b32..2affb0ad 100644
+--- a/scripts/bandit.mjs
++++ b/scripts/bandit.mjs
+@@ -329,10 +329,12 @@ export class PromptBandit {
+ 
+ /**
+  * Canonical per-finding reward formula.
+- * Components: procedural (35%) + substantive (25%) + deliberation (25%) + user-impact (15%).
+- * The user-impact term is 0 when no correlation data exists — formula reduces
+- * to the prior 40/30/30 split scaled by (1 - userImpactWeight), keeping legacy
+- * rewards in the same [0, 1] range and comparable across time.
++ * With user-impact data: procedural (30%) + substantive (22.5%) + deliberation
++ * (22.5%) + user-impact (25%) — what a real user hit is the strongest evidence
++ * that a finding mattered. The first three are the 40/30/30 split scaled by
++ * (1 - user-impact weight), so their proportions to each other do not depend on
++ * whether impact data exists. Without it the plain 40/30/30 split applies.
++ * Both forms stay in [0, 1].
+  * @param {object} resolution - Deliberation resolution
+  * @param {object} [evaluationRecord] - PassEvaluationRecord with findingEditLinks
+  * @param {object} [userImpact] - Optional persona-test correlation augmentation
+@@ -369,12 +371,12 @@ export function computeReward(resolution, evaluationRecord = null, userImpact =
+   // 3. Deliberation quality signal
+   const deliberation = deliberationSignal(resolution);
+ 
+-  // 4. User-impact signal — from persona_audit_correlations (15% when present)
++  // 4. User-impact signal — from persona_audit_correlations (25% when present)
+   const userImpactReward = computeUserImpactReward(userImpact);
+   const hasUserImpact = userImpactReward !== null;
+ 
+   if (hasUserImpact) {
+-    return procedural * 0.35 + substantive * 0.25 + deliberation * 0.25 + userImpactReward * 0.15;
++    return procedural * 0.3 + substantive * 0.225 + deliberation * 0.225 + userImpactReward * 0.25;
+   }
+   // Legacy weights unchanged when no correlation data exists
+   return procedural * 0.4 + substantive * 0.3 + deliberation * 0.3;
+diff --git a/scripts/lib/neighbourhood-query.mjs b/scripts/lib/neighbourhood-query.mjs
+index 61306e39..707c2672 100644
+--- a/scripts/lib/neighbourhood-query.mjs
++++ b/scripts/lib/neighbourhood-query.mjs
+@@ -562,9 +562,9 @@ export async function getIncidentNeighbourhoodForIntent(adapters, args, repoRoot
+ 
+   // 5. Intent-rephrasing fallback (R-Gemini-G2): only when length > 0
+   //    AND no path-overlap AND every cosine < 0.5
+-  const noOverlap = candidates.every(c => !c.pathOverlap);
++  const noPathOverlap = candidates.every(c => !c.pathOverlap);
+   const allLowCosine = candidates.length > 0 && candidates.every(c => c.cosineScore < 0.5);
+-  if (candidates.length > 0 && noOverlap && allLowCosine) {
++  if (candidates.length > 0 && noPathOverlap && allLowCosine) {
+     // Single Haiku rephrase attempt (R3-M3 spec — Zod schema)
+     // Best-effort: wrapped in try so a failure here doesn't kill /plan.
+     // `cli` backend (CLAUDE_BACKEND=cli) draws from the Max 20x Agent SDK credit.
+@@ -620,11 +620,7 @@ export async function getIncidentNeighbourhoodForIntent(adapters, args, repoRoot
+         + SEC_W.mitigation * r.mitigationBonus
+         + SEC_W.recency    * r.recencyDecay,
+     }))
+-    .sort((a, b) =>
+-      a.pathOverlap === b.pathOverlap
+-        ? b.compositeScore - a.compositeScore
+-        : (b.pathOverlap ? 1 : -1)
+-    )
++    .sort((a, b) => b.compositeScore - a.compositeScore)
+     .slice(0, k);
+ 
+   return {
+diff --git a/scripts/model-eval-discovery.mjs b/scripts/model-eval-discovery.mjs
+index b0d00467..9bf709e1 100644
+--- a/scripts/model-eval-discovery.mjs
++++ b/scripts/model-eval-discovery.mjs
+@@ -280,14 +280,14 @@ async function main() {
+   const payload = buildPayload();
+   const estTokensIn = Math.round(payload.payloadChars / 4);
+   console.error(`payload: ${payload.files.length} files from a183c3f + redacted plan = ${payload.payloadChars} chars (~${estTokensIn} tok in/call)`);
+-  let estTotal = 0;
++  let estimatedTotalUsd = 0;
+   for (const a of arms) {
+     const [pi, po] = PRICE_ESTIMATE[a.label] ?? [0.5, 2];
+     const est = N * ((estTokensIn * pi) / 1e6 + (3000 * po) / 1e6);
+-    estTotal += est;
++    estimatedTotalUsd += est;
+     console.error(`  arm ${a.label.padEnd(20)} model=${a.model}  ~$${est.toFixed(2)} for n=${N}${a.providerPreferences ? '  [pinned]' : ''}`);
+   }
+-  console.error(`  estimated total: ~$${estTotal.toFixed(2)} (excl. provider-side variation)`);
++  console.error(`  estimated total: ~$${estimatedTotalUsd.toFixed(2)} (excl. provider-side variation)`);
+   if (DRY_RUN) { console.error('dry-run: no calls made.'); process.exit(0); }
+ 
+   const perArmRecords = new Map(arms.map((a) => [a.label, []]));
+@@ -295,7 +295,7 @@ async function main() {
+     const client = await createOpenAIClient({
+       oss: {
+         baseURL: arm.baseUrl || baseUrl,
+-        apiKey: arm.apiKeyEnv ? (process.env[arm.apiKeyEnv] || '').trim() : apiKey,
++        apiKey: process.env[arm.apiKeyEnv]?.trim() || apiKey,
+       },
+     });
+     const records = perArmRecords.get(arm.label);

@@ -1,0 +1,140 @@
+diff --git a/scripts/postgres-parity/generate-expected-schema.mjs b/scripts/postgres-parity/generate-expected-schema.mjs
+index a6aa6d4b..40bac07a 100644
+--- a/scripts/postgres-parity/generate-expected-schema.mjs
++++ b/scripts/postgres-parity/generate-expected-schema.mjs
+@@ -90,7 +90,7 @@ async function main() {
+     process.exit(2);
+   }
+ 
+-  const { getPool, closePool, isDisposableDbHost, effectiveDbTarget } = await import('../lib/db/client.mjs');
++  const { getPool, closePool, isDisposableDbHost } = await import('../lib/db/client.mjs');
+ 
+   // Ground-truth guard: this fixture must reflect a FRESH MIGRATION REPLAY on a
+   // vanilla self-hosted Postgres — what postgres-parity CI's bare
+@@ -125,13 +125,10 @@ async function main() {
+     process.stderr.write('AUDIT_DB_URL is not a valid URL — expected a postgresql:// connection string.\n');
+     process.exit(2);
+   }
+-  // Effective host, not the displayed one: `?host=` overrides the URL authority
+-  // in the parser `pg` uses, so reading `.hostname` lets a production DSN pass
+-  // this allowlist wearing a loopback URL (2026-09-04, same fix as client.mjs).
+-  const effectiveHost = effectiveDbTarget(parsedDbUrl).host;
+-  if (!isDisposableDbHost(effectiveHost)) {
++  const { hostname } = parsedDbUrl;
++  if (!isDisposableDbHost(hostname)) {
+     process.stderr.write(
+-      `AUDIT_DB_URL points at host "${effectiveHost}", which is not a recognised disposable ` +
++      `AUDIT_DB_URL points at host "${hostname}", which is not a recognised disposable ` +
+       'database host — refusing to generate the schema fixture from it.\n' +
+       'This fixture is the ground truth for "what a fresh migration replay produces", so it must come ' +
+       'from a database that IS one. A long-lived store drifts from that in ways that are invisible in ' +
+@@ -150,17 +147,17 @@ async function main() {
+     process.exit(2);
+   }
+ 
+-  const out = { schema: 'public' };
++  const snapshot = { schema: 'public' };
+   for (const [key, sql] of Object.entries(QUERIES)) {
+     process.stderr.write(`  [expected-schema] querying ${key}…\n`);
+     const res = await pool.query(sql);
+-    out[key] = res.rows;
++    snapshot[key] = res.rows;
+   }
+ 
+   await closePool();
+ 
+   fs.mkdirSync(path.dirname(outPath), { recursive: true });
+-  atomicWriteFileSync(outPath, JSON.stringify(out, null, 2) + '\n');
++  atomicWriteFileSync(outPath, JSON.stringify(snapshot, null, 2) + '\n');
+   process.stderr.write(`  [expected-schema] wrote ${outPath}\n`);
+ }
+ 
+diff --git a/scripts/lib/model-eval/manifest-driver.mjs b/scripts/lib/model-eval/manifest-driver.mjs
+index 8489b912..73536e11 100644
+--- a/scripts/lib/model-eval/manifest-driver.mjs
++++ b/scripts/lib/model-eval/manifest-driver.mjs
+@@ -296,8 +296,6 @@ function computeStampDivergence(results) {
+   const agree = stamps.map((a) => stamps.filter((b) => stampMismatch(a, b) === null).length);
+   const ref = agree.indexOf(Math.max(...agree));
+   const out = [];
+-  const selfCheck = stampMismatch(stamps[ref], stamps[ref]);
+-  if (selfCheck) out.push({ armId: ok[ref].armId, reason: selfCheck });
+   stamps.forEach((st, i) => {
+     if (i === ref) return;
+     const why = stampMismatch(stamps[ref], st);
+@@ -308,8 +306,8 @@ function computeStampDivergence(results) {
+ 
+ /** Pure: the arm results with every non-comparable arm demoted to `ok:false` (so the written output cannot read as a success). */
+ function applyStampDivergence(results, divergence) {
+-  const by = new Map(divergence.map((d) => [d.armId, d.reason]));
+-  return results.map((r) => (by.has(r.armId) ? { ...r, ok: false, outcome: 'not-comparable', notComparable: `selection stamp ${by.get(r.armId)}` } : r));
++  const reasonByArm = new Map(divergence.map((d) => [d.armId, d.reason]));
++  return results.map((r) => (reasonByArm.has(r.armId) ? { ...r, ok: false, outcome: 'not-comparable', notComparable: `selection stamp ${reasonByArm.get(r.armId)}` } : r));
+ }
+ 
+ /**
+diff --git a/scripts/run-tests.mjs b/scripts/run-tests.mjs
+index aeeff0d2..b7f6c482 100644
+--- a/scripts/run-tests.mjs
++++ b/scripts/run-tests.mjs
+@@ -562,10 +562,9 @@ export function completeRun({ tierSkip = null, userArgs = [], wallMs, cwd, recor
+ }
+ 
+ /**
+- * Read a `test-tier/v1` envelope file for `--tier-skip` and turn it into the skip list. Every check is a hard error
+- * (the caller exits 2): an envelope that is unreadable, unparseable, of the wrong version, skips a file that is not on
+- * the heavy list, skips a file the diff reaches, or would leave nothing to run, is never "skip as last time" and never
+- * "skip nothing silently" (docs/plans/gate-cost-slice-2.md section 2.4 items 1 and 4).
++ * Turn a `test-tier/v1` envelope (`--tier-skip`) into the skip list. Unreadable, invalid, missing a listed file's reach record,
++ * skipping a reached file or leaving nothing to run is a hard error (exit 2), never "skip as last time". An entry for a file no
++ * longer ON the heavy list is dropped, named on stderr, and the file runs as an ordinary test (docs/plans/gate-cost-slice-2.md 2.4).
+  *
+  * @param {string} file
+  * @param {{readFile?: (p: string) => string, list?: ReturnType<typeof loadHeavyList>}} [io]
+@@ -574,12 +573,13 @@ export function completeRun({ tierSkip = null, userArgs = [], wallMs, cwd, recor
+ export function readTierSkip(file, { readFile = (p) => fs.readFileSync(p, 'utf-8'), list = loadHeavyList() } = {}) {
+   let text;
+   try { text = readFile(file); } catch (e) { throw new Error(`cannot read the tier envelope ${file} (${e.code ?? e.message})`); }
+-  const parsed = parseTierEnvelope(text);
+-  if (!parsed.ok) throw new Error(parsed.reason);
+-  const valid = validateEnvelopeAgainstList(parsed.envelope, list);
++  const parsed = parseTierEnvelope(text); if (!parsed.ok) throw new Error(parsed.reason);
++  const why = new Map(list.heavy.map((h) => [h.file, h.why])), { heavy, skipped } = parsed.envelope;
++  const envelope = { ...parsed.envelope, heavy: heavy.filter((h) => why.has(h.file)), skipped: skipped.filter((f) => why.has(f)) };
++  for (const f of skipped) if (!why.has(f)) process.stderr.write(`run-tests: ${f} is no longer on the heavy list, so it runs\n`);
++  const valid = validateEnvelopeAgainstList(envelope, list);
+   if (!valid.ok) throw new Error(valid.reason);
+-  const why = new Map(list.heavy.map((h) => [h.file, h.why]));
+-  return { envelope: parsed.envelope, skipped: parsed.envelope.skipped.map((f) => ({ file: f, why: why.get(f) })) };
++  return { envelope, skipped: envelope.skipped.map((f) => ({ file: f, why: why.get(f) })) };
+ }
+ 
+ /** The child preload that writes the progress file (the watchdog's heartbeat, and how a hung test is named). */
+diff --git a/scripts/lib/text-normalize.mjs b/scripts/lib/text-normalize.mjs
+index 69ed6101..c609097f 100644
+--- a/scripts/lib/text-normalize.mjs
++++ b/scripts/lib/text-normalize.mjs
+@@ -13,13 +13,19 @@
+  * from a diff or a file may have different leading indentation or
+  * line-ending style than what a naive substring search would require.
+  *
+- * @param {string|null|undefined|*} s - any nullish or coercible value
+- *   (`null`/`undefined` become `''`; a non-string like `0`/`false`/a number
+- *   is coerced via `String()` before normalizing) — never throws.
++ * A model-supplied quote can arrive as an object or a list instead of a string.
++ * That has no text to search for, and its coerced form (`[object Object]`,
++ * comma-joined items) could match a file that happens to contain it, so it
++ * becomes `''`, which callers already treat as "nothing to look for".
++ *
++ * @param {*} s - a string, or a primitive such as `0`/`false` (coerced via
++ *   `String()`); `null`/`undefined`, objects, arrays and functions become
++ *   `''`. Never throws.
+  * @returns {string}
+  */
+ export function normalizeWhitespace(s) {
+-  return (s == null ? '' : String(s)).replace(/\s+/g, ' ').trim();
++  const hasText = s != null && typeof s !== 'object' && typeof s !== 'function';
++  return (hasText ? String(s) : '').replace(/\s+/g, ' ').trim();
+ }
+ 
+ /** Locale-free total order by UTF-16 code unit (`localeCompare` depends on the host's ICU). */

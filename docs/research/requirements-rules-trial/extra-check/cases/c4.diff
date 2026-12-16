@@ -1,0 +1,115 @@
+diff --git a/scripts/lib/semantic-suppression.mjs b/scripts/lib/semantic-suppression.mjs
+index 52a38906..f3d6a646 100644
+--- a/scripts/lib/semantic-suppression.mjs
++++ b/scripts/lib/semantic-suppression.mjs
+@@ -53,7 +53,7 @@ import { affectedFilesOf, structuredFilesOf } from './finding-match.mjs';
+  */
+ export function decideReRaise(candidate, neighbour, { threshold, requireSameFile }) {
+   if (!neighbour) return { suppress: false, reason: 'no-neighbour' };
+-  if (typeof neighbour.cosine !== 'number' || Number.isNaN(neighbour.cosine)) {
++  if (typeof neighbour.cosine !== 'number') {
+     return { suppress: false, reason: 'no-cosine' };
+   }
+   if (neighbour.cosine < threshold) {
+@@ -105,7 +105,8 @@ export function decideReRaise(candidate, neighbour, { threshold, requireSameFile
+     // in-memory clustering path has the whole finding, though, so it may supply
+     // `affected_files` — and must, or the canonical side reintroduces exactly
+     // the positional narrowing just removed from the candidate side.
+-    const neighbourFiles = (Array.isArray(neighbour.affected_files) && neighbour.affected_files.length > 0)
++    const hasFileList = Array.isArray(neighbour.affected_files) && neighbour.affected_files.length > 0;
++    const neighbourFiles = hasFileList
+       ? neighbour.affected_files.map((x) => normalizePath(x)).filter(Boolean)
+       : [normalizePath(neighbour.primary_file || '')].filter(Boolean);
+     // Fail OPEN (no suppression) when either side is unresolvable — including
+diff --git a/scripts/tiered-shadow-report.mjs b/scripts/tiered-shadow-report.mjs
+index 8e7e144c..7e5ba237 100644
+--- a/scripts/tiered-shadow-report.mjs
++++ b/scripts/tiered-shadow-report.mjs
+@@ -190,8 +190,9 @@ function reportRows(records, jsonMode, { source, logPath, repoLabels, repoCount,
+   // to surface (2026-07-14 incident) is comparedRuns:0 with 20/20
+   // fallback_legacy: an operator needs to see THAT breakdown precisely when
+   // there's nothing else to show.
+-  if (Object.keys(summary.tieredRunStatusCounts).length > 0) {
+-    console.log(`  tiered runStatus breakdown: ${JSON.stringify(summary.tieredRunStatusCounts)}`);
++  const runStatusCounts = summary.tieredRunStatusCounts;
++  if (Object.keys(runStatusCounts).length > 0) {
++    console.log(`  tiered runStatus breakdown: ${JSON.stringify(runStatusCounts)}`);
+   }
+   if (Object.keys(summary.tieredFallbackReasons).length > 0) {
+     console.log(`  fallback reasons (historical rows — the shadow no longer falls back): ${JSON.stringify(summary.tieredFallbackReasons)}`);
+@@ -208,16 +209,10 @@ function reportRows(records, jsonMode, { source, logPath, repoLabels, repoCount,
+   // failed is excluded there by design, so its shadow reason survived only as
+   // an anonymous `legacyFailures` tally. Printed only when it adds something,
+   // so the common case stays quiet.
+-  // Subtract COUNTS, don't filter keys. A reason that occurred both when legacy
+-  // succeeded and when it failed exists in the visible map, so a key-existence
+-  // filter would drop its legacy-failure occurrences entirely — under-reporting
+-  // exactly the records this line was added to surface.
+-  const allReasons = summary.shadowFailureReasonsAll ?? {};
+-  const hidden = {};
+-  for (const [reason, total] of Object.entries(allReasons)) {
+-    const visible = summary.shadowFailureReasons[reason] || 0;
+-    if (total - visible > 0) hidden[reason] = total - visible;
+-  }
++  const hidden = Object.fromEntries(
++    Object.entries(summary.shadowFailureReasonsAll ?? {})
++      .filter(([reason]) => !(reason in summary.shadowFailureReasons)),
++  );
+   if (Object.keys(hidden).length > 0) {
+     console.log(`  shadow failure reasons (also failing legacy — hidden from the line above): ${JSON.stringify(hidden)}`);
+   }
+diff --git a/scripts/lib/symbol-index/graph-coverage.mjs b/scripts/lib/symbol-index/graph-coverage.mjs
+index a8e3dc29..648ad013 100644
+--- a/scripts/lib/symbol-index/graph-coverage.mjs
++++ b/scripts/lib/symbol-index/graph-coverage.mjs
+@@ -142,7 +142,9 @@ export function eligibleFiles(files, { repoRoot, isTooLarge, extensions = CRUISA
+  * a synonym for verified).
+  *
+  * `candidates` is the set of extensions this pipeline admits at all; it scopes
+- * `unavailableExtensions` (default `CRUISABLE_EXTENSIONS`). The extractor
++ * `unavailableExtensions` (default `CRUISABLE_EXTENSIONS`), which names only the
++ * ones some eligible file carries: a missing `.vue` parser is not a gap in a
++ * repo without a `.vue` file. The extractor
+  * passes the Python extensions too, and unions the Python probe's answer into
+  * `availableExtensions` ONLY when an interpreter was found — so a missing
+  * interpreter reports `.py` as unparseable, never as indexed.
+@@ -171,10 +173,11 @@ export function assessParserAvailability(eligible, availableExtensions, candidat
+   }
+   return {
+     known: true,
+-    // Only the candidates this pipeline actually admits — an extension
+-    // dep-cruiser knows about but `eligibleFiles` never yields (`.coffee`,
+-    // `.csx`) is not a gap in THIS graph and would be noise in the report.
+-    unavailableExtensions: candidates.filter((e) => !avail.has(e)),
++    // Only the candidates this pipeline actually admits AND this repo
++    // contains — an extension `eligibleFiles` never yields (`.coffee`,
++    // `.csx`), or yielded for no file here, is not a gap in THIS graph and
++    // would be noise in the report.
++    unavailableExtensions: candidates.filter((e) => Object.hasOwn(byExtension, e)),
+     unparseable,
+     byExtension,
+   };
+diff --git a/scripts/lib/audit/tiered-pipeline.mjs b/scripts/lib/audit/tiered-pipeline.mjs
+index a9e5cd78..dba59790 100644
+--- a/scripts/lib/audit/tiered-pipeline.mjs
++++ b/scripts/lib/audit/tiered-pipeline.mjs
+@@ -420,9 +420,16 @@ export async function runTieredAuditPipeline(ctx) {
+   });
+ 
+   // ── Stage 1 → Stage 2 / human_queue routing (the SINGLE classification point) ──
+-  const cleanRegionFiles = (ctx.changedFiles || []).filter(
+-    (f) => !envelopes.some((e) => (e.canonicalFinding?.affectedFiles || []).includes(f) || e.canonicalFinding?._primaryFile === f),
+-  );
++  // "Clean" = cited by no candidate that survived Stage 0. The file comes from
++  // the hydrated anchor, the only file reference a discovery finding carries
++  // (both names of a renamed file count). A file whose only candidates were
++  // rejected or malformed at Stage 0 was looked at by nobody after discovery,
++  // so it stays eligible for the clean-region challenge.
++  const citedFiles = new Set([...stage0Verified, ...preExistingIndependent].flatMap(({ canonicalFinding: cf }) => {
++    const anchor = cf?.evidenceType === 'omission' ? cf.triggerAnchor : cf?.anchor;
++    return [anchor?.newFile, anchor?.oldFile].filter(Boolean);
++  }));
++  const cleanRegionFiles = (ctx.changedFiles || []).filter((f) => !citedFiles.has(f));
+   const budget = { seed: 42, tailSampleRate: 0.1, cleanRegionRate: 0.1, totalChangedFilesCount: (ctx.changedFiles || []).length };
+   const workItems = selectFinalAdjudicationWorkItems(triageResult, cleanRegionFiles, budget);
+ 
