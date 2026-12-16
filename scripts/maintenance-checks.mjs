@@ -499,7 +499,7 @@ export const CHECKS = [
   },
   {
     // docs/plans/rules-in-audits.md section 2.4 (Phase 6). Reads again the files whose rules were extracted from older
-    // content and opens ONE pull request with the new ledger and map; it never merges. The only check here that spends
+    // content and opens ONE pull request with the new ledger and map; it never merges. It spends
     // on a model: `--max-usd 5` is the plan's limit and the script refuses to start a call that could pass it. Opt-in
     // through the same switch as everything else (AUDIT_LOOP_WEEKLY_MAINTENANCE), so a machine that never turned weekly
     // maintenance on spends nothing.
