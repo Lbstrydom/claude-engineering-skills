@@ -70,6 +70,7 @@ export function detectHookHost(payload) {
  *   PowerShell -> `{kind:'shell', shell:'powershell', command}`
  *   Edit -> `{kind:'file', op:'edit', filePath, text?}`   (`text` = `new_string`)
  *   Write -> `{kind:'file', op:'write', filePath, text?}`  (`text` = `content`)
+ * NotebookEdit -> `{kind:'file', op:'edit', filePath: notebook_path, text?}` (`text` = `new_source`)
  * `filePath` is `file_path` or `filePath`. A variant missing a REQUIRED field
  * (`command`, `filePath`) is `null`; a missing optional `text` is not.
  * Copilot: recorded Bash uses `command`; recorded Write uses `path` and `file_text`.
@@ -106,6 +107,13 @@ export function normaliseToolEvent(payload) {
       const op = payload.tool_name === 'Edit' ? 'edit' : 'write';
       const raw = op === 'edit' ? input.new_string : input.content;
       return typeof raw === 'string' ? { kind: 'file', op, filePath, text: raw } : { kind: 'file', op, filePath };
+    }
+    case 'NotebookEdit': {
+      const filePath = input.notebook_path;
+      if (!nonEmptyString(filePath)) return null;
+      return typeof input.new_source === 'string'
+        ? { kind: 'file', op: 'edit', filePath, text: input.new_source }
+        : { kind: 'file', op: 'edit', filePath };
     }
     default:
       return null;
