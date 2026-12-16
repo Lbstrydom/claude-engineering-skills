@@ -13,6 +13,7 @@ import { execFileSync, spawnSync } from '../scripts/lib/child-process.mjs';
 import { sanitizeGitEnv } from '../scripts/lib/git-env-sanitize.mjs';
 import { decideSyncedCopyEdit } from '../scripts/lib/synced-copy-guard.mjs';
 import { getSyncClosure } from '../scripts/lib/sync-inventory.mjs';
+import { sourceRelToDestRel } from '../scripts/lib/sync-path-map.mjs';
 import { buildOwnedSidecar } from '../scripts/lib/sync-owned-sidecar.mjs';
 import { copyLibClosure, libClosureOf } from './helpers/lib-closure.mjs';
 
@@ -159,6 +160,10 @@ describe('synced-copy guard', () => {
       const r = run(source, path.join(consumer, 'scripts', '.claude-skills', 'cross-skill.mjs'));
       assert.match(r.reason, /synced copy/);
     });
+    it('follows a dangling link to a folder that does not exist yet', () => {
+      fs.symlinkSync(path.join(consumer, 'scripts', '.claude-skills', 'not-yet'), path.join(consumer, 'dangling'), 'junction');
+      assert.ok(run(consumer, 'dangling/new.mjs', { tool: 'Write' }).denied);
+    });
     it('follows a linked directory into a protected folder', () => {
       fs.symlinkSync(path.join(consumer, 'scripts', '.claude-skills'), path.join(consumer, 'alias'), 'junction');
       assert.ok(run(consumer, 'alias/cross-skill.mjs').denied);
@@ -194,12 +199,51 @@ describe('synced-copy guard', () => {
       assert.equal(verdict.decision, 'allow');
       assert.match(verdict.warning, /gitignore ownership source could not answer/);
     });
+    it('an unreadable or wrong-shaped sidecar warns', () => {
+      for (const [name, text] of [['sidecar-junk', '{'], ['sidecar-shape', '{"version":1,"paths":[1]}']]) {
+        const root = makeConsumer(name, { sidecar: false });
+        write(root, 'scripts/.sync-owned.json', text);
+        assert.match(run(root, '.claude/skills/plan/SKILL.md').warning, /NOT checked/, name);
+      }
+    });
+    it('an inaccessible source directory is an error, never "no such skill"', () => {
+      const stat = () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); };
+      assert.throws(() => decideSyncedCopyEdit({ repoRoot: source, relPath: '.claude/skills/plan/SKILL.md' }, { stat }), /denied/);
+    });
+    it('a broken host module warns on a protected path, for every path field, and not on an ordinary one', () => {
+      const root = makeConsumer('no-host');
+      write(root, 'scripts/.claude-skills/lib/hook-host.mjs', 'export const = ;');
+      for (const field of ['file_path', 'filePath', 'path']) {
+        const stdin = JSON.stringify({ tool_name: 'Write', cwd: root, tool_input: { [field]: '.claude/skills/plan/SKILL.md' } });
+        assert.match(run(root, 'unused', { stdin }).warning, /NOT checked/, field);
+      }
+      assert.equal(run(root, 'src/app.mjs').out, null);
+    });
     it('the disable variable turns it off', () => {
       assert.equal(run(consumer, 'scripts/.claude-skills/cross-skill.mjs', { env: { SYNCED_COPY_GUARD_DISABLE: '1' } }).out, null);
     });
   });
 
   describe('it reaches consumers', () => {
+    it('the registered command refuses a synced copy in a tree built from the sync closure', () => {
+      const root = path.join(tmp, 'synced');
+      fs.mkdirSync(root);
+      execFileSync('git', ['init', '-q'], { cwd: root, env: sanitizeGitEnv(process.env) });
+      for (const rel of getSyncClosure().files) {
+        const from = path.join(REPO_ROOT, rel);
+        if (rel.startsWith('.claude/skills/') || !fs.existsSync(from)) continue;
+        const to = path.join(root, sourceRelToDestRel(rel));
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(from, to);
+      }
+      write(root, '.gitignore', 'scripts/.claude-skills/\n');
+      const payload = { transcript_path: 't', tool_name: 'Edit', cwd: root, tool_input: { file_path: 'scripts/.claude-skills/cross-skill.mjs' } };
+      const r = spawnSync(registration().command, {
+        cwd: root, shell: true, input: JSON.stringify(payload), encoding: 'utf-8',
+        env: { ...sanitizeGitEnv(process.env), SYNCED_COPY_GUARD_DISABLE: '' },
+      });
+      assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny', r.stderr);
+    });
     it('the hook and every library it loads are in the sync closure', () => {
       const shipped = new Set(getSyncClosure().files);
       assert.ok(shipped.has(`.claude/hooks/${HOOK_NAME}`));

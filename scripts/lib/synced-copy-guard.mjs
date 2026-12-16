@@ -32,20 +32,31 @@ const unchecked = (relPath, why) => ({
   warning: `synced-copy guard: ${JSON.stringify(relPath)} was NOT checked (${why}). If it is a synced or generated copy, edit its source instead.`,
 });
 
+/** `existsSync` reads "access denied" as "absent"; only a confirmed absence is one here, anything else throws. */
+function isPresent(p, stat) {
+  try {
+    stat(p);
+    return true;
+  } catch (err) {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return false;
+    throw err;
+  }
+}
+
 /** A consumer checkout carries at least one of these; any other repo has no sidecar by design. */
-function isConsumerCheckout(repoRoot) {
+function isConsumerCheckout(repoRoot, stat) {
   return [OWNED_SIDECAR_RELATIVE_PATH, LAYOUT_CONSTANTS.MANIFEST_PATH, LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR]
-    .some((rel) => fs.existsSync(path.join(repoRoot, rel)));
+    .some((rel) => isPresent(path.join(repoRoot, rel), stat));
 }
 
 /** Source repo: `.claude/skills/<name>/…` is generated when `skills/<name>/` exists. */
-function decideInSourceRepo(repoRoot, relPath) {
+function decideInSourceRepo(repoRoot, relPath, stat) {
   const [name, ...rest] = relPath.slice(SKILLS_PREFIX.length).split('/');
-  if (rest.length === 0 || !fs.existsSync(path.join(repoRoot, 'skills', name))) return ALLOW;
+  if (rest.length === 0 || !isPresent(path.join(repoRoot, 'skills', name), stat)) return ALLOW;
   const shared = rest[0]?.toLowerCase() === 'references'
     ? `docs/audit/shared-references/${rest.slice(1).join('/')}`
     : null;
-  const source = shared && fs.existsSync(path.join(repoRoot, shared)) ? shared : `skills/${name}/${rest.join('/')}`;
+  const source = shared && isPresent(path.join(repoRoot, shared), stat) ? shared : `skills/${name}/${rest.join('/')}`;
   return {
     decision: 'deny',
     reason: `Refused: ${relPath} is a generated copy. Edit the source ${source} instead, then run: npm run skills:regenerate`,
@@ -78,15 +89,16 @@ function consumerDenial(relPath, note) {
 
 /**
  * @param {{repoRoot: string, relPath: string}} target `relPath` is forward-slash, relative to `repoRoot`
- * @param {{createOracle?: Function}} [deps] injected for tests
+ * @param {{createOracle?: Function, stat?: Function}} [deps] injected for tests
  * @returns {{decision: 'allow'|'deny', reason?: string, warning?: string}}
  */
 export function decideSyncedCopyEdit({ repoRoot, relPath }, deps = {}) {
+  const stat = deps.stat ?? fs.statSync;
   const key = comparisonKey(relPath);
   const inSkills = key.startsWith(SKILLS_PREFIX);
   if (!inSkills && !key.startsWith(TOOLING_PREFIX)) return ALLOW;
   // Nothing is synced INTO the source repo, so its tooling folder can only hold a stray or a fixture.
-  if (isSourceRepoRoot(repoRoot)) return inSkills ? decideInSourceRepo(repoRoot, relPath) : ALLOW;
+  if (isSourceRepoRoot(repoRoot)) return inSkills ? decideInSourceRepo(repoRoot, relPath, stat) : ALLOW;
 
   let note = '';
   if (inSkills) {
@@ -101,7 +113,7 @@ export function decideSyncedCopyEdit({ repoRoot, relPath }, deps = {}) {
 
   // "Not owned" is only an answer when the source that covers this folder spoke.
   const covering = inSkills ? 'sync-sidecar' : 'gitignore';
-  if (!oracle.sources.includes(covering) && isConsumerCheckout(repoRoot)) {
+  if (!oracle.sources.includes(covering) && isConsumerCheckout(repoRoot, stat)) {
     return unchecked(relPath, `the ${covering} ownership source could not answer`);
   }
   return ALLOW;
