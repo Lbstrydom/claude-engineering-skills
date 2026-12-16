@@ -466,7 +466,7 @@ describe('runRefresh — audit round 1 fixes', () => {
     });
     assert.equal(failed.outcome, 'push-failed');
     const kept = failed.worktree;
-    fs.rmSync(path.join(path.dirname(kept), '.kept-for-recovery'), { force: true });   // the marker may be missing: the commit alone must protect it
+    fs.rmSync(path.join(path.dirname(kept), '.kept-for-recovery'), { force: true, maxRetries: 3, retryDelay: 50 });   // the marker may be missing: the commit alone must protect it
     const next = await runRefresh({ ...base(w, { stamp: 'T9' }), run: makeRun().run, providers: makeProviders().providers });
     assert.ok(fs.existsSync(kept), 'the kept worktree is still there');
     assert.match(g(w.clone, 'branch', '--list', 'chore/requirements-refresh-T1'), /T1/, 'and so is its branch');
