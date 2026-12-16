@@ -69,7 +69,8 @@ export function hashesAtCommit({ baseDir, commit, paths }) {
   if (!list.length) return { ok: true, hashes };
   // A newline would split one request into two; a path that cannot be asked for cannot be verified.
   const askable = list.filter((p) => !/[\r\n]/.test(p));
-  for (const p of list) if (!askable.includes(p)) hashes.set(p, null);
+  const askSet = new Set(askable);
+  for (const p of list) if (!askSet.has(p)) hashes.set(p, null);
   const res = spawnSync('git', ['cat-file', '--batch'], {
     cwd: baseDir, env: sanitizeGitEnv(baseDir), input: askable.map((p) => `${commit}:${p}\n`).join(''), maxBuffer: 1 << 30,
   });
