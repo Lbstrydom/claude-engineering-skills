@@ -1,14 +1,14 @@
 # Plan: refuse hand edits of synced and generated copies
 
 - **Date**: 2026-12-16
-- **Status**: In Progress
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (one Claude Code hook, one library module, tests, docs)
 - **Target domain(s)**: claude-code hooks, sync tooling
 
 ## 0. Living record
 
-- **Progress**: [x] plan audit [x] hook + library + tests [ ] code audit [ ] PR
+- **Progress**: [x] plan audit [x] hook + library + tests [x] code audit [x] PR
 - **Surprises & Discoveries**: see Decision Log.
 - **Decision Log**:
   - TEMP route needs no allowance. `docs/runbooks/consumer-adoption/upstream-bugs.md` §Blocked on an upstream bug
@@ -16,7 +16,9 @@
     writes through a script, not the Edit tool.
   - In the source repo the ownership oracle cannot answer (no `scripts/.sync-owned.json`, `.claude/skills/` is
     tracked), so "generated" is decided by the source directory `skills/<name>/` existing.
-- **Outcomes & Retrospective**: not yet.
+- **Outcomes & Retrospective**: shipped as designed. The code audit (2 rounds, final review approve) tightened the
+  degraded paths: no legacy fallback when the host module fails (it warns), only a confirmed absence counts as
+  absent, and dangling links are followed. Whether it changes agent behaviour in the paid test is not measured.
 - **Idempotence and Recovery**: every step is a file edit; rerunning tests and `skills:check` is safe.
 
 ## 1. Context
