@@ -16,7 +16,7 @@ import './lib/help-guard-run.mjs';
  *   node scripts/requirements-pairing-eval.mjs --split holdout --dry-run     (prints calls and the cost upper bound; no provider call)
  *
  * Before each call it reserves an upper bound (estimated input plus the full output cap at the model's
- * price) and stops when spend plus that bound would pass --max-usd. An unpriced model is refused.
+ * price, `lib/requirements/spend-guard.mjs`) and stops when spend plus that bound would pass --max-usd. An unpriced model is refused.
  * Exit codes: 0 done · 1 stopped by the budget or failed · 2 usage error.
  *
  * @module scripts/requirements-pairing-eval
@@ -27,10 +27,10 @@ import crypto from 'node:crypto';
 import { assertKnownFlags, ArgvError } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { resolveModel } from './lib/model-resolver.mjs';
-import { isPriced, costFromUsage } from './lib/model-pricing.mjs';
-import { estimateTokens } from './lib/repo-context.mjs';
+import { isPriced } from './lib/model-pricing.mjs';
+import { withBudget, callUpperBoundUsd } from './lib/requirements/spend-guard.mjs';
 import {
-  pairRequirements, wordOverlapPairs, makePairingCall, answerNothing, PAIRING_SYSTEM_PROMPT, PAIRING_MAX_OUTPUT_TOKENS, PAIRING_SENTINEL, describeCost,
+  pairRequirements, wordOverlapPairs, makePairingCall, answerNothing, PAIRING_MAX_OUTPUT_TOKENS, PAIRING_SENTINEL, describeCost,
 } from './lib/requirements/pairing.mjs';
 
 const KNOWN_FLAGS = ['--split', '--model', '--max-usd', '--out', '--fixture', '--seed', '--dry-run', '--help'];
@@ -107,27 +107,6 @@ export async function runEval({ fixture, split, call, seed = 'pairing-v1' }) {
   return { split, files: builds.length, unscored, matcher, baseline, stats: out.stats, fallbackGroups: out.stats.fallbackGroups };
 }
 
-/** Upper bound of one call in USD: estimated input plus the full output cap; null when the model is unpriced. */
-export function callUpperBoundUsd(prompt, model) {
-  return costFromUsage({ input_tokens: estimateTokens(PAIRING_SYSTEM_PROMPT + prompt), output_tokens: PAIRING_MAX_OUTPUT_TOKENS }, model).totalUsd;
-}
-
-/**
- * Wrap `call` so no call starts unless spend plus its upper bound fits `maxUsd`. The bound is reserved BEFORE the
- * call and kept when the call throws or reports no cost; it is corrected only when a cost comes back.
- */
-export function withBudget(call, { model, maxUsd, state }) {
-  return async (a) => {
-    const bound = callUpperBoundUsd(a.prompt, model);
-    if (bound === null || state.spent + bound > maxUsd) { state.stopped = true; return { state: 'error', errorMessage: 'budget reached' }; }
-    state.spent += bound;
-    const r = await call(a);
-    state.calls += 1;
-    if (typeof r?.estimatedCostUsd === 'number') state.spent += r.estimatedCostUsd - bound;
-    return r;
-  };
-}
-
 /** Why a finished run is not a full measurement of the model, or null. */
 export function incompleteMessage(result, state, maxUsd) {
   if (state.stopped) return `INCOMPLETE: the next call would pass --max-usd ${maxUsd}; the figures above are NOT a full run`;
@@ -175,7 +154,7 @@ async function main() {
     const prompts = [];
     const recorder = async ({ prompt }) => { prompts.push(prompt); return { state: 'success', text: answerNothing(prompt), usage: { inputTokens: 0, outputTokens: 0 }, estimatedCostUsd: 0 }; };
     await runEval({ fixture, split, call: recorder, seed });
-    const bound = prompts.reduce((t, p) => t + callUpperBoundUsd(p, model), 0);
+    const bound = prompts.reduce((t, p) => t + callUpperBoundUsd(p, model, PAIRING_MAX_OUTPUT_TOKENS), 0);
     process.stdout.write(`dry run: ${prompts.length} call(s) on ${model}; cost upper bound $${bound.toFixed(4)} (no retries); nothing was sent\n`);
     return;
   }

@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import {
   isDegradedGapAssessment, chunkForGapChallenge, GAP_BATCH_SIZE,
   GAP_PROMPT, selectGapReassessTargets, pickTargetAssessments, forcedGapReassessment, MAX_FORCED_REASSESS_IDS,
+  classifyGaps, classifyGapsBatched,
 } from '../scripts/lib/requirements/gap-challenge.mjs';
 
 describe('isDegradedGapAssessment', () => {
@@ -253,5 +254,38 @@ describe('forcedGapReassessment — a stale recorded peer stops the run before t
     const stale = [{ id: 'A', assertion: 'a', kind: 'safety', evidence: { tests: [] }, gap: { requirementId: 'A', gap: 'contradictory', conflictsWith: ['GONE'], rationale: 'genuine' } }];
     await assert.rejects(forcedGapReassessment(stale, ['A'], async () => { called = true; return []; }), /no longer in the ledger/);
     assert.equal(called, false);
+  });
+});
+
+// ── the provider call is injectable, so the refresh can put one spend limit over it (plan: rules-in-audits §2.4 step 6) ──
+describe('classifyGaps / classifyGapsBatched — injectable call', () => {
+  const cand = (n) => ({ id: `REQ-correctness-${String(n).padStart(8, '0')}`, assertion: `Rule number ${n} holds for all inputs.`, kind: 'correctness', evidence: { tests: [] } });
+  const answerAll = (topic) => {
+    const ids = [...topic.matchAll(/"id": "(REQ-[a-z]+-[0-9a-f]{8})"/g)].map((m) => m[1]);
+    return { assessments: ids.map((id) => ({ requirementId: id, gap: 'none', conflictsWith: [], rationale: 'stub verdict' })) };
+  };
+
+  it('classifyGaps sends its request through the given call, with the model and the output cap', async () => {
+    const seen = [];
+    const call = async (a) => { seen.push(a); return { state: 'success', text: JSON.stringify(answerAll(a.topic)), estimatedCostUsd: 0 }; };
+    const out = await classifyGaps([cand(1), cand(2)], { call });
+    assert.deepEqual(out.map((o) => o.rationale), ['stub verdict', 'stub verdict']);
+    assert.equal(seen.length, 1);
+    assert.equal(typeof seen[0].model, 'string');
+    assert.equal(seen[0].maxTokens, 16000);
+    assert.match(seen[0].topic, /gap-analysing/);
+  });
+
+  it('classifyGapsBatched hands the same call to every batch', async () => {
+    let n = 0;
+    const call = async (a) => { n += 1; return { state: 'success', text: JSON.stringify(answerAll(a.topic)), estimatedCostUsd: 0 }; };
+    const out = await classifyGapsBatched([cand(1), cand(2), cand(3)], { call, batchSize: 2 });
+    assert.equal(n, 2);
+    assert.equal(out.length, 3);
+  });
+
+  it('a refused call degrades to the placeholder (so the refresh, which sees the refusal, throws the batch away)', async () => {
+    const out = await classifyGaps([cand(1)], { call: async () => ({ state: 'error', errorMessage: 'budget reached' }) });
+    assert.equal(out[0].rationale, 'gap-challenge LLM error');
   });
 });

@@ -69,9 +69,10 @@ const KNOWN_FLAGS = [
   '--help',
 ];
 
-function gitSha() {
+/** HEAD of the checkout the command works in (`baseDir`), never of whatever directory the process was started in. */
+function gitSha(baseDir = process.cwd()) {
   try {
-    return execSync('git rev-parse HEAD', { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+    return execSync('git rev-parse HEAD', { cwd: baseDir, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
   } catch {
     return null;
   }
@@ -101,7 +102,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
   }
 
   await withFileLock(path.join(baseDir, LOCK), {}, async () => {
-    const sourceSha = gitSha();
+    const sourceSha = gitSha(baseDir);
     // Strict and FIRST: an unusable ledger must stop the run before any paid call.
     const ledger = loadLedger({ baseDir, strict: true });
     const ex = await extract({ files, baseDir, runs });
@@ -119,6 +120,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
     fs.mkdirSync(path.join(baseDir, REQ_DIR), { recursive: true });
     const candidatesFile = {
       generatedAt: new Date().toISOString(), extractionSourceSha: sourceSha, coveredFiles, candidates, rewords, judgedFiles, pairing,
+      ...(ex.fileHashes ? { fileHashes: ex.fileHashes } : {}),
     };
     const gapsFile = { generatedAt: new Date().toISOString(), assessments: gaps };
     // Validate BOTH before writing EITHER — a schema failure aborts with no
@@ -142,13 +144,17 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
   });
 }
 
-export async function cmdReconcile(argv, baseDir) {
+/**
+ * `throwOnError` is for a caller that must clean up afterwards (the refresh): a fatal input error throws instead of ending the
+ * process. It resolves to `{ledger, byStatus}`.
+ */
+export async function cmdReconcile(argv, baseDir, { throwOnError = false } = {}) {
   // The critical section THROWS on fatal input errors rather than calling
   // `process.exit` — exiting inside the `withFileLock` callback skips the
   // lock's `finally` release and orphans the `.lock` file (audit M15).
   // Failures unwind normally; the lock releases; we set the exit code here.
   try {
-    await withFileLock(path.join(baseDir, LOCK), {}, () => {
+    return await withFileLock(path.join(baseDir, LOCK), {}, () => {
       const read = (p) => JSON.parse(fs.readFileSync(path.join(baseDir, p), 'utf-8'));
       let candidatesFile;
       try { candidatesFile = CandidatesFileSchema.parse(read(CANDIDATES)); }
@@ -188,9 +194,10 @@ export async function cmdReconcile(argv, baseDir) {
         overrides,
         rewords: candidatesFile.rewords || [],
         judgedFiles: candidatesFile.judgedFiles || [],
+        fileHashes: candidatesFile.fileHashes || {},
         report,
         priorLedger: loadLedger({ baseDir, strict: true }),
-        commitSha: gitSha(),
+        commitSha: gitSha(baseDir),
         extractionSourceSha: candidatesFile.extractionSourceSha,
       });
       // A conflicting override threw above, before this write. Every fold is shown with both texts and ids.
@@ -201,8 +208,10 @@ export async function cmdReconcile(argv, baseDir) {
       writeLedger(ledger, { baseDir });
       const byStatus = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       process.stdout.write(`reconciled ${ledger.requirements.length} requirements → ${JSON.stringify(byStatus)}\n`);
+      return { ledger, byStatus };
     });
   } catch (e) {
+    if (throwOnError) throw e;
     process.stderr.write(`Error: ${e.message}\n`);
     process.exit(1);
   }
@@ -350,7 +359,7 @@ export function repoNameFor(baseDir) {
 }
 
 /** Render the map. Pure w.r.t. committed source — no clock, sha, or cwd. */
-function renderMap(baseDir) {
+export function renderMap(baseDir) {
   const ledger = loadLedger({ baseDir });
   const md = renderRequirementsMap(ledger, { repoName: repoNameFor(baseDir) });
   return { ledger, text: md.endsWith('\n') ? md : `${md}\n` };

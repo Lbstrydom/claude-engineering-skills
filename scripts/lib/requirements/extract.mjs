@@ -15,10 +15,14 @@ import crypto from 'node:crypto';
 import { isPathSensitive, redactSecrets } from '../sensitive-egress-gate.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
+
+/** The default provider call of this domain, for a caller outside it (the refresh) that wraps it with a spend limit. */
+export const defaultModelCall = callOpenAI;
 import { resolveModel } from '../model-resolver.mjs';
 import { ASSERTION_MAX, REQUIREMENT_KINDS, RawExtractionItemSchema, withAssertion } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
 import { estimateTokens } from '../repo-context.mjs';
+import { contentHash } from './freshness.mjs';
 import { addUsage, newUsage, newPairingStats, mergePairingStats, pairRequirements, defaultPairingCall } from './pairing.mjs';
 
 const MERGE_THRESHOLD = 0.6;            // assertion jaccard sim to count as "same"
@@ -437,7 +441,7 @@ export async function pairReads(reads, { call }) {
  * @param {number} [args.timeoutMs=120000]
  * @param {Function} [args.call] extraction provider call (default `callOpenAI`; injected in tests)
  * @param {Function} [args.pairCall] pairing call (default: the production pairing call)
- * @returns {Promise<{candidates: object[], coveredFiles: string[], runsSucceeded: number, runsRequested: number,
+ * @returns {Promise<{candidates: object[], coveredFiles: string[], fileHashes: Record<string, string>, runsSucceeded: number, runsRequested: number,
  *   pairing: object, usage: object}>} `usage` is extraction only; `pairing.usage` is the pairing calls
  */
 export async function extractRequirements({ files, baseDir = process.cwd(), runs = 2, timeoutMs = 120_000, call = callOpenAI, pairCall = null }) {
@@ -452,18 +456,24 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
     catch { return path.resolve(baseDir); }
   })();
   const escapesRoot = (p) => p !== repoRoot && !p.startsWith(repoRoot + path.sep);
+  // A refusal names its file and carries a code, so a caller that works through many files (the refresh) can leave the one
+  // refused file out and go on. Every refusal happens BEFORE any file is sent anywhere.
+  const refuse = (message, file) => Object.assign(new Error(message), { code: 'PATH_REFUSED', file });
   let fileBodies = [];
+  // The hash of what was read, taken from the SAME bytes the model is shown (before redaction): a later edit on disk
+  // cannot make a rule look fresher than the text it came from.
+  const hashes = new Map();
   for (const f of files) {
     const rel = String(f).replace(/\\/g, '/');
     // Lexical containment FIRST — reject `../` escapes before any FS access.
     const abs = path.resolve(repoRoot, rel);
     if (escapesRoot(abs)) {
-      throw new Error(`refusing a path that escapes the repo root: ${rel}`);
+      throw refuse(`refusing a path that escapes the repo root: ${rel}`, f);
     }
     if (isPathSensitive(rel)) {
-      throw new Error(`refusing to extract from a sensitive path: ${rel}`);
+      throw refuse(`refusing to extract from a sensitive path: ${rel}`, f);
     }
-    if (!fs.existsSync(abs)) throw new Error(`file not found: ${rel}`);
+    if (!fs.existsSync(abs)) throw refuse(`file not found: ${rel}`, f);
     // Symlink guard — resolve the REAL target and re-check BOTH escape and
     // sensitivity on it (audit H2/H4): a benign-named in-repo symlink can
     // still point at a sensitive file (e.g. `innocent.mjs` → `.env`), which
@@ -471,14 +481,16 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
     let realAbs = abs;
     try { realAbs = fs.realpathSync(abs); } catch { /* keep lexical abs */ }
     if (escapesRoot(realAbs)) {
-      throw new Error(`refusing a path whose symlink target escapes the repo root: ${rel}`);
+      throw refuse(`refusing a path whose symlink target escapes the repo root: ${rel}`, f);
     }
     const realRel = path.relative(repoRoot, realAbs).replace(/\\/g, '/');
     if (isPathSensitive(realRel)) {
-      throw new Error(`refusing a path whose resolved target is sensitive: ${rel} → ${realRel}`);
+      throw refuse(`refusing a path whose resolved target is sensitive: ${rel} → ${realRel}`, f);
     }
     // Defence-in-depth: redact any secret-shaped content from the body.
-    fileBodies.push({ file: rel, body: redactSecrets(fs.readFileSync(abs, 'utf-8')) });
+    const bytes = fs.readFileSync(abs);
+    hashes.set(rel, contentHash(bytes));
+    fileBodies.push({ file: rel, body: redactSecrets(bytes.toString('utf-8')) });
   }
 
   // A single file larger than the chunk budget used to fail the whole run with
@@ -542,5 +554,7 @@ export async function extractRequirements({ files, baseDir = process.cwd(), runs
       if (c.confidence === 'high') c.confidence = 'medium';
     }
   }
-  return { candidates, coveredFiles, runsSucceeded: ok.length, runsRequested: runs, pairing: paired.stats, usage };
+  // A hash only for a file that is covered: a half-read file must never look current.
+  const fileHashes = Object.fromEntries(coveredFiles.filter((f) => hashes.has(f)).map((f) => [f, hashes.get(f)]));
+  return { candidates, coveredFiles, fileHashes, runsSucceeded: ok.length, runsRequested: runs, pairing: paired.stats, usage };
 }

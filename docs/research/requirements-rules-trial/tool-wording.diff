@@ -1,0 +1,13 @@
+diff --git a/scripts/lib/requirements/context.mjs b/scripts/lib/requirements/context.mjs
+index 262ca585..2d74b074 100644
+--- a/scripts/lib/requirements/context.mjs
++++ b/scripts/lib/requirements/context.mjs
+@@ -21,7 +21,7 @@ import { REQUIREMENT_KINDS } from './schema.mjs';
+ const DEFAULT_MAX_TOKENS = 6000;
+ 
+ /** Code-audit framing — the historical, and still default, rubric intro. */
+-const DEFAULT_RUBRIC_INTRO = 'Verify the diff violates NONE of these repo invariants.';
++const DEFAULT_RUBRIC_INTRO = 'These repo invariants describe how the code behaved before this diff. The plan outranks them. First read what the plan says will change. Where the plan states a behaviour that makes an invariant untrue, that invariant is out of date: the change is intended, so raise NO finding for it at any severity, not even to note the conflict. Judge that change only by whether the code does what the plan states. Everywhere else, verify the diff violates NONE of them: an invariant broken by something the plan does not state is a finding.';
+ 
+ /** Minimal glob match — `**` = any, `*` = any non-`/` run; else exact. */
+ function globMatch(filePath, pattern) {

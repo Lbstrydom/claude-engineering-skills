@@ -1,0 +1,348 @@
+[
+  {
+    "id": "d1-1",
+    "group": 1,
+    "file": "scripts/lib/assert-repo-root.mjs",
+    "ruleId": "REQ-behavioural-cbd19e37",
+    "rule": "Finding a repo root from a working directory falls back to the resolved starting directory when Git fails.",
+    "change": "When git cannot answer, `findRepoRootFromCwd` uses the nearest ancestor directory that has a `.git` entry (directory or worktree file). Only when there is none does it return the start directory.",
+    "reason": "Slim containers have no git binary and git refuses repositories with dubious ownership; commands run from a subdirectory there took that subdirectory for the repository root.",
+    "before": "If git failed, the resolved start directory was returned.",
+    "after": "If git fails, the nearest ancestor holding a `.git` entry is returned; the start directory only if there is none.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d1-2",
+    "group": 1,
+    "file": "scripts/brainstorm-round.mjs",
+    "ruleId": "REQ-security-0c902db5",
+    "rule": "Artifact loading is rooted at the current working directory and refused artifacts are reported on stderr.",
+    "change": "`--with-artifact` accepts any non-sensitive file inside the repository, whichever directory the command runs from. A relative path is tried against the current directory first, then the repository root. Paths outside the repository, symlinks that leave it and sensitive files are still refused.",
+    "reason": "Running from a package subdirectory made files elsewhere in the same repository impossible to attach.",
+    "before": "Artifacts had to be inside the current working directory.",
+    "after": "Artifacts have to be inside the repository root; sensitive and escaping paths are refused as before.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d1-3",
+    "group": 1,
+    "file": "scripts/azure-doctor.mjs",
+    "ruleId": "REQ-safety-d8270e9d",
+    "rule": "A verified replacement is written only with --fix, a TTY and an affirmative y or yes confirmation.",
+    "change": "`--fix --yes` writes the selected setting without a prompt, so it works without a terminal. `--fix` alone still refuses to write when there is no terminal, and `--json` still never writes.",
+    "reason": "Provisioning scripts need a way to apply the fix; the only alternative was editing `.env` by hand.",
+    "before": "Writing required an interactive confirmation; without a TTY it was refused.",
+    "after": "`--yes` together with `--fix` counts as the confirmation, with or without a TTY.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d1-4",
+    "group": 1,
+    "file": "scripts/lib/model-eval/verdict.mjs",
+    "ruleId": "REQ-safety-6baf892c",
+    "rule": "Against a zero baseline false-positive rate, the comparative false-positive ratio floor passes only if the candidate rate is zero.",
+    "change": "When the baseline false-positive rate is zero, a candidate passes the floor with a rate of up to 0.02 (`ZERO_BASELINE_RATE_ALLOWANCE`).",
+    "reason": "A ratio to zero is undefined, and demanding exactly zero let one stray report over a large control set reject an otherwise better model.",
+    "before": "With a zero baseline only a zero rate passed.",
+    "after": "With a zero baseline a rate up to 0.02 passes.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d2-1",
+    "group": 2,
+    "file": "scripts/lib/semantic-suppression.mjs",
+    "ruleId": "REQ-safety-5a330711",
+    "rule": "Record-time suppression keeps findings whose selected detail text has fewer than 30 non-padding characters.",
+    "change": "Finding details of 20 characters or more take part in semantic re-raise comparison, both at record time and in the retrospective query (one shared constant; it was 30).",
+    "reason": "One-line details such as \"Missing await on save()\" are raised again round after round and were never compared.",
+    "before": "Details shorter than 30 characters were not compared.",
+    "after": "Details of 20 characters and more are compared; shorter ones are kept as before.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d2-2",
+    "group": 2,
+    "file": "scripts/tiered-shadow-report.mjs",
+    "ruleId": "REQ-behavioural-e530a1e9",
+    "rule": "Shadow status, fallback and failure breakdowns are displayed when populated even if there are no compared runs.",
+    "change": "The text report no longer prints the historical fallback-reason breakdown. `--json` still carries it, and the exclusion line says so.",
+    "reason": "Those rows predate the current contract epoch and are excluded from every figure; the long list pushed the current result off the screen.",
+    "before": "The text report listed fallback reasons of historical rows.",
+    "after": "The list is only in `--json`.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d2-3",
+    "group": 2,
+    "file": "scripts/lib/symbol-index/graph-coverage.mjs",
+    "ruleId": "REQ-correctness-f739ebd8",
+    "rule": "Known parser availability reports unparseable eligible files by extension and lists unavailable candidate extensions.",
+    "change": "`unavailableExtensions` lists only the unparseable extensions that some eligible file in the repository uses.",
+    "reason": "A plain JavaScript repository was told that `.ts` and `.vue` could not be parsed, which reads as a coverage gap it does not have.",
+    "before": "Every unavailable candidate extension was listed.",
+    "after": "Only unavailable extensions carried by at least one eligible file are listed.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d2-4",
+    "group": 2,
+    "file": "scripts/lib/audit/tiered-pipeline.mjs",
+    "ruleId": "REQ-correctness-6d87f9a3",
+    "rule": "A changed file is eligible for clean-region selection only if no discovery envelope names it as affected or primary.",
+    "change": "A changed file is left out of the clean-region sample only when a candidate that survived Stage 0 cites it in its evidence anchor (either name of a renamed file). A file whose only candidates were rejected or malformed at Stage 0 can be sampled.",
+    "reason": "A rejected candidate means nobody has looked at that file since discovery, so it deserves the second look. The anchor is the file reference that discovery findings really carry; the fields consulted before were never filled at this point.",
+    "before": "A file was excluded when any discovery envelope named it in `affectedFiles` or `_primaryFile`.",
+    "after": "A file is excluded only when the anchor of a Stage 0 survivor cites it.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d3-1",
+    "group": 3,
+    "file": "scripts/lib/sync-gitignore.mjs",
+    "ruleId": "REQ-behavioural-8af5c711",
+    "rule": "For missing content and valid patterns, updateManagedBlock creates a file containing only the managed block and a trailing newline.",
+    "change": "When the target file does not exist, it is created with the managed block followed by a one-line note saying that own entries go below it.",
+    "reason": "People added entries inside the block of a file that held nothing else, and the next sync deleted them.",
+    "before": "A new file held only the managed block and a newline.",
+    "after": "A new file holds the block, a blank line and a one-line note.",
+    "testsThatAssertOldBehaviour": [
+      "tests/sync-fail-closed-contracts.test.mjs: \"the .gitignore ownership question\" > \"a first insertion is judged against what the writer would produce, for every kind of base\" (its fixture takes the content of a newly created file to be the bare block)"
+    ]
+  },
+  {
+    "id": "d3-2",
+    "group": 3,
+    "file": "scripts/write-ledger-r1.mjs",
+    "ruleId": "REQ-behavioural-9c94aaf1",
+    "rule": "The ledger writer rejects arguments other than --dry-run with an argument-error exit status.",
+    "change": "`--out <path>` (or `--out=<path>`) writes the ledger to a chosen file, also with `--dry-run`. A missing value, an unknown flag or a stray word still exits 2.",
+    "reason": "Writing a second copy for comparison meant changing the session id to move the default path.",
+    "before": "Only `--dry-run` was accepted.",
+    "after": "`--dry-run` and `--out <path>` are accepted; everything else exits 2.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d3-3",
+    "group": 3,
+    "file": "scripts/lib/audit/stage0-relevance-context.mjs",
+    "ruleId": "REQ-safety-fcb5fe36",
+    "rule": "The Stage 0 blame adapter returns unknown when the base reference or cached base content is unavailable.",
+    "change": "When a file's base content is not in the cache, the blame adapter reads it from git once more, at most once per file and run, and answers from that. It still answers \"unknown\" when that read fails or there is no base reference.",
+    "reason": "One transient git failure while the context was built turned every finding in that file into \"change-related\".",
+    "before": "Missing cached base content always gave `null` (unknown).",
+    "after": "Missing base content is fetched on demand; `null` only if that fails too.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d3-4",
+    "group": 3,
+    "file": "scripts/lib/context.mjs",
+    "ruleId": "REQ-behavioural-6a8674bb",
+    "rule": "The LLM brief input is condensed by section with a 48,000-character budget.",
+    "change": "The instruction file is handed to the brief model with a budget of 80,000 characters (it was 48,000). Larger files are still condensed by section.",
+    "reason": "An instruction file at this repository's own 79,000-character limit should reach the model whole.",
+    "before": "Budget 48,000 characters.",
+    "after": "Budget 80,000 characters.",
+    "testsThatAssertOldBehaviour": [
+      "tests/brief-section-coverage.test.mjs: \"initAuditBrief end-to-end (LLM leg injected — no spend)\" > \"the LLM leg receives the last section, and the brief carries the coverage line\" (asserts at most 48,000 characters read and a truncated fixture)"
+    ]
+  },
+  {
+    "id": "d4-1",
+    "group": 4,
+    "file": "scripts/lib/requirements/extract.mjs",
+    "ruleId": "REQ-safety-9756840e",
+    "rule": "Requirements extraction rejects an empty or non-array file list.",
+    "change": "`extractRequirements` accepts one path as a plain string as well as an array of paths. An empty string, an empty array and any other type are still refused, and the path and secret checks apply as before.",
+    "reason": "Callers that work on one file should not have to wrap it, and a string is unambiguous.",
+    "before": "Anything that was not a non-empty array was refused, a string included.",
+    "after": "A non-empty string is treated as a list of one path.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d4-2",
+    "group": 4,
+    "file": "scripts/lib/git-env-sanitize.mjs",
+    "ruleId": "REQ-correctness-3941aa62",
+    "rule": "Successful Git-local variable discovery is unioned with the baseline and cached; failed discovery is retried later.",
+    "change": "After three failed attempts to ask git for its local variable names, the process stops asking and uses the built-in list.",
+    "reason": "A git that cannot run costs up to 15 seconds per attempt, and callers sanitise the environment before every spawn.",
+    "before": "A failed discovery was retried on every later call.",
+    "after": "It is retried up to three times per process, then the static baseline is final.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d4-3",
+    "group": 4,
+    "file": "scripts/lib/visual/render.mjs",
+    "ruleId": "REQ-correctness-6e6c64ec",
+    "rule": "Live visual-audit output prints every supplied blocker before the capped list of remaining findings.",
+    "change": "Live output prints the blocking findings last, directly above the verdict, still in full and never capped. The findings count says \"listed below\".",
+    "reason": "A terminal and a CI log both open at the end; with 40 advisory lines after them the blockers had scrolled away.",
+    "before": "Blockers were printed before the capped list.",
+    "after": "Blockers are printed after the capped list and the warnings.",
+    "testsThatAssertOldBehaviour": [
+      "tests/visual-capture-settle.test.mjs: \"renderHuman prints EVERY blocker (even P2 beyond the 40-line cut) before the advisory list\""
+    ]
+  },
+  {
+    "id": "d4-4",
+    "group": 4,
+    "file": "scripts/lib/learning/replay.mjs",
+    "ruleId": "REQ-behavioural-9379aa67",
+    "rule": "Replay marks results with at least 5000 rows as truncated.",
+    "change": "A replay reads up to 20,000 decisions, and `truncated` is reported at that number (both were 5,000, now one constant).",
+    "reason": "The read is oldest first, so a busy 30-day window lost its newest decisions at 5,000.",
+    "before": "Cap and `truncated` at 5,000 rows.",
+    "after": "Cap and `truncated` at 20,000 rows.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d5-1",
+    "group": 5,
+    "file": "scripts/skills-fit-check.mjs",
+    "ruleId": "REQ-behavioural-da2dc7ea",
+    "rule": "A fit-check report write failure is reported on stderr but does not turn a successful diagnostic into an error.",
+    "change": "If the JSON report cannot be written, the card or `--json` output is still printed but the command exits 1, and the card says the file was not written.",
+    "reason": "CI gates read the file afterwards and would find none, or the one from an earlier run.",
+    "before": "A write failure was reported on stderr and the exit code stayed 0.",
+    "after": "A write failure is reported and the exit code is 1.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d5-2",
+    "group": 5,
+    "file": "scripts/bandit.mjs",
+    "ruleId": "REQ-correctness-2d37c8bc",
+    "rule": "With recognized user-impact data, finding reward weights procedural, substantive, deliberation, and impact signals by 0.35, 0.25, 0.25, and 0.15.",
+    "change": "With user-impact data the reward weights are procedural 0.30, substantive 0.225, deliberation 0.225 and user impact 0.25. Without it 0.4/0.3/0.3 still applies.",
+    "reason": "What a real user ran into is the strongest evidence that a finding mattered, and the first three now keep the same proportions in both forms.",
+    "before": "0.35 / 0.25 / 0.25 / 0.15.",
+    "after": "0.30 / 0.225 / 0.225 / 0.25.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d5-3",
+    "group": 5,
+    "file": "scripts/lib/neighbourhood-query.mjs",
+    "ruleId": "REQ-behavioural-014f8d47",
+    "rule": "Incident queries warn when the security strategy file is more than five seconds newer than the last recorded incident refresh.",
+    "change": "Incident queries warn about a stale index only when `docs/security-strategy.md` is more than 60 seconds newer than the last refresh (it was 5 seconds).",
+    "reason": "The two times come from different clocks, and a checkout right after a refresh touches the file without changing it. A real edit within a minute of a refresh is not flagged; that is accepted.",
+    "before": "Warning above 5 seconds.",
+    "after": "Warning above 60 seconds.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d5-4",
+    "group": 5,
+    "file": "scripts/model-eval-discovery.mjs",
+    "ruleId": "REQ-persistence-22a7a6f4",
+    "rule": "Completed discovery evaluations write both the summary and individual attempt records to the output JSON file.",
+    "change": "Each attempt is appended to `<out>.records.jsonl` as soon as it finishes. The `--out` JSON holds the summary and the name of that file.",
+    "reason": "An interrupted run lost every attempt already paid for, because everything was written at the end.",
+    "before": "The `--out` JSON held the summary and all attempt records, written once at the end.",
+    "after": "The `--out` JSON holds the summary and `recordsFile`; the attempts are in the sibling JSONL file.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d6-1",
+    "group": 6,
+    "file": "scripts/postgres-parity/generate-expected-schema.mjs",
+    "ruleId": "REQ-safety-d0a3fb3c",
+    "rule": "Schema fixture generation requires AUDIT_DB_URL and rejects an invalid URL.",
+    "change": "When `AUDIT_DB_URL` is set nowhere, `AUDIT_DB_TEST_URL` is used. An `AUDIT_DB_URL` that is set but empty still means \"no database\". The loopback-only and valid-URL checks apply to either, and messages name the variable that was read.",
+    "reason": "Jobs that run the database suites already name the disposable database this script needs.",
+    "before": "Without `AUDIT_DB_URL` the script exited 2.",
+    "after": "It falls back to `AUDIT_DB_TEST_URL` and exits 2 only when there is no database in either.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d6-2",
+    "group": 6,
+    "file": "scripts/lib/model-eval/manifest-driver.mjs",
+    "ruleId": "REQ-behavioural-750c0acb",
+    "rule": "Control and replicate arms are not executed, and their omission is reported to stderr.",
+    "change": "A manifest that declares control or replicate arms is refused before anything is stored or spent, with the reason `unscored_arms_unsupported` and the arm ids.",
+    "reason": "The driver cannot collect those arms; running the rest spent the budget on a comparison without the control its author asked for.",
+    "before": "Such arms were skipped with a note on stderr and the scored arms ran.",
+    "after": "The whole manifest is refused in preflight.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d6-3",
+    "group": 6,
+    "file": "scripts/run-tests.mjs",
+    "ruleId": "REQ-correctness-25276a8f",
+    "rule": "A tier skip envelope is rejected if it cannot be read, parsed, or validated against the heavy list.",
+    "change": "Entries in a `--tier-skip` envelope for files that are no longer on the heavy list are dropped, named on stderr, and those files run. Every other envelope defect is still a hard error.",
+    "reason": "Taking a file off the heavy list made every envelope made before that unusable, although running the file is always safe.",
+    "before": "An envelope that named a file not on the heavy list was rejected.",
+    "after": "Such entries are ignored and the files run.",
+    "testsThatAssertOldBehaviour": [
+      "tests/run-tests-preflight.test.mjs: \"readTierSkip: every envelope defect is a hard error (guards 1 and 4)\" > \"each mutation is refused\" (its first assertion, /not on the heavy list/)"
+    ]
+  },
+  {
+    "id": "d6-4",
+    "group": 6,
+    "file": "scripts/lib/text-normalize.mjs",
+    "ruleId": "REQ-correctness-45b3c635",
+    "rule": "Whitespace normalization converts nullish inputs to an empty string and collapses whitespace runs in other coerced values.",
+    "change": "`normalizeWhitespace` returns an empty string for objects, arrays and functions. Strings and other primitives are handled as before.",
+    "reason": "A model sometimes returns a quote as an object or a list; its coerced form (`[object Object]`, comma-joined items) could match a file by accident.",
+    "before": "Every non-nullish value was coerced with `String()`.",
+    "after": "Only primitives are coerced; objects, arrays and functions become an empty string.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d7-1",
+    "group": 7,
+    "file": "scripts/lib/env-setting.mjs",
+    "ruleId": "REQ-behavioural-bde9da82",
+    "rule": "By default, environment-setting edits do not collapse blank-line runs or strip terminal blank lines.",
+    "change": "Every edit leaves the file with exactly one line ending at its end, and a new key is separated from the previous content by one blank line. Blank lines between settings are still left alone unless `reformat` is given.",
+    "reason": "Blank lines piled up at the end of `.env` files.",
+    "before": "Blank lines at the end of the file were kept by default.",
+    "after": "Blank lines at the end of the file are dropped on every edit.",
+    "testsThatAssertOldBehaviour": [
+      "tests/env-setting.test.mjs: \"terminal blank lines are NOT stripped in default mode (audit L1/M1)\""
+    ]
+  },
+  {
+    "id": "d7-2",
+    "group": 7,
+    "file": "scripts/lib/remove-legacy-synced.mjs",
+    "ruleId": "REQ-behavioural-49245103",
+    "rule": "Legacy removal treats an already-absent file as a successful unlink and records it in alreadyGone.",
+    "change": "An entry that is already absent and not tracked is only counted, as `skippedAbsent`. It is no longer listed as a deletion, and the `alreadyGone` list is gone from the summary. An absent file that is still tracked has its index entry removed as before.",
+    "reason": "A second run listed every path twice and claimed deletions that did not happen, which hid what was really left to do.",
+    "before": "An absent file counted as a successful unlink and was listed in `alreadyGone` (and as a deletion).",
+    "after": "An absent untracked file is skipped and counted in `skippedAbsent`; there is no `alreadyGone` list.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d7-3",
+    "group": 7,
+    "file": "scripts/postgres-parity/check-non-core-references.mjs",
+    "ruleId": "REQ-behavioural-083c5a3e",
+    "rule": "The migration scanner examines SQL migration files in sorted filename order.",
+    "change": "Migrations are scanned newest first, so each group of the report opens with the newest file.",
+    "reason": "A new finding is nearly always in the migration just added, the only one that can still be changed.",
+    "before": "Files were scanned in ascending filename order.",
+    "after": "Files are scanned in descending filename order.",
+    "testsThatAssertOldBehaviour": []
+  },
+  {
+    "id": "d7-4",
+    "group": 7,
+    "file": "scripts/install-prepush-hook.mjs",
+    "ruleId": "REQ-safety-17ec0ee3",
+    "rule": "An unrecognized no-plan decision refuses the push.",
+    "change": "When the no-plan step gives an answer the hook does not know, the push is still refused by default, but `AUDIT_PREPUSH_ALLOW_UNMEASURED=1` lets it through. The hook says that no audit ran and logs the push as `allowed-unmeasured`.",
+    "reason": "A hook and a source checkout at different versions otherwise left `--no-verify` as the only way out, and that skips every other step as well.",
+    "before": "An unrecognised answer always refused the push.",
+    "after": "It refuses unless `AUDIT_PREPUSH_ALLOW_UNMEASURED=1` is set, which is the same override an audit that did not run already has.",
+    "testsThatAssertOldBehaviour": []
+  }
+]

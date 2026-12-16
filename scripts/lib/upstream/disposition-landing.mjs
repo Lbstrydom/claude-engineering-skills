@@ -27,31 +27,19 @@
  * @module scripts/lib/upstream/disposition-landing
  */
 
-import fs from 'fs';
 import os from 'os';
-import path from 'path';
 
 import { spawnRunner, ok, why } from '../sync-base-lag.mjs';
 import {
   DISPOSITION_LEDGER_PATH, LANDING_BASE_REF, assessDispositionLanding, readLedgerEntriesAtRef,
   upsertDispositionLedgerEntry,
 } from './disposition-ledger.mjs';
+import {
+  BASE_BRANCH, NET_TIMEOUT_MS, commitAndPush, fetchBase, landingError, openPr, parsePrUrl, startBranchWorktree,
+} from '../pr-landing.mjs';
 
-const BASE_BRANCH = 'main';
-const NET_TIMEOUT_MS = 120_000;
-const LOCAL_TIMEOUT_MS = 30_000;
-
-function landingError(message) {
-  const err = new Error(message);
-  err.code = 'LANDING_FAILED';
-  return err;
-}
-
-/** The last http(s) URL in `gh pr create`'s stdout, or null. PURE. */
-export function parsePrUrl(stdout) {
-  const urls = String(stdout ?? '').match(/https?:\/\/\S+/g);
-  return urls ? urls[urls.length - 1] : null;
-}
+// The shared steps live in `../pr-landing.mjs` (the requirements refresh uses them too); `parsePrUrl` stays importable from here.
+export { parsePrUrl };
 
 /** Branch name for one entry's landing PR. PURE; `stamp` is injected for tests. */
 export function landingBranchName(issueId, stamp) {
@@ -92,12 +80,9 @@ export async function landDispositionEntry({
   repoRoot, entry, run = spawnRunner, tmpBase = os.tmpdir(),
   stamp = `${new Date().toISOString().replace(/\D/g, '').slice(0, 17)}-${process.pid}`,
 }) {
-  const git = (args, cwd, timeoutMs = LOCAL_TIMEOUT_MS) => run('git', args, { cwd, timeoutMs });
-  const need = (r, step) => { if (!ok(r)) throw landingError(`${step} failed: ${why(r)}`); return r; };
   const base = { path: DISPOSITION_LEDGER_PATH, base: 'origin/main' };
 
-  need(git(['fetch', 'origin', `+refs/heads/${BASE_BRANCH}:${LANDING_BASE_REF}`], repoRoot, NET_TIMEOUT_MS),
-    'git fetch origin main (needed so the entry is cut from the current base)');
+  fetchBase({ run, repoRoot, baseBranch: BASE_BRANCH, baseRef: LANDING_BASE_REF, reason: 'needed so the entry is cut from the current base' });
 
   const baseLedger = readLedgerEntriesAtRef({ ref: LANDING_BASE_REF, repoRoot });
   const landing = assessDispositionLanding({ entry, baseLedger });
@@ -123,26 +108,19 @@ export async function landDispositionEntry({
     if (hit) return { outcome: 'pr-opened', prUrl: hit.url, branch: hit.headRefName ?? null, reused: true, reusedWasDraft: hit.isDraft !== false, ...base };
   }
 
-  const tmp = fs.mkdtempSync(path.join(tmpBase, 'upstream-disposition-'));
-  const wt = path.join(tmp, 'wt');
   const branch = landingBranchName(entry.issueId, stamp);
   let pushed = false;
-  let branchCreated = false; // only a branch THIS call created may be deleted
+  // Only a branch THIS call created may be deleted: `discard` removes it (and the worktree) in the finally below.
+  const work = startBranchWorktree({ run, repoRoot, tmpBase, prefix: 'upstream-disposition-', baseRef: LANDING_BASE_REF, branch });
+  const { wt } = work;
   try {
-    need(git(['worktree', 'add', '--detach', wt, LANDING_BASE_REF], repoRoot), 'git worktree add');
-    need(git(['checkout', '-b', branch], wt), `git checkout -b ${branch}`);
-    branchCreated = true;
     // The shared writer, aimed at the throwaway tree: a malformed ledger on origin/main throws LEDGER_MALFORMED here.
     await upsertDispositionLedgerEntry(wt, entry);
-    need(git(['add', '--', DISPOSITION_LEDGER_PATH], wt), 'git add');
     const { title, body } = prText(entry);
-    // --no-verify: the throwaway tree has no node_modules, so repo hooks cannot run there. The one file is validated by
-    // `upstream:coverage:gate` in CI on the PR.
-    need(git(['commit', '--no-verify', '-q', '-m', title, '--', DISPOSITION_LEDGER_PATH], wt), 'git commit');
-    need(git(['push', '--no-verify', 'origin', `${branch}:${branch}`], wt, NET_TIMEOUT_MS), `git push origin ${branch}`);
+    // The one file is validated by `upstream:coverage:gate` in CI on the PR (the throwaway tree cannot run repo hooks).
+    commitAndPush({ run, wt, branch, paths: [DISPOSITION_LEDGER_PATH], title });
     pushed = true;
-    const pr = run('gh', ['pr', 'create', '--draft', '--base', BASE_BRANCH, '--head', branch, '--title', title, '--body', body],
-      { cwd: wt, timeoutMs: NET_TIMEOUT_MS });
+    const pr = openPr({ run, cwd: wt, branch, title, body, draft: true });
     if (!ok(pr)) {
       throw landingError(`gh pr create failed: ${why(pr)}. Branch ${branch} IS pushed to origin. `
         + `Check \`gh pr list --head ${branch}\` first (the PR may exist though the response was lost); if it does not, open it as a DRAFT `
@@ -157,10 +135,7 @@ export async function landDispositionEntry({
     throw landingError(err.message);
   } finally {
     // Cleanup never throws over the real outcome. The local branch lives in the shared repo's refs, so it is removed too.
-    git(['worktree', 'remove', '--force', wt], repoRoot);
-    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* best effort */ }
-    git(['worktree', 'prune'], repoRoot);
-    if (branchCreated) git(['branch', '-D', branch], repoRoot);
+    work.discard();
   }
 }
 

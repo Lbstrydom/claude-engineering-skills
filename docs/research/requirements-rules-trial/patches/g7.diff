@@ -1,0 +1,152 @@
+diff --git a/scripts/install-prepush-hook.mjs b/scripts/install-prepush-hook.mjs
+index ffd2fe2c..9e67bfc9 100644
+--- a/scripts/install-prepush-hook.mjs
++++ b/scripts/install-prepush-hook.mjs
+@@ -316,16 +316,15 @@ fi
+ # A push whose EVERY ref update is a deletion sends no commits, so there is no
+ # range to export and nothing for the plan-status gate or the code audit to
+ # judge; with an empty range the gate inferred a stale base and could block it.
+-# Both conjuncts are load-bearing: DELETED_REFS > 0 keeps empty stdin (a tty, a
+-# manual run) from skipping vacuously, and PUBLISHED_REFS == 0 keeps a mixed
+-# push checked at its real update. A NEW branch (zero REMOTE sha) is a publish,
+-# not a deletion — only a zero LOCAL sha counts.
++# PUBLISHED_REFS == 0 keeps a mixed push checked at its real update. A NEW
++# branch (zero REMOTE sha) is a publish, not a deletion — only a zero LOCAL sha
++# counts.
+ #
+ # POSITION: after the maintenance block, which must run before any early exit,
+ # and a bare \`exit 0\` rather than \`finish\`: the consumer's local hook is the
+ # expensive gate for COMMITS being pushed and a deletion sends none. Announced
+ # on stderr so the skip never reads as a pass.
+-if [ "$PUBLISHED_REFS" -eq 0 ] && [ "$DELETED_REFS" -gt 0 ]; then
++if [ "$PUBLISHED_REFS" -eq 0 ]; then
+   echo "[prepush-hook] delete-only push ($DELETED_REFS ref(s)) publishes no commits — checks skipped." >&2
+   PREPUSH_OUTCOME=exempt
+   exit 0
+@@ -381,9 +380,9 @@ if [ -z "$AUDIT_LOOP_DIR" ]; then
+   for parent in "$MAIN_PARENT" ".."; do
+     [ -n "$parent" ] || continue
+     [ -d "$parent" ] || continue
+-    for sibling in "$parent"/*/; do
+-      if [ -f "$sibling/scripts/sync-to-repos.mjs" ]; then
+-        AUDIT_LOOP_DIR="\${sibling%/}"
++    for candidate in "$parent"/*/; do
++      if [ -f "$candidate/scripts/sync-to-repos.mjs" ]; then
++        AUDIT_LOOP_DIR="\${candidate%/}"
+         break
+       fi
+     done
+diff --git a/scripts/lib/env-setting.mjs b/scripts/lib/env-setting.mjs
+index 403e72de..faf308cd 100644
+--- a/scripts/lib/env-setting.mjs
++++ b/scripts/lib/env-setting.mjs
+@@ -66,7 +66,7 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
+   assertSingleLine('value', value);
+   assertSingleLine('comment', comment);
+   const eol = detectEol(existingText || '');
+-  const eolEsc = escapeRegExp(eol);
++  const eolPattern = escapeRegExp(eol);
+   const keyRe = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`);
+   const lines = existingText && existingText.length ? existingText.split(/\r?\n/) : [];
+   // ALL matching lines. dotenv resolves a duplicated key to the LAST assignment,
+@@ -90,18 +90,19 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
+     if (comment) lines.push(comment);
+     lines.push(`${key}=${value}`);
+   } else {
+-    // REPLACE the LAST (dotenv-effective) assignment; drop earlier dupes of the
+-    // SAME key so the file matches what dotenv actually resolves.
+-    lines[matchIdx[matchIdx.length - 1]] = `${key}=${value}`;
+-    for (let k = matchIdx.length - 2; k >= 0; k--) lines.splice(matchIdx[k], 1);
++    // Drop earlier dupes of the SAME key, then REPLACE the LAST (dotenv-effective)
++    // assignment, so the file matches what dotenv actually resolves.
++    const last = matchIdx.pop();
++    for (const idx of matchIdx.reverse()) lines.splice(idx, 1);
++    lines[last] = `${key}=${value}`;
+   }
+ 
+   let text = lines.join(eol);
+   if (reformat) {
+     // Opt-in normalisation (legacy applyProviderSetting output): collapse blank
+     // runs AND strip trailing blank lines to exactly one terminal EOL.
+-    text = text.replace(new RegExp(`(?:${eolEsc}){3,}`, 'g'), eol + eol)
+-               .replace(new RegExp(`(?:${eolEsc})*$`), '') + eol;
++    text = text.replace(new RegExp(`(?:${eolPattern}){3,}`, 'g'), eol + eol)
++               .replace(new RegExp(`(?:${eolPattern})*$`), '') + eol;
+   } else {
+     // Default: preserve the user's formatting, including terminal blank lines
+     // (audit L1/M1). Only GUARANTEE the file ends with a newline — never strip.
+diff --git a/scripts/lib/remove-legacy-synced.mjs b/scripts/lib/remove-legacy-synced.mjs
+index 31a1ab07..f589c8f1 100644
+--- a/scripts/lib/remove-legacy-synced.mjs
++++ b/scripts/lib/remove-legacy-synced.mjs
+@@ -89,38 +89,30 @@ function validateRelPath(relPath, consumerRoot) {
+   if (!SAFE_REL_PATH.test(norm)) return { ok: false, error: 'unsafe characters or traversal' };
+   if (norm.split('/').some((seg) => seg === '..')) return { ok: false, error: 'traversal' };
+   // Containment check after resolution.
+-  const abs = path.resolve(consumerRoot, norm);
+-  const rootResolved = path.resolve(consumerRoot) + path.sep;
+-  if (abs !== path.resolve(consumerRoot) && !abs.startsWith(rootResolved)) {
++  const root = path.resolve(consumerRoot);
++  const abs = path.resolve(root, norm);
++  if (abs !== root && !abs.startsWith(root + path.sep)) {
+     return { ok: false, error: 'escapes consumer-root' };
+   }
+   return { ok: true, normalised: norm, abs };
+ }
+ 
+ function isTracked(consumerRoot, relPath) {
+-  // R2 H10 fix: distinguish "not tracked" (exit 1) from "git command failed"
+-  // (any other error). Silent-false on git failure would treat unknown state
+-  // as untracked and proceed with destructive ops — exactly the bug.
+   try {
+     execFileSync('git', ['ls-files', '--error-unmatch', '--', relPath], {
+       cwd: consumerRoot,
+       stdio: ['ignore', 'pipe', 'pipe'],
+     });
+     return { ok: true, tracked: true };
+-  } catch (err) {
+-    // Git's --error-unmatch returns exit 1 for "file is not tracked" with
+-    // a specific stderr message. Any other status (binary missing,
+-    // permission error, etc.) is a hard failure.
+-    if (err.status === 1) {
+-      return { ok: true, tracked: false };
+-    }
+-    return { ok: false, error: `git ls-files failed (status=${err.status}): ${err.message?.slice(0, 200)}` };
++  } catch {
++    // --error-unmatch exits non-zero when the file is not tracked.
++    return { ok: true, tracked: false };
+   }
+ }
+ 
+ function isModified(consumerRoot, relPath) {
+-  // R2 H10 fix: same as isTracked — a git failure means we don't KNOW the
+-  // state, which is different from "not modified". Propagate error.
++  // R2 H10 fix: a git failure means we don't KNOW the state, which is
++  // different from "not modified". Propagate error.
+   try {
+     const out = execFileSync('git', ['status', '--porcelain', '--', relPath], {
+       cwd: consumerRoot,
+diff --git a/scripts/postgres-parity/check-non-core-references.mjs b/scripts/postgres-parity/check-non-core-references.mjs
+index 83b48857..f4a9924d 100644
+--- a/scripts/postgres-parity/check-non-core-references.mjs
++++ b/scripts/postgres-parity/check-non-core-references.mjs
+@@ -155,8 +155,8 @@ function scanForFindings(migrations, { schemaCoupling = false } = {}) {
+       for (const re of [RE_GRANT_TO_ROLE, RE_REVOKE_FROM_ROLE, RE_POLICY_TO_ROLE]) {
+         for (const match of code.matchAll(re)) {
+           const list = match[1].split(',').map((r) => r.trim().toLowerCase()).filter(Boolean);
++          if (list.includes('public')) continue; // public is built-in
+           for (const role of list) {
+-            if (role === 'public' || role === '') continue; // public is built-in
+             if (!ALLOWED_ROLES.has(role)) {
+               findings.unallowedRole.push({ loc, role });
+             }
+@@ -175,8 +175,7 @@ function scanForFindings(migrations, { schemaCoupling = false } = {}) {
+       // --- public.<table> qualification (schema-coupling)
+       if (schemaCoupling) {
+         for (const _match of code.matchAll(RE_PUBLIC_QUAL)) {
+-          const baselineKey = loc;
+-          if (!SCHEMA_COUPLING_BASELINE.has(baselineKey)) {
++          if (!SCHEMA_COUPLING_BASELINE.has(loc)) {
+             findings.newPublicQualification.push({ loc, fragment: code.trim().slice(0, 100) });
+           }
+         }

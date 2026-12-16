@@ -66,6 +66,7 @@ This is the list to read when asking "what is in flight?".
 | [a telemetry path from a consumer whose store CES cannot reach](./private-store-telemetry-path.md) | `Approved` |  |
 | [render-mermaid must not overwrite a tracked architecture map](./render-mermaid-tracked-output-guard.md) | `Draft` |  |
 | [Requirements ledger — match rules by meaning, choose audit rules by relevance](./requirements-matching.md) | `In Progress` |  |
+| [Rules in audits — show more ledger rules, with wording that lets a plan change them](./rules-in-audits.md) | `Draft` |  |
 | [Seeded-defect benchmark — pilot-first eval of record for the `/audit-code` loop](./seeded-defect-benchmark.md) | `Draft` |  |
 | [Name why a ship-batch member is BEHIND (`behind-own-batch` vs `behind-base`)](./ship-batch-behind-own-batch.md) | `In Progress` |  |
 | [Ship-batch per-member outcomes, and rollup landing (PR B)](./ship-batch-member-outcomes.md) | `In Progress` |  |

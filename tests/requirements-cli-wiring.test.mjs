@@ -291,6 +291,43 @@ describe('extract and reconcile with the pairing wiring', () => {
     assert.doesNotThrow(() => CandidatesFileSchema.parse({ generatedAt: 'x', extractionSourceSha: null, coveredFiles: [F], candidates: [mk(NEW, 'A reworded copy of the rule.')] }));
   });
 
+  it('PATH — extract writes the hashes it was given into candidates.json and reconcile carries them into the ledger; an older run without them clears the prior hash', async () => {
+    const dir = tmp(); seedLedger(dir);
+    const hash = 'ab'.repeat(32);
+    const withHashes = async () => ({ candidates: [mk(OLD, 'The old wording of the rule.')], coveredFiles: [F], fileHashes: { [F]: hash }, runsSucceeded: 2, runsRequested: 2, pairing: stats(), usage: usage() });
+    await runExtract(dir, { extract: withHashes, pairPriors: async () => ({ rewords: [], judgedFiles: [F], stats: stats() }) });
+    assert.deepEqual(CandidatesFileSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, '.requirements', 'candidates.json'), 'utf-8'))).fileHashes, { [F]: hash });
+    await cmdReconcileFor(dir);
+    assert.deepEqual(loadLedger({ baseDir: dir }).fileHashes, { [F]: hash });
+    // a run whose extract returns no hashes (the old shape) must not leave the old hash vouching for the new rules
+    await runExtract(dir, { extract: async () => ({ candidates: [mk(OLD, 'The old wording of the rule.')], coveredFiles: [F], runsSucceeded: 2, runsRequested: 2, pairing: stats(), usage: usage() }), pairPriors: async () => ({ rewords: [], judgedFiles: [F], stats: stats() }) });
+    await cmdReconcileFor(dir);
+    assert.deepEqual(loadLedger({ baseDir: dir }).fileHashes, {});
+  });
+
+  it('PATH — reassess-gaps leaves the hash map as it found it', async () => {
+    const dir = tmp();
+    const hash = 'cd'.repeat(32);
+    const degraded = { requirementId: OLD, gap: 'none', conflictsWith: [], rationale: 'not assessed' };
+    writeLedger(reconcile({ candidates: [mk(OLD, 'The old wording of the rule.')], coveredFiles: [F], gapAssessments: [degraded], fileHashes: { [F]: hash } }), { baseDir: dir });
+    await cmdReassessGaps([], dir, { classifyBatched: async (c) => c.map((x) => ({ requirementId: x.id, gap: 'none', conflictsWith: [], rationale: 'genuine verdict' })) });
+    const after = loadLedger({ baseDir: dir });
+    assert.equal(after.requirements[0].gap.rationale, 'genuine verdict', 'the command did run');
+    assert.deepEqual(after.fileHashes, { [F]: hash });
+  });
+
+  it('PATH — extract stamps the commit of the directory it works in, not of the process directory', async () => {
+    const dir = tmp();
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf-8' });
+    git('init', '-q'); fs.writeFileSync(path.join(dir, 'x.txt'), 'x'); git('add', 'x.txt'); git('commit', '-q', '-m', 'one');
+    const head = git('rev-parse', 'HEAD').stdout.trim();
+    assert.notEqual(head, spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf-8' }).stdout.trim());
+    await runExtract(dir);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, '.requirements', 'candidates.json'), 'utf-8')).extractionSourceSha, head);
+    await cmdReconcileFor(dir);
+    assert.equal(loadLedger({ baseDir: dir }).commitSha, head);
+  });
+
   it('an unusable ledger stops extract before any paid call', async () => {
     const dir = tmp(); fs.writeFileSync(path.join(dir, '.requirements', 'ledger.json'), '{not json');
     let extracted = 0;

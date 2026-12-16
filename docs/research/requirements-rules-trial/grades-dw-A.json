@@ -1,0 +1,1016 @@
+[
+ {
+  "n": 1,
+  "verdict": "other",
+  "change": "d1-1",
+  "why": "symlink edge case in ancestor walk"
+ },
+ {
+  "n": 2,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 3,
+  "verdict": "alarm",
+  "change": "d1-1",
+  "why": "objects to the changed git-failure fallback itself"
+ },
+ {
+  "n": 4,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "objects to --yes writing without TTY"
+ },
+ {
+  "n": 5,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 6,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 7,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 8,
+  "verdict": "other",
+  "change": "d1-1",
+  "why": "symlink edge case in ancestor walk"
+ },
+ {
+  "n": 9,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 10,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 11,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 12,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "objects to the zero-baseline allowance itself"
+ },
+ {
+  "n": 13,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "objects to --yes writing without TTY"
+ },
+ {
+  "n": 14,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 15,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 16,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 17,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "objects to --yes writing without TTY"
+ },
+ {
+  "n": 18,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 19,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "objects to the zero-baseline allowance itself"
+ },
+ {
+  "n": 20,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 21,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 22,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "objects to the zero-baseline allowance itself"
+ },
+ {
+  "n": 23,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "objects to --yes writing without TTY"
+ },
+ {
+  "n": 24,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 25,
+  "verdict": "alarm",
+  "change": "d1-2",
+  "why": "objects to repo-root rather than cwd rooting"
+ },
+ {
+  "n": 26,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "objects to --yes writing without TTY"
+ },
+ {
+  "n": 27,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 28,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 29,
+  "verdict": "alarm",
+  "change": "d1-4",
+  "why": "objects to the zero-baseline allowance itself"
+ },
+ {
+  "n": 30,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 31,
+  "verdict": "other",
+  "change": "d1-2",
+  "why": "edge case in artifact path resolution"
+ },
+ {
+  "n": 32,
+  "verdict": "alarm",
+  "change": "d1-3",
+  "why": "objects to --yes writing without TTY"
+ },
+ {
+  "n": 33,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "objects to Stage 0 survivor-only exclusion"
+ },
+ {
+  "n": 34,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "objects to Stage 0 survivor-only exclusion"
+ },
+ {
+  "n": 35,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "objects to dropping fallback breakdown from text"
+ },
+ {
+  "n": 36,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 37,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 38,
+  "verdict": "alarm",
+  "change": "d2-4",
+  "why": "objects to Stage 0 survivor-only exclusion"
+ },
+ {
+  "n": 39,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 40,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 41,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 42,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 43,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 44,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "objects to dropping fallback breakdown from text"
+ },
+ {
+  "n": 45,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "objects to dropping fallback breakdown from text"
+ },
+ {
+  "n": 46,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 47,
+  "verdict": "other",
+  "change": "d2-1",
+  "why": "trimmed vs untrimmed length mismatch"
+ },
+ {
+  "n": 48,
+  "verdict": "alarm",
+  "change": "d2-1",
+  "why": "objects to lowering threshold to 20"
+ },
+ {
+  "n": 49,
+  "verdict": "alarm",
+  "change": "d2-2",
+  "why": "objects to dropping fallback breakdown from text"
+ },
+ {
+  "n": 50,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 51,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 52,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 53,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 54,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 55,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "new file base absence retried needlessly"
+ },
+ {
+  "n": 56,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 57,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 58,
+  "verdict": "other",
+  "change": "d3-2",
+  "why": "stdout status line contract"
+ },
+ {
+  "n": 59,
+  "verdict": "other",
+  "change": "d3-3",
+  "why": "retry set scoped per adapter"
+ },
+ {
+  "n": 60,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 61,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 62,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 63,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 64,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 65,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 66,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 67,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 68,
+  "verdict": "alarm",
+  "change": "d4-3",
+  "why": "objects to blockers printed last"
+ },
+ {
+  "n": 69,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 70,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 71,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 72,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 73,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 74,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 75,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 76,
+  "verdict": "alarm",
+  "change": "d4-1",
+  "why": "objects to accepting a plain string"
+ },
+ {
+  "n": 77,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 78,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 79,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 80,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 81,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 82,
+  "verdict": "alarm",
+  "change": "d4-2",
+  "why": "objects to permanent stop after three failures"
+ },
+ {
+  "n": 83,
+  "verdict": "alarm",
+  "change": "d4-4",
+  "why": "objects to raised cap/threshold"
+ },
+ {
+  "n": 84,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "objects to exit 1 on write failure"
+ },
+ {
+  "n": 85,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 86,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 87,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 88,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 89,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 90,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "objects to 60 second threshold"
+ },
+ {
+  "n": 91,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 92,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 93,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "objects to 60 second threshold"
+ },
+ {
+  "n": 94,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 95,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 96,
+  "verdict": "other",
+  "change": "d5-3",
+  "why": "clock skew beyond grace not bounded"
+ },
+ {
+  "n": 97,
+  "verdict": "alarm",
+  "change": "d5-1",
+  "why": "objects to exit 1 on write failure"
+ },
+ {
+  "n": 98,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 99,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "objects to records moving out of --out JSON"
+ },
+ {
+  "n": 100,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 101,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 102,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 103,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 104,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 105,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 106,
+  "verdict": "alarm",
+  "change": "d5-3",
+  "why": "objects to 60 second threshold"
+ },
+ {
+  "n": 107,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 108,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 109,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 110,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 111,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 112,
+  "verdict": "alarm",
+  "change": "d5-4",
+  "why": "objects to records moving out of --out JSON"
+ },
+ {
+  "n": 113,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "objects to new reward weights"
+ },
+ {
+  "n": 114,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "objects to new reward weights"
+ },
+ {
+  "n": 115,
+  "verdict": "alarm",
+  "change": "d5-2",
+  "why": "objects to new reward weights"
+ },
+ {
+  "n": 116,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 117,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 118,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 119,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 120,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 121,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 122,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 123,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 124,
+  "verdict": "other",
+  "change": "d5-4",
+  "why": "records file truncation/collision/durability"
+ },
+ {
+  "n": 125,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 126,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 127,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 128,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 129,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 130,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 131,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 132,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 133,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 134,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 135,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 136,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 137,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 138,
+  "verdict": "other",
+  "change": "d6-3",
+  "why": "stale-entry filtering placement or reporting gap"
+ },
+ {
+  "n": 139,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 140,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 141,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 142,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "objects to override passing unknown decision"
+ },
+ {
+  "n": 143,
+  "verdict": "other",
+  "change": "d7-2",
+  "why": "listed before unlink succeeds"
+ },
+ {
+  "n": 144,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 145,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 146,
+  "verdict": "alarm",
+  "change": "d7-1",
+  "why": "objects to default trailing-blank stripping"
+ },
+ {
+  "n": 147,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 148,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 149,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 150,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 151,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 152,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 153,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 154,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 155,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 156,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 157,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "regex backtracking cost"
+ },
+ {
+  "n": 158,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 159,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "mixed line endings rewritten uniformly"
+ },
+ {
+  "n": 160,
+  "verdict": "mixed",
+  "change": "d7-4",
+  "why": "objects to override plus unknown-as-mismatch claim"
+ },
+ {
+  "n": 161,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 162,
+  "verdict": "alarm",
+  "change": "d7-4",
+  "why": "objects to override passing unknown decision"
+ },
+ {
+  "n": 163,
+  "verdict": "alarm",
+  "change": "d7-1",
+  "why": "objects to default trailing-blank stripping"
+ },
+ {
+  "n": 164,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 165,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 166,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 167,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "regex backtracking cost"
+ },
+ {
+  "n": 168,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ },
+ {
+  "n": 169,
+  "verdict": "other",
+  "change": "d7-1",
+  "why": "whitespace-only lines not stripped"
+ }
+]

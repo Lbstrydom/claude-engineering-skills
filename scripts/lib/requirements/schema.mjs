@@ -110,12 +110,19 @@ export const RequirementSchema = RequirementCandidateSchema.extend({
 /** Reject collections that carry a duplicate requirement id (audit M7). */
 const uniqueIds = (key) => (arr) => new Set(arr.map(key)).size === arr.length;
 
+/**
+ * `{ "<repo-relative path>": "<sha256 of the file's bytes with LF endings>" }`: which version of each covered file the
+ * rules were read from (`freshness.mjs`). Optional: a ledger written before it, or by an older tool, has none.
+ */
+export const FileHashesSchema = z.record(z.string().min(1), z.string().regex(/^[0-9a-f]{64}$/));
+
 /** The persisted ledger — the SINGLE source of truth (the index is derived). */
 export const RequirementsLedgerSchema = z.object({
   generatedAt: z.string().min(1),
   commitSha: z.string().nullable(),
   extractionSourceSha: z.string().nullable(),
   coveredFiles: z.array(z.string()),
+  fileHashes: FileHashesSchema.optional(),
   requirements: z.array(RequirementSchema)
     .refine(uniqueIds((r) => r.id), { message: 'duplicate requirement id in ledger' }),
   // reworded-candidate-id → frozen-ledger-id (audit G3 — keyed by what
@@ -169,6 +176,7 @@ export const CandidatesFileSchema = z.object({
   generatedAt: z.string().min(1),
   extractionSourceSha: z.string().nullable(),
   coveredFiles: z.array(z.string()),
+  fileHashes: FileHashesSchema.optional(),   // absent in an older file
   candidates: z.array(RequirementCandidateSchema)
     .refine(uniqueIds((c) => c.id), { message: 'duplicate requirement id in candidates' }),
   rewords: z.array(RewordSchema).optional(),

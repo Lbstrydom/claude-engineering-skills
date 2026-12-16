@@ -11,7 +11,8 @@ import {
   pairRequirements, pairWithPriors, wordOverlapPairs, answerNothing, addUsage, newUsage, describeCost, sumUsage, CALL_CAPACITY,
 } from '../scripts/lib/requirements/pairing.mjs';
 import { pairReads, mergeRequirements, extractRequirements } from '../scripts/lib/requirements/extract.mjs';
-import { runEval, buildFile, wilson, withBudget, callUpperBoundUsd, formatReport, incompleteMessage } from '../scripts/requirements-pairing-eval.mjs';
+import { runEval, buildFile, wilson, formatReport, incompleteMessage } from '../scripts/requirements-pairing-eval.mjs';
+import { withBudget, callUpperBoundUsd } from '../scripts/lib/requirements/spend-guard.mjs';
 
 const ok = (obj, extra = {}) => ({ state: 'success', text: JSON.stringify(obj), usage: { inputTokens: 100, outputTokens: 10 }, estimatedCostUsd: 0.01, ...extra });
 // Digit-free text, so the number guard does not interfere.
@@ -480,5 +481,63 @@ describe('withBudget — the bound is reserved before the call', () => {
     assert.equal(incompleteMessage({ fallbackGroups: 0 }, { stopped: false }, 1), null);
     assert.match(incompleteMessage({ fallbackGroups: 2 }, { stopped: false }, 1), /INCOMPLETE: 2 group/);
     assert.match(incompleteMessage({ fallbackGroups: 0 }, { stopped: true }, 1), /INCOMPLETE/);
+  });
+});
+
+describe('spend-guard — one limit over every kind of call (plan: docs/plans/rules-in-audits.md §2.4 step 6)', () => {
+  const fresh = () => ({ spent: 0, calls: 0, stopped: false });
+
+  it('a reported cost that is NaN or negative never corrects the reserve (the reserve stays)', async () => {
+    for (const bad of [NaN, -5, Infinity]) {
+      const state = fresh();
+      const call = withBudget(async () => ({ state: 'success', estimatedCostUsd: bad }), { model: 'gpt-5', maxUsd: 10, state });
+      await call({ prompt: 'x'.repeat(400) });
+      assert.ok(Number.isFinite(state.spent) && state.spent > 0, `spent stays a finite reserve for ${bad}`);
+    }
+  });
+
+  it('input is counted one token per UTF-8 byte plus the system prompt, so dense text and multi-byte text cannot undercount', () => {
+    const ascii = callUpperBoundUsd('x'.repeat(4000), 'gpt-5', 1000);
+    const wide = callUpperBoundUsd('\u20ac'.repeat(4000), 'gpt-5', 1000);   // 3 bytes each
+    const withSys = callUpperBoundUsd('x'.repeat(4000), 'gpt-5', 1000, 'y'.repeat(8000));
+    assert.ok(wide > ascii && withSys > ascii, 'bytes and a longer system prompt both raise the reserve');
+    const chars4 = (4000 / 4 + 100) * 1.25e-6 + 1000 * 10e-6;   // the old chars/4 estimate at gpt-5 list price, as a floor to beat
+    assert.ok(ascii > chars4, 'it is above the old chars/4 estimate');
+  });
+
+  it('reserves the full output cap the call asks for, not a fixed one, and the model the call names', () => {
+    const small = callUpperBoundUsd('x'.repeat(400), 'gpt-5', 1000);
+    const big = callUpperBoundUsd('x'.repeat(400), 'gpt-5', 16000);
+    assert.ok(big > small * 2, 'a larger output cap reserves more');
+  });
+
+  it('PARALLEL calls: the reserved total never passes the cap, and the call that does not fit never reaches the provider', async () => {
+    const prompt = 'x'.repeat(4000);
+    const one = callUpperBoundUsd(prompt, 'gpt-5', 16000);
+    const state = fresh(); let reached = 0;
+    const guarded = withBudget(async () => { reached += 1; await new Promise((r) => setTimeout(r, 5)); return { state: 'success', estimatedCostUsd: null }; }, { model: 'gpt-5', maxUsd: one * 2.5, state });
+    const results = await Promise.all([1, 2, 3, 4].map(() => guarded({ prompt, maxTokens: 16000 })));
+    assert.equal(reached, 2, 'two reserves fit under 2.5 bounds; the other two were refused before the provider');
+    assert.equal(results.filter((r) => r.state === 'success').length, 2);
+    assert.ok(state.spent <= one * 2.5 + 1e-12, 'the total reserved never passes the cap');
+    assert.equal(state.stopped, true);
+  });
+
+  it('a call with no price for its model is refused, and a model named by the call (the extraction shape) is the one priced', async () => {
+    const state = fresh(); let reached = 0;
+    const guarded = withBudget(async () => { reached += 1; return { state: 'success' }; }, { model: 'gpt-5', maxUsd: 100, state });
+    const r = await guarded({ topic: 'hello', model: 'totally-unknown-model-9', maxTokens: 100 });
+    assert.equal(reached, 0);
+    assert.notEqual(r.state, 'success');
+    assert.equal(state.stopped, true);
+  });
+
+  it('a call that names its prompt as `topic` (extraction and gap) is bounded like one that names it `prompt`', async () => {
+    const text = 'y'.repeat(2000);
+    const a = fresh(); const b = fresh();
+    await withBudget(async () => ({ state: 'success', estimatedCostUsd: null }), { model: 'gpt-5', maxUsd: 100, state: a })({ topic: text, maxTokens: 16000 });
+    await withBudget(async () => ({ state: 'success', estimatedCostUsd: null }), { model: 'gpt-5', maxUsd: 100, state: b })({ prompt: text, maxTokens: 16000 });
+    assert.equal(a.spent, b.spent);
+    assert.ok(a.spent > 0);
   });
 });

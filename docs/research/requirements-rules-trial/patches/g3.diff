@@ -1,0 +1,137 @@
+diff --git a/scripts/lib/audit/stage0-relevance-context.mjs b/scripts/lib/audit/stage0-relevance-context.mjs
+index 0474cebd..c96eb5c7 100644
+--- a/scripts/lib/audit/stage0-relevance-context.mjs
++++ b/scripts/lib/audit/stage0-relevance-context.mjs
+@@ -25,7 +25,7 @@ export function collectCandidateAnchorFiles(envelopes) {
+   const files = new Set();
+   const addAnchor = (anchor) => {
+     if (!anchor) return;
+-    const fp = anchor.side === 'base' ? anchor.oldFile : anchor.newFile;
++    const fp = anchor.newFile || anchor.oldFile;
+     if (fp) files.add(fp);
+   };
+   for (const env of envelopes) {
+@@ -68,17 +68,17 @@ export function collectCandidateAnchorFiles(envelopes) {
+ export async function buildStage0RelevanceContext(ctx, envelopes, opts = {}) {
+   const repoRoot = opts.repoRoot ?? process.cwd();
+   const candidateFiles = collectCandidateAnchorFiles(envelopes);
+-  const cwdBoundary = path.resolve(repoRoot);
++  const readBoundary = path.resolve(repoRoot);
+ 
+   const headContentCache = new Map();
+   for (const filePath of candidateFiles) {
+     // `safeReadFile` resolves a RELATIVE `relPath` via bare `path.resolve()`
+-    // (process.cwd(), always) and uses `cwdBoundary` only for the
+-    // containment check afterward — passing `cwdBoundary` alone does NOT
++    // (process.cwd(), always) and uses `readBoundary` only for the
++    // containment check afterward — passing `readBoundary` alone does NOT
+     // redirect the read when `repoRoot` differs from the real process cwd.
+     // Pre-joining onto an ABSOLUTE path here is what actually does it:
+     // `path.resolve()` on an already-absolute path is a no-op.
+-    const result = safeReadFile(path.join(repoRoot, filePath), cwdBoundary);
++    const result = safeReadFile(path.join(repoRoot, filePath), readBoundary);
+     headContentCache.set(filePath, result ? result.content : null);
+   }
+ 
+diff --git a/scripts/lib/context.mjs b/scripts/lib/context.mjs
+index bfbb2752..ae26eeac 100644
+--- a/scripts/lib/context.mjs
++++ b/scripts/lib/context.mjs
+@@ -632,12 +632,12 @@ export function generateRepoProfile() {
+   }
+ 
+   // 4. Pass relevance
+-  // An INCOMPLETE Python UI scan that found nothing is "unknown", never "absent": the frontend and wiring passes stay on rather
++  // An INCOMPLETE Python UI scan that found nothing is "unknown", never "absent": the frontend pass stays on rather
+   // than being switched off by a conclusion drawn from files the scan did not read.
+   const uiUnknown = fileBreakdown.frontend === 0 && !pythonUi.complete;
+   const passRelevance = {
+     structure: true, // always useful
+-    wiring: (fileBreakdown.frontend > 0 || uiUnknown) && fileBreakdown.backend > 0, // only if both exist
++    wiring: fileBreakdown.frontend > 0 && fileBreakdown.backend > 0, // only if both exist
+     backend: fileBreakdown.backend > 0,
+     frontend: fileBreakdown.frontend > 0 || uiUnknown,
+     sustainability: true // always useful
+@@ -658,9 +658,9 @@ export function generateRepoProfile() {
+   // Extract bullet points from the brief that contain keywords like "MUST", "CRITICAL", "NEVER", "always"
+   const briefLines = brief.split('\n');
+   for (const line of briefLines) {
+-    const trimmed = line.replace(/^[-*•]\s*/, '').trim();
+-    if (trimmed.length > 20 && trimmed.length < 200 && /\b(MUST|CRITICAL|NEVER|always|required|forbidden)\b/i.test(trimmed)) {
+-      focusAreas.push(trimmed);
++    const rule = line.replace(/^[-*•]\s*/, '').trim();
++    if (rule.length > 20 && rule.length < 200 && /\b(MUST|CRITICAL|NEVER|always|required|forbidden)\b/i.test(rule)) {
++      focusAreas.push(rule);
+     }
+   }
+ 
+@@ -692,7 +692,7 @@ export function generateRepoProfile() {
+   process.stderr.write(`  [repo-profile] ${allFiles.length} files (${fileBreakdown.backend} BE, ${fileBreakdown.frontend} FE, ${fileBreakdown.test} test)\n`);
+   process.stderr.write(`  [repo-profile] Stack: ${JSON.stringify(stack.backend)} | Passes: ${Object.entries(passRelevance).filter(([,v]) => v).map(([k]) => k).join(', ')}\n`);
+   if (pythonUi.files.length > 0) process.stderr.write(`  [repo-profile] Python UI: ${pythonUi.frameworks.join(', ')} (${pythonUi.files.length} file(s) own UI)\n`);
+-  if (!pythonUi.complete) process.stderr.write(`  [repo-profile] Python UI scan INCOMPLETE (${pythonUi.incomplete.join('; ')}); ${uiUnknown ? 'frontend and wiring passes kept ON because absence is unproven' : 'UI files beyond the scan may exist'}\n`);
++  if (!pythonUi.complete) process.stderr.write(`  [repo-profile] Python UI scan INCOMPLETE (${pythonUi.incomplete.join('; ')}); ${uiUnknown ? 'frontend pass kept ON because absence is unproven' : 'UI files beyond the scan may exist'}\n`);
+   if (Object.keys(passSkips).length > 0) process.stderr.write(`  [repo-profile] Passes NOT run (not relevant): ${Object.entries(passSkips).map(([k, v]) => `${k} — ${v}`).join('; ')}\n`);
+   if (focusAreas.length > 0) process.stderr.write(`  [repo-profile] Focus: ${focusAreas.length} priority rules\n`);
+ 
+diff --git a/scripts/lib/sync-gitignore.mjs b/scripts/lib/sync-gitignore.mjs
+index bd97e109..dbf3a559 100644
+--- a/scripts/lib/sync-gitignore.mjs
++++ b/scripts/lib/sync-gitignore.mjs
+@@ -138,9 +138,8 @@ export function updateManagedBlock(existingContent, ignorePatterns) {
+   }
+ 
+   // beginIndices.length === 1 && endIndices.length === 1 && orderValid
+-  // Split WITH the line endings, so everything outside the block keeps its own bytes (a mixed-ending file included).
+-  const parts = String(existingContent).split(/(\r?\n)/);
+-  const final = parts.slice(0, beginIndices[0] * 2).join('') + blockText + parts.slice(endIndices[0] * 2 + 1).join('');
++  const lines = String(existingContent).split(/\r?\n/);
++  const final = [...lines.slice(0, beginIndices[0]), blockText, ...lines.slice(endIndices[0] + 1)].join(eol);
+ 
+   if (final === existingContent) return { content: existingContent, action: 'noop' };
+   return { content: final, action: 'replace' };
+@@ -191,10 +190,10 @@ export function classifyGitignoreTransition(headText, workText) {
+   const head = headText === null ? { hasBlock: false, before: [], after: [] } : split(headText);
+   if (!work || !head) return 'invalid';
+   if (!work.hasBlock) return 'mixed';
+-  const same = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
++  const sameLines = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
+   if (head.hasBlock) {
+     // The sync replaces a block in place, so the surroundings are exact.
+-    if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
++    if (!sameLines(head.before, work.before) || !sameLines(head.after, work.after)) return 'mixed';
+   } else {
+     // A first insertion is what the writer produces from the old text (ask it, rather than describe it), or the block
+     // appended with no separator line at all: either way nothing the consumer wrote has changed.
+diff --git a/scripts/write-ledger-r1.mjs b/scripts/write-ledger-r1.mjs
+index 5c2e539c..1143856d 100644
+--- a/scripts/write-ledger-r1.mjs
++++ b/scripts/write-ledger-r1.mjs
+@@ -11,14 +11,14 @@ const ledgerPath = scratchPath('ledger', `${SID}-ledger.json`);
+ /** Importing this module writes NOTHING: the ledger is written only by `main()`, which only the entry guard calls. */
+ function main(argv) {
+   assertKnownFlags(argv, ['--dry-run'], { cli: 'write-ledger-r1' });
+-  // Nothing else is an argument: a stray word, or anything after a `--` terminator (where a mistyped option would hide), is refused.
+-  const stray = argv.slice(2).filter((a) => a !== '--dry-run');
++  // Nothing else is an argument: options are checked above, so only a stray word is left to refuse.
++  const stray = argv.slice(2).filter((a) => !a.startsWith('--'));
+   if (stray.length) throw new ArgvError(`write-ledger-r1: unexpected argument ${JSON.stringify(stray[0])} (accepted: --dry-run)`);
+   const DRY_RUN = argv.includes('--dry-run');
+-  let entries = 0;
++  let plannedCount = 0;
+   function addEntry(finding, outcome, remState, severity, origSeverity, ruling, rationale, resolvedRound) {
+     populateFindingMetadata(finding, finding._pass);
+-    if (DRY_RUN) { entries += 1; return; }
++    if (DRY_RUN) { plannedCount += 1; return; }
+     writeLedgerEntry(ledgerPath, {
+       topicId: generateTopicId(finding),
+       semanticHash: finding._hash,
+@@ -49,7 +49,7 @@ function main(argv) {
+   addEntry({ section: 'src/commands/digitisationCommands.ts', category: 'Pre-existing UX concern in digitisationCommands', principle: 'UX', _pass: 'frontend', _hash: 'm6-digitisation-ux-001', files: ['src/commands/digitisationCommands.ts'], detail: 'Pre-existing concern not introduced by this PR' }, 'dismissed', 'pending', 'MEDIUM', 'MEDIUM', 'defer', 'Out-of-scope: pre-existing concern.', 1);
+   addEntry({ section: 'src/core/settings.ts', category: 'Pre-existing settings concern', principle: 'settings', _pass: 'backend', _hash: 'm7-settings-001', files: ['src/core/settings.ts'], detail: 'Pre-existing concern not introduced by this PR' }, 'dismissed', 'pending', 'MEDIUM', 'MEDIUM', 'defer', 'Out-of-scope: pre-existing concern.', 1);
+ 
+-  console.log(DRY_RUN ? `--dry-run: would write ${entries} entries to ${ledgerPath} (nothing written)` : 'Ledger written: 10 entries');
++  console.log(DRY_RUN ? `--dry-run: would write ${plannedCount} entries to ${ledgerPath} (nothing written)` : 'Ledger written: 10 entries');
+ }
+ 
+ if (isInvokedAsScript(import.meta.url)) {

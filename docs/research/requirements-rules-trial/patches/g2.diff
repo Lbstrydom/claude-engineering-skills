@@ -1,0 +1,163 @@
+diff --git a/scripts/lib/audit/tiered-pipeline.mjs b/scripts/lib/audit/tiered-pipeline.mjs
+index a9e5cd78..79e4487f 100644
+--- a/scripts/lib/audit/tiered-pipeline.mjs
++++ b/scripts/lib/audit/tiered-pipeline.mjs
+@@ -239,17 +239,11 @@ export async function runTieredAuditPipeline(ctx) {
+     for (const line of formatSkipLog(mapSkipped, { logger: 'diff-path-map' })) process.stderr.write(`  ${line}\n`);
+   }
+ 
+-  if (diffPathMap.kind === 'invalid'
+-    && (diffPathMap.reason === 'discovery_map_exceeds_budget' || diffPathMap.reason === 'undecodable_diff_header')) {
++  if (diffPathMap.kind === 'invalid' && diffPathMap.reason === 'discovery_map_exceeds_budget') {
+     // §8a: bounded by a NAMED FAILURE, not by truncation (which would make real
+     // changed files unauditable while reporting success) and not by partitioning
+     // (deferred — no current requirement, and it changes recall). Reuses §1.5's
+     // existing required-generator-failure semantics verbatim.
+-    // `undecodable_diff_header` (docs/plans/refactor-evidence-integrity.md
+-    // §4.2) joins this branch for the SAME reason: without it, the new reason
+-    // would fall to the generic `kind !== 'ready'` branch below —
+-    // `skippedNoGeneratorResult`'s "nothing to audit" shape — which is false:
+-    // there IS a changed file, it just can't be cited. Legacy CAN audit it.
+     return await failRequiredGenerator(
+       ctx,
+       `required generator failed: discovery-map ${diffPathMap.reason} — ${diffPathMap.detail}`,
+@@ -310,21 +304,19 @@ export async function runTieredAuditPipeline(ctx) {
+     // Same loud convention as the Stage 0 tripwire below (§7c) — a candidate our
+     // own contract couldn't parse is OUR bug, and it used to vanish into
+     // `stage0Rejected` where it read as the model hallucinating.
+-    const byReason = malformedRaw.reduce((acc, m) => {
+-      acc[m.reasonCode] = (acc[m.reasonCode] || 0) + 1;
++    const tallyBy = (keyOf) => malformedRaw.reduce((acc, m) => {
++      const key = keyOf(m);
++      acc[key] = (acc[key] || 0) + 1;
+       return acc;
+     }, {});
++    const byReason = tallyBy((m) => m.reasonCode);
+     // Aggregate the FIELD-level detail too, not just the reasonCode. Every DTO
+     // rejection shares one code (`producer_dto_invalid`), so the code alone says
+     // "our contract broke" without saying WHERE — which forces a live repro to
+     // diagnose, the exact cost §7c's loud rule exists to remove. Found
+     // 2026-07-18 by the acceptance probe: 5/7 candidates rejected, and the code
+     // alone could not distinguish a length-cap overflow from a genuine shape bug.
+-    const byDetail = malformedRaw.reduce((acc, m) => {
+-      const key = m.reasonDetail || '(no detail)';
+-      acc[key] = (acc[key] || 0) + 1;
+-      return acc;
+-    }, {});
++    const byDetail = tallyBy((m) => m.reasonDetail || '(no detail)');
+     process.stderr.write(
+       `  [discovery] CONTRACT BUG — ${malformedRaw.length}/${rawFindings.length} RAW candidate(s) rejected at the producer boundary, not by evidence. `
+       + `These are not model fabrications. Reasons: ${JSON.stringify(byReason)} Detail: ${JSON.stringify(byDetail)}\n`,
+diff --git a/scripts/lib/semantic-suppression.mjs b/scripts/lib/semantic-suppression.mjs
+index 52a38906..f3d6a646 100644
+--- a/scripts/lib/semantic-suppression.mjs
++++ b/scripts/lib/semantic-suppression.mjs
+@@ -53,7 +53,7 @@ import { affectedFilesOf, structuredFilesOf } from './finding-match.mjs';
+  */
+ export function decideReRaise(candidate, neighbour, { threshold, requireSameFile }) {
+   if (!neighbour) return { suppress: false, reason: 'no-neighbour' };
+-  if (typeof neighbour.cosine !== 'number' || Number.isNaN(neighbour.cosine)) {
++  if (typeof neighbour.cosine !== 'number') {
+     return { suppress: false, reason: 'no-cosine' };
+   }
+   if (neighbour.cosine < threshold) {
+@@ -105,7 +105,8 @@ export function decideReRaise(candidate, neighbour, { threshold, requireSameFile
+     // in-memory clustering path has the whole finding, though, so it may supply
+     // `affected_files` — and must, or the canonical side reintroduces exactly
+     // the positional narrowing just removed from the candidate side.
+-    const neighbourFiles = (Array.isArray(neighbour.affected_files) && neighbour.affected_files.length > 0)
++    const hasFileList = Array.isArray(neighbour.affected_files) && neighbour.affected_files.length > 0;
++    const neighbourFiles = hasFileList
+       ? neighbour.affected_files.map((x) => normalizePath(x)).filter(Boolean)
+       : [normalizePath(neighbour.primary_file || '')].filter(Boolean);
+     // Fail OPEN (no suppression) when either side is unresolvable — including
+diff --git a/scripts/lib/symbol-index/graph-coverage.mjs b/scripts/lib/symbol-index/graph-coverage.mjs
+index a8e3dc29..ebd711ca 100644
+--- a/scripts/lib/symbol-index/graph-coverage.mjs
++++ b/scripts/lib/symbol-index/graph-coverage.mjs
+@@ -109,7 +109,7 @@ export function normalizeRepoPath(p, repoRoot, { base } = {}) {
+ export function eligibleFiles(files, { repoRoot, isTooLarge, extensions = CRUISABLE_EXTENSIONS } = {}) {
+   if (!Array.isArray(files) || typeof repoRoot !== 'string') return [];
+   const allowed = extensions === CRUISABLE_EXTENSIONS ? CRUISABLE_SET : new Set(extensions);
+-  const out = new Set();
++  const accepted = new Set();
+   for (const f of files) {
+     if (typeof f !== 'string' || f.length === 0) continue;
+     if (!allowed.has(path.extname(f).toLowerCase())) continue;
+@@ -117,9 +117,9 @@ export function eligibleFiles(files, { repoRoot, isTooLarge, extensions = CRUISA
+     const rel = normalizeRepoPath(f, repoRoot);
+     // A path that escapes the repo is not part of this repo's universe.
+     if (rel === '' || rel.startsWith('../')) continue;
+-    out.add(rel);
++    accepted.add(rel);
+   }
+-  return Array.from(out).sort();
++  return Array.from(accepted).sort();
+ }
+ 
+ /**
+@@ -136,10 +136,7 @@ export function eligibleFiles(files, { repoRoot, isTooLarge, extensions = CRUISA
+  * Pure, like the rest of this module: availability is the CALLER's observation
+  * (`allExtensions` from dependency-cruiser), injected rather than probed.
+  *
+- * `availableExtensions == null` means the caller could not ask. That is
+- * reported as `known: false` with `unparseable: null` — the absence of a
+- * measurement, never "all extensions are available" (AGENTS.md: unknown is not
+- * a synonym for verified).
++ * `availableExtensions` defaults to `candidates` when the caller has no list.
+  *
+  * `candidates` is the set of extensions this pipeline admits at all; it scopes
+  * `unavailableExtensions` (default `CRUISABLE_EXTENSIONS`). The extractor
+@@ -153,13 +150,10 @@ export function eligibleFiles(files, { repoRoot, isTooLarge, extensions = CRUISA
+  *   (plus any other parser stage's extensions, when that stage is available)
+  * @param {readonly string[]} [candidates]
+  * @returns {{known: boolean, unavailableExtensions: string[],
+- *            unparseable: number|null, byExtension: Record<string, number>}}
++ *            unparseable: number, byExtension: Record<string, number>}}
+  */
+ export function assessParserAvailability(eligible, availableExtensions, candidates = CRUISABLE_EXTENSIONS) {
+-  if (!Array.isArray(availableExtensions)) {
+-    return { known: false, unavailableExtensions: [], unparseable: null, byExtension: {} };
+-  }
+-  const avail = new Set(availableExtensions.map((e) => String(e).toLowerCase()));
++  const avail = new Set((availableExtensions ?? candidates).map((e) => String(e).toLowerCase()));
+   const byExtension = {};
+   let unparseable = 0;
+   for (const f of Array.isArray(eligible) ? eligible : []) {
+diff --git a/scripts/tiered-shadow-report.mjs b/scripts/tiered-shadow-report.mjs
+index 8e7e144c..7e5ba237 100644
+--- a/scripts/tiered-shadow-report.mjs
++++ b/scripts/tiered-shadow-report.mjs
+@@ -190,8 +190,9 @@ function reportRows(records, jsonMode, { source, logPath, repoLabels, repoCount,
+   // to surface (2026-07-14 incident) is comparedRuns:0 with 20/20
+   // fallback_legacy: an operator needs to see THAT breakdown precisely when
+   // there's nothing else to show.
+-  if (Object.keys(summary.tieredRunStatusCounts).length > 0) {
+-    console.log(`  tiered runStatus breakdown: ${JSON.stringify(summary.tieredRunStatusCounts)}`);
++  const runStatusCounts = summary.tieredRunStatusCounts;
++  if (Object.keys(runStatusCounts).length > 0) {
++    console.log(`  tiered runStatus breakdown: ${JSON.stringify(runStatusCounts)}`);
+   }
+   if (Object.keys(summary.tieredFallbackReasons).length > 0) {
+     console.log(`  fallback reasons (historical rows — the shadow no longer falls back): ${JSON.stringify(summary.tieredFallbackReasons)}`);
+@@ -208,16 +209,10 @@ function reportRows(records, jsonMode, { source, logPath, repoLabels, repoCount,
+   // failed is excluded there by design, so its shadow reason survived only as
+   // an anonymous `legacyFailures` tally. Printed only when it adds something,
+   // so the common case stays quiet.
+-  // Subtract COUNTS, don't filter keys. A reason that occurred both when legacy
+-  // succeeded and when it failed exists in the visible map, so a key-existence
+-  // filter would drop its legacy-failure occurrences entirely — under-reporting
+-  // exactly the records this line was added to surface.
+-  const allReasons = summary.shadowFailureReasonsAll ?? {};
+-  const hidden = {};
+-  for (const [reason, total] of Object.entries(allReasons)) {
+-    const visible = summary.shadowFailureReasons[reason] || 0;
+-    if (total - visible > 0) hidden[reason] = total - visible;
+-  }
++  const hidden = Object.fromEntries(
++    Object.entries(summary.shadowFailureReasonsAll ?? {})
++      .filter(([reason]) => !(reason in summary.shadowFailureReasons)),
++  );
+   if (Object.keys(hidden).length > 0) {
+     console.log(`  shadow failure reasons (also failing legacy — hidden from the line above): ${JSON.stringify(hidden)}`);
+   }

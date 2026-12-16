@@ -42,10 +42,11 @@ Output STRICT JSON ONLY:
  * benign all-`none` assessment set rather than throwing (#16).
  *
  * @param {object[]} candidates - `RequirementCandidate`s
- * @param {{timeoutMs?: number, onResult?: (r: object) => void}} [opts] `onResult` sees the raw provider result (cost)
+ * @param {{timeoutMs?: number, onResult?: (r: object) => void, call?: Function}} [opts] `onResult` sees the raw provider result (cost);
+ *   `call` is the provider call (default `callOpenAI`; the refresh passes one under a spend limit, tests a stub)
  * @returns {Promise<object[]>} one `GapAssessment` per candidate
  */
-export async function classifyGaps(candidates, { timeoutMs = 120_000, onResult } = {}) {
+export async function classifyGaps(candidates, { timeoutMs = 120_000, onResult, call = callOpenAI } = {}) {
   const benign = (reason) => candidates.map((c) => ({
     requirementId: c.id, gap: 'none', conflictsWith: [],
     rationale: reason || 'not assessed',
@@ -60,7 +61,7 @@ export async function classifyGaps(candidates, { timeoutMs = 120_000, onResult }
   let parsed;
   try {
     const model = resolveModel('latest-gpt');
-    const r = await callOpenAI({
+    const r = await call({
       topic: `${GAP_PROMPT}\n\nREQUIREMENTS:\n${JSON.stringify(list, null, 1)}`,
       model, maxTokens: GAP_MAX_OUTPUT_TOKENS, timeoutMs,
     });
@@ -194,13 +195,13 @@ export function chunkForGapChallenge(candidates, batchSize = GAP_BATCH_SIZE) {
  * batching rather than leaving it implicit.
  *
  * @param {object[]} candidates
- * @param {{timeoutMs?: number, batchSize?: number}} [opts]
+ * @param {{timeoutMs?: number, batchSize?: number, onResult?: Function, call?: Function}} [opts]
  * @returns {Promise<object[]>}
  */
-export async function classifyGapsBatched(candidates, { timeoutMs, batchSize = GAP_BATCH_SIZE, onResult } = {}) {
+export async function classifyGapsBatched(candidates, { timeoutMs, batchSize = GAP_BATCH_SIZE, onResult, call } = {}) {
   const out = [];
   for (const batch of chunkForGapChallenge(candidates, batchSize)) {
-    out.push(...await classifyGaps(batch, { timeoutMs, onResult }));
+    out.push(...await classifyGaps(batch, { timeoutMs, onResult, ...(call ? { call } : {}) }));
   }
   return out;
 }
