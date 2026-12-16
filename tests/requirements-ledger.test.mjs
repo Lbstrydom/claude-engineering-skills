@@ -275,9 +275,9 @@ describe('reconcile — overrides reach RETAINED requirements too', () => {
     const overrides = OverridesSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, 'overrides.json'), 'utf-8')));
     const ledger = loadLedger({ baseDir: REPO_ROOT });
     for (const [id, o] of Object.entries(overrides)) {
-      const req = ledger.requirements.find((r) => r.id === id);
+      const req = ledger.requirements.find((r) => r.id === id) ?? ledger.requirements.find((r) => r.id === ledger.identityAliases?.[id]);
       if (o.decision === 'reject') { assert.equal(req, undefined, `${id} is rejected but still in ledger.json`); continue; }
-      assert.ok(req, `${id}: overrides.json corrects a rule ledger.json no longer has`);
+      assert.ok(req, `${id}: overrides.json corrects a rule ledger.json no longer has — restore the rule, or remove the entry if its file is gone`);
       if (o.assertion) assert.equal(req.assertion, o.assertion.slice(0, 200), `${id}: ledger.json carries the stale assertion`);
       if (o.decision === 'accept') assert.equal(req.status, 'active', `${id}: accepted but not active`);
     }
