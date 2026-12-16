@@ -1,7 +1,7 @@
 # Plan: Requirements ledger — match rules by meaning, choose audit rules by relevance
 
 - **Date**: 2026-12-15
-- **Status**: In progress
+- **Status**: Complete (2026-12-16; step 4 was carried out by `docs/plans/rules-in-audits.md`)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; CLI + library, no UI)
 - **Target domain(s)**: `requirements`, `audit-orchestration`, `brainstorm`, `tests`

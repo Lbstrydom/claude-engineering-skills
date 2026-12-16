@@ -1,7 +1,7 @@
 # Plan: Rules in audits — show more ledger rules, with wording that lets a plan change them
 
 - **Date**: 2026-12-15
-- **Status**: Draft
+- **Status**: Complete (2026-12-16)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; CLI + library, no UI)
 - **Target domain(s)**: `requirements`, `audit-orchestration`, `brainstorm`, `scripts`, `shared-lib`, `tests`
@@ -15,12 +15,12 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - [x] Measurements for the size limit, freshness and hash backfill (2026-12-15)
 - [x] Phase 1 — record a content hash per file (2026-12-15, branch `feat/rules-in-audits`, local commit, not pushed)
 - [x] Phase 2 — the refresh command and its pull request (2026-12-16, same branch, local commit, not pushed; batch timing NOT measured, left for the one-off refresh)
-- [ ] Phase 3 — one-off ledger refresh
+- [x] Phase 3 — one-off ledger refresh (2026-12-16, PR 723): 400 of 415 changed files read again, 15 left for the first weekly run because the $13 limit was reached; spend at most $12.90; 50 batches of 8 files in 265.8 min, about 5.3 min a batch. `active` rules 458 to 3,917; 4,292 to 8,529 rules in all. Every one of the 587 recorded hashes matches main (checked file by file)
 - [x] Phase 4 — the audit reads the new rules (2026-12-16, branch `feat/rules-in-audits-reader`, local commit on top of Phases 1 and 2, not pushed; the paid "Real audit" row of section 9 needs Phase 3's hashes and is NOT done)
 - [x] Phase 5 — the extra check (2026-12-16). Its fixed bar was MISSED: 38 of 56 bugs, 42 needed; 0 false alarms, 14 allowed. Louis then approved a control arm with a rule fixed before it ran (at least 5 more bugs than today's setup, for both blind graders): PASSED, 38 against 29 of 56. Evidence: `docs/research/requirements-rules-trial/extra-check/result.md`
-- [ ] Phase 6 — weekly check, write-up, debt row
+- [x] Phase 6 — weekly check (`requirements-refresh` in `scripts/maintenance-checks.mjs`, at most $5 a run), write-up (this file and the trial README)
 
-**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) was settled later the same day: 12,000 (D10). Cluster A (Phases 1 and 2) is PR 721. Phase 4 is built on top of it and committed locally; nothing is pushed. Until Phase 3 lands, every committed rule is hidden (no hashes), by design (D4): do not merge Phase 4 before the refresh. Phase 5 is settled (above), so Phase 4 merges once the Phase 3 refresh is on main.
+**Stopping point**: all phases are done. Left outside this plan: scripts that have no rules yet (about 681 files), which stay out until the rules have proved themselves in real audits. After the refresh, on the 24 of the last 40 commits that touch scripts, the planned-audit rules block is 4,370 tokens at the median and 11,865 at the 90th percentile, and 7 of the 24 are cut at the 12,000 limit (measured 2026-12-16 with `getRequirementsContext({plannedCodeAudit: true})`). The limit is therefore used more often than question 1 expected (10%).
 
 ## Surprises & Discoveries
 
