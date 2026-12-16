@@ -186,7 +186,7 @@ export async function cmdReconcile(argv, baseDir, { throwOnError = false } = {})
         }
       })();
 
-      const report = { warnings: [], folds: [] };
+      const report = { warnings: [], folds: [], kept: [] };
       const ledger = reconcile({
         candidates: candidatesFile.candidates,
         coveredFiles: candidatesFile.coveredFiles,
@@ -208,7 +208,7 @@ export async function cmdReconcile(argv, baseDir, { throwOnError = false } = {})
       writeLedger(ledger, { baseDir });
       const byStatus = ledger.requirements.reduce((m, r) => ((m[r.status] = (m[r.status] || 0) + 1), m), {});
       process.stdout.write(`reconciled ${ledger.requirements.length} requirements → ${JSON.stringify(byStatus)}\n`);
-      return { ledger, byStatus };
+      return { ledger, byStatus, kept: report.kept };
     });
   } catch (e) {
     if (throwOnError) throw e;

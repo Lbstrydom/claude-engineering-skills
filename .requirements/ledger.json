@@ -172996,6 +172996,39 @@
       }
     },
     {
+      "id": "REQ-persistence-7bc1224d",
+      "assertion": "A durable-write writer may declare rowKey (spill-replay-eligible) only when a real DB uniqueness constraint arbitrates its idempotency; a keyless writer is lost-only.",
+      "kind": "persistence",
+      "checkable": true,
+      "provenance": [
+        {
+          "file": "scripts/lib/audit-store-writers.mjs",
+          "anchor": "registerAuditStoreWriters"
+        }
+      ],
+      "appliesTo": [
+        "scripts/lib/audit-store-writers.mjs"
+      ],
+      "evidence": {
+        "code": [
+          "scripts/lib/audit-store-writers.mjs",
+          "scripts/lib/audit-store-writers.mjs#registerAuditStoreWriters"
+        ],
+        "tests": [
+          "tests/audit-store-durability-call-site.test.mjs"
+        ]
+      },
+      "seenInRuns": 2,
+      "confidence": "high",
+      "status": "active",
+      "gap": {
+        "requirementId": "REQ-persistence-7bc1224d",
+        "gap": "none",
+        "conflictsWith": [],
+        "rationale": "A linked test supports this intended writer-registration invariant."
+      }
+    },
+    {
       "id": "REQ-persistence-7c026489",
       "assertion": "A failed sandbox dependency installation attempts to persist the complete captured npm output in the sandbox.",
       "kind": "persistence",

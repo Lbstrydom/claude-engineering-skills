@@ -252,15 +252,32 @@ describe('reconcile — overrides reach RETAINED requirements too', () => {
     assert.equal(rejected.requirements.length, 0);
   });
 
+  it('a rule accepted or reworded by hand survives a read of its file that does not produce it, and is named', () => {
+    const prior = { ...retainedPrior(), requirements: [...retainedPrior().requirements, { ...cand({ id: 'REQ-safety-cccccccc', assertion: 'Nobody touched this one.' }), provenance: [{ file: 'scripts/other.mjs', anchor: 'y' }], status: 'active', gap: null }] };
+    const run = (overrides) => { const report = { warnings: [], folds: [], kept: [] }; return { l: reconcile({ candidates: [], coveredFiles: ['scripts/other.mjs'], priorLedger: prior, overrides, report }), report }; };
+    for (const o of [{ decision: 'accept' }, { assertion: 'The corrected invariant.' }]) {
+      const { l, report } = run({ 'REQ-safety-bbbbbbbb': o });
+      assert.deepEqual(l.requirements.map((r) => r.id), ['REQ-safety-bbbbbbbb'], 'the untouched rule is dropped, the hand-held one stays');
+      if (o.assertion) assert.equal(l.requirements[0].assertion, o.assertion);
+      if (o.decision) assert.equal(l.requirements[0].status, 'active');
+      assert.deepEqual(report.kept, ['REQ-safety-bbbbbbbb']);
+      assert.match(report.warnings.join('\n'), /REQ-safety-bbbbbbbb .*kept/);
+    }
+    assert.equal(run({}).l.requirements.length, 0, 'CONTROL: without an override the read decides');
+    const rejected = run({ 'REQ-safety-bbbbbbbb': { decision: 'reject', assertion: 'x' } });
+    assert.equal(rejected.l.requirements.length, 0);
+    assert.deepEqual(rejected.report.kept, []);
+  });
+
   it('the COMMITTED ledger.json already reflects every committed override', () => {
     const dir = path.join(REPO_ROOT, '.requirements');
     if (!fs.existsSync(path.join(dir, 'overrides.json'))) return; // absent is a valid state (README)
     const overrides = OverridesSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, 'overrides.json'), 'utf-8')));
     const ledger = loadLedger({ baseDir: REPO_ROOT });
     for (const [id, o] of Object.entries(overrides)) {
-      const req = ledger.requirements.find((r) => r.id === id);
+      const req = ledger.requirements.find((r) => r.id === id) ?? ledger.requirements.find((r) => r.id === ledger.identityAliases?.[id]);
       if (o.decision === 'reject') { assert.equal(req, undefined, `${id} is rejected but still in ledger.json`); continue; }
-      if (!req) continue; // an override for a requirement not (yet) extracted
+      assert.ok(req, `${id}: overrides.json corrects a rule ledger.json no longer has — restore the rule, or remove the entry if its file is gone`);
       if (o.assertion) assert.equal(req.assertion, o.assertion.slice(0, 200), `${id}: ledger.json carries the stale assertion`);
       if (o.decision === 'accept') assert.equal(req.status, 'active', `${id}: accepted but not active`);
     }
