@@ -125,6 +125,27 @@ localhost, …; patterns in `scripts/lib/quickfix-patterns.mjs`). It emits a
   implied: hook = every edit, wave = once per audit, so on a host without the
   hook a shortcut is caught later and only within audited changes.
 
+## The synced-copy guard: `.claude/hooks/synced-copy-guard.mjs`
+
+The one hook here that **refuses**. It runs before Edit, Write and NotebookEdit and denies a hand edit of a
+synced or generated copy, naming the file to edit instead. The written rule did not prevent the mistake: in a
+paid test agents edited the synced copy in 11 of 11 scored runs.
+
+| Where | Refused | Allowed |
+|---|---|---|
+| This repo | `.claude/skills/<name>/**` while `skills/<name>/` exists | a skill with no source directory |
+| Consumer | what `createUpstreamOwnershipOracle` calls upstream-owned under `scripts/.claude-skills/` or `.claude/skills/` | the consumer's own files and skills; a whole-file hold in `.sync-overrides.json` |
+
+- **Block holds**: the spliced `SKILL.md` stays refused, because the next sync rewrites it. The message names the
+  consumer's fragment file, which is editable.
+- **`TEMP` unblock**: needs no allowance. That route permits runtime, env and DB unblocks, never a source patch.
+- **On a fault** (library not loading, bad overrides file, an ownership source that cannot answer) the edit
+  proceeds with a message saying it was not checked.
+- **Not covered**: shell writes (`sed -i`, redirection, `Set-Content`), hosts that run no hooks, Copilot's Edit
+  payload (only Write is normalised), and synced files outside those two folders such as `.claude/hooks/**`.
+  So this is an accelerator, not enforcement: for this repo's skills `skills:check` still decides at push.
+- Disable: `SYNCED_COPY_GUARD_DISABLE=1`.
+
 ## AGENTS.md is near its irreducible size (measured 2026-11-15)
 
 The 2026-11-15 condensation took `AGENTS.md` from 78,941 to 71,987 of its 79,000

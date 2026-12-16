@@ -224,6 +224,10 @@ export const CORE_ENTRY = [
   // lib/sensitive-paths.mjs, which it resolves across BOTH tooling layouts
   // (see the hook's header). Also in sync-inventory.mjs — keep in lock-step.
   '.claude/hooks/syntax-check.mjs',
+  // PreToolUse Edit/Write/NotebookEdit guard against hand edits of synced copies, registered in the synced settings.json.
+  // It loads its library by a computed path across both layouts, so both files are declared.
+  '.claude/hooks/synced-copy-guard.mjs',
+  'scripts/lib/synced-copy-guard.mjs',
   // Persona-test consistency mode CLIs (docs/plans/persona-test-consistency-mode.md).
   // Both are user-invoked CLIs; the import-graph walker pulls in their
   // transitive lib closure (scripts/lib/persona-test/* + scripts/lib/ux-lock/*)
