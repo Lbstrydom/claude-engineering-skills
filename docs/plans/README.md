@@ -511,6 +511,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [/audit-code summary — sync-output-drift-classification](./sync-output-drift-classification-audit-summary.md) |  |
 | [Audit summary: Block holds (docs/plans/sync-skill-block-holds.md)](./sync-skill-block-holds-audit-summary.md) |  |
 | [Audit summary: sync-to-repos failure honesty](./sync-to-repos-failure-honesty-audit-summary.md) |  |
+| [Audit summary: synced-copy edit guard (2026-12-16)](./synced-copy-edit-guard-audit-summary.md) |  |
 | [Audit summary — test-runner-hang-guard](./test-runner-hang-guard-audit-summary.md) |  |
 | [Audit Summary: triage-independence-test-and-write-boundary-fixes](./triage-independence-test-and-write-boundary-fixes-audit-summary.md) |  |
 | [Audit Summary — vcs-parsing-and-rmsync-scope-hardening](./vcs-parsing-and-rmsync-scope-hardening-audit-summary.md) |  |
