@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RequirementsLedgerSchema } from '../scripts/lib/requirements/schema.mjs';
 import { loadLedger, writeLedger, reconcile, deriveIndex, statusFor, inferAmbiguousFromStatus, applyGapAssessments, dropGoneFiles } from '../scripts/lib/requirements/ledger.mjs';
 import { OverridesSchema } from '../scripts/lib/requirements/schema.mjs';
 
@@ -597,7 +598,8 @@ describe('dropGoneFiles', () => {
     });
     const only = dropGoneFiles(withGap(['REQ-correctness-aaaaaaaa'], 'needs-review'), ['gone.mjs']);
     const d = only.ledger.requirements.find((r) => r.id === 'REQ-correctness-dddddddd');
-    assert.equal(d.gap, undefined, 'the contradiction is gone');
+    assert.equal(d.gap, null, 'the contradiction is gone (null: the schema has no optional gap)');
+    assert.ok(RequirementsLedgerSchema.safeParse(only.ledger).success, 'the repaired ledger is schema-valid');
     assert.equal(d.status, 'active', 'its status is worked out again without it');
     assert.deepEqual(only.repaired, ['REQ-correctness-dddddddd']);
     const some = dropGoneFiles(withGap(['REQ-correctness-aaaaaaaa', 'REQ-correctness-cccccccc'], 'needs-review'), ['gone.mjs']);

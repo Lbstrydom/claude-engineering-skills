@@ -409,8 +409,7 @@ export function dropGoneFiles(ledger, goneFiles) {
     repaired.push(r.id);
     const left = cw.filter((id) => !removedIds.has(id));
     if (left.length > 0) return { ...r, gap: { ...r.gap, conflictsWith: left } };
-    const { gap: _dropped, ...rest } = r;
-    return { ...rest, status: r.status === 'needs-review' ? statusFor({ req: r, gap: null, override: null, ambiguous: inferAmbiguousFromStatus(r) }) : r.status };
+    return { ...r, gap: null, status: r.status === 'needs-review' ? statusFor({ req: r, gap: null, override: null, ambiguous: inferAmbiguousFromStatus(r) }) : r.status };
   });
   const unvouched = (f) => gone.has(f) || readAgain.has(f);
   const next = {
