@@ -1,0 +1,127 @@
+diff --git a/scripts/lib/sync-gitignore.mjs b/scripts/lib/sync-gitignore.mjs
+index bd97e109..dbf3a559 100644
+--- a/scripts/lib/sync-gitignore.mjs
++++ b/scripts/lib/sync-gitignore.mjs
+@@ -138,9 +138,8 @@ export function updateManagedBlock(existingContent, ignorePatterns) {
+   }
+ 
+   // beginIndices.length === 1 && endIndices.length === 1 && orderValid
+-  // Split WITH the line endings, so everything outside the block keeps its own bytes (a mixed-ending file included).
+-  const parts = String(existingContent).split(/(\r?\n)/);
+-  const final = parts.slice(0, beginIndices[0] * 2).join('') + blockText + parts.slice(endIndices[0] * 2 + 1).join('');
++  const lines = String(existingContent).split(/\r?\n/);
++  const final = [...lines.slice(0, beginIndices[0]), blockText, ...lines.slice(endIndices[0] + 1)].join(eol);
+ 
+   if (final === existingContent) return { content: existingContent, action: 'noop' };
+   return { content: final, action: 'replace' };
+@@ -191,10 +190,10 @@ export function classifyGitignoreTransition(headText, workText) {
+   const head = headText === null ? { hasBlock: false, before: [], after: [] } : split(headText);
+   if (!work || !head) return 'invalid';
+   if (!work.hasBlock) return 'mixed';
+-  const same = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
++  const sameLines = (a, b) => a.length === b.length && a.every((l, i) => l === b[i]);
+   if (head.hasBlock) {
+     // The sync replaces a block in place, so the surroundings are exact.
+-    if (!same(head.before, work.before) || !same(head.after, work.after)) return 'mixed';
++    if (!sameLines(head.before, work.before) || !sameLines(head.after, work.after)) return 'mixed';
+   } else {
+     // A first insertion is what the writer produces from the old text (ask it, rather than describe it), or the block
+     // appended with no separator line at all: either way nothing the consumer wrote has changed.
+diff --git a/scripts/write-ledger-r1.mjs b/scripts/write-ledger-r1.mjs
+index 5c2e539c..1143856d 100644
+--- a/scripts/write-ledger-r1.mjs
++++ b/scripts/write-ledger-r1.mjs
+@@ -11,14 +11,14 @@ const ledgerPath = scratchPath('ledger', `${SID}-ledger.json`);
+ /** Importing this module writes NOTHING: the ledger is written only by `main()`, which only the entry guard calls. */
+ function main(argv) {
+   assertKnownFlags(argv, ['--dry-run'], { cli: 'write-ledger-r1' });
+-  // Nothing else is an argument: a stray word, or anything after a `--` terminator (where a mistyped option would hide), is refused.
+-  const stray = argv.slice(2).filter((a) => a !== '--dry-run');
++  // Nothing else is an argument: options are checked above, so only a stray word is left to refuse.
++  const stray = argv.slice(2).filter((a) => !a.startsWith('--'));
+   if (stray.length) throw new ArgvError(`write-ledger-r1: unexpected argument ${JSON.stringify(stray[0])} (accepted: --dry-run)`);
+   const DRY_RUN = argv.includes('--dry-run');
+-  let entries = 0;
++  let plannedCount = 0;
+   function addEntry(finding, outcome, remState, severity, origSeverity, ruling, rationale, resolvedRound) {
+     populateFindingMetadata(finding, finding._pass);
+-    if (DRY_RUN) { entries += 1; return; }
++    if (DRY_RUN) { plannedCount += 1; return; }
+     writeLedgerEntry(ledgerPath, {
+       topicId: generateTopicId(finding),
+       semanticHash: finding._hash,
+@@ -49,7 +49,7 @@ function main(argv) {
+   addEntry({ section: 'src/commands/digitisationCommands.ts', category: 'Pre-existing UX concern in digitisationCommands', principle: 'UX', _pass: 'frontend', _hash: 'm6-digitisation-ux-001', files: ['src/commands/digitisationCommands.ts'], detail: 'Pre-existing concern not introduced by this PR' }, 'dismissed', 'pending', 'MEDIUM', 'MEDIUM', 'defer', 'Out-of-scope: pre-existing concern.', 1);
+   addEntry({ section: 'src/core/settings.ts', category: 'Pre-existing settings concern', principle: 'settings', _pass: 'backend', _hash: 'm7-settings-001', files: ['src/core/settings.ts'], detail: 'Pre-existing concern not introduced by this PR' }, 'dismissed', 'pending', 'MEDIUM', 'MEDIUM', 'defer', 'Out-of-scope: pre-existing concern.', 1);
+ 
+-  console.log(DRY_RUN ? `--dry-run: would write ${entries} entries to ${ledgerPath} (nothing written)` : 'Ledger written: 10 entries');
++  console.log(DRY_RUN ? `--dry-run: would write ${plannedCount} entries to ${ledgerPath} (nothing written)` : 'Ledger written: 10 entries');
+ }
+ 
+ if (isInvokedAsScript(import.meta.url)) {
+diff --git a/scripts/lib/audit/stage0-relevance-context.mjs b/scripts/lib/audit/stage0-relevance-context.mjs
+index 0474cebd..e1a761bb 100644
+--- a/scripts/lib/audit/stage0-relevance-context.mjs
++++ b/scripts/lib/audit/stage0-relevance-context.mjs
+@@ -53,7 +53,8 @@ export function collectCandidateAnchorFiles(envelopes) {
+  * per DISTINCT candidate file (never per Gate-B call) — each file's content
+  * is read/fetched at most once per run, regardless of how many candidates
+  * cite it (tests/tiered-pipeline-wiring.test.mjs asserts the per-run call
+- * count directly).
++ * count directly). The one exception is base content that could not be read
++ * here: `makeBlameAdapter` asks git for it once more.
+  *
+  * @param {import('../schemas.mjs').AuditRunContext} ctx
+  * @param {Array<import('./candidate-envelope.mjs').AuditCandidateEnvelope>} envelopes
+@@ -167,10 +168,28 @@ export function makeImpactAdapter(stage0Ctx) {
+   return (filePath) => (stage0Ctx.impactCache.has(filePath) ? stage0Ctx.impactCache.get(filePath) : null);
+ }
+ 
++/**
++ * Does the quoted content predate the change? `true`/`false`, or `null` for
++ * unknown (no base ref, or base content that cannot be read).
++ *
++ * Base content missing from the cache is fetched on demand, ONCE per file: a
++ * transient git failure while the context was built would otherwise turn every
++ * finding in that file into "change-related". A second failure is final for the
++ * run, so a file that is simply absent at the base costs one extra git call.
++ */
+ export function makeBlameAdapter(stage0Ctx, baseRef) {
++  const refetched = new Set();
++  const baseContentOf = (filePath) => {
++    const cached = stage0Ctx.baseContentCache.get(filePath) ?? null;
++    if (cached !== null || refetched.has(filePath)) return cached;
++    refetched.add(filePath);
++    const result = gitShowFileAtRevision(stage0Ctx.repoRoot ?? process.cwd(), baseRef, filePath);
++    if (result.ok) stage0Ctx.baseContentCache.set(filePath, result.content);
++    return result.ok ? result.content : null;
++  };
+   return (filePath, startLine, endLine, quote) => {
+     if (!baseRef) return null;
+-    const baseContent = stage0Ctx.baseContentCache.has(filePath) ? stage0Ctx.baseContentCache.get(filePath) : null;
++    const baseContent = baseContentOf(filePath);
+     if (baseContent === null) return null;
+     // Finding aa68982d: reads the SAME repoRoot `buildStage0RelevanceContext`
+     // resolved (explicit opts.repoRoot, or process.cwd() at that call time) —
+diff --git a/scripts/lib/context.mjs b/scripts/lib/context.mjs
+index bfbb2752..014605f7 100644
+--- a/scripts/lib/context.mjs
++++ b/scripts/lib/context.mjs
+@@ -167,10 +167,14 @@ function _extractRegexFacts(content) {
+ // ── Section-wise condensation (upstream 477617f6) ───────────────────────────
+ // Every reader of the instruction file used to take its HEAD, silently. They
+ // now condense it by section (`instruction-sections.mjs`) and say how much
+-// they read. The budgets are unchanged — that was never the fix.
++// they read. The fallback budgets are unchanged — that was never the fix.
+ 
+-/** Chars of the instruction file handed to the LLM legs (~12K tokens). */
+-const BRIEF_LLM_INPUT_CHARS = 48_000;
++/**
++ * Chars of the instruction file handed to the LLM legs (~20K tokens). Sized so
++ * that a file at this repo's own AGENTS.md limit (79,000 characters) reaches
++ * the model whole; condensation is for files larger than that.
++ */
++const BRIEF_LLM_INPUT_CHARS = 80_000;
+ /** Chars of raw instruction file in the no-LLM / no-brief fallbacks. */
+ const BRIEF_REGEX_FALLBACK_CHARS = 1_500;
+ const BRIEF_RAW_FALLBACK_CHARS = 2_000;

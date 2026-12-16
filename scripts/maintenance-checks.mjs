@@ -497,6 +497,25 @@ export const CHECKS = [
     sourceRepoOnly: true,
     steps: [{ script: 'check-accepted-debt.mjs', args: [] }],
   },
+  {
+    // docs/plans/rules-in-audits.md section 2.4 (Phase 6). Reads again the files whose rules were extracted from older
+    // content and opens ONE pull request with the new ledger and map; it never merges. It spends
+    // on a model: `--max-usd 5` is the plan's limit and the script refuses to start a call that could pass it. Opt-in
+    // through the same switch as everything else (AUDIT_LOOP_WEEKLY_MAINTENANCE), so no push starts it on a machine
+    // that never turned weekly maintenance on. Running the checks by hand does start it, and spends.
+    //
+    // Exit codes are the signal: the script exits 1 for a refresh PR that is still open (nobody merged last week's), a
+    // lock held by another refresh, and any failure, so each shows as `attention` with its own line, never `ok`.
+    // Exit 0 means it finished, found nothing to refresh, or stopped at its limit; the PR (if any) is in the output.
+    // sourceRepoOnly: the script is deliberately not synced (it edits THIS repo's ledger).
+    // Timeout: 60 minutes. The script starts no batch after 40 (its --max-minutes default), leaving 20 for the last
+    // batch and the PR.
+    key: 'requirements-refresh',
+    label: 'Requirements ledger refresh (opens a PR; never merges)',
+    requiredEnv: ['OPENAI_API_KEY'],
+    sourceRepoOnly: true,
+    steps: [{ script: 'requirements-refresh.mjs', args: ['--max-usd', '5'], timeoutMs: 60 * 60 * 1000 }],
+  },
 ];
 
 export function missingEnv(requiredEnv) {

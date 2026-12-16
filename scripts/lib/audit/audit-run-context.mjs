@@ -66,6 +66,8 @@ export async function buildAuditRunContext(cliArgs) {
     // unchanged — no new resolution logic here. `runLegacyProductionAudit`
     // never reads either field, so this is purely additive.
     commitSha = null, workingTreeDirty = false,
+    // A code audit with no plan (`--planless`): the requirements rubric keeps its old wording and `active` rules only.
+    planless = false,
   } = cliArgs;
 
   // Read once, before any provider call or store write, and fail here: the tiered path never reaches the legacy
@@ -158,7 +160,7 @@ export async function buildAuditRunContext(cliArgs) {
     passFilter, fileFilter, round, ledgerFile, diffFile, diffText, changedFiles, auditBaseCommit, __runDuplicationAnalysis, __runAdjacencyAnalysis, repoProfile, bandit, fpTracker,
     noLedger, noTools, strictLint, noDebtLedger, readOnlyDebt, debtLedgerPath, debtEventsPath,
     escalateRecurring, scopeMode, planFile, runId, auditIdentity, allowInfraScope,
-    outFile, model, sessionCacheHit, allowTiered, commitSha, workingTreeDirty, coverageChanged, coverageExcluded, requiredSubjects, depthArg,
+    outFile, model, sessionCacheHit, allowTiered, commitSha, workingTreeDirty, coverageChanged, coverageExcluded, requiredSubjects, depthArg, planless: planless === true,
     generatorOutcomes: [],
     // `anthropicReadiness` travels WITH the client so a downstream consumer can
     // tell a routine keyless skip from a real construction defect, instead of

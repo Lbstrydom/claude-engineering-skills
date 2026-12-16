@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { reconcile, writeLedger } from '../scripts/lib/requirements/ledger.mjs';
-import { getRequirementsContext, selectRubric, rubricMeta } from '../scripts/lib/requirements/context.mjs';
+import { getRequirementsContext, selectRubric, rubricMeta, PLANNED_RUBRIC_INTRO } from '../scripts/lib/requirements/context.mjs';
+import { contentHash } from '../scripts/lib/requirements/freshness.mjs';
 import { estimateTokens } from '../scripts/lib/repo-context.mjs';
 
 /** A RequirementCandidate governing `file`, with a content-unique id. */
@@ -29,10 +30,24 @@ function cand(over = {}) {
 }
 const gap = (id, g = 'none', conflictsWith = []) => ({ requirementId: id, gap: g, conflictsWith, rationale: 't' });
 
-/** Build a temp baseDir with a reconciled ledger written to .requirements/. */
-function withLedger({ candidates, coveredFiles, gapAssessments = [] }) {
+/** The covered files as they are on disk in a fixture, and the hash a ledger records for each. */
+function writeCovered(dir, coveredFiles) {
+  const fileHashes = {};
+  for (const f of coveredFiles) {
+    const body = `// ${f}\nexport const x = 1;\n`;
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    if (!fs.existsSync(path.join(dir, f))) fs.writeFileSync(path.join(dir, f), body);
+    fileHashes[f] = contentHash(fs.readFileSync(path.join(dir, f)));
+  }
+  return fileHashes;
+}
+
+/** Build a temp baseDir with a reconciled ledger written to .requirements/, its files on disk and their hashes recorded. */
+function withLedger({ candidates, coveredFiles, gapAssessments = [], statuses = {}, hashes = true }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'req-ctx-'));
-  const ledger = reconcile({ candidates, coveredFiles, gapAssessments });
+  const fileHashes = writeCovered(dir, coveredFiles);
+  const ledger = reconcile({ candidates, coveredFiles, gapAssessments, fileHashes: hashes ? fileHashes : {} });
+  for (const r of ledger.requirements) if (statuses[r.id]) r.status = statuses[r.id];
   writeLedger(ledger, { baseDir: dir });
   return dir;
 }
@@ -92,6 +107,7 @@ describe('getRequirementsContext — in-scope computation (audit H3)', () => {
       candidates: [cand({ hash: 'aaaaaaaa', file: 'src/governed.mjs' })],
       coveredFiles: ['src/governed.mjs'],
       gapAssessments: [gap('REQ-correctness-aaaaaaaa')],
+      fileHashes: { 'src/governed.mjs': contentHash(fs.readFileSync(path.join(dir, 'src', 'governed.mjs'))) },
     });
     writeLedger(ledger, { baseDir: dir });
     const r = getRequirementsContext({ targetPaths: ['src/consumer.mjs'], baseDir: dir });
@@ -108,7 +124,8 @@ describe('getRequirementsContext — status gating + coverage', () => {
     });
     const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir });
     assert.equal(r.inScopeCount, 0, 'needs-review is not enforced');
-    assert.match(r.block, /needs-review/, 'but still visible in the index');
+    assert.doesNotMatch(r.block, /validated before use/, 'and its text is nowhere in the block: the index is a count per kind');
+    assert.match(r.block, /- correctness: 1/);
   });
 
   it('reports uncoveredTargets for files outside coveredFiles (audit R2-H2)', () => {
@@ -279,7 +296,8 @@ describe('selectRubric — budget, omitted report, rendering', () => {
       candidates.push(cand({ hash: h, file: 'src/a.mjs', assertion: `Full sentence number ${i} that must never be cut in the middle, ending exactly here ${i}.` }));
       gaps.push(gap(`REQ-correctness-${h}`));
     }
-    writeLedger(reconcile({ candidates, coveredFiles: ['src/a.mjs'], gapAssessments: gaps }), { baseDir: dir });
+    const fileHashes = writeCovered(dir, ['src/a.mjs']);
+    writeLedger(reconcile({ candidates, coveredFiles: ['src/a.mjs'], gapAssessments: gaps, fileHashes }), { baseDir: dir });
     const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens: 400 });
     assert.ok(r.omitted.length > 0 && r.shownCount > 0);
     assert.equal(r.shownCount + r.omitted.length, r.inScopeCount);
@@ -320,9 +338,10 @@ describe('getRequirementsContext — index and result record', () => {
     assert.ok(tight.omitted.length > 0);
     assert.doesNotMatch(tight.block, /## Other/);
     assert.match(tight.block, /in-scope rule\(s\) not shown \(budget\)/);
-    const roomy = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens: 6000 });
+    const roomy = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens: 12000 });
     assert.equal(roomy.omitted.length, 0);
-    assert.match(roomy.block, /## Other active\/known invariants \(index\)/);
+    assert.match(roomy.block, /## Other invariants \(30 total, summarised/, 'the index is a count per kind, never rule text');
+    assert.doesNotMatch(roomy.block, /## Other active\/known invariants/);
     assert.equal(roomy.inScopeCount, 29, 'inScopeCount keeps meaning: all in-scope active rules');
     assert.equal(tight.inScopeCount, 29);
   });
@@ -338,7 +357,7 @@ describe('getRequirementsContext — index and result record', () => {
   it('rubricMeta turns the omitted array into the count the result JSON records', () => {
     const dir = ledgerOf(30, 80);
     const rq = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens: 500 });
-    assert.deepEqual(rubricMeta(rq), { inScope: 29, shown: rq.shownCount, omitted: rq.omitted.length });
+    assert.deepEqual(rubricMeta(rq), { inScope: 29, shown: rq.shownCount, omitted: rq.omitted.length, staleCount: 0, noHashCount: 0, unverifiedCount: 0 });
     assert.ok(Array.isArray(rq.omitted) && rq.omitted[0].rank === 0 && rq.omitted[0].file);
   });
 
@@ -347,7 +366,7 @@ describe('getRequirementsContext — index and result record', () => {
     const file = 'scripts/lib/requirements/context.mjs';
     const dir = withLedger({ candidates: [cand({ hash: 'cafecafe', file })], coveredFiles: [file], gapAssessments: [gap('REQ-correctness-cafecafe')] });
     const rq = await getPlanRequirementsRubric(`Edit \`${file}\`.`, { baseDir: dir, allowInfraFiles: true });
-    assert.deepEqual(rubricMeta(rq), { inScope: 1, shown: 1, omitted: 0 });
+    assert.deepEqual(rubricMeta(rq), { inScope: 1, shown: 1, omitted: 0, staleCount: 0, noHashCount: 0, unverifiedCount: 0 });
   });
 });
 
@@ -391,5 +410,122 @@ describe('a block never looks complete when rules were omitted', () => {
       else assert.match(r.block, /\d+ in-scope rule\(s\) not shown/, `budget ${maxTokens}`);
     }
     assert.ok(emptiedWithOmitted > 0, 'the scan must reach a budget where not even the short count fits');
+  });
+});
+
+// ── Phase 4 (docs/plans/rules-in-audits.md §2.1, D10): which reader gets which wording, which statuses and which limit ──
+
+const DEFAULT_INTRO = 'Verify the diff violates NONE of these repo invariants.';
+const lineAfterTag = (block) => block.split('\n')[1];
+
+describe('the wording of a code audit with a plan', () => {
+  const fixture = () => withLedger({ candidates: [cand({ hash: 'aaaaaaaa' })], coveredFiles: ['src/a.mjs'], gapAssessments: [gap('REQ-correctness-aaaaaaaa')] });
+
+  it('is the trial wording, byte for byte: the tested file, the plan, and the first line of the block all agree', () => {
+    const tested = fs.readFileSync(new URL('../docs/research/requirements-rules-trial/wording.txt', import.meta.url), 'utf-8').replace(/\r?\n$/, '');
+    const planDoc = fs.readFileSync(new URL('../docs/plans/rules-in-audits.md', import.meta.url), 'utf-8').split(/\r?\n/);
+    const quoted = planDoc.find((l) => l.startsWith('> These repo invariants')).slice(2);
+    assert.equal(quoted, tested, 'the plan quotes the tested file');
+    assert.equal(PLANNED_RUBRIC_INTRO, tested);
+    const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: fixture(), plannedCodeAudit: true });
+    assert.equal(r.block.split('\n')[0], '<requirements_rubric>');
+    assert.equal(lineAfterTag(r.block), tested);
+  });
+
+  it('plan-less code audits, plan audits and brainstorm keep their own text and rules', async () => {
+    const { getPlanRequirementsRubric } = await import('../scripts/lib/requirements/context.mjs');
+    const file = 'scripts/lib/requirements/context.mjs';
+    const dir = withLedger({
+      candidates: [cand({ hash: 'cafecafe', file, assertion: 'Active rule text.' }), cand({ hash: 'beefbeef', file, assertion: 'Inferred rule text.' })],
+      coveredFiles: [file], gapAssessments: [gap('REQ-correctness-cafecafe'), gap('REQ-correctness-beefbeef')],
+      statuses: { 'REQ-correctness-beefbeef': 'inferred-only' },
+    });
+    const planless = getRequirementsContext({ targetPaths: [file], baseDir: dir });
+    const brainstorm = getRequirementsContext({ targetPaths: [file], baseDir: dir, intro: 'Brainstorm own words.' });
+    const planAudit = await getPlanRequirementsRubric(`Edit \`${file}\`.`, { baseDir: dir, allowInfraFiles: true });
+    assert.equal(lineAfterTag(planless.block), DEFAULT_INTRO);
+    assert.equal(lineAfterTag(brainstorm.block), 'Brainstorm own words.');
+    assert.equal(lineAfterTag(planAudit.block), DEFAULT_INTRO);
+    for (const r of [planless, brainstorm, planAudit]) {
+      assert.match(r.block, /Active rule text/);
+      assert.doesNotMatch(r.block, /Inferred rule text/, 'old wording never travels with inferred-only rules (5.9 false alarms per audit)');
+    }
+  });
+
+  it('cannot be combined with an intro: the mixed pair is the one that was measured at 5.9 false alarms', () => {
+    assert.throws(() => getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: fixture(), plannedCodeAudit: true, intro: 'x' }), /cannot be given an intro/);
+  });
+});
+
+describe('which statuses a code audit with a plan sees, at each rank', () => {
+  // Three ranks: src/a.mjs is changed (0); a pattern matches it (1); a.mjs imports src/lib.mjs (2).
+  const STATUSES = ['active', 'inferred-only', 'needs-review', 'superseded'];
+  const RANKS = { 0: 'src/a.mjs', 1: 'other/owner.mjs', 2: 'src/lib.mjs' };
+  function ranked() {
+    const candidates = []; const statuses = {}; let n = 0;
+    for (const [rank, file] of Object.entries(RANKS)) {
+      for (const st of STATUSES) {
+        const hash = (n++).toString(16).padStart(8, '0');
+        candidates.push(cand({ hash, file, assertion: `RULE ${st} at rank ${rank}.`, appliesTo: rank === '1' ? ['src/*.mjs'] : [] }));
+        statuses[`REQ-correctness-${hash}`] = st;
+      }
+    }
+    const dir = withLedger({ candidates, coveredFiles: Object.values(RANKS), gapAssessments: candidates.map((c) => gap(c.id)), statuses });
+    fs.writeFileSync(path.join(dir, 'src', 'a.mjs'), "import './lib.mjs';\n");
+    const fileHashes = Object.fromEntries(Object.values(RANKS).map((f) => [f, contentHash(fs.readFileSync(path.join(dir, f)))]));
+    const ledger = JSON.parse(fs.readFileSync(path.join(dir, '.requirements/ledger.json'), 'utf-8'));
+    writeLedger({ ...ledger, fileHashes }, { baseDir: dir });
+    return dir;
+  }
+  const seen = (block) => [...block.matchAll(/RULE (\S+) at rank (\d)/g)].map((m) => `${m[1]}@${m[2]}`).sort();
+
+  it('shows active at every rank and inferred-only at rank 0 only; needs-review and superseded never, anywhere in the block', () => {
+    const dir = ranked();
+    const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, plannedCodeAudit: true });
+    assert.deepEqual(seen(r.block), ['active@0', 'active@1', 'active@2', 'inferred-only@0']);
+    assert.doesNotMatch(r.block, /needs-review at|superseded at/);
+  });
+
+  it('the other readers see active rules only', () => {
+    const dir = ranked();
+    const r = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir });
+    assert.deepEqual(seen(r.block), ['active@0', 'active@1', 'active@2']);
+  });
+
+  it('CONTROL — an inferred-only rule is kept out by the status rule, not by something else: at rank 0 it is the only difference', () => {
+    const dir = ranked();
+    const withIt = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, plannedCodeAudit: true });
+    const without = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir });
+    assert.equal(withIt.shownCount - without.shownCount, 1);
+  });
+});
+
+describe('the size limit (D10)', () => {
+  // 120 active rules of ~250 characters each: well over 6,000 tokens, under 12,000.
+  const big = () => {
+    const candidates = Array.from({ length: 120 }, (_, i) => cand({ hash: i.toString(16).padStart(8, '0'), assertion: `Invariant ${i}: ${'the module keeps its promise about ordering and retries '.repeat(4)}.` }));
+    return withLedger({ candidates, coveredFiles: ['src/a.mjs'], gapAssessments: candidates.map((c) => gap(c.id)) });
+  };
+
+  it('a block of 6,000 to 12,000 tokens is no longer cut', () => {
+    const dir = big();
+    const old = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir, maxTokens: 6000 });
+    const now = getRequirementsContext({ targetPaths: ['src/a.mjs'], baseDir: dir });
+    assert.ok(old.omitted.length > 0, 'control: at the old limit this fixture is cut');
+    assert.equal(now.omitted.length, 0);
+    assert.ok(now.tokensEst > 6000 && now.tokensEst <= 12000, String(now.tokensEst));
+  });
+
+  it('a plan audit inherits the same default; /brainstorm keeps its own share', async () => {
+    const { getPlanRequirementsRubric } = await import('../scripts/lib/requirements/context.mjs');
+    const file = 'scripts/lib/requirements/context.mjs';
+    const candidates = Array.from({ length: 120 }, (_, i) => cand({ hash: i.toString(16).padStart(8, '0'), file, assertion: `Invariant ${i}: ${'the module keeps its promise about ordering and retries '.repeat(4)}.` }));
+    const dir = withLedger({ candidates, coveredFiles: [file], gapAssessments: candidates.map((c) => gap(c.id)) });
+    const plan = await getPlanRequirementsRubric(`Edit \`${file}\`.`, { baseDir: dir, allowInfraFiles: true });
+    assert.equal(plan.omitted.length, 0);
+    const { loadPolicyPack, POLICY_MAX_TOKENS } = await import('../scripts/lib/brainstorm/policy-context.mjs');
+    const pack = loadPolicyPack({ artifactPaths: [file], baseDir: dir, sections: [] });
+    assert.ok(pack.totalTokens <= POLICY_MAX_TOKENS, `brainstorm stays inside its own ${POLICY_MAX_TOKENS}-token budget (${pack.totalTokens}), not the new default`);
+    assert.match(pack.text, /in-scope rule\(s\) not shown \(budget\)/);
   });
 });

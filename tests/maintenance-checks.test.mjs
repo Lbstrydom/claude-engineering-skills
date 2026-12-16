@@ -63,6 +63,7 @@ describe('maintenance-checks — CHECKS manifest', () => {
       'migration-drift',
       'model-freshness',
       'remediation-reconcile',
+      'requirements-refresh',
       'runner-health',
       // One-shot, and deliberately listed here anyway: this inventory is what
       // makes its REMOVAL as deliberate as its addition. When slice-recurrence
@@ -122,6 +123,55 @@ describe('maintenance-checks — CHECKS manifest', () => {
     assert.notEqual(c.sourceRepoOnly, true);
     assert.deepEqual(c.requiredEnv, ['AUDIT_DB_URL']);
     assert.deepEqual(c.steps.map((s) => [s.script, ...s.args]), [['cross-skill.mjs', 'ledger', 'sweep-prs'], ['cross-skill.mjs', 'ledger', 'sweep-reverts']]);
+  });
+
+  it('requirements-refresh: source-repo only, needs OPENAI_API_KEY, spends at most $5, opens a PR and never merges (plan section 2.4)', async () => {
+    const c = CHECKS.find((x) => x.key === 'requirements-refresh');
+    assert.ok(c, 'requirements-refresh must be in CHECKS');
+    assert.equal(c.sourceRepoOnly, true);
+    assert.deepEqual(c.requiredEnv, ['OPENAI_API_KEY']);
+    assert.equal(c.steps.length, 1);
+    const [step] = c.steps;
+    assert.equal(step.script, 'requirements-refresh.mjs');
+    assert.deepEqual(step.args, ['--max-usd', '5']);
+    assert.ok(!step.args.includes('--dry-run'), 'a dry run would report green having refreshed nothing');
+    // The script's own time limit plus 20 minutes for the last batch and the PR must fit in the step's budget.
+    const { parseRefreshArgs } = await import('../scripts/requirements-refresh.mjs');
+    const { maxMinutes } = parseRefreshArgs(step.args);
+    assert.equal(step.timeoutMs, 60 * 60 * 1000);
+    assert.ok(maxMinutes + 20 <= step.timeoutMs / 60_000, `script limit ${maxMinutes} min + 20 must fit in ${step.timeoutMs / 60_000} min`);
+    // It must never merge: neither the check nor the script it runs names a merge.
+    const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'scripts', 'requirements-refresh.mjs'), 'utf-8');
+    assert.doesNotMatch(src, /['"]merge['"]/, 'the refresh script must not call gh pr merge');
+  });
+
+  it('requirements-refresh is skipped, with the missing name, when OPENAI_API_KEY is absent (never ok)', () => {
+    const c = CHECKS.find((x) => x.key === 'requirements-refresh');
+    const saved = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const r = runCheck(c);
+      assert.equal(r.status, 'skipped');
+      assert.match(r.reason, /OPENAI_API_KEY/);
+    } finally {
+      if (saved !== undefined) process.env.OPENAI_API_KEY = saved;
+    }
+  });
+
+  it('a refresh that refuses (exit 1: open PR, lock held) is attention and its outcome reaches the output, not ok', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'maintenance-refresh-'));
+    try {
+      const stub = path.join(dir, 'stub-refresh.mjs');
+      fs.writeFileSync(stub, "process.stderr.write('  [refresh] a refresh PR is still open: https://example.test/pull/3. Merge or close it first.\\n');\nprocess.stdout.write(JSON.stringify({ outcome: 'open-pr', prUrl: 'https://example.test/pull/3' }) + '\\n');\nprocess.exitCode = 1;\n");
+      const rel = path.relative(path.join(import.meta.dirname, '..', 'scripts'), stub);
+      const r = runCheck({ key: 'requirements-refresh', label: 'x', requiredEnv: [], steps: [{ script: rel, args: ['--max-usd', '5'] }] });
+      assert.equal(r.status, 'attention');
+      assert.equal(r.exitCode, 1);
+      assert.match(r.output, /open-pr/);
+      assert.match(r.output, /still open/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
   });
 
   it('accepted-debt is declared sourceRepoOnly — its registry is hardcoded to this repo (round-2 audit Quickfix M7)', () => {

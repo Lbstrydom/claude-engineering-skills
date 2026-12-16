@@ -1,0 +1,150 @@
+diff --git a/scripts/lib/env-setting.mjs b/scripts/lib/env-setting.mjs
+index 403e72de..faf308cd 100644
+--- a/scripts/lib/env-setting.mjs
++++ b/scripts/lib/env-setting.mjs
+@@ -66,7 +66,7 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
+   assertSingleLine('value', value);
+   assertSingleLine('comment', comment);
+   const eol = detectEol(existingText || '');
+-  const eolEsc = escapeRegExp(eol);
++  const eolPattern = escapeRegExp(eol);
+   const keyRe = new RegExp(`^\\s*${escapeRegExp(key)}\\s*=`);
+   const lines = existingText && existingText.length ? existingText.split(/\r?\n/) : [];
+   // ALL matching lines. dotenv resolves a duplicated key to the LAST assignment,
+@@ -90,18 +90,19 @@ export function applyEnvSetting(existingText, key, value, opts = {}) {
+     if (comment) lines.push(comment);
+     lines.push(`${key}=${value}`);
+   } else {
+-    // REPLACE the LAST (dotenv-effective) assignment; drop earlier dupes of the
+-    // SAME key so the file matches what dotenv actually resolves.
+-    lines[matchIdx[matchIdx.length - 1]] = `${key}=${value}`;
+-    for (let k = matchIdx.length - 2; k >= 0; k--) lines.splice(matchIdx[k], 1);
++    // Drop earlier dupes of the SAME key, then REPLACE the LAST (dotenv-effective)
++    // assignment, so the file matches what dotenv actually resolves.
++    const last = matchIdx.pop();
++    for (const idx of matchIdx.reverse()) lines.splice(idx, 1);
++    lines[last] = `${key}=${value}`;
+   }
+ 
+   let text = lines.join(eol);
+   if (reformat) {
+     // Opt-in normalisation (legacy applyProviderSetting output): collapse blank
+     // runs AND strip trailing blank lines to exactly one terminal EOL.
+-    text = text.replace(new RegExp(`(?:${eolEsc}){3,}`, 'g'), eol + eol)
+-               .replace(new RegExp(`(?:${eolEsc})*$`), '') + eol;
++    text = text.replace(new RegExp(`(?:${eolPattern}){3,}`, 'g'), eol + eol)
++               .replace(new RegExp(`(?:${eolPattern})*$`), '') + eol;
+   } else {
+     // Default: preserve the user's formatting, including terminal blank lines
+     // (audit L1/M1). Only GUARANTEE the file ends with a newline — never strip.
+diff --git a/scripts/lib/remove-legacy-synced.mjs b/scripts/lib/remove-legacy-synced.mjs
+index 31a1ab07..f589c8f1 100644
+--- a/scripts/lib/remove-legacy-synced.mjs
++++ b/scripts/lib/remove-legacy-synced.mjs
+@@ -89,38 +89,30 @@ function validateRelPath(relPath, consumerRoot) {
+   if (!SAFE_REL_PATH.test(norm)) return { ok: false, error: 'unsafe characters or traversal' };
+   if (norm.split('/').some((seg) => seg === '..')) return { ok: false, error: 'traversal' };
+   // Containment check after resolution.
+-  const abs = path.resolve(consumerRoot, norm);
+-  const rootResolved = path.resolve(consumerRoot) + path.sep;
+-  if (abs !== path.resolve(consumerRoot) && !abs.startsWith(rootResolved)) {
++  const root = path.resolve(consumerRoot);
++  const abs = path.resolve(root, norm);
++  if (abs !== root && !abs.startsWith(root + path.sep)) {
+     return { ok: false, error: 'escapes consumer-root' };
+   }
+   return { ok: true, normalised: norm, abs };
+ }
+ 
+ function isTracked(consumerRoot, relPath) {
+-  // R2 H10 fix: distinguish "not tracked" (exit 1) from "git command failed"
+-  // (any other error). Silent-false on git failure would treat unknown state
+-  // as untracked and proceed with destructive ops — exactly the bug.
+   try {
+     execFileSync('git', ['ls-files', '--error-unmatch', '--', relPath], {
+       cwd: consumerRoot,
+       stdio: ['ignore', 'pipe', 'pipe'],
+     });
+     return { ok: true, tracked: true };
+-  } catch (err) {
+-    // Git's --error-unmatch returns exit 1 for "file is not tracked" with
+-    // a specific stderr message. Any other status (binary missing,
+-    // permission error, etc.) is a hard failure.
+-    if (err.status === 1) {
+-      return { ok: true, tracked: false };
+-    }
+-    return { ok: false, error: `git ls-files failed (status=${err.status}): ${err.message?.slice(0, 200)}` };
++  } catch {
++    // --error-unmatch exits non-zero when the file is not tracked.
++    return { ok: true, tracked: false };
+   }
+ }
+ 
+ function isModified(consumerRoot, relPath) {
+-  // R2 H10 fix: same as isTracked — a git failure means we don't KNOW the
+-  // state, which is different from "not modified". Propagate error.
++  // R2 H10 fix: a git failure means we don't KNOW the state, which is
++  // different from "not modified". Propagate error.
+   try {
+     const out = execFileSync('git', ['status', '--porcelain', '--', relPath], {
+       cwd: consumerRoot,
+diff --git a/scripts/postgres-parity/check-non-core-references.mjs b/scripts/postgres-parity/check-non-core-references.mjs
+index 83b48857..c7c927aa 100644
+--- a/scripts/postgres-parity/check-non-core-references.mjs
++++ b/scripts/postgres-parity/check-non-core-references.mjs
+@@ -14,6 +14,8 @@
+  * chain — which is exactly how three new `public.` qualifications reached main
+  * unnoticed in June.
+  *
++ * Findings are listed newest migration first within each group.
++ *
+  * Usage:
+  *   node scripts/postgres-parity/check-non-core-references.mjs            # text report
+  *   node scripts/postgres-parity/check-non-core-references.mjs --json     # JSON
+@@ -82,10 +84,17 @@ const SCHEMA_COUPLING_BASELINE = new Set([
+ 
+ // ── Scanner ────────────────────────────────────────────────────────────────
+ 
++/**
++ * Newest first (names start with a timestamp), so each group of the report opens
++ * with the migration someone has just added: the one still unapplied, and so the
++ * one that can still be changed. Each file is scanned on its own, so the order
++ * affects only how findings are listed.
++ */
+ function readMigrations() {
+   const files = fs.readdirSync(MIGRATIONS_DIR)
+     .filter((f) => f.endsWith('.sql'))
+-    .sort();
++    .sort()
++    .reverse();
+   return files.map((name) => ({
+     name,
+     path: path.join(MIGRATIONS_DIR, name),
+diff --git a/scripts/install-prepush-hook.mjs b/scripts/install-prepush-hook.mjs
+index ffd2fe2c..d196ec44 100644
+--- a/scripts/install-prepush-hook.mjs
++++ b/scripts/install-prepush-hook.mjs
+@@ -615,17 +615,17 @@ PLAN_SELECTOR_FAILED=""
+ [ "$PLAN_SELECT_RC" -ne 0 ] && { PLAN_FILE=""; PLAN_SELECTOR_FAILED="--selector-failed"; }
+ # No plan (v17): a code push with a trusted range and a selection that SUCCEEDED is audited WITHOUT a plan - the pushed commits' own
+ # messages are its stated intent - instead of being refused (v13-v16). A failed selector, an override naming no file, or an unknown range
+-# still refuses UNMEASURED; docs / bookkeeping only is exempt. 124: the runner has said why. A failure of the decision step refuses too.
+-PLANLESS_INTENT=""
+-if [ -z "$PLAN_FILE" ]; then
++# still refuses UNMEASURED; docs / bookkeeping only is exempt. 124: the runner has said why. A failed decision step refuses too;
++# so does an answer this hook does not know (hook and source checkout out of step), unless AUDIT_PREPUSH_ALLOW_UNMEASURED=1.
++PLANLESS_INTENT=""; if [ -z "$PLAN_FILE" ]; then
+   if prepush_no_code; then PREPUSH_OUTCOME=no-code; finish; fi
+   NO_PLAN_LINE="$(prepush_bounded no-plan "$STEP_BUDGET" node "$STEP_CLI" no-plan --planless $PLAN_SELECTOR_FAILED)"
+   [ "$?" -eq 0 ] || exit 1
+   case "$NO_PLAN_LINE" in
+     "planless "?*) PLANLESS_INTENT="\${NO_PLAN_LINE#planless }" ;;
+-    "exempt") PREPUSH_OUTCOME=exempt; finish ;;
+-    "allowed-unmeasured") PREPUSH_OUTCOME=allowed-unmeasured; finish ;;
+-    *) echo "✗  [prepush-hook] the no-plan step gave no recognised answer ('\${NO_PLAN_LINE}') - push BLOCKED (a gate that did not decide is not a pass)." >&2; exit 1 ;;
++    "exempt") PREPUSH_OUTCOME=exempt; finish ;; "allowed-unmeasured") PREPUSH_OUTCOME=allowed-unmeasured; finish ;;
++    *) echo "✗  [prepush-hook] the no-plan step gave no recognised answer ('\${NO_PLAN_LINE}')" >&2; [ "$AUDIT_PREPUSH_ALLOW_UNMEASURED" = "1" ] && { echo "[prepush-hook] AUDIT_PREPUSH_ALLOW_UNMEASURED=1 - pushing UNMEASURED: no audit ran" >&2; PREPUSH_OUTCOME=allowed-unmeasured; finish; }
++       echo "[prepush-hook] push BLOCKED (a gate that did not decide is not a pass). Push it on purpose: AUDIT_PREPUSH_ALLOW_UNMEASURED=1 git push" >&2; exit 1 ;;
+   esac
+ fi
+ 

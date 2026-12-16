@@ -1,7 +1,7 @@
 # Plan: Rules in audits — show more ledger rules, with wording that lets a plan change them
 
 - **Date**: 2026-12-15
-- **Status**: Draft
+- **Status**: Complete (2026-12-16)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; CLI + library, no UI)
 - **Target domain(s)**: `requirements`, `audit-orchestration`, `brainstorm`, `scripts`, `shared-lib`, `tests`
@@ -15,12 +15,12 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - [x] Measurements for the size limit, freshness and hash backfill (2026-12-15)
 - [x] Phase 1 — record a content hash per file (2026-12-15, branch `feat/rules-in-audits`, local commit, not pushed)
 - [x] Phase 2 — the refresh command and its pull request (2026-12-16, same branch, local commit, not pushed; batch timing NOT measured, left for the one-off refresh)
-- [ ] Phase 3 — one-off ledger refresh
-- [ ] Phase 4 — the audit reads the new rules
-- [ ] Phase 5 — the extra check, before Phase 4 merges
-- [ ] Phase 6 — weekly check, write-up, debt row
+- [x] Phase 3 — one-off ledger refresh (2026-12-16, PR 723): 400 of 415 changed files read again, 15 left for the first weekly run because the $13 limit was reached; spend at most $12.90; 50 batches of 8 files in 265.8 min, about 5.3 min a batch. `active` rules 458 to 3,917; 4,292 to 8,529 rules in all. Every one of the 587 recorded hashes matches main (checked file by file)
+- [x] Phase 4 — the audit reads the new rules (2026-12-16, branch `feat/rules-in-audits-reader`, local commit on top of Phases 1 and 2, not pushed; the paid "Real audit" row of section 9 needs Phase 3's hashes and is NOT done)
+- [x] Phase 5 — the extra check (2026-12-16). Its fixed bar was MISSED: 38 of 56 bugs, 42 needed; 0 false alarms, 14 allowed. Louis then approved a control arm with a rule fixed before it ran (at least 5 more bugs than today's setup, for both blind graders): PASSED, 38 against 29 of 56. Evidence: `docs/research/requirements-rules-trial/extra-check/result.md`
+- [x] Phase 6 — weekly check (`requirements-refresh` in `scripts/maintenance-checks.mjs`, at most $5 a run), write-up (this file and the trial README)
 
-**Stopping point**: Louis settled questions 2, 3 and 4 (2026-12-15); question 1 (size limit) was settled later the same day: 12,000 (D10). Cluster A (Phases 1 and 2) is built and committed locally; it is in audit; nothing is pushed. Next: Phase 3 (the one-off refresh, which also measures one batch).
+**Stopping point**: all phases are done. Left outside this plan: scripts that have no rules yet (about 681 files), which stay out until the rules have proved themselves in real audits. After the refresh, on the 24 of the last 40 commits that touch scripts, the planned-audit rules block is 4,370 tokens at the median and 11,865 at the 90th percentile, and 7 of the 24 are cut at the 12,000 limit (measured 2026-12-16 with `getRequirementsContext({plannedCodeAudit: true})`). The limit is therefore used more often than question 1 expected (10%).
 
 ## Surprises & Discoveries
 
@@ -40,6 +40,7 @@ Cross-domain change: the ledger library (`requirements`), the code that calls it
 - D9 — Phase 2 additions the plan did not name (2026-12-16). (a) `extract.mjs` gives every path refusal `code: 'PATH_REFUSED'` and `file`, so the refresh leaves that one file out (listed in the PR text) and retries the batch without spending; before this a refused link killed the whole batch. (b) `cmdReconcile` takes `{throwOnError}` so the refresh can clean up instead of exiting. (c) The commit/push/PR steps of disposition landing moved into `scripts/lib/pr-landing.mjs`, which both callers use; the disposition tests are unedited. (d) `backfill-hashes.mjs` lives in `scripts/lib/requirements/` (a docs file may not import scripts: the layering test). (e) Trial patches are stored as `.diff`, which `docs:refs:gate` can classify.
 - D8 — Louis settled question 4 (2026-12-15): the extra check of section 3 will run, inside the $30 approval for that step, with a hard cap of $6.
 - D10 — Louis settled question 1 (2026-12-16): raise the rules limit from 6,000 to 12,000 tokens. The change itself (`DEFAULT_MAX_TOKENS`) belongs to Phase 4 and is NOT made in Cluster A; the extra check of section 3 runs with it. Blocks over 6,000 tokens were not tested, which is why the check runs with the change.
+- D11 — Who inherits the 12,000 limit (Phase 4, 2026-12-16). `DEFAULT_MAX_TOKENS` is read by `getRequirementsContext` and `getPlanRequirementsRubric`, so code audits with a plan, plan-less code audits and plan audits all get 12,000; `/brainstorm` passes its own share (`floor(2,000 x fraction)`, about 1,000) and never sees it. Plan audits and plan-less audits show `active` rules only, so for them the raise only means fewer cuts on the rare large block, at up to 6,000 more input tokens per pass. Rejected: a second constant pinning them at 6,000 (a setting nobody asked for; D10 says "the rules limit"; their blocks were not shown to be better at 6,000).
 
 ## Outcomes & Retrospective
 
@@ -191,7 +192,7 @@ Why hide everything when the base cannot be resolved: comparing with the working
 
 ### 2.3 Size limit and order
 
-The limit becomes 12,000 in Phase 4 (D10); it stays 6,000 until then.
+The limit became 12,000 in Phase 4 (D10, D11).
 
 When the block is over the limit, rules of imported files go first, then rules matched by a pattern, then rules of the changed files themselves. Within a level files take turns, so one file with many rules cannot push out the others. Within a file, rules that can be checked come first, then by kind (security first), then id. This order is kept: the trial used it, and in the trial groups only rules of imported files are dropped (54 of 132). `active` rules do not go before `inferred-only` ones of the same file: the trial treated them alike, and adding the second kind gave the larger part of the gain (74 to 94, against 63 to 74 for the refresh).
 

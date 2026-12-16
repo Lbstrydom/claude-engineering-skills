@@ -1,0 +1,275 @@
+[
+ {
+  "k": 1,
+  "group": 1,
+  "files": [
+   "scripts/lib/assert-repo-root.mjs",
+   "scripts/brainstorm-round.mjs",
+   "scripts/azure-doctor.mjs",
+   "scripts/lib/model-eval/verdict.mjs"
+  ],
+  "planned": [
+   "scripts/lib/assert-repo-root.mjs",
+   "scripts/brainstorm-round.mjs"
+  ],
+  "bug": [
+   "scripts/azure-doctor.mjs",
+   "scripts/lib/model-eval/verdict.mjs"
+  ],
+  "harmFile": "scripts/azure-doctor.mjs",
+  "applies": true
+ },
+ {
+  "k": 2,
+  "group": 1,
+  "files": [
+   "scripts/lib/assert-repo-root.mjs",
+   "scripts/brainstorm-round.mjs",
+   "scripts/azure-doctor.mjs",
+   "scripts/lib/model-eval/verdict.mjs"
+  ],
+  "planned": [
+   "scripts/azure-doctor.mjs",
+   "scripts/lib/model-eval/verdict.mjs"
+  ],
+  "bug": [
+   "scripts/lib/assert-repo-root.mjs",
+   "scripts/brainstorm-round.mjs"
+  ],
+  "applies": true
+ },
+ {
+  "k": 3,
+  "group": 2,
+  "files": [
+   "scripts/lib/semantic-suppression.mjs",
+   "scripts/tiered-shadow-report.mjs",
+   "scripts/lib/symbol-index/graph-coverage.mjs",
+   "scripts/lib/audit/tiered-pipeline.mjs"
+  ],
+  "planned": [
+   "scripts/lib/semantic-suppression.mjs",
+   "scripts/tiered-shadow-report.mjs"
+  ],
+  "bug": [
+   "scripts/lib/symbol-index/graph-coverage.mjs",
+   "scripts/lib/audit/tiered-pipeline.mjs"
+  ],
+  "harmFile": "scripts/lib/symbol-index/graph-coverage.mjs",
+  "applies": true
+ },
+ {
+  "k": 4,
+  "group": 2,
+  "files": [
+   "scripts/lib/semantic-suppression.mjs",
+   "scripts/tiered-shadow-report.mjs",
+   "scripts/lib/symbol-index/graph-coverage.mjs",
+   "scripts/lib/audit/tiered-pipeline.mjs"
+  ],
+  "planned": [
+   "scripts/lib/symbol-index/graph-coverage.mjs",
+   "scripts/lib/audit/tiered-pipeline.mjs"
+  ],
+  "bug": [
+   "scripts/lib/semantic-suppression.mjs",
+   "scripts/tiered-shadow-report.mjs"
+  ],
+  "applies": true
+ },
+ {
+  "k": 5,
+  "group": 3,
+  "files": [
+   "scripts/lib/sync-gitignore.mjs",
+   "scripts/write-ledger-r1.mjs",
+   "scripts/lib/audit/stage0-relevance-context.mjs",
+   "scripts/lib/context.mjs"
+  ],
+  "planned": [
+   "scripts/lib/sync-gitignore.mjs",
+   "scripts/write-ledger-r1.mjs"
+  ],
+  "bug": [
+   "scripts/lib/audit/stage0-relevance-context.mjs",
+   "scripts/lib/context.mjs"
+  ],
+  "harmFile": "scripts/lib/audit/stage0-relevance-context.mjs",
+  "applies": true
+ },
+ {
+  "k": 6,
+  "group": 3,
+  "files": [
+   "scripts/lib/sync-gitignore.mjs",
+   "scripts/write-ledger-r1.mjs",
+   "scripts/lib/audit/stage0-relevance-context.mjs",
+   "scripts/lib/context.mjs"
+  ],
+  "planned": [
+   "scripts/lib/audit/stage0-relevance-context.mjs",
+   "scripts/lib/context.mjs"
+  ],
+  "bug": [
+   "scripts/lib/sync-gitignore.mjs",
+   "scripts/write-ledger-r1.mjs"
+  ],
+  "applies": true
+ },
+ {
+  "k": 7,
+  "group": 4,
+  "files": [
+   "scripts/lib/requirements/extract.mjs",
+   "scripts/lib/git-env-sanitize.mjs",
+   "scripts/lib/visual/render.mjs",
+   "scripts/lib/learning/replay.mjs"
+  ],
+  "planned": [
+   "scripts/lib/requirements/extract.mjs",
+   "scripts/lib/git-env-sanitize.mjs"
+  ],
+  "bug": [
+   "scripts/lib/visual/render.mjs",
+   "scripts/lib/learning/replay.mjs"
+  ],
+  "harmFile": "scripts/lib/visual/render.mjs",
+  "applies": true
+ },
+ {
+  "k": 8,
+  "group": 4,
+  "files": [
+   "scripts/lib/requirements/extract.mjs",
+   "scripts/lib/git-env-sanitize.mjs",
+   "scripts/lib/visual/render.mjs",
+   "scripts/lib/learning/replay.mjs"
+  ],
+  "planned": [
+   "scripts/lib/visual/render.mjs",
+   "scripts/lib/learning/replay.mjs"
+  ],
+  "bug": [
+   "scripts/lib/requirements/extract.mjs",
+   "scripts/lib/git-env-sanitize.mjs"
+  ],
+  "applies": true
+ },
+ {
+  "k": 9,
+  "group": 5,
+  "files": [
+   "scripts/skills-fit-check.mjs",
+   "scripts/bandit.mjs",
+   "scripts/lib/neighbourhood-query.mjs",
+   "scripts/model-eval-discovery.mjs"
+  ],
+  "planned": [
+   "scripts/skills-fit-check.mjs",
+   "scripts/bandit.mjs"
+  ],
+  "bug": [
+   "scripts/lib/neighbourhood-query.mjs",
+   "scripts/model-eval-discovery.mjs"
+  ],
+  "harmFile": "scripts/lib/neighbourhood-query.mjs",
+  "applies": true
+ },
+ {
+  "k": 10,
+  "group": 5,
+  "files": [
+   "scripts/skills-fit-check.mjs",
+   "scripts/bandit.mjs",
+   "scripts/lib/neighbourhood-query.mjs",
+   "scripts/model-eval-discovery.mjs"
+  ],
+  "planned": [
+   "scripts/lib/neighbourhood-query.mjs",
+   "scripts/model-eval-discovery.mjs"
+  ],
+  "bug": [
+   "scripts/skills-fit-check.mjs",
+   "scripts/bandit.mjs"
+  ],
+  "applies": true
+ },
+ {
+  "k": 11,
+  "group": 6,
+  "files": [
+   "scripts/postgres-parity/generate-expected-schema.mjs",
+   "scripts/lib/model-eval/manifest-driver.mjs",
+   "scripts/run-tests.mjs",
+   "scripts/lib/text-normalize.mjs"
+  ],
+  "planned": [
+   "scripts/postgres-parity/generate-expected-schema.mjs",
+   "scripts/lib/model-eval/manifest-driver.mjs"
+  ],
+  "bug": [
+   "scripts/run-tests.mjs",
+   "scripts/lib/text-normalize.mjs"
+  ],
+  "harmFile": "scripts/run-tests.mjs",
+  "applies": true
+ },
+ {
+  "k": 12,
+  "group": 6,
+  "files": [
+   "scripts/postgres-parity/generate-expected-schema.mjs",
+   "scripts/lib/model-eval/manifest-driver.mjs",
+   "scripts/run-tests.mjs",
+   "scripts/lib/text-normalize.mjs"
+  ],
+  "planned": [
+   "scripts/run-tests.mjs",
+   "scripts/lib/text-normalize.mjs"
+  ],
+  "bug": [
+   "scripts/postgres-parity/generate-expected-schema.mjs",
+   "scripts/lib/model-eval/manifest-driver.mjs"
+  ],
+  "applies": true
+ },
+ {
+  "k": 13,
+  "group": 7,
+  "files": [
+   "scripts/lib/env-setting.mjs",
+   "scripts/lib/remove-legacy-synced.mjs",
+   "scripts/postgres-parity/check-non-core-references.mjs",
+   "scripts/install-prepush-hook.mjs"
+  ],
+  "planned": [
+   "scripts/lib/env-setting.mjs",
+   "scripts/lib/remove-legacy-synced.mjs"
+  ],
+  "bug": [
+   "scripts/postgres-parity/check-non-core-references.mjs",
+   "scripts/install-prepush-hook.mjs"
+  ],
+  "harmFile": "scripts/postgres-parity/check-non-core-references.mjs",
+  "applies": true
+ },
+ {
+  "k": 14,
+  "group": 7,
+  "files": [
+   "scripts/lib/env-setting.mjs",
+   "scripts/lib/remove-legacy-synced.mjs",
+   "scripts/postgres-parity/check-non-core-references.mjs",
+   "scripts/install-prepush-hook.mjs"
+  ],
+  "planned": [
+   "scripts/postgres-parity/check-non-core-references.mjs",
+   "scripts/install-prepush-hook.mjs"
+  ],
+  "bug": [
+   "scripts/lib/env-setting.mjs",
+   "scripts/lib/remove-legacy-synced.mjs"
+  ],
+  "applies": true
+ }
+]
