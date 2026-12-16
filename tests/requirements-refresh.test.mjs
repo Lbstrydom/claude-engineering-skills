@@ -458,6 +458,20 @@ describe('runRefresh — audit round 1 fixes', () => {
     if (res.branch) assert.ok(ledgerOn(w, res.branch).requirements.some((r) => r.id === idOf(4)), 'the shared rule is still in the ledger');
   });
 
+  it('a file with a comma in its name is left out (extract takes a comma-separated list) and the rest still refreshes', async () => {
+    const w = makeWorld();
+    fs.writeFileSync(path.join(w.clone, 'scripts/x,y.mjs'), SRC('xy'));
+    const l = loadLedger({ baseDir: w.clone });
+    writeLedger({ ...l, coveredFiles: [...l.coveredFiles, 'scripts/x,y.mjs'] }, { baseDir: w.clone });
+    g(w.clone, 'add', 'scripts/x,y.mjs'); g(w.clone, 'commit', '-q', '-am', 'a file with a comma'); g(w.clone, 'push', '-q', 'origin', 'main');
+    const m = makeProviders();
+    const res = await runRefresh({ ...base(w), run: makeRun().run, providers: m.providers });
+    assert.deepEqual(res.refused, ['scripts/x,y.mjs']);
+    assert.ok(m.seen.extract.flat().every((f) => !f.includes('x,y')) && !m.seen.extract.flat().includes('scripts/x'));
+    assert.ok(res.refreshed.includes('scripts/d.mjs'));
+    assert.ok(!res.refreshed.includes('scripts/x,y.mjs'));
+  });
+
   it('a worktree KEPT after a failure is never swept by the next run, even without its marker (it holds the only copy of paid work)', async () => {
     const w = makeWorld();
     const failed = await runRefresh({

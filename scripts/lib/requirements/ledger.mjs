@@ -417,7 +417,7 @@ export function dropGoneFiles(ledger, goneFiles) {
     ...ledger,
     coveredFiles: (ledger.coveredFiles || []).filter((f) => !gone.has(f)),
     requirements: consistent,
-    identityAliases: Object.fromEntries(Object.entries(ledger.identityAliases || {}).filter(([, target]) => !removed.includes(target))),
+    identityAliases: Object.fromEntries(Object.entries(ledger.identityAliases || {}).filter(([, target]) => !removedIds.has(target))),
   };
   if (ledger.fileHashes) next.fileHashes = Object.fromEntries(Object.entries(ledger.fileHashes).filter(([f]) => !unvouched(f)));
   return { ledger: next, removed, trimmed, readAgain: [...readAgain].sort(), repaired };

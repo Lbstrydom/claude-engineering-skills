@@ -50,7 +50,7 @@ export function backfillHashes({ repo, ref = 'HEAD' }) {
   const tree = (c) => {
     if (!c) return null;
     if (!treeCache.has(c)) {
-      try { treeCache.set(c, new Map(git('ls-tree', '-r', '-z', c).split('\0').filter(Boolean).map((x) => { const [m, f] = x.split('\t'); const [mode, , blob] = m.split(' '); return [f, mode === '120000' ? `link:${blob}` : blob]; }))); } catch { treeCache.set(c, null); }
+      try { treeCache.set(c, new Map(git('ls-tree', '-r', '-z', c).split('\0').filter(Boolean).map((x) => { const tab = x.indexOf('\t'); const m = x.slice(0, tab); const f = x.slice(tab + 1); const [mode, , blob] = m.split(' '); return [f, mode === '120000' ? `link:${blob}` : blob]; }))); } catch { treeCache.set(c, null); }
     }
     return treeCache.get(c);
   };

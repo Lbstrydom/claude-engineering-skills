@@ -155,9 +155,9 @@ function removeLeftovers({ run, repoRoot, log }) {
     // A worktree kept after a failure holds the only copy of paid work: never swept.
     // The marker is the loud signal; the state of the worktree is the one that cannot fail to be written: a commit beyond the
     // base, or any uncommitted change, is work somebody paid for.
-    const ahead = branch ? git(['rev-list', '--count', `${LANDING_BASE_REF}..${branch}`], repoRoot) : null;
+    const ahead = git(['rev-list', '--count', `${LANDING_BASE_REF}..HEAD`], wtPath);
     const dirty = git(['status', '--porcelain'], wtPath);
-    const holdsWork = fs.existsSync(path.join(path.dirname(wtPath), KEPT_MARKER)) || (ok(ahead ?? { status: 1 }) && Number(ahead.stdout.trim()) > 0) || !ok(dirty) || dirty.stdout.trim() !== '';
+    const holdsWork = fs.existsSync(path.join(path.dirname(wtPath), KEPT_MARKER)) || !ok(ahead) || Number(ahead.stdout.trim()) > 0 || !ok(dirty) || dirty.stdout.trim() !== '';
     if (holdsWork) { log(`  [refresh] keeping ${wtPath}: it holds work from an earlier run\n`); continue; }
     log(`  [refresh] removing a worktree an earlier run left behind: ${wtPath}\n`);
     git(['worktree', 'remove', '--force', wtPath], repoRoot);
@@ -242,7 +242,15 @@ export async function runRefresh({
     const hashes = dropped.ledger.fileHashes || {};
     // Only a regular file is hashed: a link is never followed here (it could point outside the repo or at a device); it counts as
     // stale and the extraction guard refuses it.
-    const current = (f) => { try { const abs = path.join(wt, f); return fs.lstatSync(abs).isFile() ? contentHash(fs.readFileSync(abs)) : null; } catch { return null; } };
+    const wtReal = fs.realpathSync(wt);
+    const current = (f) => {
+      try {
+        const abs = path.join(wt, f);
+        const real = fs.realpathSync(abs);   // a link in an intermediate directory counts too
+        if (real !== abs && !(real.startsWith(wtReal + path.sep))) return null;
+        return fs.lstatSync(abs).isFile() ? contentHash(fs.readFileSync(abs)) : null;
+      } catch { return null; }
+    };
     const stale = dropped.ledger.coveredFiles.filter((f) => hashes[f] !== current(f));
     const ordered = orderByRecency(run, wt, stale);
     if (ordered.note) say(`  [refresh] note: ${ordered.note}\n`);
@@ -322,8 +330,25 @@ export async function runRefresh({
       const refused = []; let stoppedBy = null; let failure = null; let batchesDone = 0;
       const queue = plan.batches.map((b) => [...b]);
       const readFiles = new Set();
+      let batchRead = [];
+      const refuse = (file, why) => {
+        // The rest of its unit is dropped too: reading them without it would remove the rules they share.
+        const unit = new Set(plan.unitOf.get(file) ?? [file]);
+        refused.push(file);
+        return { unit, why };
+      };
       const runBatch = async (files) => {
         for (;;) {
+          batchRead = files;
+          // `extract --files` takes a comma-separated list, so a name with a comma cannot be passed whole: leave it out.
+          const comma = files.find((f) => f.includes(','));
+          if (comma) {
+            const { unit } = refuse(comma);
+            say(`  [refresh] ${comma} has a comma in its name and cannot be passed to extract; it and its unit are left for the next run\n`);
+            files = files.filter((f) => !unit.has(f));
+            if (files.length === 0) return 'empty';
+            continue;
+          }
           try {
             await cmdExtract(['--files', files.join(',')], wt, deps);
           } catch (e) {
@@ -331,8 +356,7 @@ export async function runRefresh({
             if (e?.code === 'PATH_REFUSED' && files.includes(e.file)) {
               say(`  [refresh] refused ${e.file}: ${e.message}\n`);
               // The rest of its unit is dropped too: reading them without the refused file would remove the rules they share with it.
-              const unit = new Set(plan.unitOf.get(e.file) ?? [e.file]);
-              refused.push(e.file);
+              const { unit } = refuse(e.file);
               for (const f of files) if (unit.has(f) && f !== e.file) say(`  [refresh] ${f} is left for the next run: a rule it shares with ${e.file} cannot be read whole\n`);
               files = files.filter((f) => !unit.has(f));
               if (files.length === 0) return 'empty';
@@ -342,7 +366,16 @@ export async function runRefresh({
             failure = e.message; return 'failed';
           }
           if (state.stopped) return 'spend';   // a refused call may have fallen back to a weaker rule: this batch is thrown away
+          // Every file of the batch must have been read WHOLE: reconciling a half-read file would remove the rules it shares with
+          // its unit while its hash still says current.
+          try {
+            const cand = JSON.parse(fs.readFileSync(path.join(wt, '.requirements', 'candidates.json'), 'utf-8'));
+            const covered = new Set(cand.coveredFiles || []);
+            const short = files.filter((f) => !covered.has(f));
+            if (short.length) { failure = `extraction did not cover ${short.join(', ')} whole`; return 'failed'; }
+          } catch (e) { failure = `cannot read the extraction result: ${e.message}`; return 'failed'; }
           try { await cmdReconcile([], wt, { throwOnError: true }); } catch (e) { failure = e.message; return 'failed'; }
+          batchRead = files;
           return 'done';
         }
       };
@@ -353,7 +386,7 @@ export async function runRefresh({
         const result = await runBatch(batch);
         if (result === 'spend') { stoppedBy = 'spend'; break; }
         if (result === 'failed') { stoppedBy = 'failure'; break; }
-        if (result === 'done') { batchesDone += 1; for (const f of batch) readFiles.add(f); }
+        if (result === 'done') { batchesDone += 1; for (const f of batchRead) readFiles.add(f); }
       }
       const after = loadLedger({ baseDir: wt, strict: true });
       const everything = [...plan.selected, ...plan.companions];
