@@ -14,7 +14,6 @@ import { canonicalizeEol } from '../file-io.mjs';
 import { spawnSync } from '../child-process.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { makeGitRunner, resolveRangeSnapshot, execFailed, isGitObjectId } from '../worktree-identity.mjs';
-import { defaultBranchName } from '../test-tier-git.mjs';
 
 /**
  * The ledger's hash of a file's content.
@@ -47,7 +46,9 @@ export function resolveForkPoint({ baseDir, auditBase = null, workingTreeDirty =
   const run = makeGitRunner(baseDir);
   const snap = resolveRangeSnapshot({ explicitBase: isGitObjectId(auditBase) ? auditBase : null, workingTreeDirty: Boolean(workingTreeDirty), run });
   if (!snap.ok) return { ok: false, reason: `the audit's base could not be resolved (${snap.reason}${snap.detail ? `: ${snap.detail}` : ''})` };
-  const ref = `origin/${defaultBranchName(baseDir)}`;
+  // Asked here, not through test-tier-git.mjs: that module pulls the CES-only tier machinery into the consumer sync.
+  const head = run(['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+  const ref = (!execFailed(head) && head.status === 0 && String(head.stdout).trim()) || 'origin/main';
   const mb = run(['merge-base', snap.baseSha, ref]);
   const fork = execFailed(mb) || mb.status !== 0 ? '' : String(mb.stdout).trim();
   if (!FORK_SHA.test(fork)) {

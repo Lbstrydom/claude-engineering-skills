@@ -370,6 +370,17 @@ describe('a rule is shown only when its files still hold what was read', () => {
     assert.equal(dirty.forkSha, G(dir, 'rev-parse', 'origin/main'));
   });
 
+  it('resolveForkPoint compares with the remote\'s own default branch, and with origin/main when none is recorded', () => {
+    const dir = repo();
+    const main = G(dir, 'rev-parse', 'origin/main');
+    const trunk = edit(dir, 'src/a.mjs', 'export const a = 2;\n', 'on trunk');
+    const head = edit(dir, 'src/b.mjs', 'export const b = 2;\n', 'on the branch');
+    G(dir, 'update-ref', 'refs/remotes/origin/trunk', trunk);
+    assert.equal(resolveForkPoint({ baseDir: dir, auditBase: head }).forkSha, main, 'CONTROL: no origin/HEAD');
+    G(dir, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/trunk');
+    assert.equal(resolveForkPoint({ baseDir: dir, auditBase: head }).forkSha, trunk);
+  });
+
   it('hashesAtCommit reads many files at once, maps an absent path to null and never lets a newline split a request', () => {
     const dir = repo();
     const got = hashesAtCommit({ baseDir: dir, commit: 'HEAD', paths: ['src/a.mjs', 'src/nope.mjs', 'src/a.mjs\nsrc/b.mjs'] });
