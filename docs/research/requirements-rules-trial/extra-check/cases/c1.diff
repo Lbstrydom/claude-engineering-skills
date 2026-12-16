@@ -1,0 +1,191 @@
+diff --git a/scripts/lib/assert-repo-root.mjs b/scripts/lib/assert-repo-root.mjs
+index a7315809..1b48068e 100644
+--- a/scripts/lib/assert-repo-root.mjs
++++ b/scripts/lib/assert-repo-root.mjs
+@@ -177,6 +177,20 @@ export function findRepoRootFromScript(importMetaUrl) {
+   return findExpectedRoot(scriptPath);
+ }
+ 
++/**
++ * Nearest directory at or above `dir` that holds a `.git` entry, or null.
++ * Filesystem only, for when the git binary cannot answer.
++ *
++ * @param {string} dir absolute path
++ * @returns {string | null}
++ */
++function findGitEntryAncestor(dir) {
++  for (let current = dir; ; current = path.dirname(current)) {
++    if (fs.existsSync(path.join(current, '.git'))) return current;
++    if (path.dirname(current) === current) return null;
++  }
++}
++
+ /**
+  * Resolve the git repo root containing `startDir`, memoised per directory.
+  *
+@@ -197,11 +211,14 @@ export function findRepoRootFromScript(importMetaUrl) {
+  * separate change; this lives where a domain-neutral repo-root primitive
+  * belongs.
+  *
+- * Falls back to `startDir` outside a git checkout (tarball install, CI export)
+- * — the pre-existing behaviour, so a non-git consumer is unaffected.
++ * When git cannot answer (no git binary in a slim container, a checkout owned by
++ * another user, a cwd inside `.git`), the nearest ancestor holding a `.git` entry
++ * is the root: a directory in a main checkout, a file in a linked worktree. Only
++ * with no such ancestor (tarball install, CI export) is `startDir` itself the
++ * answer.
+  *
+  * @param {string} [startDir]
+- * @returns {string} absolute repo root, or the resolved startDir
++ * @returns {string} absolute repo root, or the resolved startDir when there is none
+  */
+ export function findRepoRootFromCwd(startDir = process.cwd()) {
+   const key = path.resolve(startDir);
+@@ -212,7 +229,7 @@ export function findRepoRootFromCwd(startDir = process.cwd()) {
+       cwd: key, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+     }).trim();
+   } catch {
+-    root = key;
++    root = findGitEntryAncestor(key) ?? key;
+   }
+   // A spawn per call would be paid on every plan write; the root cannot change
+   // for a given directory within one process.
+diff --git a/scripts/brainstorm-round.mjs b/scripts/brainstorm-round.mjs
+index 61c3969f..325325ac 100644
+--- a/scripts/brainstorm-round.mjs
++++ b/scripts/brainstorm-round.mjs
+@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
+ import { resolveModel, refreshModelCatalog } from './lib/model-resolver.mjs';
+ import { redactSecrets } from './lib/secret-patterns.mjs';
+ import { atomicWriteFileSync } from './lib/file-io.mjs';
++import { findRepoRootFromCwd } from './lib/assert-repo-root.mjs';
+ import { BrainstormEnvelopeWriteSchema, BRAINSTORM_PROVIDERS } from './lib/brainstorm/schemas.mjs';
+ import { callOpenAI } from './lib/brainstorm/openai-adapter.mjs';
+ import { callGemini } from './lib/brainstorm/gemini-adapter.mjs';
+@@ -80,6 +81,8 @@ FLAGS — brainstorm-round mode
+   --no-arch              Force-skip architecture context (unanchored ideation)
+   --with-artifact <path> Attach the focal artifact verbatim (plan/diff/module).
+                          Repeatable. Auto-attaches the repo policy pack.
++                         Relative to the current directory, else to the repo
++                         root, so it works from any subfolder of the repo.
+                          Sensitive paths are refused, never sent.
+   --no-policy            Suppress the auto-attached policy pack
+                          Default: auto-attach when the topic shows architecture intent
+@@ -110,6 +113,17 @@ OUTPUT
+ const WITH_CONTEXT_PER_FLAG_MAX = 8_000;
+ const WITH_CONTEXT_TOTAL_MAX = 24_000;
+ 
++/**
++ * A `--with-artifact` path as the repo-root-relative ref the loader takes. A relative path naming a file from the current
++ * directory means that file; anything else is passed on as typed and so reads as repo-relative. Containment and the
++ * sensitive-path refusal stay the loader's: a ref that climbs out of the repo still climbs out after the join.
++ */
++function toRepoRef(ref, repoRoot) {
++  if (!ref || path.isAbsolute(ref) || !fs.existsSync(path.resolve(ref))) return ref;
++  const here = path.relative(fs.realpathSync.native(repoRoot), fs.realpathSync.native(process.cwd()));
++  return path.join(here, ref);
++}
++
+ function parseArgs(argv) {
+   // Detect save mode: first non-flag argv = 'save'
+   let mode = 'brainstorm';
+@@ -476,7 +490,10 @@ async function runBrainstormMode(args) {
+   let policyBlock = '';
+   let artifactSummary = null;
+   if (args.withArtifact.length > 0) {
+-    const loaded = loadArtifacts(args.withArtifact, { repoRoot: process.cwd() });
++    // Contained in the repository, not in the current directory: from a package subfolder the plan under discussion is
++    // usually elsewhere in the repo.
++    const repoRoot = findRepoRootFromCwd();
++    const loaded = loadArtifacts(args.withArtifact.map((ref) => toRepoRef(ref, repoRoot)), { repoRoot });
+     artifactBlock = loaded.text;
+     for (const r of loaded.refused) {
+       process.stderr.write(`  [brainstorm] ⚠ artifact REFUSED (${r.reason}): ${r.path}\n`);
+@@ -488,7 +505,7 @@ async function runBrainstormMode(args) {
+       process.stderr.write(`  [brainstorm] ⚠ artifact TRUNCATED: ${a.path} — ~${a.sentChars} of ${a.totalChars} chars attached (per-artifact budget ${loaded.perArtifactTokens} tokens)\n`);
+     }
+     if (!args.noPolicy && loaded.attached.length > 0) {
+-      const pack = loadPolicyPack({ artifactPaths: loaded.attached.map(a => a.path) });
++      const pack = loadPolicyPack({ artifactPaths: loaded.attached.map(a => a.path), baseDir: repoRoot });
+       policyBlock = pack.text;
+       if (pack.text) {
+         process.stderr.write(`  [brainstorm] attached policy pack: ${pack.requirementCount} in-scope invariant(s), ${pack.sectionsIncluded.length} doc section(s), ~${pack.totalTokens} tokens${pack.ledgerStale ? ' (⚠ ledger may be stale)' : ''}\n`);
+diff --git a/scripts/azure-doctor.mjs b/scripts/azure-doctor.mjs
+index cd60eda1..050b52ef 100644
+--- a/scripts/azure-doctor.mjs
++++ b/scripts/azure-doctor.mjs
+@@ -113,13 +113,13 @@ export const EXIT = Object.freeze({
+  */
+ export function configuredMatch(provenance) {
+   if (!provenance || provenance.source === 'unset') return { matches: null, line: null, effectiveSource: null, configuredSource: null };
+-  // The highest-precedence FILE layer's value: equal layers carry the effective value, shadowed ones their own.
++  // The FILE layers: equal ones carry the effective value, shadowed ones their own.
+   const fileLayers = [
+     ...(provenance.equalTo ?? []).map((source) => ({ source, value: provenance.value })),
+     ...provenance.shadowed,
+   ];
+   const file = provenance.source === 'inherited'
+-    ? ['local', 'shared'].map((s) => fileLayers.find((l) => l.source === s)).find(Boolean)
++    ? fileLayers[0]
+     : { source: provenance.source, value: provenance.value };
+   const matches = file ? file.value === provenance.value : null;
+   return {
+@@ -132,9 +132,9 @@ export function configuredMatch(provenance) {
+ 
+ function renderProbeTable(result, configured) {
+   const rows = result.probed.map((p) => {
+-    const mark = p.outcome === 'verified' ? '✓' : p.outcome === 'unsupported' ? '·' : '✗';
++    const symbol = p.outcome === 'verified' ? '✓' : p.outcome === 'unsupported' ? '·' : '✗';
+     const tag = p.name === configured ? ' (configured)' : '';
+-    return `    ${mark} ${p.name}${tag} — ${p.outcome}${p.detail ? ` (${p.detail})` : ''}`;
++    return `    ${symbol} ${p.name}${tag} — ${p.outcome}${p.detail ? ` (${p.detail})` : ''}`;
+   });
+   return `  Probed candidates (catalog source: ${result.catalogSource}):\n${rows.join('\n')}`;
+ }
+diff --git a/scripts/lib/model-eval/verdict.mjs b/scripts/lib/model-eval/verdict.mjs
+index 865d3c94..0340ba77 100644
+--- a/scripts/lib/model-eval/verdict.mjs
++++ b/scripts/lib/model-eval/verdict.mjs
+@@ -24,7 +24,7 @@
+  */
+ 
+ import { z } from 'zod';
+-import { RoleSchema, TierSchema, JudgeTierSchema, SwitchPercentSchema, ORACLE_FLOOR_KEYS, COMPARATIVE_FLOOR_KEYS } from './contracts.mjs';
++import { RoleSchema, TierSchema, JudgeTierSchema, SwitchPercentSchema } from './contracts.mjs';
+ import { evaluateCost } from '../comparison/cost.mjs';
+ 
+ // Round-6 audit H5 fix — reject self-contradictory route evidence at the
+@@ -290,8 +290,8 @@ function ratioWithinBound(candidateVal, baselineVal, maxRatio, { higherIsWorse }
+   if (baselineVal === 0) {
+     return higherIsWorse ? candidateVal === 0 : candidateVal > 0;
+   }
+-  const ratio = candidateVal / baselineVal;
+-  return higherIsWorse ? ratio <= maxRatio : ratio >= maxRatio;
++  const observedRatio = candidateVal / baselineVal;
++  return higherIsWorse ? observedRatio <= maxRatio : observedRatio >= maxRatio;
+ }
+ 
+ function computeRawVerdict(input) {
+@@ -306,17 +306,11 @@ function computeRawVerdict(input) {
+   if (!modeThresholds) {
+     throw new Error(`computeVerdict: thresholds.${input.mode} is missing — thresholds must be nested by mode (thresholds.comparative / thresholds.oracle), never a flat record`);
+   }
+-  // Round-6 audit H1 fix — a threshold sub-object that declares ZERO floor
+-  // keys (e.g. `oracle: {}`, or a comparative object with only a switch/cost
+-  // key and no floors) makes every floorsMet check vacuously true, so a
+-  // config typo or omission silently returns "keep" without ever having
+-  // checked anything. Require at least one recognized FLOOR key per mode
+-  // (switch/cost keys like switchIfCostImprovesByPct and the
+-  // allowUnpricedPromotion flag don't count — they gate promotion, not
+-  // correctness, and are legitimately absent at screen tiers).
+-  const floorKeys = input.mode === 'oracle' ? ORACLE_FLOOR_KEYS : COMPARATIVE_FLOOR_KEYS;
+-  if (!floorKeys.some((k) => modeThresholds[k] != null)) {
+-    throw new Error(`computeVerdict: thresholds.${input.mode} declares no floor keys (checked: ${floorKeys.join(', ')}) — a config with zero enforced floors would return "keep" without checking anything`);
++  // Round-6 audit H1 fix — an empty threshold sub-object (e.g. `oracle: {}`)
++  // makes every floorsMet check vacuously true, so a config typo or omission
++  // silently returns "keep" without ever having checked anything.
++  if (!Object.values(modeThresholds).some((v) => v != null)) {
++    throw new Error(`computeVerdict: thresholds.${input.mode} is empty — a config with no thresholds would return "keep" without checking anything`);
+   }
+ 
+   if (input.mode === 'oracle') {

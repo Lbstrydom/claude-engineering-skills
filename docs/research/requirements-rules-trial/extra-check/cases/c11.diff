@@ -1,0 +1,187 @@
+diff --git a/scripts/postgres-parity/generate-expected-schema.mjs b/scripts/postgres-parity/generate-expected-schema.mjs
+index a6aa6d4b..5792d101 100644
+--- a/scripts/postgres-parity/generate-expected-schema.mjs
++++ b/scripts/postgres-parity/generate-expected-schema.mjs
+@@ -18,7 +18,11 @@
+  *  - owners (object → role)
+  *
+  * Connection: `AUDIT_DB_URL` (same env the runtime uses; plan §2 connection
+- * model). The DSN must point at a database where ALL `supabase/migrations/*.sql`
++ * model), or `AUDIT_DB_TEST_URL` when `AUDIT_DB_URL` is set neither in the
++ * environment nor in a `.env`: the job that runs the DB suites already names
++ * the disposable database this needs. An `AUDIT_DB_URL` set to "" means "no
++ * database" and never falls through. The loopback-host check below applies to
++ * both. The DSN must point at a database where ALL `supabase/migrations/*.sql`
+  * have applied successfully — typically a fresh `supabase start` stack or a
+  * disposable test DB.
+  *
+@@ -81,9 +85,12 @@ async function main() {
+   }
+   const outPath = outArg ?? DEFAULT_OUT;
+ 
++  // The client module reads AUDIT_DB_URL only, so the fallback is handed over under that name.
++  const dsnVar = process.env.AUDIT_DB_URL === undefined && process.env.AUDIT_DB_TEST_URL ? 'AUDIT_DB_TEST_URL' : 'AUDIT_DB_URL';
++  if (dsnVar === 'AUDIT_DB_TEST_URL') process.env.AUDIT_DB_URL = process.env.AUDIT_DB_TEST_URL;
+   if (!process.env.AUDIT_DB_URL) {
+     process.stderr.write(
+-      'AUDIT_DB_URL is not set.\n' +
++      'No database: AUDIT_DB_URL is empty, or neither it nor AUDIT_DB_TEST_URL is set.\n' +
+       'Run against a fully-migrated database — typically a local `supabase start` stack\n' +
+       'or a disposable Postgres + pgvector test DB.\n'
+     );
+@@ -122,7 +129,7 @@ async function main() {
+   try {
+     parsedDbUrl = new URL(process.env.AUDIT_DB_URL);
+   } catch {
+-    process.stderr.write('AUDIT_DB_URL is not a valid URL — expected a postgresql:// connection string.\n');
++    process.stderr.write(`${dsnVar} is not a valid URL — expected a postgresql:// connection string.\n`);
+     process.exit(2);
+   }
+   // Effective host, not the displayed one: `?host=` overrides the URL authority
+@@ -131,7 +138,7 @@ async function main() {
+   const effectiveHost = effectiveDbTarget(parsedDbUrl).host;
+   if (!isDisposableDbHost(effectiveHost)) {
+     process.stderr.write(
+-      `AUDIT_DB_URL points at host "${effectiveHost}", which is not a recognised disposable ` +
++      `${dsnVar} points at host "${effectiveHost}", which is not a recognised disposable ` +
+       'database host — refusing to generate the schema fixture from it.\n' +
+       'This fixture is the ground truth for "what a fresh migration replay produces", so it must come ' +
+       'from a database that IS one. A long-lived store drifts from that in ways that are invisible in ' +
+@@ -146,7 +153,7 @@ async function main() {
+ 
+   const pool = await getPool();
+   if (!pool) {
+-    process.stderr.write('getPool() returned null — check AUDIT_DB_URL resolution.\n');
++    process.stderr.write(`getPool() returned null — check ${dsnVar} resolution.\n`);
+     process.exit(2);
+   }
+ 
+diff --git a/scripts/lib/model-eval/manifest-driver.mjs b/scripts/lib/model-eval/manifest-driver.mjs
+index 8489b912..a80948ac 100644
+--- a/scripts/lib/model-eval/manifest-driver.mjs
++++ b/scripts/lib/model-eval/manifest-driver.mjs
+@@ -112,6 +112,17 @@ export async function runManifestDriver({ manifestPath, tier, corpusFlagPath, th
+   // BEFORE the comparison row is minted: a manifest that cannot run as
+   // declared should cost nothing, store writes included.
+   executor.preflightManifest?.(manifest);
++  // Control/replicate arms cannot be run here: `model_eval_runs` has no column
++  // distinguishing "ran, but excluded from the decision" from "never ran", so
++  // executing one would store a scored-shaped row with no honest way to mark it
++  // unscored. Running the rest without them would spend the budget on a
++  // comparison that lacks the control its author declared, so the manifest is
++  // refused instead.
++  const unscoredArms = manifest.arms.filter((a) => !isScoredArm(a));
++  if (unscoredArms.length > 0) {
++    throw new RunPreflightError('unscored_arms_unsupported', `--manifest: ${unscoredArms.length} control/replicate arm(s) declared (${unscoredArms.map((a) => a.id).join(', ')}), `
++      + 'which this driver cannot collect — remove them from the manifest to run the scored arms alone');
++  }
+ 
+   const digest = manifestConfigDigest(manifest);
+   const repoIdentity = resolveRepoIdentity();
+@@ -134,22 +145,6 @@ export async function runManifestDriver({ manifestPath, tier, corpusFlagPath, th
+       + `${budgetUsdPerArm != null ? ', and budgetUsdPerArm applies to this invocation only' : ''}\n`);
+   }
+ 
+-  const scoredArms = manifest.arms.filter(isScoredArm);
+-  const unscoredArms = manifest.arms.filter((a) => !isScoredArm(a));
+-  // D3a's design text says control/replicate arms are "collected and never
+-  // scored" — this driver does not yet collect them at all: `model_eval_runs`
+-  // has no column distinguishing "ran, but excluded from the decision" from
+-  // "never ran", so executing them today would produce a scored-shaped row
+-  // with no honest way to mark it unscored. Filtering them out entirely is
+-  // the smaller, correct-for-now gap (a declared arm the manifest still
+-  // validates, just never spawned) rather than a silent one — at minimum this
+-  // says so, out loud, so a manifest author sees their declaration had no
+-  // effect instead of discovering it by absence.
+-  if (unscoredArms.length > 0) {
+-    process.stderr.write(`  [manifest-driver] manifest: ${unscoredArms.length} control/replicate arm(s) declared but NOT executed `
+-      + `(${unscoredArms.map((a) => a.id).join(', ')}) — this driver does not yet collect unscored arms, only score them\n`);
+-  }
+-
+   // Two-phase execution (D7c, Gemini gate G1): run-level setup ONCE, then
+   // per-arm execution. `context` is opaque to this driver — only the role's
+   // own `prepareContext`/`executeArm` pair interprets its shape.
+@@ -158,7 +153,7 @@ export async function runManifestDriver({ manifestPath, tier, corpusFlagPath, th
+   });
+ 
+   const results = [];
+-  for (const arm of scoredArms) {
++  for (const arm of manifest.arms) {
+     // D5a's reducer + cap and D6's across-attempt budget, role-generic (the
+     // history is keyed on comparisonId+armId, not role). One decision, made
+     // before anything is spent.
+@@ -215,7 +210,7 @@ export async function runManifestDriver({ manifestPath, tier, corpusFlagPath, th
+   const controlsDivergence = computeControlsDivergence(results);
+   // Experiment 7: arms that all scored identically cannot be told apart; say so instead of leaving N independent verdicts.
+   const comparison = comparisonOf(finalResults);
+-  const summaryLine = `[manifest-driver] manifest=${manifest.id} role=${manifest.role} comparisonId=${comparisonId ?? '(cloud off)'} arms=${scoredArms.length} failed=${failedArms.length}`
++  const summaryLine = `[manifest-driver] manifest=${manifest.id} role=${manifest.role} comparisonId=${comparisonId ?? '(cloud off)'} arms=${manifest.arms.length} failed=${failedArms.length}`
+     + (comparison ? ` UNDISTINGUISHABLE: ${comparison.arms} arms scored identically on ${comparison.cases ?? 'unknown'} case(s) (recall=${comparison.identical.recall}, falsePositiveRate=${comparison.identical.falsePositiveRate}); the per-arm verdicts are not a ranking` : '');
+   // `analysis` names the analysis-time values this run applied, so a reader
+   // can tell which ceiling produced a skip without re-deriving the default.
+diff --git a/scripts/run-tests.mjs b/scripts/run-tests.mjs
+index aeeff0d2..29d1280d 100644
+--- a/scripts/run-tests.mjs
++++ b/scripts/run-tests.mjs
+@@ -244,16 +244,16 @@ export function selectTestArgs({ preflight = false, exists = fs.existsSync, skip
+  */
+ export function expectedPreflightFiles({ readdir = fs.readdirSync, skipped = PREFLIGHT_SKIPPED_FILES } = {}) {
+   const skip = new Set(skipped.map((x) => x.file));
+-  const out = new Set();
++  const expected = new Set();
+   for (const d of DEFAULT_DIRS) {
+     for (const name of readdir(d)) {
+       const rel = `${d}/${name}`;
+-      if (name.endsWith('.test.mjs') && !skip.has(rel)) out.add(rel);
++      if (name.endsWith('.test.mjs') && !skip.has(rel)) expected.add(rel);
+     }
+   }
+   // A skip list that removes everything would "pass" having run nothing.
+-  if (out.size === 0) throw new Error('the preflight selection is empty: PREFLIGHT_SKIPPED_FILES removes every default test file');
+-  return out;
++  if (expected.size === 0) throw new Error('the preflight selection is empty: PREFLIGHT_SKIPPED_FILES removes every default test file');
++  return expected;
+ }
+ 
+ /**
+@@ -424,14 +424,7 @@ export function adjudicateRun({ status, reportText, watchdog = null, hang = null
+     };
+   }
+ 
+-  if (!Array.isArray(report.failures)) {
+-    // Right version, wrong shape — the reporter is broken in a way that would
+-    // otherwise coerce to "zero failures", i.e. exactly the false green this
+-    // guard exists to stop. Refuse rather than default to clean.
+-    return { exitCode: 1, message: 'test-guard: the report carried no `failures` array — the reporter is malformed. Refusing to read that as a clean run.' };
+-  }
+-
+-  const { failures } = report;
++  const { failures = [] } = report;
+   if (failures.length === 0) return { exitCode: 0, message: null };
+ 
+   // The whole point: node reported these and still exited 0.
+diff --git a/scripts/lib/text-normalize.mjs b/scripts/lib/text-normalize.mjs
+index 69ed6101..58f002c5 100644
+--- a/scripts/lib/text-normalize.mjs
++++ b/scripts/lib/text-normalize.mjs
+@@ -14,13 +14,16 @@
+  * line-ending style than what a naive substring search would require.
+  *
+  * @param {string|null|undefined|*} s - any nullish or coercible value
+- *   (`null`/`undefined` become `''`; a non-string like `0`/`false`/a number
+- *   is coerced via `String()` before normalizing) — never throws.
++ *   (an empty value becomes `''`; a non-string is coerced via `String()`
++ *   before normalizing) — never throws.
+  * @returns {string}
+  */
+ export function normalizeWhitespace(s) {
+-  return (s == null ? '' : String(s)).replace(/\s+/g, ' ').trim();
++  return String(s || '').replace(/\s+/g, ' ').trim();
+ }
+ 
+ /** Locale-free total order by UTF-16 code unit (`localeCompare` depends on the host's ICU). */
+-export const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
++export const compareCodeUnits = (a, b) => {
++  if (a < b) return -1;
++  return a > b ? 1 : 0;
++};

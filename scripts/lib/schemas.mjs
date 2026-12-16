@@ -700,7 +700,7 @@ export const AuditRunContextSchema = z.object({
   // production CLI entrypoint asserts. Default false: programmatic callers
   // (test harnesses with stubbed clients, model-eval generation arms) never
   // construct real provider clients or fire the shadow, regardless of env.
-  allowTiered: z.boolean().optional(),
+  allowTiered: z.boolean().optional(), planless: z.boolean().optional(), // a code audit with no plan: old rubric wording, `active` rules only
   // The provider handles, constructed ONCE by `buildAuditRunContext` via
   // the existing guarded factories, threaded through unchanged — no stage
   // module constructs a provider SDK client itself.
@@ -975,7 +975,7 @@ export const AuditRunResultSchema = z.object({
     omitted: z.array(z.object({ file: z.string(), reason: z.string() })),
     problems: z.array(z.object({ file: z.string(), reason: z.string() })), // at most 10: what could not be read
   }).optional(),
-  _requirementsRubric: z.object({ inScope: z.number().int().nonnegative(), shown: z.number().int().nonnegative(), omitted: z.number().int().nonnegative() }).optional(), // rubric rules in scope / given / left out (budget)
+  _requirementsRubric: z.object({ inScope: z.number().int().nonnegative(), shown: z.number().int().nonnegative(), omitted: z.number().int().nonnegative(), staleCount: z.number().int().nonnegative().optional(), noHashCount: z.number().int().nonnegative().optional(), unverifiedCount: z.number().int().nonnegative().optional() }).optional(), // rubric rules in scope / given / left out (budget), and hidden as stale / unhashed / unverifiable (rules-in-audits §2.2)
   _canary: z.object({ status: z.enum(['detected', 'missed', 'not-planted', 'pass-failed', 'unsupported-pipeline']), planted: z.array(z.string()), detectedIn: z.array(z.string()), missedIn: z.array(z.string()), failedIn: z.array(z.string()), chars: z.number().int().nonnegative(), path: z.string().nullable() }).optional(),
   // Was `z.record(z.string(), z.any()).optional()` — "any key of any type",
   // which declared the opposite of what ExecutionMetaSchema claimed two hundred

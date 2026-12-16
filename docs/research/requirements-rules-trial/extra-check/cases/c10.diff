@@ -1,0 +1,151 @@
+diff --git a/scripts/skills-fit-check.mjs b/scripts/skills-fit-check.mjs
+index fdeb52ef..50acca9c 100644
+--- a/scripts/skills-fit-check.mjs
++++ b/scripts/skills-fit-check.mjs
+@@ -89,12 +89,14 @@ export function runFitCheck(args) {
+   return { exitCode: 0, report };
+ }
+ 
++const CARD_WIDTH = 63;
++
+ export function renderCard(report) {
+   const { profile, verdicts } = report;
+   const groups = groupByLabel(verdicts);
+   const lines = [];
+ 
+-  const bar = '═'.repeat(63);
++  const bar = '═'.repeat(CARD_WIDTH);
+   lines.push(bar);
+   lines.push('  Skills fit-check — your repo profile');
+   lines.push(bar);
+@@ -156,10 +158,8 @@ function main() {
+     process.stderr.write(`[skills-fit-check] ${error}\n`);
+     process.exit(exitCode);
+   }
+-  if (args.json) {
+-    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+-  } else if (!args.quiet) {
+-    process.stdout.write(renderCard(report) + '\n');
++  if (!args.quiet) {
++    process.stdout.write((args.json ? JSON.stringify(report, null, 2) : renderCard(report)) + '\n');
+   }
+   return finishAndExit(exitCode);
+ }
+diff --git a/scripts/bandit.mjs b/scripts/bandit.mjs
+index b86b8b32..016e3e1b 100644
+--- a/scripts/bandit.mjs
++++ b/scripts/bandit.mjs
+@@ -400,7 +400,7 @@ export function computeUserImpactReward(userImpact) {
+     audit_missed:         0.0, // rare at per-finding level — mostly a pass-level signal
+   }[userImpact.correlationType];
+ 
+-  if (base == null) return null;
++  if (!base) return null;
+ 
+   // Persona P0 carries more signal weight than P3
+   const personaWeight = {
+@@ -417,15 +417,16 @@ export function computeUserImpactReward(userImpact) {
+  * Lower = trivially dismissed or rubber-stamped.
+  */
+ export function deliberationSignal(resolution) {
++  const { claude_position: position, gpt_ruling: ruling } = resolution;
+   let signal = 0.5;
+ 
+-  if (resolution.claude_position === 'challenge' && resolution.gpt_ruling === 'sustain') {
++  if (position === 'challenge' && ruling === 'sustain') {
+     signal += 0.3;
+   }
+-  if (resolution.gpt_ruling === 'compromise') {
++  if (ruling === 'compromise') {
+     signal += 0.15;
+   }
+-  if (resolution.claude_position === 'accept' && resolution.gpt_ruling === 'sustain') {
++  if (position === 'accept' && ruling === 'sustain') {
+     signal -= 0.1;
+   }
+   if (resolution.ruling_rationale && resolution.ruling_rationale.length > 200) {
+diff --git a/scripts/lib/neighbourhood-query.mjs b/scripts/lib/neighbourhood-query.mjs
+index 61306e39..7f1a5898 100644
+--- a/scripts/lib/neighbourhood-query.mjs
++++ b/scripts/lib/neighbourhood-query.mjs
+@@ -484,6 +484,15 @@ const SEC_W = {
+   recency:    Number(process.env.SEC_SCORE_W_RECENCY    ?? 0.05),
+ };
+ 
++/**
++ * How much newer than the last recorded refresh `docs/security-strategy.md` may
++ * be before a query warns that the index is behind. The two times come from
++ * different clocks (this machine's file mtime, the database server's now()), and
++ * a checkout or pull just after a refresh rewrites the mtime without changing the
++ * text. The cost: a real edit made within a minute of a refresh is not flagged.
++ */
++const REFRESH_GRACE_MS = 60_000;
++
+ export async function getIncidentNeighbourhoodForIntent(adapters, args, repoRoot = process.cwd()) {
+   const startMs = Date.now();
+   const usage = { embeddingCalls: 0, haikuCalls: 0 };
+@@ -530,7 +539,7 @@ export async function getIncidentNeighbourhoodForIntent(adapters, args, repoRoot
+     const lastRefresh = await adapters.getMaxIncidentRefreshAt(repoRow.id);
+     if (lastRefresh != null) {
+       const lastMs = new Date(lastRefresh).getTime();
+-      if (mdMtime > lastMs + 5_000) {
++      if (mdMtime > lastMs + REFRESH_GRACE_MS) {
+         freshnessWarning = '`docs/security-strategy.md` edited since last refresh — run `npm run security:refresh` to bring index current.';
+       }
+     }
+diff --git a/scripts/model-eval-discovery.mjs b/scripts/model-eval-discovery.mjs
+index b0d00467..e8863dda 100644
+--- a/scripts/model-eval-discovery.mjs
++++ b/scripts/model-eval-discovery.mjs
+@@ -43,6 +43,11 @@
+  * availability is derived as 1-(1-p)^2 for the retryable classes), timeout
+  * 120s (production parity with oss-call-policy.json discovery_generation).
+  * Exit 0 on completion (a measurement, not a gate); exit 1 on misconfiguration.
++ *
++ * Output: `--out` holds the summary. Every attempt is appended to a sibling
++ * `<out>.records.jsonl` the moment it finishes (`screen.json` →
++ * `screen.records.jsonl`), so an interrupted run keeps the attempts it paid for.
++ * A new run to the same `--out` starts that file again.
+  */
+ import fs from 'node:fs';
+ import path from 'node:path';
+@@ -83,6 +88,7 @@ const CONCURRENCY = Number.parseInt(flag('--concurrency', '3'), 10);
+ const DRY_RUN = argv.includes('--dry-run');
+ const ARMS_FILE = flag('--arms');
+ const OUT = flag('--out', path.join('.audit', `discovery-screen-${Date.now()}.json`));
++const RECORDS_OUT = `${OUT.replace(/\.json$/i, '')}.records.jsonl`;
+ const TIMEOUT_MS = 120000; // production parity: oss-call-policy.json discovery_generation
+ 
+ // July-2026 $/1M (in, out) for the ESTIMATE only — measured provider_cost_usd
+@@ -291,6 +297,9 @@ async function main() {
+   if (DRY_RUN) { console.error('dry-run: no calls made.'); process.exit(0); }
+ 
+   const perArmRecords = new Map(arms.map((a) => [a.label, []]));
++  // Created before the first paid call: an unwritable path must cost nothing.
++  fs.mkdirSync(path.dirname(OUT), { recursive: true });
++  fs.writeFileSync(RECORDS_OUT, '');
+   async function runArm(arm) {
+     const client = await createOpenAIClient({
+       oss: {
+@@ -347,6 +356,7 @@ async function main() {
+         };
+         rec.outcome = classifyOutcome(r);
+         records.push(rec);
++        fs.appendFileSync(RECORDS_OUT, `${JSON.stringify(rec)}\n`);
+         process.stderr.write(`  [${arm.label}] ${i + 1}/${N} ${rec.outcome} (${Math.round(r.latencyMs / 1000)}s)\n`);
+       }
+     };
+@@ -362,11 +372,10 @@ async function main() {
+     elapsedSec: Math.round((Date.now() - started) / 1000),
+   };
+ 
+-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+-  fs.writeFileSync(OUT, JSON.stringify({ summary, records: [...perArmRecords.values()].flat() }, null, 2));
++  fs.writeFileSync(OUT, JSON.stringify({ summary, recordsFile: path.basename(RECORDS_OUT) }, null, 2));
+ 
+   console.log(JSON.stringify(summary, null, 2));
+-  console.error(`\nraw records → ${OUT}`);
++  console.error(`\nsummary → ${OUT}\nraw records → ${RECORDS_OUT}`);
+ }
+ 
+ // Entry-point guard (2026-07-17 incident): this module previously executed its

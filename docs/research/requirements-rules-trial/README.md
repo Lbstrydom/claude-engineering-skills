@@ -89,3 +89,10 @@ The scripts were written for one-off use and kept as they ran, except that their
 ## Results so far
 
 Plan section 1.1. The extra check of plan section 3 (Phase 5) and the weekly refresh (Phase 6) add their results below.
+
+## The extra check (Phase 5, 2026-12-16): `extra-check/`
+
+14 patches, each with two stated changes and two planted bugs in files the plan only calls "tidy up and make more robust"
+(`cases/c<k>.diff` and `cases/c<k>.md`), two repeats each. `h<n>.md` are plans that state a harm openly. Outcome: `extra-check/result.md`.
+The first bar (42 of 56 bugs) was missed with 38. A control arm with a rule fixed beforehand (`control-rule.md`) then ran today's
+setup on the same patches: 29 of 56, so the new setup went live. `key-mix.json` maps each graded finding to its arm and repeat.

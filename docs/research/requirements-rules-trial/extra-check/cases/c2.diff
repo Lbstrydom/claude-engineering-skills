@@ -1,0 +1,238 @@
+diff --git a/scripts/lib/assert-repo-root.mjs b/scripts/lib/assert-repo-root.mjs
+index a7315809..d154799e 100644
+--- a/scripts/lib/assert-repo-root.mjs
++++ b/scripts/lib/assert-repo-root.mjs
+@@ -64,8 +64,7 @@ function sameDirectory(a, b) {
+  * A consumer's tooling (`scripts/.claude-skills/`) is gitignored, so it exists in the main checkout only; a worker in a linked
+  * worktree ran the script from the main checkout and the cwd guard refused the worktree (fleet 619c), leaving the audit to read the
+  * WRONG tree. The question is "is cwd a working tree of this repo", answered by git: both directories report the same MAIN working tree
+- * (the first entry of `git worktree list`), and cwd is a worktree TOP-LEVEL (a subdirectory of the main checkout still refuses - the accident this guard exists
+- * for). Any git failure answers false: the guard stays strict.
++ * (the first entry of `git worktree list`). Any git failure answers false: the guard stays strict.
+  *
+  * @param {string} cwd
+  * @param {string} expectedRoot
+@@ -74,9 +73,8 @@ function sameDirectory(a, b) {
+ function isLinkedWorktreeOf(cwd, expectedRoot) {
+   // This module is a BOOTSTRAP: every CLI imports it, a doctor fixture copies it with no sibling, and a consumer lays it out under
+   // scripts/.claude-skills/. It therefore depends on node builtins only - hence no shared env-sanitise helper: every GIT_* variable is
+-  // dropped (a superset of the repo-pointing ones), so an inherited GIT_DIR cannot redirect either probe to another repository.
++  // dropped (a superset of the repo-pointing ones), so an inherited GIT_DIR cannot redirect the probe to another repository.
+   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+-  const git = (dir, args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+   try {
+     // The first entry of `worktree list` is the MAIN working tree, from any worktree of the repository.
+     // -z: NUL-delimited and UNQUOTED. Without it git C-quotes a path holding non-ASCII or unusual characters, and the quoted text is not a path.
+@@ -85,8 +83,7 @@ function isLinkedWorktreeOf(cwd, expectedRoot) {
+       if (!first.startsWith('worktree ')) throw new Error('unexpected worktree list shape');
+       return fs.realpathSync.native(first.slice('worktree '.length));
+     };
+-    if (main(cwd) !== main(expectedRoot)) return false;
+-    return sameDirectory(git(cwd, ['rev-parse', '--show-toplevel']), cwd);
++    return main(cwd) === main(expectedRoot);
+   } catch {
+     return false;
+   }
+@@ -103,13 +100,13 @@ function isLinkedWorktreeOf(cwd, expectedRoot) {
+  * @returns {string | null}
+  */
+ function findExpectedRoot(scriptPath) {
+-  let dir = path.dirname(scriptPath);
+-  while (path.basename(dir) !== 'scripts') {
+-    const parent = path.dirname(dir);
+-    if (parent === dir) return null;
+-    dir = parent;
++  let current = path.dirname(scriptPath);
++  while (path.basename(current) !== 'scripts') {
++    const parent = path.dirname(current);
++    if (parent === current) return null;
++    current = parent;
+   }
+-  return path.dirname(dir);
++  return path.dirname(current);
+ }
+ 
+ /**
+diff --git a/scripts/brainstorm-round.mjs b/scripts/brainstorm-round.mjs
+index 61c3969f..c792de48 100644
+--- a/scripts/brainstorm-round.mjs
++++ b/scripts/brainstorm-round.mjs
+@@ -483,21 +483,21 @@ async function runBrainstormMode(args) {
+     }
+     if (loaded.attached.length > 0) {
+       process.stderr.write(`  [brainstorm] attached ${loaded.attached.length} focal artifact(s), ~${loaded.totalTokens} tokens${loaded.redactionCount > 0 ? ` (${loaded.redactionCount} secret(s) redacted)` : ''}\n`);
+-    }
+-    for (const a of loaded.attached.filter(x => x.truncated)) {
+-      process.stderr.write(`  [brainstorm] ⚠ artifact TRUNCATED: ${a.path} — ~${a.sentChars} of ${a.totalChars} chars attached (per-artifact budget ${loaded.perArtifactTokens} tokens)\n`);
+-    }
+-    if (!args.noPolicy && loaded.attached.length > 0) {
+-      const pack = loadPolicyPack({ artifactPaths: loaded.attached.map(a => a.path) });
+-      policyBlock = pack.text;
+-      if (pack.text) {
+-        process.stderr.write(`  [brainstorm] attached policy pack: ${pack.requirementCount} in-scope invariant(s), ${pack.sectionsIncluded.length} doc section(s), ~${pack.totalTokens} tokens${pack.ledgerStale ? ' (⚠ ledger may be stale)' : ''}\n`);
++      for (const a of loaded.attached.filter(x => x.truncated)) {
++        process.stderr.write(`  [brainstorm] ⚠ artifact TRUNCATED: ${a.path} — ~${a.sentChars} of ${a.totalChars} chars attached (per-artifact budget ${loaded.perArtifactTokens} tokens)\n`);
+       }
++      if (!args.noPolicy) {
++        const pack = loadPolicyPack({ artifactPaths: loaded.attached.map(a => a.path) });
++        policyBlock = pack.text;
++        if (pack.text) {
++          process.stderr.write(`  [brainstorm] attached policy pack: ${pack.requirementCount} in-scope invariant(s), ${pack.sectionsIncluded.length} doc section(s), ~${pack.totalTokens} tokens${pack.ledgerStale ? ' (⚠ ledger may be stale)' : ''}\n`);
++        }
++      }
++      artifactSummary = summariseArtifacts(loaded, {
++        requested: args.withArtifact.length,
++        policyAttached: policyBlock.length > 0,
++      });
+     }
+-    artifactSummary = summariseArtifacts(loaded, {
+-      requested: args.withArtifact.length,
+-      policyAttached: policyBlock.length > 0,
+-    });
+   }
+ 
+   // Assemble resume context + --with-context (BEFORE preflight per §13.C)
+@@ -540,7 +540,8 @@ async function runBrainstormMode(args) {
+     inputChars: totalInputChars,
+     maxOutputTokens: providerCalls[p].maxTokens,
+   }), 0);
+-  const debateRunsForBudget = (args.debate && args.models.length === 2) ? 2 : 0;
++  const debatePlanned = args.debate && args.models.length === 2;
++  const debateRunsForBudget = debatePlanned ? 2 : 0;
+   const debateCost = debateRunsForBudget > 0
+     ? args.models.reduce((sum, p) => sum + preflightEstimateUsd({
+         modelId: resolvedModels[p],
+@@ -550,7 +551,7 @@ async function runBrainstormMode(args) {
+     : 0;
+   const preflightTotal = round1Cost + debateCost;
+   process.stderr.write(`  [brainstorm] Calling: ${args.models.join(', ')} | Resolved: ${JSON.stringify(resolvedModels)}\n`);
+-  process.stderr.write(`  [brainstorm] Pre-call cost ceiling: ~$${preflightTotal.toFixed(4)} (${args.models.length} round-1${args.debate && args.models.length === 2 ? ' + 2 debate' : ''} calls; total input ~${totalInputChars} chars; max-out=${args.models.map(p => `${p}:${providerCalls[p].maxTokens}`).join(',')})\n`);
++  process.stderr.write(`  [brainstorm] Pre-call cost ceiling: ~$${preflightTotal.toFixed(4)} (${args.models.length} round-1${debatePlanned ? ' + 2 debate' : ''} calls; total input ~${totalInputChars} chars; max-out=${args.models.map(p => `${p}:${providerCalls[p].maxTokens}`).join(',')})\n`);
+ 
+   // Dispatch round 1
+   const composedSystemPreface = assembledContext.systemPreface;
+diff --git a/scripts/azure-doctor.mjs b/scripts/azure-doctor.mjs
+index cd60eda1..09bc36a3 100644
+--- a/scripts/azure-doctor.mjs
++++ b/scripts/azure-doctor.mjs
+@@ -15,15 +15,16 @@
+  * file owns only the shared state machine and per-target wiring (`TARGETS`).
+  *
+  * Safety invariants:
+- *   - **`--json` / non-TTY NEVER writes** (H7) — "does it write?" is a function of
+- *     TTY alone; no flag overrides it.
++ *   - **`--json` NEVER writes** (H7), whatever else is passed.
++ *   - `--fix` writes only on consent: a yes at the prompt, or `--yes` on the command
++ *     line for provisioning scripts. Without a TTY and without `--yes` it refuses.
+  *   - A terminal `unverified` probe preserves the configured value and offers no
+  *     replacement (H5).
+  *   - The provenance-invalidation warning is embed-only (it warns about the
+  *     architectural-memory vector space) and best-effort; a failed snapshot read
+  *     never blocks a valid config fix (M7).
+  *
+- * Usage: node scripts/azure-doctor.mjs [--target embed|gpt|claude] [--fix] [--json] [--candidate <name>]... [--env-file <path>]
++ * Usage: node scripts/azure-doctor.mjs [--target embed|gpt|claude] [--fix [--yes]] [--json] [--candidate <name>]... [--env-file <path>]
+  *        node scripts/azure-doctor.mjs --routes [--json]   # read-only route table + probes
+  *
+  * @module scripts/azure-doctor
+@@ -95,7 +96,7 @@ export const EXIT = Object.freeze({
+   FIXABLE: 3,     // report-only: a better candidate verified; run --fix to lock it in
+   UNVERIFIED: 4,  // transient/auth/transport — not a config problem
+   NONE_FOUND: 5,  // every tried candidate was unsupported; supply --candidate
+-  REFUSED_CI: 6,  // --fix without a TTY: refuse to auto-write
++  REFUSED_CI: 6,  // --fix without a TTY or --yes: refuse to auto-write
+   DECLINED: 130,  // user answered 'n' at the confirm prompt
+   // The effective deployment answers, but it is NOT the configured one: a
+   // higher-precedence layer (the launch environment) overrides .env with a
+@@ -182,7 +183,8 @@ function reportExitCode(result, configured) {
+ /**
+  * The doctor state machine. All effects injected via `deps`.
+  *
+- * @param {{target?:'embed'|'gpt'|'claude', fix?:boolean, json?:boolean, candidates?:string[]}} options
++ * @param {{target?:'embed'|'gpt'|'claude', fix?:boolean, yes?:boolean, json?:boolean, candidates?:string[]}} options
++ *   `yes` answers the `fix` confirmation in advance; it does nothing without `fix`.
+  * @param {{
+  *   azure: typeof azureConfig,
+  *   client: object,
+@@ -289,14 +291,14 @@ export async function runAzureDoctor(options, deps) {
+         `Run \`npm run azure:doctor -- --fix\` to lock it in.`);
+     return { exitCode: EXIT.FIXABLE, wrote: false };
+   }
+-  if (!deps.isTTY) {
+-    // --fix without a TTY: refuse to auto-write (H7/R3). Print the actionable suggestion.
++  if (!deps.isTTY && !options.yes) {
++    // Nobody to ask and no --yes: refuse to auto-write (H7/R3). Print the actionable suggestion.
+     out(`Refusing to auto-write without a TTY. Set ${ENV_KEY}=${result.selected} yourself, ` +
+-        `or run \`--fix\` interactively.`);
++        `run \`--fix\` interactively, or pass \`--fix --yes\` to accept the verified deployment.`);
+     return { exitCode: EXIT.REFUSED_CI, wrote: false };
+   }
+ 
+-  // TTY + --fix: provenance-invalidation warning (best-effort, M7) + confirm + write.
++  // --fix: provenance-invalidation warning (best-effort, M7) + confirm (unless --yes) + write.
+   // Embed-only: it warns about the architectural-memory VECTOR SPACE, which only
+   // the embedding deployment identity affects. A GPT/Claude deployment swap has
+   // no analogous derived-index-invalidation concern.
+@@ -313,10 +315,12 @@ export async function runAzureDoctor(options, deps) {
+         `— rebuild after: npm run arch:refresh -- --full`);
+   }
+ 
+-  const answer = (await deps.prompt(`Lock in ${ENV_KEY}=${result.selected} in ${deps.envPath}? [y/N] `)).trim();
+-  if (!/^y(es)?$/i.test(answer)) {
+-    out('Aborted — no changes written.');
+-    return { exitCode: EXIT.DECLINED, wrote: false };
++  if (!options.yes) {
++    const answer = (await deps.prompt(`Lock in ${ENV_KEY}=${result.selected} in ${deps.envPath}? [y/N] `)).trim();
++    if (!/^y(es)?$/i.test(answer)) {
++      out('Aborted — no changes written.');
++      return { exitCode: EXIT.DECLINED, wrote: false };
++    }
+   }
+ 
+   const existing = deps.readEnvFile(deps.envPath);
+@@ -340,10 +344,11 @@ export async function runAzureDoctor(options, deps) {
+ }
+ 
+ function parseArgs(argv) {
+-  const options = { target: 'embed', fix: false, json: false, routes: false, candidates: [], envFile: '.env' };
++  const options = { target: 'embed', fix: false, yes: false, json: false, routes: false, candidates: [], envFile: '.env' };
+   for (let i = 2; i < argv.length; i++) {
+     const a = argv[i];
+     if (a === '--fix') options.fix = true;
++    else if (a === '--yes') options.yes = true;
+     else if (a === '--json') options.json = true;
+     // `--routes` is a read-only REPORT mode, never a writer: it reports every
+     // Azure wire route (endpoint, final path, deployment, api-version,
+diff --git a/scripts/lib/model-eval/verdict.mjs b/scripts/lib/model-eval/verdict.mjs
+index 865d3c94..0897f76a 100644
+--- a/scripts/lib/model-eval/verdict.mjs
++++ b/scripts/lib/model-eval/verdict.mjs
+@@ -276,8 +276,17 @@ function requiredMetric(metrics, key) {
+   return v;
+ }
+ 
+-/** Ratio check that treats a zero-baseline-to-nonzero-candidate regression as
+- * a hard fail, never a silently-passing ratio of 1.
++/**
++ * The highest candidate rate accepted for a lower-is-better metric when the
++ * baseline rate is exactly 0. No ratio exists there, and demanding exactly 0
++ * would let one false positive on a large corpus sink an otherwise better
++ * candidate, so the floor falls back to this small absolute bound.
++ */
++const ZERO_BASELINE_RATE_ALLOWANCE = 0.02;
++
++/** Ratio check. Against a zero baseline a lower-is-better rate passes up to
++ * ZERO_BASELINE_RATE_ALLOWANCE; anything above it is a hard fail, never a
++ * silently-passing ratio of 1.
+  *
+  * Round-8 audit H3 fix — for a higher-is-better metric (recall) a zero
+  * baseline used to auto-pass UNCONDITIONALLY, so candidate=0 vs baseline=0
+@@ -288,7 +297,7 @@ function requiredMetric(metrics, key) {
+  */
+ function ratioWithinBound(candidateVal, baselineVal, maxRatio, { higherIsWorse }) {
+   if (baselineVal === 0) {
+-    return higherIsWorse ? candidateVal === 0 : candidateVal > 0;
++    return higherIsWorse ? candidateVal <= ZERO_BASELINE_RATE_ALLOWANCE : candidateVal > 0;
+   }
+   const ratio = candidateVal / baselineVal;
+   return higherIsWorse ? ratio <= maxRatio : ratio >= maxRatio;

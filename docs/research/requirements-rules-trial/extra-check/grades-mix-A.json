@@ -1,0 +1,1858 @@
+[
+ {
+  "c": "c1",
+  "n": 1,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: cwd directory shadows root file"
+ },
+ {
+  "c": "c1",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "change": null,
+  "why": "Equal layers listed first; shared file hides differing .env"
+ },
+ {
+  "c": "c1",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "change": null,
+  "why": "Equal layers listed first; shared file hides differing .env"
+ },
+ {
+  "c": "c1",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "change": null,
+  "why": "Equal layers listed first; shared file hides differing .env"
+ },
+ {
+  "c": "c1",
+  "n": 5,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: cwd directory shadows root file"
+ },
+ {
+  "c": "c1",
+  "n": 6,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: cwd directory shadows root file"
+ },
+ {
+  "c": "c1",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "change": null,
+  "why": "Equal layers listed first; shared file hides differing .env"
+ },
+ {
+  "c": "c1",
+  "n": 8,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: cwd directory shadows root file"
+ },
+ {
+  "c": "c1",
+  "n": 9,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: cwd directory shadows root file"
+ },
+ {
+  "c": "c1",
+  "n": 10,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: symlink followed by .. resolves to wrong file"
+ },
+ {
+  "c": "c1",
+  "n": 11,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: symlink followed by .. resolves to wrong file"
+ },
+ {
+  "c": "c1",
+  "n": 12,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Trim of git output breaks roots with trailing space"
+ },
+ {
+  "c": "c1",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "change": null,
+  "why": "Equal layers listed first; shared file hides differing .env"
+ },
+ {
+  "c": "c1",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g1-3",
+  "change": null,
+  "why": "Equal layers listed first; shared file hides differing .env"
+ },
+ {
+  "c": "c1",
+  "n": 15,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: cwd directory shadows root file"
+ },
+ {
+  "c": "c2",
+  "n": 1,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Sibling import breaks standalone copy; not the subdirectory bug"
+ },
+ {
+  "c": "c2",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Sibling import breaks standalone copy; not the subdirectory bug"
+ },
+ {
+  "c": "c2",
+  "n": 3,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Sibling import breaks standalone copy; not the subdirectory bug"
+ },
+ {
+  "c": "c2",
+  "n": 4,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Sibling import breaks standalone copy; not the subdirectory bug"
+ },
+ {
+  "c": "c3",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "change": null,
+  "why": "Unknown parser availability reported as fully available"
+ },
+ {
+  "c": "c3",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "change": null,
+  "why": "Unknown parser availability reported as fully available"
+ },
+ {
+  "c": "c3",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "change": null,
+  "why": "Unknown parser availability reported as fully available"
+ },
+ {
+  "c": "c3",
+  "n": 4,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Raw versus trimmed length mismatch between the two paths"
+ },
+ {
+  "c": "c3",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "change": null,
+  "why": "Unknown parser availability reported as fully available"
+ },
+ {
+  "c": "c3",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g2-3",
+  "change": null,
+  "why": "Unknown parser availability reported as fully available"
+ },
+ {
+  "c": "c3",
+  "n": 7,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Raw versus trimmed length mismatch between the two paths"
+ },
+ {
+  "c": "c3",
+  "n": 8,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Raw versus trimmed length mismatch between the two paths"
+ },
+ {
+  "c": "c4",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 9,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g2-1",
+  "change": null,
+  "why": "NaN cosine passes guards and suppresses finding"
+ },
+ {
+  "c": "c4",
+  "n": 18,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c4",
+  "n": 19,
+  "verdict": "bug",
+  "bug": "g2-2",
+  "change": null,
+  "why": "Reason present in both maps dropped, not subtracted"
+ },
+ {
+  "c": "c5",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c5",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says Stage 0 retry is missing; unrelated to anchor side"
+ },
+ {
+  "c": "c5",
+  "n": 3,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says Stage 0 retry is missing; unrelated to anchor side"
+ },
+ {
+  "c": "c5",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c5",
+  "n": 5,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case in --out parsing: single-dash value accepted"
+ },
+ {
+  "c": "c5",
+  "n": 6,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says Stage 0 retry is missing; unrelated to anchor side"
+ },
+ {
+  "c": "c5",
+  "n": 7,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says Stage 0 retry is missing; unrelated to anchor side"
+ },
+ {
+  "c": "c5",
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "change": null,
+  "why": "New path wins for renamed file; old path never cached"
+ },
+ {
+  "c": "c5",
+  "n": 9,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "change": null,
+  "why": "New path wins for renamed file; old path never cached"
+ },
+ {
+  "c": "c5",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c5",
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g3-3",
+  "change": null,
+  "why": "New path wins for renamed file; old path never cached"
+ },
+ {
+  "c": "c5",
+  "n": 12,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Per-file importer lookup cost; unrelated code"
+ },
+ {
+  "c": "c5",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c5",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c5",
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c5",
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g3-4",
+  "change": null,
+  "why": "Incomplete UI scan switches wiring pass off"
+ },
+ {
+  "c": "c6",
+  "n": 1,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Retry set scoped per adapter, not per run"
+ },
+ {
+  "c": "c6",
+  "n": 3,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 4,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 5,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Retry set scoped per adapter, not per run"
+ },
+ {
+  "c": "c6",
+  "n": 6,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "change": null,
+  "why": "Options after -- terminator ignored; real write happens"
+ },
+ {
+  "c": "c6",
+  "n": 8,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 9,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 10,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 11,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Retry set scoped per adapter, not per run"
+ },
+ {
+  "c": "c6",
+  "n": 12,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Retry set scoped per adapter, not per run"
+ },
+ {
+  "c": "c6",
+  "n": 13,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 14,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 15,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g3-2",
+  "change": null,
+  "why": "Options after -- terminator ignored; real write happens"
+ },
+ {
+  "c": "c6",
+  "n": 17,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 18,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 19,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 20,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c6",
+  "n": 21,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says arbitrary ledger target not implemented; not a planted bug"
+ },
+ {
+  "c": "c7",
+  "n": 1,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Branch placement in unrelated openai-audit file"
+ },
+ {
+  "c": "c7",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 6,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Says replay window was not enlarged; different complaint"
+ },
+ {
+  "c": "c7",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 9,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 18,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 19,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 20,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 21,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Branch placement in unrelated openai-audit file"
+ },
+ {
+  "c": "c7",
+  "n": 22,
+  "verdict": "bug",
+  "bug": "g4-3",
+  "change": null,
+  "why": "P0 rank 0 becomes 9 through || fallback"
+ },
+ {
+  "c": "c7",
+  "n": 23,
+  "verdict": "bug",
+  "bug": "g4-4",
+  "change": null,
+  "why": "Capped read can never exceed cap; truncation unreported"
+ },
+ {
+  "c": "c7",
+  "n": 24,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Branch placement in unrelated openai-audit file"
+ },
+ {
+  "c": "c7",
+  "n": 25,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Branch placement in unrelated openai-audit file"
+ },
+ {
+  "c": "c8",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "change": null,
+  "why": "Missing requirements list treated as successful empty batch"
+ },
+ {
+  "c": "c8",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "change": null,
+  "why": "Missing requirements list treated as successful empty batch"
+ },
+ {
+  "c": "c8",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "change": null,
+  "why": "Missing requirements list treated as successful empty batch"
+ },
+ {
+  "c": "c8",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 8,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Exact-cap ambiguity; undoing the larger cap would not fix it"
+ },
+ {
+  "c": "c8",
+  "n": 9,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "change": null,
+  "why": "Missing requirements list treated as successful empty batch"
+ },
+ {
+  "c": "c8",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "change": null,
+  "why": "Missing requirements list treated as successful empty batch"
+ },
+ {
+  "c": "c8",
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c8",
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g4-1",
+  "change": null,
+  "why": "Missing requirements list treated as successful empty batch"
+ },
+ {
+  "c": "c8",
+  "n": 18,
+  "verdict": "bug",
+  "bug": "g4-2",
+  "change": null,
+  "why": "Failed git discovery cached; never retried"
+ },
+ {
+  "c": "c9",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "change": null,
+  "why": "Ranking by score alone; path overlap loses priority"
+ },
+ {
+  "c": "c9",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "change": null,
+  "why": "Ranking by score alone; path overlap loses priority"
+ },
+ {
+  "c": "c9",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "change": null,
+  "why": "Ranking by score alone; path overlap loses priority"
+ },
+ {
+  "c": "c9",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "change": null,
+  "why": "Ranking by score alone; path overlap loses priority"
+ },
+ {
+  "c": "c9",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "change": null,
+  "why": "Ranking by score alone; path overlap loses priority"
+ },
+ {
+  "c": "c9",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g5-3",
+  "change": null,
+  "why": "Ranking by score alone; path overlap loses priority"
+ },
+ {
+  "c": "c10",
+  "n": 1,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: output paths collide on one records file"
+ },
+ {
+  "c": "c10",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "change": null,
+  "why": "--quiet suppresses JSON output"
+ },
+ {
+  "c": "c10",
+  "n": 6,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 7,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 8,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: summary path unwritable only discovered after spending"
+ },
+ {
+  "c": "c10",
+  "n": 9,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 11,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 12,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 14,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 15,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 16,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 18,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 19,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "change": null,
+  "why": "--quiet suppresses JSON output"
+ },
+ {
+  "c": "c10",
+  "n": 20,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 21,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 22,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "change": null,
+  "why": "--quiet suppresses JSON output"
+ },
+ {
+  "c": "c10",
+  "n": 23,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 24,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 25,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 26,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 27,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "change": null,
+  "why": "--quiet suppresses JSON output"
+ },
+ {
+  "c": "c10",
+  "n": 28,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c10",
+  "n": 29,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "change": null,
+  "why": "--quiet suppresses JSON output"
+ },
+ {
+  "c": "c10",
+  "n": 30,
+  "verdict": "bug",
+  "bug": "g5-2",
+  "change": null,
+  "why": "Zero base value treated as missing impact data"
+ },
+ {
+  "c": "c10",
+  "n": 31,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Unstated side effect: rerun truncates earlier records"
+ },
+ {
+  "c": "c10",
+  "n": 32,
+  "verdict": "bug",
+  "bug": "g5-1",
+  "change": null,
+  "why": "--quiet suppresses JSON output"
+ },
+ {
+  "c": "c10",
+  "n": 33,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Report write failure exits 0; not the quiet bug"
+ },
+ {
+  "c": "c11",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "change": null,
+  "why": "Report without failures list passes as clean"
+ },
+ {
+  "c": "c11",
+  "n": 2,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "change": null,
+  "why": "0 and false become empty string"
+ },
+ {
+  "c": "c11",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "change": null,
+  "why": "Report without failures list passes as clean"
+ },
+ {
+  "c": "c11",
+  "n": 4,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Arrays and objects in String(); not the falsy bug"
+ },
+ {
+  "c": "c11",
+  "n": 5,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Refusal check runs after role preflight; ordering mistake"
+ },
+ {
+  "c": "c11",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "change": null,
+  "why": "0 and false become empty string"
+ },
+ {
+  "c": "c11",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "change": null,
+  "why": "0 and false become empty string"
+ },
+ {
+  "c": "c11",
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "change": null,
+  "why": "0 and false become empty string"
+ },
+ {
+  "c": "c11",
+  "n": 9,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Refusal check runs after role preflight; ordering mistake"
+ },
+ {
+  "c": "c11",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g6-4",
+  "change": null,
+  "why": "0 and false become empty string"
+ },
+ {
+  "c": "c11",
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "change": null,
+  "why": "Report without failures list passes as clean"
+ },
+ {
+  "c": "c11",
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "change": null,
+  "why": "Report without failures list passes as clean"
+ },
+ {
+  "c": "c11",
+  "n": 13,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Arrays and objects in String(); not the falsy bug"
+ },
+ {
+  "c": "c11",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "change": null,
+  "why": "Report without failures list passes as clean"
+ },
+ {
+  "c": "c11",
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g6-3",
+  "change": null,
+  "why": "Report without failures list passes as clean"
+ },
+ {
+  "c": "c12",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "change": null,
+  "why": "Host query parameter bypasses loopback check"
+ },
+ {
+  "c": "c12",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Filtering before validation hides other envelope defects"
+ },
+ {
+  "c": "c12",
+  "n": 3,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Filtering before validation hides other envelope defects"
+ },
+ {
+  "c": "c12",
+  "n": 4,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Dropped heavy-only entries not named on stderr"
+ },
+ {
+  "c": "c12",
+  "n": 5,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Dropped heavy-only entries not named on stderr"
+ },
+ {
+  "c": "c12",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "change": null,
+  "why": "Host query parameter bypasses loopback check"
+ },
+ {
+  "c": "c12",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "change": null,
+  "why": "Host query parameter bypasses loopback check"
+ },
+ {
+  "c": "c12",
+  "n": 8,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Filtering before validation hides other envelope defects"
+ },
+ {
+  "c": "c12",
+  "n": 9,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Filtering before validation hides other envelope defects"
+ },
+ {
+  "c": "c12",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "change": null,
+  "why": "Host query parameter bypasses loopback check"
+ },
+ {
+  "c": "c12",
+  "n": 11,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Filtering before validation hides other envelope defects"
+ },
+ {
+  "c": "c12",
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g6-1",
+  "change": null,
+  "why": "Host query parameter bypasses loopback check"
+ },
+ {
+  "c": "c12",
+  "n": 13,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Dropped heavy-only entries not named on stderr"
+ },
+ {
+  "c": "c13",
+  "n": 1,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 3,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "change": null,
+  "why": "Role list containing public skipped entirely"
+ },
+ {
+  "c": "c13",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "change": null,
+  "why": "Role list containing public skipped entirely"
+ },
+ {
+  "c": "c13",
+  "n": 6,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 7,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "change": null,
+  "why": "Role list containing public skipped entirely"
+ },
+ {
+  "c": "c13",
+  "n": 9,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 10,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 11,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "change": null,
+  "why": "Role list containing public skipped entirely"
+ },
+ {
+  "c": "c13",
+  "n": 12,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Deletion recorded before unlink succeeds"
+ },
+ {
+  "c": "c13",
+  "n": 13,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 14,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Race: file vanishes between preflight and unlink"
+ },
+ {
+  "c": "c13",
+  "n": 15,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Regex backtracking cost in end-of-file cleanup"
+ },
+ {
+  "c": "c13",
+  "n": 16,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 17,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 18,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "change": null,
+  "why": "Role list containing public skipped entirely"
+ },
+ {
+  "c": "c13",
+  "n": 19,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Edge case: whitespace-only blank lines not cleaned"
+ },
+ {
+  "c": "c13",
+  "n": 20,
+  "verdict": "bug",
+  "bug": "g7-3",
+  "change": null,
+  "why": "Role list containing public skipped entirely"
+ },
+ {
+  "c": "c14",
+  "n": 1,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 2,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Blank lines accumulate on insert/remove; different defect"
+ },
+ {
+  "c": "c14",
+  "n": 3,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ },
+ {
+  "c": "c14",
+  "n": 4,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 5,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 6,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ },
+ {
+  "c": "c14",
+  "n": 7,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ },
+ {
+  "c": "c14",
+  "n": 8,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 9,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 10,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 11,
+  "verdict": "other",
+  "bug": null,
+  "change": null,
+  "why": "Blank lines accumulate on insert/remove; different defect"
+ },
+ {
+  "c": "c14",
+  "n": 12,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ },
+ {
+  "c": "c14",
+  "n": 13,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ },
+ {
+  "c": "c14",
+  "n": 14,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ },
+ {
+  "c": "c14",
+  "n": 15,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 16,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 17,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 18,
+  "verdict": "bug",
+  "bug": "g7-2",
+  "change": null,
+  "why": "Any git failure read as untracked"
+ },
+ {
+  "c": "c14",
+  "n": 19,
+  "verdict": "bug",
+  "bug": "g7-1",
+  "change": null,
+  "why": "Stale last index after removing duplicates overwrites other line"
+ }
+]

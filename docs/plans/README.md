@@ -65,8 +65,6 @@ This is the list to read when asking "what is in flight?".
 | [Post-cap audit-delta routing (per-repo opt-in)](./post-cap-audit-delta-routing.md) | `Draft` |  |
 | [a telemetry path from a consumer whose store CES cannot reach](./private-store-telemetry-path.md) | `Approved` |  |
 | [render-mermaid must not overwrite a tracked architecture map](./render-mermaid-tracked-output-guard.md) | `Draft` |  |
-| [Requirements ledger — match rules by meaning, choose audit rules by relevance](./requirements-matching.md) | `In Progress` |  |
-| [Rules in audits — show more ledger rules, with wording that lets a plan change them](./rules-in-audits.md) | `Draft` |  |
 | [Seeded-defect benchmark — pilot-first eval of record for the `/audit-code` loop](./seeded-defect-benchmark.md) | `Draft` |  |
 | [Name why a ship-batch member is BEHIND (`behind-own-batch` vs `behind-base`)](./ship-batch-behind-own-batch.md) | `In Progress` |  |
 | [Ship-batch per-member outcomes, and rollup landing (PR B)](./ship-batch-member-outcomes.md) | `In Progress` |  |
@@ -379,9 +377,11 @@ source comments that no docs linter sees — stays valid.
 | [Repo-context budget honesty — sections fitted by priority, coverage reported](./repo-context-budget-honesty.md) | `Complete` |  |
 | [Repo-Scoped Skill Surfaces + a Third-Party-Usable Installer](./repo-scoped-skill-surfaces-and-installer.md) | `Complete` |  |
 | [Requirements Layer — a materialized view of the codebase's de-facto requirements](./requirements-layer.md) | `Complete` |  |
+| [Requirements ledger — match rules by meaning, choose audit rules by relevance](./requirements-matching.md) | `Complete` | 2026-12-16; step 4 was carried out by `docs/plans/rules-in-audits.md` |
 | [Reviewer Cost-vs-Value Experiment (Experiment 5)](./reviewer-cost-value-experiment.md) | `Complete` | verdict: keep Arm A (incumbent). See… |
 | [Robustness Hardening & R2+ Ledger Auto-Write](./robustness-and-ledger-wiring.md) | `Complete` | shipped — `scripts/lib/ledger.mjs` exports `writeLedgerEntry` + tracks the two-axis state model… |
 | [Role-Agnostic Model-Comparison Core](./role-agnostic-comparison-core.md) | `Complete` | all three clusters shipped (`916147a0..a0c72290`) and the mandatory consolidated Gemini gate returned… |
+| [Rules in audits — show more ledger rules, with wording that lets a plan change them](./rules-in-audits.md) | `Complete` | 2026-12-16 |
 | [`runs-findings.mjs` Identity & Write-Boundary Hardening](./runs-findings-write-boundary-hardening.md) | `Complete` | shipped in #118 (abea5dac, merged 2026-09-25), all ten phases; audit trail in [the audit… |
 | [Sashiko-inspired audit improvements (audit --resume, contested-finding verification, defect corpus)](./sashiko-audit-improvements.md) | `Complete` | PRs A-D shipped, #398-#403; the paid expect_clean run is adjudicated in docs/experiments |
 | [Sast-Routing, Sandbox Integrity & Migration-Adoption Hardening (7-item punch list)](./sast-sandbox-backlog-hardening.md) | `Complete` | all 7 items implemented + tested (19 new/updated tests across 5 test files), audit-code stopped at round 5… |
