@@ -245,6 +245,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "2c7f5d78-ba3d-42bf-be3d-a8d520d5f2d5",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/final-review-rerun-hint.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:25:03.125Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "2f933809-3508-4a8f-86af-3a959f84956f",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -374,6 +385,17 @@
         "value": "tests/audit-delta-auditor-path.test.mjs"
       },
       "recordedAt": "2026-12-12T19:43:27.984Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "50a6a843-52a9-4572-92ea-53475dfeef08",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/final-review-batching.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:25:15.797Z"
     },
     {
       "schemaVersion": 1,
@@ -1081,6 +1103,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "cae22af7-68f0-4cfc-8bc1-693ec36a598d",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-theme-geometry-unsettled.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:25:27.634Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "cbd8b539-a6c7-4102-a434-48eed6a6fb10",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
@@ -1243,6 +1276,17 @@
         "value": "tests/prepush-snapshot.test.mjs"
       },
       "recordedAt": "2026-11-16T00:20:28.781Z"
+    },
+    {
+      "schemaVersion": 1,
+      "issueId": "e7bd717e-9322-4f0e-89b2-b9b9bfcfb7f1",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/requirements-gap-degraded.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:24:51.214Z"
     },
     {
       "schemaVersion": 1,
