@@ -43,9 +43,13 @@ export function baselineCount(failureRuns, successRuns, { since, until }) {
   return { failed, commits: failed + heads(successRuns) };
 }
 
-/** A pass over an incomplete record set is no pass; a stop stands, since more records cannot undo it. */
+/**
+ * A judgement over an incomplete record set is not one: the missing records could change which ones fall
+ * in a window. What the known records say is still shown, for a person to check.
+ */
 export function unproven(judged, missing) {
-  return missing && judged.state === 'passed' ? { ...judged, state: 'not measured', note: missing } : judged;
+  if (!missing || judged.state === 'not measured') return judged;
+  return { ...judged, state: 'not measured', onKnownRecords: judged.state, note: missing };
 }
 
 /** Stop rule A2 over the slim commits, taken from all commits in order. */
@@ -86,10 +90,9 @@ function ghRuns(since, extra = []) {
 
 // ── Sessions (A1, A4) ────────────────────────────────────────────────────────
 
-/** Entries, and how many lines did not parse. A last line with no newline is still being written. */
+/** Entries, and how many lines did not parse; a line cut off mid-write counts among those. */
 export function parseLines(text) {
   const lines = text.split('\n');
-  lines.pop();
   const entries = [];
   let bad = 0;
   for (const line of lines.filter(Boolean)) {
@@ -290,10 +293,11 @@ function main() {
     report = { since, until, unread: loaded.unread, sessions: all.length, editedFiles: all.filter((s) => s.edited).length, A4: unproven(judgeA4(all), loaded.unread) };
   } else if (command === 'reviews') {
     const loaded = loadTranscripts(transcripts(projects), (entries) => reviewCalls(entries, { since }));
-    const calls = attributeFiles(loaded.all.flat());
+    // Later calls are dropped only after attribution: one of them may have overwritten an earlier file.
+    const calls = attributeFiles(loaded.all.flat()).filter((c) => c.at < until);
     const history = switchHistory();
     const judged = judgeReviews(calls.map((c) => settleCall(c, history)));
-    report = { since, unread: loaded.unread, ...judged, B3: unproven(judged.B3, loaded.unread), B4: unproven(judged.B4, loaded.unread) };
+    report = { since, until, unread: loaded.unread, ...judged, B3: unproven(judged.B3, loaded.unread), B4: unproven(judged.B4, loaded.unread) };
   } else {
     process.stderr.write('Usage: figures.mjs baseline | ci | sessions | reviews [--since <date>] [--until <date>] [--projects <dir>]\n');
     process.exitCode = 2;

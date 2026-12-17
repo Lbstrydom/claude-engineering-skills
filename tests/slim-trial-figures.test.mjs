@@ -38,11 +38,12 @@ describe('CI counting', () => {
     assert.equal(judgeA2(commits(40, 10)).first40.state, 'stopped');
     assert.equal(judgeA2(commits(60, 13)).first60.state, 'stopped');
   });
-  it('A2 does not pass while an earlier commit has no known side, and still stops', () => {
+  it('A2 is not judged while an earlier commit has no known side', () => {
     const unknown = { sha: 'u', side: 'unknown', failed: false };
     assert.equal(judgeA2([unknown, ...commits(40, 9)]).first40.state, 'not measured');
     assert.equal(judgeA2([...commits(40, 9), unknown]).first40.state, 'passed');
-    assert.equal(judgeA2([unknown, ...commits(40, 10)]).first40.state, 'stopped');
+    const stop = judgeA2([unknown, ...commits(40, 10)]).first40;
+    assert.deepEqual([stop.state, stop.onKnownRecords], ['not measured', 'stopped']);
   });
   it('never guesses which side a commit was on', () => {
     assert.equal(sideOf('@./AGENTS.md\n'), 'full');
@@ -117,16 +118,16 @@ describe('records that are interleaved, overwritten or unreadable', () => {
     const history = [{ date: '2027-01-11T00:00:00Z', status: 'A' }, { date: '2027-02-01T00:00:00Z', status: 'D' }];
     assert.deepEqual(['2027-01-10', '2027-01-12', '2027-02-02'].map((d) => switchPresentAt(history, `${d}T00:00:00Z`)), [false, true, false]);
   });
-  it('counts bad lines and unreadable files, and ignores a line still being written', () => {
-    const texts = { ok: '{"a":1}\n{"half', broken: 'nope\n' };
+  it('reads a complete last line, and counts cut-off lines and unreadable files', () => {
+    const texts = { ok: '{"a":1}\n{"b":2}', broken: 'nope\n{"half' };
     const got = loadTranscripts(['ok', 'broken', 'gone'], (entries) => entries.length, (f) => { if (!(f in texts)) throw new Error('gone'); return texts[f]; });
-    assert.deepEqual(got.all, [1, 0]);
-    assert.equal(got.unread, '1 transcript lines and 1 files could not be read');
+    assert.deepEqual(got.all, [2, 0]);
+    assert.equal(got.unread, '2 transcript lines and 1 files could not be read');
     assert.equal(loadTranscripts(['ok'], (e) => e, () => texts.ok).unread, null);
   });
-  it('a pass over a hole is not measured; a stop stands', () => {
+  it('nothing is judged over a hole, and what the known records say is kept', () => {
     assert.equal(unproven({ state: 'passed' }, 'hole').state, 'not measured');
-    assert.equal(unproven({ state: 'stopped' }, 'hole').state, 'stopped');
+    assert.deepEqual(unproven({ state: 'stopped' }, 'hole'), { state: 'not measured', onKnownRecords: 'stopped', note: 'hole' });
     assert.equal(unproven({ state: 'passed' }, null).state, 'passed');
   });
 });
