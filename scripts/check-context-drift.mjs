@@ -171,10 +171,13 @@ export function hasAgentsImport(content) {
 
 // ── Declared slim import ─────────────────────────────────────────────────────
 
-/** The text an `@import` can act from: HTML comments, fenced blocks and inline code removed. */
+/** HTML comments blanked, their line breaks kept, so a line number still means the line in the file. */
+const maskComments = (content) => content.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''));
+
+/** The text an `@import` can act from: HTML comments, fenced blocks and inline code blanked, line for line. */
 function importableText(content) {
   const isFenced = makeFenceTracker();
-  return content.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((l) => !isFenced(l)).join('\n').replace(/`[^`\n]*`/g, '');
+  return maskComments(content).split('\n').map((l) => (isFenced(l) ? '' : l)).join('\n').replace(/`[^`\n]*`/g, '');
 }
 
 /**
@@ -198,7 +201,7 @@ function checkSlimImport(repoRoot, claudeContent, slim) {
   if (hash !== slim.sha256) {
     return { used: true, problem: `${rel} does not match the hash declared in .claude-context-allowlist.json (now ${hash})` };
   }
-  if (!claudeContent.replace(/<!--[\s\S]*?-->/g, '').includes('AGENTS.md')) {
+  if (!maskComments(claudeContent).includes('AGENTS.md')) {
     return { used: true, problem: 'CLAUDE.md uses the slim import but never names AGENTS.md, where the full rules are' };
   }
   return { used: true, problem: null };
