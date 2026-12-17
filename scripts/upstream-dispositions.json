@@ -1257,6 +1257,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "e7bd717e-9322-4f0e-89b2-b9b9bfcfb7f1",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/requirements-gap-degraded.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:24:51.214Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "ea23dfda-0fb2-4e32-a7a1-fa3b7c6555fe",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
