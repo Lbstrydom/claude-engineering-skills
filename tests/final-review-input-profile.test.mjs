@@ -202,7 +202,9 @@ describe('the synced copy behaves like the source (P8)', () => {
     fs.mkdirSync(path.join(repoRoot, '.audit'), { recursive: true });
     bundle = fs.mkdtempSync(path.join(repoRoot, '.audit', 'p8-bundle-'));
     made.push(bundle);
-    for (const rel of getSyncClosure().files.filter((f) => f.startsWith('scripts/'))) {
+    // Committed files only: the closure also lists generated ones (the sync manifest) that a clean checkout lacks.
+    const committed = new Set(execFileSync('git', ['ls-files', '-z', 'scripts'], { cwd: repoRoot, encoding: 'utf-8' }).split('\0'));
+    for (const rel of getSyncClosure().files.filter((f) => committed.has(f))) {
       const dest = path.join(bundle, sourceRelToDestRel(rel));
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.copyFileSync(path.join(repoRoot, rel), dest);
