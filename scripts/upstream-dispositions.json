@@ -1081,6 +1081,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "cae22af7-68f0-4cfc-8bc1-693ec36a598d",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-theme-geometry-unsettled.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:25:27.634Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "cbd8b539-a6c7-4102-a434-48eed6a6fb10",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
