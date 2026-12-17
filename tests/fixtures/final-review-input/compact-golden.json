@@ -1,0 +1,68 @@
+{
+  "_provenance": "Made-up transcript with the real field names. `expected` was produced by the tested patch (git blob 058ad63bcd96) applied to origin/main, with the fixed project facts as the brief.",
+  "projectFacts": "Node.js CLI scripts, ESM only. Major versions: zod 4, openai 7, dotenv 18. No build step.",
+  "files": {
+    "src/sum.mjs": "export const sum = (a, b) => a - b;\n"
+  },
+  "planContent": "# Plan: add two numbers\n",
+  "transcript": {
+    "audit_mode": "code",
+    "rounds": [
+      {
+        "round": 1,
+        "verdict": "NEEDS_FIXES",
+        "overall_reasoning": "made-up",
+        "findings": [
+          {
+            "id": "H1",
+            "severity": "HIGH",
+            "category": "[backend] made-up H1",
+            "section": "src/sum.mjs",
+            "detail": "sum subtracts",
+            "risk": "made-up risk",
+            "recommendation": "made-up recommendation",
+            "is_quick_fix": false,
+            "is_mechanical": true,
+            "principle": "DRY",
+            "_hash": "h-H1",
+            "_pass": "backend"
+          },
+          {
+            "id": "M1",
+            "severity": "MEDIUM",
+            "category": "[backend] made-up M1",
+            "section": "src/sum.mjs",
+            "detail": "no input check",
+            "risk": "made-up risk",
+            "recommendation": "made-up recommendation",
+            "is_quick_fix": false,
+            "is_mechanical": true,
+            "principle": "DRY",
+            "_hash": "h-M1",
+            "_pass": "backend"
+          }
+        ]
+      }
+    ],
+    "code_files": [
+      "src/sum.mjs"
+    ],
+    "changed_files": [
+      "src/sum.mjs"
+    ],
+    "_note": "made-up transcript",
+    "claude_resolutions": [
+      "R1 H1 [HIGH] accepted/fixed (sustain) — made-up",
+      "R1 M1 [MEDIUM] dismissed/pending (overrule) — made-up"
+    ],
+    "presented_dismissals": []
+  },
+  "expected": {
+    "contents": "## Project Context\nNode.js CLI scripts, ESM only. Major versions: zod 4, openai 7, dotenv 18. No build step.\n---\n## Plan\n# Plan: add two numbers\n\n---\n## Files In Scope (PR diff)\nThese are the files this PR modified.  new_findings[] entries MUST cite one of these.\nOther files in \"Code Files\" below are inlined for context only — issues there are\npre-existing and out-of-scope for this audit.\n\n- src/sum.mjs\n\n---\n## Audit Transcript (Claude-GPT Deliberation)\n{\n \"rounds\": [\n  {\n   \"round\": 1,\n   \"findings\": [\n    {\n     \"id\": \"H1\",\n     \"severity\": \"HIGH\",\n     \"section\": \"src/sum.mjs\",\n     \"detail\": \"sum subtracts\"\n    },\n    {\n     \"id\": \"M1\",\n     \"severity\": \"MEDIUM\",\n     \"section\": \"src/sum.mjs\",\n     \"detail\": \"no input check\"\n    }\n   ]\n  }\n ],\n \"claude_resolutions\": [\n  \"R1 H1 [HIGH] accepted/fixed (sustain) — made-up\",\n  \"R1 M1 [MEDIUM] dismissed/pending (overrule) — made-up\"\n ]\n}\n---\n## Code Files\n### src/sum.mjs\n```js\nexport const sum = (a, b) => a - b;\n\n```\n",
+    "systemInstruction": "You are the final, independent reviewer of a change. GPT audited it and Claude ruled on each finding. You have no stake in either.\n\nRead the code yourself and report:\n- new_findings: real defects in the files in scope that neither model reported. Name the input or state that triggers each one. Do not restate a finding already in the transcript. None is a valid answer.\n- wrongly_dismissed: findings Claude dismissed that are in fact valid. Cite the original_finding_id and the code that proves it.\n\nVerdict: APPROVE = ready to ship. CONCERNS = fixable issues. CONCERNS_REMAINING = some valid, some fairly disputed. REJECT = serious issues.\n\n## RELEASE-BLOCKING CLASSIFICATION (required on every new_findings entry)\n\nSet release_blocking + blocking_basis on EACH new finding. A finding is release-blocking ONLY if it names,\nin the change under review, one of these five grounds (blocking_basis):\n- acceptance_criterion — a stated acceptance criterion of the plan is violated or unmet.\n- changed_code_regression — the change breaks behaviour that worked before it.\n- security — a concrete, reachable security failure (injection, auth bypass, secret/data exposure).\n- data_loss — data can be lost, corrupted or silently dropped.\n- runtime_failure — a crash, unhandled exception or hang on a reachable path.\nEverything else — hardening, maintainability, DRY, naming, missing tests, \"should track as debt\", anything you\nwould not personally stop a release for — is release_blocking: false with blocking_basis: \"none\".\nblocking_basis MUST be \"none\" exactly when release_blocking is false. A finding you describe as\n\"not release-blocking\" in prose MUST carry release_blocking: false. The gate decides whether the change may ship\nfrom these fields, not from your verdict word, so classify each finding honestly and independently.\n\n## Classification (REQUIRED for every finding)\nPopulate the `classification` field on each finding:\n\n- **sonarType**: Choose ONE of:\n  - BUG: Code that is demonstrably broken or will break at runtime\n  - VULNERABILITY: Exploitable security flaw (OWASP Top 10 pattern)\n  - CODE_SMELL: Works but harms maintainability/extensibility\n  - SECURITY_HOTSPOT: Needs manual security review (uncertain if flaw)\n- **effort**: Fix effort estimate:\n  - TRIVIAL: < 5 minutes, mechanical change\n  - EASY: < 30 minutes, single-file change\n  - MEDIUM: < 2 hours, touches 2-3 files\n  - MAJOR: < 1 day, multi-component change\n  - CRITICAL: architectural rewrite required\n- **sourceKind**: Always \"REVIEWER\" for your findings\n- **sourceName**: Always \"gemini-4-neon\" for your findings\n- **importance**: \"important\" (a defect to fix before this ships) or \"nit\" (style/naming, no behavioural consequence)\n- **pre_existing**: true only if the line you cite is outside every changed hunk and not in a new file\n- **newly_reachable**: true only if you name, in `detail`, the changed line that makes a pre_existing defect reachable; else false\n"
+  },
+  "today": {
+    "projectContext": "A project brief.",
+    "contentsWithoutInventory": "## Project Context\nA project brief.\n---\n## Plan\n# Plan: add two numbers\n\n---\n## Files In Scope (PR diff)\nThese are the files this PR modified.  new_findings[] entries MUST cite one of these.\nOther files in \"Code Files\" below are inlined for context only — issues there are\npre-existing and out-of-scope for this audit.\n\n- src/sum.mjs\n\n---\n## Audit Transcript (Claude-GPT Deliberation)\n{\n  \"audit_mode\": \"code\",\n  \"rounds\": [\n    {\n      \"round\": 1,\n      \"verdict\": \"NEEDS_FIXES\",\n      \"overall_reasoning\": \"made-up\",\n      \"findings\": [\n        {\n          \"id\": \"H1\",\n          \"severity\": \"HIGH\",\n          \"category\": \"[backend] made-up H1\",\n          \"section\": \"src/sum.mjs\",\n          \"detail\": \"sum subtracts\",\n          \"risk\": \"made-up risk\",\n          \"recommendation\": \"made-up recommendation\",\n          \"is_quick_fix\": false,\n          \"is_mechanical\": true,\n          \"principle\": \"DRY\",\n          \"_hash\": \"h-H1\",\n          \"_pass\": \"backend\"\n        },\n        {\n          \"id\": \"M1\",\n          \"severity\": \"MEDIUM\",\n          \"category\": \"[backend] made-up M1\",\n          \"section\": \"src/sum.mjs\",\n          \"detail\": \"no input check\",\n          \"risk\": \"made-up risk\",\n          \"recommendation\": \"made-up recommendation\",\n          \"is_quick_fix\": false,\n          \"is_mechanical\": true,\n          \"principle\": \"DRY\",\n          \"_hash\": \"h-M1\",\n          \"_pass\": \"backend\"\n        }\n      ]\n    }\n  ],\n  \"code_files\": [\n    \"src/sum.mjs\"\n  ],\n  \"changed_files\": [\n    \"src/sum.mjs\"\n  ],\n  \"_note\": \"made-up transcript\",\n  \"claude_resolutions\": [\n    \"R1 H1 [HIGH] accepted/fixed (sustain) — made-up\",\n    \"R1 M1 [MEDIUM] dismissed/pending (overrule) — made-up\"\n  ],\n  \"presented_dismissals\": []\n}\n---\n## Code Files\n### src/sum.mjs\n```js\nexport const sum = (a, b) => a - b;\n\n```\n"
+  }
+}

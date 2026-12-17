@@ -164,6 +164,9 @@ export function assembleEnvelope({
   debtBlock = '',
   codeContext = '',
   gapBlock = '',
+  // Printed in place of the rendered transcript (the compact input profile). The coverage note
+  // is still built from `transcript`.
+  transcriptView,
 }) {
   return [
     '## Project Context',
@@ -183,7 +186,7 @@ export function assembleEnvelope({
     coverageBlockFor(transcript),
     coverageBlockFor(transcript) ? '---' : '',
     '## Audit Transcript (Claude-GPT Deliberation)',
-    renderTranscript(transcript),
+    transcriptView ?? renderTranscript(transcript),
     '',
     '---',
     '',
@@ -266,6 +269,7 @@ export function buildReviewEnvelope(input) {
     renderGap = null,
     codePaths = [],
     renderCode = () => '',
+    transcriptView,   // `full` only: a reduced scope drops whole rounds instead
     maxChars = THIN_ENVELOPE_MAX_CHARS,
   } = input;
 
@@ -274,7 +278,7 @@ export function buildReviewEnvelope(input) {
     const rendered = callRenderCode(renderCode, codePaths);
     const userPrompt = assembleEnvelope({
       projectContext, planContent, repoContextBlock, scopeBlock,
-      transcript, debtBlock, codeContext: rendered.text, gapBlock: '',
+      transcript, debtBlock, codeContext: rendered.text, gapBlock: '', transcriptView,
     });
     // `budgeted: false` is still true — this branch applies no ENVELOPE budget.
     // But the injected reader applies its own per-file and total caps, and for

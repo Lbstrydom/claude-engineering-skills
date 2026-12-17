@@ -216,9 +216,10 @@ bootstrapFromConstants({ 'gemini-review': REVIEW_SYSTEM });
  * Get the active review prompt — from registry if a promoted variant exists,
  * otherwise falls back to the static REVIEW_SYSTEM constant. Appends the
  * role addendum (Phase 12) when `runAdjudicatorOnlyReview` has one active.
+ * @param {{base?: string}} [opts] - a reviewer prompt that replaces the registry's (the compact input profile)
  * @returns {string}
  */
-export function getReviewPrompt() {
-  const base = `${getActivePrompt('gemini-review') || REVIEW_SYSTEM}${RELEASE_BLOCKING_BLOCK}`;
-  return _roleAddendum ? `${base}\n${_roleAddendum}` : base;
+export function getReviewPrompt({ base } = {}) {
+  const prompt = `${base ?? (getActivePrompt('gemini-review') || REVIEW_SYSTEM)}${RELEASE_BLOCKING_BLOCK}`;
+  return _roleAddendum ? `${prompt}\n${_roleAddendum}` : prompt;
 }

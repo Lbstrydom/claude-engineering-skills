@@ -22,7 +22,7 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 - [ ] Two supplementary tasks by the test session (result goes in the marked place in §5.0)
 - [x] (2026-12-17) Louis decided §10: L1 to L6 yes as recommended (L1 conditional), L7 start without waiting for the holidays
 - [x] (2026-12-17) Phase 1, switch A support: the slim file, its declared hash, `context:check`, the dead-reference check and the reworded rule; `CLAUDE.md` unchanged ([audit summary](./slim-instructions-trial-audit-summary.md))
-- [ ] Phase 1, the rest: switch B support and the figures script
+- [x] (2026-12-17) Phase 1, the rest: switch B support (no switch file exists) and the figures script, which reproduced the §5.1 CI baseline
 - [ ] Phases 2 to 4 (not started)
 
 The 2026-12-17 update after the audits was not audited again. It records results and changes no start or stop rule.
@@ -56,6 +56,7 @@ The 2026-12-17 update after the audits was not audited again. It records results
 - D7: switch A waits for the longer, real-task test (§5.0). Rejected: starting on the short-task evidence while that test runs.
 - D8 (2026-12-17): the Round 4 result is recorded as the frozen rule gives it, and the start conditions are not edited to fit it. Rejected: reading L3 as excluded, because it was dropped after its result was known.
 
+- D10 (2026-12-17, building): compact input also needs a transcript whose `rounds` hold findings, so a transcript of another shape is never reduced to nothing. The figures tests are in `tests/slim-trial-figures.test.mjs`, and the byte-identical default is proved in `tests/final-review-input-profile.test.mjs` instead of the envelope-scope test.
 - D9 (2026-12-17): Louis answered §10. L1 is conditional, so the answer does not clear switch A: the frozen rule of the longer tests still says "worse" on Opus, and two more test tasks are running to settle it. The start and stop rules in §5.0 and §5.2 are unchanged.
 
 ## Outcomes & Retrospective
@@ -317,7 +318,9 @@ The table has no row that cancels a stop. So a clean supplementary result does n
 | Gemini cost, verdict, new findings | `--out` results, and the stored call rows | 50 code reviews in 21 days: 20 new findings, 1 refuted by the repo inventory. Cost on `gemini-4-neon` only: median $0.34 (n=40) |
 | Which input a review had | One new field in the existing result (`_envelope.inputProfile`) | |
 
-The baseline script's definitions are fixed before switch A in one read-only file, `docs/research/slim-instructions-trial/figures.mjs` (planned), run by hand at checkpoints. It must first reproduce the CI baseline above for the same dates; if it cannot, the trial does not start. It is deleted with the trial.
+The baseline script's definitions are fixed before switch A in one read-only file, `docs/research/slim-instructions-trial/figures.mjs`, run by hand at checkpoints. It must first reproduce the CI baseline above for the same dates; if it cannot, the trial does not start. It is deleted with the trial.
+
+**The baseline's own query.** 42 of 402 is distinct commits from `--status failure` plus those from `--status success`, up to 2026-12-17T01:10Z; `figures.mjs baseline` reproduces it. Counting the same window by the rules below gives 42 of 406, because the status queries leave out 4 runs that passed. The recorded baseline and the stop rules are unchanged.
 
 **Counting rules.** A CI result counts once per commit: the first completed run; cancelled runs are left out and counted. A review counts once per call of `gemini-review.mjs review` in the session transcripts, so a call that died before writing a result still counts. Its input type comes from the result, or else from the line printed before the provider call. If neither exists and the switch file was in that checkout, it counts as a compact review that failed, unless the call's own flags rule compact input out (§3.2: plan mode, round 2 or later, `--batch`, adjudicator-only, another provider). Each call must end in exactly one group: compact, today's input, or that failed group. Reviews that fell back to today's input are listed separately and not counted as compact.
 
@@ -378,19 +381,19 @@ A rule that is not measured never counts as a pass. If one is still not measured
 | `scripts/lib/claudemd/context-size.mjs` | modify | Optional `slimImport` in the strict schema |
 | `scripts/check-context-drift.mjs` | modify | Accept the declared import; `ctx/slim-import-invalid` |
 | `scripts/lib/doc-ref-inputs.mjs` | modify | Read the slim file when it is tracked |
-| `scripts/lib/final-review/input-profile.mjs` (planned) | create | `resolveInputProfile()`: reads the switch file, returns `{profile, projectFacts, reason}`; also the short prompt and `compactTranscript()` |
-| `tests/fixtures/final-review-input/compact-golden.json` (planned) | create | §9 P4: made-up transcript and the expected text |
-| `scripts/lib/final-review/repo-context-block.mjs` (planned) | create | The inventory block, moved out of the CLI unchanged |
+| `scripts/lib/final-review/input-profile.mjs` | create | `resolveInputProfile()`: reads the switch file, returns `{profile, projectFacts, reason}`; also the short prompt and `compactTranscript()` |
+| `tests/fixtures/final-review-input/compact-golden.json` | create | §9 P4: made-up transcript and the expected text |
+| `scripts/lib/final-review/repo-context-block.mjs` | create | The inventory block, moved out of the CLI unchanged |
 | `scripts/lib/final-review/envelope.mjs` | modify | Optional `transcriptView`, used only where the transcript is printed |
 | `scripts/lib/final-review/prompts.mjs` | modify | `getReviewPrompt({ base })`; no argument gives today's text |
 | `scripts/gemini-review.mjs` | modify | Resolve the profile once, pass it to the primary review only, record it |
 | `.requirements/overrides.json` | modify | Reword REQ-correctness-9cda66b1 |
 | `.requirements/ledger.json` | modify | The same entry, regenerated |
 | `docs/requirements-map.md` | modify | Regenerated |
-| `docs/research/slim-instructions-trial/figures.mjs` (planned) | create | Read-only figures, run by hand |
+| `docs/research/slim-instructions-trial/figures.mjs` | create | Read-only figures, run by hand |
 | `tests/check-context-drift.test.mjs` | modify | §9 P1, P2 |
 | `tests/doc-ref-liveness.test.mjs` | modify | §9 P3 |
-| `tests/final-review-input-profile.test.mjs` (planned) | create | §9 P4 to P7, P11 |
+| `tests/final-review-input-profile.test.mjs` | create | §9 P4 to P7, P11 |
 | `tests/final-review-envelope-scope.test.mjs` | modify | The default stays byte-identical |
 | `CLAUDE.md` | modify | Phase 2 only: import line and trial note |
 | `.audit-loop/final-review-input.json` | create | Phase 3 only: the switch |
@@ -402,7 +405,7 @@ Not changed: `AGENTS.md`, every gate contract, the path-scoped rules and their t
 
 ### 7b. Implementation Phases
 
-**Phase 1 — Inert support**: the checks, compact input, tests and figures script, with both switches off. The sync guard, its first part, is **done** (PR 732, `01ea50311`) and is not in this list. Files: `.requirements/overrides.json` (modify), `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify), `docs/reference/claude-slim-instructions.md` (create), `.claude-context-allowlist.json` (modify), `scripts/lib/claudemd/context-size.mjs` (modify), `scripts/check-context-drift.mjs` (modify), `scripts/lib/doc-ref-inputs.mjs` (modify), `scripts/lib/final-review/input-profile.mjs` (planned) (create), `scripts/lib/final-review/repo-context-block.mjs` (planned) (create), `scripts/lib/final-review/envelope.mjs` (modify), `scripts/lib/final-review/prompts.mjs` (modify), `scripts/gemini-review.mjs` (modify), `docs/research/slim-instructions-trial/figures.mjs` (planned) (create), `tests/check-context-drift.test.mjs` (modify), `tests/doc-ref-liveness.test.mjs` (modify), `tests/final-review-input-profile.test.mjs` (planned) (create), `tests/fixtures/final-review-input/compact-golden.json` (planned) (create), `tests/final-review-envelope-scope.test.mjs` (modify).
+**Phase 1 — Inert support**: the checks, compact input, tests and figures script, with both switches off. The sync guard, its first part, is **done** (PR 732, `01ea50311`) and is not in this list. Files: `.requirements/overrides.json` (modify), `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify), `docs/reference/claude-slim-instructions.md` (create), `.claude-context-allowlist.json` (modify), `scripts/lib/claudemd/context-size.mjs` (modify), `scripts/check-context-drift.mjs` (modify), `scripts/lib/doc-ref-inputs.mjs` (modify), `scripts/lib/final-review/input-profile.mjs` (create), `scripts/lib/final-review/repo-context-block.mjs` (create), `scripts/lib/final-review/envelope.mjs` (modify), `scripts/lib/final-review/prompts.mjs` (modify), `scripts/gemini-review.mjs` (modify), `docs/research/slim-instructions-trial/figures.mjs` (create), `tests/check-context-drift.test.mjs` (modify), `tests/doc-ref-liveness.test.mjs` (modify), `tests/final-review-input-profile.test.mjs` (create), `tests/fixtures/final-review-input/compact-golden.json` (create), `tests/final-review-envelope-scope.test.mjs` (modify).
 
 **Phase 2 — Switch A on**: after the start conditions in §5.0 (**not met**), the main checkout containing `01ea50311` (§3.5), and the undo rehearsal. Files: `CLAUDE.md` (modify).
 
@@ -461,7 +464,7 @@ Tests make no model calls. The full suite runs in CI only. After Phase 3 the fir
 - **L1 is conditional** on the longer tests allowing the trial. They do not today: **switch A is not cleared** (§5.0). The yes permits building Phase 1, which changes nothing while both switches are off.
 - **L7**: start now, with no waiting for the holidays. This removes the holiday delay only; the start conditions in §5.0 still apply.
 
-The table is kept as it was put to him.
+The table is kept as it was put to Louis.
 
 | | Question | Recommendation |
 |---|---|---|

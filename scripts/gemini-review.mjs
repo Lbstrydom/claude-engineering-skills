@@ -35,7 +35,8 @@ import { describeAzureRoute, describeTransportFailure } from './lib/azure-route-
 import { SHADOW_PROVIDER_SPECS, shadowModelMatchesFamily } from './lib/final-review/provider-specs.mjs';
 import { createOpenAIClient } from './lib/openai-client.mjs';
 import { createAnthropicClient } from './lib/anthropic-client.mjs';
-import { getRepoContext } from './lib/repo-context.mjs';
+import { buildRepoContextBlock } from './lib/final-review/repo-context-block.mjs';
+import { resolveInputProfile, inputProfileLine, compactTranscript, hasRounds, COMPACT_REVIEW_PROMPT } from './lib/final-review/input-profile.mjs';
 import { assertRepoRoot } from './lib/assert-repo-root.mjs';
 import { recordFinalReviewMarker, readGateEvidenceSnapshot, registerPendingReview } from './lib/final-review-marker.mjs';
 import { isRefuted } from './lib/audit/finding-verification.mjs';
@@ -269,6 +270,9 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
     transcript = { raw: transcriptContent };
   }
 
+  // Compact input (switch B) reaches the primary's full envelope only; every other call gets today's.
+  const compact = options.inputProfile?.profile === 'compact' && !reduced && !modelOverride && hasRounds(transcript);
+
   // Resolve the code-file set (final-review/scope.mjs owns the rules): `full` keeps the historical set, reduced scopes narrow to
   // the in-scope diff. The bundle's own modules (`isAuditInfraFile`) are withheld only when the audit did not admit them: the
   // reviewer inherits the audit's decision, so it never silently skips a file the audit was about (fleet p-…095b).
@@ -317,39 +321,9 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
     ].join('\n');
   }
 
-  // Adaptive repo-context (Phase 3 — adaptive-context-blast-radius): give
-  // the final reviewer the repo file inventory so it can FALSIFY factual
-  // "missing module" claims in the transcript instead of only judging the
-  // deliberation. T1 (with the changed files) for a code review; T0 for a
-  // plan review. Non-blocking — a failure just omits the block.
-  // Reduced scopes drop this block entirely (~8000 tokens) — it is the single
-  // largest bounded saving available, and a second reviewer working from the
-  // diff does not need a repo-wide inventory to find what the first missed.
-  let repoContextBlock = '';
-  if (!reduced) {
-    try {
-      const rc = getRepoContext({
-        tier: auditMode === 'plan' ? 'T0' : 'T1',
-        scope: auditMode === 'plan' ? 'plan' : 'diff',
-        targetPaths: changedFiles, baseDir: process.cwd(),
-      });
-      if (rc.block) {
-        repoContextBlock = `## Repository Context (tier ${rc.resolvedTier})\n${rc.block}`;
-      }
-      // LOG the structured coverage; never re-render it. `rc.block` already
-      // carries the one rendering (repo-context.mjs's one-rendering rule) —
-      // emitting it again here would put two differently-formatted coverage
-      // statements in front of the model. This line is for the OPERATOR.
-      if (rc.truncated) {
-        const dropped = (rc.coverage?.sections || [])
-          .filter((x) => x.state !== 'full')
-          .map((x) => `${x.id}=${x.state}(${x.shown}/${x.total})`).join(' ');
-        process.stderr.write(
-          `  [repo-context] tier ${rc.requestedTier}→${rc.resolvedTier} `
-          + `(~${rc.tokensEst} tok) TRUNCATED ${dropped || '(unitemised)'}\n`);
-      }
-    } catch { /* non-blocking */ }
-  }
+  // The repository inventory (lib/final-review/repo-context-block.mjs). Reduced scopes and the
+  // compact input profile leave it out.
+  const repoContextBlock = reduced || compact ? '' : buildRepoContextBlock({ auditMode, changedFiles });
 
   // `gap` only: the primary's findings, bounded + projected + labelled untrusted.
   const gapProjection = isNonBlindScope(envelopeScope)
@@ -361,7 +335,9 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
   // the truncation order for `thin`/`gap` are unit-testable without a CLI.
   const built = buildReviewEnvelope({
     scope: envelopeScope,
-    projectContext, planContent, repoContextBlock, scopeBlock,
+    projectContext: compact ? options.inputProfile.projectFacts : projectContext,
+    transcriptView: compact ? compactTranscript(transcript) : undefined,
+    planContent, repoContextBlock, scopeBlock,
     transcript, debtBlock,
     gapBlock: gapProjection?.block ?? '',
     // Truncation step 3: re-render the gap block smaller rather than slicing
@@ -401,6 +377,8 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
     gapFindings: gapProjection
       ? { included: gapProjection.included, omitted: gapProjection.omitted }
       : null,
+    // Recorded only when a switch file exists, so a repo without one gets the result it always got.
+    ...(options.inputProfile ? { inputProfile: compact ? 'compact' : 'today' } : {}),
   };
 
   const descriptor = PROVIDERS[provider];
@@ -418,7 +396,7 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
     sourceKind: 'REVIEWER',
     sourceName: selectedModel
   });
-  let systemPrompt = getReviewPrompt() + classificationBlock;
+  let systemPrompt = getReviewPrompt(compact ? { base: COMPACT_REVIEW_PROMPT } : {}) + classificationBlock;
   if (auditMode === 'plan') {
     systemPrompt += PLAN_MODE_BLOCK;
   }
@@ -904,6 +882,9 @@ async function main() {
   }
   // Bound to THIS transcript (run-id-recovery.mjs) — so it is read first.
   const runId = resolveReviewRunId({ cliRunId, auditMode, cloudEnabled: await isCloudEnabled(), transcriptContent, repoRoot: process.cwd() });
+  // Which input this review gets, said before any provider call (null: no switch file, nothing to say).
+  const inputProfile = resolveInputProfile({ repoRoot: process.cwd(), provider, model: PROVIDERS[provider].resolveModel(), auditMode, round, role, batch, transcriptContent });
+  if (inputProfile) process.stderr.write(inputProfileLine(inputProfile));
   await initAuditBrief();
   const projectContext = readProjectContext();
   const client = await buildClient(provider);
@@ -912,7 +893,7 @@ async function main() {
     // `--role adjudicator-only` routes through the sibling wrapper that
     // injects the role-specific system-prompt addendum; default (no --role)
     // is runReviewWithRetry, plus the settled-items block only on --round 2.
-    const roundOpts = { ...(prior ? { roundBlock: buildPriorRoundBlock(prior, round) } : {}), allowInfraScope };
+    const roundOpts = { ...(prior ? { roundBlock: buildPriorRoundBlock(prior, round) } : {}), allowInfraScope, ...(inputProfile ? { inputProfile } : {}) };
     // One review of one transcript; `--batch` calls it once per batch, with that batch's narrowed transcript.
     const reviewOne = async (transcriptContent) => {
       const r = role === 'adjudicator-only'
