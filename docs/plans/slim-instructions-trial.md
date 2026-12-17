@@ -21,7 +21,8 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 - [x] (2026-12-17) Longer tests, Round 4, read against §5.0: switch A **not cleared**
 - [ ] Two supplementary tasks by the test session (result goes in the marked place in §5.0)
 - [x] (2026-12-17) Louis decided §10: L1 to L6 yes as recommended (L1 conditional), L7 start without waiting for the holidays
-- [ ] The rest of Phase 1
+- [x] (2026-12-17) Phase 1, switch A support: the slim file, its declared hash, `context:check`, the dead-reference check and the reworded rule; `CLAUDE.md` unchanged ([audit summary](./slim-instructions-trial-audit-summary.md))
+- [ ] Phase 1, the rest: switch B support and the figures script
 - [ ] Phases 2 to 4 (not started)
 
 The 2026-12-17 update after the audits was not audited again. It records results and changes no start or stop rule.
