@@ -462,7 +462,7 @@ Tests make no model calls. The full suite runs in CI only. After Phase 3 the fir
 
 - **L1 to L6**: yes, as recommended below.
 - **L1 is conditional** on the longer tests allowing the trial. They do not today: **switch A is not cleared** (§5.0). The yes permits building Phase 1, which changes nothing while both switches are off.
-- **L7**: start now, with no waiting for the holidays. This removes the holiday delay only; the start conditions in §5.0 still apply.
+- **L7**: start now, with no waiting for the holidays. This removes the holiday delay only; the start conditions in §5.0 still apply. His only days off (2026-12-17): "holidays only afternoon of 24 and and 25", so the afternoon of 24 December and 25 December 2026; coding continues normally otherwise.
 
 The table is kept as it was put to him.
 
