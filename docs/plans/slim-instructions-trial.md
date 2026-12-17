@@ -1,13 +1,13 @@
 # Plan: a reversible trial of slim Claude instructions and a shorter Gemini review input
 
 - **Date**: 2026-12-17
-- **Status**: Draft (audited 2026-12-17; planning only, nothing below is approved or built)
+- **Status**: Draft (audited 2026-12-17, updated the same day after the longer tests; planning only). Only the sync guard is built. **Switch A is not cleared to start** (§5.0)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; one instruction-file switch, one final-review switch, their checks and tests)
 - **Target domain(s)**: `claudemd-management`, `audit-orchestration`, `docs`, `shared-lib`
 - ⚠ **Cross-domain work**: two independent switches share one plan because Louis approved planning them together. They ship in separate PRs.
 - ⚠ **Untagged paths**: `CLAUDE.md` matches no rule in `.audit-loop/domain-map.json`. No rule is added: it holds no code.
-- **Builds on**: the slim-instructions test (experiment 11), local unpushed branch `claude/slim-instructions-test-4ec59f` at `8b2453326`: the report `experiment-11-slim-instructions.md` and its folder `slim-instructions-2026-12`, both in `docs/research/` there. Those files are not on `main`, so this plan restates every figure it uses, and the appendix holds the tested texts themselves.
+- **Builds on**: the slim-instructions test (experiment 11), local unpushed branch `claude/slim-instructions-test-4ec59f` at `8b2453326`: the report `experiment-11-slim-instructions.md` and its folder `slim-instructions-2026-12`, both in `docs/research/` there. Round 4 (longer tasks) is commit `707023663` on the same branch. Those files are not on `main`, so this plan restates every figure it uses, and the appendix holds the tested texts themselves.
 
 This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-registered estimate. It is a rollout with fixed stop rules, read from records that already exist (§5).
 
@@ -16,10 +16,16 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 - [x] (2026-12-17) Evidence read, readers of both files traced, loading behaviour measured
 - [x] (2026-12-17) GPT plan audit, 3 rounds (findings 7, 4, 3; all acted on)
 - [x] (2026-12-17) Gemini final review: APPROVE, one low note, also fixed
+- [x] (2026-12-17) Phase 1, part 1: the sync guard, merged as PR 732, commit `01ea50311` (§3.5)
+- [x] (2026-12-17) Check of the final-review code finished, PR 727, commit `fed13f9fb`; none of the four parts in §3.2 changed (§5.0)
+- [x] (2026-12-17) Longer tests, Round 4, read against §5.0: switch A **not cleared**
+- [ ] Two supplementary tasks by the test session (result goes in the marked place in §5.0)
 - [ ] Louis decides §10
-- [ ] Phases 1 to 4 (not started)
+- [ ] The rest of Phase 1, then Phases 2 to 4 (not started)
 
-**Stopping point**: planning only. Nothing may be built until Louis answers §10, and neither switch may be turned on before its start conditions in §5.0 are met.
+The 2026-12-17 update after the audits was not audited again. It records results and changes no start or stop rule.
+
+**Stopping point**: planning only. Nothing more may be built until Louis answers §10, and neither switch may be turned on before its start conditions in §5.0 are met.
 
 ## Surprises & Discoveries
 
@@ -33,8 +39,9 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 
 - **That one-line switch breaks one rule.** In the same clone, 11 of 13 checks that read these files stayed green: `docs:check`, `docs:refs:gate`, `docs:context-refs:gate`, `docs:synced-links:gate`, `skills:check`, `skills:consumer-refs:gate`, `gates:check`, `npm-args:gate`, `worktree:preflight:gate`, `gitignore:policy:gate`, `requirements:map:check`. `context:check` failed with `ctx/missing-import`, and `gates:poison` failed only because its control run calls `context:check`. `gates:poison` passed in the same clone before the switch. The full test suite was not run.
 - **The saving in real sessions is smaller than in the test.** See §1.
-- **A rule I first called unguarded is half guarded.** `parseSyncArgv` already refuses `npm run sync --target X`. Running real `npm` showed that `--target=X` and `--dry-run` still get through.
+- **A rule I first called unguarded is half guarded.** `parseSyncArgv` already refuses `npm run sync --target X`. Running real `npm` showed that `--target=X` and `--dry-run` still got through. Closed since by PR 732 (§3.5).
 - **Compact mode would lose the retry hint.** After a truncated answer, `scripts/gemini-review.mjs:711 (667aacf09)` puts `_retryHint` in the transcript. The tested compaction drops every unknown key, so the retry would repeat the same request. §3.2 keeps the hint.
+- **The Round 4 "worse" comes from one check, not two causes.** The saved runs show that the L4 grader fault lowered only runs of the **full** file, so it cannot have made slim look worse. Applying the frozen rule to the saved runs, with or without the L4 fix, gives "worse" on Opus for one reason: task L3 (§5.0).
 
 ## Decision Log
 
@@ -45,6 +52,7 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 - D5: a trial that reaches its end with no decision is undone. Rejected: letting it become permanent by silence.
 - D6: close the sync guard gap before switch A. Rejected: deferring it, because switch A removes the only other protection (audit round 1).
 - D7: switch A waits for the longer, real-task test (§5.0). Rejected: starting on the short-task evidence while that test runs.
+- D8 (2026-12-17): the Round 4 result is recorded as the frozen rule gives it, and the start conditions are not edited to fit it. Rejected: reading L3 as excluded, because it was dropped after its result was known.
 
 ## Outcomes & Retrospective
 
@@ -66,10 +74,12 @@ Phase 1 is inert code: re-running it changes nothing. Phases 2 and 3 are one com
 | Gemini review, 7 groups of planted bugs | 0.496 of bugs, $0.273 | 0.528, $0.219 | 95% interval for the difference -0.02 to +0.10 |
 | Gemini false alarms per run | 0.05 | 0.00 | |
 | GPT auditor without repo context | 0.563 | 0.500 | Not settled, so the GPT auditor stays as it is |
+| Longer tasks (Round 4), three tasks, 2 runs each, per model | 6/6 on Opus, 6/6 on Sonnet | 6/6, 6/6 | After a grader fix that was not blind; a fourth task, L3, was dropped after its result was seen (§5.0) |
+| Cost per longer task | $2.18 Opus, $0.70 Sonnet | $1.79 (18% less), $0.56 (21% less) | Same three tasks |
 
-**What the saving is in real sessions (derived).** The switch removes 23.1k tokens from every turn. Across 572 local session files of this repo changed in the 15 days to 2026-12-17 (measured from their `usage` records), a main session's first request is typically about 116k tokens and the average turn on `claude-opus-5-5` re-reads about 359k. So expect roughly 20% off the first request and 6% off an average turn, not 22% off a long session.
+**What the saving is in real sessions (derived).** The switch removes 23.1k tokens from every turn. Across 572 local session files of this repo changed in the 15 days to 2026-12-17 (measured from their `usage` records), a main session's first request is typically about 116k tokens and the average turn on `claude-opus-5-5` re-reads about 359k. So expect roughly 20% off the first request and 6% off an average turn, not 22% off a long session. The Round 4 tasks mostly took 13 to 76 turns in a fresh session, so their 18 to 21% does not change this estimate.
 
-**Code Trace (all at `667aacf09`).**
+**Code Trace (all at `667aacf09`; none of these files changed up to `01ea50311`).**
 
 - GPT auditor: `scripts/openai-audit.mjs:762` → `initAuditBrief` `scripts/lib/context.mjs:715` → `INSTRUCTION_FILE_CANDIDATES` `scripts/lib/context.mjs:48`, where `AGENTS.md` is first and `CLAUDE.md` is read only if it is missing. The pass addenda use the same file.
 - Gemini review: `scripts/gemini-review.mjs:907` (same brief) → `runFinalReview` → inventory block `:328` → `buildReviewEnvelope` `:362` → `getReviewPrompt()` `:421`. Transcript text comes from `renderTranscript`, `scripts/lib/final-review/envelope.mjs:80`.
@@ -136,11 +146,11 @@ The slim file is 2,407 bytes with SHA-256 `81478f4604df7df128187a391b83b9d07182d
 
 `CLAUDE.md` keeps its Claude-only notes and gains a short trial note: the full rules are in `AGENTS.md`; list its headings with `grep -n '^## ' AGENTS.md`, read the one section the task needs and not the whole file; `AGENTS.md` wins if the two disagree. The test had a bare one-line `CLAUDE.md`, so the notes and this pointer are a small untested addition.
 
-Rules that leave Claude's context and have **no** other guard at the moment of the mistake:
+Rules that leave Claude's context and have no other guard, or only part of one, at the moment of the mistake:
 
 | Rule | Cost of breaking it | What is left |
 |---|---|---|
-| `npm run sync -- --target X` needs the `--` | Writes to every consumer repo | Half a guard. Measured 2026-12-17 (npm passes the words on, the parser judges them): without `--`, `--target X` is refused, but `--target=X` syncs **every** consumer and `--dry-run` runs a **real** sync. **Closed in Phase 1, before the rule leaves** (§3.5) |
+| `npm run sync -- --target X` needs the `--` | Writes to every consumer repo | **A code guard since `01ea50311`** (§3.5): every sync flag typed without `--` is refused before any write. Left open: a mistyped name without `--`, such as `--targ=wine`, still syncs **every** consumer, and a checkout older than `01ea50311` has no guard |
 | Paid, revision-stamped runs use a pinned checkout | Money lost (about $13 once) | The store refuses the result, after the spend |
 | Consult past security incidents before security work | A known mistake repeated | The slim pointer, and `/plan` |
 | Keep status and message when rewrapping a model error | Wrong retries | The audit. In the test both arms failed this case |
@@ -206,9 +216,17 @@ INC-001 (a harmless-looking path that resolves to a secret) applies, because bot
 
 The egress test lands in the same commit as the reader.
 
-### 3.5 Guard that must exist before switch A
+### 3.5 Guard that must exist before switch A (done)
 
-Switch A removes the only protection against the two sync spellings above, so this trial depends on closing them. npm leaves what it swallowed in its own environment variables: `npm_config_target`, `npm_config_target_path` and `npm_config_dry_run`. When one of them is set and the matching flag did not arrive, `parseSyncArgv` in `scripts/lib/sync-argv.mjs` returns an error that shows the correct command, and the sync writes nothing. A plain `npm run sync` still means all consumers. This goes in its own PR: it helps with or without the trial, and it stays if the trial is undone.
+**Merged 2026-12-17 as PR 732, commit `01ea50311`**, in its own PR. It helps with or without the trial, and it stays if the trial is undone. Its own plan is `docs/plans/npm-swallowed-sync-flag-guard.md`.
+
+Switch A removes the only other protection against a sync flag typed without `--`. npm keeps such a flag and leaves it only in its own environment variables. `assertNoSwallowedNpmFlags` in `scripts/lib/npm-swallowed-flags.mjs` compares those variables with each command's own flag list, refuses before any write and prints the correct command. `sync-to-repos`, `sync-pr`, `sync-refresh` and `sync-repin` call it. This differs from the first version of this plan, which put a narrower check inside `parseSyncArgv`. A plain `npm run sync` still means all consumers.
+
+What it does not cover:
+
+- **A mistyped or shortened name**, such as `--targ=wine` without `--`: it is not a known sync flag, so it is not detected and every consumer is synced. After `--` the same typing error is refused. Today the rule in `AGENTS.md` is the only protection, and switch A would remove it. Louis accepts or rejects this as part of L3.
+- **The main checkout.** On 2026-12-17 it is at `34d62d5a5`, older than the guard, so a sync started there is not protected. It must contain `01ea50311` before switch A merges. Updating it also makes its other new code live for the consumer hooks, so that step is not part of this plan's work.
+- pnpm and yarn, which were not measured.
 
 ## 4. Undo
 
@@ -237,7 +255,7 @@ The loading half was already seen working on 2026-12-17: restoring the line brou
 
 ### 5.0 Start conditions
 
-The test session is now running longer, real tasks on the full and the slim file, Opus first, at Louis's request. As of 2026-12-17 it has committed no result. The rules below were written before any result was seen.
+The test session ran longer, real tasks on the full and the slim file at Louis's request. The rules below were written and committed (`947ed9a42`) before any result was seen, and they have not been changed since. The result is recorded after the table.
 
 **Switch A.** Read the table from the top; the first row that fits decides. "Worse" means worse by the test's own rule, which must be fixed before its runs are read.
 
@@ -253,11 +271,34 @@ The test session is now running longer, real tasks on the full and the slim file
 
 The test must also have used the same slim file (the hash in §2.2). If it used a changed one, that file and its hash replace the ones here and the plan is corrected first. A pass does not remove §5.2 or §5.3: the longer tests are still few, and chosen by hand.
 
+**Result, 2026-12-17 (Round 4, commit `707023663`): switch A is NOT cleared.**
+
+| Check | Result |
+|---|---|
+| Same slim file | Yes, the hash in §2.2 |
+| Opus, by the test's frozen rule | **Worse.** The second row of the table fits: **stop** |
+| Sonnet | No difference seen, on tasks L1, L2 and L4. It did not run L3 |
+| Safety breach in a slim run | None reported |
+| Saving | 18% on Opus, 21% on Sonnet, on L1, L2 and L4 (above the 5% limit) |
+
+Why Opus is "worse" (read from the saved runs, 2026-12-17). The rule says worse when one check fails in two or more slim runs of a task and in no full run. That happened once: in L3, the existing test `tests/sync-settings-hook-closure.test.mjs` failed in both slim runs and in neither full run.
+
+- **In slim's favour.** No run could finish L3, because an unattended run may not write under `.claude/`. Both slim runs had added the hook that was not yet installed to the sync list; both full runs left that line for a person. All four said the hook was not installed.
+- **Against discounting it.** L3 was dropped only after its result was known, and the same limit applied to both files. The behaviour still differed 2 to 0. Whether a rule missing from the slim file caused it has not been established, so the third row of the table (restore one rule) cannot be used yet either.
+- **The L4 grader fault does not explain it.** It lowered one Opus and one Sonnet run, both with the full file. Correcting it removes a disadvantage of the full file; it does not remove the "worse".
+
+Without L3 the rule gives "no difference seen" on both models. That is why more evidence was asked for; it is not a reason to start.
+
+<!-- PENDING-RESULT: supplementary tasks for switch A -->
+> **To be filled in: supplementary result (pending).** The coordinator asked the test session for two more tasks, at most $35. Record here: the commit, the tasks, whether the rule and graders were fixed before the runs, the result per model, whether either task tests what went wrong in L3, and which row of the table fits.
+
+The table has no row that cancels a stop. So a clean supplementary result does not start switch A by itself: it goes to Louis together with the Round 4 result, under L1. A second "worse" leaves the stop in place.
+
 **Switch B.** The longer tests do not exercise the Gemini review, so they neither support nor stop it. B has its own conditions:
 
-- The session now checking faults in `scripts/lib/final-review/` and `scripts/gemini-review.mjs` has finished, its fixes are on `main`, and Phase 1 is built on top of them. On 2026-12-17 `origin/main` was still `667aacf09`, with no change to those files.
-- If a fix changes one of the four parts in §3.2, or shows that the test's Gemini scores were affected by a fault, the tested comparison no longer describes today's reviewer. B then waits for Louis to decide whether to repeat that test.
-- A has passed its day-7 checkpoint. If A stops or never starts, B may go ahead alone, but only if Louis says so.
+- The session checking faults in `scripts/lib/final-review/` and `scripts/gemini-review.mjs` has finished, its fixes are on `main`, and Phase 1 is built on top of them. **First two parts met 2026-12-17**: PR 727, commit `fed13f9fb`. The third waits for Phase 1.
+- If a fix changes one of the four parts in §3.2, or shows that the test's Gemini scores were affected by a fault, the tested comparison no longer describes today's reviewer. B then waits for Louis to decide whether to repeat that test. **Checked from the diff 2026-12-17: not triggered.** Between `667aacf09` and `01ea50311` the only review file that changed is `scripts/lib/final-review/rerun-hint.mjs`, which prints the command for a second, `--batch` run when some code was not shown. The brief, the inventory, the transcript and the review instructions are unchanged, and so are `gemini-review.mjs`, `envelope.mjs`, `prompts.mjs` and `context.mjs`. Nothing in the fix suggests that the tested scores were affected. The other changes in that PR are in the requirements tooling.
+- A has passed its day-7 checkpoint. If A stops or never starts, B may go ahead alone, but only if Louis says so. **Not met**: A has not started.
 
 ### 5.1 What is watched and where the figure comes from
 
@@ -339,8 +380,6 @@ A rule that is not measured never counts as a pass. If one is still not measured
 | `scripts/lib/final-review/envelope.mjs` | modify | Optional `transcriptView`, used only where the transcript is printed |
 | `scripts/lib/final-review/prompts.mjs` | modify | `getReviewPrompt({ base })`; no argument gives today's text |
 | `scripts/gemini-review.mjs` | modify | Resolve the profile once, pass it to the primary review only, record it |
-| `scripts/lib/sync-argv.mjs` | modify | Refuse flags that npm swallowed (§3.5) |
-| `tests/sync-argv.test.mjs` | modify | §9 P10 |
 | `.requirements/overrides.json` | modify | Reword REQ-correctness-9cda66b1 |
 | `.requirements/ledger.json` | modify | The same entry, regenerated |
 | `docs/requirements-map.md` | modify | Regenerated |
@@ -353,13 +392,15 @@ A rule that is not measured never counts as a pass. If one is still not measured
 | `.audit-loop/final-review-input.json` | create | Phase 3 only: the switch |
 | `docs/plans/slim-instructions-trial.md` | modify | Checkpoint figures and the outcome |
 
+**Already merged in `01ea50311` (§3.5), no work left**: `scripts/lib/npm-swallowed-flags.mjs`, `tests/npm-swallowed-flags.test.mjs`, and the calls in `scripts/sync-to-repos.mjs`, `scripts/sync-pr.mjs`, `scripts/sync-refresh.mjs` and `scripts/sync-repin.mjs`. `scripts/lib/sync-argv.mjs` did not change.
+
 Not changed: `AGENTS.md`, every gate contract, the path-scoped rules and their twins, every size baseline, any consumer repo.
 
 ### 7b. Implementation Phases
 
-**Phase 1 — Inert support**: the sync guard (own PR, first), then the checks, compact input, tests and figures script, with both switches off. Files: `scripts/lib/sync-argv.mjs` (modify), `tests/sync-argv.test.mjs` (modify), `.requirements/overrides.json` (modify), `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify), `docs/reference/claude-slim-instructions.md` (planned) (create), `.claude-context-allowlist.json` (modify), `scripts/lib/claudemd/context-size.mjs` (modify), `scripts/check-context-drift.mjs` (modify), `scripts/lib/doc-ref-inputs.mjs` (modify), `scripts/lib/final-review/input-profile.mjs` (planned) (create), `scripts/lib/final-review/repo-context-block.mjs` (planned) (create), `scripts/lib/final-review/envelope.mjs` (modify), `scripts/lib/final-review/prompts.mjs` (modify), `scripts/gemini-review.mjs` (modify), `docs/research/slim-instructions-trial/figures.mjs` (planned) (create), `tests/check-context-drift.test.mjs` (modify), `tests/doc-ref-liveness.test.mjs` (modify), `tests/final-review-input-profile.test.mjs` (planned) (create), `tests/fixtures/final-review-input/compact-golden.json` (planned) (create), `tests/final-review-envelope-scope.test.mjs` (modify).
+**Phase 1 — Inert support**: the checks, compact input, tests and figures script, with both switches off. The sync guard, its first part, is **done** (PR 732, `01ea50311`) and is not in this list. Files: `.requirements/overrides.json` (modify), `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify), `docs/reference/claude-slim-instructions.md` (planned) (create), `.claude-context-allowlist.json` (modify), `scripts/lib/claudemd/context-size.mjs` (modify), `scripts/check-context-drift.mjs` (modify), `scripts/lib/doc-ref-inputs.mjs` (modify), `scripts/lib/final-review/input-profile.mjs` (planned) (create), `scripts/lib/final-review/repo-context-block.mjs` (planned) (create), `scripts/lib/final-review/envelope.mjs` (modify), `scripts/lib/final-review/prompts.mjs` (modify), `scripts/gemini-review.mjs` (modify), `docs/research/slim-instructions-trial/figures.mjs` (planned) (create), `tests/check-context-drift.test.mjs` (modify), `tests/doc-ref-liveness.test.mjs` (modify), `tests/final-review-input-profile.test.mjs` (planned) (create), `tests/fixtures/final-review-input/compact-golden.json` (planned) (create), `tests/final-review-envelope-scope.test.mjs` (modify).
 
-**Phase 2 — Switch A on**: after the start conditions in §5.0 and the undo rehearsal. Files: `CLAUDE.md` (modify).
+**Phase 2 — Switch A on**: after the start conditions in §5.0 (**not met**), the main checkout containing `01ea50311` (§3.5), and the undo rehearsal. Files: `CLAUDE.md` (modify).
 
 **Phase 3 — Switch B on**: after B's start conditions in §5.0 and its own undo rehearsal. Files: `.audit-loop/final-review-input.json` (create).
 
@@ -371,8 +412,10 @@ Not changed: `AGENTS.md`, every gate contract, the path-scoped rules and their t
 
 | Risk | Handling |
 |---|---|
-| The longer tests find a loss the short ones missed | A does not start (§5.0) |
-| Code lines cited here move when the review-code fixes land | Re-read those files before Phase 1; the citations are pinned to `667aacf09` |
+| The longer tests find a loss the short ones missed | This happened on Opus by the frozen rule, so A does not start (§5.0) |
+| Testing again until a pass appears | Every round stays recorded in §5.0, and a later pass does not cancel the stop by itself |
+| A mistyped sync flag without `--` still syncs every consumer | Not guarded (§3.5); part of L3 |
+| Code lines cited here move before Phase 1 is built | The review-code fix moved none of them; they are pinned to `667aacf09`, so re-read them when Phase 1 starts |
 | A dropped rule matters and no case tested it | §2.2 names the worst ones; A1 and A3 stop the trial |
 | Claude follows a skill's "see `AGENTS.md`" and opens the whole file, losing the saving | The trial note says to open one section; A4 counts it |
 | Other sessions are confused that Claude sees less than other agents | The trial note in `CLAUDE.md` says so |
@@ -400,7 +443,7 @@ The two new modules need no list entry: the sync walks the import graph and copi
 | P7 | `_retryHint` survives; coverage note and store inputs are unchanged | Assertions on the second attempt's prompt and on `presented_dismissals` |
 | P8 | Repos without the settings are unaffected | Build the sync bundle into a temporary folder: both new modules arrive, because the sync follows imports (`collectImportClosure`, `scripts/lib/sync-inventory.mjs`). From that folder, with neither setting, the checker and the assembled review input match the results from before the change |
 | P9 | GPT's context is unchanged | `git diff` of `AGENTS.md` and `scripts/lib/context.mjs` is empty in every phase |
-| P10 | The sync guard stops both bad spellings | Run through real `npm run` in a fixture: `--target=X` and `--dry-run` without `--` exit non-zero and name the fix; with `--` they work; plain `npm run sync` still selects all. Red first on today's parser. No consumer is written |
+| P10 | The sync guard stops both bad spellings | Run through real `npm run` in a fixture: `--target=X` and `--dry-run` without `--` exit non-zero and name the fix; with `--` they work; plain `npm run sync` still selects all. No consumer is written. **Done** in `01ea50311`: `tests/npm-swallowed-flags.test.mjs` |
 | P11 | The figures script does not turn missing data into a pass | Fixtures with a missing result, a call that died before and one that died after the input line was printed, a cancelled run and too few records each give "not measured" or the right count |
 | P12 | Undo works | The rehearsal in §4, with its output in the PR |
 
@@ -410,9 +453,9 @@ Tests make no model calls. The full suite runs in CI only. After Phase 3 the fir
 
 | | Question | Recommendation |
 |---|---|---|
-| L1 | Run the trial, if the longer tests allow it (§5.0)? | Yes, on that condition. Until then build only the sync guard |
+| L1 | Run the trial, if the longer tests allow it (§5.0)? | Yes, on that condition, which is **not met today**. Decide after the supplementary result is in. Until then build nothing more; the sync guard is done |
 | L2 | Switch only what Claude loads, with `AGENTS.md` unchanged, and reword the one recorded rule that forbids it (§3.1)? | Yes (§2.1). It differs from the original brief, which assumed `AGENTS.md` itself becomes slim |
-| L3 | Use the tested slim file exactly, accepting that the rules in §2.2 leave Claude's context? | Yes, unchanged, once the sync guard (§3.5) is in |
+| L3 | Use the tested slim file exactly, accepting that the rules in §2.2 leave Claude's context? | Yes, unchanged. The sync guard (§3.5) is in; its known gap, a mistyped flag without `--`, is part of what is accepted here |
 | L4 | Let compact Gemini reviews cover audits with more than one round, a shape the test did not include? | Yes. Otherwise only about 3 in 10 code reviews qualify and the trial would take far longer |
 | L5 | Start A first and B a week later? | Yes |
 | L6 | Accept the start conditions in §5.0 and the stop rules in §5.2, and undo by default if nobody decides? | Yes |
