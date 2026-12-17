@@ -11,13 +11,15 @@
  */
 import { callOpenAI } from '../brainstorm/openai-adapter.mjs';
 import { resolveModel } from '../model-resolver.mjs';
-import { GAP_CLASSES, GapAssessmentSchema } from './schema.mjs';
+import { GAP_CLASSES, GapAssessmentSchema, isDegradedGapAssessment } from './schema.mjs';
 import { parseLlmJson } from './llm-json.mjs';
+
+export { isDegradedGapAssessment };
 
 // One assessment is ~50-70 output tokens; 16k comfortably covers a few
 // hundred candidates. Beyond that the prompt needs true batching — a
 // documented Phase-2 item (plan §8). Until then an over-large candidate
-// set degrades loudly to all-`none` rather than silently truncating.
+// set degrades loudly to all-unassessed rather than silently truncating.
 const GAP_MAX_OUTPUT_TOKENS = 16_000;
 
 export const GAP_PROMPT = `You are gap-analysing extracted DE-FACTO requirements. For EACH requirement
@@ -39,7 +41,8 @@ Output STRICT JSON ONLY:
 
 /**
  * Classify each candidate's gap. Advisory — on any failure, returns a
- * benign all-`none` assessment set rather than throwing (#16).
+ * placeholder set (`isDegradedGapAssessment`) rather than throwing (#16); the
+ * ledger stores a placeholder as `gap: null`, never as `none`.
  *
  * @param {object[]} candidates - `RequirementCandidate`s
  * @param {{timeoutMs?: number, onResult?: (r: object) => void, call?: Function}} [opts] `onResult` sees the raw provider result (cost);
@@ -70,19 +73,19 @@ export async function classifyGaps(candidates, { timeoutMs = 120_000, onResult, 
       // Advisory pass — degrade rather than block (#16) — but LOUDLY: a
       // silent all-`none` set would hide a systematic LLM outage (audit
       // H1/H3). The `none` fallback still records the reason in rationale.
-      process.stderr.write(`  [requirements] WARN: gap-challenge LLM ${r.state} — degraded: all ${candidates.length} candidate(s) marked gap:'none' (advisory pass not run)\n`);
+      process.stderr.write(`  [requirements] WARN: gap-challenge LLM ${r.state} — degraded: all ${candidates.length} candidate(s) left unassessed (advisory pass not run)\n`);
       return benign(`gap-challenge LLM ${r.state}`);
     }
     parsed = parseLlmJson(r.text);
   } catch (err) {
-    process.stderr.write(`  [requirements] WARN: gap-challenge degraded — ${err.message} (all ${candidates.length} candidate(s) marked gap:'none')\n`);
+    process.stderr.write(`  [requirements] WARN: gap-challenge degraded — ${err.message} (all ${candidates.length} candidate(s) left unassessed)\n`);
     return benign('gap-challenge errored');
   }
 
   // Top-level shape guard (audit M3) — a response lacking the `assessments`
   // array is malformed; degrade loudly rather than silently to `[]`.
   if (!Array.isArray(parsed?.assessments)) {
-    process.stderr.write(`  [requirements] WARN: gap-challenge response missing an 'assessments' array — degraded: all ${candidates.length} candidate(s) marked gap:'none'\n`);
+    process.stderr.write(`  [requirements] WARN: gap-challenge response missing an 'assessments' array — degraded: all ${candidates.length} candidate(s) left unassessed\n`);
     return benign('gap-challenge malformed response');
   }
 
@@ -116,44 +119,6 @@ export async function classifyGaps(candidates, { timeoutMs = 120_000, onResult, 
   return candidates.map((c) => byId.get(c.id) || {
     requirementId: c.id, gap: 'none', conflictsWith: [], rationale: 'not assessed',
   });
-}
-
-/**
- * True when a persisted `gap` assessment is a DEGRADED placeholder, never a
- * genuine LLM judgement — i.e. it came from one of `classifyGaps`'s `benign()`
- * fallbacks, not from a parsed response.
- *
- * **Why this exists.** `classifyGaps` makes ONE unbatched LLM call over every
- * candidate handed to it, and the module's own comment already named the
- * ceiling: "~50-70 output tokens per assessment; 16k comfortably covers a few
- * hundred candidates... an over-large set degrades loudly to all-`none`."
- * Measured against the 2026-08-12 whole-repo extract: 8 of 10 tranches (up to
- * 1,460 candidates each) exceeded that ceiling, and `gap:'none'` — the SAME
- * value a genuinely sound, LLM-assessed invariant gets — is indistinguishable
- * from "never assessed" without reading `rationale`. Of 4,051 ledger entries,
- * 2,083 (51%) carried exactly this placeholder. `needs-review` in the ledger
- * (14 entries) was therefore drawn from the ~2,000 candidates small enough to
- * actually get assessed, not from the whole ledger — a believable false zero
- * hiding behind a real-looking status count.
- *
- * Matched on RATIONALE, not on `gap: 'none'` alone, because `'none'` is also
- * the correct, genuine verdict for a sound invariant — collapsing the two
- * would either flag every clean requirement for re-review (false positives
- * drowning the real signal) or, read the other way round, do nothing at all.
- * The degraded markers are exact strings `classifyGaps` itself emits — no
- * genuine LLM rationale can collide with them, since the prompt's own example
- * output never uses the literal phrase "gap-challenge" and the code coerces
- * every other malformed case to one of these same fixed strings.
- *
- * @param {{gap?: string, rationale?: string}|null|undefined} gap
- * @returns {boolean}
- */
-export function isDegradedGapAssessment(gap) {
-  if (!gap) return true; // no assessment at all — never ran
-  const r = String(gap.rationale ?? '');
-  return r === 'not assessed'
-    || r === 'coerced — malformed assessment'
-    || r.startsWith('gap-challenge ');
 }
 
 /**

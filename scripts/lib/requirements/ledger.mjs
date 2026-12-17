@@ -13,11 +13,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { jaccardSimilarity } from '../ledger.mjs';
-import { RequirementsLedgerSchema, withAssertion } from './schema.mjs';
+import { RequirementsLedgerSchema, withAssertion, isDegradedGapAssessment } from './schema.mjs';
 
 export const LEDGER_PATH = '.requirements/ledger.json';
 const ALIAS_SIM_THRESHOLD = 0.6;
 const CONFIDENCE_RANK = { low: 0, medium: 1, high: 2 };
+/** The gap classes that hold a rule at `needs-review`. */
+const REVIEW_GAPS = ['contradictory', 'observed-but-unintended'];
 
 const norm = (a) => String(a).toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.;,]+$/, '').trim();
 
@@ -102,7 +104,7 @@ export function deriveIndex(ledger) {
  */
 export function inferAmbiguousFromStatus(req) {
   return req.status === 'needs-review'
-    && !['contradictory', 'observed-but-unintended'].includes(req.gap?.gap);
+    && !REVIEW_GAPS.includes(req.gap?.gap);
 }
 
 /**
@@ -115,7 +117,7 @@ export function inferAmbiguousFromStatus(req) {
 export function statusFor({ req, gap, override, ambiguous }) {
   if (override?.decision === 'accept') return 'active';
   if (ambiguous) return 'needs-review';            // split/merge/ambiguous identity (audit R2-M3)
-  if (gap && (gap.gap === 'contradictory' || gap.gap === 'observed-but-unintended')) {
+  if (REVIEW_GAPS.includes(gap?.gap)) {
     return 'needs-review';                          // a suspected bug never becomes an enforced invariant (audit G1)
   }
   if ((req.seenInRuns || 1) < 2) return 'inferred-only';
@@ -318,7 +320,10 @@ export function reconcile({
     const seenInRuns = Math.max(cand.seenInRuns || 1, ...group.map((p) => p.seenInRuns || 0));
     const confidence = group.reduce((best, p) => (CONFIDENCE_RANK[p.confidence] > CONFIDENCE_RANK[best] ? p.confidence : best), cand.confidence);
 
-    const gap = gapById.get(cand.id) || null;
+    // A placeholder is not a verdict: record "not assessed" (null), except that it never clears a recorded review verdict.
+    const fresh = gapById.get(cand.id);
+    const gap = !isDegradedGapAssessment(fresh) ? fresh
+      : group.map((p) => p.gap).find((g) => REVIEW_GAPS.includes(g?.gap)) ?? null;
     const req = {
       ...withAssertion(cand, override?.assertion || cand.assertion),
       id: frozenId,
@@ -375,7 +380,8 @@ export function applyGapAssessments(targets, assessments, overrides = {}, { cons
   for (const req of targets) {
     const a = byId.get(req.id);
     if (!a) throw new Error(`no assessment for ${req.id} — contract violation`);
-    const reviewGap = ['contradictory', 'observed-but-unintended'].includes(req.gap?.gap);
+    if (isDegradedGapAssessment(a)) continue;   // nothing was judged: leave the entry as it is
+    const reviewGap = REVIEW_GAPS.includes(req.gap?.gap);
     const wasAmbiguous = !assumeUnambiguous && (inferAmbiguousFromStatus(req)
       || (conservativeAmbiguity && req.status === 'needs-review' && reviewGap));
     req.gap = { ...a, requirementId: req.id };

@@ -39,6 +39,7 @@ const LOCK = `${REQ_DIR}/.lock`;
 const HELP = `requirements — extract / reconcile / index / render the de-facto requirements ledger
 
   node scripts/requirements.mjs extract --files <a,b,...> [--runs 2]
+      exit 3: files written, but the gap pass did not cover every candidate (reconcile, then reassess-gaps)
   node scripts/requirements.mjs reconcile
   node scripts/requirements.mjs reassess-gaps [--dry-run] [--ids <REQ-a,REQ-b>] [--with <REQ-c>] [--assume-unambiguous]
   node scripts/requirements.mjs index [--json]
@@ -101,7 +102,7 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
     runs = n;
   }
 
-  await withFileLock(path.join(baseDir, LOCK), {}, async () => {
+  return withFileLock(path.join(baseDir, LOCK), {}, async () => {
     const sourceSha = gitSha(baseDir);
     // Strict and FIRST: an unusable ledger must stop the run before any paid call.
     const ledger = loadLedger({ baseDir, strict: true });
@@ -140,7 +141,10 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
       process.stderr.write(`  [requirements] WARN: ${pairing.fallbackGroups}/${pairing.groups} pairing group(s) FAILED and used the word-overlap rule — duplicates there may remain\n`);
     }
     process.stderr.write(`  [requirements] cost (measured): extraction ${describeCost(ex.usage)} + gaps ${describeCost(gapUsage)} + pairing ${describeCost(pairing.usage)} = ${describeCost(sumUsage(ex.usage, gapUsage, pairing.usage))}\n`);
-    process.stdout.write(`extracted ${candidates.length} candidates → ${CANDIDATES} + ${GAPS}\n`);
+    const gapUnassessed = gaps.filter(isDegradedGapAssessment).length;
+    process.stdout.write(`extracted ${candidates.length} candidates → ${CANDIDATES} + ${GAPS}`
+      + `${gapUnassessed ? ` — DEGRADED: ${gapUnassessed} not gap-assessed (run reconcile, then reassess-gaps)` : ''}\n`);
+    return { gapUnassessed };
   });
 }
 
@@ -410,7 +414,13 @@ async function main() {
   if (mode === 'extract' || mode === 'reconcile' || mode === 'reassess-gaps') {
     fs.mkdirSync(path.join(baseDir, REQ_DIR), { recursive: true });
   }
-  if (mode === 'extract') return cmdExtract(argv.slice(1), baseDir);
+  if (mode === 'extract') {
+    // 3 = the files were written but the gap pass did not cover every candidate. Set here, not in `cmdExtract`, which the
+    // refresh also calls in-process.
+    const { gapUnassessed } = await cmdExtract(argv.slice(1), baseDir);
+    if (gapUnassessed > 0) process.exitCode = 3;
+    return;
+  }
   if (mode === 'reconcile') return cmdReconcile(argv.slice(1), baseDir);
   if (mode === 'reassess-gaps') return cmdReassessGaps(argv.slice(1), baseDir);
   if (mode === 'index') return cmdIndex(argv.slice(1), baseDir);

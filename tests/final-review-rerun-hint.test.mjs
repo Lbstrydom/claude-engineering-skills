@@ -40,6 +40,15 @@ describe('buildRerunHint (upstream 2c7f5d78)', () => {
     assert.equal(h.argv.filter((a) => a === '--no-clobber').length, 1);
   });
 
+  test('the script it names exists where the tooling is installed: a consumer keeps it under scripts/.claude-skills/', () => {
+    // A literal `scripts/gemini-review.mjs` is not rewritten by the sync (it only rewrites a contiguous `node scripts/…`),
+    // so the path must come from where this module sits, seen from the caller's directory.
+    const cwd = fileURLToPath(new URL('../scripts/lib/', import.meta.url));
+    const h = buildRerunHint(['review', 'p.md', 't.json'], partial, { exists: never, epoch: 7, cwd });
+    assert.equal(h.argv[1], '../gemini-review.mjs');
+    assert.ok(fs.existsSync(path.resolve(cwd, h.argv[1])));
+  });
+
   test('spaces and shell metacharacters survive: the rendered command round-trips through a POSIX shell', () => {
     const nasty = "dir with space/p'l$an`x`.md";
     const h = buildRerunHint(['review', nasty, 't.json', '--out', 'o.json'], partial, { exists: never });
