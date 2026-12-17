@@ -6,6 +6,8 @@
  *
  * @module scripts/lib/final-review/input-profile
  */
+import fsDefault from 'node:fs';
+import path from 'node:path';
 import { z } from 'zod';
 import { readClassifiedFile } from '../path-validation.mjs';
 
@@ -45,12 +47,18 @@ export function compactTranscript(transcript) {
 /** A transcript compaction cannot empty: a JSON object whose rounds carry findings lists. */
 export function hasRounds(transcript) {
   return Array.isArray(transcript?.rounds) && transcript.rounds.length > 0
-    && transcript.rounds.every((r) => r && typeof r === 'object' && Array.isArray(r.findings));
+    && transcript.rounds.every((r) => Array.isArray(r?.findings) && r.findings.every((f) => f !== null && typeof f === 'object'));
 }
 
-function readSwitch(repoRoot) {
-  const read = readClassifiedFile({ repoRoot, candidate: SWITCH_FILE });
-  if (!read.ok) return read.reason === 'not-found' ? null : { bad: read.reason };
+/** null only when there is no switch file: one that cannot be read is bad, and never stops the review. */
+function readSwitch(repoRoot, fs) {
+  let read;
+  try { read = readClassifiedFile({ repoRoot, candidate: SWITCH_FILE, fs }); }
+  catch (err) { return { bad: `cannot be read: ${err.code ?? 'error'}` }; }
+  if (!read.ok) {
+    if (read.reason !== 'not-found') return { bad: read.reason };
+    return fs.existsSync(path.join(repoRoot, SWITCH_FILE)) ? { bad: 'cannot be opened' } : null;
+  }
   let json;
   try { json = JSON.parse(read.content); } catch { return { bad: 'not valid JSON' }; }
   const parsed = SwitchSchema.safeParse(json);
@@ -74,8 +82,8 @@ function outsideReason({ provider, model, models, auditMode, round, role, batch,
  * @returns {null | {profile: 'compact', projectFacts: string, reason: string}
  *   | {profile: 'today', projectFacts: null, reason: string}} null when there is no switch file.
  */
-export function resolveInputProfile({ repoRoot, provider, model, auditMode, round = null, role = null, batch = false, transcriptContent }) {
-  const file = readSwitch(repoRoot);
+export function resolveInputProfile({ repoRoot, provider, model, auditMode, round = null, role = null, batch = false, transcriptContent, fs = fsDefault }) {
+  const file = readSwitch(repoRoot, fs);
   if (file === null) return null;
   const today = (reason) => ({ profile: 'today', projectFacts: null, reason });
   if (file.bad) return today(`WARNING: ${SWITCH_FILE} cannot be used (${file.bad})`);

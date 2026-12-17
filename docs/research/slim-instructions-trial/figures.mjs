@@ -2,7 +2,7 @@
 /**
  * @fileoverview Read-only figures for the slim-instructions trial (docs/plans/slim-instructions-trial.md
  * §5.1), run by hand at checkpoints and deleted with the trial. Writes nothing; calls only `gh run list`
- * and `git show`. A figure with too few records is "not measured", never a pass.
+ * `git log` and `git show`. A figure with too few records is "not measured", never a pass.
  *
  *   node docs/research/slim-instructions-trial/figures.mjs baseline
  *   node docs/research/slim-instructions-trial/figures.mjs ci --since 2027-01-04 --until 2027-01-18
@@ -43,12 +43,20 @@ export function baselineCount(failureRuns, successRuns, { since, until }) {
   return { failed, commits: failed + heads(successRuns) };
 }
 
-/** Stop rule A2 over the slim commits in order. */
-export function judgeA2(slimCommits) {
+/** A pass over an incomplete record set is no pass; a stop stands, since more records cannot undo it. */
+export function unproven(judged, missing) {
+  return missing && judged.state === 'passed' ? { ...judged, state: 'not measured', note: missing } : judged;
+}
+
+/** Stop rule A2 over the slim commits, taken from all commits in order. */
+export function judgeA2(commits) {
   const at = (n, limit) => {
-    if (slimCommits.length < n) return { state: 'not measured', have: slimCommits.length, need: n };
-    const failed = slimCommits.slice(0, n).filter((c) => c.failed).length;
-    return { state: failed >= limit ? 'stopped' : 'passed', failed, of: n };
+    const slim = commits.filter((c) => c.side === 'slim');
+    if (slim.length < n) return { state: 'not measured', have: slim.length, need: n };
+    const window = slim.slice(0, n);
+    const failed = window.filter((c) => c.failed).length;
+    const unknown = commits.slice(0, commits.indexOf(window[n - 1])).filter((c) => c.side === 'unknown').length;
+    return unproven({ state: failed >= limit ? 'stopped' : 'passed', failed, of: n }, unknown && `${unknown} commits before the ${n}th slim one have no known side`);
   };
   return { first40: at(40, 10), first60: at(60, 13) };
 }
@@ -78,7 +86,17 @@ function ghRuns(since, extra = []) {
 
 // ── Sessions (A1, A4) ────────────────────────────────────────────────────────
 
-const parseLines = (text) => text.split('\n').flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } });
+/** Entries, and how many lines did not parse. A last line with no newline is still being written. */
+export function parseLines(text) {
+  const lines = text.split('\n');
+  lines.pop();
+  const entries = [];
+  let bad = 0;
+  for (const line of lines.filter(Boolean)) {
+    try { entries.push(JSON.parse(line)); } catch { bad++; }
+  }
+  return { entries, bad };
+}
 
 /** What one transcript shows: which instructions loaded, the first request's size, whole reads of AGENTS.md. */
 export function sessionFacts(entries) {
@@ -155,8 +173,24 @@ export function judgeReviews(calls) {
   return { count, B3, B4, newFindings, B2: { state: 'not measured', note: 'read each compact review\'s "missing" claims by hand' } };
 }
 
-const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
-const readText = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
+const readText = (p) => fs.readFileSync(p, 'utf8');
+
+/**
+ * `map` over one transcript at a time (together they do not fit in memory); `unread` says what could not
+ * be read, so no figure passes over a hole.
+ */
+export function loadTranscripts(files, map, read = readText) {
+  let badLines = 0;
+  let badFiles = 0;
+  const all = files.flatMap((f) => {
+    try {
+      const parsed = parseLines(read(f));
+      badLines += parsed.bad;
+      return [map(parsed.entries)];
+    } catch { badFiles++; return []; }
+  });
+  return { all, unread: badLines + badFiles ? `${badLines} transcript lines and ${badFiles} files could not be read` : null };
+}
 
 /** Every `gemini-review.mjs review` call in one transcript, with what it left behind. */
 export function reviewCalls(entries, { since = '' } = {}) {
@@ -165,7 +199,7 @@ export function reviewCalls(entries, { since = '' } = {}) {
   for (const e of entries) {
     for (const b of Array.isArray(e.message?.content) ? e.message.content : []) {
       if (b.type === 'tool_use' && REVIEW_CALL.test(b.input?.command ?? '') && (e.timestamp ?? '') >= since) {
-        const call = { command: b.input.command, cwd: e.cwd ?? '.', output: '' };
+        const call = { command: b.input.command, cwd: e.cwd ?? '.', at: e.timestamp ?? '', id: b.id, output: '' };
         pending.set(b.id, call);
         calls.push(call);
       } else if (b.type === 'tool_result' && pending.has(b.tool_use_id)) {
@@ -176,14 +210,49 @@ export function reviewCalls(entries, { since = '' } = {}) {
   return calls;
 }
 
-function settleCall(call) {
-  const at = (re) => { const m = re.exec(call.command); return m ? path.resolve(call.cwd, m[1].replace(/^["']|["']$/g, '')) : null; };
-  const out = at(/--out[ =]("[^"]+"|\S+)/);
-  const errLog = at(/2>\s*("[^"]+"|[^\s;&|]+)/);
+/**
+ * Each call's --out and 2> files, in time order. A file belongs to the last call that named it, and only
+ * when it was written after that call started: an earlier call's file has been overwritten.
+ */
+export function attributeFiles(calls) {
+  const ordered = [...calls].sort((a, b) => a.at.localeCompare(b.at) || String(a.id).localeCompare(String(b.id)));
+  const named = (re, call) => { const m = re.exec(call.command); return m ? path.resolve(call.cwd, m[1].replace(/^["']|["']$/g, '')) : null; };
+  const withPaths = ordered.map((c) => ({ ...c, out: named(/--out[ =]("[^"]+"|\S+)/, c), errLog: named(/2>\s*("[^"]+"|[^\s;&|]+)/, c) }));
+  const last = new Map(withPaths.flatMap((c, i) => [c.out, c.errLog].filter(Boolean).map((p) => [p, i])));
+  return withPaths.map((c, i) => ({ ...c, out: last.get(c.out) === i ? c.out : null, errLog: last.get(c.errLog) === i ? c.errLog : null }));
+}
+
+/** Whether the switch file was committed at `at`, from its add and delete commits (oldest first). */
+export function switchPresentAt(events, at) {
+  let present = false;
+  for (const e of events) {
+    if (Date.parse(e.date) > Date.parse(at)) break;
+    present = e.status === 'A';
+  }
+  return present;
+}
+
+function switchHistory() {
+  const log = execFileSync('git', ['log', '--reverse', '--diff-filter=AD', '--name-status', '--format=@%cI', '--', SWITCH_FILE], { encoding: 'utf8' });
+  let date = null;
+  return log.split('\n').flatMap((l) => {
+    if (l.startsWith('@')) date = l.slice(1);
+    return /^[AD]\t/.test(l) ? [{ date, status: l[0] }] : [];
+  });
+}
+
+/** A file written before the call started is from another run. */
+function freshText(file, since) {
+  try { return file && fs.statSync(file).mtimeMs >= Date.parse(since) - 1000 ? readText(file) : ''; }
+  catch { return ''; }
+}
+
+function settleCall(call, history) {
   // A path still holding a shell variable resolves to no file: the record is missing, never invented.
-  const result = out ? readJson(out) : null;
-  const output = `${call.output}\n${errLog ? readText(errLog) : ''}`;
-  const switchPresent = fs.existsSync(path.join(call.cwd, SWITCH_FILE));
+  let result = null;
+  try { result = JSON.parse(freshText(call.out, call.at)); } catch { /* no result: classified from the output */ }
+  const output = `${call.output}\n${freshText(call.errLog, call.at)}`;
+  const switchPresent = switchPresentAt(history, call.at);
   return { ...classifyReview({ command: call.command, result, output, switchPresent }), costUsd: result?._usage?.costUsd, newFindings: result?.new_findings?.length };
 }
 
@@ -214,13 +283,17 @@ function main() {
     const { commits, cancelled } = firstResults(ghRuns(since).filter((r) => r.createdAt >= since && r.createdAt < until));
     const sided = commits.map((c) => ({ ...c, side: sideOf(claudeMdAt(c.sha)) }));
     const tally = Object.fromEntries(['slim', 'full', 'unknown'].map((s) => [s, { commits: sided.filter((c) => c.side === s).length, failed: sided.filter((c) => c.side === s && c.failed).length }]));
-    report = { since, until, cancelledRuns: cancelled, sides: tally, A2: judgeA2(sided.filter((c) => c.side === 'slim')) };
+    report = { since, until, cancelledRuns: cancelled, sides: tally, A2: judgeA2(sided) };
   } else if (command === 'sessions') {
-    const all = transcripts(projects).map((f) => sessionFacts(parseLines(readText(f)))).filter((s) => (s.startedAt ?? '') >= since && (s.startedAt ?? '') < until);
-    report = { since, until, sessions: all.length, editedFiles: all.filter((s) => s.edited).length, A4: judgeA4(all) };
+    const loaded = loadTranscripts(transcripts(projects), sessionFacts);
+    const all = loaded.all.filter((s) => (s.startedAt ?? '') >= since && (s.startedAt ?? '') < until);
+    report = { since, until, unread: loaded.unread, sessions: all.length, editedFiles: all.filter((s) => s.edited).length, A4: unproven(judgeA4(all), loaded.unread) };
   } else if (command === 'reviews') {
-    const calls = transcripts(projects).flatMap((f) => reviewCalls(parseLines(readText(f)), { since }));
-    report = { since, ...judgeReviews(calls.map(settleCall)) };
+    const loaded = loadTranscripts(transcripts(projects), (entries) => reviewCalls(entries, { since }));
+    const calls = attributeFiles(loaded.all.flat());
+    const history = switchHistory();
+    const judged = judgeReviews(calls.map((c) => settleCall(c, history)));
+    report = { since, unread: loaded.unread, ...judged, B3: unproven(judged.B3, loaded.unread), B4: unproven(judged.B4, loaded.unread) };
   } else {
     process.stderr.write('Usage: figures.mjs baseline | ci | sessions | reviews [--since <date>] [--until <date>] [--projects <dir>]\n');
     process.exitCode = 2;

@@ -129,7 +129,7 @@ describe('outside the tested conditions the input is today\'s (P5)', () => {
   for (const [name, over] of Object.entries({
     'a plan review': { auditMode: 'plan' }, 'round 2': { round: 2 }, 'another provider': { provider: 'claude-opus' },
     'another model': { model: 'gemini-5' }, adjudicator: { role: 'adjudicator-only' }, batch: { batch: true },
-    'a raw transcript': { transcriptContent: '# notes' }, 'a transcript without rounds': { transcriptContent: '{"changed_files":[]}' },
+    'a raw transcript': { transcriptContent: '# notes' }, 'a finding that is not an object': { transcriptContent: '{"rounds":[{"findings":[null]}]}' }, 'a transcript without rounds': { transcriptContent: '{"changed_files":[]}' },
   })) {
     it(name, () => {
       const got = resolveInputProfile({ ...base(), ...over });
@@ -154,6 +154,13 @@ describe('outside the tested conditions the input is today\'s (P5)', () => {
 describe('a bad switch file falls back loudly (P6)', () => {
   const resolve = (repoRoot) => resolveInputProfile({ repoRoot, provider: 'gemini', model: 'gemini-4-neon', auditMode: 'code', transcriptContent: JSON.stringify(GOLDEN.transcript) });
   const warns = (got) => { assert.equal(got.profile, 'today'); assert.equal(got.projectFacts, null); assert.match(got.reason, /^WARNING: .* cannot be used/); };
+  for (const [name, method] of [['open', 'openSync'], ['read', 'readFileSync']]) {
+    it(`a file whose ${name} fails warns and does not throw`, () => {
+      const repoRoot = tempRepo({ [SWITCH_FILE]: JSON.stringify(SWITCH) });
+      const failing = { ...fs, [method]: () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); } };
+      warns(resolveInputProfile({ repoRoot, provider: 'gemini', model: 'gemini-4-neon', auditMode: 'code', transcriptContent: '{}', fs: failing }));
+    });
+  }
   it('broken JSON', () => warns(resolve(tempRepo({ [SWITCH_FILE]: '{' }))));
   it('an unknown key', () => warns(resolve(tempRepo({ [SWITCH_FILE]: JSON.stringify({ ...SWITCH, extra: 1 }) }))));
   it('a link that resolves to a secret folder: the content is never read into the prompt', async () => {

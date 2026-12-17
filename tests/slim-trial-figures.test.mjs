@@ -7,11 +7,12 @@ import assert from 'node:assert/strict';
 import {
   firstResults, baselineCount, judgeA2, sideOf, sessionFacts, judgeA4,
   flagsRuleOutCompact, classifyReview, judgeReviews, reviewCalls, wholeList,
+  attributeFiles, switchPresentAt, loadTranscripts, unproven,
 } from '../docs/research/slim-instructions-trial/figures.mjs';
 
 const run = (headSha, conclusion, createdAt) => ({ headSha, conclusion, createdAt });
 const command = 'node scripts/gemini-review.mjs review plan.md t.json --mode code --out r.json';
-const commits = (n, failed) => Array.from({ length: n }, (_, i) => ({ sha: `s${i}`, failed: i < failed }));
+const commits = (n, failed) => Array.from({ length: n }, (_, i) => ({ sha: `s${i}`, side: 'slim', failed: i < failed }));
 
 describe('CI counting', () => {
   it('takes each commit\'s first completed run and counts cancelled runs apart', () => {
@@ -36,6 +37,12 @@ describe('CI counting', () => {
     assert.equal(judgeA2(commits(40, 9)).first40.state, 'passed');
     assert.equal(judgeA2(commits(40, 10)).first40.state, 'stopped');
     assert.equal(judgeA2(commits(60, 13)).first60.state, 'stopped');
+  });
+  it('A2 does not pass while an earlier commit has no known side, and still stops', () => {
+    const unknown = { sha: 'u', side: 'unknown', failed: false };
+    assert.equal(judgeA2([unknown, ...commits(40, 9)]).first40.state, 'not measured');
+    assert.equal(judgeA2([...commits(40, 9), unknown]).first40.state, 'passed');
+    assert.equal(judgeA2([unknown, ...commits(40, 10)]).first40.state, 'stopped');
   });
   it('never guesses which side a commit was on', () => {
     assert.equal(sideOf('@./AGENTS.md\n'), 'full');
@@ -91,7 +98,35 @@ describe('reviews', () => {
       { timestamp: '2027-01-02', cwd: '/r', message: { content: [{ type: 'tool_use', id: '1', input: { command } }] } },
       { message: { content: [{ type: 'tool_result', tool_use_id: '1', content: 'out' }] } },
     ];
-    assert.deepEqual(reviewCalls(entries), [{ command, cwd: '/r', output: 'out' }]);
+    assert.deepEqual(reviewCalls(entries), [{ command, cwd: '/r', at: '2027-01-02', id: '1', output: 'out' }]);
     assert.deepEqual(reviewCalls(entries, { since: '2027-02-01' }), []);
+  });
+});
+
+describe('records that are interleaved, overwritten or unreadable', () => {
+  const call = (id, at, cmd = `${command} 2> e.log`) => ({ id, at, command: cmd, cwd: '/r', output: '' });
+  it('orders calls from all sessions by time', () => {
+    assert.deepEqual(attributeFiles([call('b', '2027-01-02'), call('c', '2027-01-03'), call('a', '2027-01-01')]).map((c) => c.id), ['a', 'b', 'c']);
+  });
+  it('gives a reused result or log file to the last call only', () => {
+    const [first, second] = attributeFiles([call('2', '2027-01-02'), call('1', '2027-01-01')]);
+    assert.deepEqual([first.out, first.errLog], [null, null]);
+    assert.ok(second.out.endsWith('r.json') && second.errLog.endsWith('e.log'));
+  });
+  it('takes the switch as it was when the call ran', () => {
+    const history = [{ date: '2027-01-11T00:00:00Z', status: 'A' }, { date: '2027-02-01T00:00:00Z', status: 'D' }];
+    assert.deepEqual(['2027-01-10', '2027-01-12', '2027-02-02'].map((d) => switchPresentAt(history, `${d}T00:00:00Z`)), [false, true, false]);
+  });
+  it('counts bad lines and unreadable files, and ignores a line still being written', () => {
+    const texts = { ok: '{"a":1}\n{"half', broken: 'nope\n' };
+    const got = loadTranscripts(['ok', 'broken', 'gone'], (entries) => entries.length, (f) => { if (!(f in texts)) throw new Error('gone'); return texts[f]; });
+    assert.deepEqual(got.all, [1, 0]);
+    assert.equal(got.unread, '1 transcript lines and 1 files could not be read');
+    assert.equal(loadTranscripts(['ok'], (e) => e, () => texts.ok).unread, null);
+  });
+  it('a pass over a hole is not measured; a stop stands', () => {
+    assert.equal(unproven({ state: 'passed' }, 'hole').state, 'not measured');
+    assert.equal(unproven({ state: 'stopped' }, 'hole').state, 'stopped');
+    assert.equal(unproven({ state: 'passed' }, null).state, 'passed');
   });
 });
