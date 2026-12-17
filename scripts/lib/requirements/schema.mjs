@@ -102,7 +102,7 @@ export const GapAssessmentSchema = z.object({
 );
 
 /** The failure rationales `classifyGaps` emits (the last form is an older one). Whole strings: a model sentence that opens the same way is a verdict. */
-const PLACEHOLDER_FAILURE = /^gap-challenge (LLM [a-z_-]+|errored|malformed response|response missing an 'assessments' array.*)$/i;
+const PLACEHOLDER_FAILURE = /^gap-challenge (LLM [a-z_-]+|errored|malformed response|response missing an 'assessments' array — degraded)$/i;
 
 /**
  * True when a persisted `gap` assessment is a DEGRADED placeholder, never a
