@@ -9,7 +9,7 @@
  *
  * @module scripts/lib/requirements/render
  */
-import { REQUIREMENT_KINDS } from './schema.mjs';
+import { REQUIREMENT_KINDS, isDegradedGapAssessment } from './schema.mjs';
 
 const STATUS_LABEL = {
   active: '🟢 active — enforced by /audit-code',
@@ -69,6 +69,12 @@ export function renderRequirementsMap(ledger, { repoName = 'this repo' } = {}) {
     if (byStatus[s]) out.push(`| ${STATUS_LABEL[s]} | ${byStatus[s]} |`);
   }
   out.push('');
+  const unassessed = reqs.filter((r) => isDegradedGapAssessment(r.gap)).length;
+  if (unassessed > 0) {
+    out.push(`⚠ The gap pass did not assess ${unassessed} requirement(s): for them "no gap" is unknown, not true. `
+      + 'Run `node scripts/requirements.mjs reassess-gaps`.');
+    out.push('');
+  }
 
   // ── Needs review ─────────────────────────────────────────────────────
   if (needsReview.length) {
