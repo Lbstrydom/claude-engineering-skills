@@ -377,6 +377,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "50a6a843-52a9-4572-92ea-53475dfeef08",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/final-review-batching.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:25:15.797Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "50ad0f9a-e4c4-4c9c-8855-ba18f5e3e1ee",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
