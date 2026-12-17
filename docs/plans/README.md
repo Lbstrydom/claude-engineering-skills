@@ -510,6 +510,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Code audit summary: reference liveness](./reference-liveness-memory-check-audit-summary.md) |  |
 | [Audit Summary — Requirements Layer](./requirements-layer-audit-summary.md) |  |
 | [Audit convergence summary — runs-findings write-boundary hardening](./runs-findings-write-boundary-hardening-audit-summary.md) |  |
+| [Audit summary: slim instructions trial, Phase 1](./slim-instructions-trial-audit-summary.md) |  |
 | [Audit Summary — symbol-index-bugs](./symbol-index-bugs-audit-summary.md) |  |
 | [/audit-code summary — sync-output-drift-classification](./sync-output-drift-classification-audit-summary.md) |  |
 | [Audit summary: Block holds (docs/plans/sync-skill-block-holds.md)](./sync-skill-block-holds-audit-summary.md) |  |

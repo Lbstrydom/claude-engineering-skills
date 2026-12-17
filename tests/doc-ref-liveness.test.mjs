@@ -245,7 +245,7 @@ describe('inputs', () => {
       assert.equal(found.findings.find((f) => f.ref === 'no-such-script-here')?.verdict, 'alias-missing');
     } finally {
       git('rm', '-q', '-f', `:(literal)${rel}`);
-      fs.rmSync(path.join(REPO, config), { force: true, maxRetries: 3, retryDelay: 50 });
+      fs.rmSync(path.join(REPO, config), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
   });
   it('context inputs require AGENTS.md and CLAUDE.md', () => {
