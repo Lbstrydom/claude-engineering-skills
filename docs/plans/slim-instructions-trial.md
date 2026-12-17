@@ -1,7 +1,7 @@
 # Plan: a reversible trial of slim Claude instructions and a shorter Gemini review input
 
 - **Date**: 2026-12-17
-- **Status**: Draft (audited 2026-12-17, updated the same day after the longer tests; planning only). Only the sync guard is built. **Switch A is not cleared to start** (§5.0)
+- **Status**: Draft (audited 2026-12-17, updated the same day after the longer tests; planning only). Louis answered §10 on 2026-12-17; Phase 1 may be built. **Switch A is not cleared to start** (§5.0)
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; one instruction-file switch, one final-review switch, their checks and tests)
 - **Target domain(s)**: `claudemd-management`, `audit-orchestration`, `docs`, `shared-lib`
@@ -20,12 +20,13 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 - [x] (2026-12-17) Check of the final-review code finished, PR 727, commit `fed13f9fb`; none of the four parts in §3.2 changed (§5.0)
 - [x] (2026-12-17) Longer tests, Round 4, read against §5.0: switch A **not cleared**
 - [ ] Two supplementary tasks by the test session (result goes in the marked place in §5.0)
-- [ ] Louis decides §10
-- [ ] The rest of Phase 1, then Phases 2 to 4 (not started)
+- [x] (2026-12-17) Louis decided §10: L1 to L6 yes as recommended (L1 conditional), L7 start without waiting for the holidays
+- [ ] The rest of Phase 1
+- [ ] Phases 2 to 4 (not started)
 
 The 2026-12-17 update after the audits was not audited again. It records results and changes no start or stop rule.
 
-**Stopping point**: planning only. Nothing more may be built until Louis answers §10, and neither switch may be turned on before its start conditions in §5.0 are met.
+**Stopping point**: Phase 1 only, with both switches off. It changes nothing while they are off. Neither switch may be turned on before its start conditions in §5.0 are met, and switch A's are **not** met.
 
 ## Surprises & Discoveries
 
@@ -53,6 +54,8 @@ The 2026-12-17 update after the audits was not audited again. It records results
 - D6: close the sync guard gap before switch A. Rejected: deferring it, because switch A removes the only other protection (audit round 1).
 - D7: switch A waits for the longer, real-task test (§5.0). Rejected: starting on the short-task evidence while that test runs.
 - D8 (2026-12-17): the Round 4 result is recorded as the frozen rule gives it, and the start conditions are not edited to fit it. Rejected: reading L3 as excluded, because it was dropped after its result was known.
+
+- D9 (2026-12-17): Louis answered §10. L1 is conditional, so the answer does not clear switch A: the frozen rule of the longer tests still says "worse" on Opus, and two more test tasks are running to settle it. The start and stop rules in §5.0 and §5.2 are unchanged.
 
 ## Outcomes & Retrospective
 
@@ -150,7 +153,7 @@ Rules that leave Claude's context and have no other guard, or only part of one, 
 
 | Rule | Cost of breaking it | What is left |
 |---|---|---|
-| `npm run sync -- --target X` needs the `--` | Writes to every consumer repo | **A code guard since `01ea50311`** (§3.5): every sync flag typed without `--` is refused before any write. Left open: a mistyped name without `--`, such as `--targ=wine`, still syncs **every** consumer, and a checkout older than `01ea50311` has no guard |
+| `npm run sync -- --target X` needs the `--` | Writes to every consumer repo | **A code guard since `01ea50311`** (§3.5): every sync flag typed without `--` is refused before any write. Left open: a mistyped name without `--`, such as `--targ=name`, still syncs **every** consumer, and a checkout older than `01ea50311` has no guard |
 | Paid, revision-stamped runs use a pinned checkout | Money lost (about $13 once) | The store refuses the result, after the spend |
 | Consult past security incidents before security work | A known mistake repeated | The slim pointer, and `/plan` |
 | Keep status and message when rewrapping a model error | Wrong retries | The audit. In the test both arms failed this case |
@@ -224,7 +227,7 @@ Switch A removes the only other protection against a sync flag typed without `--
 
 What it does not cover:
 
-- **A mistyped or shortened name**, such as `--targ=wine` without `--`: it is not a known sync flag, so it is not detected and every consumer is synced. After `--` the same typing error is refused. Today the rule in `AGENTS.md` is the only protection, and switch A would remove it. Louis accepts or rejects this as part of L3.
+- **A mistyped or shortened name**, such as `--targ=name` without `--`: it is not a known sync flag, so it is not detected and every consumer is synced. After `--` the same typing error is refused. Today the rule in `AGENTS.md` is the only protection, and switch A would remove it. Louis accepts or rejects this as part of L3.
 - **The main checkout.** On 2026-12-17 it is at `34d62d5a5`, older than the guard, so a sync started there is not protected. It must contain `01ea50311` before switch A merges. Updating it also makes its other new code live for the consumer hooks, so that step is not part of this plan's work.
 - pnpm and yarn, which were not measured.
 
@@ -450,6 +453,14 @@ The two new modules need no list entry: the sync walks the import graph and copi
 Tests make no model calls. The full suite runs in CI only. After Phase 3 the first real compact review is read by a person before its verdict is relied on.
 
 ## 10. Decisions for Louis
+
+**Answered 2026-12-17**, in Louis's words: "yes, agree with all 6, on 7 we can start now, I will still be doing a lot of coding so it is fine to start now".
+
+- **L1 to L6**: yes, as recommended below.
+- **L1 is conditional** on the longer tests allowing the trial. They do not today: **switch A is not cleared** (§5.0). The yes permits building Phase 1, which changes nothing while both switches are off.
+- **L7**: start now, with no waiting for the holidays. This removes the holiday delay only; the start conditions in §5.0 still apply.
+
+The table is kept as it was put to him.
 
 | | Question | Recommendation |
 |---|---|---|
