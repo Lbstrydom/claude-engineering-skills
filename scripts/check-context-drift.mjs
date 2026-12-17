@@ -8,6 +8,9 @@
  *
  * Rules:
  *   ctx/missing-import          HIGH    CLAUDE.md doesn't @import AGENTS.md
+ *   ctx/slim-import-invalid     HIGH    The root CLAUDE.md uses the declared slim import, and the
+ *                                       file or the pointer to AGENTS.md does not hold (or both
+ *                                       imports are present)
  *   ctx/non-allowlist-heading   HIGH    CLAUDE.md h2 not in allowlist
  *   ctx/shared-section-drift    HIGH    Same h2 in both files, bodies differ
  *   ctx/oversized-claude-md     MEDIUM  CLAUDE.md exceeds maxClaudeMdLines
@@ -23,7 +26,8 @@
  *   2  MEDIUM findings only (without --strict)
  *
  * Config: optional `.claude-context-allowlist.json` at repo root:
- *   { "allowlist": [...], "maxClaudeMdLines": 100, "maxAgentsMdChars": 79000 }
+ *   { "allowlist": [...], "maxClaudeMdLines": 100, "maxAgentsMdChars": 79000,
+ *     "slimImport": { "path": "...", "sha256": "..." } }
  *
  * @module scripts/check-context-drift
  */
@@ -40,6 +44,8 @@ import {
   readContextConfig, DEFAULT_MAX_AGENTS_MD_CHARS, DEFAULT_MAX_KERNEL_BYTES, agentsMdCharCount, kernelByteOffset, findKernelMarker,
 } from './lib/claudemd/context-size.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { readClassifiedFile } from './lib/path-validation.mjs';
+import { canonicalizeEol } from './lib/file-io.mjs';
 
 // Config schema + the AGENTS.md cap live in lib/claudemd/context-size.mjs (shared with the dashboard).
 
@@ -98,6 +104,7 @@ function loadConfig(repoRoot, { strict = false } = {}) {
     maxAgentsMdChars: cfg.data.maxAgentsMdChars ?? DEFAULT_MAX_AGENTS_MD_CHARS,
     maxKernelBytes: cfg.data.maxKernelBytes ?? DEFAULT_MAX_KERNEL_BYTES,
     kernelHeadings: cfg.data.kernelHeadings ?? [],
+    slimImport: cfg.data.slimImport ?? null,
   };
 }
 
@@ -162,14 +169,67 @@ export function hasAgentsImport(content) {
   return lines.some(line => /^\s*@\.?\/?AGENTS\.md\b/.test(line));
 }
 
+// ── Declared slim import ─────────────────────────────────────────────────────
+
+// An HTML comment (closed or not) or a code span of any delimiter length, whichever starts first.
+const COMMENT_OR_CODE = /<!--[\s\S]*?(?:-->|$)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g;
+
+/** Comments (and, on request, code spans) blanked, line breaks kept: a line number still means the line in the file. */
+function mask(content, { code }) {
+  return content.replace(COMMENT_OR_CODE, (m) => (m.startsWith('<!--') || code ? m.replace(/[^\n]/g, '') : m));
+}
+
+/** The text an `@import` can act from: fenced blocks, HTML comments and code spans blanked, line for line. */
+function importableText(content) {
+  const isFenced = makeFenceTracker();
+  return mask(content.split('\n').map((l) => (isFenced(l) ? '' : l)).join('\n'), { code: true });
+}
+
+/**
+ * How the root CLAUDE.md relates to the declared slim import.
+ * @returns {{used: false}|{used: true, problem: string|null}} `used` is false when the slim file is
+ *   not imported at all, or only away from the top: the ordinary AGENTS.md rule then decides.
+ */
+function checkSlimImport(repoRoot, claudeContent, slim) {
+  const rel = slim.path.replace(/^\.\//, '');
+  const escaped = rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const text = importableText(claudeContent);
+  if (!new RegExp(`(?:^|\\s)@(?:\\./)?${escaped}(?=\\s|$)`, 'm').test(text)) return { used: false };
+  if (/(?:^|\s)@\.?\/?AGENTS\.md\b/m.test(text)) {
+    return { used: true, problem: `CLAUDE.md imports both AGENTS.md and ${rel}; keep exactly one` };
+  }
+  const ownLine = new RegExp(`^\\s*@(?:\\./)?${escaped}\\s*$`);
+  if (!text.split('\n').slice(0, 30).some((l) => ownLine.test(l))) return { used: false };
+  const read = readClassifiedFile({ repoRoot, candidate: rel });
+  if (!read.ok) return { used: true, problem: `the declared slim import ${rel} cannot be used (${read.reason})` };
+  const hash = crypto.createHash('sha256').update(canonicalizeEol(Buffer.from(read.content, 'utf8'))).digest('hex');
+  if (hash !== slim.sha256) {
+    return { used: true, problem: `${rel} does not match the hash declared in .claude-context-allowlist.json (now ${hash})` };
+  }
+  if (!mask(claudeContent, { code: false }).includes('AGENTS.md')) {
+    return { used: true, problem: 'CLAUDE.md uses the slim import but never names AGENTS.md, where the full rules are' };
+  }
+  return { used: true, problem: null };
+}
+
 // ── Check rules ─────────────────────────────────────────────────────────────
 
-function checkPair(agentsPath, claudePath, agentsContent, claudeContent, config) {
+function checkPair(agentsPath, claudePath, agentsContent, claudeContent, config, repoRoot, isRoot) {
   const findings = [];
   const claudeLines = claudeContent.split('\n');
 
-  // Check 1: import
-  if (!hasAgentsImport(claudeContent)) {
+  // Check 1: import. Only the repo-root CLAUDE.md may use the declared slim file instead.
+  const slim = isRoot && config.slimImport ? checkSlimImport(repoRoot, claudeContent, config.slimImport) : { used: false };
+  if (slim.problem) {
+    findings.push({
+      ruleId: 'ctx/slim-import-invalid',
+      severity: 'error',
+      file: claudePath,
+      line: 1,
+      message: `${slim.problem}.`,
+      semanticId: hashId(claudePath, 'slim-import-invalid'),
+    });
+  } else if (!slim.used && !hasAgentsImport(claudeContent)) {
     findings.push({
       ruleId: 'ctx/missing-import',
       severity: 'error',
@@ -467,7 +527,7 @@ export function runDriftCheck(repoRoot, opts = {}) {
       findings.push(...checkPair(
         pair.agents.path, pair.claude.path,
         pair.agents.content, pair.claude.content,
-        config,
+        config, repoRoot, pair.dir === '.',
       ));
     }
     // AGENTS.md size sprawl is checked whether or not a CLAUDE.md pair

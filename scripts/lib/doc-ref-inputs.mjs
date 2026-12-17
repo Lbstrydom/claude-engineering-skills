@@ -20,6 +20,19 @@ const ENTRY_CEILING_FACTOR = 10;
 const CONTEXT_REQUIRED = ['AGENTS.md', 'CLAUDE.md'];
 const CONTEXT_DIRS = ['.claude/rules', '.github/instructions'];
 
+/**
+ * The slim file Claude may load instead of AGENTS.md, as the context config declares it (check-context-drift);
+ * read only when tracked. A path outside the repo is the drift check's finding, not a listing failure here.
+ */
+function declaredSlimImport(repoRoot, fs, limits) {
+  let declared;
+  try { declared = JSON.parse(readVerified(fs, path.join(repoRoot, '.claude-context-allowlist.json'), limits).text).slimImport?.path; }
+  catch { return []; }   // no config, or one the drift check reports as invalid
+  if (typeof declared !== 'string' || !declared) return [];
+  const rel = path.posix.normalize(declared);
+  return path.isAbsolute(rel) || rel.startsWith('..') || rel.startsWith(':') ? [] : [`:(literal)${rel}`];
+}
+
 /** Read one entry through one descriptor, only if it is still the file that was `lstat`ed. */
 function readVerified(fs, abs, limits) {
   const st = fs.lstatSync(abs);
@@ -59,7 +72,7 @@ export function readContextInputs(repoRoot, { fs = nodeFs, limits = LIMITS } = {
   const inputErrors = [];
   let listed = [];
   try {
-    listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS], {
+    listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS, ...declaredSlimImport(repoRoot, fs, limits)], {
       cwd: repoRoot, env: sanitizeGitEnv(repoRoot), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limits.gitCallMs,
     }).split('\0').filter((f) => f.endsWith('.md'));
   } catch {
