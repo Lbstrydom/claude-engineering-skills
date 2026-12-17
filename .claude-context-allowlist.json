@@ -1,4 +1,8 @@
 {
+  "slimImport": {
+    "path": "docs/reference/claude-slim-instructions.md",
+    "sha256": "81478f4604df7df128187a391b83b9d07182d24507845ed8ada8d8b31c25cbc7"
+  },
   "kernelHeadings": [
     "## Project Overview",
     "## Scope discipline — pre-existing uncommitted changes",

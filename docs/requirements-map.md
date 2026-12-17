@@ -2333,7 +2333,7 @@ pie title Active invariants by kind
 | `REQ-correctness-9bddc79b` | A local telemetry cadence must be weekly or on-demand. | scripts/lib/consumer-repos.mjs |
 | `REQ-correctness-9c4a483c` | Provider selection is rejected if applying the OpenAI-only filter leaves no providers. | scripts/brainstorm-round.mjs |
 | `REQ-correctness-9c5d1b74` | Path normalization preserves parent traversal for paths outside the working directory on the same filesystem root. | scripts/lib/file-io.mjs |
-| `REQ-correctness-9cda66b1` | A paired CLAUDE.md without an AGENTS.md import in its first 30 lines produces a missing-import error. | scripts/check-context-drift.mjs |
+| `REQ-correctness-9cda66b1` | A paired CLAUDE.md without an AGENTS.md import, or the declared and hash-matched slim import, in its first 30 lines produces an import error. | scripts/check-context-drift.mjs |
 | `REQ-correctness-9d396680` | A pass-selection decision remains pending when its run has findings but none have been adjudicated. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-correctness-9d86400a` | Arm IDs, derived terms, and terms shorter than three characters are matched only at alphanumeric-and-hyphen token boundaries. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-9db1a09c` | A limited cloud shadow read selects the newest observations and returns the selected rows oldest first. | scripts/lib/store/tiered-shadow.mjs |

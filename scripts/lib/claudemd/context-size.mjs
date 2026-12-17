@@ -24,6 +24,12 @@ export const ConfigSchema = z.object({
   // H2 headings that must start before the kernel-end marker: without the list a repo passes the
   // offset check by deleting the marker, or by putting it above the rules it is meant to protect.
   kernelHeadings: z.array(z.string().min(1)).optional(),
+  // The one other file the root CLAUDE.md may import instead of AGENTS.md, pinned by the SHA-256 of its
+  // LF text (docs/plans/slim-instructions-trial.md §3.1). Removed with that trial unless it is kept.
+  slimImport: z.object({
+    path: z.string().min(1),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  }).strict().optional(),
   // Retired 2026-08-01 in favour of maxAgentsMdChars. Kept in the schema ONLY
   // so a config still carrying it gets a rename message instead of `.strict()`'s
   // generic "unrecognized key" — a silently-ignored cap is worse than no cap.

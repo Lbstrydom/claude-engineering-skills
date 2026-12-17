@@ -2,5 +2,9 @@
   "REQ-persistence-7bc1224d": {
     "assertion": "A durable-write writer may declare rowKey (spill-replay-eligible) only when a real DB uniqueness constraint arbitrates its idempotency; a keyless writer is lost-only.",
     "note": "Corrects a stale extracted assertion (audit-store-writers.mjs docstring) naming 2 keyed writers against 6 registered in code. Full reasoning: docs/plans/backlog-and-drift-reduction.md round-2 audit H1, corrected 2026-09-04 (commit 411b6bd5)."
+  },
+  "REQ-correctness-9cda66b1": {
+    "assertion": "A paired CLAUDE.md without an AGENTS.md import, or the declared and hash-matched slim import, in its first 30 lines produces an import error.",
+    "note": "Reworded 2026-12-17 with the slim-instructions trial (docs/plans/slim-instructions-trial.md §3.1, decision L2). Tests: tests/check-context-drift-slim-import.test.mjs."
   }
 }

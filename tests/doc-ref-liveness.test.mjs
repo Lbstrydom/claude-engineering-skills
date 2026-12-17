@@ -233,6 +233,16 @@ describe('inputs', () => {
       assert.ok(readContextInputs(dir).inputErrors.some((e) => e.label === 'AGENTS.md' && e.reason === 'not-a-file'));
     } finally { fs.rmdirSync(path.join(dir, 'AGENTS.md')); }
   });
+  it('a dead command in the slim instruction file is read and reported', () => {
+    const rel = 'docs/reference/claude-slim-instructions.md';
+    write(rel, 'Run `npm run no-such-script-here`.\n');
+    git('add', rel);
+    try {
+      const { inputs } = readContextInputs(REPO);
+      const found = scanReferences(inputs, { repoRoot: REPO, kinds: KINDS });
+      assert.equal(found.findings.find((f) => f.ref === 'no-such-script-here')?.verdict, 'alias-missing');
+    } finally { git('rm', '-q', '-f', rel); }
+  });
   it('context inputs require AGENTS.md and CLAUDE.md', () => {
     const r = readContextInputs(REPO);
     assert.deepEqual(r.inputErrors.map((e) => e.label), ['AGENTS.md', 'CLAUDE.md']);

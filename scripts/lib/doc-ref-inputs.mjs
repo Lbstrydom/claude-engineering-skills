@@ -19,6 +19,8 @@ export const MEMORY_DOCUMENTS_PER_RUN = 1000;
 const ENTRY_CEILING_FACTOR = 10;
 const CONTEXT_REQUIRED = ['AGENTS.md', 'CLAUDE.md'];
 const CONTEXT_DIRS = ['.claude/rules', '.github/instructions'];
+// Read only when tracked: the slim file Claude may load instead of AGENTS.md (check-context-drift).
+const CONTEXT_FILES = ['docs/reference/claude-slim-instructions.md'];
 
 /** Read one entry through one descriptor, only if it is still the file that was `lstat`ed. */
 function readVerified(fs, abs, limits) {
@@ -59,7 +61,7 @@ export function readContextInputs(repoRoot, { fs = nodeFs, limits = LIMITS } = {
   const inputErrors = [];
   let listed = [];
   try {
-    listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS], {
+    listed = execFileSync('git', ['ls-files', '-z', '--', ...CONTEXT_DIRS, ...CONTEXT_FILES], {
       cwd: repoRoot, env: sanitizeGitEnv(repoRoot), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: limits.gitCallMs,
     }).split('\0').filter((f) => f.endsWith('.md'));
   } catch {

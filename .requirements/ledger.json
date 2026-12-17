@@ -121831,7 +121831,7 @@
     },
     {
       "id": "REQ-correctness-9cda66b1",
-      "assertion": "A paired CLAUDE.md without an AGENTS.md import in its first 30 lines produces a missing-import error.",
+      "assertion": "A paired CLAUDE.md without an AGENTS.md import, or the declared and hash-matched slim import, in its first 30 lines produces an import error.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -121849,16 +121849,18 @@
           "scripts/check-context-drift.mjs#hasAgentsImport",
           "scripts/check-context-drift.mjs#checkPair"
         ],
-        "tests": []
+        "tests": [
+          "tests/check-context-drift-slim-import.test.mjs"
+        ]
       },
       "seenInRuns": 2,
       "confidence": "high",
       "status": "active",
       "gap": {
         "requirementId": "REQ-correctness-9cda66b1",
-        "gap": "untested",
+        "gap": "none",
         "conflictsWith": [],
-        "rationale": "No linked test is listed."
+        "rationale": "Linked tests cover the AGENTS.md import and the declared slim import."
       }
     },
     {
