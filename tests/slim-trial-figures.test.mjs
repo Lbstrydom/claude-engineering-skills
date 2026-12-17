@@ -94,6 +94,10 @@ describe('reviews', () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ group: i < 2 ? 'failed-compact' : 'compact', valid: i >= 2 }));
     assert.equal(judgeReviews(ten).B3.state, 'stopped');
   });
+  it('takes B4 over the first 20 reviews that have a cost', () => {
+    const reviews = [{ group: 'failed-compact', valid: false }, ...Array.from({ length: 20 }, () => ({ group: 'compact', valid: true, costUsd: 0.1 }))];
+    assert.deepEqual(judgeReviews(reviews).B4, { state: 'passed', medianCostUsd: 0.1 });
+  });
   it('pairs each review call with its own output', () => {
     const entries = [
       { timestamp: '2027-01-02', cwd: '/r', message: { content: [{ type: 'tool_use', id: '1', input: { command } }] } },

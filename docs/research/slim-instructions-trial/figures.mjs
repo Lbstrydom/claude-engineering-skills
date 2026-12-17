@@ -169,7 +169,8 @@ export function judgeReviews(calls) {
     const badWindow = compact.some((_, i) => i + 10 <= compact.length && compact.slice(i, i + 10).filter((c) => !c.valid).length >= 2);
     B3 = { state: badWindow ? 'stopped' : 'passed' };
   }
-  const costs = compact.slice(0, 20).map((c) => c.costUsd).filter((c) => typeof c === 'number');
+  // The first 20 that have a cost: a call that died has none, and must not hold the figure open for good.
+  const costs = compact.map((c) => c.costUsd).filter((c) => typeof c === 'number').slice(0, 20);
   let B4 = { state: 'not measured', have: costs.length, need: 20 };
   if (costs.length >= 20) B4 = { state: median(costs) >= 0.34 ? 'stopped' : 'passed', medianCostUsd: median(costs) };
   const newFindings = compact.reduce((n, c) => n + (c.newFindings ?? 0), 0);
