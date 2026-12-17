@@ -67,7 +67,8 @@ import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { inspectLegacySurfaces, describeLegacySurfaces } from './lib/install/legacy-surfaces.mjs';
 import { retireLegacyCopilotBlock } from './lib/sync-legacy-copilot-block.mjs';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
-import { parseSyncArgv, selectTargets, KNOWN_FLAGS } from './lib/sync-argv.mjs';
+import { parseSyncArgv, selectTargets, KNOWN_FLAGS, VALUE_FLAGS } from './lib/sync-argv.mjs';
+import { assertNoSwallowedNpmFlags } from './lib/npm-swallowed-flags.mjs';
 import {
   compareSkillSurfaces, listSurfaceNames, classifyOrphans, LIVE_SURFACE, SHADOWING_SURFACES,
 } from './lib/skill-surface-identity.mjs';
@@ -525,11 +526,10 @@ function scrubAmbientGitEnv() {
 
 async function main() {
   // This CLI WRITES INTO CONSUMER REPOS and its default is the real sync, so a
-  // dropped `--dry-runn` is the exact opt-out shape that caused the three
-  // incidents in check-cli-flags.mjs's header. It was unguarded until
-  // 2026-07-20 and had additionally gone INVISIBLE to that gate: a comment here
-  // naming `assertKnownFlags` made the name-based detector read the file as
-  // already fixed, so it was reported as "baseline can shrink — fixed or gone".
+  // dropped `--dry-runn` is the exact opt-out shape that caused the three incidents in check-cli-flags.mjs's header.
+  // Keep the call below in CALL shape: that gate once read a mere mention of the helper's name as the guard itself.
+  // Before any write: a flag npm kept (a `--target` typed without `--`) leaves argv looking like "sync every consumer".
+  assertNoSwallowedNpmFlags(KNOWN_FLAGS, { cli: 'sync-to-repos', npmScript: 'sync', valueFlags: VALUE_FLAGS });
   assertKnownFlags(process.argv, KNOWN_FLAGS, { cli: 'sync-to-repos' });
   // assertKnownFlags validates NAMES only; a missing/empty/flag-shaped value, `--switch=value`, a positional,
   // a duplicate or both selectors would otherwise read as "absent" and sync EVERY consumer (or run for real).

@@ -13,7 +13,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { classifyPath } from '../sensitive-paths.mjs';
+
+// Where the CLI sits beside this module. Not a literal `scripts/…`: a consumer holds the tooling under `scripts/.claude-skills/`.
+const CLI = fileURLToPath(new URL('../../gemini-review.mjs', import.meta.url));
+const scriptFrom = (cwd) => path.relative(cwd, CLI).split(path.sep).join('/');
 
 const BARE = /^[A-Za-z0-9_./:=@%+-]+$/;
 const shq = (s) => (BARE.test(s) ? s : `'${String(s).replaceAll("'", "'\\''")}'`);
@@ -45,6 +50,7 @@ export function neverShownOf(coverage) {
 /**
  * @param {string[]} args argv after the script path, starting with the mode (`review`)
  * @param {object|null} coverage `result._envelope.codeCoverage`
+ * @param {{cwd?: string, exists?: Function, epoch?: number}} [opts] `cwd`: where the printed command will be run
  * @returns {null | {argv: string[], command: string, outFile: string, neverShown: object[]}} null unless coverage is PARTIAL
  */
 export function buildRerunHint(args, coverage, opts = {}) {
@@ -55,7 +61,7 @@ export function buildRerunHint(args, coverage, opts = {}) {
   if (oi >= 0) argv[oi + 1] = outFile; else argv.push('--out', outFile);
   if (!argv.includes('--batch')) argv.push('--batch');
   if (!argv.includes('--no-clobber')) argv.push('--no-clobber');
-  const full = ['node', 'scripts/gemini-review.mjs', ...argv];
+  const full = ['node', scriptFrom(opts.cwd ?? process.cwd()), ...argv];
   return { argv: full, command: full.map(shq).join(' '), outFile, neverShown: neverShownOf(coverage) };
 }
 

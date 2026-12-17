@@ -29,6 +29,7 @@ import { atomicWriteFileSync } from './lib/file-io.mjs';
 import { acquireConsumerLock } from './lib/sync-consumer-io.mjs';
 import { planRepin, repinNote } from './lib/sync-repin.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { assertNoSwallowedNpmFlags } from './lib/npm-swallowed-flags.mjs';
 
 const KNOWN_FLAGS = ['--all', '--path', '--dry-run', '--repo-root', '--ref', '--help', '-h', '--selfcheck-relocation'];
 const VALUE_FLAGS = new Set(['--path', '--repo-root', '--ref']);
@@ -100,6 +101,7 @@ function normalise(tokens) {
 
 export async function main(argv = process.argv, out = process.stdout, err = process.stderr) {
   if (argv.slice(2).includes('--help') || argv.slice(2).includes('-h')) { out.write(USAGE); return 0; }
+  assertNoSwallowedNpmFlags(KNOWN_FLAGS, { cli: 'sync-repin', valueFlags: [...VALUE_FLAGS], argv });
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'sync-repin' });
   const rest = normalise(argv.slice(2));
   const values = (name) => {
