@@ -311,6 +311,7 @@ source comments that no docs linter sees — stays valid.
 | [/nav-audit v1.2 — Container-Authoritative Live Attribution](./nav-audit-v1.2-container-authoritative.md) | `Complete` | shipped 2026-06-26 — GPT+Gemini audited, 115 nav tests green |
 | [nav-audit v1.3 — Live-Evidence Findings + Multi-State Capture](./nav-audit-v1.3-live-findings.md) | `Complete` | verified built; status corrected from Approved during archive triage 2026-06-27. GPT 3-round + Gemini… |
 | [nav-audit v1.4 — Capture Honesty + Activation Back-off](./nav-audit-v1.4-capture-honesty.md) | `Complete` | GPT+Gemini audited; implemented 2026-06-26 |
+| [Guard: a sync flag swallowed by npm must not sync every consumer](./npm-swallowed-sync-flag-guard.md) | `Complete` |  |
 | [Observed-import-graph domain deps for the Architecture tab](./observed-domain-deps.md) | `Complete` |  |
 | [Observed-Graph Coverage Honesty](./observed-graph-coverage-honesty.md) | `Complete` | Phases 1-6 shipped and audited (Clusters A, B, C). §7c CLOSED 2026-07-22 (exit criterion… |
 | [Observed-Graph Discovery Unification (evidence-layer architecture)](./observed-graph-discovery-unification.md) | `Complete` | #1 RESOLVED 2026-07-22, and it inverts the premise: the "68% invisible" figure was never a production… |
@@ -484,6 +485,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit Summary — git-env-leak-sustainability](./git-env-leak-sustainability-audit-summary.md) |  |
 | [Learning System v2 — Audit Summary](./learning-system-v2-audit-summary.md) |  |
 | [Audit Summary — Local Dashboard Subsystem](./local-dashboard-audit-summary.md) |  |
+| [Audit summary: npm swallowed sync flag guard](./npm-swallowed-sync-flag-guard-audit-summary.md) |  |
 | [Audit Summary — openai-prefix-cache](./openai-prefix-cache-audit-summary.md) |  |
 | [Audit Summary — Persona-Test Consistency Mode](./persona-test-consistency-mode-audit-summary.md) |  |
 | [Phase B Audit Summary](./phase-b-sonarqube-classification-audit-summary.md) |  |
