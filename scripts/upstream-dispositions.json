@@ -245,6 +245,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "2c7f5d78-ba3d-42bf-be3d-a8d520d5f2d5",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/final-review-rerun-hint.test.mjs"
+      },
+      "recordedAt": "2026-12-17T02:25:03.125Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "2f933809-3508-4a8f-86af-3a959f84956f",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
