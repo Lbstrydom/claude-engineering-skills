@@ -70,7 +70,7 @@ describe('the check did not get weaker (P2)', () => {
   it('a folder link that resolves outside the repo', () => {
     const outside = repo({});
     const dir = repo({ [SLIM]: null });
-    fs.rmSync(path.join(dir, 'docs'), { recursive: true, force: true });
+    fs.rmSync(path.join(dir, 'docs'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     fs.symlinkSync(path.join(outside, 'docs'), path.join(dir, 'docs'), 'junction');
     assert.deepEqual(runDriftCheck(dir).findings.map((f) => f.ruleId), invalid);
   });

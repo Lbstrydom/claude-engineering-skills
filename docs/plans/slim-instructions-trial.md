@@ -165,7 +165,7 @@ Most other dropped rules are enforced by `npm run check`, a hook, a path-scoped 
 
 ### 3.1 Switch A: what Claude loads
 
-1. Add `docs/reference/claude-slim-instructions.md` (planned), the appendix text, checked against the hash in §2.2.
+1. Add `docs/reference/claude-slim-instructions.md`, the appendix text, checked against the hash in §2.2.
 2. Add an optional key to `.claude-context-allowlist.json`: `"slimImport": { "path": "...", "sha256": "..." }`.
 3. For the `CLAUDE.md` in the repo root only (there, Claude's relative import and the repo path are the same file), `scripts/check-context-drift.mjs` accepts **either** the `AGENTS.md` import, always, **or** exactly the declared path. With the declared path in use it fails with a new error, `ctx/slim-import-invalid`, when the file is missing, resolves outside the repo, or does not match the declared hash (line endings folded with `canonicalizeEol`), or when `CLAUDE.md` does not also name `AGENTS.md`. No import, an undeclared import, or both imports at once still fail. Any nested `CLAUDE.md` keeps today's rule.
 4. `scripts/lib/doc-ref-inputs.mjs` adds the slim file to the tracked paths it lists, so a dead path or command in it fails `docs:context-refs:gate`.
@@ -372,7 +372,7 @@ A rule that is not measured never counts as a pass. If one is still not measured
 
 | File | Intent | What |
 |---|---|---|
-| `docs/reference/claude-slim-instructions.md` (planned) | create | The tested file, byte for byte |
+| `docs/reference/claude-slim-instructions.md` | create | The tested file, byte for byte |
 | `.claude-context-allowlist.json` | modify | `slimImport` path and hash |
 | `scripts/lib/claudemd/context-size.mjs` | modify | Optional `slimImport` in the strict schema |
 | `scripts/check-context-drift.mjs` | modify | Accept the declared import; `ctx/slim-import-invalid` |
@@ -401,7 +401,7 @@ Not changed: `AGENTS.md`, every gate contract, the path-scoped rules and their t
 
 ### 7b. Implementation Phases
 
-**Phase 1 — Inert support**: the checks, compact input, tests and figures script, with both switches off. The sync guard, its first part, is **done** (PR 732, `01ea50311`) and is not in this list. Files: `.requirements/overrides.json` (modify), `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify), `docs/reference/claude-slim-instructions.md` (planned) (create), `.claude-context-allowlist.json` (modify), `scripts/lib/claudemd/context-size.mjs` (modify), `scripts/check-context-drift.mjs` (modify), `scripts/lib/doc-ref-inputs.mjs` (modify), `scripts/lib/final-review/input-profile.mjs` (planned) (create), `scripts/lib/final-review/repo-context-block.mjs` (planned) (create), `scripts/lib/final-review/envelope.mjs` (modify), `scripts/lib/final-review/prompts.mjs` (modify), `scripts/gemini-review.mjs` (modify), `docs/research/slim-instructions-trial/figures.mjs` (planned) (create), `tests/check-context-drift.test.mjs` (modify), `tests/doc-ref-liveness.test.mjs` (modify), `tests/final-review-input-profile.test.mjs` (planned) (create), `tests/fixtures/final-review-input/compact-golden.json` (planned) (create), `tests/final-review-envelope-scope.test.mjs` (modify).
+**Phase 1 — Inert support**: the checks, compact input, tests and figures script, with both switches off. The sync guard, its first part, is **done** (PR 732, `01ea50311`) and is not in this list. Files: `.requirements/overrides.json` (modify), `.requirements/ledger.json` (modify), `docs/requirements-map.md` (modify), `docs/reference/claude-slim-instructions.md` (create), `.claude-context-allowlist.json` (modify), `scripts/lib/claudemd/context-size.mjs` (modify), `scripts/check-context-drift.mjs` (modify), `scripts/lib/doc-ref-inputs.mjs` (modify), `scripts/lib/final-review/input-profile.mjs` (planned) (create), `scripts/lib/final-review/repo-context-block.mjs` (planned) (create), `scripts/lib/final-review/envelope.mjs` (modify), `scripts/lib/final-review/prompts.mjs` (modify), `scripts/gemini-review.mjs` (modify), `docs/research/slim-instructions-trial/figures.mjs` (planned) (create), `tests/check-context-drift.test.mjs` (modify), `tests/doc-ref-liveness.test.mjs` (modify), `tests/final-review-input-profile.test.mjs` (planned) (create), `tests/fixtures/final-review-input/compact-golden.json` (planned) (create), `tests/final-review-envelope-scope.test.mjs` (modify).
 
 **Phase 2 — Switch A on**: after the start conditions in §5.0 (**not met**), the main checkout containing `01ea50311` (§3.5), and the undo rehearsal. Files: `CLAUDE.md` (modify).
 
