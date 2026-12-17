@@ -149,6 +149,15 @@ export async function cmdExtract(argv, baseDir, deps = {}) {
 }
 
 /**
+ * The `extract` command: exit 3 = the files were written but the gap pass did not cover every candidate. The code is set
+ * here and not in `cmdExtract`, which the refresh also calls in-process.
+ */
+export async function runExtractCommand(argv, baseDir, deps) {
+  const { gapUnassessed } = await cmdExtract(argv, baseDir, deps);
+  if (gapUnassessed > 0) process.exitCode = 3;
+}
+
+/**
  * `throwOnError` is for a caller that must clean up afterwards (the refresh): a fatal input error throws instead of ending the
  * process. It resolves to `{ledger, byStatus}`.
  */
@@ -414,13 +423,7 @@ async function main() {
   if (mode === 'extract' || mode === 'reconcile' || mode === 'reassess-gaps') {
     fs.mkdirSync(path.join(baseDir, REQ_DIR), { recursive: true });
   }
-  if (mode === 'extract') {
-    // 3 = the files were written but the gap pass did not cover every candidate. Set here, not in `cmdExtract`, which the
-    // refresh also calls in-process.
-    const { gapUnassessed } = await cmdExtract(argv.slice(1), baseDir);
-    if (gapUnassessed > 0) process.exitCode = 3;
-    return;
-  }
+  if (mode === 'extract') return runExtractCommand(argv.slice(1), baseDir);
   if (mode === 'reconcile') return cmdReconcile(argv.slice(1), baseDir);
   if (mode === 'reassess-gaps') return cmdReassessGaps(argv.slice(1), baseDir);
   if (mode === 'index') return cmdIndex(argv.slice(1), baseDir);

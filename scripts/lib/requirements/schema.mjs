@@ -133,6 +133,7 @@ export const GapAssessmentSchema = z.object({
  */
 export function isDegradedGapAssessment(gap) {
   if (!gap) return true; // no assessment at all — never ran
+  if (gap.gap && gap.gap !== 'none') return false; // every placeholder is 'none', so a review verdict is never one
   const r = String(gap.rationale ?? '');
   return r === 'not assessed'
     || r === 'coerced — malformed assessment'

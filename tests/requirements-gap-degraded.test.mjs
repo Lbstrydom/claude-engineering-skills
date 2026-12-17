@@ -10,7 +10,7 @@ import path from 'node:path';
 import { reconcile, applyGapAssessments } from '../scripts/lib/requirements/ledger.mjs';
 import { classifyGaps } from '../scripts/lib/requirements/gap-challenge.mjs';
 import { renderRequirementsMap } from '../scripts/lib/requirements/render.mjs';
-import { cmdExtract } from '../scripts/requirements.mjs';
+import { cmdExtract, runExtractCommand } from '../scripts/requirements.mjs';
 
 const ID = 'REQ-safety-0000aaaa';
 const F = 'a.mjs';
@@ -25,6 +25,12 @@ after(() => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true,
 describe('a degraded gap pass is unmeasured, never "none"', () => {
   it('reconcile records gap: null', async () => {
     assert.equal(run(await timedOut()).requirements[0].gap, null);
+  });
+
+  it('a review verdict is never mistaken for a placeholder, whatever words its rationale starts with', () => {
+    const real = run([genuine('observed-but-unintended', 'gap-challenge detected a retry bug')]).requirements[0];
+    assert.equal(real.gap?.gap, 'observed-but-unintended');
+    assert.equal(real.status, 'needs-review');
   });
 
   it('control: a genuine "none" is kept', () => {
@@ -49,7 +55,7 @@ describe('a degraded gap pass is unmeasured, never "none"', () => {
     assert.doesNotMatch(renderRequirementsMap(run([genuine('none', 'sound')])), /did not assess/);
   });
 
-  it('cmdExtract reports the number of candidates it could not assess', async () => {
+  it('the extract command exits 3 with the files written; cmdExtract, which the refresh calls in-process, sets no exit code', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'req-gap-')); dirs.push(dir);
     fs.mkdirSync(path.join(dir, '.requirements'));
     const usage = { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, unknownCostCalls: 0 };
@@ -58,19 +64,20 @@ describe('a degraded gap pass is unmeasured, never "none"', () => {
       extract: async () => ({ candidates: [cand()], coveredFiles: [F], runsSucceeded: 2, runsRequested: 2, pairing: stats, usage }),
       pairPriors: async () => ({ rewords: [], judgedFiles: [], stats }),
     };
-    const out = [process.stdout.write, process.stderr.write];
+    const sound = async () => [genuine('none', 'sound')];
+    const saved = [process.stdout.write, process.stderr.write, process.exitCode];
     process.stderr.write = () => true;
-    let degraded; let clean;
+    const seen = {};
     try {
-      degraded = await cmdExtract(['--files', F], dir, { ...deps, classifyBatched: timedOut });
-      clean = await cmdExtract(['--files', F], dir, { ...deps, classifyBatched: async () => [genuine('none', 'sound')] });
-    } finally { [process.stdout.write, process.stderr.write] = out; }
-    assert.equal(degraded.gapUnassessed, 1);
-    assert.equal(clean.gapUnassessed, 0);
-  });
-
-  it('the extract command exits 3 on an unassessed candidate (the refresh, which calls cmdExtract in-process, is not affected)', () => {
-    const src = fs.readFileSync(new URL('../scripts/requirements.mjs', import.meta.url), 'utf-8');
-    assert.match(src, /gapUnassessed > 0\) process\.exitCode = 3/);
+      process.exitCode = 0;
+      await runExtractCommand(['--files', F], dir, { ...deps, classifyBatched: sound });
+      seen.clean = process.exitCode;
+      seen.inProcess = await cmdExtract(['--files', F], dir, { ...deps, classifyBatched: timedOut });
+      seen.afterInProcess = process.exitCode;
+      await runExtractCommand(['--files', F], dir, { ...deps, classifyBatched: timedOut });
+      seen.degraded = process.exitCode;
+    } finally { [process.stdout.write, process.stderr.write, process.exitCode] = saved; }
+    assert.deepEqual(seen, { clean: 0, inProcess: { gapUnassessed: 1 }, afterInProcess: 0, degraded: 3 });
+    for (const f of ['candidates.json', 'gaps.json']) assert.ok(fs.existsSync(path.join(dir, '.requirements', f)), f);
   });
 });
