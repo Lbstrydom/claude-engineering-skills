@@ -57,6 +57,7 @@ import { LeaseConfigError, machineDir } from './lib/fleet/lease.mjs';
 import { exitCodeForSignal, runUnderLease } from './lib/fleet/lease-run.mjs';
 import { remoteReachedOf } from './lib/sync-pr-lease.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { assertNoSwallowedNpmFlags } from './lib/npm-swallowed-flags.mjs';
 
 const KNOWN_FLAGS = ['--target', '--dry-run', '--merge', '--no-merge', '--base', '--lease-for', '--lease-wait', '--ci-window'];
 /** The checkout this script lives in: the SOURCE repo whose turn a sync run takes (any worktree of it shares one repoKey). */
@@ -121,9 +122,13 @@ function formatRetry(retry) {
  * @returns {{dryRun: boolean, mergeFlag: boolean|null, baseOverride: string|null, target: string|undefined, leaseFor: number, leaseWait: number, ciWindow: number}}
  */
 export function parseArgs(argv) {
+  assertNoSwallowedNpmFlags(KNOWN_FLAGS, { cli: 'sync-pr', valueFlags: ['--target', '--base', '--lease-for', '--lease-wait', '--ci-window'], argv });
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'sync-pr' });
   const all = argv.slice(2);
   const rest = all.includes('--') ? all.slice(0, all.indexOf('--')) : all;
+  // The readers below take two words only: `--target=x` would read as no target (every consumer), `--dry-run=true` as a real run.
+  const inline = rest.find((a) => a.startsWith('--') && a.includes('='));
+  if (inline) throw new ArgvError(`sync-pr: ${JSON.stringify(inline)} is not accepted — pass a value as a second word, and a switch alone`);
   const flagValue = (name) => {
     const i = rest.indexOf(name);
     if (i === -1) return undefined;

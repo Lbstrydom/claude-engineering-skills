@@ -21,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveTargets, consumerAliases } from './lib/consumer-repos.mjs';
 import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
+import { assertNoSwallowedNpmFlags } from './lib/npm-swallowed-flags.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const G = '\x1b[32m', R = '\x1b[31m', Y = '\x1b[33m', D = '\x1b[2m', X = '\x1b[0m';
@@ -34,12 +35,13 @@ function capture(cmd, args, cwd) {
 }
 
 async function main() {
-  assertKnownFlags(process.argv, ['--target', '--no-pull', '--dry-run'], { cli: 'sync-refresh' });
+  const known = ['--target', '--no-pull', '--dry-run'];
+  assertNoSwallowedNpmFlags(known, { cli: 'sync-refresh', valueFlags: ['--target'] });
+  assertKnownFlags(process.argv, known, { cli: 'sync-refresh' });
   const argv = process.argv.slice(2);
   // Every token must be a known flag or the value right after --target: a stray word, or anything after a `--` terminator (where a
   // mistyped option hides from the flag check), is refused BEFORE anything runs.
   const ti0 = argv.indexOf('--target');
-  const known = ['--target', '--no-pull', '--dry-run'];
   const repeated = known.find((f) => argv.indexOf(f) !== argv.lastIndexOf(f));
   if (repeated) throw new ArgvError(`sync-refresh: ${repeated} given more than once`);
   const stray = argv.filter((a, i) => !known.includes(a) && i !== ti0 + 1);
