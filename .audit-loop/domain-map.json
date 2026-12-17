@@ -514,6 +514,11 @@
       "domain": "supabase"
     },
     {
+      "pattern": "docs/research/slim-instructions-trial/*.mjs",
+      "domain": "scripts",
+      "_why": "The slim-instructions trial's read-only figures script (docs/plans/slim-instructions-trial.md): runnable code that lives beside the trial's records and is deleted with the trial, this rule with it. A script, not documentation."
+    },
+    {
       "pattern": "docs/**",
       "domain": "docs"
     },
