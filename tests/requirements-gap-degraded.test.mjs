@@ -33,6 +33,10 @@ describe('a degraded gap pass is unmeasured, never "none"', () => {
     assert.equal(real.status, 'needs-review');
   });
 
+  it('a genuine "none" whose rationale merely starts with "gap-challenge" is a verdict, not a placeholder', () => {
+    assert.equal(run([genuine('none', 'gap-challenge found no conflicting behaviour')]).requirements[0].gap?.gap, 'none');
+  });
+
   it('control: a genuine "none" is kept', () => {
     assert.equal(run([genuine('none', 'sound')]).requirements[0].gap.gap, 'none');
   });

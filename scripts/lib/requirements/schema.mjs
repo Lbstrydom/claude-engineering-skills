@@ -101,6 +101,9 @@ export const GapAssessmentSchema = z.object({
   { message: "a 'contradictory' gap must name at least one id in conflictsWith", path: ['conflictsWith'] },
 );
 
+/** The failure rationales `classifyGaps` emits (the last form is an older one). Whole strings: a model sentence that opens the same way is a verdict. */
+const PLACEHOLDER_FAILURE = /^gap-challenge (LLM [a-z_-]+|errored|malformed response|response missing an 'assessments' array.*)$/i;
+
 /**
  * True when a persisted `gap` assessment is a DEGRADED placeholder, never a
  * genuine LLM judgement — i.e. it came from one of `classifyGaps`'s `benign()`
@@ -137,7 +140,7 @@ export function isDegradedGapAssessment(gap) {
   const r = String(gap.rationale ?? '');
   return r === 'not assessed'
     || r === 'coerced — malformed assessment'
-    || r.startsWith('gap-challenge ');
+    || PLACEHOLDER_FAILURE.test(r);
 }
 
 /** The reconciled active requirement (candidate + gap + override applied). */
