@@ -234,7 +234,7 @@ describe('inputs', () => {
     } finally { fs.rmdirSync(path.join(dir, 'AGENTS.md')); }
   });
   it('a dead command in the declared slim instruction file is read and reported', () => {
-    const rel = 'docs/any-declared-slim.md';
+    const rel = 'docs/declared-slim[1].md';   // git would glob this
     const config = '.claude-context-allowlist.json';
     write(rel, 'Run `npm run no-such-script-here`.\n');
     write(config, JSON.stringify({ slimImport: { path: rel, sha256: 'a'.repeat(64) } }));
@@ -244,7 +244,7 @@ describe('inputs', () => {
       const found = scanReferences(inputs, { repoRoot: REPO, kinds: KINDS });
       assert.equal(found.findings.find((f) => f.ref === 'no-such-script-here')?.verdict, 'alias-missing');
     } finally {
-      git('rm', '-q', '-f', rel);
+      git('rm', '-q', '-f', `:(literal)${rel}`);
       fs.rmSync(path.join(REPO, config), { force: true, maxRetries: 3, retryDelay: 50 });
     }
   });

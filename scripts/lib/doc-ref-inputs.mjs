@@ -29,7 +29,7 @@ function declaredSlimImport(repoRoot) {
   const declared = readContextConfig(repoRoot).data?.slimImport?.path;
   if (!declared) return [];
   const rel = path.posix.normalize(declared);
-  return path.isAbsolute(rel) || rel.startsWith('..') || rel.startsWith(':') ? [] : [rel];
+  return path.isAbsolute(rel) || rel.startsWith('..') || rel.startsWith(':') ? [] : [`:(literal)${rel}`];
 }
 
 /** Read one entry through one descriptor, only if it is still the file that was `lstat`ed. */

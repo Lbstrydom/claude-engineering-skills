@@ -62,6 +62,11 @@ describe('the check did not get weaker (P2)', () => {
       assert.deepEqual(rules({ 'CLAUDE.md': `${above}@./${SLIM}\nAGENTS.md\n` }), missing);
     }
   });
+  it('a slim import inside a code span or an unclosed comment does not count', () => {
+    for (const body of [`\`\`@./${SLIM}\`\``, `\`see\n@./${SLIM}\``, `<!--\n@./${SLIM}`]) {
+      assert.deepEqual(rules({ 'CLAUDE.md': `AGENTS.md\n\n${body}\n` }), missing, body);
+    }
+  });
   it('the slim file is missing', () => assert.deepEqual(rules({ [SLIM]: null }), invalid));
   it('one character changed', () => assert.deepEqual(rules({ [SLIM]: TEXT.replace('only', 'onlY') }), invalid));
   it('a declared path that leaves the repo', () => {

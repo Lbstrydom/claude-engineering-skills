@@ -171,13 +171,18 @@ export function hasAgentsImport(content) {
 
 // ── Declared slim import ─────────────────────────────────────────────────────
 
-/** HTML comments blanked, their line breaks kept, so a line number still means the line in the file. */
-const maskComments = (content) => content.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ''));
+// An HTML comment (closed or not) or a code span of any delimiter length, whichever starts first.
+const COMMENT_OR_CODE = /<!--[\s\S]*?(?:-->|$)|(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g;
 
-/** The text an `@import` can act from: HTML comments, fenced blocks and inline code blanked, line for line. */
+/** Comments (and, on request, code spans) blanked, line breaks kept: a line number still means the line in the file. */
+function mask(content, { code }) {
+  return content.replace(COMMENT_OR_CODE, (m) => (m.startsWith('<!--') || code ? m.replace(/[^\n]/g, '') : m));
+}
+
+/** The text an `@import` can act from: fenced blocks, HTML comments and code spans blanked, line for line. */
 function importableText(content) {
   const isFenced = makeFenceTracker();
-  return maskComments(content).split('\n').map((l) => (isFenced(l) ? '' : l)).join('\n').replace(/`[^`\n]*`/g, '');
+  return mask(content.split('\n').map((l) => (isFenced(l) ? '' : l)).join('\n'), { code: true });
 }
 
 /**
@@ -201,7 +206,7 @@ function checkSlimImport(repoRoot, claudeContent, slim) {
   if (hash !== slim.sha256) {
     return { used: true, problem: `${rel} does not match the hash declared in .claude-context-allowlist.json (now ${hash})` };
   }
-  if (!maskComments(claudeContent).includes('AGENTS.md')) {
+  if (!mask(claudeContent, { code: false }).includes('AGENTS.md')) {
     return { used: true, problem: 'CLAUDE.md uses the slim import but never names AGENTS.md, where the full rules are' };
   }
   return { used: true, problem: null };
