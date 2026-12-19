@@ -396,7 +396,8 @@ export async function runFinalReview(provider, client, planContent, transcriptCo
     sourceKind: 'REVIEWER',
     sourceName: selectedModel
   });
-  let systemPrompt = getReviewPrompt(compact ? { base: COMPACT_REVIEW_PROMPT } : {}) + classificationBlock;
+  // The tested short prompt is for code; a plan review keeps its own prompt even on the compact input.
+  let systemPrompt = getReviewPrompt(compact && auditMode !== 'plan' ? { base: COMPACT_REVIEW_PROMPT } : {}) + classificationBlock;
   if (auditMode === 'plan') {
     systemPrompt += PLAN_MODE_BLOCK;
   }

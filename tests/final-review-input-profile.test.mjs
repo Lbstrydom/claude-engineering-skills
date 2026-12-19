@@ -105,6 +105,20 @@ const threeRounds = (pad = '') => {
   };
 };
 
+describe('a plan review that is handed the compact profile keeps its own prompt', () => {
+  const planTranscript = { audit_mode: 'plan', rounds: GOLDEN.transcript.rounds, code_files: [], changed_files: [], claude_resolutions: GOLDEN.transcript.claude_resolutions };
+  it('drops the inventory and compacts the transcript, but not the plan prompt', async () => {
+    const compact = await send({ mode: 'plan', transcript: planTranscript, options: { inputProfile: COMPACT } });
+    const full = await send({ mode: 'plan', transcript: planTranscript });
+    assert.match(full.contents, /## Repository Context/);
+    assert.doesNotMatch(compact.contents, /## Repository Context/);
+    assert.ok(compact.contents.length < full.contents.length);
+    assert.equal(compact.config.systemInstruction, full.config.systemInstruction);
+    assert.match(compact.config.systemInstruction, /FINAL GATE in a multi-model audit pipeline/);
+    assert.equal(compact.envelope.inputProfile, 'compact');
+  });
+});
+
 describe('more than one round survives (P4b)', () => {
   for (const [name, pad] of [['small', ''], ['very large', 'x'.repeat(120_000)]]) {
     it(`every finding and ruling arrives with its round (${name})`, async () => {
