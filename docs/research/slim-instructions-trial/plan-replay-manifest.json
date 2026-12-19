@@ -1,0 +1,134 @@
+{
+ "version": 1,
+ "created": "2026-12-19",
+ "repo_tree_for_inventory": "the checkout the runner is started in (frozen by --expect-head)",
+ "model": "gemini-4-neon",
+ "variance_plans": [
+  "drift-a-test-helper-dedup",
+  "synced-copy-edit-guard"
+ ],
+ "plans": [
+  {
+   "id": "checklist-removal-path-rules",
+   "plan_file": "docs/plans/checklist-removal-path-rules.md",
+   "plan_commit": "526a7b0a55d7e8ba15133fa8b9b2e6c59339069b",
+   "plan_blob": "b231acfd443815809ba9d2f61f5a0052b26d6c51",
+   "plan_bytes": 32931,
+   "reviewed_at": "2026-12-14T09:55:05.167Z",
+   "gpt_rounds": 3,
+   "transcript_file": "audit-plan-1797241634474-77336-transcript.json",
+   "transcript_sha256": "acea68582ab0cd2d618efa11169b4b1f742fc3304cb38c1216f2f367f8908052",
+   "transcript_bytes": 32614
+  },
+  {
+   "id": "synced-copy-edit-guard",
+   "plan_file": "docs/plans/synced-copy-edit-guard.md",
+   "plan_commit": "667aacf09355c4a04370222d06d0b5cc68695f95",
+   "plan_blob": "4d92b5777ddb0467e92aa625d1eca82b818c0329",
+   "plan_bytes": 9524,
+   "reviewed_at": "2026-12-16T17:10:22.067Z",
+   "gpt_rounds": 2,
+   "transcript_file": "audit-plan-1797440740389-279852-transcript.json",
+   "transcript_sha256": "e634d0e413a1d5aa372cf2186cbbdc9fa54399aec2aedb4336f43f8fd8c5bebd",
+   "transcript_bytes": 16328
+  },
+  {
+   "id": "reference-liveness-memory-check",
+   "plan_file": "docs/plans/reference-liveness-memory-check.md",
+   "plan_commit": "2f037d07c45295dc046b1ac350120e9797526afb",
+   "plan_blob": "80609420ed5a55427ef71ced66c0e3c1002aaa31",
+   "plan_bytes": 29497,
+   "reviewed_at": "2026-12-14T16:44:51.163Z",
+   "gpt_rounds": 3,
+   "transcript_file": "audit-plan-1797266157612-91280-transcript.json",
+   "transcript_sha256": "a6ce9fab5dcd717f9d1c275642cc25016f3c2fae830f4e30ec499c05655ace6c",
+   "transcript_bytes": 37073
+  },
+  {
+   "id": "audit-depth-by-risk",
+   "plan_file": "docs/plans/audit-depth-by-risk.md",
+   "plan_commit": "5210e2fa1fbbf837aa600e0ff8d2251a5efc6d88",
+   "plan_blob": "cdbaa5c67212c13d984e530e9b0dcf6135d71fd2",
+   "plan_bytes": 28793,
+   "reviewed_at": "2026-12-14T17:01:30.811Z",
+   "gpt_rounds": 3,
+   "transcript_file": "audit-plan-1797267162601-48072-transcript.json",
+   "transcript_sha256": "654c8248a6ed4534a3fab55c950b2534335c841ce7b30b3303346a6dc4562683",
+   "transcript_bytes": 29614
+  },
+  {
+   "id": "plan-living-record-and-ruling-recheck",
+   "plan_file": "docs/plans/plan-living-record-and-ruling-recheck.md",
+   "plan_commit": "0250908888868aab36ab6c490fe1296bdf5727ca",
+   "plan_blob": "ee6478ff833f4c387fc82d7562cfc9d87c40a860",
+   "plan_bytes": 54703,
+   "reviewed_at": "2026-12-13T11:36:40.417Z",
+   "gpt_rounds": 3,
+   "transcript_file": "audit-plan-1797160547444-71164-transcript.json",
+   "transcript_sha256": "929b76071ce8a054d87439bab1eee30aa6301c595b068c8c0655047727701915",
+   "transcript_bytes": 47560
+  },
+  {
+   "id": "drift-a-test-helper-dedup",
+   "plan_file": "docs/plans/drift-a-test-helper-dedup.md",
+   "plan_commit": "7484796682de313bc39f8e766b6bac6e3d93d592",
+   "plan_blob": "7ee590856193d13e18ec03bc167b7ea45a2d5810",
+   "plan_bytes": 6233,
+   "reviewed_at": "2026-12-13T15:31:19.610Z",
+   "gpt_rounds": 2,
+   "transcript_file": "audit-plan-1797175372-18209-transcript.json",
+   "transcript_sha256": "2f0632d5d0ff8416854ac9ae38c021dbfd2e730ed388781936b990fd2ba73e85",
+   "transcript_bytes": 15838
+  },
+  {
+   "id": "skill-spine-restructure",
+   "plan_file": "docs/plans/skill-spine-restructure.md",
+   "plan_commit": "0594d545d52813dd4456058d0a6247aafd30277f",
+   "plan_blob": "d280dc38979b56e6dbadfaab3bd06f9d639e7764",
+   "plan_bytes": 28385,
+   "reviewed_at": "2026-12-14T16:47:02.016Z",
+   "gpt_rounds": 3,
+   "transcript_file": "audit-plan-1797266401483-95840-transcript.json",
+   "transcript_sha256": "b5a6627c954dd9fd0541f5d3824ce6c885cb2b1ff3bdb23cfd77aefbd01da83d",
+   "transcript_bytes": 25186
+  },
+  {
+   "id": "agent-context-prompting-best-practice",
+   "plan_file": "docs/plans/agent-context-prompting-best-practice.md",
+   "plan_commit": "ae16f187f63be50e76760933f403de5cccc0c99e",
+   "plan_blob": "dd22d0fa3c4bc484f06d72d2cbe90628d80b467e",
+   "plan_bytes": 37526,
+   "reviewed_at": "2026-12-06T10:05:17.284Z",
+   "gpt_rounds": 2,
+   "transcript_file": "audit-plan-1796551311905-320012-transcript.json",
+   "transcript_sha256": "ec42d922cfa80f30d52940628eeb12be535ce5e1e8fb1b7bb516b53627e205ce",
+   "transcript_bytes": 21196
+  },
+  {
+   "id": "debt-section-d-audit-engine",
+   "plan_file": "docs/plans/debt-section-d-audit-engine.md",
+   "plan_commit": "b3306ad61c1577201da21b67b123048c30008866",
+   "plan_blob": "d82676b551d50b894422b8310d6ebbb421bf460a",
+   "plan_bytes": 18559,
+   "reviewed_at": "2026-12-13T15:19:24.841Z",
+   "gpt_rounds": 2,
+   "transcript_file": "audit-plan-1797174939546-371972-transcript.json",
+   "transcript_sha256": "a39431112a263e6f2c479f16027e0b41ecb5b6656e96bd7c0a352730246cf596",
+   "transcript_bytes": 21752
+  }
+ ],
+ "left_out": [
+  {
+   "sid": "audit-plan-confirm-298273",
+   "why": "its plan is on a branch not on main"
+  },
+  {
+   "sid": "audit-plan-slim-1797335972",
+   "why": "its plan is on a branch not on main"
+  },
+  {
+   "sid": "audit-plan-1797470504498-534732",
+   "why": "the plan was edited after the review and before its first commit (it is the trial plan itself)"
+  }
+ ]
+}
