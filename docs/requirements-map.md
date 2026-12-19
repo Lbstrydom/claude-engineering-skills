@@ -1,25 +1,27 @@
 # Requirements Map — claude-engineering-skills
 
-_Generated from `.requirements/ledger.json` — 8530 requirement(s) across 602 file(s). Do not hand-edit; regenerate with `node scripts/requirements.mjs render`._
+_Generated from `.requirements/ledger.json` — 8670 requirement(s) across 602 file(s). Do not hand-edit; regenerate with `node scripts/requirements.mjs render`._
 
 ## At a glance
 
 ```mermaid
 pie title Active invariants by kind
-  "security" : 330
-  "safety" : 953
-  "correctness" : 1477
-  "behavioural" : 771
-  "persistence" : 387
+  "security" : 347
+  "safety" : 988
+  "correctness" : 1550
+  "behavioural" : 807
+  "persistence" : 394
 ```
 
 | Status | Count |
 |---|---|
-| 🟢 active — enforced by /audit-code | 3918 |
-| 🟡 needs-review — awaiting your call | 122 |
-| ⚪ inferred-only — refine backlog | 4490 |
+| 🟢 active — enforced by /audit-code | 4086 |
+| 🟡 needs-review — awaiting your call | 129 |
+| ⚪ inferred-only — refine backlog | 4455 |
 
-## 🟡 Needs review (122)
+⚠ The gap pass did not assess 180 requirement(s): for them "no gap" is unknown, not true. Run `node scripts/requirements.mjs reassess-gaps`.
+
+## 🟡 Needs review (129)
 
 | Gap | Assertion | Files |
 |---|---|---|
@@ -36,6 +38,7 @@ pie title Active invariants by kind
 | observed-but-unintended | Cloud persistence is reported as persisted when a cloud run ID exists, regardless of the completion write outcome. | scripts/lib/audit/run-persistence.mjs |
 | observed-but-unintended | JSON setup output retains the original values in the remove delta bucket. | scripts/lib/shared-cloud-config.mjs |
 | contradictory | Retry selection treats a store-reported successful arm as already done. | scripts/bakeoff-collect.mjs |
+| contradictory | Merging preserves a manual domain with an empty dependency list as an output key. | scripts/lib/observed-deps.mjs |
 | contradictory | A repository without an active refresh pointer returns its embedding metadata with an empty snapshot pointer. | scripts/lib/store/arch/snapshots.mjs |
 | contradictory | When no database pool is available, the RLS check reports a skip and exits 0. | scripts/check-rls.mjs |
 | contradictory | The skill-description CLI exits with status 2 for unknown flags, positional arguments, a missing skills directory, or no discovered skills. | scripts/check-skill-descriptions.mjs |
@@ -66,7 +69,6 @@ pie title Active invariants by kind
 | contradictory | A disabled final-review result renders no advisory card. | scripts/lib/final-review-credit.mjs |
 | contradictory | For an existing quickfix target, a snippet probe shorter than eight characters resolves to no_action. | scripts/learning/backfill-outcomes.mjs |
 | observed-but-unintended | --with-gemini adds Gemini if absent, and --no-gemini and --openai-only retain only OpenAI. | scripts/brainstorm-round.mjs |
-| observed-but-unintended | If freshness cannot be determined from Git, requirements context reports stale as false. | scripts/lib/requirements/context.mjs |
 | observed-but-unintended | The criteria parser CLI exits successfully after parsing a readable file even when the JSON result contains errors. | scripts/lib/plan-criteria-parser.mjs |
 | observed-but-unintended | isPathContained compares resolved paths case-insensitively on Windows and macOS. | scripts/lib/path-validation.mjs |
 | contradictory | The relocation self-check prints OK and exits successfully before normal CLI validation or skill discovery. | scripts/check-skill-descriptions.mjs |
@@ -83,6 +85,7 @@ pie title Active invariants by kind
 | observed-but-unintended | A blind row marks detail as truncated when the input detail is at least 600 characters long. | scripts/lib/store/campaign.mjs |
 | contradictory | Outbound strings containing a NUL byte are returned unchanged by EOL canonicalization. | scripts/lib/sync-eol-pins.mjs |
 | contradictory | A refresh holder is stale only when its timestamp age exceeds the staleness budget or it has no valid timestamp. | scripts/symbol-index/refresh-lock.mjs |
+| contradictory | Known placeholder rationales are classified as degraded rather than treated as genuine clean gap verdicts. | scripts/lib/requirements/schema.mjs |
 | contradictory | The strict subprocess wrapper classifies failures in order: spawn error, timeout, signal, nonzero exit, then excess parse errors. | scripts/lib/subprocess.mjs |
 | contradictory | Cache-write input tokens are charged at 1.25 times the base input rate. | scripts/lib/model-pricing.mjs |
 | contradictory | A finite self-reported provider cost takes precedence over token-based pricing and is labeled exact. | scripts/lib/audit/usage-event.mjs |
@@ -91,6 +94,7 @@ pie title Active invariants by kind
 | contradictory | An OpenAI completion with no text or whitespace-only text is classified as empty. | scripts/lib/brainstorm/openai-adapter.mjs |
 | contradictory | Device lists reject empty or unknown names and deduplicate valid names in first-occurrence order. | scripts/lib/device-presets.mjs |
 | contradictory | Whitespace-only diff input produces an empty map, not an invalid map. | scripts/lib/audit/diff-path-map.mjs |
+| observed-but-unintended | An unrecognized provider gap class is coerced to none. | scripts/lib/requirements/gap-challenge.mjs |
 | contradictory | Fresh importer analysis returns false when reverse traversal finds a changed importer within the depth limit. | scripts/lib/store/arch/imports.mjs |
 | contradictory | Usage-event USD and EUR amounts are either both null or both finite nonnegative numbers. | scripts/lib/audit/usage-event.mjs |
 | contradictory | A seed-ON cohort with no usable median must yield INSUFFICIENT_SEED_ON_DATA regardless of its size. | scripts/cache-hitrate-check.mjs |
@@ -100,13 +104,12 @@ pie title Active invariants by kind
 | observed-but-unintended | A selected adjudicator sample is marked balanced exactly when both supported triage classes are present. | scripts/lib/model-eval/adjudicator-executor.mjs |
 | contradictory | Non-null usage-event USD and recorded-FX EUR costs are finite and nonnegative. | scripts/lib/audit/usage-event.mjs |
 | contradictory | For a non-anchor entry point, the edge's primary anchor is a nearest declared containment ancestor, or null if none is found. | scripts/lib/nav/model.mjs |
+| contradictory | A gap assessment with a nonempty gap class other than none is not classified as degraded. | scripts/lib/requirements/schema.mjs |
 | contradictory | Incident refresh fails when neither the Azure embedding profile nor a Gemini API key is configured. | scripts/security-memory/refresh-incidents.mjs |
 | contradictory | A finite extraction time above maxCruiseMs produces a degraded graph verdict. | scripts/lib/symbol-index/graph-verdict.mjs |
 | contradictory | A priced call with valid zero input and output counts is meterable and has zero cost when cache counts are also zero. | scripts/lib/model-pricing.mjs |
-| observed-but-unintended | Diff line counts include lines starting with + or - but exclude lines starting with +++ or ---. | scripts/lib/audit/legacy-production-audit.mjs |
 | contradictory | With valid inputs and a clean tree, a directly changed file is classified dependent without requiring cloud access. | scripts/lib/store/arch/imports.mjs |
 | contradictory | Outbound text is normalized to LF except for destinations ending in .cmd, .bat, or .ps1, ignoring extension case. | scripts/lib/sync-eol-pins.mjs |
-| contradictory | An arm is scored only when its type is neither replicate nor control. | scripts/lib/comparison/arms.mjs |
 | contradictory | Purpose-health query windows must be finite integer day counts clamped to the inclusive range 1 through 365, defaulting to 30 days for invalid input. | scripts/lib/store/purpose-health.mjs |
 | observed-but-unintended | Successful step records retain an empty freshness array while freshness findings remain in contradictions. | scripts/persona-consistency-run.mjs |
 | contradictory | Gate 2B fails for missing or hash-mismatched manifest entries, excluding the manifest's own entry. | scripts/lib/sync-isolation-verify.mjs |
@@ -127,20 +130,26 @@ pie title Active invariants by kind
 | contradictory | Purpose-health windowDays must be converted to a floored integer bounded from 1 through 365 before it is used in database queries. | scripts/lib/store/purpose-health.mjs |
 | contradictory | An unmeasurable drift snapshot produces an UNMEASURED report and exit 3 without computing a score. | scripts/symbol-index/drift.mjs |
 | contradictory | Enabled efficacy lints exit 1 for findings or unverified status when gate is true, and otherwise exit 0. | scripts/efficacy-lints-check.mjs |
+| contradictory | A dry run does not regenerate the source sync manifest or acquire a consumer sync lock. | scripts/sync-to-repos.mjs |
 | contradictory | The default recommendation is INSUFFICIENT_SEED_ON_DATA when fewer than five seed-ON runs exist or their median is unavailable. | scripts/cache-hitrate-check.mjs |
 | contradictory | A changed gitignore transition with malformed markers on either side is classified invalid. | scripts/lib/sync-gitignore.mjs |
 | contradictory | A content-filtered OpenAI completion is classified as blocked and its text is discarded. | scripts/lib/brainstorm/openai-adapter.mjs |
 | contradictory | When a managed gitignore block already exists, changes outside the block are classified as mixed. | scripts/lib/sync-gitignore.mjs |
 | contradictory | Fresh importer analysis returns null rather than independence when graph freshness cannot be confirmed or traversal reaches its depth limit. | scripts/lib/store/arch/imports.mjs |
+| contradictory | The consumer lease hold is checked after the sync lock is acquired, including on dry runs. | scripts/sync-to-repos.mjs |
 | contradictory | Failure to load changed files or read the debt ledger causes the debt-comment CLI to exit 1. | scripts/debt-pr-comment.mjs |
 | contradictory | A file claim with multiple inventory suffix matches is treated as unknown. | scripts/lib/audit/finding-verification.mjs |
 | contradictory | Zero adjacency coverage with an input-bound or parse-failure record produces control-unavailable when the control was selected and did not throw. | scripts/lib/audit/adjacency-state.mjs |
 | contradictory | An unavailable debt ledger produces no PR comment and exits successfully with an unverifiable diagnostic. | scripts/debt-pr-comment.mjs |
 | contradictory | Pricing treats usage as unmeterable when usage is absent, explicitly marked missing, or either primary token count is invalid. | scripts/lib/model-pricing.mjs |
+| observed-but-unintended | Outcome ruling rationale is truncated to 200 characters before secret redaction. | scripts/lib/sanitizer.mjs |
 | contradictory | Both path classifiers return path-escapes-repo when the resolved target escapes repoRoot. | scripts/lib/path-validation.mjs |
 | contradictory | The RLS diagnostic exits 1 when any public table lacks RLS and exits 0 otherwise. | scripts/check-rls.mjs |
+| observed-but-unintended | Outcome detail is truncated to 300 characters before secret redaction. | scripts/lib/sanitizer.mjs |
 | contradictory | RLS check query failures exit with status 2 rather than passing the gate. | scripts/check-rls.mjs |
+| contradictory | Merged dependencies exclude __proto__, constructor, and prototype as both source and target domains. | scripts/lib/observed-deps.mjs |
 | contradictory | When repoRoot is provided, paths resolving outside the repository receive a skip-symlink-escape decision. | scripts/lib/sensitive-egress-gate.mjs |
+| observed-but-unintended | Sanitized detail and rulingRationale are truncated to 300 and 200 characters respectively before secret redaction. | scripts/lib/sanitizer.mjs |
 | contradictory | A symbol body matching shared secret patterns receives a redact-content decision rather than a send decision. | scripts/lib/sensitive-egress-gate.mjs |
 | observed-but-unintended | Human previews and masked JSON deltas replace the first matching DSN password segment with ***. | scripts/lib/shared-cloud-config.mjs |
 | contradictory | Symbol bodies on paths classified as sensitive or generated noise receive a skip-path egress decision. | scripts/lib/sensitive-egress-gate.mjs |
@@ -148,7 +157,7 @@ pie title Active invariants by kind
 
 ## 🟢 Active invariants — by kind
 
-### security (330)
+### security (347)
 
 | ID | Assertion | Governs |
 |---|---|---|
@@ -156,10 +165,11 @@ pie title Active invariants by kind
 | `REQ-correctness-3086bb94` | A named progress record is emitted only after file admission succeeds. | scripts/symbol-index/extract.mjs |
 | `REQ-persistence-83fb1510` | The preflight measurement artifact records trial metadata without storing the fixture prompt or model replies. | scripts/grok-effort-preflight.mjs |
 | `REQ-safety-2c6ef8e9` | Presented finding severity, pass, and status tokens must belong to their respective closed sets. | scripts/lib/dashboard/schema.mjs |
+| `REQ-safety-3e69a74a` | Stage 2 decisions distinguish pending_adjudication and pending_security_review from completed review outcomes. | scripts/lib/schemas.mjs |
+| `REQ-safety-58dd7afe` | The no-tools option prevents the tool pre-pass from executing repository tools. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-safety-73ae816c` | The auditor refuses the entire selected sample if any selected case is unavailable or blocked by the egress gate. | scripts/model-eval-auditor.mjs |
 | `REQ-safety-7c301508` | SAST triage requires a readable, valid policy configuration and does not silently substitute a default policy. | scripts/security-triage.mjs |
 | `REQ-safety-ad13805d` | The upsert analyzer reports an omitted-scope-identity finding for each explicitly written scope column absent from a nonempty conflict target. | scripts/lib/lint/on-conflict.mjs |
-| `REQ-safety-d06f0ab9` | The sync clears ambient repository-scoped Git environment variables before its source and consumer Git operations. | scripts/sync-to-repos.mjs |
 | `REQ-security-034d6db8` | An Azure route using bearer authentication configures the route key as the SDK auth token. | scripts/lib/anthropic-client.mjs |
 | `REQ-security-037241dc` | Broken final symlinks are submitted for canonical classification rather than treated as absent paths. | scripts/lib/audit/discovery-diff-scope.mjs |
 | `REQ-security-038b7a69` | readClassifiedFile returns a failed read-path classification without opening the target. | scripts/lib/path-validation.mjs |
@@ -182,6 +192,7 @@ pie title Active invariants by kind
 | `REQ-security-12cfe9e7` | Aggregated quickfix pattern names cannot modify the result object's prototype. | scripts/lib/learning/quickfix-stats.mjs |
 | `REQ-security-139e9bb2` | Foundry Claude clients use the resolved Claude route's origin and credential when those values are present. | scripts/lib/openai-client.mjs |
 | `REQ-security-13c4de85` | Adjudication constructs the model-visible finding from the blind worksheet projection and applies the configured model redactor. | scripts/campaign.mjs |
+| `REQ-security-146f965b` | The egress boundary blocks visible input rejected by the sensitive-content gate before redaction or provider invocation. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-security-156f2d53` | Canary loading must reject names containing path separators or '..' and reject both canary directories and canary files whose resolved real paths escape the resolved repository root or canary director | scripts/lib/persona-test/canary.mjs |
 | `REQ-security-15716688` | Extraction rejects sensitive paths and paths whose resolved targets are sensitive before sending files to the model. | scripts/lib/requirements/extract.mjs |
 | `REQ-security-18011246` | Campaign selection refuses to parse when any discovered JSON config exceeds 256 KiB. | scripts/lib/campaign/config.mjs |
@@ -202,7 +213,7 @@ pie title Active invariants by kind
 | `REQ-security-2024802c` | Fresh domain-summary prompts are secret-redacted before being sent to the provider. | scripts/symbol-index/summarise-domains.mjs |
 | `REQ-security-205dab5c` | Adjacency analysis skips sensitive paths before statting or reading them. | scripts/lib/audit/adjacency-detector.mjs |
 | `REQ-security-212a6694` | Python source-root discovery routes packaging metadata reads through the supplied readMeta callback. | scripts/lib/arch-intent/adapters/python.mjs |
-| `REQ-security-2150b447` | Click-path steps reject unknown keys, including value and input, rather than accepting them as typed input fields. | scripts/lib/schemas.mjs |
+| `REQ-security-2150b447` | Click-path steps reject unknown fields, including value and input, rather than accepting typed input values. | scripts/lib/schemas.mjs |
 | `REQ-security-215ce23e` | Auto-fix refuses paths that fail resolution, escape the canonical repository root, or are classified sensitive. | scripts/lib/claudemd/autofix.mjs |
 | `REQ-security-22514789` | Arm-evaluation leaderboard and decision-session reads must require either a repository scope or an explicit allRepos opt-in so cross-repository aggregation is never the default. | scripts/lib/store/arm-eval.mjs |
 | `REQ-security-22c3b2ab` | Without an explicit repository root, triage fails configuration if Git cannot identify the repository root. | scripts/security-triage.mjs |
@@ -221,6 +232,7 @@ pie title Active invariants by kind
 | `REQ-security-28c6c360` | Absolute file paths are not adjudicated against the repository-relative inventory. | scripts/lib/audit/finding-verification.mjs |
 | `REQ-security-28dffe88` | Any redaction during debt entry construction marks the entry sensitive. | scripts/lib/debt-capture.mjs |
 | `REQ-security-29f96a0f` | The symbol egress gate rejects extensions outside the default allowlist before approving a body for sending. | scripts/lib/sensitive-egress-gate.mjs |
+| `REQ-security-2afe8f87` | The egress boundary blocks classified sensitive paths in declared file paths, recognized diff headers, or finding-text path mentions. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-security-2b8a1149` | Referenced instruction-file paths that resolve outside the repository must be skipped as escapes rather than checked against the filesystem. | scripts/lib/claudemd/ref-checker.mjs |
 | `REQ-security-2bc6f378` | Weekly review rejects a missing repo identity before initializing the learning store. | scripts/learning/weekly-review.mjs |
 | `REQ-security-2c7ad64e` | LLM debt review excludes sensitive entries from the payload unless sensitive inclusion is explicitly enabled. | scripts/debt-review.mjs |
@@ -229,7 +241,9 @@ pie title Active invariants by kind
 | `REQ-security-2e4fa3ca` | The CLI-flag scanner refuses discovered symlinks rather than reading their targets. | scripts/check-cli-flags.mjs |
 | `REQ-security-2edfdcd3` | Each symbol body is sliced to at most 1500 characters and passed through secret redaction before inclusion in a model prompt. | scripts/symbol-index/summarise.mjs |
 | `REQ-security-2fef67ac` | Inventory paths and adjacency paths and export names must escape angle brackets before insertion into context blocks. | scripts/lib/repo-context.mjs |
+| `REQ-security-313fa652` | Outcome sanitization drops a record if any truthy primary or affected file is classified as sensitive. | scripts/lib/sanitizer.mjs |
 | `REQ-security-32282dfa` | Local-only debt review performs clustering without calling an external LLM. | scripts/debt-review.mjs |
+| `REQ-security-32afb35c` | The review result records the assembled prompt's redaction count in its envelope accounting. | scripts/gemini-review.mjs |
 | `REQ-security-32c1f4fc` | A file must pass admission before its contents are loaded for symbol extraction. | scripts/symbol-index/extract.mjs |
 | `REQ-security-3323df14` | Snapshot import listing requires both refresh and repository identifiers and scopes the read to that repository. | scripts/lib/store/arch/imports.mjs |
 | `REQ-security-334f0ee0` | A redaction error does not cause a durable write to continue with the unredacted payload. | scripts/lib/durable-write.mjs |
@@ -258,18 +272,20 @@ pie title Active invariants by kind
 | `REQ-security-433246de` | The subprocess runner invokes the command without a shell. | scripts/lib/subprocess.mjs |
 | `REQ-security-435c32e6` | Plan dependency checks resolve declared paths using only their basename beneath the supplied plans directory. | scripts/lib/plan-status.mjs |
 | `REQ-security-43a2f654` | Adjacency computation must read a caller-supplied changed path only if it is present in the repository inventory. | scripts/lib/repo-context.mjs |
+| `REQ-security-45268f04` | Full-scope envelopes omit the gap block even when one is supplied. | scripts/lib/final-review/envelope.mjs |
 | `REQ-security-455547e9` | A supplied push-range base and head must pass revision-shape validation before either is passed to Git. | scripts/lib/push-range.mjs |
 | `REQ-security-46c3c5e3` | Rendered diff table paths are JSON-encoded so filename control characters cannot create table rows or columns. | scripts/lib/audit/diff-path-map.mjs |
 | `REQ-security-4705b25e` | The outgoing payload scanner checks both shared secret patterns and gate-only patterns. | scripts/lib/sensitive-egress-gate.mjs |
-| `REQ-security-48274128` | Unified diffs invoke Git with argument arrays and do not expand consumer paths through a shell. | scripts/sync-to-repos.mjs |
+| `REQ-security-48274128` | Consumer paths passed to the unified diff command are treated as arguments rather than shell expressions. | scripts/sync-to-repos.mjs |
 | `REQ-security-497c37f8` | Quickfix file paths and snippets are secret-redacted before they are inserted into cloud decision context. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-security-499c91f4` | The convergence-state write includes the captured audited SHA and tree even when the round has not converged. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-security-4a60be9e` | When the default provenance check reports failure, the drain returns unavailable without processing artifacts. | scripts/lib/durable-write.mjs |
 | `REQ-security-4a6c510b` | Shared-config writes use the atomic file writer with a default mode of 0600. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-security-4b9f3a8c` | A --path resolving outside the repository is rejected. | scripts/ship-commit.mjs |
+| `REQ-security-4cefde4a` | Flattening merged dependencies skips source domains named __proto__, constructor, or prototype. | scripts/lib/observed-deps.mjs |
 | `REQ-security-4d025988` | If the repository boundary cannot be matched to an ancestor of cwd, local .env discovery searches only the repository root. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-security-4edd9425` | Sensitivity scanning checks string-valued detail, section, category, risk, and recommendation fields for secret patterns. | scripts/lib/debt-capture.mjs |
-| `REQ-security-4ee28b2c` | Mechanical-wave diagnostic reasons in the reviewer coverage note are presented in a fenced block labeled as data, not instructions. | scripts/lib/final-review/envelope.mjs |
+| `REQ-security-4ee28b2c` | Mechanical-wave diagnostics in coverage notes are presented as fenced data rather than reviewer instructions. | scripts/lib/final-review/envelope.mjs |
 | `REQ-security-4f405784` | The adjudicator scopes ground-truth reads by the repository storage row ID and evaluation runs by the repository UUID. | scripts/model-eval-adjudicator.mjs |
 | `REQ-security-4f4fd5fe` | Audit cache directory creation requests owner-only permissions for newly created directories. | scripts/lib/audit/pass-result-cache.mjs |
 | `REQ-security-4f86046e` | Generation checks the diff for sensitive content before constructing a client or invoking the audit. | scripts/lib/model-eval/arm-generation.mjs |
@@ -277,12 +293,14 @@ pie title Active invariants by kind
 | `REQ-security-50480b11` | Absent paths are classified with the lexical sensitivity check and counted as sensitive or absent, not selected. | scripts/lib/final-review/scope.mjs |
 | `REQ-security-519cb656` | The egress-scoped context producer returns the scan's safety result and detected patterns with the context. | scripts/lib/audit-scope.mjs |
 | `REQ-security-52733e7f` | Unavailable final-review cards print only an allowlisted diagnostic code, substituting UNKNOWN for other values. | scripts/lib/final-review-credit.mjs |
+| `REQ-security-53387930` | Sanitized primary paths use at most the last two nonempty path components, with backslashes treated as separators. | scripts/lib/sanitizer.mjs |
 | `REQ-security-5497b4f6` | Generation rejects sensitive path mentions in the diff or sensitive paths in the file list before constructing a model client. | scripts/lib/model-eval/arm-generation.mjs |
 | `REQ-security-5558152e` | Incident descriptions and lessons are persisted using the secret gate's redacted content. | scripts/security-memory/refresh-incidents.mjs |
 | `REQ-security-55925934` | Redaction matches are case-insensitive and replace matched arm IDs with [ARM] and other matched terms with [MODEL-A]. | scripts/lib/store/campaign.mjs |
+| `REQ-security-56270d5b` | A used slim import produces an error if the declared file cannot be read or its normalized SHA-256 does not match. | scripts/check-context-drift.mjs |
 | `REQ-security-5669bc2e` | A finding is sensitive when any affected file basename matches the sensitive-file detector. | scripts/lib/debt-capture.mjs |
 | `REQ-security-569a68a4` | Gate evidence uses the captured audited SHA, tree, and branch rather than recomputing the target at finalization. | scripts/lib/audit/run-persistence.mjs |
-| `REQ-security-56d8bd31` | Every selected target is canonicalised and containment-checked before consumer writes. | scripts/sync-to-repos.mjs |
+| `REQ-security-56d8bd31` | Every target is canonicalised and containment-checked before consumer processing. | scripts/sync-to-repos.mjs |
 | `REQ-security-580eab63` | The memory scanner does not read entries reported as symbolic links and records them as symlink-refused. | scripts/lib/memory-paths.mjs |
 | `REQ-security-5891110b` | Executable gate implementation, test and stated-source paths must resolve inside the repository and name existing files. | scripts/lib/gate-honesty/schema.mjs |
 | `REQ-security-58dad506` | Debug sensitive-skip logs identify paths by a stable truncated hash and extension rather than their full paths. | scripts/lib/sensitive-paths.mjs |
@@ -325,7 +343,7 @@ pie title Active invariants by kind
 | `REQ-security-7499a399` | Instruction-file candidates are classified before their contents are read for project context. | scripts/lib/context.mjs |
 | `REQ-security-74d63026` | Metadata or findings query failures return query_error with a fixed redacted UI detail and a secret-redacted stderr message. | scripts/lib/dashboard/collect-audit-run.mjs |
 | `REQ-security-760420f3` | An existing environment-file target resolving outside the canonical repository root is rejected. | scripts/azure-doctor.mjs |
-| `REQ-security-7644c61c` | Transcript-supplied code paths are resolved and classified before inclusion, with classification errors treated as sensitive. | scripts/gemini-review.mjs |
+| `REQ-security-7644c61c` | Review input paths are classified after resolution, and classification errors treat the path as sensitive. | scripts/gemini-review.mjs |
 | `REQ-security-7843f9f2` | A skill executable gate's stated source must be its own SKILL.md, AGENTS.md or an approved rule-file path. | scripts/lib/gate-honesty/schema.mjs |
 | `REQ-security-789a0697` | A sensitive structured section path is replaced with [REDACTED] in the Stage 1 triage input. | scripts/lib/audit/stage1-triage.mjs |
 | `REQ-security-78c2cf1e` | Triage source reads use final-component symlink protection when the platform provides it. | scripts/security-triage.mjs |
@@ -366,6 +384,7 @@ pie title Active invariants by kind
 | `REQ-security-991dbe71` | The discovery egress-gate skip message reports only the number of withheld paths, not their names. | scripts/model-eval-discovery.mjs |
 | `REQ-security-9948ffbb` | An explicit cli backend combined with a custom base URL throws rather than ignoring the URL. | scripts/lib/anthropic-client.mjs |
 | `REQ-security-9a1c1713` | Click-path entries that fail ClickPathStepSchema are dropped rather than stored. | scripts/lib/store/persona.mjs |
+| `REQ-security-9b0e10fb` | Projected finding fields and verdicts neutralize triple backticks and line terminators before inclusion in the gap block. | scripts/lib/final-review/gap-projection.mjs |
 | `REQ-security-9b109288` | Fixture construction redacts recognized secrets before atomically writing the assembled prompt to disk. | scripts/grok-effort-preflight.mjs |
 | `REQ-security-9b2242f2` | Outcome capture disables cloud writes when repository scope cannot be resolved, while still invoking local finalization. | scripts/lib/finalize-outcomes.mjs |
 | `REQ-security-9bf959ef` | Outbox envelope fingerprints used as filenames must be safe 1-to-128-character basenames and must reject traversal names and Windows reserved device names. | scripts/lib/outbox-envelope.mjs |
@@ -389,20 +408,25 @@ pie title Active invariants by kind
 | `REQ-security-ac7113a4` | The exposure check includes PUBLIC table and column grants even when anon and authenticated roles do not exist. | scripts/check-rls.mjs |
 | `REQ-security-ad87dfaa` | A generated top-refactor plan filename replaces characters outside letters, digits and hyphens in the cluster ID. | scripts/debt-review.mjs |
 | `REQ-security-aedf4fcf` | Extraction rejects paths that resolve outside the repository root before sending any files to the model. | scripts/lib/requirements/extract.mjs |
+| `REQ-security-aef08336` | Auditor extraction passes only evidenceHunk and filePaths from rawContext to the egress gate and prompt. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-security-afb0d6b0` | Navigation source reading excludes sensitive, generated-noise, and repository-escaping paths before reading them. | scripts/lib/nav/extract.mjs |
 | `REQ-security-b0884064` | Production judge egress-gate refusals are thrown rather than returned as non-conformant judgments. | scripts/lib/arm-eval/judge.mjs |
+| `REQ-security-b089e1fd` | Structured extraction builds provider prompts from the redacted, approved context rather than raw input. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-security-b0b533cc` | Extraction redacts secret-shaped content from source bodies before sending them to the model. | scripts/lib/requirements/extract.mjs |
 | `REQ-security-b1d2dcc7` | Sensitive-file classification delegates to the canonical path classifier and accepts only its sensitive result. | scripts/lib/audit-scope.mjs |
 | `REQ-security-b1e21e32` | A valid spill artifact identified as git-tracked is quarantined rather than replayed. | scripts/lib/durable-write.mjs |
 | `REQ-security-b2531b12` | The gate-contract ratchet rejects a present baseline or skill contract path that is not a regular file, including a symlink. | scripts/check-gate-contracts.mjs |
 | `REQ-security-b3d52933` | Secret-shaped query and parameter-fragment keys are replaced with :param. | scripts/lib/store/persona.mjs |
 | `REQ-security-b515ebfe` | Dashboard requests with a Host other than localhost or 127.0.0.1 at the actual bound port receive HTTP 403. | scripts/lib/dashboard/serve.mjs |
+| `REQ-security-b546d2e2` | Arm IDs are 1 to 64 characters, start with a lowercase letter or digit, and otherwise contain only lowercase letters, digits, or hyphens. | scripts/lib/comparison/arms.mjs |
 | `REQ-security-b55c2488` | Shadow observations returned for a model-evaluation run must be restricted to that run and supplied repository and ordered by creation time. | scripts/lib/model-eval/finalize-shadow-eval.mjs |
 | `REQ-security-b5a00cc8` | The RLS diagnostic scans ordinary and partitioned tables in the public schema. | scripts/check-rls.mjs |
+| `REQ-security-b6b1ec69` | Gap projections label primary-review findings as untrusted evidence and instruct the reviewer to treat them as data. | scripts/lib/final-review/gap-projection.mjs |
 | `REQ-security-b6e6d7cb` | A convergence-state write includes round_converged_after only when the assembled convergence verdict is converged. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-security-b6feb7a3` | The model redactor includes each nonempty campaign arm model, including model identifiers shorter than three characters. | scripts/lib/store/campaign.mjs |
 | `REQ-security-b7799f7d` | Session identifiers used for session, lock, or quarantine paths must be non-empty strings of 1–64 ASCII alphanumeric, dot, underscore, or hyphen characters, and invalid identifiers must throw an error | scripts/lib/brainstorm/id-validator.mjs |
 | `REQ-security-b8207567` | Import copy-forward is scoped to the repository and receives an on-disk existence check in every mode. | scripts/symbol-index/refresh.mjs |
+| `REQ-security-b89a3d12` | Click path steps require a permitted action and a nonempty URL; targetText, when present and nonnull, is limited to 80 characters. | scripts/lib/schemas.mjs |
 | `REQ-security-b99a67e7` | Legacy-removal subprocesses pass manifest-derived paths as arguments rather than interpolating them into shell commands. | scripts/lib/remove-legacy-synced.mjs |
 | `REQ-security-bb14776b` | Presented audit findings must derive severity CSS classes and data-severity tokens only from the fixed HIGH, MEDIUM, and LOW mapping, with unknown severities rendered using the LOW token/class fallbac | scripts/lib/dashboard/audit-run-presenter.mjs |
 | `REQ-security-bb7d6c4f` | Detector patterns and globs are passed to ripgrep as arguments rather than executed as shell commands. | scripts/lib/audit/detector.mjs |
@@ -440,6 +464,7 @@ pie title Active invariants by kind
 | `REQ-security-d74ff1fe` | Warnings about ignored environment lines identify line numbers without printing their contents. | scripts/lib/load-shared-env.mjs |
 | `REQ-security-d7b84a16` | Adjacency detector-failure findings do not include the supplied raw failure reason. | scripts/lib/audit/adjacency-report.mjs |
 | `REQ-security-d81258f2` | A sensitive evidence source suppresses its anchor quote and, for an omission, its causal chain in the Stage 1 input. | scripts/lib/audit/stage1-triage.mjs |
+| `REQ-security-d9c606cc` | Sentinel-based arm configurations require a registered model sentinel whose provider matches the declared provider. | scripts/lib/audit-arms.mjs |
 | `REQ-security-db6c5f70` | The model generation shadow receives a redacted context built from subject files. | scripts/lib/audit/run-telemetry.mjs |
 | `REQ-security-dc9968b5` | Gate mode exits 1 when an exposure grant is found on a scanned table with RLS disabled. | scripts/check-rls.mjs |
 | `REQ-security-dcc279c2` | Copying import edges forward reads source edges only from a refresh owned by the supplied repository. | scripts/lib/store/arch/imports.mjs |
@@ -470,9 +495,10 @@ pie title Active invariants by kind
 | `REQ-security-ef7a2243` | Embedding sampling requires both repository and refresh identifiers and filters index rows by both. | scripts/lib/store/arch/snapshots.mjs |
 | `REQ-security-ef826ae2` | The production judge checks its outbound prompt for sensitive egress before making a model call. | scripts/lib/arm-eval/judge.mjs |
 | `REQ-security-f05de484` | The filesystem inventory fallback must not descend into directories classified as sensitive. | scripts/lib/repo-inventory.mjs |
+| `REQ-security-f06077f6` | Each processed edge increments exactly one coverage bucket, including edges with dangerous domain tags in the malformed bucket. | scripts/lib/observed-deps.mjs |
 | `REQ-security-f0ce7cf7` | Malformed round-one payload diagnostics are redacted before being written under the repository's .claude/tmp directory. | scripts/brainstorm-round.mjs |
 | `REQ-security-f3af8598` | When an explicit TLS servername or CA is configured, DSN TLS mode parameters are removed before pool construction. | scripts/lib/db/client.mjs |
-| `REQ-security-f4863d2c` | Payload writes use the consumer file writer rather than writing through the precomputed destination path. | scripts/sync-to-repos.mjs |
+| `REQ-security-f4863d2c` | Payload writes use the consumer containment write seam rather than the precomputed destination path. | scripts/sync-to-repos.mjs |
 | `REQ-security-f49afd09` | Intent stored in neighbourhood decision telemetry is redacted and capped at 240 characters. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-security-f98f21d1` | Tool commands are executed without a shell, with arguments passed separately from the command. | scripts/lib/linter.mjs |
 | `REQ-security-f9ef880b` | Each stored click-path URL is sanitized and each non-null targetText is passed through the secret redactor. | scripts/lib/store/persona.mjs |
@@ -483,14 +509,17 @@ pie title Active invariants by kind
 | `REQ-security-ff73bdd1` | A solo run loads the recipient policy before constructing a provider client. | scripts/solo-control-audit.mjs |
 | `REQ-security-ff8619df` | Each actual tool invocation is logged to stderr before execution. | scripts/lib/linter.mjs |
 
-### safety (953)
+### safety (988)
 
 | ID | Assertion | Governs |
 |---|---|---|
 | `REQ-behavioural-11755f50` | Inferred token-cluster outliers are informational and report-only. | scripts/lib/visual/findings.mjs |
 | `REQ-behavioural-2480d007` | When cloud storage is disabled, declared campaigns are reported as degraded and standings are withheld. | scripts/lib/dashboard/collect-campaigns.mjs, scripts/lib/dashboard/sections/campaigns.mjs |
-| `REQ-behavioural-3d87a9f7` | Importing the requirements CLI module must not execute its main command. | scripts/requirements.mjs |
+| `REQ-behavioural-3d87a9f7` | Importing the requirements CLI module does not run its main command handler. | scripts/requirements.mjs |
+| `REQ-behavioural-469a6278` | Non-strict ledger loading returns an empty ledger when the ledger is absent, unreadable, invalid JSON, or schema-invalid. | scripts/lib/requirements/ledger.mjs |
+| `REQ-behavioural-6f44745b` | A nonblank AUDIT_MODEL_SHADOW override takes precedence over the persisted toggle when resolving shadow arms. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-behavioural-7734dc31` | Legacy cleanup rejects retired install flags instead of silently accepting them. | scripts/install-skills.mjs |
+| `REQ-behavioural-8cfb93d3` | A fixture review does not construct a real provider client or make a reviewer network call. | scripts/gemini-review.mjs |
 | `REQ-behavioural-9ae80547` | A verdict routes to the human queue if its method is unverifiable or its outcome is needs_triage. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-behavioural-b38d3d38` | A finding's matching loci are its file keys when any exist and its section keys otherwise. | scripts/lib/finding-match.mjs |
 | `REQ-behavioural-c7107720` | Importing the RLS check module does not start its database audit or exit the process. | scripts/check-rls.mjs |
@@ -517,8 +546,11 @@ pie title Active invariants by kind
 | `REQ-correctness-a2233032` | Duplication deterministic findings are retained independently of a returned semantic bouncer outcome. | scripts/lib/audit/duplication-pass.mjs |
 | `REQ-correctness-c88b4ee4` | gitWorktreeTree tolerates a missing HEAD during index seeding but propagates other read-tree failures. | scripts/lib/vcs.mjs |
 | `REQ-correctness-c8ad2786` | The synchronous lock must return lock-contention without running the callback when its bounded acquisition attempts fail. | scripts/lib/file-lock.mjs |
-| `REQ-correctness-cbff4fde` | An adjudicator-only review clears its role-specific prompt addendum even when the review fails. | scripts/gemini-review.mjs |
+| `REQ-correctness-cbff4fde` | Adjudicator-only review clears its role addendum even if the review fails. | scripts/gemini-review.mjs |
+| `REQ-correctness-ce1f21ad` | Campaign and shadow-envelope scope validation runs before fixture execution or provider client construction. | scripts/gemini-review.mjs |
 | `REQ-correctness-d8efb656` | An unmatched persona finding is emitted as audit_missed only when at least one audit candidate exists. | scripts/lib/persona/audit-correlator.mjs |
+| `REQ-correctness-e33884a4` | Render --check compares the generated map with the existing file without writing it and fails if it is missing or stale. | scripts/requirements.mjs |
+| `REQ-correctness-e642aa22` | An unknown review flag is rejected with exit code 2 rather than silently ignored. | scripts/gemini-review.mjs |
 | `REQ-correctness-fe81a88f` | getPool rejects a configured schema other than public before initializing the pool. | scripts/lib/db/client.mjs |
 | `REQ-persistence-05e1de66` | Adopt aborts without seeding migration rows if the expected schema manifest is absent or differs from the live schema. | scripts/setup-postgres.mjs |
 | `REQ-persistence-2352f193` | CLI migration and EOL repair use the same advisory lock key to serialize their writes. | scripts/setup-postgres.mjs |
@@ -539,14 +571,13 @@ pie title Active invariants by kind
 | `REQ-safety-01eb82f9` | Branch-protection strengthening must modify only existing required-status-check rules that are not already strict and must not create protection where no such rule exists. | scripts/lib/branch-protection.mjs |
 | `REQ-safety-02060dc9` | Directory sampling returns at most the requested cap and does not enumerate the full directory to count the remainder. | scripts/lib/worktree-identity.mjs |
 | `REQ-safety-022014ca` | When no exact installed peer version is available, a range declaration for the first declared Playwright peer causes alignment to hold. | scripts/lib/install/deps.mjs |
-| `REQ-safety-02604dd1` | A missing kernel marker produces a warning when kernel headings are configured. | scripts/check-context-drift.mjs |
 | `REQ-safety-028b33d1` | With a campaign lock, unavailable store state requires --allow-log-only-retry before collection can proceed. | scripts/bakeoff-collect.mjs |
 | `REQ-safety-03328333` | The detector resolver returns no result for an unknown, non-integer or less-than-one round. | scripts/lib/audit/convergence.mjs |
 | `REQ-safety-035bc5e1` | Non-architecture passes have architecture-prefixed categories relabeled as Coupling concern without dropping the finding. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-safety-0367ad76` | Any detector match without its own disposition blocks convergence regardless of baseline. | scripts/lib/audit/detector.mjs |
 | `REQ-safety-03860d89` | When evidence is supplied, trailer input validation rejects not-run for fresh evidence. | scripts/lib/commit-trailers.mjs |
 | `REQ-safety-03c7e7a8` | Annotation markers must not contain the block-comment closing sequence */. | scripts/lib/diff-annotation.mjs |
-| `REQ-safety-03cc6401` | Locally diverged retired files are included in garbage-collection deletions only when overwrite-diverged is enabled. | scripts/sync-to-repos.mjs |
+| `REQ-safety-03cc6401` | Locally diverged retired files are not scheduled for GC deletion unless overwrite-diverged is enabled. | scripts/sync-to-repos.mjs |
 | `REQ-safety-0407495c` | The npm-arguments check must fail on an empty discovered file list, including in report-only mode. | scripts/check-npm-run-args.mjs |
 | `REQ-safety-04377b1d` | An invalid package-manager declaration or ambiguous lockfiles prevent automatic installation, including in dry-run mode. | scripts/lib/install/deps.mjs |
 | `REQ-safety-04414ef9` | The verifier refuses to run gates in a detected linked worktree. | scripts/lib/sync-isolation-verify.mjs |
@@ -566,7 +597,9 @@ pie title Active invariants by kind
 | `REQ-safety-07a1a69c` | An unknown status or missing path aborts name-status parsing and marks the result partial. | scripts/lib/audit/diff-scope-resolver.mjs |
 | `REQ-safety-07c7369a` | When the architecture LLM call fails, deterministic findings are derived from the mechanical report. | scripts/lib/audit/architecture-pass.mjs |
 | `REQ-safety-07cf53f7` | Metrics serialization, initialization, locking, append and lock-release errors must be reported to stderr without rejecting the writer call. | scripts/lib/audit/orphan-metrics.mjs |
+| `REQ-safety-082f8a90` | An arm is excluded from ranking if its conformance or accepted-finding precision is below the configured floor. | scripts/lib/model-ab-decision.mjs |
 | `REQ-safety-084f5d4e` | Network-source automatic capture wait overrides must be positive integers no greater than 30000 milliseconds. | scripts/lib/persona-test/schemas.mjs |
+| `REQ-safety-08fa9af2` | Forced gap reassessment returns assessments only for targets and rejects missing or degraded target assessments. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-safety-0936e08e` | With a sufficient sample, a missing mode-specific threshold object or an object without any recognized floor causes verdict computation to throw. | scripts/lib/model-eval/verdict.mjs |
 | `REQ-safety-0965e1c3` | Setting AUDIT_LOOP_DISABLE_SHARED to 1 prevents the runtime loader from reading the shared environment file. | scripts/lib/load-shared-env.mjs |
 | `REQ-safety-097923b9` | The budget fallback input and output rates each equal twice the corresponding maximum listed rate, including every tier. | scripts/lib/model-pricing.mjs |
@@ -577,9 +610,10 @@ pie title Active invariants by kind
 | `REQ-safety-0b578be8` | A failed live nav verification exits with code 2 rather than reporting a successful verification. | scripts/nav-audit.mjs |
 | `REQ-safety-0b7d751b` | The manifest driver executes scored arms sequentially. | scripts/lib/model-eval/manifest-driver.mjs |
 | `REQ-safety-0b9792d4` | Tier-C promotion skips baseline extraction when the candidate arm stops on budget. | scripts/model-eval-auditor.mjs |
+| `REQ-safety-0c4f8703` | Annotation detection reads at most 30 candidate files and at most 64 KiB from each candidate file. | scripts/lib/fit-check/detect.mjs |
 | `REQ-safety-0c6f45fb` | An unreadable or malformed managed .gitattributes block aborts the target before payload writes. | scripts/sync-to-repos.mjs |
 | `REQ-safety-0c95b23b` | A resume-context budget failure emits a BUDGET_EXCEEDED JSON result and exits with status 2 before provider calls. | scripts/brainstorm-round.mjs |
-| `REQ-safety-0cad4e61` | The subject-file guard runs before audit-pass model calls, and a guard error aborts the audit. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-safety-0cad4e61` | The audit checks subject scope before dispatching audit passes and aborts when the subject guard rejects it. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-safety-0d160692` | Branch protection changes are a dry run unless --apply is supplied. | scripts/ensure-branch-protection.mjs |
 | `REQ-safety-0d908809` | A valid Stage 1 dismissal attempt for a HIGH-severity or omission-type candidate escalates rather than being mechanically dismissed. | scripts/lib/audit/stage1-triage.mjs |
 | `REQ-safety-0dd69c79` | Schema preflight requires INSERT and UPDATE privileges on every present table in the required schema. | scripts/lib/store/model-ab.mjs |
@@ -595,8 +629,10 @@ pie title Active invariants by kind
 | `REQ-safety-0f496983` | requiredFlagValue throws when a present flag has no following value or is followed by another double-dash flag. | scripts/lib/cli-io.mjs |
 | `REQ-safety-0fa815f7` | If finding assembly throws, finalization does not run telemetry or persistence. | scripts/lib/audit/run-finalization.mjs |
 | `REQ-safety-0fb72cd2` | A script stat or read failure makes the CLI flag census unsuccessful, including in report-only mode. | scripts/check-cli-flags.mjs |
+| `REQ-safety-105f961d` | A non-full or file-filtered audit aborts before audit passes if its resolved subjects render no implementation bodies. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-safety-106dbb2f` | A shadow error is classified and logged instead of directly aborting the primary plan-audit output. | scripts/openai-audit.mjs |
 | `REQ-safety-10b88eda` | Prompt refinement makes no LLM request when sanitization leaves no outcomes. | scripts/refine-prompts.mjs |
+| `REQ-safety-10dae414` | Provider ceiling lookup rejects unknown providers and falls back to the provider default for unknown models. | scripts/lib/brainstorm/provider-limits.mjs |
 | `REQ-safety-10f17d7d` | Sandbox dependency installation disables npm lifecycle scripts. | scripts/prepush-check.mjs |
 | `REQ-safety-119349be` | Activation discovery excludes tab-role and aria-selected controls. | scripts/lib/nav/verify.mjs |
 | `REQ-safety-11f0b36c` | A completed wave with changed files but no eligible paths is recorded as ineligible rather than completed. | scripts/lib/audit/wave-eligibility.mjs |
@@ -638,6 +674,7 @@ pie title Active invariants by kind
 | `REQ-safety-1a9c1dd1` | Azure Claude deployment remains null when neither a dedicated deployment nor a concrete fallback model is configured. | scripts/lib/config.mjs |
 | `REQ-safety-1aca4d08` | When an evaluated threshold requires a missing, null or non-finite metric, verdict computation throws instead of passing the floor. | scripts/lib/model-eval/verdict.mjs |
 | `REQ-safety-1ad2cdf3` | A shared-config rewrite is rejected before writing if the complete serialized file does not parse to exactly the intended keys and values. | scripts/lib/shared-cloud-config.mjs |
+| `REQ-safety-1ad4e5f9` | Writing an invalid toggle budget throws rather than replacing it with the default-budget marker. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-safety-1b023165` | Preflight refuses to make xAI requests when its computed spend bound exceeds the configured cap. | scripts/grok-effort-preflight.mjs |
 | `REQ-safety-1b2e7457` | A scalar option read by the runner fails when supplied more than once; aliases may repeat. | scripts/ux-lock-run.mjs |
 | `REQ-safety-1b3d1537` | A CLI call with an already-aborted signal rejects before spawning a child process. | scripts/lib/anthropic-client.mjs |
@@ -653,6 +690,7 @@ pie title Active invariants by kind
 | `REQ-safety-1dfec933` | Requesting AUDIT_STORE=postgres without a database URL fails instead of selecting local-only mode. | scripts/lib/db/client.mjs |
 | `REQ-safety-1e18ac84` | A cycle among unavailable fallback tools returns failed instead of recurring indefinitely. | scripts/lib/linter.mjs |
 | `REQ-safety-1e3cc090` | The CLI stops before the round-cap gate if the audit host gate declines to run. | scripts/openai-audit.mjs |
+| `REQ-safety-1e8e74ec` | Requirements with needs-review or superseded status are not displayed in the in-scope rubric. | scripts/lib/requirements/context.mjs |
 | `REQ-safety-1edfa973` | Managed gitignore updates abort without changing existing content when ignorePatterns is not a non-empty array. | scripts/lib/sync-gitignore.mjs |
 | `REQ-safety-1eed3e45` | Each detector disposition must contain at least one non-whitespace character. | scripts/lib/audit/detector.mjs |
 | `REQ-safety-1fdef2ef` | Shadow execution failures, including failure to load the failure classifier, are caught and logged without aborting the primary audit. | scripts/lib/audit/run-telemetry.mjs |
@@ -667,13 +705,13 @@ pie title Active invariants by kind
 | `REQ-safety-21560efd` | A spawn error other than the hard-deadline exit is classified as non-retryable. | scripts/lib/bakeoff/spawn.mjs |
 | `REQ-safety-21599f4d` | An incomplete Python UI scan with no detected frontend keeps the frontend pass relevant. | scripts/lib/context.mjs |
 | `REQ-safety-21ecc11e` | The consumer-local hook runs with the baseline and Git-reported local repository environment variables unset. | scripts/install-prepush-hook.mjs |
-| `REQ-safety-2210653c` | Sync-refresh dry runs do not query consumer Git status after the sync preview. | scripts/sync-refresh.mjs |
+| `REQ-safety-2210653c` | Sync refresh dry runs do not run git status in consumer repositories. | scripts/sync-refresh.mjs |
 | `REQ-safety-2274280b` | EOL repair dry-run writes no ledger rows. | scripts/setup-postgres.mjs |
 | `REQ-safety-22a72933` | Friction breadcrumb write and lock failures return an unsuccessful result rather than throwing. | scripts/lib/friction/breadcrumb.mjs |
 | `REQ-safety-23071abe` | A blocking visual gate exits with code 2 if any requested device-theme state failed capture. | scripts/visual-audit.mjs |
 | `REQ-safety-2379b3e2` | A readiness failure triggers container teardown and exits with code 2. | scripts/db-test-container.mjs |
 | `REQ-safety-2384bc87` | The CLI adapter warns once per session that max_tokens is not enforced when a request supplies it. | scripts/lib/anthropic-client.mjs |
-| `REQ-safety-23c00c9c` | Reconciliation must fail when the candidates file is missing or invalid. | scripts/requirements.mjs |
+| `REQ-safety-23c00c9c` | Reconcile rejects a missing or invalid candidates file before writing the ledger. | scripts/requirements.mjs |
 | `REQ-safety-23d9728e` | A tiered shadow comparison failure does not reject the legacy code-audit result. | scripts/openai-audit.mjs |
 | `REQ-safety-23f3b0da` | The map tracking query removes inherited Git repository and alternate-index selectors from its child environment. | scripts/symbol-index/render-mermaid.mjs |
 | `REQ-safety-240ad44d` | An invalid explicit source-repository flag or environment override returns invalid-override without falling back to discovery. | scripts/lib/shared-cloud-config.mjs |
@@ -697,12 +735,12 @@ pie title Active invariants by kind
 | `REQ-safety-26a8b4e8` | Each skill root without a gate-contract.json must have a baseline exemption or produce a ratchet divergence. | scripts/lib/gate-honesty/ratchet.mjs |
 | `REQ-safety-26fc64cc` | Ignored diff-scope files classified as uncovered are reported separately from expected non-code exclusions. | scripts/lib/diff-scope-admission.mjs |
 | `REQ-safety-27091cd4` | A source hash mapping to multiple distinct target hashes is reported and not automatically migrated. | scripts/lib/store/persona-outcomes-hash-backfill.mjs |
-| `REQ-safety-277bc088` | sync-refresh requires a recognized target before pulling or syncing. | scripts/sync-refresh.mjs |
 | `REQ-safety-277d71f2` | Migration context is scoped to the asynchronous execution of the supplied function rather than a process-global flag. | scripts/lib/db/schema-realization.mjs |
 | `REQ-safety-27b58193` | The schema-generation host guard evaluates connection-string host overrides rather than only the URL authority. | scripts/postgres-parity/generate-expected-schema.mjs |
 | `REQ-safety-27b5f0bb` | Audit cleanup considers only regular files matching a configured transient pattern for file deletion. | scripts/audit-clean.mjs |
 | `REQ-safety-280e22df` | Manifest generation enumerates each included skill's files with strict packaging validation. | scripts/build-manifest.mjs |
 | `REQ-safety-28174eba` | assertRepoRowId propagates database errors except an invalid UUID error from its initial row-ID lookup. | scripts/lib/store/repo.mjs |
+| `REQ-safety-283310fd` | Coverage notes distinguish unmeasured, unavailable, and errored mechanical waves. | scripts/lib/final-review/envelope.mjs |
 | `REQ-safety-289a3298` | A finding rejected by cannotAccept honors only a dismissed ledger outcome and otherwise remains pending. | scripts/lib/outcome-sync.mjs |
 | `REQ-safety-28c52d7a` | Brainstorm requests set max_completion_tokens to the supplied maxTokens value. | scripts/lib/brainstorm/openai-adapter.mjs |
 | `REQ-safety-29111032` | A declared preflight artifact is rejected if it does not exist or exceeds 1 MiB. | scripts/lib/bakeoff/spawn.mjs |
@@ -761,14 +799,16 @@ pie title Active invariants by kind
 | `REQ-safety-37a2cd87` | Automatic selection rejects a pushed plan if its checkout copy is missing or differs after end-of-line canonicalization. | scripts/check-plan-status.mjs |
 | `REQ-safety-37de3b07` | The default setup-cloud prompt confirms only an empty answer, y, or yes after trimming and case normalization. | scripts/setup-cloud.mjs |
 | `REQ-safety-380e29a6` | Whitespace-only memory-health numeric environment values are invalid rather than treated as absent. | scripts/memory-health.mjs |
-| `REQ-safety-38558c4b` | An invalid consumer overrides document aborts synchronization of that target before payload writes. | scripts/sync-to-repos.mjs |
+| `REQ-safety-38558c4b` | Invalid consumer ownership overrides abort that target before payload writes. | scripts/sync-to-repos.mjs |
 | `REQ-safety-385dc6fd` | Importing the DB suites gate does not execute the gate or exit the importing process. | scripts/db-suites-gate.mjs |
 | `REQ-safety-3875474d` | The legacy-removal CLI must reject unknown flags before attempting destructive operations. | scripts/lib/remove-legacy-synced.mjs |
 | `REQ-safety-38be12a6` | The auditor refuses to run when the selected corpus pool has fewer cases than the tier's minimum sample size. | scripts/model-eval-auditor.mjs |
+| `REQ-safety-38e06647` | A configured kernel heading that is missing, after the marker, or split by the marker produces a warning finding. | scripts/check-context-drift.mjs |
 | `REQ-safety-38f03d49` | SAST triage rejects a SARIF file whose stat size exceeds the configured maximum before reading it. | scripts/security-triage.mjs |
 | `REQ-safety-3904c9f2` | An ok inflight measurement contains at most 15 rows. | scripts/lib/dashboard/schema.mjs |
 | `REQ-safety-39378a03` | An unverified deployment selection returns exit code 4 and leaves the env file unchanged. | scripts/azure-doctor.mjs |
 | `REQ-safety-3964b244` | tryBuildUsageEvent returns null rather than throwing when usage-event construction fails. | scripts/lib/audit/usage-event.mjs |
+| `REQ-safety-396c4ae3` | Selecting a shared provider ceiling requires a nonempty provider list and returns the smallest requested ceiling. | scripts/lib/brainstorm/provider-limits.mjs |
 | `REQ-safety-39a68ccd` | Child stdin errors are handled so an early child exit does not crash the parent through an unhandled stream error. | scripts/lib/subprocess.mjs |
 | `REQ-safety-39bb1505` | A missing or empty skills source tree causes exit code 2 before any filesystem mutation. | scripts/regenerate-skill-copies.mjs |
 | `REQ-safety-3b3448c9` | Preflight rejects an unusable heavy-file list rather than silently running without its declared exclusions. | scripts/run-tests.mjs |
@@ -783,11 +823,11 @@ pie title Active invariants by kind
 | `REQ-safety-3e1baa05` | The harvester refuses roots with duplicate basenames to prevent default report-name collisions. | scripts/defect-harvest.mjs |
 | `REQ-safety-3e301390` | Manifest cost evaluation treats an arm as having cleared its floor only when floorsMet is exactly true. | scripts/lib/model-eval/verdict.mjs |
 | `REQ-safety-3e3c8b7c` | An INCOMPLETE audit verdict cannot converge even when its finding counts are zero. | scripts/audit-loop.mjs |
-| `REQ-safety-3e73c28a` | Forced gap reassessment rejects missing or degraded target assessments instead of returning them for persistence. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-safety-3e80f4b8` | An unreadable or invalid pipeline state makes the interval check report that assessment is not due. | scripts/meta-assess.mjs |
 | `REQ-safety-3ecc2b14` | Verification rejects passed when the committed tree differs from the audited tree or committed identity is not provable. | scripts/lib/commit-trailers.mjs |
 | `REQ-safety-3efa4e61` | --adopt-only rejects a missing value or a value beginning with --. | scripts/setup-postgres.mjs |
 | `REQ-safety-3efca167` | An unresolved push range or failed diff produces a coverage divergence when AUDIT_PUSH_RANGE_REQUIRED is 1. | scripts/check-gate-contracts.mjs |
+| `REQ-safety-3f51f262` | The rollback guard evaluates both the latest receipt and prior manifest against the source commit before payload writes. | scripts/sync-to-repos.mjs |
 | `REQ-safety-3fcb07c5` | resolveDbUrl rejects legacy SUPABASE_AUDIT configuration when no supported DSN is configured. | scripts/lib/db/client.mjs |
 | `REQ-safety-402dee42` | The spend summary labels unpriced arms and discloses their exclusion from the displayed total. | scripts/lib/bakeoff/progress.mjs |
 | `REQ-safety-4048c1f3` | Autofix removes only standalone Markdown link lines whose current targets remain checkable and nonexistent. | scripts/lib/claudemd/autofix.mjs |
@@ -795,7 +835,6 @@ pie title Active invariants by kind
 | `REQ-safety-417f23b8` | Wiring remains relevant after an incomplete Python UI scan when backend files exist and no frontend was detected. | scripts/lib/context.mjs |
 | `REQ-safety-41f11aad` | A nonexistent AUDIT_PREPUSH_PLAN causes select mode to select nothing rather than fall back to automatic selection. | scripts/check-plan-status.mjs |
 | `REQ-safety-41ff9925` | The generator rejects unknown flags with exit code 2 before performing filesystem mutations. | scripts/regenerate-skill-copies.mjs |
-| `REQ-safety-421e22b5` | Unknown or malformed command-line arguments are rejected before consumer sync begins. | scripts/sync-to-repos.mjs |
 | `REQ-safety-42312e83` | A list-shaped absence claim is confirmed only when every extracted path is absent. | scripts/lib/audit/finding-verification.mjs |
 | `REQ-safety-426f7a83` | Scope merging rejects URL paths and paths containing a node_modules directory component. | scripts/lib/plan-paths.mjs |
 | `REQ-safety-4281092b` | A selected reuse threshold has precision at least 0.90 and at most one hard-negative false positive. | scripts/lib/arch-memory/calibrate.mjs |
@@ -804,17 +843,16 @@ pie title Active invariants by kind
 | `REQ-safety-435c9da3` | Both path classifiers reject targets that stat successfully but are not regular files with not-a-file. | scripts/lib/path-validation.mjs |
 | `REQ-safety-43779761` | A running container with the test-container name is reported as a conflict rather than implicitly removed. | scripts/db-test-container.mjs |
 | `REQ-safety-43ca88d8` | An adapter discovery failure produces a warning without preventing other adapters from discovering destinations. | scripts/lib/nav/extract.mjs |
-| `REQ-safety-43f7e130` | An unmarked AGENTS.md exceeding the kernel byte budget produces an advisory when no kernel headings are configured. | scripts/check-context-drift.mjs |
 | `REQ-safety-44defac9` | The parser reports invalid criterion severities and categories instead of accepting them. | scripts/lib/plan-criteria-parser.mjs |
 | `REQ-safety-44e1d63b` | Failed and control-unavailable adjacency results block convergence even when their fact arrays are empty. | scripts/lib/audit/adjacency-state.mjs |
 | `REQ-safety-44eb551c` | An empty CLI-flag scan set produces a scanner failure, including in report-only mode. | scripts/check-cli-flags.mjs |
-| `REQ-safety-4518a694` | Sync-refresh does not commit or push changes to the consumer repository. | scripts/sync-refresh.mjs |
+| `REQ-safety-4518a694` | Sync refresh does not itself commit or push consumer changes. | scripts/sync-refresh.mjs |
 | `REQ-safety-4544e4da` | The gate-evidence writer does not write a marker without a cloud run ID, for non-code mode, or without an audited tree. | scripts/lib/audit/gate-evidence.mjs |
-| `REQ-safety-455ab3a2` | Extraction must reject --runs values that are not integers from 1 through 5. | scripts/requirements.mjs |
+| `REQ-safety-455ab3a2` | Extract defaults to two runs and rejects an explicit run count outside the integers from 1 through 5. | scripts/requirements.mjs |
 | `REQ-safety-4590ddb0` | A spend reservation is refused when active spend plus the requested amount exceeds the cap. | scripts/lib/store/model-ab.mjs |
 | `REQ-safety-45e994f4` | EOL repair updates only ledger rows classified as historical all-CRLF hash matches. | scripts/setup-postgres.mjs |
 | `REQ-safety-4614f976` | Embedding candidate selection probes at most maxProbes candidates, defaulting to six. | scripts/lib/azure/embed-discovery.mjs |
-| `REQ-safety-462d9070` | Without an accept override, identity ambiguity or a contradictory or observed-but-unintended gap yields needs-review status. | scripts/lib/requirements/ledger.mjs |
+| `REQ-safety-462d9070` | Without an accept override, identity ambiguity or a contradictory or observed-but-unintended gap gives a requirement needs-review status. | scripts/lib/requirements/ledger.mjs |
 | `REQ-safety-46347a60` | Migration refuses to reapply a ledgered file whose stored hash differs from its canonical source hash. | scripts/setup-postgres.mjs |
 | `REQ-safety-46491336` | Adjudication dry runs do not create worksheets, persist worksheet rows, call the provider, or record verdicts. | scripts/campaign.mjs |
 | `REQ-safety-469227b5` | The configured C# formatter verifies formatting without applying changes or restoring packages. | scripts/lib/language-profiles.mjs |
@@ -841,6 +879,7 @@ pie title Active invariants by kind
 | `REQ-safety-4b26fe1b` | Duplication prompt formatting requires an explicit nonempty repository root. | scripts/lib/audit/duplication-report.mjs |
 | `REQ-safety-4b35bff9` | In gating mode, any detected unguarded CLI absent from the selected baseline makes the flag check fail. | scripts/check-cli-flags.mjs |
 | `REQ-safety-4b7f08a8` | Connection-scoped replay errors are propagated to the drain core without incrementing the artifact retry count. | scripts/lib/durable-write.mjs |
+| `REQ-safety-4b874d05` | A failed provider call, parsing error, or response without an assessments array produces a warning and an unassessed placeholder for each candidate. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-safety-4c00d720` | Refresh rejects --since-commit when its value is empty, absent, or begins with --. | scripts/symbol-index/refresh-args.mjs |
 | `REQ-safety-4d5b5fc4` | Autofix defaults to dry-run mode and performs no writes unless dryRun is explicitly false. | scripts/lib/claudemd/autofix.mjs |
 | `REQ-safety-4e3565f8` | An aborted refresh signal prevents starting extraction and prevents attempting publication at the respective checkpoints. | scripts/symbol-index/refresh.mjs |
@@ -848,7 +887,7 @@ pie title Active invariants by kind
 | `REQ-safety-4eae40be` | Source migrations map under .audit-loop/migrations/ rather than the consumer's supabase/migrations/ directory. | scripts/lib/sync-path-map.mjs |
 | `REQ-safety-4eb4cfbe` | Plan production propagates budget stops and egress-gate errors rather than recording them as model failures. | scripts/lib/arm-eval/producers/plan.mjs |
 | `REQ-safety-4f56d24a` | A non-null rendered symbol cap produces a truncation warning in the architecture map. | scripts/lib/arch-render.mjs |
-| `REQ-safety-4ff6d1b8` | A kernel-end marker beyond the configured kernel byte budget produces a warning. | scripts/check-context-drift.mjs |
+| `REQ-safety-4ff6d1b8` | A marked AGENTS.md kernel exceeding its configured byte budget produces a warning finding. | scripts/check-context-drift.mjs |
 | `REQ-safety-5006f2bf` | Chunk context marks omitted source ranges and uses unknown-range markers when item locations cannot be determined. | scripts/lib/audit/map-reduce-scheduler.mjs |
 | `REQ-safety-50712e1a` | Importing the generator as a module does not run regeneration or terminate the importing process. | scripts/regenerate-skill-copies.mjs |
 | `REQ-safety-50c90daf` | A refused round-cap gate stops the CLI before model catalog refresh and audit execution. | scripts/openai-audit.mjs |
@@ -861,7 +900,7 @@ pie title Active invariants by kind
 | `REQ-safety-5200673c` | An environment setting write must be refused if no supported encoding makes dotenv read the intended value unchanged. | scripts/lib/env-setting.mjs |
 | `REQ-safety-529fdc1d` | The adjudicator manifest executor rejects promotion tier rather than scoring it as screen tier. | scripts/lib/model-eval/executors.mjs |
 | `REQ-safety-52e76c44` | A heartbeat updates only a running refresh matching both the refresh ID and repository ID. | scripts/lib/store/arch/refresh-runs.mjs |
-| `REQ-safety-52f62433` | A real sync acquires a consumer lock before processing that consumer and skips it if locking fails. | scripts/sync-to-repos.mjs |
+| `REQ-safety-52f62433` | A non-dry-run consumer sync does not proceed if its consumer lock cannot be acquired. | scripts/sync-to-repos.mjs |
 | `REQ-safety-53325142` | Explicit TLS servername or CA settings cannot be combined with DSN sslrootcert, sslcert or sslkey parameters. | scripts/lib/db/client.mjs |
 | `REQ-safety-533d3331` | Each provider catalog fetch is aborted after eight seconds if it has not produced a response. | scripts/lib/model-resolver.mjs |
 | `REQ-safety-535611a4` | Without explicit acknowledgement, operator-attested participating lineage caps the effective comparative judge tier at C. | scripts/lib/model-eval/verdict.mjs |
@@ -880,7 +919,6 @@ pie title Active invariants by kind
 | `REQ-safety-57f8759b` | Missing incomplete-spend evidence is displayed differently from a measured absence of incomplete snapshots. | scripts/lib/dashboard/sections/campaigns.mjs |
 | `REQ-safety-587b0ea6` | Invalid or unreadable tier envelopes are rejected instead of silently choosing another test selection. | scripts/run-tests.mjs |
 | `REQ-safety-58bba5d6` | Strict selector mode rejects a --specs glob before running Playwright. | scripts/ux-lock-run.mjs |
-| `REQ-safety-58dd7afe` | When tools are disabled, the tool pre-pass does not execute repository tools. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-safety-58e07b11` | When supplied, the auditor's remaining budget must be finite and greater than zero. | scripts/model-eval-auditor.mjs |
 | `REQ-safety-59264513` | A classified claim without an extractable cited entity requires verification. | scripts/lib/audit/finding-verification.mjs |
 | `REQ-safety-598517bb` | The ux-lock runner rejects unknown flags before dispatching a subcommand, except for its relocation self-check path. | scripts/ux-lock-run.mjs |
@@ -889,6 +927,7 @@ pie title Active invariants by kind
 | `REQ-safety-59bf32ff` | Safe file reads return null when resolution, opening, validation, or reading fails. | scripts/lib/audit-scope.mjs |
 | `REQ-safety-59e38452` | An all-scope exclusion matches every attempt for its snapshot, regardless of plan content hash. | scripts/lib/store/campaign.mjs |
 | `REQ-safety-59efa40d` | Debt resolution requires a rationale of at least 20 characters. | scripts/debt-resolve.mjs |
+| `REQ-safety-59f82d02` | After the diversity and adjudication checks pass, zero accepted clusters yields insufficient-baseline. | scripts/lib/model-ab-decision.mjs |
 | `REQ-safety-5a809a6d` | A snapshot and plan pairing matching an active exclusion is refused before spawning arms. | scripts/bakeoff-collect.mjs |
 | `REQ-safety-5a8da792` | An inconclusive write-privilege probe makes schema preflight report not ready. | scripts/lib/store/model-ab.mjs |
 | `REQ-safety-5b0062dd` | Loading domain rules must treat missing or unreadable domain-map configuration as no rules and must exclude malformed rules or domains that do not match the configured domain-name format. | scripts/lib/symbol-index/domain-tagger.mjs |
@@ -897,23 +936,27 @@ pie title Active invariants by kind
 | `REQ-safety-5c2848b2` | Decision queue capacity defaults to 64 per type when its configuration is absent or not a positive safe integer. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-safety-5c2a5211` | The tiered pipeline rejects runs unless both Gemini review and clean-region adapters are functions. | scripts/lib/audit/tiered-pipeline.mjs |
 | `REQ-safety-5c7a214e` | A failed preflight artifact check prevents arm spawning. | scripts/bakeoff-collect.mjs |
-| `REQ-safety-5c94ee07` | Each projected finding must cap category and section at 120 characters, file at 400 characters, and detail at 400 characters, while marking ordinary truncation without exceeding the applicable cap. | scripts/lib/final-review/gap-projection.mjs |
+| `REQ-safety-5c94ee07` | Projected finding detail and file fields are capped at 400 characters, and category and section at 120 characters. | scripts/lib/final-review/gap-projection.mjs |
 | `REQ-safety-5cb2d619` | Changed-chunk selection returns all chunks if any chunk lacks a usable line range or if selection would retain none. | scripts/lib/code-analysis.mjs |
 | `REQ-safety-5d9664ee` | Each embedding batch contains at most 25 symbols. | scripts/symbol-index/embed.mjs |
+| `REQ-safety-5de9fa49` | Only the repository-root CLAUDE.md can use the configured slim import instead of the ordinary import. | scripts/check-context-drift.mjs |
 | `REQ-safety-5df3ddfd` | The dashboard CLI rejects unknown subcommands and unknown long flags. | scripts/build-dashboard.mjs |
 | `REQ-safety-5df4c16f` | The manifest driver rejects roles without an executable arm handler before creating a comparison record. | scripts/lib/model-eval/manifest-driver.mjs |
 | `REQ-safety-5e1e06db` | A finding with no resolved cited source is not sent to the adjudicator and is recorded as unverifiable and needing triage. | scripts/campaign.mjs |
 | `REQ-safety-5e31b69b` | A failed refresh-holder lookup or abort produces a LockAbortError rather than proceeding with lock acquisition. | scripts/symbol-index/refresh-lock.mjs |
+| `REQ-safety-5e8ffa29` | Outcome sanitization drops records lacking both a primary file and a first affected file. | scripts/lib/sanitizer.mjs |
 | `REQ-safety-5fa022ab` | Transcript assembly rejects an empty or non-array rounds argument. | scripts/lib/audit/transcript.mjs |
 | `REQ-safety-5fad035a` | finishAndExit waits at most the configured drain cap for buffered stdout before exiting. | scripts/lib/cli-io.mjs |
 | `REQ-safety-5fe86373` | A reasonless on-conflict suppression produces a diagnostic and suppresses no findings or diagnostics. | scripts/lib/lint/on-conflict.mjs |
+| `REQ-safety-6036a8ff` | The toggle is enabled only when its enabled field is the boolean true. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-safety-603b5bf1` | Budget stops and egress-gate refusals during brainstorm model calls propagate instead of becoming ordinary model failures. | scripts/lib/arm-eval/producers/brainstorm.mjs |
 | `REQ-safety-603cdef2` | Strict selector mode fails with exit code 6 on unjustified violations or unresolved alias imports. | scripts/ux-lock-run.mjs |
 | `REQ-safety-60574a8a` | Prune skips deletion and demotion when cloud storage is disabled. | scripts/symbol-index/prune.mjs |
+| `REQ-safety-60a66354` | A degraded fresh gap assessment preserves a matched prior review gap if one exists; otherwise reconciliation records a null gap. | scripts/lib/requirements/ledger.mjs |
 | `REQ-safety-61000744` | The npm-arguments check must fail when a scanned path cannot be inspected or read, or is a symlink. | scripts/check-npm-run-args.mjs |
 | `REQ-safety-615b5a18` | A human-readable code-audit report warns when one or more passes failed. | scripts/openai-audit.mjs |
 | `REQ-safety-61672081` | Gate-evidence payload construction requires an explicitly supplied, nonempty branch string or null for detached HEAD. | scripts/lib/audit/gate-evidence.mjs |
-| `REQ-safety-617f1d6e` | The open sync PR guard runs before the consumer lock is acquired or the consumer is written. | scripts/sync-to-repos.mjs |
+| `REQ-safety-617f1d6e` | An open-sync-PR guard refusal skips the target before acquiring its lock or writing to it. | scripts/sync-to-repos.mjs |
 | `REQ-safety-618b7007` | Mutation targets with empty source or test lists are rejected before execution. | scripts/mutation-test.mjs |
 | `REQ-safety-61aebbe6` | Cited-source resolution processes at most four paths extracted from a finding's section. | scripts/lib/campaign/cited-source.mjs |
 | `REQ-safety-61bf7b24` | A decision-grade comparison must have tieredRunStatus complete and the current collector-stamped contract epoch. | scripts/lib/audit/tiered-shadow-summary.mjs |
@@ -921,7 +964,7 @@ pie title Active invariants by kind
 | `REQ-safety-622ba64e` | Sibling discovery returns an ambiguous result rather than selecting a source repo when multiple candidates match. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-safety-6238a56f` | Refresh branch-publishing opt-in defaults to false and is enabled by --allow-branch-publish. | scripts/symbol-index/refresh-args.mjs |
 | `REQ-safety-627dd3d9` | An auditable untracked file is reported as unreferenced when neither its normalized path nor basename occurs in the plan. | scripts/lib/diff-scope-admission.mjs |
-| `REQ-safety-628088d7` | Unusable declared block holds abort the target before payload writes. | scripts/sync-to-repos.mjs |
+| `REQ-safety-628088d7` | Unusable block-hold configuration aborts the target before payload writes. | scripts/sync-to-repos.mjs |
 | `REQ-safety-633acbfd` | When both forms exist and legacy tracking is tracked or unknown, reads use directory entries and report pending reconciliation. | scripts/lib/debt-ledger.mjs |
 | `REQ-safety-64221ca9` | Vue, Svelte, and Razor files return no line-comment prefix for annotation markers. | scripts/lib/file-taxonomy.mjs |
 | `REQ-safety-6462fe74` | Each generation pass requires a successful spend reservation before its model call. | scripts/lib/audit-shadow.mjs |
@@ -940,7 +983,7 @@ pie title Active invariants by kind
 | `REQ-safety-69f6fe92` | A bare HTTP 400 or 404 without a recognized unsupported signal is classified as unverified. | scripts/lib/azure/embed-discovery.mjs |
 | `REQ-safety-6a0a1336` | The debt report lists upstream-owned entries separately and directs the operator to report rather than resolve them. | scripts/debt-review.mjs |
 | `REQ-safety-6a2c4d99` | An unavailable debt ledger causes the budget checker to exit 1 rather than report a successful budget evaluation. | scripts/debt-budget-check.mjs |
-| `REQ-safety-6a535c14` | A source-repo-only check is skipped outside the source repository before its environment requirements are checked. | scripts/maintenance-checks.mjs |
+| `REQ-safety-6a535c14` | A source-repo-only maintenance check is skipped in a consumer repository before its environment requirements are evaluated. | scripts/maintenance-checks.mjs |
 | `REQ-safety-6b30d096` | Pool initialization rejects Supabase pooler connections targeting port 6543, including effective query-string overrides. | scripts/lib/db/client.mjs |
 | `REQ-safety-6b4e6c26` | A cloud-store query failure is reported as unavailable without preventing the local readiness result. | scripts/phase7-check.mjs |
 | `REQ-safety-6b660806` | An rmSync options object containing a spread, computed property or method is reported with properties set to null. | scripts/lib/find-rmsync-sites.mjs |
@@ -952,13 +995,12 @@ pie title Active invariants by kind
 | `REQ-safety-6c91ef79` | An unsupported architecture-analysis stack is reported as skipped rather than analyzed clean. | scripts/lib/audit/architecture-pass.mjs |
 | `REQ-safety-6cc10aab` | A none-found deployment selection returns exit code 5 and leaves the env file unchanged. | scripts/azure-doctor.mjs |
 | `REQ-safety-6cf885cf` | Sandbox owner parsing accepts only a positive safe-integer decimal suffix without a leading zero or a second preceding hyphen. | scripts/lib/prepush-sandbox-cleanup.mjs |
-| `REQ-safety-6d792287` | A divergence refusal leaves the affected destination unwritten and causes the overall run to fail. | scripts/sync-to-repos.mjs |
+| `REQ-safety-6d792287` | A refused divergent destination is not overwritten, and its refusal contributes to the run's exit status. | scripts/sync-to-repos.mjs |
 | `REQ-safety-6da92819` | When the DB gate runs, AUDIT_LOOP_DB_TESTS_REQUIRED=1 turns environmental suite skips into failures. | scripts/db-suites-gate.mjs |
 | `REQ-safety-6dbb3cfb` | Staged-scope classification refuses existing directories and absent paths identified as HEAD trees. | scripts/lib/worktree-identity.mjs |
 | `REQ-safety-6ddfd615` | Legacy removal must abort before mutations if candidate validation records a hash or Git-state error. | scripts/lib/remove-legacy-synced.mjs |
 | `REQ-safety-6defcf38` | A full refresh with zero symbols and unavailable tracked-file information warns that the empty-index check is incomplete. | scripts/lib/symbol-index/graph-coverage.mjs |
 | `REQ-safety-6e3945cd` | An unverified embedding probe stops selection immediately and returns no selected deployment. | scripts/lib/azure/embed-discovery.mjs |
-| `REQ-safety-6e8e669d` | The accepted-debt maintenance check is restricted to the source repository. | scripts/maintenance-checks.mjs |
 | `REQ-safety-6eb73b41` | A failure to inspect a live or shadowing skill surface exits 1 even without --gate. | scripts/check-stale-skill-surface.mjs |
 | `REQ-safety-6ee8ed29` | Map-unit concurrency is bounded by the configured concurrency limit, and acquired slots are released even on failure. | scripts/lib/audit/map-reduce-scheduler.mjs |
 | `REQ-safety-6f93947b` | An invalid or inconsistent REDUCE response is rejected without partially applying its decisions. | scripts/lib/audit/map-reduce-scheduler.mjs |
@@ -975,7 +1017,7 @@ pie title Active invariants by kind
 | `REQ-safety-71e29dba` | Without a commit SHA, the final-review card does not emit a record-fix command. | scripts/lib/final-review-credit.mjs |
 | `REQ-safety-7226a5fd` | A code audit with verdict INCOMPLETE sets the CLI exit code to 3 after producing its result. | scripts/openai-audit.mjs |
 | `REQ-safety-7227c4b5` | Static nav audits exit 2 if source discovery fails rather than reporting an empty audit. | scripts/nav-audit.mjs |
-| `REQ-safety-72a1edb4` | Garbage collection supplies probed hashes to the deletion operation for revalidation. | scripts/sync-to-repos.mjs |
+| `REQ-safety-72a1edb4` | Garbage collection passes probed hashes to the deletion executor to check for changes before unlinking. | scripts/sync-to-repos.mjs |
 | `REQ-safety-72a6afe9` | When the LLM budget is active, each structured SDK call disables SDK retries and runs through the budget reservation seam. | scripts/lib/audit/llm-helpers.mjs |
 | `REQ-safety-72ccbd09` | Legacy cleanup rejects unknown flags and unexpected positional arguments before inspecting surfaces. | scripts/install-skills.mjs |
 | `REQ-safety-73406fd1` | The extraction manifest is removed after the extract subprocess finishes or fails. | scripts/symbol-index/refresh-subprocess.mjs |
@@ -989,9 +1031,11 @@ pie title Active invariants by kind
 | `REQ-safety-76287f50` | The clone updater uses a fast-forward-only pull and stops if that pull fails. | scripts/update-auditloop.mjs |
 | `REQ-safety-76a4e143` | Each declared poison pill requires tmpdir isolation and a timeout between 1 and 600000 milliseconds. | scripts/check-gate-poison-pills.mjs |
 | `REQ-safety-7875c9e2` | Gate 2B fails if the overrides file is unusable and reports mismatched paths excused by overrides. | scripts/lib/sync-isolation-verify.mjs |
+| `REQ-safety-78932476` | Requirements whose provenance freshness cannot be verified are excluded from the displayed rubric. | scripts/lib/requirements/context.mjs |
 | `REQ-safety-789a742e` | A selected reuse or extend threshold is strictly above the hard-negative ceiling when that ceiling exists. | scripts/lib/arch-memory/calibrate.mjs |
 | `REQ-safety-78d5c206` | Adjudication claims a receipt before calling the provider and skips a row when another runner holds the attempt. | scripts/campaign.mjs |
 | `REQ-safety-7915857d` | Client creation rejects a default CLI timeout outside 100 to 3600000 milliseconds or a non-finite value. | scripts/lib/anthropic-client.mjs |
+| `REQ-safety-7974bae4` | The DB suite enrolment gate fails if it scans no test files or finds no tests mentioning AUDIT_DB_TEST_URL. | scripts/check-db-suite-enrolment.mjs |
 | `REQ-safety-79792424` | Every OSS request attempt must clear its timeout and heartbeat timers on success, failure, retry, or JSON-schema-to-tool fallback. | scripts/lib/oss-structured-output.mjs |
 | `REQ-safety-798c28f0` | Importing the installer module does not start legacy cleanup. | scripts/install-skills.mjs |
 | `REQ-safety-799c753e` | A pairing exclusion matches only its snapshot and plan content hash, treating two null hashes as equal. | scripts/lib/store/campaign.mjs |
@@ -1002,16 +1046,18 @@ pie title Active invariants by kind
 | `REQ-safety-7a76077c` | A detached HEAD qualifies for the incident sweep only when it matches the remote default branch tip. | scripts/security-memory/refresh-incidents.mjs |
 | `REQ-safety-7ad28ddf` | Fuzzy scanning skips node_modules, vendor, build outputs, documentation and configured tool directories. | scripts/lib/plan-paths.mjs |
 | `REQ-safety-7af03e1b` | Memory-health exits with code 2 before querying metrics when an explicitly supplied numeric configuration value is invalid. | scripts/memory-health.mjs |
-| `REQ-safety-7ba6f109` | Invalid, missing, duplicate, or conflicting selector arguments cannot fall back to syncing all consumers. | scripts/sync-to-repos.mjs |
+| `REQ-safety-7ba6f109` | Invalid sync arguments are rejected rather than interpreted as a request to sync all consumers. | scripts/sync-to-repos.mjs |
 | `REQ-safety-7c3769c9` | The adjudication summary returns a nonzero exit code when any produced verdict was not recorded. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-safety-7c6ea28c` | A new spend reservation is refused if any reservation is still reserved at or beyond the active TTL. | scripts/lib/store/model-ab.mjs |
 | `REQ-safety-7c74b0b6` | A refused generation-pass reservation stops the remaining passes of that stage. | scripts/lib/audit-shadow.mjs |
 | `REQ-safety-7cc47f09` | The shadow report falls back to the current repository's local log when the cloud read returns an error. | scripts/tiered-shadow-report.mjs |
 | `REQ-safety-7d09f30f` | A semgrep scan is limited to 60 seconds and a timeout is treated as a tool error rather than a passing scan. | scripts/security-memory/incident-status.mjs |
 | `REQ-safety-7e111a44` | Discovery evaluation bounds malformed-finding details before storing them in attempt records. | scripts/model-eval-discovery.mjs |
-| `REQ-safety-7e5e6247` | Forced reassessment refuses a target and context set exceeding the single-call gap batch limit. | scripts/lib/requirements/gap-challenge.mjs |
+| `REQ-safety-7e5e6247` | Forced reassessment refuses a target and context set larger than 180 rather than splitting it across calls. | scripts/lib/requirements/gap-challenge.mjs |
+| `REQ-safety-7e66ee03` | Failure to record a safe final-review marker causes a nonzero exit even after output has been emitted. | scripts/gemini-review.mjs |
 | `REQ-safety-7e84364d` | A declared local merge policy must be auto or manual; other values cause registry loading to fail. | scripts/lib/consumer-repos.mjs |
 | `REQ-safety-7ee1eda9` | Azure routes with an unrecognized lineage family or Google lineage fail route resolution. | scripts/lib/model-eval/route-catalog.mjs |
+| `REQ-safety-7fbd599d` | Managed block application failure prevents payload and journal writes for that target. | scripts/sync-to-repos.mjs |
 | `REQ-safety-7fcedbfe` | Missing and unparseable plan dependencies are reported separately from satisfied dependencies. | scripts/lib/plan-status.mjs |
 | `REQ-safety-7fd9d1b9` | The subject guard returns a refusal for zero subject files unless scope is full and no file filter is active. | scripts/lib/audit-scope.mjs |
 | `REQ-safety-8051293c` | Without a selected plan, an unrecognized or failed no-plan decision refuses the push. | scripts/install-prepush-hook.mjs |
@@ -1026,11 +1072,12 @@ pie title Active invariants by kind
 | `REQ-safety-83cc7834` | A normalization or egress-gate failure falls back to deterministic normalization of the redacted intent. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-safety-83d09f62` | A budget-guarded free-text call reserves spending before dispatch unless given a pre-existing reservation ID. | scripts/lib/arm-eval/producers/model-call.mjs |
 | `REQ-safety-83f0cfd4` | Both lock wrappers must attempt ownership-checked release after the callback completes or throws. | scripts/lib/file-lock.mjs |
-| `REQ-safety-8461b1a9` | Gap reassessment must reject inline --flag=value arguments rather than silently ignoring their values. | scripts/requirements.mjs |
+| `REQ-safety-8461b1a9` | Reassess-gaps rejects inline --flag=value syntax rather than silently ignoring a requested option. | scripts/requirements.mjs |
 | `REQ-safety-8474969f` | Installation and uninstallation leave nonempty existing hooks without a recognized management marker unchanged. | scripts/install-prepush-hook.mjs |
 | `REQ-safety-8486c8fc` | A write is rejected when stripping NUL characters would cause two keys in a plain object to collide. | scripts/lib/db/query.mjs |
 | `REQ-safety-84b186d2` | A budget-stopped auditor run reports null metrics, verdict, and next action while retaining completed outputs and recorded cost. | scripts/model-eval-auditor.mjs |
 | `REQ-safety-84c486e1` | An audited partial render with unmeasurable changed lines records an invariant violation when diff evidence was expected. | scripts/lib/audit/file-coverage.mjs |
+| `REQ-safety-85ddbe72` | Forced gap reassessment requires between one and 20 distinct nonblank target IDs. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-safety-85f3b8e1` | Files without a safe line-comment prefix must use header-only diff annotation. | scripts/lib/diff-annotation.mjs |
 | `REQ-safety-8644bc69` | Fallback line chunking advances by at least one line even when the token budget is very small. | scripts/lib/code-analysis.mjs |
 | `REQ-safety-871970a4` | Force-release of an owned lock with an expected snapshot requires both its PID and token to match the snapshot. | scripts/lib/file-lock.mjs |
@@ -1051,10 +1098,11 @@ pie title Active invariants by kind
 | `REQ-safety-89de0301` | The refresh boolean flags reject inline values instead of silently accepting them. | scripts/symbol-index/refresh-args.mjs |
 | `REQ-safety-8a4a171f` | A configured database CA file must be readable and contain a PEM certificate marker, even when TLS is disabled. | scripts/lib/db/client.mjs |
 | `REQ-safety-8aaf8a2a` | An architecture snapshot read error other than ENOENT remains unexpected-error even when a domain roster is available. | scripts/lib/dashboard/collect-reference.mjs |
+| `REQ-safety-8b0638ab` | The orphan detector propagates partial, skipped, and error scope states instead of reporting its own clean or findings verdict. | scripts/lib/audit/orphan-introduced.mjs |
 | `REQ-safety-8b12d81e` | If removing a tracked candidate from the Git index fails, legacy removal must not unlink that candidate. | scripts/lib/remove-legacy-synced.mjs |
 | `REQ-safety-8b327ffd` | Metrics report an unverified verdict when no probes resolve. | scripts/lib/arch-memory/calibrate.mjs |
 | `REQ-safety-8bc5017e` | The convergence reward penalizes stopping before convergence by 2 and rewards stopping at convergence by 1. | scripts/lib/learning/replay.mjs |
-| `REQ-safety-8c13c0a7` | An unreadable shadowing skill surface is counted as a target error rather than treated as clean. | scripts/sync-to-repos.mjs |
+| `REQ-safety-8c13c0a7` | An unreadable shadowing skill surface reported by inspection counts as a target sync error. | scripts/sync-to-repos.mjs |
 | `REQ-safety-8ca3ba33` | A local entry matching multiple base consumers is rejected as ambiguous. | scripts/lib/consumer-repos.mjs |
 | `REQ-safety-8d03d0ca` | Adjacency composition merges analysis, bouncer, and bouncer-degradation incompleteness before building the result state. | scripts/lib/audit/adjacency-compose.mjs |
 | `REQ-safety-8d39863c` | When the DB gate runs, AUDIT_LOOP_DB_TESTS_REQUIRED=1 overrides AUDIT_LOOP_DB_TESTS_SKIP=1. | scripts/db-suites-gate.mjs |
@@ -1066,22 +1114,23 @@ pie title Active invariants by kind
 | `REQ-safety-8ff20572` | The disposable database guard rejects a test URL whose database identity matches the supplied production URL. | scripts/lib/db/client.mjs |
 | `REQ-safety-904cfdca` | A failed dependency preflight prevents the audit loop from starting its audit rounds. | scripts/audit-loop.mjs |
 | `REQ-safety-908aae83` | Debt backfill rejects approved records whose affectedFiles is not a nonempty array. | scripts/debt-backfill.mjs |
+| `REQ-safety-9178a272` | Once the diversity minimum is met, any pending cluster prevents ranking and yields awaiting-adjudication. | scripts/lib/model-ab-decision.mjs |
 | `REQ-safety-92396c70` | Diff-scope notices warn when changed files of an unrecognised type were not audited. | scripts/lib/diff-scope-admission.mjs |
 | `REQ-safety-928288da` | Refresh argument parsing rejects unknown flags before returning parsed arguments. | scripts/symbol-index/refresh-args.mjs |
 | `REQ-safety-928edeff` | Extract subprocess errors other than a timed-out signal termination are rethrown. | scripts/symbol-index/refresh-subprocess.mjs |
-| `REQ-safety-92cdb0f5` | Gap reassessment must reject --with and --assume-unambiguous unless --ids is also supplied. | scripts/requirements.mjs |
 | `REQ-safety-9341b17f` | A failed repository template build removes its temporary directory and throws rather than returning a fixture. | tests/helpers/fixtures.mjs |
 | `REQ-safety-935e451c` | The drift CLI checks measurability before computing a score for the active snapshot. | scripts/symbol-index/drift.mjs |
 | `REQ-safety-93a86aa5` | The auditor rejects candidate routes that do not use openai-compatible transport. | scripts/model-eval-auditor.mjs |
 | `REQ-safety-941455d7` | Degraded or partial ownership detection emits a warning about the resulting ranking uncertainty. | scripts/debt-review.mjs |
 | `REQ-safety-946ee5ca` | A drain with no registered writers returns unavailable without processing artifacts. | scripts/lib/durable-write.mjs |
+| `REQ-safety-9495fbd4` | Shared-cloud setup is not auto-confirmed by the sync-time prompt. | scripts/sync-to-repos.mjs |
 | `REQ-safety-94b12182` | A blocked canary forces an incomplete verdict and a non-converged convergence result. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-safety-94db6992` | Audit cleanup defaults to a dry run and removes candidates only when --apply is present. | scripts/audit-clean.mjs |
 | `REQ-safety-94eef89f` | The worksheet command writes a grading template with blank human verdicts rather than fabricating grades. | scripts/cheap-triager-validate.mjs |
 | `REQ-safety-94f309c3` | A generator with no runs or any ungradeable run receives the outcome could_not_run. | scripts/verify-anchor-contract.mjs |
 | `REQ-safety-957ee6be` | Sandbox checks are not run when the required observed dependency graph is absent from the local artifact root. | scripts/prepush-check.mjs |
 | `REQ-safety-958d532b` | The stale-preimage sweep does not remove symlink candidates or directories younger than the configured age. | scripts/lib/audit/diff-scope-resolver.mjs |
-| `REQ-safety-95a9a3da` | The shared-cloud update prompt runs only after a non-dry sync with no errors or refusals and interactive stdin and stdout. | scripts/sync-to-repos.mjs |
+| `REQ-safety-95a9a3da` | The shared-cloud prompt runs only after an error-free, refusal-free non-dry run with interactive stdin and stdout. | scripts/sync-to-repos.mjs |
 | `REQ-safety-95ac98ab` | A round excluded from the final-review transcript because it cannot be read is reported to stderr. | scripts/audit-loop.mjs |
 | `REQ-safety-95d5f123` | Progress reporting stops after explaining a campaign scope resolution failure rather than reporting campaign metrics. | scripts/lib/bakeoff/progress.mjs |
 | `REQ-safety-95f3370a` | Offline adjudication requires valid adjudications and an expect_clean report containing a perCase array. | scripts/model-eval-auditor.mjs |
@@ -1092,10 +1141,12 @@ pie title Active invariants by kind
 | `REQ-safety-986fcee5` | Corpus visible input contains the diff and changed files, while defect descriptions and rubrics remain in hidden ground truth. | scripts/lib/model-eval/known-defect-corpus.mjs |
 | `REQ-safety-98775c73` | Coercing an incoherent verdict pair sets the method to unverifiable and the outcome to needs_triage. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-safety-98a4eac4` | A failed pragma sweep yields an uncertain arch-memory outcome rather than divergence-unjustified. | scripts/learning/backfill-outcomes.mjs |
+| `REQ-safety-98cd0ae2` | Forced gap reassessment refuses unknown target or extra-context IDs before calling the classifier. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-safety-98f40acd` | The visual audit adds a warning for each requested device-theme state that failed capture. | scripts/visual-audit.mjs |
 | `REQ-safety-99129949` | Adjacency analysis checks changed-file and changed-line limits before materializing the unified diff. | scripts/lib/audit/adjacency-detector.mjs |
 | `REQ-safety-991cf4e1` | If node_modules link detachment fails, sandbox removal stops without recursively removing the sandbox. | scripts/lib/prepush-sandbox-cleanup.mjs |
 | `REQ-safety-991fb89a` | An allowlist round with an explicit base throws a fatal scope error if base resolution fails or yields a non-full object ID. | scripts/lib/finalize-outcomes.mjs |
+| `REQ-safety-992cfcbd` | A persisted toggle budget is valid only if absent, null or a finite positive JSON number. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-safety-9955cdf9` | Safe reads reject non-regular files and files larger than 2 MiB. | scripts/lib/audit-scope.mjs |
 | `REQ-safety-99619522` | The name-status parser rejects nonempty streams that are not NUL-terminated or have missing or empty path fields. | scripts/lib/audit/file-coverage.mjs |
 | `REQ-safety-99a1cd2c` | Systemic findings inherit important and quick-fix flags from any effective source and are marked non-mechanical. | scripts/lib/robustness.mjs |
@@ -1109,7 +1160,7 @@ pie title Active invariants by kind
 | `REQ-safety-9af1168f` | Install timeout inputs outside the positive safe-integer range up to 2147483647 milliseconds fall back to the phase default. | scripts/lib/install/deps.mjs |
 | `REQ-safety-9bf4457e` | The sync CLI rejects unknown flags before executing its mutating path. | scripts/sync-shared-audit-refs.mjs |
 | `REQ-safety-9bf9a126` | Preauthorised commits are refused when the commit-time preauthorisation evaluation fails. | scripts/ship-commit.mjs |
-| `REQ-safety-9cab8690` | Gap reassessment must not write the ledger in --dry-run mode. | scripts/requirements.mjs |
+| `REQ-safety-9cab8690` | Gap reassessment with --dry-run does not write the ledger. | scripts/requirements.mjs |
 | `REQ-safety-9cac5aeb` | Home needs rows are capped at MAX_NEEDS_ROWS and each row has an integer severity from 1 through 3. | scripts/lib/dashboard/schema.mjs |
 | `REQ-safety-9cfdc2a1` | Every discovered source skill is validated against the strict file allowlist before any filesystem mutation. | scripts/regenerate-skill-copies.mjs |
 | `REQ-safety-9dff0f44` | Identity verification rejects a changed HEAD or changed branch disposition, even when the other component still matches. | scripts/lib/worktree-identity.mjs |
@@ -1143,6 +1194,7 @@ pie title Active invariants by kind
 | `REQ-safety-a5ddf3cb` | An unusable explicit push range or unreadable trusted pushed commit must not silently fall back to working-tree plans. | scripts/check-plan-status.mjs |
 | `REQ-safety-a6521f5d` | Outcome recording receives a predicate that prevents control markers from being accepted. | scripts/lib/finalize-outcomes.mjs |
 | `REQ-safety-a684ac87` | A gate with an unavailable measurement fails rather than passing on missing data. | scripts/lib/arch-memory/calibrate.mjs |
+| `REQ-safety-a6b99ba8` | Duplication and adjacency bouncer decisions do not expose is_quick_fix or is_mechanical as declared response fields. | scripts/lib/schemas.mjs |
 | `REQ-safety-a74d1fbe` | JSON deployment-doctor mode neither prompts nor writes the env file, even when --fix is specified. | scripts/azure-doctor.mjs |
 | `REQ-safety-a78c3838` | Record commits are refused when the record-commit authority check fails. | scripts/ship-commit.mjs |
 | `REQ-safety-a7f27428` | getActiveSnapshot propagates query errors rather than reporting them as a missing snapshot. | scripts/lib/store/arch/snapshots.mjs |
@@ -1163,6 +1215,7 @@ pie title Active invariants by kind
 | `REQ-safety-aab2de55` | A failed extraction batch does not discard items collected from successful batches in the same run. | scripts/lib/requirements/extract.mjs |
 | `REQ-safety-aab72722` | Dependency comparison reports changed when either package.json is unreadable, invalid JSON, or has a non-object root. | scripts/lib/dependency-identity.mjs |
 | `REQ-safety-ab0926c5` | A failed duplication detector report produces a detector-failure finding and an errored wave record. | scripts/lib/audit/duplication-pass.mjs |
+| `REQ-safety-ab3b477d` | A consumer rejected by the base-lag gate is not processed further in that run. | scripts/sync-to-repos.mjs |
 | `REQ-safety-ab4a53d4` | Structure, wiring, backend, frontend, and sustainability prompts prohibit findings that claim a package is absent from a dependency manifest. | scripts/lib/prompt-seeds.mjs |
 | `REQ-safety-ac64d51d` | Pseudo-state collection is bounded per surface by its interactive budget. | scripts/lib/visual/extract.mjs |
 | `REQ-safety-ac730b4c` | An unreadable or malformed managed .gitignore block aborts the target before payload writes. | scripts/sync-to-repos.mjs |
@@ -1177,12 +1230,11 @@ pie title Active invariants by kind
 | `REQ-safety-af1af538` | A shadow observation insert failure returns an error result instead of propagating the insert error. | scripts/lib/store/tiered-shadow.mjs |
 | `REQ-safety-af1db551` | Loading a target repo's environment uses readEnvLayers without applying the composed environment to process.env. | scripts/check-setup.mjs |
 | `REQ-safety-af5d1299` | Each Gemini arm requires a successful spend reservation before its review call. | scripts/lib/audit-shadow.mjs |
-| `REQ-safety-afe1a432` | Importing sync-to-repos.mjs does not execute its main synchronization routine. | scripts/sync-to-repos.mjs |
+| `REQ-safety-afe1a432` | Importing the sync module does not execute its main sync routine. | scripts/sync-to-repos.mjs |
 | `REQ-safety-aff646f1` | Backfill staging initializes every staged record with approved set to false. | scripts/debt-backfill.mjs |
-| `REQ-safety-aff7c122` | A failure to safely record the final review marker makes the review CLI exit nonzero. | scripts/gemini-review.mjs |
 | `REQ-safety-afff0495` | When an executor is supplied, the realization assertion reads the migration ledger through it rather than acquiring another pool connection. | scripts/lib/db/schema-realization.mjs |
 | `REQ-safety-b02037e9` | A list-shaped absence claim is refuted only when every extracted path is present. | scripts/lib/audit/finding-verification.mjs |
-| `REQ-safety-b095243b` | A declared path override prevents line-ending-only rewrites of that path. | scripts/sync-to-repos.mjs |
+| `REQ-safety-b095243b` | A declared override prevents line-ending-only repair of its destination. | scripts/sync-to-repos.mjs |
 | `REQ-safety-b13bfbc5` | The migrate flow skips the compat bootstrap when auth is owned by supabase_admin or supabase_auth_admin. | scripts/setup-postgres.mjs |
 | `REQ-safety-b17c602c` | Required subjects not read in full prevent convergence after earlier gates pass. | scripts/lib/audit/convergence.mjs |
 | `REQ-safety-b1902148` | Spend admission and reservation insertion are serialized across arms by a transaction-scoped global lock. | scripts/lib/store/model-ab.mjs |
@@ -1208,11 +1260,10 @@ pie title Active invariants by kind
 | `REQ-safety-b78f7d85` | Explicit spec paths are selector-policy scanned before Playwright runs in both spec and verify modes. | scripts/ux-lock-run.mjs |
 | `REQ-safety-b792c1be` | A pinned model has known lineage only when its exact ID appears in its provider's live catalog. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-safety-b7cd50c5` | Three consecutive heartbeat failures abort the refresh cancellation signal. | scripts/symbol-index/refresh.mjs |
-| `REQ-safety-b7df5a1f` | Reduced-envelope truncation never removes the plan or the newest transcript round. | scripts/lib/final-review/envelope.mjs |
 | `REQ-safety-b8125070` | Promotion checks quarantine admission separately for each attempt using that attempt's plan hash. | scripts/lib/campaign/promote.mjs |
 | `REQ-safety-b833592a` | When a blank higher-precedence DSN suppresses an available shared DSN, the loader emits a deduplicated warning. | scripts/lib/load-shared-env.mjs |
 | `REQ-safety-b87950bd` | When provider attempts yield no valid verdict, adjudication records an unverifiable verdict needing triage. | scripts/campaign.mjs |
-| `REQ-safety-b8d6bf9c` | Reconciliation and gap reassessment must fail rather than ignore a present but invalid overrides file. | scripts/requirements.mjs |
+| `REQ-safety-b8d6bf9c` | Reconcile and gap reassessment fail if a present overrides file is invalid instead of silently discarding operator decisions. | scripts/requirements.mjs |
 | `REQ-safety-b90795b7` | Legacy-removal dry runs must not remove files from the Git index or unlink files from disk. | scripts/lib/remove-legacy-synced.mjs |
 | `REQ-safety-b9d4b313` | Adjacency fallback creates a MEDIUM finding for each safe candidate whose ID is included. | scripts/lib/audit/adjacency-report.mjs |
 | `REQ-safety-ba4ac823` | A dependency-install dry run does not execute a package-manager install. | scripts/lib/install/deps.mjs |
@@ -1225,17 +1276,17 @@ pie title Active invariants by kind
 | `REQ-safety-bbc32995` | Audit-plan selection warns about candidates with invalid status declarations even when another plan is selected. | scripts/lib/plan-status.mjs |
 | `REQ-safety-bc804dcd` | Disabled or read-only debt routing makes every candidate Stage-1-eligible and records an incomplete-routing reason without writing. | scripts/lib/audit/stage0-debt-routing.mjs |
 | `REQ-safety-bd6297c4` | Importing the setup module does not run its CLI main function or terminate the importing process. | scripts/check-setup.mjs |
+| `REQ-safety-bda23708` | An arm with unknown conformance or undefined precision cannot pass the decision gate. | scripts/lib/model-ab-decision.mjs |
 | `REQ-safety-bdafb4ec` | Cloud-enabled spend reservations reject negative or NaN reservation amounts. | scripts/lib/store/model-ab.mjs |
 | `REQ-safety-bf19e171` | Unreadable Playwright version evidence causes alignment to hold rather than treating the version as unconstrained. | scripts/lib/install/deps.mjs |
 | `REQ-safety-bf46b89c` | The plans-index CLI rejects unknown flags before generating or checking the index. | scripts/generate-plans-index.mjs |
 | `REQ-safety-bf642337` | Drift checking does not create or modify database objects or ledger rows. | scripts/setup-postgres.mjs |
 | `REQ-safety-bff1b493` | A missing evidence file is classified as absent; other evidence read failures are classified as unreadable. | scripts/lib/commit-trailers.mjs |
 | `REQ-safety-c03a02a4` | Permanent debt acceptance requires a nonblank approver of at most 120 characters and a rationale of at most 4000 characters. | scripts/debt-resolve.mjs |
-| `REQ-safety-c15445c5` | A failed garbage-collection ownership probe prevents all garbage-collection deletions for that target. | scripts/sync-to-repos.mjs |
+| `REQ-safety-c15445c5` | If any garbage-collection probe fails, garbage collection deletes no files for that target. | scripts/sync-to-repos.mjs |
 | `REQ-safety-c16fe07e` | A local replacement without an explicit merge policy inherits the matched base consumer's specified policy. | scripts/lib/consumer-repos.mjs |
 | `REQ-safety-c1bd81a8` | When an explicit base is required but absent, push-range resolution must fail instead of inferring a range. | scripts/lib/push-range.mjs |
 | `REQ-safety-c2a63867` | Architecture-intent configuration loading must fail with `ArchIntentConfigError` when the domain-map file is missing, unreadable as JSON, schema-invalid, or semantically invalid. | scripts/lib/arch-intent/load-config.mjs |
-| `REQ-safety-c2bdfc62` | Gap reassessment preserves inferred identity ambiguity unless the caller explicitly assumes the requirement is unambiguous. | scripts/lib/requirements/ledger.mjs |
 | `REQ-safety-c2ee4c24` | The gate-evidence writer rejects markers whose run ID, audited tree or timestamp fails the reader-compatible validation. | scripts/lib/audit/gate-evidence.mjs |
 | `REQ-safety-c33a1c3b` | Decision admission rejects choice and non-null outcome values that cause JSON serialization to throw. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-safety-c3abd8d2` | check-deps does not invoke an installer unless --fix is active and at least one selected package is missing. | scripts/check-deps.mjs |
@@ -1247,7 +1298,6 @@ pie title Active invariants by kind
 | `REQ-safety-c60e5326` | The deterministic architecture fallback emits a LOW finding for each dead domain and a MEDIUM finding for each stack analyzer error. | scripts/lib/audit/architecture-pass.mjs |
 | `REQ-safety-c614ed05` | A nonempty guard-report failures array makes the run fail even when the test child exits zero. | scripts/run-tests.mjs |
 | `REQ-safety-c6f5eef1` | Importing the discovery evaluation module does not start a paid evaluation run. | scripts/model-eval-discovery.mjs |
-| `REQ-safety-c770d0a1` | Reconciliation must warn and proceed without gap assessments when the gaps file is present but invalid. | scripts/requirements.mjs |
 | `REQ-safety-c79a27f1` | Sandbox checks require the architecture coverage envelope. | scripts/prepush-check.mjs |
 | `REQ-safety-c7b63815` | Cache inertness findings are unable-to-prove when the model minimum or cached block text cannot be determined. | scripts/lib/efficacy-lints.mjs |
 | `REQ-safety-c7bc8cf5` | For an active Azure profile, an invalid target returns exit code 2 without running deployment selection or writing the env file. | scripts/azure-doctor.mjs |
@@ -1257,12 +1307,16 @@ pie title Active invariants by kind
 | `REQ-safety-c897bf4f` | Architecture maps warn when supplied stack kinds are not indexed and describe the resulting coverage as partial. | scripts/lib/arch-render.mjs |
 | `REQ-safety-c8aef6e4` | A plan-hash mismatch makes an entry ineligible unless mismatch confirmation is supplied. | scripts/lib/campaign/promote.mjs |
 | `REQ-safety-c8d2a78a` | Generated override commands use CHOOSE_ONE rather than selecting a verdict for the reviewer. | scripts/lib/dashboard/collect-campaigns.mjs |
+| `REQ-safety-c9196c13` | Unsupported comparison roles are rejected rather than receiving a default controls schema. | scripts/lib/comparison/controls.mjs |
 | `REQ-safety-c93a5df3` | An invalid nonempty PREVIEW_GATE_MODE emits a warning and resolves to not_applicable. | scripts/lib/config.mjs |
 | `REQ-safety-c9b27432` | An invalid architecture configuration produces a HIGH finding and an ERROR_INVALID_CONFIG state. | scripts/lib/audit/architecture-pass.mjs |
 | `REQ-safety-c9f4c22f` | Changed-chunk selection returns all chunks when hunk evidence is unavailable, empty, or throws. | scripts/lib/code-analysis.mjs |
 | `REQ-safety-ca17791a` | Quickfix minimum-hit values must accept only finite positive integers and otherwise fall back to the supplied default. | scripts/lib/quickfix-policy.mjs |
-| `REQ-safety-ca6c2bf3` | Manual and opportunistic check execution both use the same non-waiting maintenance lock. | scripts/maintenance-checks.mjs |
+| `REQ-safety-ca594a77` | An AUDIT_LOOP_STATE_DIR override redirects both the maintenance lock and heartbeat and emits a warning. | scripts/maintenance-checks.mjs |
+| `REQ-safety-ca6c2bf3` | Manual and opportunistic maintenance check execution uses the same non-waiting single-instance lock. | scripts/maintenance-checks.mjs |
+| `REQ-safety-ca82cc26` | A final-review shadow campaign with one xAI model requires a preflight attestation for that exact model with disposition 'pass'. | scripts/lib/comparison/controls.mjs |
 | `REQ-safety-cabd03ce` | A valid Retry-After delay takes precedence over calculated backoff but is capped by the category ceiling. | scripts/lib/robustness.mjs |
+| `REQ-safety-caed7133` | Merged dependencies ignore non-array lists and target values that are not nonempty strings. | scripts/lib/observed-deps.mjs |
 | `REQ-safety-cb156ca7` | Admission refuses a new envelope when the existing artifact count or byte total reaches its configured limit. | scripts/lib/durable-write.mjs |
 | `REQ-safety-cb70de76` | Normalization sends at most 2000 characters of the supplied intent to the provider. | scripts/lib/arch-memory/normalize-intent.mjs |
 | `REQ-safety-cb867177` | Importing the spike module does not start its CLI measurements or invoke process.exit. | scripts/spikes/observed-graph-discovery-spike.mjs |
@@ -1271,12 +1325,13 @@ pie title Active invariants by kind
 | `REQ-safety-ccdff06d` | Availability checks, client construction, and provider calls each have a 10-second deadline. | scripts/lib/arch-memory/normalize-intent.mjs |
 | `REQ-safety-cd571bd5` | The final-review hard deadline is at least twice the Gemini review timeout plus 60000 milliseconds. | scripts/lib/config.mjs |
 | `REQ-safety-cd5aa9fb` | withCwd restores the original working directory after the callback settles, including when it rejects. | tests/helpers/fixtures.mjs |
-| `REQ-safety-cd8b5ec8` | Review rounds above two are rejected before a review provider client is built. | scripts/gemini-review.mjs |
+| `REQ-safety-cd8b5ec8` | Review rounds above two are refused before a provider client is built. | scripts/gemini-review.mjs |
 | `REQ-safety-cdbde7f5` | The npm script enumerator CLI must exit with code 2 if the sync manifest is missing, invalid or has no file entries. | scripts/lib/npm-script-enumerator.mjs |
 | `REQ-safety-ce188628` | Discovery evaluation refuses to build a payload when the eligible diff-path map is not ready or has no entries. | scripts/model-eval-discovery.mjs |
 | `REQ-safety-cf866cfe` | Adjudicator screening returns manual_review_required and reject if candidate F1 fails the required margin over the best degenerate baseline. | scripts/model-eval-adjudicator.mjs |
 | `REQ-safety-d018423d` | Scope merging excludes audit infrastructure files unless allowInfraFiles is enabled. | scripts/lib/plan-paths.mjs |
 | `REQ-safety-d0520049` | An omitted or truncated summary that still fails at batch size one remains null with a failure reason. | scripts/symbol-index/summarise.mjs |
+| `REQ-safety-d06f0ab9` | Sync removes ambient Git repository-scoped environment variables before running its Git operations. | scripts/sync-to-repos.mjs |
 | `REQ-safety-d074bdf5` | An unreadable .auditignore produces a warning unless the error is ENOENT. | scripts/openai-audit.mjs |
 | `REQ-safety-d088a7cb` | Database environment injection includes both AUDIT_DB_URL and AUDIT_DB_SSL_MODE when resolved and absent from process.env. | scripts/check-setup.mjs |
 | `REQ-safety-d0cba98d` | Closing the child or receiving a child process error disposes all timeout timers. | scripts/lib/subprocess.mjs |
@@ -1297,25 +1352,26 @@ pie title Active invariants by kind
 | `REQ-safety-d52e6d6c` | If on-conflict drift computation fails, lint gates all findings and reports the fallback. | scripts/on-conflict-lint.mjs |
 | `REQ-safety-d59d00b4` | Refresh lock acquisition retries opening at most once after an in-flight conflict. | scripts/symbol-index/refresh-lock.mjs |
 | `REQ-safety-d5c25b29` | A ledger read snapshots legacy bytes before enumerating per-entry storage to avoid losing entries during migration. | scripts/lib/debt-ledger.mjs |
-| `REQ-safety-d5d93cc3` | The consumer lease is checked after the sync lock is acquired, and a refusal skips that consumer. | scripts/sync-to-repos.mjs |
 | `REQ-safety-d5df4846` | A watchdog firing, detected stall, relevant progress gap, or hang-guard error prevents a passing verdict. | scripts/run-tests.mjs |
 | `REQ-safety-d655c527` | The tiered pipeline runs only when it is enabled and the audit context allows tiered execution. | scripts/openai-audit.mjs |
 | `REQ-safety-d6685154` | An arm-evaluation arm containing any model that resolves to or is identified as an Anthropic or Claude-family model must be rejected before evaluation. | scripts/lib/arm-eval/experiments.mjs |
+| `REQ-safety-d679eb87` | Auditor output requires a nonblank file of at most 500 characters and a nonblank description of at most 2000 characters. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-safety-d683a3fb` | The drift CLI exits 2 if the repository or its active snapshot cannot be found in the store. | scripts/symbol-index/drift.mjs |
-| `REQ-safety-d7169a63` | Review mode aborts an in-flight review and exits with code 124 when its hard deadline expires. | scripts/gemini-review.mjs |
+| `REQ-safety-d7f5176d` | Coverage and required-subject gates are applied to the reviewer result before it is returned. | scripts/gemini-review.mjs |
 | `REQ-safety-d80447a5` | An unrecognized path outside a hook directory classifies as uncovered rather than non-code. | scripts/lib/file-taxonomy.mjs |
 | `REQ-safety-d816e18d` | LLM wrapper calls propagate budget-stop errors instead of converting them to provider failures. | scripts/lib/llm-wrappers.mjs |
 | `REQ-safety-d894acb1` | Producers and judge calls in one arm-eval session share the same budget guard. | scripts/lib/arm-eval/run.mjs |
 | `REQ-safety-d973a6e2` | Visual verification warns when ambiguous node keys are dropped from theme-parity comparisons. | scripts/visual-audit.mjs |
-| `REQ-safety-d9b7a700` | Each maintenance step has a bounded timeout, defaulting to five minutes unless overridden by the step. | scripts/maintenance-checks.mjs |
+| `REQ-safety-d9b7a700` | Maintenance steps have a five-minute default timeout unless the step declares a different timeout. | scripts/maintenance-checks.mjs |
 | `REQ-safety-d9e7f798` | Missing required packages after an install attempt stop the dependency installation before optional packages are attempted. | scripts/lib/install/deps.mjs |
 | `REQ-safety-da2d5e8a` | Without force, refresh lock acquisition rejects a live holder rather than aborting it. | scripts/symbol-index/refresh-lock.mjs |
 | `REQ-safety-daa9a9e8` | Similarity lookup and record-time partitioning reject embedding spaces without a nonempty model provenance ID and a positive integer dimension. | scripts/lib/semantic-suppression.mjs |
 | `REQ-safety-dada2e40` | Alibaba and DeepSeek native model recognition accepts only exact IDs in their respective curated pools. | scripts/lib/model-resolver.mjs |
 | `REQ-safety-db4982bb` | hasFlag rejects every pre-terminator inline boolean value outside its case-insensitive truthy and falsy sets. | scripts/lib/cli-io.mjs |
-| `REQ-safety-db72290f` | The fixture review provider is rejected unless NODE_ENV is test. | scripts/gemini-review.mjs |
+| `REQ-safety-db72290f` | The fixture provider is rejected unless NODE_ENV is test. | scripts/gemini-review.mjs |
 | `REQ-safety-db7914f8` | An unreadable or malformed finalized-key marker prevents keyed local outcome appends. | scripts/lib/outcome-sync.mjs |
 | `REQ-safety-db93687e` | GitHub write permissions are documented rather than tested through mutating API requests. | scripts/check-setup.mjs |
+| `REQ-safety-dbac31b7` | Reviewer calls are attempted at most twice per runReviewWithRetry invocation. | scripts/gemini-review.mjs |
 | `REQ-safety-dbbf272c` | Verdict route evidence rejects non-C judge tiers when independenceEligible is false. | scripts/lib/model-eval/verdict.mjs |
 | `REQ-safety-dbc38d7c` | GPT and Claude wrapper calls disable SDK retries while a budget is active. | scripts/lib/llm-wrappers.mjs |
 | `REQ-safety-dcca3928` | The setup-cloud CLI exits with code 2 when stdin is not a TTY and neither --yes nor -y is present. | scripts/setup-cloud.mjs |
@@ -1330,7 +1386,8 @@ pie title Active invariants by kind
 | `REQ-safety-dfba76cb` | Malformed JSONL lines are reported to stderr and skipped without discarding other records. | scripts/lib/audit/tiered-shadow-summary.mjs |
 | `REQ-safety-e01ba4e6` | Apply rejects proposals without string legacyId and canonicalId or with identical source and target IDs. | scripts/reconcile-repo-identity.mjs |
 | `REQ-safety-e157d12b` | All retained embedding vectors are validated before any batch embedding statement is issued. | scripts/lib/store/arch/symbols.mjs |
-| `REQ-safety-e15c0515` | Reconciliation rejects conflicting decisions or edited assertions for overrides resolving to the same requirement. | scripts/lib/requirements/ledger.mjs |
+| `REQ-safety-e15c0515` | Conflicting decisions or differing assertion edits on overrides resolving to the same frozen ID make reconciliation throw. | scripts/lib/requirements/ledger.mjs |
+| `REQ-safety-e172c9e0` | The requirements CLI rejects unknown flag names before dispatching a command. | scripts/requirements.mjs |
 | `REQ-safety-e1bcf620` | The candidate triage prompt instructs the model to prefer valid when genuinely uncertain. | scripts/cheap-triager-validate.mjs |
 | `REQ-safety-e21012b9` | Per-entry writes reject updates to a topic with an unresolved legacy-versus-directory conflict. | scripts/lib/debt-ledger.mjs |
 | `REQ-safety-e297895e` | Pricing initialization rejects listed input or output rates that are negative or non-finite. | scripts/lib/model-pricing.mjs |
@@ -1338,7 +1395,6 @@ pie title Active invariants by kind
 | `REQ-safety-e339b0cc` | Findings classified as pre-existing are excluded from REDUCE and retained in the returned findings. | scripts/lib/audit/map-reduce-scheduler.mjs |
 | `REQ-safety-e34a0eed` | Before confirming an embedding replacement, the doctor warns that an existing architectural-memory index may need a full rebuild. | scripts/azure-doctor.mjs |
 | `REQ-safety-e3565365` | When coverage data is present, only a verified verdict renders the green coverage-verified banner. | scripts/lib/dashboard/sections/architecture.mjs |
-| `REQ-safety-e3a175a7` | Invalid or unverifiable source skill frontmatter stops the run before any consumer is touched. | scripts/sync-to-repos.mjs |
 | `REQ-safety-e495340a` | Legacy rows with zero or multiple canonical basename matches are quarantined instead of automatically proposed. | scripts/reconcile-repo-identity.mjs |
 | `REQ-safety-e4fc3450` | When multiple pragmas resolve to one definition ID, all are reported as ambiguous and none is resolved. | scripts/lib/duplicate-justification-pragma.mjs |
 | `REQ-safety-e508ce09` | A failure to set core.hooksPath produces a warning rather than failing the hook installer. | scripts/install-git-hooks.mjs |
@@ -1354,6 +1410,7 @@ pie title Active invariants by kind
 | `REQ-safety-e6037f4a` | Multiple local entries cannot replace the same base consumer. | scripts/lib/consumer-repos.mjs |
 | `REQ-safety-e60fd369` | assertNoOperandsAfterTerminator rejects any tokens following the POSIX terminator. | scripts/lib/cli-io.mjs |
 | `REQ-safety-e6c621d3` | An OSS role with no resolved model fails route preflight. | scripts/lib/model-eval/route-catalog.mjs |
+| `REQ-safety-e75c9590` | A missing, unreadable, or malformed experiment toggle is read as disabled. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-safety-e8456167` | A partially completed map-reduce pass with no surviving findings is marked failed. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-safety-e85b69c7` | Check-chain extraction must reject shell operators other than the supported && separator. | scripts/check-gate-poison-pills.mjs |
 | `REQ-safety-e8b37559` | A detector check blocks when its scope matches no files or its scope census cannot be verified. | scripts/lib/audit/detector.mjs |
@@ -1363,6 +1420,7 @@ pie title Active invariants by kind
 | `REQ-safety-ea0683bb` | Pill execution must fail if tracked files cannot be enumerated or the dependency link cannot be resolved. | scripts/check-gate-poison-pills.mjs |
 | `REQ-safety-ea11267e` | Weekly review dry runs do not post or update GitHub issues. | scripts/learning/weekly-review.mjs |
 | `REQ-safety-ea4fa5bb` | A stat, canonicalization, or read failure makes the scan unsuccessful. | scripts/check-docs-refs.mjs |
+| `REQ-safety-ea541ac4` | Reduced-envelope truncation drops transcript rounds oldest first and retains the last round. | scripts/lib/final-review/envelope.mjs |
 | `REQ-safety-ea84c11d` | Campaign config parsing rejects unknown fields in the campaign, decision, adjudicator, calibration, and decision-rule objects. | scripts/lib/campaign/config.mjs |
 | `REQ-safety-ea895d45` | The human-readable triage report identifies unavailable scan provenance as an unchecked source-coherence condition. | scripts/security-triage.mjs |
 | `REQ-safety-eac4c967` | The PID probe classifies ESRCH as dead, EPERM as alive, and other signal errors as unknown. | scripts/lib/prepush-sandbox-cleanup.mjs |
@@ -1371,7 +1429,8 @@ pie title Active invariants by kind
 | `REQ-safety-eb31eb37` | When pushed plans are unavailable, automatic selection selects nothing and drift lint exits nonzero. | scripts/check-plan-status.mjs |
 | `REQ-safety-eb9a1e05` | An allowlist emptied by exclusions remains an empty allowlist rather than triggering diff recomputation. | scripts/lib/audit-scope.mjs |
 | `REQ-safety-ec30951b` | Malformed or invalid Azure route configuration raises a route-resolution error. | scripts/lib/model-eval/route-catalog.mjs |
-| `REQ-safety-ec535ce3` | Sync-refresh dry runs skip the canonical pull and invoke the consumer sync with --dry-run. | scripts/sync-refresh.mjs |
+| `REQ-safety-ec535ce3` | Sync refresh dry-run skips canonical pull and passes --dry-run to the sync subprocess. | scripts/sync-refresh.mjs |
+| `REQ-safety-ec926da2` | Extract strictly loads the ledger before starting extraction, gap classification, or prior pairing. | scripts/requirements.mjs |
 | `REQ-safety-eca2c75f` | A single oversized line cannot make a cited-source excerpt exceed its character budget. | scripts/lib/campaign/cited-source.mjs |
 | `REQ-safety-ecc5b548` | Replay scores a reward function exception or non-finite return as zero. | scripts/lib/learning/replay.mjs |
 | `REQ-safety-ece7ab7d` | Transition, annotation, and history operations reject issue ID prefixes that match multiple issues. | scripts/lib/store/upstream-issues.mjs |
@@ -1387,6 +1446,7 @@ pie title Active invariants by kind
 | `REQ-safety-ef9bab75` | Weekly review does not query digest rows or post an issue when cloud storage is disabled or the repo is unknown. | scripts/learning/weekly-review.mjs |
 | `REQ-safety-efba71e0` | A comparative judge tier above C requires a judge route and affirmative independence checks for all three route pairs. | scripts/lib/model-eval/verdict.mjs |
 | `REQ-safety-efda5ced` | A domain map whose rules property is present but is not an array causes the drift check to fail rather than pass as empty. | scripts/check-architecture-intent-drift.mjs |
+| `REQ-safety-eff87e91` | Consumer processing is refused when the source skill tree fails frontmatter layout validation. | scripts/sync-to-repos.mjs |
 | `REQ-safety-effb0edb` | The setup-cloud CLI checks the repository root unless --source-repo is present. | scripts/setup-cloud.mjs |
 | `REQ-safety-f0625a86` | The pass-selection outcome backfill is attempted only when learning writes are allowed. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-safety-f1449cdd` | Generation shadow refuses to run when its euro budget is null or unset. | scripts/lib/audit-shadow.mjs |
@@ -1395,7 +1455,7 @@ pie title Active invariants by kind
 | `REQ-safety-f1f71da9` | A HOLD recommendation without an available control comparison must warn against reverting based on the threshold alone. | scripts/cache-hitrate-check.mjs |
 | `REQ-safety-f1f8a71b` | A required-subject validation error terminates the CLI with exit code 2. | scripts/openai-audit.mjs |
 | `REQ-safety-f20e271a` | Strict preflight fails when pgcrypto, pg_trgm, or vector is neither installed nor available. | scripts/setup-postgres.mjs |
-| `REQ-safety-f2447318` | A code review does not start if its pending-review marker cannot be registered. | scripts/gemini-review.mjs |
+| `REQ-safety-f2447318` | A code review stops before provider client construction if pending-review registration fails. | scripts/gemini-review.mjs |
 | `REQ-safety-f28a30fc` | An orphan diff-scope resolver exception produces an ERROR result rather than propagating from the pass. | scripts/lib/audit/orphan-pass.mjs |
 | `REQ-safety-f2ab62ed` | Summary outcome bookkeeping failures are logged and do not abort the refresh. | scripts/symbol-index/refresh.mjs |
 | `REQ-safety-f2afe378` | An empty generator request evaluates to could_not_run with exit code 2. | scripts/verify-anchor-contract.mjs |
@@ -1408,6 +1468,7 @@ pie title Active invariants by kind
 | `REQ-safety-f4553861` | A failed diff-range snapshot stops the audit instead of falling back to plan-referenced files. | scripts/openai-audit.mjs |
 | `REQ-safety-f50d1661` | Importing the duplicates module does not start its CLI or query the store. | scripts/symbol-index/duplicates.mjs |
 | `REQ-safety-f5447d3b` | A partial event-wiring detector result returns ANALYZED_PARTIAL with no surfaced findings. | scripts/lib/audit/event-wiring-pass.mjs |
+| `REQ-safety-f55e4a7e` | When the review watchdog fires, it attempts to abort the active review and exits with code 124. | scripts/gemini-review.mjs |
 | `REQ-safety-f59f16b6` | Provenance checking rejects fresh or stale evidence naming a branch different from the committing branch. | scripts/lib/commit-trailers.mjs |
 | `REQ-safety-f5b3c919` | An audit-scope helper failure other than timeout falls back to the whole push range rather than a narrower scope. | scripts/install-prepush-hook.mjs |
 | `REQ-safety-f6487803` | Comparative tier A or B requires known lineage and pairwise distinct independence groups for candidate, baseline, and judge. | scripts/lib/model-eval/route-catalog.mjs |
@@ -1432,26 +1493,29 @@ pie title Active invariants by kind
 | `REQ-safety-fe4d633d` | A round cannot converge when it has a gating HIGH finding or more than two gating MEDIUM findings. | scripts/audit-loop.mjs |
 | `REQ-safety-fe5015c8` | With a budget guard, both initial brainstorm legs are reserved together before either model call. | scripts/lib/arm-eval/producers/brainstorm.mjs |
 | `REQ-safety-fe650381` | A successful spawn is retried only when its readable result explicitly marks the shadow error retryable. | scripts/lib/bakeoff/spawn.mjs |
-| `REQ-safety-fee8fedd` | By default, linked worktrees share the maintenance lock and heartbeat through the main worktree state directory. | scripts/maintenance-checks.mjs |
+| `REQ-safety-fee8fedd` | Without a state directory override, linked worktrees use the main worktree's maintenance lock and heartbeat. | scripts/maintenance-checks.mjs |
 | `REQ-safety-ff153013` | Repository identity reconciliation defaults to dry-run and does not mutate the database in that mode. | scripts/reconcile-repo-identity.mjs |
 | `REQ-safety-ffb8d3be` | A non-advisory HIGH finding yields SIGNIFICANT_ISSUES, even when the audit is incomplete. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-safety-ffe802d4` | The visual gate unverified reason is non-null when no surfaces are declared or all declared surfaces are unverifiable. | scripts/lib/visual/drift.mjs |
-| `REQ-security-085835f0` | A target rejected by canonicalisation or containment checks is counted as an error, not a missing-directory skip. | scripts/sync-to-repos.mjs |
+| `REQ-security-085835f0` | A target rejected by canonicalization or containment is counted as an error, not a skipped target. | scripts/sync-to-repos.mjs |
 | `REQ-security-27bc9bc0` | Sandbox dependency installation and checks use a sanitized Git environment rather than the raw hook environment. | scripts/prepush-check.mjs |
 | `REQ-security-c85cc502` | Audit cleanup skips symlinked scan roots and symlink entries rather than traversing or deleting them. | scripts/audit-clean.mjs |
 | `REQ-security-e792c6d3` | Candidate names must contain 1 to 64 ASCII letters, digits, dots, hyphens or underscores before selection runs. | scripts/azure-doctor.mjs |
 
-### correctness (1477)
+### correctness (1550)
 
 | ID | Assertion | Governs |
 |---|---|---|
 | `REQ-behavioural-0f556230` | The telemetry page shows its page-level empty placeholder only when every listed telemetry source is missing-optional. | scripts/lib/dashboard/render.mjs |
+| `REQ-behavioural-111af626` | Orphan findings exclude paths absent from the HEAD graph, declared entry points, test files, and documentation example files. | scripts/lib/audit/orphan-introduced.mjs |
 | `REQ-behavioural-12a6ddb2` | A glob debt budget produces one violation for the combined count across matching primary paths when that count exceeds the budget. | scripts/lib/debt-review-helpers.mjs |
 | `REQ-behavioural-20747773` | Cache-seed eligibility is evaluated before the AUDIT_CACHE_SEED opt-out is applied. | scripts/lib/audit/map-reduce-scheduler.mjs |
 | `REQ-behavioural-4411dd1a` | The weekly review displays at most seven digest items across all sections. | scripts/learning/weekly-review.mjs |
 | `REQ-behavioural-4485a9c6` | Audit-run data accepts only ok, cloud_disabled, run_not_found, or query_error as its source status. | scripts/lib/dashboard/schema.mjs |
+| `REQ-behavioural-46c2fdba` | Replacing a clipped assertion with a complete one restores checkability when checkableIfWhole was true. | scripts/lib/requirements/schema.mjs |
+| `REQ-behavioural-502a797e` | Gap serialization renders an unavailable primary result differently from a primary result with no new findings. | scripts/lib/final-review/gap-projection.mjs |
 | `REQ-behavioural-58d9762a` | Cohort arm runs are loaded independently of findings, including runs that produced no findings. | scripts/lib/store/campaign.mjs |
-| `REQ-behavioural-7af17649` | Every finding returned by the quickfix pass is marked is_quick_fix true before caching and finalization. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-behavioural-7636227c` | Maintenance check subprocesses run with the invoking worktree as their working directory. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-7e9271fe` | Two findings share a file when their normalized matching file sets intersect, regardless of reference order. | scripts/lib/finding-match.mjs |
 | `REQ-behavioural-801d6807` | An empty replay returns zero samples, zero distributions, zero deltas, and truncated false. | scripts/lib/learning/replay.mjs |
 | `REQ-behavioural-8d83fdd6` | The contradicted-raw count is reported in the aggregate but does not affect the generator verdict. | scripts/verify-anchor-contract.mjs |
@@ -1464,13 +1528,14 @@ pie title Active invariants by kind
 | `REQ-correctness-00270a8b` | Dependency checking exits nonzero when the plan path is missing or the plan cannot be read. | scripts/check-plan-status.mjs |
 | `REQ-correctness-002ffa3c` | Arm value weights proven findings by 1, actionable findings by 0.6, and plausible or false findings by 0. | scripts/lib/solo-control/scoring.mjs |
 | `REQ-correctness-00334d28` | Blind rows preserve cited sources without redacting them and default non-array cited sources to an empty array. | scripts/lib/store/campaign.mjs |
-| `REQ-correctness-00951160` | Language context is built from all found files before category-based file classification. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-correctness-00a373bd` | Convergence prediction outcomes use the earliest finite convergence, rigor-pressure, or final-round signal as the stopping round. | scripts/learning/backfill-outcomes.mjs |
-| `REQ-correctness-00ae9dd5` | An unregistered consumer can be selected by path and receives the same bundle profile as a registered consumer. | scripts/sync-to-repos.mjs |
-| `REQ-correctness-00eed4ca` | Azure embedding advice uses the consumer's .env values, not the sync process's environment values. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-00ae9dd5` | Registered and ad-hoc targets receive the same default bundle. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-00eed4ca` | Azure embedding advice is based on the consumer's .env values rather than the source process environment. | scripts/sync-to-repos.mjs |
 | `REQ-correctness-00f6389b` | Navigation destination normalization must map supported dynamic route segment syntaxes to :param while preserving catch-all segments as :rest. | scripts/lib/nav/normalize.mjs |
 | `REQ-correctness-010b8af4` | Automated dependency repair targets the nearest package root at or above the script directory, not the current working directory. | scripts/check-deps.mjs |
 | `REQ-correctness-0131e2a3` | Quickfix primary pattern matches are limited to edited text even when full file text is supplied for nearby context. | scripts/lib/quickfix-patterns.mjs |
+| `REQ-correctness-014d56f7` | Each arm reaching an accepted cluster receives its maximum accepted severity weight times its best accepted quality multiplier once. | scripts/lib/model-ab-decision.mjs |
+| `REQ-correctness-018416ad` | A final-review shadow campaign cannot declare more than one distinct xAI model without a semantic validation issue. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-01acfff8` | Task IDs are invariant to case changes and to leading, trailing, or repeated whitespace. | scripts/lib/arm-eval/run.mjs |
 | `REQ-correctness-01b34662` | Every triage key must identify a finding in the supplied result. | scripts/write-ledger-entries.mjs |
 | `REQ-correctness-01b37553` | The duplicates CLI requires --limit to be a positive integer. | scripts/symbol-index/duplicates.mjs |
@@ -1480,7 +1545,7 @@ pie title Active invariants by kind
 | `REQ-correctness-021cfe41` | Plan completion populates finding metadata before attempting to persist findings. | scripts/lib/audit/plan-audit-cloud.mjs |
 | `REQ-correctness-021da92c` | A reporting read with cloud configured but unresolved repository identity returns unavailable rather than reading the local cache. | scripts/lib/debt-memory.mjs |
 | `REQ-correctness-0225deee` | The shared environment layer does not overwrite keys already supplied by a higher-precedence layer. | scripts/lib/load-shared-env.mjs |
-| `REQ-correctness-022e6602` | A V2 producer commission finding requires a valid evidence anchor. | scripts/lib/schemas.mjs |
+| `REQ-correctness-022e6602` | A V2 commission finding requires a valid evidence anchor. | scripts/lib/schemas.mjs |
 | `REQ-correctness-02498ed1` | A status-shaped header declaration in a noncanonical form is malformed when no canonical status is present. | scripts/lib/plan-status.mjs |
 | `REQ-correctness-028d5f8a` | Generated prompt variants must contain between 100 and 10,000 characters of prompt text. | scripts/evolve-prompts.mjs |
 | `REQ-correctness-02a3fb04` | Serialized candidate reports sort candidates by fix and buggy commit and outcomes by commit. | scripts/defect-harvest.mjs |
@@ -1494,7 +1559,7 @@ pie title Active invariants by kind
 | `REQ-correctness-03fc4114` | A finding without a pass uses the supplied default pass or plan when its metadata is populated. | scripts/write-ledger-entries.mjs |
 | `REQ-correctness-04471cc4` | Revision mode derives its diff from the resolved commit and its first parent, not from the working tree. | scripts/verify-anchor-contract.mjs |
 | `REQ-correctness-045c8ad2` | Symbol records require UUIDs for id, definitionId, refreshId and repoId. | scripts/lib/symbol-index-contracts.mjs |
-| `REQ-correctness-0462fca9` | The V3 producer schema factory rejects an empty or non-array list of diff path IDs. | scripts/lib/schemas.mjs |
+| `REQ-correctness-0462fca9` | The V3 producer schema factory throws when given a non-array or empty array of diff path IDs. | scripts/lib/schemas.mjs |
 | `REQ-correctness-04a19fe3` | Summing two usage records adds their finite numeric fields and ORs boolean fields. | scripts/lib/model-pricing.mjs |
 | `REQ-correctness-04d1cd81` | Timed-out full-run symbol copy-forward checks whether each carried file still exists. | scripts/symbol-index/refresh.mjs |
 | `REQ-correctness-04ff1158` | Malformed nonempty stdout lines are reported with their line number, a bounded preview, and the parse error message. | scripts/lib/subprocess.mjs |
@@ -1504,7 +1569,6 @@ pie title Active invariants by kind
 | `REQ-correctness-0572c306` | A partial inventory must retain its closing tag and state how many files are shown out of the total. | scripts/lib/repo-context.mjs |
 | `REQ-correctness-059364be` | Comparison evidence computes its tier and independence checks from the supplied routes. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-correctness-05af55fe` | OSS Stage 1 triage and GLM discovery request providers that honor all requested parameters. | scripts/lib/audit/tiered-provider-calls.mjs |
-| `REQ-correctness-05b0958e` | An AGENTS.md exceeding its configured character cap produces a warning. | scripts/check-context-drift.mjs |
 | `REQ-correctness-06019c15` | Calibration assignment selects at least five rows per arm by default, or every row when an arm has fewer than five. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-061fe659` | A stale coverage banner says the measurement was copied forward and not measured in the current run. | scripts/lib/dashboard/sections/architecture.mjs |
 | `REQ-correctness-0630c3fc` | Postgres normalization searches the error cause chain for codes and terminates even if the chain contains a cycle. | scripts/lib/db/errors.mjs |
@@ -1515,14 +1579,16 @@ pie title Active invariants by kind
 | `REQ-correctness-067b5b36` | An optional work-item value is accepted only when it passes the work-item ID validator. | scripts/lib/commit-trailers.mjs |
 | `REQ-correctness-067bf187` | Source inventory reports recognized source files without a resolved domain as unmappedFiles. | scripts/lib/arch-intent/adapter-contract.mjs |
 | `REQ-correctness-068089dc` | Fragment discovery must skip directories named node_modules, .git, .persona-test, .claude-skills, worktrees, logs, tmp, .brainstorm, .husky, or coverage. | scripts/build-surfaces-manifest.mjs |
+| `REQ-correctness-0694d0dd` | A cluster's outcome is accepted if any finding is accepted, otherwise dismissed if any finding is dismissed, otherwise pending. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-06a23691` | Live numeric, long hexadecimal and UUID-like path segments are replaced with :param before destination normalization. | scripts/lib/nav/verify.mjs |
-| `REQ-correctness-06e274e4` | The reviewer-facing coverage note uses the latest transcript round containing a coverage record. | scripts/lib/final-review/envelope.mjs |
+| `REQ-correctness-06e274e4` | Coverage notes use the latest transcript round containing a truthy coverage record. | scripts/lib/final-review/envelope.mjs |
 | `REQ-correctness-06f74dc3` | Injected Python banners contain only ASCII characters. | scripts/lib/sync-banner.mjs |
+| `REQ-correctness-075d2d29` | A debt event matchCount, when present, must be a positive integer. | scripts/lib/schemas.mjs |
 | `REQ-correctness-079c1ada` | Attribution exhaustivity fails when candidate edges do not equal the supplied persisted edge count. | scripts/lib/symbol-index/graph-coverage.mjs |
 | `REQ-correctness-079ec6a8` | Stage 2 usage metering does not add thinking tokens to the already billed output token count. | scripts/lib/audit/tiered-provider-calls.mjs |
 | `REQ-correctness-07bcc366` | The skill-description CLI fails when a discovered skill lacks a parseable description or exceeds the description budget. | scripts/check-skill-descriptions.mjs |
 | `REQ-correctness-07fe9369` | Run cost is undefined when no pass carries a cost_usd field and null when priced and unpriced usage are mixed. | scripts/lib/robustness.mjs |
-| `REQ-correctness-08284501` | A review request fingerprint incorporates the selected model, reasoning effort, system prompt and redacted user prompt. | scripts/gemini-review.mjs |
+| `REQ-correctness-08284501` | The request fingerprint includes the selected model, reasoning effort, system prompt and redacted user prompt. | scripts/gemini-review.mjs |
 | `REQ-correctness-0839c83f` | Ground truth excludes dismissed findings with planned, fixed, or regressed remediation. | scripts/lib/store/model-ab.mjs |
 | `REQ-correctness-08470dfe` | Finalization input, assembled findings, service handles, and finalization result reject unknown top-level fields. | scripts/lib/audit/finalization-contract.mjs |
 | `REQ-correctness-08576ae1` | OSS lineage is keyed by the resolved model rather than the requested role. | scripts/lib/model-eval/route-catalog.mjs |
@@ -1533,7 +1599,6 @@ pie title Active invariants by kind
 | `REQ-correctness-0925867e` | If the initial range diff cannot be obtained, branch-owned file scoping must return null. | scripts/lib/push-range.mjs |
 | `REQ-correctness-09691585` | Markdown reports render missing or non-finite percentage values as n/a. | scripts/meta-assess.mjs |
 | `REQ-correctness-09b3a6cb` | A run with a non-ok status or missing finite required counters makes its generator ungradeable. | scripts/verify-anchor-contract.mjs |
-| `REQ-correctness-09c8e908` | Maintenance interval overrides that are nonfinite, nonpositive or fractional fall back to the default interval with a warning. | scripts/maintenance-checks.mjs |
 | `REQ-correctness-09d1e61d` | An unannotated-surface finding suppresses missing-surface findings for the same surface in that step. | scripts/persona-consistency-run.mjs |
 | `REQ-correctness-09eacc79` | After the target number of complete snapshots is reached, an incumbent rate below the floor margin makes the campaign inconclusive. | scripts/lib/campaign/verdict.mjs |
 | `REQ-correctness-0a2dada7` | Each superseded arm attempt retains its run ID, elapsed time, failure category and known cost. | scripts/lib/bakeoff/spawn.mjs |
@@ -1553,7 +1618,7 @@ pie title Active invariants by kind
 | `REQ-correctness-0c342112` | Only plans with a valid terminal status enter the completed bucket; all other discovered plans enter the active bucket. | scripts/lib/dashboard/collect-reference.mjs |
 | `REQ-correctness-0c81061f` | Matched aggregation excludes solo arms and counts present non-solo arms without matched buckets as not computed. | scripts/lib/bakeoff/summary.mjs |
 | `REQ-correctness-0c810992` | An architecture map with no dependency-cruiser violations states that this result does not cover the allowedDeps domain-graph check. | scripts/lib/arch-render.mjs |
-| `REQ-correctness-0c944933` | buildExecutionMeta throws when a present field is unknown or has an invalid value. | scripts/lib/schemas.mjs |
+| `REQ-correctness-0c944933` | buildExecutionMeta throws when a nonempty metadata block contains unknown keys or invalid values. | scripts/lib/schemas.mjs |
 | `REQ-correctness-0d60ae9d` | Multiple canonical status declarations or a canonical status plus a near-miss status are classified as duplicate. | scripts/lib/plan-status.mjs |
 | `REQ-correctness-0d87d742` | Each cluster contributes at most one accepted credit per arm. | scripts/lib/campaign/verdict.mjs |
 | `REQ-correctness-0dc61613` | The curated-pair filter reads the corpus from a resolved Git commit rather than the working copy. | scripts/defect-harvest.mjs |
@@ -1575,11 +1640,13 @@ pie title Active invariants by kind
 | `REQ-correctness-0f549f2b` | Next.js destination discovery must derive routes only from `app/**/page.[jt]sx?` and non-API, non-special `pages/**.[jt]sx?` file paths, never from file contents. | scripts/lib/nav/adapters/next-file.mjs |
 | `REQ-correctness-0fb1f9c9` | The nav-audit drift-key content hash is independent of drift-key ordering. | scripts/lib/store/nav-audit.mjs |
 | `REQ-correctness-0fc806cb` | The navigation dashboard must reject a static observed envelope whose config digest differs from the digest recomputed from the current navigation contract. | scripts/lib/dashboard/collect-nav.mjs |
+| `REQ-correctness-102a6c9c` | A declared preflight attestation requires a nonempty artifact and model, a 64-hex-character SHA-256 digest, and a recognized disposition. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-10390bf3` | Persisted verdict and next-action pairs must occur in the shared set of valid decision pairs. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-10554f26` | With a roster, architecture output excludes snapshot-only domains and reports them as retired. | scripts/lib/dashboard/collect-reference.mjs |
 | `REQ-correctness-108804ef` | Finding counts converge only when high and quickFix are exactly zero and medium is at most two. | scripts/lib/audit/convergence.mjs |
 | `REQ-correctness-10a76fed` | Unparseable color tokens are omitted from the allowed scale and produce token_unparsed_color warnings. | scripts/lib/visual/tokens.mjs |
 | `REQ-correctness-1103b2a0` | Baseline generation fails if the domain map is missing or no supported stack is detected. | scripts/arch-intent-bootstrap.mjs |
+| `REQ-correctness-112bbda1` | Review mode accepts only plan or code as the audit mode. | scripts/gemini-review.mjs |
 | `REQ-correctness-1151f7b4` | A synthesized brainstorm is conformant only when it is nonblank and longer than 100 characters. | scripts/lib/arm-eval/producers/brainstorm.mjs |
 | `REQ-correctness-115ff16b` | Effective database targets use the last host and port query parameters, falling back to URL authority when the last value is empty. | scripts/lib/db/client.mjs |
 | `REQ-correctness-117174fd` | Playwright alignment prefers parseable installed peer versions over declared versions and checks @playwright/test first. | scripts/lib/install/deps.mjs |
@@ -1599,7 +1666,7 @@ pie title Active invariants by kind
 | `REQ-correctness-1451958c` | Semgrep results are cached by the local rule content or registry reference together with the repository HEAD. | scripts/security-memory/incident-status.mjs |
 | `REQ-correctness-149dd3fe` | A parsed plan intent must be marked parseable only when it contains at least one target path and at least one acceptance criterion. | scripts/lib/arm-eval/plan-seed.mjs |
 | `REQ-correctness-14ba8072` | A rebuttal resolution is tracked as accepted only when its final severity is not DISMISSED and its GPT ruling is not overrule. | scripts/openai-audit.mjs |
-| `REQ-correctness-14c013b1` | Removing requirements for gone files removes aliases targeting them and removes their IDs from surviving conflict references. | scripts/lib/requirements/ledger.mjs |
+| `REQ-correctness-14c013b1` | Removing requirements also removes aliases targeting them and their IDs from surviving conflict links. | scripts/lib/requirements/ledger.mjs |
 | `REQ-correctness-14eead84` | Click-test preparation must reject combinations of more than one nonempty device, devices list or viewport option. | scripts/lib/device-presets.mjs |
 | `REQ-correctness-151c07a5` | The adjudication prompt instructs the model to treat multiple windows of a file as excerpts of the same file. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-correctness-151f2677` | Dominant-language detection returns null when no files match a supported language profile. | scripts/lib/language-profiles.mjs |
@@ -1613,7 +1680,7 @@ pie title Active invariants by kind
 | `REQ-correctness-16482795` | Visual node identity must prefer a non-empty `data-visual-id` override and otherwise use a structural ancestor signature capped to the last eight segments. | scripts/lib/visual/node-key.mjs |
 | `REQ-correctness-166e9509` | Playwright setup advice installs the base playwright package and runs the local Playwright CLI to install Chromium. | scripts/lib/fit-check/rules.mjs |
 | `REQ-correctness-1676f9ac` | A resolved scope must have a nonempty campaign ID and a nonempty arm array with unique, nonempty string IDs. | scripts/lib/bakeoff/scope.mjs |
-| `REQ-correctness-168ee54c` | A supplied diff is read once per audit and the same snapshot supplies both change counts and the parsed diff map. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-correctness-168ee54c` | A supplied diff is read from one snapshot for both change counts and the hunk map. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-correctness-16a93526` | Sandbox dependency reuse compares dependency declarations and lockfile against the checkout that owns the reused modules. | scripts/prepush-check.mjs |
 | `REQ-correctness-16b30073` | When a newly encountered exact or fuzzy duplicate has higher severity, it replaces the retained finding. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-correctness-16b93773` | Control markers are recognized by detail-text prefix rather than finding category. | scripts/lib/audit/control-markers.mjs |
@@ -1634,11 +1701,11 @@ pie title Active invariants by kind
 | `REQ-correctness-1986c141` | Trailer input validation accepts only passed, converged, waived, or not-run as gate values after normalization. | scripts/lib/commit-trailers.mjs |
 | `REQ-correctness-198a1f9b` | Ground truth labels accepted findings true_positive and dismissed findings false_positive. | scripts/lib/store/model-ab.mjs |
 | `REQ-correctness-19ac497d` | An unreadable ledger or an exhausted concurrent-read retry is reported as unavailable with reason ledger-unreadable. | scripts/lib/debt-ledger.mjs |
-| `REQ-correctness-19b16a3a` | Event wiring pass states use the same schema as orphan detector pass states. | scripts/lib/schemas.mjs |
+| `REQ-correctness-19b16a3a` | The event-wiring pass state schema accepts the same states as the orphan pass state schema. | scripts/lib/schemas.mjs |
 | `REQ-correctness-19c19780` | Incident embedding serialization must preserve nullish values as null and reject non-array values. | scripts/lib/store/security.mjs |
 | `REQ-correctness-19d9bbaa` | The architecture map's domain tables list all symbols supplied to the renderer, including those omitted from truncated diagrams. | scripts/lib/arch-render.mjs |
 | `REQ-correctness-19f4ebe9` | History search rejects limits that are not positive integers unless help was requested. | scripts/explain-history.mjs |
-| `REQ-correctness-1a55291f` | Evidence anchors require positive integer startLine and endLine, with startLine no greater than endLine. | scripts/lib/schemas.mjs |
+| `REQ-correctness-1a55291f` | An evidence anchor's startLine and endLine are positive integers, with startLine no greater than endLine. | scripts/lib/schemas.mjs |
 | `REQ-correctness-1a81a40e` | Cost preflight prices estimated reasoning tokens at the model's output-token rate. | scripts/openai-audit.mjs |
 | `REQ-correctness-1a86f21d` | EOL pin derivation reports every normalized non-exempt destination that is not covered by a pin glob. | scripts/lib/sync-eol-pins.mjs |
 | `REQ-correctness-1a97fdb5` | A cited path that exists literally is resolved before repository suffix matching is attempted. | scripts/lib/plan-paths.mjs |
@@ -1646,14 +1713,14 @@ pie title Active invariants by kind
 | `REQ-correctness-1afa95b4` | Candidate specifications reject unknown fields and require the fields appropriate to their declared kind. | scripts/lib/model-eval/contracts.mjs |
 | `REQ-correctness-1b31ae48` | The completion payload preserves an unknown run cost as null rather than reporting zero. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-correctness-1b3c61b4` | Diff byte decoding must support UTF-16LE and UTF-16BE BOMs as well as UTF-8 input. | scripts/lib/diff-annotation.mjs |
-| `REQ-correctness-1b54fc1a` | A paired CLAUDE.md exceeding its configured line cap produces a warning. | scripts/check-context-drift.mjs |
+| `REQ-correctness-1b406553` | Comparison temperatures must be finite, nonnegative, and representable without loss at six decimal places. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-1b574d32` | An explicitly empty or unrecognized provider list is rejected rather than replaced with defaults. | scripts/brainstorm-round.mjs |
 | `REQ-correctness-1bab8453` | Token sanitization converts non-finite and non-positive values to zero and floors positive numeric values. | scripts/lib/model-pricing.mjs |
 | `REQ-correctness-1be895cd` | Coverage reports baseline graph modules outside the cruisable inventory separately from covered inventory files. | scripts/spikes/observed-graph-discovery-spike.mjs |
 | `REQ-correctness-1c23e21e` | Audit infrastructure classification treats backslashes as path separators. | scripts/lib/audit-scope.mjs |
 | `REQ-correctness-1c72bc08` | The collect lock records its prompt-template source as declared-id rather than claiming to hash the assembled template. | scripts/lib/bakeoff/arms.mjs |
 | `REQ-correctness-1d038de4` | A root-only edge is classified as semantic only when its source was included in the explicit-file inputs. | scripts/spikes/observed-graph-discovery-spike.mjs |
-| `REQ-correctness-1d57859d` | Changed-file records retain separate nullable base and head caller paths and accept add, copy, modify, delete, and rename statuses. | scripts/lib/schemas.mjs |
+| `REQ-correctness-1d57859d` | Changed-file records support added, copied, modified, deleted and renamed statuses with separate nullable base and head caller paths. | scripts/lib/schemas.mjs |
 | `REQ-correctness-1d6e37d4` | With schema coupling enabled, the migration scanner reports public-qualified references outside its filename-and-line baseline. | scripts/postgres-parity/check-non-core-references.mjs |
 | `REQ-correctness-1d93890b` | Persona session window counts use repo_name and, when supplied, accept only the matching repo_id or a null repo_id. | scripts/lib/store/persona.mjs |
 | `REQ-correctness-1d9a19e0` | An unknown consumer name or alias causes getSyncInventoryForRepo to throw. | scripts/lib/sync-inventory.mjs |
@@ -1666,12 +1733,14 @@ pie title Active invariants by kind
 | `REQ-correctness-1ebba17b` | Normalization cache keys include the bounded supplied intent, normalizer ID, and prompt content version. | scripts/lib/arch-memory/normalize-intent.mjs |
 | `REQ-correctness-1ef20245` | Identical matched lines in the same file receive distinct keys using occurrence ordinals. | scripts/lib/audit/detector.mjs |
 | `REQ-correctness-1f4583fa` | A fragment with no surfaces and no collections causes the manifest build to throw. | scripts/build-surfaces-manifest.mjs |
+| `REQ-correctness-1f7c397d` | The bakeoff scope module's declared contract prohibits imports and classifies its side effects as pure. | scripts/lib/bakeoff/module-contract.mjs |
 | `REQ-correctness-1f94caf1` | Repository resolution returns null for cloud-off or unresolved repositories but throws for operational failures. | scripts/lib/campaign/promote.mjs |
 | `REQ-correctness-1fa28c86` | A comparison cohort read includes live failed runs and excludes superseded runs. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-1fecc4a7` | For each dated citing line, staleness uses the most recently changed cited path that changed after the line. | scripts/lib/context-staleness.mjs |
 | `REQ-correctness-206977a1` | An explicitly supplied outcome round must parse as a positive integer or the CLI exits unsuccessfully. | scripts/write-code-outcomes.mjs |
+| `REQ-correctness-2085dc4b` | An active root slim import alongside an active AGENTS.md import produces an error finding. | scripts/check-context-drift.mjs |
 | `REQ-correctness-20a3e522` | An incremental refresh with a prior snapshot is promoted to full when the configured ownership epoch differs from the prior epoch. | scripts/symbol-index/refresh-mode.mjs |
-| `REQ-correctness-20d984c5` | The review request identity replaces the ambient repository context block with a fixed token before hashing. | scripts/gemini-review.mjs |
+| `REQ-correctness-20d984c5` | Request identity replaces the repository context block with a fixed token before hashing when that block is present. | scripts/gemini-review.mjs |
 | `REQ-correctness-216032a7` | Dead intent contains declared domains absent from the supplied mapped domain values, sorted by locale comparison. | scripts/lib/arch-intent/adapter-contract.mjs |
 | `REQ-correctness-219c171c` | On-conflict JSON output identifies whether drift computation fell back to whole-tree linting. | scripts/on-conflict-lint.mjs |
 | `REQ-correctness-21bbdd8c` | Preflight fixtures use the thin review envelope and its character budget rather than slicing assembled text. | scripts/grok-effort-preflight.mjs |
@@ -1690,12 +1759,13 @@ pie title Active invariants by kind
 | `REQ-correctness-23847db1` | A recovered source parse returns its AST and exposes recovered diagnostics as strings. | scripts/lib/ast.mjs |
 | `REQ-correctness-239221f9` | The canary rule reports each distinct recognized source gate key absent from recognized test true keys. | scripts/lib/efficacy-lints.mjs |
 | `REQ-correctness-23a22175` | An incremental refresh without a prior snapshot refresh ID is promoted to full. | scripts/symbol-index/refresh-mode.mjs |
+| `REQ-correctness-23fe474f` | Auditor extraction requires a nonblank evidence hunk and at least one nonblank file path. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-correctness-2405a536` | Presented dismissals include only dismissed ledger entries with a latest finding ID or fallback finding ID. | scripts/lib/audit/transcript.mjs |
 | `REQ-correctness-243035b2` | A successful environment setting edit must make dotenv read the requested target value or confirm the target is absent after removal. | scripts/lib/env-setting.mjs |
 | `REQ-correctness-24846383` | Adjudicator promotion scores candidate and baseline against the same sampled ground-truth rows. | scripts/model-eval-adjudicator.mjs |
 | `REQ-correctness-249bdb01` | gitIndexTree returns the tree represented by the current index rather than staging worktree files. | scripts/lib/vcs.mjs |
 | `REQ-correctness-24baf5af` | The visual scorecard marks supplied unverifiable surfaces as unverified. | scripts/lib/visual/render.mjs |
-| `REQ-correctness-250a937f` | A V2 producer omission finding requires a valid trigger anchor and a nonempty causal chain. | scripts/lib/schemas.mjs |
+| `REQ-correctness-250a937f` | A V2 omission finding requires a valid trigger anchor and a nonempty causal chain. | scripts/lib/schemas.mjs |
 | `REQ-correctness-250e528e` | Balanced sample selection rejects sizes that are not positive integers. | scripts/lib/model-eval/adjudicator-executor.mjs |
 | `REQ-correctness-251f13bc` | Length normalization converts rem and em using a 16px base and rounds the result to 0.1px. | scripts/lib/visual/tokens.mjs |
 | `REQ-correctness-2521bb68` | A drafted container selector must not appear in both the primary and secondary navigation layers. | scripts/lib/nav/bootstrap-draft.mjs |
@@ -1715,6 +1785,7 @@ pie title Active invariants by kind
 | `REQ-correctness-27ad186a` | Clean-region sample sizing uses total changed-file count when supplied and cannot exceed the available clean-file count. | scripts/lib/audit/final-adjudication.mjs |
 | `REQ-correctness-27e30ebe` | Generation rejects an absent or empty case commit before constructing a model client. | scripts/lib/model-eval/arm-generation.mjs |
 | `REQ-correctness-27f5ff86` | Anthropic solo passes use the SDK backend rather than the CLI transport. | scripts/solo-control-audit.mjs |
+| `REQ-correctness-28178291` | The merged dependency graph labels each retained edge observed, manual, or both according to its input membership. | scripts/lib/observed-deps.mjs |
 | `REQ-correctness-28b779e7` | Bakeoff records an arm invocation as failed when the process exits nonzero or its output file is absent. | scripts/final-review-bakeoff.mjs |
 | `REQ-correctness-28d328f0` | Required consumer dependencies are the external packages in consumer inventories minus the curated optional dependency set. | scripts/lib/install/deps.mjs |
 | `REQ-correctness-28e47d69` | Apparatus findings are deduplicated across pre-gate and gate results using category, file and detail. | scripts/solo-control-audit.mjs |
@@ -1733,6 +1804,7 @@ pie title Active invariants by kind
 | `REQ-correctness-2bbf76b7` | Evaluation run listings use descending creation time and run ID for ordering and cursor pagination. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-2be74589` | A persona-to-audit match requires a combined score of at least 0.6 and positive contributions from both file and keyword signals. | scripts/lib/persona/audit-correlator.mjs |
 | `REQ-correctness-2c5b5035` | A batch is incomplete when its stop reason is max_tokens or length, even if every summary slot is populated. | scripts/symbol-index/summarise.mjs |
+| `REQ-correctness-2c811d44` | Arm-set semantic validation permits zero or one primary arm but reports more than one. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-2c9320ea` | processFindings normalizes each truthy file path and assigns a fingerprint before applying suppression. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-correctness-2c987417` | Without a launch DSN, the first local layer naming either DSN key supplies all database-group keys when any layer names a DSN. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-correctness-2cc255aa` | Round discovery returns only artifacts parsed as belonging to the requested session with a non-null round, sorted by ascending round. | scripts/lib/audit/transcript.mjs |
@@ -1740,16 +1812,20 @@ pie title Active invariants by kind
 | `REQ-correctness-2d0522aa` | A report with no successful stacks and at least one error derives the ERROR_ALL_STACKS_FAILED state. | scripts/lib/arch-intent/adapter-contract.mjs |
 | `REQ-correctness-2d1b0237` | Non-project tool results with a status other than ok do not produce normalized findings. | scripts/lib/linter.mjs |
 | `REQ-correctness-2d2d6015` | Trailer input validation accepts only canonicalized skills present in the supplied skill-name list. | scripts/lib/commit-trailers.mjs |
+| `REQ-correctness-2d4404ed` | Map rendering uses the package name when available, falling back to the checkout directory name. | scripts/requirements.mjs |
 | `REQ-correctness-2db70492` | A failed prior-run anchor lookup propagates the error rather than treating it as a missing anchor. | scripts/symbol-index/refresh-mode.mjs |
 | `REQ-correctness-2e327639` | Multiple project files matching the selected marker in one directory produce ambiguous_project rather than a guessed owner. | scripts/lib/linter.mjs |
 | `REQ-correctness-2e350ad7` | A bakeoff run rejects arm labels outside the registered arm set. | scripts/final-review-bakeoff.mjs |
 | `REQ-correctness-2e54e769` | React Router discovery composes relative child paths with their parent and leaves absolute child paths independent. | scripts/lib/nav/adapters/react-router.mjs |
+| `REQ-correctness-2e5fcbf0` | Arm declarations reject unexpected fields and require a nonempty model and a shadow or primary mode. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-2e986e48` | Transcript construction merges entries from all explicitly supplied ledgers. | scripts/build-audit-transcript.mjs |
 | `REQ-correctness-2ec7d6fe` | The explicit-file cruise receives only symbol-inventory files with a recognized source extension, matched case-insensitively. | scripts/spikes/observed-graph-discovery-spike.mjs |
 | `REQ-correctness-2ed3c3bc` | Visual contract reads and writes reject token sources that name undeclared themes, including draft writes. | scripts/lib/visual/contract.mjs |
 | `REQ-correctness-2f8ef208` | Solo completion records the expected cell count as passes multiplied by chunks and repeats. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-2f93f4c3` | A summary arm cost is null if any complete snapshot lacks a numeric cost for that arm. | scripts/lib/bakeoff/summary.mjs |
+| `REQ-correctness-2fa264b5` | Override keys must have the canonical requirement ID format. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-2fd20f90` | A resolved concrete citation marked planned is reported as a stale-planned-marker finding. | scripts/check-docs-refs.mjs |
+| `REQ-correctness-2fef1e8a` | Diff line counts exclude patch file-header lines beginning with +++ or ---. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-correctness-300f067e` | Azure domain-summary cache identities include the backend kind, endpoint host, and deployment model. | scripts/symbol-index/summarise-domains.mjs |
 | `REQ-correctness-3025dbc4` | The SDK wrapper translates requestOptions.timeoutMs to the SDK timeout option. | scripts/lib/anthropic-client.mjs |
 | `REQ-correctness-3050698e` | The convergence oracle reports divergence if the implementation's high, medium or quickFix threshold differs from the gate parameters. | scripts/lib/gate-honesty/oracles.mjs |
@@ -1763,6 +1839,7 @@ pie title Active invariants by kind
 | `REQ-correctness-318f8e52` | Drift and duplicate-cluster calls use their legacy RPC signatures when minLines is falsy. | scripts/lib/db/rpc.mjs |
 | `REQ-correctness-31d3e573` | A JSON mutation must target an existing field whose current value differs from the poison value. | scripts/check-gate-poison-pills.mjs |
 | `REQ-correctness-320b5615` | Before publication, an atomic-write failure attempts temporary-file cleanup and propagates the original error. | scripts/lib/file-io.mjs |
+| `REQ-correctness-32e119c1` | Observed dependencies exclude edges with malformed endpoints, untagged endpoints, or identical source and target domains. | scripts/lib/observed-deps.mjs |
 | `REQ-correctness-3359c131` | When expectStderr is set, the poison run's combined stderr and stdout must contain that text. | scripts/check-gate-poison-pills.mjs |
 | `REQ-correctness-339c3874` | Content clipping is not reported when the detected overflow has an ellipsis, accepted wrap, or horizontal scroll escape. | scripts/lib/visual/layout-physics.mjs |
 | `REQ-correctness-33e68b0a` | A CLI oracle reports divergence when its child errors, is signaled, exits with an unexpected status, or lacks required stderr text. | scripts/lib/gate-honesty/oracles.mjs |
@@ -1782,16 +1859,15 @@ pie title Active invariants by kind
 | `REQ-correctness-35de2b2b` | A root package.json qualifies as JavaScript only when it parses and has at least one dependency or devDependency. | scripts/lib/repo-stack.mjs |
 | `REQ-correctness-36193bb0` | Verification probes the auth sentinel after each captured base and activation state until a hit is found. | scripts/lib/nav/verify.mjs |
 | `REQ-correctness-36641eec` | Drift report statuses are limited to GREEN, AMBER, RED and INSUFFICIENT_DATA. | scripts/lib/symbol-index-contracts.mjs |
-| `REQ-correctness-366500b6` | Every .test.mjs file outside tests/fixtures that contains AUDIT_DB_TEST_URL must be represented by exactly one disposition: enrolled in a DB suite list or listed in DB_SUITE_ENROLMENT_EXEMPT. | scripts/check-db-suite-enrolment.mjs |
+| `REQ-correctness-366500b6` | Every scanned test mentioning AUDIT_DB_TEST_URL must be either enrolled or exempt, but not both. | scripts/check-db-suite-enrolment.mjs |
 | `REQ-correctness-3681e831` | Local artifacts are sourced from the main checkout when its root can be resolved, and otherwise from the pushing checkout. | scripts/prepush-check.mjs |
-| `REQ-correctness-368383cc` | A shared H2 with different normalized section bodies produces a drift error. | scripts/check-context-drift.mjs |
+| `REQ-correctness-368383cc` | A shared H2 section with differing bodies after whitespace normalization produces an error finding. | scripts/check-context-drift.mjs |
 | `REQ-correctness-36eff945` | The final result combines quick-fix warnings from all backend results, the frontend result, and the sustain result. | scripts/lib/audit/run-finalization.mjs |
 | `REQ-correctness-37113c0a` | Replay rejects an empty or non-string decision type and requires callable candidate and reward functions. | scripts/lib/learning/replay.mjs |
 | `REQ-correctness-37233e43` | A citation receives an ok verdict only when its normalized pinned excerpt matches the current lines at the cited position. | scripts/lib/doc-citations.mjs |
 | `REQ-correctness-37aadb70` | Linter overlap requires matching normalized file paths and line numbers within five lines. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-correctness-37b133b8` | Sync rejects a canonical lacking the required canonical self-description. | scripts/sync-shared-audit-refs.mjs |
 | `REQ-correctness-37bfb3cf` | Embedding responses must contain a nonempty vector of the requested dimension with only finite numeric elements. | scripts/lib/embed-text.mjs |
-| `REQ-correctness-37c1c256` | Model A/B decisions must use only prospective assignments with the default prompt variant and recognized arm identifiers for ranking, scoring, cost aggregation, and distinct-code counting. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-37dd855d` | Rewrapped provider errors preserve any status, code, headers, and cause supplied by the original error. | scripts/lib/audit/llm-helpers.mjs |
 | `REQ-correctness-37f8b4bd` | Plan extraction reports unresolved citations in missing rather than adding them to found. | scripts/lib/plan-paths.mjs |
 | `REQ-correctness-38259778` | When a reference section exists, skill lint reports unlisted Markdown files under non-hidden references/ and examples/ directories. | scripts/lib/skill-refs-parser.mjs |
@@ -1799,7 +1875,7 @@ pie title Active invariants by kind
 | `REQ-correctness-384f5fec` | A whole-segment globstar followed by a slash matches zero or more directory segments. | scripts/lib/glob-match.mjs |
 | `REQ-correctness-38683649` | A pure-deletion hunk contributes both its new-side insertion position and the following line as adjacency anchors. | scripts/lib/audit/adjacency-detector.mjs |
 | `REQ-correctness-388ff205` | Pair links require two distinct session IDs and three non-negative integer counts. | scripts/lib/store/persona.mjs |
-| `REQ-correctness-39531b01` | Plan requirements scope is derived from existing paths extracted from the plan, with the infrastructure-scope option forwarded. | scripts/lib/requirements/context.mjs |
+| `REQ-correctness-391e507f` | Adjudicator extraction requires nonblank finding text and severity and rejects additional input fields. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-correctness-39a7c06d` | Array iteration target enumeration does not resolve array or named callback bindings declared more than once in the file. | scripts/lib/nav/extract.mjs |
 | `REQ-correctness-39a7d8d7` | A full-scope visual gate passes the all-surfaces option to finding scoping. | scripts/visual-audit.mjs |
 | `REQ-correctness-39d03547` | Solo run provenance records temperature as null rather than claiming an ignored temperature was sent. | scripts/solo-control-audit.mjs |
@@ -1835,11 +1911,10 @@ pie title Active invariants by kind
 | `REQ-correctness-3fbd51cc` | Primary bakeoff arms explicitly disable the shadow reviewer in their derived environment. | scripts/lib/bakeoff/arms.mjs |
 | `REQ-correctness-3fce5317` | An overridden ceiling is flagged as below the prose budget only when it is finite and less than the tier's shared visible-token budget. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-correctness-401906b2` | A superseded attempt with no numeric cost records null rather than zero. | scripts/lib/bakeoff/spawn.mjs |
-| `REQ-correctness-4038825d` | The truncated error category maps to budget_exceeded; other unmapped categories map to model_error. | scripts/lib/schemas.mjs |
 | `REQ-correctness-4055645f` | A final-review regression combined with dismissal or deferral classifies as an integrity warning. | scripts/lib/final-review-credit.mjs |
 | `REQ-correctness-409fc01b` | File references extracted from a section are normalized and returned in first-appearance order. | scripts/lib/finding-match.mjs |
 | `REQ-correctness-40caba58` | An acceptance section ends at the next heading of equal or higher level and includes deeper subsections. | scripts/lib/plan-criteria-parser.mjs |
-| `REQ-correctness-40d9ccb9` | Stage-one mechanical ledger entries require source stage1-mechanical, outcome dismissed, and nonempty disproof. | scripts/lib/schemas.mjs |
+| `REQ-correctness-40d9ccb9` | Stage-one mechanical ledger entries have source stage1-mechanical, outcome dismissed and a nonempty disproof. | scripts/lib/schemas.mjs |
 | `REQ-correctness-40e25a61` | The symbol embedding vector formatter rejects non-arrays and non-finite or non-numeric elements. | scripts/lib/store/arch/_shared.mjs |
 | `REQ-correctness-40ebd568` | Tiered-shadow window progress is computed from compared runs rather than total runs. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-correctness-41492fe6` | The pre-call estimate includes assembled context and accounts for two debate calls when debate is requested with two providers. | scripts/brainstorm-round.mjs |
@@ -1869,13 +1944,13 @@ pie title Active invariants by kind
 | `REQ-correctness-460d37a7` | The Mermaid linter reports an error when a recognized graph or flowchart edge uses a declared subgraph ID as an endpoint. | scripts/lint-plan-mermaid.mjs |
 | `REQ-correctness-46299be9` | Dismissed cloud adjudication events default a missing dismiss reason class to unclassified. | scripts/lib/outcome-sync.mjs |
 | `REQ-correctness-46323209` | Color coverage counts eligible controls separately from those with origin evidence on an audited property. | scripts/lib/visual/unadapted-color.mjs |
-| `REQ-correctness-4691410b` | Only active requirements are selected for the enforced rubric. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-46cbd81e` | Status lint does not flag a plan solely because its valid status is terminal. | scripts/check-plan-status.mjs |
 | `REQ-correctness-46f5edcb` | Session loading rejects V2 records whose non-null session ID differs from the requested session. | scripts/lib/brainstorm/session-store.mjs |
 | `REQ-correctness-470ec5d8` | Finding references may be deduplicated by fingerprint only within an individual terminal observation, so each terminal observation contributes an independent set of scoring rows. | scripts/lib/model-eval/finalize-shadow-eval.mjs |
 | `REQ-correctness-4775dd9a` | A required discovery generator failure preserves the discovery generator outcomes when invoking failure handling. | scripts/lib/audit/tiered-pipeline.mjs |
-| `REQ-correctness-48377430` | Assertions clipped by withAssertion must be marked uncheckable and end with an ellipsis. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-47d1d2b5` | The incumbent must match exactly one scored arm by exact model identity or the shared family-ambiguity predicate. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-4859e850` | The harvester CLI does not output or write a report whose outcomes fail reconciliation with the selected commits. | scripts/defect-harvest.mjs |
+| `REQ-correctness-488bd3f6` | Gemini schema conversion removes unsupported JSON Schema keywords recursively without removing matching property or definition names. | scripts/lib/schemas.mjs |
 | `REQ-correctness-48cadee9` | A pass-selection decision for a run with zero findings resolves to low-yield with reward zero. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-correctness-48dbf119` | The git changed-line search escapes regex metacharacters in the topic before passing it to -G. | scripts/explain-history.mjs |
 | `REQ-correctness-490b65a1` | A judge session is conformant only after two successful passes. | scripts/lib/arm-eval/judge.mjs |
@@ -1886,30 +1961,35 @@ pie title Active invariants by kind
 | `REQ-correctness-49d79834` | SDK client creation fails when no effective API credential is available. | scripts/lib/anthropic-client.mjs |
 | `REQ-correctness-49dc30c7` | A matched P0 persona finding is classified as severity_understated when its audit finding has LOW or MEDIUM severity. | scripts/lib/persona/audit-correlator.mjs |
 | `REQ-correctness-49f4be83` | Recognized citation pins outside 7–40 lowercase hexadecimal characters are reported as malformed with reason bad-revision. | scripts/lib/doc-citations.mjs |
-| `REQ-correctness-4a3a1b1c` | A check is marked attention if any step exits nonzero, fails to spawn or is killed by a signal. | scripts/maintenance-checks.mjs |
+| `REQ-correctness-4a3a1b1c` | A maintenance check reports attention if any step has a nonzero exit, launch error, or terminating signal. | scripts/maintenance-checks.mjs |
 | `REQ-correctness-4a60ffcc` | The OpenAI client factory rejects purposes other than gpt, embed, and foundry-claude. | scripts/lib/openai-client.mjs |
 | `REQ-correctness-4a61f7e0` | Equivalence is reported only when both the explicit-file and root cruises succeed. | scripts/spikes/observed-graph-discovery-spike.mjs |
 | `REQ-correctness-4a83b04d` | Attributed candidates are filtered when the proposed introducer is not an ancestor of the fix or cannot be resolved. | scripts/defect-harvest.mjs |
+| `REQ-correctness-4a8d2fe2` | Each comparison role's controls schema rejects unknown fields, including fields belonging only to another role. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-4ac6f9a0` | Recall is the fraction of resolved positive probes with an expected or alternate symbol among their returned records. | scripts/lib/arch-memory/calibrate.mjs |
 | `REQ-correctness-4b064bed` | A DOM engine claim is visible only when it has nonzero bounding-box dimensions and computed display, visibility, and opacity do not indicate hidden content. | scripts/lib/ux-lock/capture.mjs |
 | `REQ-correctness-4b213ee5` | The Azure Claude model is taken from the configured deployment rather than passed through model resolution. | scripts/brainstorm-round.mjs |
 | `REQ-correctness-4b6167b1` | Security-strategy incident blocks without an ID or description, and duplicate incident IDs, must be excluded from parsed incidents and produce a corresponding warning. | scripts/security-memory/parse-strategy.mjs |
 | `REQ-correctness-4b80abaa` | An unmapped top-border color is reported only when the first theme's top border has a visible style and positive finite width. | scripts/lib/visual/theme-parity.mjs |
+| `REQ-correctness-4b867523` | Every replicate must match a scored arm's model exactly or through the shared family-ambiguity predicate. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-4b87ecf2` | Incremental coverage matches unitKey and falls back to SHA for legacy entries. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-4ba363c9` | When both save-mode topic and insight are read from stdin, they must be separated by a newline-delimited ---END-TOPIC--- marker. | scripts/brainstorm-round.mjs |
 | `REQ-correctness-4ba646c8` | The brainstorm envelope is validated against the write schema before it is emitted or written to --out. | scripts/brainstorm-round.mjs |
 | `REQ-correctness-4c0b30b7` | Agent and human verdict writers reject unsupported outcomes and incoherent method-outcome pairs before checking cloud availability. | scripts/lib/store/campaign.mjs |
-| `REQ-correctness-4c65fdda` | The scheduled-workflow cadence check requires GITHUB_TOKEN and invokes its doctor in strict mode. | scripts/maintenance-checks.mjs |
+| `REQ-correctness-4c65fdda` | The scheduled workflow cadence maintenance check requires GITHUB_TOKEN and invokes the doctor in strict mode. | scripts/maintenance-checks.mjs |
 | `REQ-correctness-4c72c84a` | Only fixed and verified remediation states count as fixed in final-review classification. | scripts/lib/final-review-credit.mjs |
+| `REQ-correctness-4cc881e5` | Flattening drops provenance labels and returns locale-sorted string targets for each retained source. | scripts/lib/observed-deps.mjs |
 | `REQ-correctness-4ce3542c` | Description extraction strips two leading spaces from each block line and removes trailing newlines without removing trailing spaces. | scripts/lib/skill-description-lint.mjs |
 | `REQ-correctness-4d33b854` | Triage uses a canonical repository root when realpath resolution succeeds. | scripts/security-triage.mjs |
-| `REQ-correctness-4d4189f6` | Schema-guided clamping never truncates a string governed by an enum. | scripts/lib/schemas.mjs |
+| `REQ-correctness-4d4189f6` | clampToJsonSchemaLimits never truncates a string at a schema node that declares an enum. | scripts/lib/schemas.mjs |
 | `REQ-correctness-4d486c8f` | An empty initial brainstorm take makes the combination non-conformant without running synthesis. | scripts/lib/arm-eval/producers/brainstorm.mjs |
 | `REQ-correctness-4dbe1408` | Migration directory resolution uses the current installation layout and does not fall back to the other layout's directory. | scripts/lib/db/schema-realization.mjs |
 | `REQ-correctness-4dd0698d` | Worksheet attempt resolution returns the highest recorded attempt for the row, or zero if none exists. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-4e038cef` | An eligible snapshot is marked identityVerified false if any contributing revision is unverified. | scripts/lib/campaign/promote.mjs |
 | `REQ-correctness-4e08f48a` | Campaign progress metrics are computed from entries whose campaignId matches the resolved scope. | scripts/lib/bakeoff/progress.mjs |
+| `REQ-correctness-4e18e25f` | A control arm must not match the incumbent model exactly or through the shared family-ambiguity predicate. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-4e971921` | The read-only migration check reports behind only when bundled filenames are definitely absent from the applied ledger. | scripts/lib/db/schema-realization.mjs |
+| `REQ-correctness-4ece206f` | Declared provider-forwardable auditor dials are marked unapplied on tier-a-b and follow provider-reported support on tier-c. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-4ed4e748` | A failing run reports failed files as unknown when the guard report cannot identify all of them within the repository root. | scripts/run-tests.mjs |
 | `REQ-correctness-4ef5ea11` | A plan is conformant only if it is nonblank, exceeds 200 characters and has a parseable intent block. | scripts/lib/arm-eval/producers/plan.mjs |
 | `REQ-correctness-4f124720` | Each shipped-merges subject has a sha7 of 4 to 64 lowercase hexadecimal characters. | scripts/lib/dashboard/schema.mjs |
@@ -1926,7 +2006,7 @@ pie title Active invariants by kind
 | `REQ-correctness-50a084ac` | Surfaced-event match counts are summed per topic, with a missing or null matchCount contributing one. | scripts/lib/debt-events.mjs |
 | `REQ-correctness-50f99bf0` | GLM and Sonnet discovery prompts receive the same supplied anchor contract. | scripts/lib/audit/tiered-provider-calls.mjs |
 | `REQ-correctness-51097a71` | A cited-source excerpt is marked truncated when its line or character budget omits content. | scripts/lib/campaign/cited-source.mjs |
-| `REQ-correctness-516024a1` | Raw extraction items with assertions shorter than 8 or longer than 500 characters must fail validation. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-516024a1` | Raw extraction items with assertions shorter than 8 or longer than 500 characters fail item validation. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-516b6f55` | Dashboard rendering validates the input for the requested page kind before building sections. | scripts/lib/dashboard/render.mjs |
 | `REQ-correctness-51c7301a` | A topic's occurrences equal the number of distinct run IDs in its surfaced events since its latest resolution. | scripts/lib/debt-events.mjs |
 | `REQ-correctness-52214ac6` | Report bodies must be nonblank and no more than 65536 UTF-8 bytes. | scripts/lib/upstream/commands.mjs |
@@ -1945,15 +2025,16 @@ pie title Active invariants by kind
 | `REQ-correctness-546f730d` | Discovery response ingestion clamps JSON-schema limits before validating the findings schema. | scripts/model-eval-discovery.mjs |
 | `REQ-correctness-546fc77b` | An import graph is fresh only when its walk-start commit equals the requested HEAD and its populated flag is true. | scripts/lib/store/arch/imports.mjs |
 | `REQ-correctness-5497d6cd` | Friction logging rejects a missing or whitespace-only message before attempting storage. | scripts/friction-log.mjs |
-| `REQ-correctness-54ab07e3` | Requirements context reports target files absent from the ledger's coveredFiles as uncovered. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-559189c8` | The brainstorm OpenAI adapter creates its client using the audit Azure configuration and the gpt purpose. | scripts/lib/brainstorm/openai-adapter.mjs |
-| `REQ-correctness-559dbf3d` | Finding severity is restricted to HIGH, MEDIUM or LOW. | scripts/lib/schemas.mjs |
+| `REQ-correctness-5594d660` | Domain map rules require a nonempty pattern and a domain matching a lowercase letter followed by up to 49 lowercase letters, digits, underscores or hyphens. | scripts/lib/schemas.mjs |
+| `REQ-correctness-559dbf3d` | Finding severity is limited to HIGH, MEDIUM or LOW. | scripts/lib/schemas.mjs |
 | `REQ-correctness-55cf10c0` | Merged architecture violations include violations from every successful stack adapter. | scripts/lib/arch-intent/adapter-contract.mjs |
 | `REQ-correctness-560457d4` | When present, mcpManagedServers must be nonempty, sorted, unique, and contain only nonempty strings. | scripts/lib/sync-manifest.mjs |
 | `REQ-correctness-563ff1c9` | Successful auditor attempts report untracked usage as null rather than zero-valued usage. | scripts/lib/model-eval/executors.mjs |
 | `REQ-correctness-56553039` | A requested explicit spec with no test results receives a summary and is not marked passed. | scripts/ux-lock-run.mjs |
 | `REQ-correctness-56875f87` | An empty local DSN counts as naming a DSN when selecting the database-group layer. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-correctness-576d1121` | A poison run fails the pill if it errors, has no exit status, or exits zero. | scripts/check-gate-poison-pills.mjs |
+| `REQ-correctness-578aad7c` | Every finding returned by the quickfix pass is marked is_quick_fix true before finalization. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-correctness-57a23cbb` | A touched target alone does not exclude a copy-forward edge. | scripts/lib/store/arch/_shared.mjs |
 | `REQ-correctness-57a3e42a` | Missing migrations are determined by bundled SQL filename set difference, not by migration counts. | scripts/lib/db/schema-realization.mjs |
 | `REQ-correctness-57a8d11b` | A neighbourhood query with an active snapshot but no active embedding model or dimension fails with EMBEDDING_MISMATCH. | scripts/lib/neighbourhood-query.mjs |
@@ -1963,10 +2044,11 @@ pie title Active invariants by kind
 | `REQ-correctness-58b43ad8` | A null file restriction means an unrestricted extraction; an empty array produces an empty restriction manifest. | scripts/symbol-index/refresh-subprocess.mjs |
 | `REQ-correctness-58bbaa3f` | CLI calls reject parameters that receive a failing faithfulness verdict before launching a subprocess. | scripts/lib/anthropic-client.mjs |
 | `REQ-correctness-58c33181` | React Router destination discovery deduplicates entries with the same normalized ID and source file. | scripts/lib/nav/adapters/react-router.mjs |
-| `REQ-correctness-58d785e9` | The sync checks shadowing skill surfaces against intended bundle names, including during dry runs. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-58d785e9` | Skill-shadow inspection uses the intended bundle names in both dry and non-dry runs. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-590c8908` | Gap assessments are returned in candidate order, with an unassessed placeholder for each candidate omitted by the provider. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-correctness-591ae807` | A resolved scope's expectedScope must be a string or null, and its expectedConfigDigest must be a string, null, or undefined. | scripts/lib/bakeoff/scope.mjs |
 | `REQ-correctness-592b3698` | When domain rules exist, symbol copy-forward reapplies them to carried file paths. | scripts/symbol-index/refresh.mjs |
-| `REQ-correctness-593fc32e` | Each non-allowlisted H2 in a paired CLAUDE.md produces an error. | scripts/check-context-drift.mjs |
+| `REQ-correctness-593fc32e` | A paired CLAUDE.md H2 heading outside the configured allowlist produces an error finding. | scripts/check-context-drift.mjs |
 | `REQ-correctness-59433d4a` | An unavailable debt source produces an UNVERIFIABLE report rather than an empty-ledger report. | scripts/debt-review.mjs |
 | `REQ-correctness-596d2da2` | Evaluation runs can be created only with a non-terminal status. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-597db180` | A criterion is fixed only when at least one test matches and every matching test is expected to pass and ends passed or expected. | scripts/lib/playwright-runner.mjs |
@@ -1983,6 +2065,7 @@ pie title Active invariants by kind
 | `REQ-correctness-5b4ed4f4` | Pragma discovery preserves filenames containing newlines, colons or non-ASCII characters. | scripts/lib/duplicate-justification-pragma.mjs |
 | `REQ-correctness-5b5e1d0a` | A nonempty brainstorm Gemini response with finish reason MAX_TOKENS is labeled truncated and retains its text. | scripts/lib/brainstorm/gemini-adapter.mjs |
 | `REQ-correctness-5b6edb57` | An undecided dismissal re-raise identified by findUndecidedReRaises rejects the batch. | scripts/write-ledger-entries.mjs |
+| `REQ-correctness-5b70d151` | Structured extraction selects its output schema from the validated role rather than accepting a caller-selected schema. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-correctness-5bd55c6c` | Session loading treats only records without a schemaVersion property as legacy V1 records. | scripts/lib/brainstorm/session-store.mjs |
 | `REQ-correctness-5c17ea09` | Entry-point discovery treats source files directly under scripts and bin as entry points without blanket-exempting nested files. | scripts/lib/audit/diff-scope-resolver.mjs |
 | `REQ-correctness-5c66758a` | The local test container image is pinned by digest. | scripts/db-test-container.mjs |
@@ -2020,8 +2103,9 @@ pie title Active invariants by kind
 | `REQ-correctness-60197c2f` | Legacy reuse and extend outcomes inspect the candidate directory's git history over the 30 minutes after the decision. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-correctness-60242d25` | A non-null metadata convergence round takes precedence over the separate convergence lookup. | scripts/lib/dashboard/collect-audit-run.mjs |
 | `REQ-correctness-6024b81b` | Splitting an oversized file preserves its body exactly when its parts are joined with newline separators. | scripts/lib/requirements/extract.mjs |
-| `REQ-correctness-60297eae` | Execution metadata accepts ledgerInvalidEntryCount only as a nonnegative integer. | scripts/lib/schemas.mjs |
+| `REQ-correctness-60297eae` | Execution metadata validates ledgerInvalidEntryCount as a nonnegative integer when present. | scripts/lib/schemas.mjs |
 | `REQ-correctness-603a25fb` | Mermaid IDs are deterministic and include a 16-hex SHA-256 prefix derived from the full unique key. | scripts/lib/arch-render.mjs |
+| `REQ-correctness-608d54b2` | Cost breakdowns accept only generation, extraction, and judge phase keys, and may omit phases with no events. | scripts/lib/model-eval/cost.mjs |
 | `REQ-correctness-60b34bd8` | Batched embedding writes retain the last input row for each constructed conflict key. | scripts/lib/store/arch/symbols.mjs |
 | `REQ-correctness-60bd1364` | A suppressed or context-ineligible multiline candidate does not prevent a later eligible candidate of the same pattern from matching. | scripts/lib/quickfix-patterns.mjs |
 | `REQ-correctness-6114b441` | Activation-derived captures add placement evidence without contributing to the declared-container presence probe. | scripts/lib/nav/verify.mjs |
@@ -2054,7 +2138,9 @@ pie title Active invariants by kind
 | `REQ-correctness-6806e183` | Plan status parsing rejects Implemented as ambiguous rather than treating it as active or terminal. | scripts/lib/plan-status.mjs |
 | `REQ-correctness-68a2abac` | The round-one accepted-value share is null when total accepted value is zero. | scripts/ledger-decompose.mjs |
 | `REQ-correctness-68d5030c` | Adjacency candidate findings are marked mechanical exactly when their rationale is falsy. | scripts/lib/audit/adjacency-report.mjs |
+| `REQ-correctness-68ebd279` | The domain map digest is the SHA-256 hex digest of JSON-serialized rule pattern and domain pairs in their original order. | scripts/lib/observed-deps.mjs |
 | `REQ-correctness-68f7ad50` | When supplied, the auditor's rounds value must be a positive integer. | scripts/model-eval-auditor.mjs |
+| `REQ-correctness-69240679` | Controls-applied evidence omits auditor control fields that were not declared. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-69284b04` | Dependency repair determines whether attempted packages were restored by re-probing reachability, not by the installer exit status. | scripts/check-deps.mjs |
 | `REQ-correctness-69eb7243` | Home needs overflow equals the total number of needs minus the number of displayed rows. | scripts/lib/dashboard/schema.mjs |
 | `REQ-correctness-6a0382c6` | A cloud shadow observation read filters by the supplied repo IDs and lookback window. | scripts/lib/store/tiered-shadow.mjs |
@@ -2063,7 +2149,8 @@ pie title Active invariants by kind
 | `REQ-correctness-6a67f989` | Neighbourhood banding receives the repository calibration floor and the query normalization mode. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-correctness-6a91a67b` | An ineligible event-wiring diff returns SKIPPED_INELIGIBLE without running the detector. | scripts/lib/audit/event-wiring-pass.mjs |
 | `REQ-correctness-6abb9bb9` | A debt entry is classified as upstream-owned only when it cites at least one file and every cited file is upstream-owned. | scripts/lib/debt-review-helpers.mjs |
-| `REQ-correctness-6b16e237` | The learning weekly review runs outcome backfill with statistics rebuilding before the review step. | scripts/maintenance-checks.mjs |
+| `REQ-correctness-6b12e3c1` | Audit run results accept an absent _passes_total for backward compatibility; when present it is a nonnegative integer. | scripts/lib/schemas.mjs |
+| `REQ-correctness-6b16e237` | The weekly learning review runs outcome backfill with rebuilt statistics before running the review. | scripts/maintenance-checks.mjs |
 | `REQ-correctness-6b2f7a10` | An explicit push-range base that does not resolve to a commit must fail rather than fall back to an inferred base. | scripts/lib/push-range.mjs |
 | `REQ-correctness-6b6f4da3` | Failure to write the suite-run record does not change the test verdict. | scripts/run-tests.mjs |
 | `REQ-correctness-6bb256b6` | Plan extraction deduplicates found entries that resolve to the same repository path. | scripts/lib/plan-paths.mjs |
@@ -2090,6 +2177,7 @@ pie title Active invariants by kind
 | `REQ-correctness-6f892527` | The orphan pass reports SKIPPED_NO_GRAPH when the architecture report or its nonempty JS/TS file graph is absent. | scripts/lib/audit/orphan-pass.mjs |
 | `REQ-correctness-6fa96670` | Rendered extractor allowlist prose is derived from the egress gate's default extension allowlist. | scripts/lib/arch-render.mjs |
 | `REQ-correctness-6fa9d739` | Brainstorm Gemini error classification prioritizes abort failures over HTTP and malformed errors. | scripts/lib/brainstorm/gemini-adapter.mjs |
+| `REQ-correctness-6fc6826c` | Canary findings from the quality wave are resolved before finalization and ledger suppression. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-correctness-6fe0eb78` | Tier A/B recall counts a case as caught only when a proven or actionable finding matches that case's known-defect ID. | scripts/model-eval-auditor.mjs |
 | `REQ-correctness-6fe18b0b` | Discovery evaluation records malformed and contradicted prepared findings as separate counts. | scripts/model-eval-discovery.mjs |
 | `REQ-correctness-6ffcb662` | Vector serialization rejects empty arrays and vectors containing non-finite values. | scripts/lib/semantic-suppression.mjs |
@@ -2103,13 +2191,13 @@ pie title Active invariants by kind
 | `REQ-correctness-7123558f` | Mermaid symbol IDs use the record ID when present and otherwise distinguish the file and symbol name with a NUL separator. | scripts/lib/arch-render.mjs |
 | `REQ-correctness-7138ac26` | Summary prompts instruct the model to describe truncated bodies from the portion shown and reserve <no body> for genuinely empty bodies. | scripts/symbol-index/summarise.mjs |
 | `REQ-correctness-71468f9d` | The decision winner is selected only from trusted arms with at least 90% of the best trusted value. | scripts/lib/solo-control/scoring.mjs |
-| `REQ-correctness-7151ff96` | A renamed or copied evidence anchor requires nonempty oldFile and newFile paths. | scripts/lib/schemas.mjs |
+| `REQ-correctness-7151ff96` | Renamed and copied evidence anchors require nonempty oldFile and newFile paths. | scripts/lib/schemas.mjs |
 | `REQ-correctness-71995e63` | Writer registration rejects a non-function rowKey or non-boolean telemetry flag when supplied. | scripts/lib/durable-write.mjs |
 | `REQ-correctness-71caefe1` | A run created with pending_shadow status must have the adjudicator role. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-71cd9c29` | A render has no file bodies when its full and truncated file lists are both empty, regardless of footer text. | scripts/lib/audit-scope.mjs |
 | `REQ-correctness-71f03f4e` | Language normalization maps recognized aliases to canonical language values and unrecognized or absent values to other. | scripts/lib/config.mjs |
 | `REQ-correctness-7200f56f` | Audit-store writer registration marks itself complete only after all registrations succeed. | scripts/lib/audit-store-writers.mjs |
-| `REQ-correctness-7259b873` | Sync-refresh stops and returns a nonzero exit code if the consumer sync subprocess fails. | scripts/sync-refresh.mjs |
+| `REQ-correctness-7259b873` | A failed sync subprocess stops refresh before consumer status is displayed and returns a nonzero exit. | scripts/sync-refresh.mjs |
 | `REQ-correctness-72a9e569` | Repeating a managed gitignore update with the same patterns returns noop when the resulting content is unchanged. | scripts/lib/sync-gitignore.mjs |
 | `REQ-correctness-72b05d03` | Bundle-generated stores and files under a .husky/_ directory are classified as non-code before filename or extension rules. | scripts/lib/file-taxonomy.mjs |
 | `REQ-correctness-72b727f0` | Fallback exclusions are counted separately over all comparisons with tieredRunStatus equal to fallback_legacy. | scripts/lib/audit/tiered-shadow-summary.mjs |
@@ -2132,7 +2220,6 @@ pie title Active invariants by kind
 | `REQ-correctness-76ae155f` | Azure route configuration rejects unknown fields and duplicate profile-role pairs. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-correctness-76c3b393` | Verdict severity counts include only findings that count toward the verdict and pass the scope gate. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-correctness-76e03297` | A loader-created environment file pin is rediscovered for the child's working directory rather than treated as an operator pin. | scripts/lib/load-shared-env.mjs |
-| `REQ-correctness-772804cc` | Section body comparison collapses whitespace within lines and ignores empty lines. | scripts/check-context-drift.mjs |
 | `REQ-correctness-773f6324` | Audit effectiveness with no correlation signals is reported as missing-optional rather than as a successful zero-signal measurement. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-correctness-7742f7c5` | EOL pin computation includes the sync receipt even when it is absent from the supplied destination list. | scripts/lib/sync-eol-pins.mjs |
 | `REQ-correctness-774d35d2` | In-scope file selection ignores non-string and empty entries and processes each distinct path at most once. | scripts/lib/final-review/scope.mjs |
@@ -2144,13 +2231,13 @@ pie title Active invariants by kind
 | `REQ-correctness-78249228` | Changed enforcement-candidate lines in contracted skills are checked for contract disposition when structural checks pass. | scripts/check-gate-contracts.mjs |
 | `REQ-correctness-7837f045` | The retrospective findings query includes the total eligible count in each returned row before applying the cap. | scripts/lib/semantic-suppression.mjs |
 | `REQ-correctness-78575c0c` | Installer progress does not contaminate check-deps JSON output on stdout. | scripts/check-deps.mjs |
-| `REQ-correctness-78800b3b` | After a manifest is written, destinations it claims that are absent on disk are reported and counted as a target error. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-78800b3b` | A manifest entry whose destination is absent after manifest commit is reported as a target error. | scripts/sync-to-repos.mjs |
 | `REQ-correctness-78aab055` | A replay policy module must export a function as default or policy; a callable default takes precedence. | scripts/learning/replay.mjs |
 | `REQ-correctness-78abbbb5` | Valid audit evidence is fresh only when its timestamp is strictly later than HEAD's committer timestamp. | scripts/lib/commit-trailers.mjs |
 | `REQ-correctness-79180e42` | Coverage denominator size-stat failures are excluded and reported as an optimistic measurement warning. | scripts/symbol-index/extract.mjs |
 | `REQ-correctness-7926d672` | getLatestRefreshRun reports a query failure with ok false rather than as a successful empty result. | scripts/lib/store/arch/refresh-runs.mjs |
 | `REQ-correctness-793ca602` | Sandbox dependency installation fails if npm cannot spawn, exits nonzero, or leaves no node_modules/.package-lock.json. | scripts/prepush-check.mjs |
-| `REQ-correctness-796a6a64` | The frontend dispatch decision passed to finalization reflects both pass eligibility and the presence of frontend files. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-correctness-79ddce74` | Usage events with missing usage have null cost, and unpriced models also produce null cost. | scripts/lib/model-eval/cost.mjs |
 | `REQ-correctness-79ef7beb` | The OSS client path rejects a missing base URL or API key before constructing a client. | scripts/lib/openai-client.mjs |
 | `REQ-correctness-79f794d6` | Discovered solo units are keyed for resumption by audited SHA and audited tree. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-7a28f741` | Automatic equivalence links accept only semantic-suppress or concern-v1 as their creator. | scripts/lib/store/model-ab.mjs |
@@ -2161,6 +2248,7 @@ pie title Active invariants by kind
 | `REQ-correctness-7ac45f4d` | A memory, agent-context or gated scan requesting non-pin kinds fails when zero gated references are measured. | scripts/check-doc-citations.mjs |
 | `REQ-correctness-7b33f293` | A clean duplication report is summarized as ineligible when the measured change set contains no eligible files. | scripts/lib/audit/duplication-pass.mjs |
 | `REQ-correctness-7b8cd2bd` | The clone updater runs npm ci when the pull reports changed dependency manifests or npm ls reports an unhealthy dependency tree. | scripts/update-auditloop.mjs |
+| `REQ-correctness-7ba78c14` | Adjudicator output requires a true_positive or false_positive verdict and a nonblank rationale of at most 2000 characters. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-correctness-7bc2d3f0` | A floor-bearing RPC reports FLOOR_UNSUPPORTED on SQLSTATE 42883 only if its exact schema-qualified signature is absent. | scripts/lib/db/rpc.mjs |
 | `REQ-correctness-7bd855c4` | Progress reports incomplete-snapshot spend separately from complete-snapshot spend. | scripts/lib/bakeoff/progress.mjs |
 | `REQ-correctness-7c107d78` | Paginated decision reads throw on a failed page rather than returning a partial sample. | scripts/lib/store/learning-decisions.mjs |
@@ -2169,18 +2257,19 @@ pie title Active invariants by kind
 | `REQ-correctness-7cff9ffe` | OSS evaluation requests with forwarded dials require a backend that supports the requested parameters. | scripts/lib/model-eval/provider-adapter.mjs |
 | `REQ-correctness-7d217f2f` | A processed record is emitted only after a non-Python file is admitted, parsed and classified successfully. | scripts/symbol-index/extract.mjs |
 | `REQ-correctness-7d303ce7` | Affected-path ownership is unknown when no manifest with file entries is available. | scripts/lib/upstream/commands.mjs |
-| `REQ-correctness-7d5bd894` | An arm's ranking score must credit each accepted assignment-canonical cluster at most once using the cluster's maximum accepted severity and best accepted remediation multiplier, apply unique-coverage | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-7da5637a` | Candidate route resolution rejects invalid roles and invalid candidate specifications. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-correctness-7df4401f` | A resolved human-authored pragma takes priority over a path exemption for the same definition. | scripts/symbol-index/refresh.mjs |
 | `REQ-correctness-7dfcf46d` | An entry is incomplete unless its contract epoch is e3-scoped-envelope. | scripts/lib/bakeoff/summary.mjs |
 | `REQ-correctness-7e0a3435` | Report titles must be nonblank and no longer than 200 characters after trimming. | scripts/lib/upstream/commands.mjs |
-| `REQ-correctness-7e519955` | A detected shadow of a bundled skill is counted as a target error. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-7e519955` | A detected shadow of a skill deployed by the bundle counts as a target error. | scripts/sync-to-repos.mjs |
 | `REQ-correctness-7e8a4c25` | Cohort evidence reports the latest arm-run time as null when there are no included arm runs. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-7ea46bf7` | Successful node_modules link detachment requires observing that the link path no longer exists. | scripts/lib/prepush-sandbox-cleanup.mjs |
-| `REQ-correctness-7ecd0c81` | Audit run results require a runStatus from the five declared statuses, including skipped_no_eligible_files and failed_invalid_diff_input. | scripts/lib/schemas.mjs |
+| `REQ-correctness-7ecd0c81` | AuditRunResultSchema accepts complete, incomplete, fallback_legacy, skipped_no_eligible_files and failed_invalid_diff_input as run statuses. | scripts/lib/schemas.mjs |
 | `REQ-correctness-7ed2c73b` | A friction row's source_hash must be the SHA-256 hash of the file content. | scripts/lib/memory-paths.mjs |
 | `REQ-correctness-7ed747de` | Fresh evidence is content-verifiable, and stale evidence is content-verifiable only when it has an audited tree. | scripts/lib/commit-trailers.mjs |
+| `REQ-correctness-7f35ab00` | An added-file evidence anchor cannot cite the base side, and a deleted-file anchor cannot cite the head side. | scripts/lib/schemas.mjs |
 | `REQ-correctness-7f580d6f` | Duplicate surface IDs must produce merge errors listing the contributing fragment paths. | scripts/build-surfaces-manifest.mjs |
+| `REQ-correctness-7fba7d1c` | Auditor controls require exactly one generation round and a tool policy of 'none'. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-7fe0c00e` | Refresh mode and prior-snapshot scope are finalized after acquiring the per-repository refresh lock. | scripts/symbol-index/refresh.mjs |
 | `REQ-correctness-7ff70beb` | Evidence anchors require a nonempty quote of at most 1000 characters. | scripts/lib/schemas.mjs |
 | `REQ-correctness-802dcb51` | Neighbourhood queries require nonempty repoUuid and intentDescription strings. | scripts/lib/symbol-index-contracts.mjs |
@@ -2191,7 +2280,7 @@ pie title Active invariants by kind
 | `REQ-correctness-80f520cd` | A failed architecture LLM call preserves the ANALYZED_PARTIAL state when the mechanical analysis was partial. | scripts/lib/audit/architecture-pass.mjs |
 | `REQ-correctness-80fd6bac` | Missing or nonnumeric finding rounds are reported as unknown rather than counted as round one. | scripts/ledger-decompose.mjs |
 | `REQ-correctness-8130dabf` | Persona outcomes are unmeasured if the summary read fails, cloud is explicitly off, or the session ID is absent. | scripts/lib/dashboard/collect-telemetry.mjs |
-| `REQ-correctness-8142e6d3` | An orphan finding must be classified as left-orphan when its target existed at the base revision and born-orphan otherwise. | scripts/lib/audit/orphan-introduced.mjs |
+| `REQ-correctness-8142e6d3` | An orphan finding is left-orphan if its path existed at baseline and born-orphan otherwise. | scripts/lib/audit/orphan-introduced.mjs |
 | `REQ-correctness-8180f0cd` | Every test file claimed by an executable gate must contain that gate's ID as text. | scripts/lib/gate-honesty/schema.mjs |
 | `REQ-correctness-81d5980f` | A script-level exemption covers a check-chain script only when that script has exactly one terminal command. | scripts/check-gate-poison-pills.mjs |
 | `REQ-correctness-82047fcb` | Refresh retention classes are limited to active, rollback, weekly_checkpoint, transient and aborted. | scripts/lib/symbol-index-contracts.mjs |
@@ -2199,12 +2288,15 @@ pie title Active invariants by kind
 | `REQ-correctness-82b275e3` | Parsed pragmas with whitespace-only reasons or target paths containing placeholder characters are rejected. | scripts/lib/duplicate-justification-pragma.mjs |
 | `REQ-correctness-82fa4a78` | A contrast parity delta requires both matched nodes to have hasText explicitly true and neither to be marked undisplayed. | scripts/lib/visual/theme-parity.mjs |
 | `REQ-correctness-8314d9f4` | The line-anchor instruction requires exact source quotes and uses null instead of truncating lines longer than 400 characters. | scripts/lib/prompt-seeds.mjs |
+| `REQ-correctness-836c6df7` | Gap reassessment fails before writing the ledger if the assessment count differs from the target count. | scripts/requirements.mjs |
 | `REQ-correctness-83d1119b` | Deleted-file hunks must not be attributed to the preceding file in the parsed diff. | scripts/lib/diff-annotation.mjs |
 | `REQ-correctness-83eddb32` | Visual divergence age is null when either date is unparseable; otherwise it is whole elapsed days clamped to zero. | scripts/lib/visual/drift.mjs |
 | `REQ-correctness-840007f3` | The latest refresh lookup selects the most recently started run for the repository, breaking ties by descending ID. | scripts/lib/store/arch/refresh-runs.mjs |
+| `REQ-correctness-843358d3` | Batch ledger entries require a nonempty topicId and a HIGH, MEDIUM, or LOW severity. | scripts/lib/schemas.mjs |
 | `REQ-correctness-844cea31` | Copied coverage retains a failed or timed-out extraction verdict rather than replacing it with a stale verdict. | scripts/lib/store/arch/coverage.mjs |
+| `REQ-correctness-84509028` | Observed dependency targets are unique and sorted with localeCompare for each source domain. | scripts/lib/observed-deps.mjs |
 | `REQ-correctness-847dab36` | An unreadable persona outcome ledger is displayed as unknown open counts rather than zero open counts. | scripts/lib/dashboard/sections/persona-tests.mjs |
-| `REQ-correctness-849a68bf` | Every stored requirement candidate must have at least one provenance entry with a nonempty file path. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-849a68bf` | Every candidate has at least one provenance entry with a nonempty file name. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-84a3063d` | Leverage scoring counts each resolved topic ID at most once and ignores IDs absent from the debt index. | scripts/lib/debt-review-helpers.mjs |
 | `REQ-correctness-84bb5723` | Automatic equivalence writes resolve the canonical fingerprint to its root and reject a root equal to the duplicate. | scripts/lib/store/model-ab.mjs |
 | `REQ-correctness-84bbc5f1` | Non-null verdict metrics must be finite, and recall, falsePositiveRate and f1 must be between zero and one inclusive. | scripts/lib/model-eval/verdict.mjs |
@@ -2227,7 +2319,6 @@ pie title Active invariants by kind
 | `REQ-correctness-86b822c8` | A banner marker elsewhere in the file does not by itself suppress insertion at the top. | scripts/lib/sync-banner.mjs |
 | `REQ-correctness-86d7a994` | Git-history occurrence counts are used only when the event-derived distinct run count is absent or zero. | scripts/debt-pr-comment.mjs |
 | `REQ-correctness-87331225` | An unreadable spill or lost directory makes the spill summary unavailable rather than reporting an empty queue. | scripts/lib/durable-write.mjs |
-| `REQ-correctness-873e035c` | A requirement's scope includes both its appliesTo paths and its provenance files. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-87b91ee5` | A message trailer block is recognized only in the last paragraph, and that paragraph cannot comprise the whole message. | scripts/lib/commit-trailers.mjs |
 | `REQ-correctness-87d1c66d` | A debt entry upsert reports failure if the affected row count differs from the number of validated rows. | scripts/lib/store/debt.mjs |
 | `REQ-correctness-87f654ef` | Auditor promotion cost comparisons select candidate and baseline cost rows by arm ID rather than model reference alone. | scripts/model-eval-auditor.mjs |
@@ -2240,9 +2331,11 @@ pie title Active invariants by kind
 | `REQ-correctness-8951048c` | The skill candidate diff uses fixed path prefixes and disables external diff and text conversion. | scripts/check-gate-contracts.mjs |
 | `REQ-correctness-8991507e` | Transcript generation rejects an invalid explicit audit mode and fails when no mode can be resolved. | scripts/build-audit-transcript.mjs |
 | `REQ-correctness-899dbf4b` | Ancestor clipping ignores overhangs of at most one pixel and overhangs spanning the entire node extent. | scripts/lib/visual/layout-physics.mjs |
+| `REQ-correctness-89ad9d61` | When a diff audit supplies fork information, requirement freshness is checked against the resolved fork point. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-89ae6e53` | Copied coverage from an extraction that did not fail or time out receives the unknown/stale_measurement verdict. | scripts/lib/store/arch/coverage.mjs |
 | `REQ-correctness-89b4571a` | A recognized trailer block contains only trailer lines and whitespace-led continuations of preceding trailers. | scripts/lib/commit-trailers.mjs |
 | `REQ-correctness-89b489e1` | Reconciliation and single-reservation release update only ledger entries still in reserved status. | scripts/lib/store/model-ab.mjs |
+| `REQ-correctness-89c9bee0` | Every enrolled DB suite must name an existing scanned test file. | scripts/check-db-suite-enrolment.mjs |
 | `REQ-correctness-89f16dfc` | A modified-file evidence anchor requires nonempty, equal oldFile and newFile paths. | scripts/lib/schemas.mjs |
 | `REQ-correctness-8a2795d2` | Solo provider errors are excluded from the conformance attempt denominator. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-8a3fe7d4` | After a repository insert error, repo UUID resolution re-reads the canonical row and returns it if a concurrent insert succeeded. | scripts/lib/store/repo.mjs |
@@ -2254,6 +2347,7 @@ pie title Active invariants by kind
 | `REQ-correctness-8bce1ec2` | Gemini flash-lite model IDs are classified separately from flash IDs. | scripts/lib/model-resolver.mjs |
 | `REQ-correctness-8bdf9dd5` | If dependency-cruiser cannot be found by walking upward from the target repository, loading it fails rather than borrowing the spike repository's installation. | scripts/spikes/observed-graph-discovery-spike.mjs |
 | `REQ-correctness-8c273936` | A parsed tool-fault diagnostic makes the tool run fail even if other findings were parsed. | scripts/lib/linter.mjs |
+| `REQ-correctness-8c79ab92` | Test and documentation-example callers do not count as live callers when detecting introduced orphans. | scripts/lib/audit/orphan-introduced.mjs |
 | `REQ-correctness-8cc4fa9d` | With allSurfaces enabled, visual changed-scope resolution must include only findings attributed to a declared surface. | scripts/lib/visual/changed-scope.mjs |
 | `REQ-correctness-8ccf2f13` | A nonzero CLI process exit is reported as an error rather than normalized as a successful response. | scripts/lib/anthropic-client.mjs |
 | `REQ-correctness-8cd991af` | A comparison upsert refuses to resume an existing key when its subject differs, including null versus non-null. | scripts/lib/store/model-eval.mjs |
@@ -2275,16 +2369,16 @@ pie title Active invariants by kind
 | `REQ-correctness-8f88c9d1` | Attribution coverage excludes malformed and same-domain edges from the attributable-edge denominator. | scripts/lib/symbol-index/graph-coverage.mjs |
 | `REQ-correctness-8fc3e99e` | Overlap counts use distinct nonempty primary files within each run and exclude other final-review passes from audit findings. | scripts/lib/model-eval/shadow-overlap.mjs |
 | `REQ-correctness-902a14aa` | Resolved local Python imports are checked against allowed domain dependencies, excluding self-edges. | scripts/lib/arch-intent/adapters/python.mjs |
-| `REQ-correctness-9041ea0a` | Invalid or unparseable configuration throws in strict mode and warns before using defaults in non-strict mode. | scripts/check-context-drift.mjs |
 | `REQ-correctness-908e6862` | Cost per known defect is null with status undefined when the arm matches zero known defects. | scripts/lib/solo-control/scoring.mjs |
 | `REQ-correctness-90ac95db` | Event-wiring symmetry fingerprints depend on the finding kind and event name, not the dispatch file or triggers. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-correctness-913c671c` | Analytics and budget costing select price tiers using total sanitized input tokens, including cache reads and writes. | scripts/lib/model-pricing.mjs |
 | `REQ-correctness-9181b2e6` | An issue page returns a next cursor only when an additional matching row exists. | scripts/lib/store/upstream-issues.mjs |
 | `REQ-correctness-91c4a571` | Findings from completed projects remain available for normalization when the aggregate project-tool status is not ok. | scripts/lib/linter.mjs |
 | `REQ-correctness-91cead1c` | A debt entry read throws on query failure rather than reporting an empty result. | scripts/lib/store/debt.mjs |
+| `REQ-correctness-91ea5988` | Decision clusters are keyed by assignment and canonical ID, rather than canonical ID alone. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-924f3414` | Capture completeness reports missing-optional with unmeasured cost when learning is disabled or cloud is unavailable. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-correctness-9262a44d` | Suppression statistics are null before round 2 rather than reporting zero counts. | scripts/lib/audit/run-persistence.mjs |
-| `REQ-correctness-9284e745` | A contradictory gap verdict without a valid conflict reference is coerced to none. | scripts/lib/requirements/gap-challenge.mjs |
+| `REQ-correctness-9284e745` | A contradictory gap verdict with no remaining valid conflict links is coerced to none. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-correctness-928542b8` | An audit-run build with a missing or invalid run pointer exits non-zero without writing an audit-run page. | scripts/build-dashboard.mjs |
 | `REQ-correctness-928c5746` | Audit mode inference returns plan or code only for session IDs beginning with audit-plan- or audit-code-, respectively. | scripts/lib/audit/transcript.mjs |
 | `REQ-correctness-92a3a1a1` | Each finding participates in at most one matched pair per match run. | scripts/lib/finding-match.mjs |
@@ -2309,20 +2403,22 @@ pie title Active invariants by kind
 | `REQ-correctness-97464630` | Without a finite self-reported cost, an unpriced or unmeterable usage event has unavailable reliability and null costs. | scripts/lib/audit/usage-event.mjs |
 | `REQ-correctness-975ae57f` | Git-history occurrence counts union legacy pickaxe matches and per-entry file commits by commit SHA. | scripts/lib/debt-git-history.mjs |
 | `REQ-correctness-975fcd1a` | A summary outcome is successful only when its purpose summary is a nonblank string. | scripts/symbol-index/refresh.mjs |
-| `REQ-correctness-97b5c1e9` | Reduced envelope accounting uses code-render statistics from the render that produced the returned prompt. | scripts/lib/final-review/envelope.mjs |
+| `REQ-correctness-97b5c1e9` | Reduced-envelope accounting uses code-render statistics from the render that produced the returned envelope. | scripts/lib/final-review/envelope.mjs |
 | `REQ-correctness-97cb2963` | The backfill stages and classifies source outcomes and session mappings in a repeatable-read transaction. | scripts/lib/store/persona-outcomes-hash-backfill.mjs |
+| `REQ-correctness-97f570f3` | Usage is marked captured only when both input and output token counts have valid values under the shared count validator. | scripts/lib/model-eval/cost.mjs |
 | `REQ-correctness-9832675b` | The aggregate efficacy status is the worst rule status in the order findings, unverified, clean, skipped. | scripts/lib/efficacy-lints.mjs |
 | `REQ-correctness-98453369` | A decision-grade comparison requires numeric eligible counts for both pipelines and a positive eligible count on at least one side. | scripts/lib/audit/tiered-shadow-summary.mjs |
 | `REQ-correctness-987959c5` | Missing shadow buckets are recorded as null rather than as a measured zero. | scripts/bakeoff-collect.mjs |
 | `REQ-correctness-988732ff` | For extensionless JavaScript and TypeScript imports, resolution tries the importer's language family first. | scripts/lib/language-profiles.mjs |
 | `REQ-correctness-98dc08a8` | The seeding recommendation must use the seed-ON median rather than combining seed-ON, seed-OFF, and unknown cohorts. | scripts/cache-hitrate-check.mjs |
+| `REQ-correctness-991c02f3` | Arm configurations reject unknown top-level fields and unknown generation fields. | scripts/lib/audit-arms.mjs |
 | `REQ-correctness-99510994` | A failed final-review process or unreadable final-review result makes the full audit exit 2. | scripts/audit-full.mjs |
 | `REQ-correctness-996f7a88` | Convergence predictions remain pending when run data is unavailable or contains no finite stopping-round signal. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-correctness-99873bfc` | Recognized generated compound suffixes classify as non-code before their last extension is considered. | scripts/lib/file-taxonomy.mjs |
 | `REQ-correctness-99c011d1` | Repository name reconciliation treats names with the same last nonempty slash-separated segment as equivalent. | scripts/lib/repo-scope.mjs |
 | `REQ-correctness-99c03cb9` | Final-review bakeoff counts findings missing any required finding field as noncompliant. | scripts/final-review-bakeoff.mjs |
 | `REQ-correctness-9a295d9a` | A hard source parse failure returns a null AST, an error message, and an empty recoveredErrors array. | scripts/lib/ast.mjs |
-| `REQ-correctness-9ab98c89` | Evidence normalization recognizes omission evidence only when its trigger anchor validates and its causal chain is truthy. | scripts/lib/schemas.mjs |
+| `REQ-correctness-9ab98c89` | normalizeFindingEvidence returns missing evidence for an omission with an invalid triggerAnchor or falsy causalChain. | scripts/lib/schemas.mjs |
 | `REQ-correctness-9ae20ebb` | Solo findings for a unit are deduplicated across passes, chunks and repeats using category, file and detail. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-9af850be` | The pass-selection outcome counts kept high and medium findings only when they are in the diff and not dismissed. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-correctness-9b009d12` | The partition conserves each side's count across matched, side-only and unmatchable findings. | scripts/lib/finding-match.mjs |
@@ -2353,6 +2449,7 @@ pie title Active invariants by kind
 | `REQ-correctness-9fc45aca` | A non-verified coverage banner reports missing extraction measurements rather than implying zero dropped files. | scripts/lib/dashboard/sections/architecture.mjs |
 | `REQ-correctness-9fd361a9` | OWNERSHIP_UNVERIFIED is recognized as both a measurement-degrading marker and a control marker. | scripts/lib/audit/control-markers.mjs |
 | `REQ-correctness-9fe10d95` | Price lookup prefers a verbatim OSS model ID over family-table matches. | scripts/lib/model-pricing.mjs |
+| `REQ-correctness-9fed36c6` | An auditor prompt or schema identity is marked applied only on tier-c when it matches the corresponding live hash. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-a0281dfe` | Playwright's Chromium binary is reported present only if its resolved executable path exists. | scripts/check-setup.mjs |
 | `REQ-correctness-a09db5ad` | Finding-match similarity thresholds and coverage floor are bounded to the inclusive interval from 0 to 1. | scripts/lib/config.mjs |
 | `REQ-correctness-a0c4e8b3` | An absent telemetry source status does not count as missing-optional for the page-level empty placeholder. | scripts/lib/dashboard/render.mjs |
@@ -2370,6 +2467,7 @@ pie title Active invariants by kind
 | `REQ-correctness-a35134b5` | Path classification normalizes slash direction, drive prefixes, case and a leading ./ before matching. | scripts/lib/sensitive-paths.mjs |
 | `REQ-correctness-a36534ac` | Lock acquisition must create the lock file exclusively and include the process ID, a random token, and an acquisition timestamp. | scripts/lib/file-lock.mjs |
 | `REQ-correctness-a37ed21b` | Geometry comparability identifies surfaces with differing captured undefined-element states or node-key multiplicities. | scripts/lib/visual/theme-parity.mjs |
+| `REQ-correctness-a3a56f4e` | Decision results report counts of unrecognized severities and missing or unrecognized remediation states across input finding rows. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-a3c6e351` | Explicit file allowlists are deduplicated in first-seen order before exclusions are applied. | scripts/lib/audit-scope.mjs |
 | `REQ-correctness-a3e18871` | Instruction-backed audit briefs include a section-coverage line describing the input used. | scripts/lib/context.mjs |
 | `REQ-correctness-a418af14` | Both local and LLM refactor plans are ranked by the leverage helper rather than trusting model-generated scores. | scripts/debt-review.mjs |
@@ -2382,6 +2480,7 @@ pie title Active invariants by kind
 | `REQ-correctness-a549cb01` | The OpenAI adapter reports thinkingTokens as null when the provider does not report an integer reasoning-token count. | scripts/lib/brainstorm/openai-adapter.mjs |
 | `REQ-correctness-a56c6d12` | Undelivered-entry detection returns sorted manifest paths for which the supplied existence check is false. | scripts/lib/sync-manifest.mjs |
 | `REQ-correctness-a57d47bb` | The database presence probe checks the public schema for the requested table and view names. | scripts/check-setup.mjs |
+| `REQ-correctness-a5944c0e` | Stage 1 decisions represent budget_exhausted separately from mechanical dismissal, escalation, and confirmed survival. | scripts/lib/schemas.mjs |
 | `REQ-correctness-a63bb869` | A citation is marked moved only when its pinned excerpt occurs exactly once in the current file at a different line. | scripts/lib/doc-citations.mjs |
 | `REQ-correctness-a664eecf` | Azure route pricing configuration accepts registered sentinels rather than concrete model IDs. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-correctness-a6763c4f` | Failure to remove an envelope after a successful live write does not change the written outcome. | scripts/lib/durable-write.mjs |
@@ -2397,17 +2496,19 @@ pie title Active invariants by kind
 | `REQ-correctness-a7beaf45` | Diff parsing must decode Git C-quoted paths, including octal-escaped UTF-8 bytes. | scripts/lib/diff-annotation.mjs |
 | `REQ-correctness-a7ea34c0` | Criteria counts are accepted only if they are finite, non-negative safe integers; zero is valid. | scripts/lib/command-input.mjs |
 | `REQ-correctness-a7ef48ce` | Unknown parser availability is reported as unknown with a null unparseable count, not as complete availability. | scripts/lib/symbol-index/graph-coverage.mjs |
+| `REQ-correctness-a80c6a6f` | Added evidence anchors require a nonempty newFile path, and deleted anchors require a nonempty oldFile path. | scripts/lib/schemas.mjs |
 | `REQ-correctness-a89948d4` | Local metrics count only outcomes newer than the cutoff and label only those with a non-null accepted value. | scripts/audit-metrics.mjs |
 | `REQ-correctness-a8f6aa4f` | The Sonnet probe uses the SDK backend regardless of the ambient Claude backend setting. | scripts/verify-anchor-contract.mjs |
 | `REQ-correctness-a8f71f51` | The emitted preflight artifact hash is calculated from the written artifact bytes. | scripts/grok-effort-preflight.mjs |
 | `REQ-correctness-a913971b` | An explicit repo ID is returned as the scope without resolving or translating ambient identity. | scripts/lib/repo-scope.mjs |
 | `REQ-correctness-a94ba2c3` | Unless inheritance is explicitly retained, unchanged parent-injected values are removed before a child loads its local environment. | scripts/lib/load-shared-env.mjs |
 | `REQ-correctness-a953e1b8` | An arm clears the effectiveness floor only when its accepted rate is positive and at least the incumbent rate minus the floor margin. | scripts/lib/campaign/verdict.mjs |
+| `REQ-correctness-aa3f6cd3` | Passing arms are ranked by descending quality score without incorporating cost into that score. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-ab2c1261` | Adjudicator scoring reports null total cost if any scored row has unknown cost. | scripts/lib/model-eval/adjudicator-executor.mjs |
 | `REQ-correctness-ab7e5ba9` | A criterion is still_broken when an expected-to-pass test has a final assertion failure. | scripts/lib/playwright-runner.mjs |
 | `REQ-correctness-ab9d0cac` | Usage events accept only openai, anthropic, gemini, and oss as providers. | scripts/lib/audit/usage-event.mjs |
 | `REQ-correctness-ab9daa53` | Symbol and incident neighbourhood queries reject missing embeddings and embeddings other than arrays of 768 finite numbers. | scripts/lib/db/rpc.mjs |
-| `REQ-correctness-ac0b08f7` | A target with trackable synchronized destinations lacking EOL pins is aborted before payload writes. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-ac0b08f7` | A trackable sync destination without an EOL pin aborts the target before payload writes. | scripts/sync-to-repos.mjs |
 | `REQ-correctness-ac5f69f9` | Supplied optional criteria counts may not sum to more than the first required count. | scripts/lib/command-input.mjs |
 | `REQ-correctness-ac665544` | The text shadow report renders missing cost, latency, and overlap statistics as no data rather than zero. | scripts/tiered-shadow-report.mjs |
 | `REQ-correctness-ac97711c` | Learning statistics use the canonical repository ID when resolvable and otherwise fall back to the repository name. | scripts/lib/dashboard/collect-telemetry.mjs |
@@ -2439,6 +2540,7 @@ pie title Active invariants by kind
 | `REQ-correctness-b28a4dd4` | Quickfix aggregation ignores decisions whose pattern is not a nonblank string. | scripts/lib/learning/quickfix-stats.mjs |
 | `REQ-correctness-b2c0cbd8` | A priced arm run is rejected unless costUsd is a finite number. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-b2c70a93` | Surface listings include directories and symlinks resolving to directories, but exclude dangling symlinks and other entries. | scripts/lib/skill-surface-identity.mjs |
+| `REQ-correctness-b318f4f1` | Attribution rejects unknown stages and arm-specific stages without an explicit valid arm that declares the stage. | scripts/lib/audit-arms.mjs |
 | `REQ-correctness-b32f50c8` | GitHub permission results sharing a requirement are aggregated using the worst observed verdict. | scripts/check-setup.mjs |
 | `REQ-correctness-b342036d` | Memory-health fires no metric trigger when the findings count is below the configured minimum. | scripts/memory-health.mjs |
 | `REQ-correctness-b359fde3` | More than two non-advisory MEDIUM findings yield NEEDS_FIXES when no non-advisory HIGH finding exists. | scripts/lib/audit/findings-pipeline.mjs |
@@ -2450,20 +2552,21 @@ pie title Active invariants by kind
 | `REQ-correctness-b4bffb76` | A UUID lookup with no result or no row ID produces unknown-repo rather than a scoped result. | scripts/lib/repo-scope.mjs |
 | `REQ-correctness-b4c1fdb6` | An observation is eligible for scoring only if it references at least one finding and every referenced finding belongs to the supplied repository and has user_action accepted-permanent or dismissed. | scripts/lib/model-eval/finalize-shadow-eval.mjs |
 | `REQ-correctness-b4f7c5a4` | A git-verifiable exemption date that differs from the derived package.json history must fail the poison gate. | scripts/check-gate-poison-pills.mjs |
+| `REQ-correctness-b53db21a` | A planned code audit rejects a caller-supplied requirements rubric intro. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-b5b22f8b` | Recorded context, choice and outcome are snapshotted before queue admission so later caller mutations cannot alter them. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-correctness-b5ef04bd` | A non-zero tool exit with no parseable diagnostics is not reported as ok. | scripts/lib/linter.mjs |
 | `REQ-correctness-b5fe39f7` | Stale clusters sort by oldest last-seen time first. | scripts/learning/weekly-review.mjs |
 | `REQ-correctness-b614942d` | Controlled lift must be null when either median is unavailable or the control median is not positive. | scripts/cache-hitrate-check.mjs |
 | `REQ-correctness-b66d022c` | Flush summaries distinguish permanently dropped entries from outboxed evictions and backpressure rejections. | scripts/lib/learning/decision-logger.mjs |
+| `REQ-correctness-b66e8adb` | Only accepted findings contribute to a cluster's severity, best quality multiplier and regression flag. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-b6bdf12d` | A linked worktree falls back to the main checkout's local registry when its own registry is absent. | scripts/lib/consumer-repos.mjs |
-| `REQ-correctness-b73d7653` | Architecture pass findings are validated using ProducerFindingSchema rather than the persisted finding schema. | scripts/lib/schemas.mjs |
+| `REQ-correctness-b73d7653` | The architecture pass schema validates findings using ProducerFindingSchema rather than the persisted finding shape. | scripts/lib/schemas.mjs |
 | `REQ-correctness-b778d799` | Replay defaults to a 30-day window and rejects invalid explicit --since durations. | scripts/learning/replay.mjs |
 | `REQ-correctness-b7dc118d` | Promoting an alternative evidence claim must return a new envelope whose canonical detail and evidence fields come from the promoted alternative while preserving the failed prior canonical claim as a | scripts/lib/audit/candidate-envelope.mjs |
 | `REQ-correctness-b884c8d9` | Reading or marking the import-graph populated flag throws when either refreshId or repoId is missing. | scripts/lib/store/arch/imports.mjs |
 | `REQ-correctness-b89e6f9e` | Route evidence includes lineage source, lineage status, independence eligibility, and judge tier. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-correctness-b8a09fae` | A preflight disposition is inconclusive unless exactly three low and three high trials have finite reasoning-token counts and succeed. | scripts/grok-effort-preflight.mjs |
 | `REQ-correctness-b91054f8` | Hydrated added-file anchors have null oldFile, and deleted-file anchors have null newFile. | scripts/lib/audit/diff-path-map.mjs |
-| `REQ-correctness-b91d2eac` | A requirements block is returned only if its estimated token count fits the configured budget. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-b92a915a` | Terminal updates match the run ID, repository ID and expected non-terminal status. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-b98267bc` | Zero-finding diagnostics distinguish an absent shadow verdict from a recorded empty verdict and a truthy verdict. | scripts/lib/bakeoff/summary.mjs |
 | `REQ-correctness-b9b45736` | Ledger reads hydrate recurrence and escalation fields from events rather than trusting persisted values. | scripts/lib/debt-ledger.mjs |
@@ -2484,17 +2587,18 @@ pie title Active invariants by kind
 | `REQ-correctness-bc529618` | Each skill's legacy path, sha, and size fields refer to its SKILL.md entry. | scripts/build-manifest.mjs |
 | `REQ-correctness-bc67f360` | Without a reference section, non-hidden entries in references/ or examples/ cause skill lint to fail. | scripts/lib/skill-refs-parser.mjs |
 | `REQ-correctness-bc6a7330` | The merged manifest has version 1 and includes both surfaces and collections arrays. | scripts/build-surfaces-manifest.mjs |
+| `REQ-correctness-bc970ee8` | Envelope accounting records whether ambient repository context was successfully elided from request identity. | scripts/gemini-review.mjs |
 | `REQ-correctness-bcd5c3b9` | The preview-gate vocabulary must remain a frozen closed set containing only `pre_merge_required`, `post_merge_warning`, and `not_applicable`. | scripts/lib/preview-gate-vocabulary.mjs |
-| `REQ-correctness-bcda5ea4` | Gap classification returns an assessment for every input candidate, including candidates omitted by the model. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-correctness-bd12794b` | The audit-run collector checks metadata before findings and returns run_not_found without querying findings when metadata is null. | scripts/lib/dashboard/collect-audit-run.mjs |
 | `REQ-correctness-bd4d3272` | A fixed transition requires a commit that resolves to an object ID through resolveFixCommit. | scripts/lib/upstream/commands.mjs |
 | `REQ-correctness-bd8be8cb` | The flag detector treats a detected assertKnownFlags call with a string-literal options argument as unguarded. | scripts/check-cli-flags.mjs |
+| `REQ-correctness-bd9d6aba` | Text reports explicitly label mechanically refuted wrongly dismissed findings as refuted. | scripts/gemini-review.mjs |
 | `REQ-correctness-bda6110d` | Flattened Playwright results use the final attempt's status and sum durations across all attempts. | scripts/lib/playwright-runner.mjs |
 | `REQ-correctness-bdc0a381` | At equal version, model comparison prefers non-premium over premium, non-preview over preview, and undated over dated models, in that order. | scripts/lib/model-resolver.mjs |
-| `REQ-correctness-bde3dcd6` | Persisted and hydrated debt entries require a classification or a nonblank classificationUnavailableReason. | scripts/lib/schemas.mjs |
+| `REQ-correctness-bde3dcd6` | Persisted and hydrated debt entries require either a classification or a nonblank classificationUnavailableReason. | scripts/lib/schemas.mjs |
 | `REQ-correctness-bdee24d5` | An empty finding comparison returns null coverage and a not-applicable verdict. | scripts/lib/finding-match.mjs |
 | `REQ-correctness-be3ad901` | Reconciled events and events without a topicId do not contribute to derived topic metrics. | scripts/lib/debt-events.mjs |
-| `REQ-correctness-be55ca33` | V3 commission findings require an anchor; V3 omission findings require a triggerAnchor and causalChain. | scripts/lib/schemas.mjs |
+| `REQ-correctness-be55ca33` | V3 commission findings require an anchor, while V3 omission findings require a triggerAnchor and causalChain. | scripts/lib/schemas.mjs |
 | `REQ-correctness-be60be87` | Only conformant outputs with an output hash are passed to the session judge or plan cross-checks. | scripts/lib/arm-eval/run.mjs |
 | `REQ-correctness-bea17b88` | Suppression statistics represent an unavailable ledger as unavailable rather than as a ledger with zero entries. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-correctness-bea845a1` | After a truncated response, the last parsed summary in response order is retried even when it is nonblank. | scripts/symbol-index/summarise.mjs |
@@ -2502,6 +2606,7 @@ pie title Active invariants by kind
 | `REQ-correctness-bf69047c` | The production candidate adapter returns reversed only when wrongly_dismissed contains the reviewed finding ID. | scripts/lib/audit/final-adjudication.mjs |
 | `REQ-correctness-bf802a0d` | Validated trailer values include the evidence run ID only when the evidence is content-verifiable. | scripts/lib/commit-trailers.mjs |
 | `REQ-correctness-bf9aa22d` | File-hash computation reports invalid paths, missing entries, and non-files rather than including them in the hash map. | scripts/lib/sync-manifest.mjs |
+| `REQ-correctness-bfaf3cdf` | Orphan-introduced findings have MEDIUM severity and include allRemovedCallers after parsing, defaulting it to an empty array. | scripts/lib/schemas.mjs |
 | `REQ-correctness-bfe6a51a` | The checked-in symbol map must be labeled as potentially predating HEAD rather than stamped as freshly generated at HEAD. | scripts/lib/repo-context.mjs |
 | `REQ-correctness-bffaa999` | The full audit requires the GPT output file to exist before skipping or running final review. | scripts/audit-full.mjs |
 | `REQ-correctness-c003d536` | Generation reads the case from a temporary tree for the specified repository and commit. | scripts/lib/model-eval/arm-generation.mjs |
@@ -2552,13 +2657,13 @@ pie title Active invariants by kind
 | `REQ-correctness-c7c1bfa3` | Without an active Azure profile, a missing resolved OPENAI_API_KEY is an audit setup failure. | scripts/check-setup.mjs |
 | `REQ-correctness-c7c33ea1` | Every added diff line is an adjacency anchor, including lines whose diff representation starts with three plus signs. | scripts/lib/audit/adjacency-detector.mjs |
 | `REQ-correctness-c7f465a5` | The repo-root guard accepts the directory above the calling script's nearest scripts ancestor. | scripts/lib/assert-repo-root.mjs |
-| `REQ-correctness-c8611ada` | Stored candidate assertions must contain between 8 and 200 characters. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-c8611ada` | Candidate assertions contain between 8 and 200 characters. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-c86443b2` | The final result includes the number of passes in the assembled pass registry, including when no passes failed. | scripts/lib/audit/run-finalization.mjs |
 | `REQ-correctness-c8684f37` | Session window counts use currentStart inclusive and now exclusive for current, and priorStart inclusive and currentStart exclusive for prior. | scripts/lib/store/persona.mjs |
 | `REQ-correctness-c8788569` | Extension alternations are ordered longest-first to avoid matching a shorter extension prefix first. | scripts/lib/file-taxonomy.mjs |
 | `REQ-correctness-c8bbe2bd` | Python import extraction ignores imports appearing inside comments or string literals. | scripts/lib/arch-intent/adapters/python.mjs |
 | `REQ-correctness-c8dd7b92` | Test children receive the environment with the declared ambient provider-routing selectors removed. | scripts/run-tests.mjs |
-| `REQ-correctness-c9101214` | Evidence normalization recognizes commission evidence only when its anchor passes EvidenceAnchorSchema. | scripts/lib/schemas.mjs |
+| `REQ-correctness-c9101214` | normalizeFindingEvidence returns missing evidence for a commission finding whose anchor fails EvidenceAnchorSchema. | scripts/lib/schemas.mjs |
 | `REQ-correctness-c99374f4` | The architecture orphan graph must retain resolved local static, type-only, and literal dynamic-import edges as caller-to-target relationships. | scripts/lib/arch-intent/adapters/js-ts.mjs |
 | `REQ-correctness-c99f04ea` | Two-judge consensus must reject either grading sheet containing duplicate blind_id values and must exclude rows missing a judge or containing an unrecognized judge label rather than assigning them a c | scripts/lib/solo-control/cheap-triager-validate.mjs |
 | `REQ-correctness-c9d6719a` | A document-only gate accepts only id, kind, reason and optional statedIn and stated fields. | scripts/lib/gate-honesty/schema.mjs |
@@ -2579,8 +2684,9 @@ pie title Active invariants by kind
 | `REQ-correctness-cce3dc07` | Invalid staleness threshold arguments stop comparison and exit with status 2. | scripts/context-staleness.mjs |
 | `REQ-correctness-ccfb609e` | Orphaned-pragma fingerprints incorporate the normalized path, pragma text and deduplication ordinal, but not the line number. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-correctness-cd23dfe0` | Finding metadata is populated before ledger suppression even when the merged ledger is empty. | scripts/lib/audit/finding-assembly.mjs |
+| `REQ-correctness-cd39bb3c` | Session ledger entries require an adjudication outcome, remediation state, original severity, ruling, ruling rationale and resolved round. | scripts/lib/schemas.mjs |
 | `REQ-correctness-cd57f841` | Coverage is reported only when the baseline cruise succeeds. | scripts/spikes/observed-graph-discovery-spike.mjs |
-| `REQ-correctness-cd61d382` | Debt entries with deferredReason accepted-permanent require an approver and an approvedAt datetime. | scripts/lib/schemas.mjs |
+| `REQ-correctness-cd61d382` | A debt entry with deferredReason accepted-permanent requires an approver and a valid approvedAt datetime. | scripts/lib/schemas.mjs |
 | `REQ-correctness-cd6a4246` | The control cohort must contain only seed-OFF runs explicitly marked seed-eligible. | scripts/cache-hitrate-check.mjs |
 | `REQ-correctness-cd71226b` | Auth liveness is n/a when no storage state was supplied. | scripts/lib/nav/verify.mjs |
 | `REQ-correctness-cd75ceac` | A declared arm's non-null config digest must match the expected digest for its snapshot to be complete. | scripts/lib/bakeoff/summary.mjs |
@@ -2588,6 +2694,7 @@ pie title Active invariants by kind
 | `REQ-correctness-cdbe7238` | OpenAI cost estimation uses the resolved model ID rather than the Azure deployment name. | scripts/lib/brainstorm/openai-adapter.mjs |
 | `REQ-correctness-cdcb03c0` | Exact module resolution does not probe extensions or directory index files after a direct match fails. | scripts/lib/module-graph.mjs |
 | `REQ-correctness-cddeab69` | Bandit updates reject non-finite or non-numeric rewards without changing arm statistics. | scripts/bandit.mjs |
+| `REQ-correctness-cdfdeac4` | Rows without a commit SHA do not contribute to the distinct-code diversity count. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-ce05e978` | A non-blocked brainstorm Gemini response with missing or whitespace-only text is labeled empty. | scripts/lib/brainstorm/gemini-adapter.mjs |
 | `REQ-correctness-ce2d783d` | Missing summaries are retried in smaller groups while already present, trusted summaries are retained. | scripts/symbol-index/summarise.mjs |
 | `REQ-correctness-ce726ce0` | A local registry must contain either an array or an object with a repos array. | scripts/lib/consumer-repos.mjs |
@@ -2595,28 +2702,32 @@ pie title Active invariants by kind
 | `REQ-correctness-cee2a13b` | Occurrence matching tolerates CRLF and per-line edge whitespace differences but preserves whitespace within lines. | scripts/lib/vcs.mjs |
 | `REQ-correctness-cf1941c4` | Extraction coverage counts each cruised eligible file at most once and excludes modules outside the eligible universe. | scripts/lib/symbol-index/graph-coverage.mjs |
 | `REQ-correctness-cf2ab9d1` | Provider call timeouts are resolved using that provider's actual max-token ceiling unless an explicit timeout overrides them. | scripts/lib/brainstorm/depth-config.mjs |
-| `REQ-correctness-cf2c01b2` | Forced gap reassessment includes recorded conflict peers in either direction as read-only context. | scripts/lib/requirements/gap-challenge.mjs |
+| `REQ-correctness-cf2c01b2` | Forced reassessment includes recorded conflict peers in either direction and explicitly requested context in the classifier input. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-correctness-cf53e7e5` | The human-readable report calculates decision-window progress from compared runs, not total attempts. | scripts/tiered-shadow-report.mjs |
 | `REQ-correctness-cf8fbf57` | Directory comparison accepts paths resolving to the same real directory, including symlink aliases. | scripts/lib/assert-repo-root.mjs |
 | `REQ-correctness-cfb5ed6e` | Tier A/B false-positive rate counts false and plausible gradings over that arm's graded findings, or zero when it has none. | scripts/model-eval-auditor.mjs |
 | `REQ-correctness-cfbbd7a3` | Session round allocation and append occur under the same per-session lock. | scripts/lib/brainstorm/session-store.mjs |
 | `REQ-correctness-cfde86a8` | Final-review reasoning effort resolves to low, medium, or high, defaulting to high for unrecognized input. | scripts/lib/config.mjs |
 | `REQ-correctness-d0079290` | An incremental refresh is promoted to full when a nonempty prior embedding identity differs from the new provenance. | scripts/symbol-index/refresh-mode.mjs |
+| `REQ-correctness-d03eb045` | withAssertion marks clipped assertions uncheckable and retains prior checkability for a later complete assertion. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-d0b4b4fd` | A paired CLAUDE.md without a qualifying AGENTS.md import or valid root slim import produces an error finding. | scripts/check-context-drift.mjs |
 | `REQ-correctness-d1066759` | Duplication analysis receives untracked diff files as added files and renames with both current and previous paths. | scripts/lib/audit/duplication-pass.mjs |
 | `REQ-correctness-d1458256` | A capture group is rejected when more than half of its contracted nodes have unavailable provenance. | scripts/lib/visual/extract.mjs |
 | `REQ-correctness-d152c5d6` | Semantic cluster coverage below the configured floor marks the cluster reading unknown and prevents that trigger from firing. | scripts/memory-health.mjs |
 | `REQ-correctness-d15b3ad6` | Adjacency decision mapping creates findings only for keep decisions with matching evidence. | scripts/lib/audit/adjacency-report.mjs |
-| `REQ-correctness-d17be14f` | Gap assessments retain conflict references only to other candidate IDs in the same classification call. | scripts/lib/requirements/gap-challenge.mjs |
+| `REQ-correctness-d17be14f` | Gap classification removes self-references and IDs outside the current candidate set from conflict links. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-correctness-d192b6b3` | Block-scalar descriptions use the first nonempty indented content line, not a following sibling field. | scripts/build-manifest.mjs |
-| `REQ-correctness-d1a4f3a1` | Execution metadata permits reducePassStatuses only as a map from strings to recognized REDUCE statuses. | scripts/lib/schemas.mjs |
+| `REQ-correctness-d1a4f3a1` | Execution metadata supports a per-pass map of REDUCE statuses using the declared REDUCE status values. | scripts/lib/schemas.mjs |
 | `REQ-correctness-d1c3931a` | When a required discovery generator fails outside shadow mode, the returned audit result must preserve the captured discovery generator outcomes and identify itself as runStatus fallback_legacy with t | scripts/lib/audit/discovery-fallback.mjs |
 | `REQ-correctness-d1cba15f` | The Nothing needs you headline is accepted only when total needs and unmeasured counts are both zero. | scripts/lib/dashboard/schema.mjs |
 | `REQ-correctness-d1cd41ac` | A missing, nonfinite, or negative commit distance produces an unknown freshness verdict. | scripts/lib/upstream/commands.mjs |
 | `REQ-correctness-d1edcb29` | Resolved model IDs containing a slash route to OpenRouter. | scripts/lib/arm-eval/producers/model-call.mjs |
 | `REQ-correctness-d2c9cdf6` | Python lexical preprocessing preserves newline positions so extracted imports retain their physical line numbers. | scripts/lib/arch-intent/adapters/python.mjs |
 | `REQ-correctness-d2cc188d` | The deterministic architecture fallback emits a MEDIUM finding for every mechanical boundary violation. | scripts/lib/audit/architecture-pass.mjs |
+| `REQ-correctness-d2e27c54` | Reword pairings are ignored when the referenced prior no longer exists in scope or its assertion has changed since pairing. | scripts/lib/requirements/ledger.mjs |
 | `REQ-correctness-d2e6d7e2` | Structured prompts require a string system prompt and a nonempty array of user messages with string content. | scripts/lib/audit/llm-helpers.mjs |
 | `REQ-correctness-d3179dc7` | A scored symbol requires similarityScore, which may be null or a number between -1 and 1 inclusive. | scripts/lib/symbol-index-contracts.mjs |
+| `REQ-correctness-d35bc554` | Orphan suspects include added, copied, or renamed HEAD paths and targets of imports removed by modified, deleted, or renamed callers. | scripts/lib/audit/orphan-introduced.mjs |
 | `REQ-correctness-d37a347b` | Working-tree diff resolution compares tracked changes against the selected base and includes untracked nonignored files. | scripts/lib/audit/diff-scope-resolver.mjs |
 | `REQ-correctness-d3905bcc` | The flag detector treats a detected assertKnownFlags call with a sliced argv and no explicit from option as unguarded. | scripts/check-cli-flags.mjs |
 | `REQ-correctness-d3af41f5` | A domain summary cache hit requires a positive prior symbol count and a count change no greater than 20 percent. | scripts/symbol-index/summarise-domains.mjs |
@@ -2626,18 +2737,21 @@ pie title Active invariants by kind
 | `REQ-correctness-d45d7990` | The triage CLI validates its report against the report schema before rendering or writing it. | scripts/security-triage.mjs |
 | `REQ-correctness-d49f9783` | Each contracted node starts with unavailable provenance until its declaration collection succeeds. | scripts/lib/visual/extract.mjs |
 | `REQ-correctness-d4a163b0` | Each existing canonical Markdown reference has a sync target for every skill registered as its expected consumer, even when the target is absent. | scripts/sync-shared-audit-refs.mjs |
+| `REQ-correctness-d4d57df2` | Final-review shadow campaign controls with envelopeScope 'gap' produce a semantic validation issue. | scripts/lib/comparison/controls.mjs |
 | `REQ-correctness-d4dbaede` | Each gate exemption must have a nonblank reason, a real calendar date and a recognized date source. | scripts/check-gate-poison-pills.mjs |
+| `REQ-correctness-d514271d` | Shared-stage attribution rejects explicit arm tags and derives membership from canonical arm stage declarations. | scripts/lib/audit-arms.mjs |
 | `REQ-correctness-d5187655` | A missing ledger is reported as unavailable with reason clean-checkout-sandbox, not as an available empty ledger. | scripts/lib/debt-ledger.mjs |
 | `REQ-correctness-d5317be9` | By default, an explicit push range must use the unique merge base of the supplied base and head. | scripts/lib/push-range.mjs |
 | `REQ-correctness-d591e6ca` | A graded blind ID absent from the worksheet state causes manifest generation to fail. | scripts/cheap-triager-validate.mjs |
+| `REQ-correctness-d5c47858` | A review rejects any non-null role other than adjudicator-only. | scripts/gemini-review.mjs |
 | `REQ-correctness-d5db43e1` | Deprecated model IDs are remapped before model resolution, tier classification, and model description. | scripts/lib/model-resolver.mjs |
-| `REQ-correctness-d5e41108` | Headings inside fenced code blocks are excluded from H2 section extraction. | scripts/check-context-drift.mjs |
+| `REQ-correctness-d5e41108` | H2 headings inside fenced code blocks are not treated as sections by the drift checker. | scripts/check-context-drift.mjs |
 | `REQ-correctness-d5fb6be2` | Required context subjects are excluded from changed-source required and examined counts. | scripts/lib/audit/file-coverage.mjs |
 | `REQ-correctness-d6b449e4` | React Router discovery treats a present dynamic route path as a parameter rather than a pathless layout. | scripts/lib/nav/adapters/react-router.mjs |
 | `REQ-correctness-d6d83303` | For an undeclared entry point, navigation attribution collects declared containment ancestors reachable within 12 edges. | scripts/lib/nav/model.mjs |
 | `REQ-correctness-d6e59c05` | Unexpected Git ancestry-check failures propagate instead of being classified as unrelated commits. | scripts/defect-harvest.mjs |
 | `REQ-correctness-d7789302` | Subject-file collection includes backend, frontend, shared, route, and service paths without duplicates. | scripts/lib/audit-scope.mjs |
-| `REQ-correctness-d7953145` | An override entry must specify a decision or an assertion; a note alone is insufficient. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-d7953145` | An override entry must specify a decision or replacement assertion; a note alone is invalid. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-d79f2f34` | Degenerate adjudicator baselines score both constant classifiers against the labels of the supplied sample. | scripts/lib/model-eval/adjudicator-executor.mjs |
 | `REQ-correctness-d7eb1858` | Ground-truth reads require a repository ID and validate it as a repository row ID when cloud storage is enabled. | scripts/lib/store/model-ab.mjs |
 | `REQ-correctness-d7ecff1a` | The audit.passStats writer refuses a missing, non-integer, or non-positive round without calling the store writer. | scripts/lib/audit-store-writers.mjs |
@@ -2653,16 +2767,19 @@ pie title Active invariants by kind
 | `REQ-correctness-d89ee62d` | The duplicates CLI requests one more cluster than the limit to detect truncation. | scripts/symbol-index/duplicates.mjs |
 | `REQ-correctness-d8ed314d` | The production judge validates parsed model responses against the judge pass schema before accepting them. | scripts/lib/arm-eval/judge.mjs |
 | `REQ-correctness-d8f0346d` | The default repository root for schema checks is resolved from the module location rather than the process working directory. | scripts/lib/db/schema-realization.mjs |
-| `REQ-correctness-d8f954a0` | Debt entries reject supersededBy when it equals their own topicId. | scripts/lib/schemas.mjs |
+| `REQ-correctness-d8f954a0` | A debt entry cannot have supersededBy equal to its own topicId. | scripts/lib/schemas.mjs |
 | `REQ-correctness-d909c3af` | A criterion is marked skipped only when it has matching tests and all of them are skipped. | scripts/lib/playwright-runner.mjs |
 | `REQ-correctness-d95bbd6b` | A hard-negative probe with any record at or above a candidate threshold contributes one false positive to precision. | scripts/lib/arch-memory/calibrate.mjs |
 | `REQ-correctness-d964c8d3` | A snapshot is complete only if every required scored arm has a live run and no live run for that arm reports an error. | scripts/lib/campaign/verdict.mjs |
 | `REQ-correctness-d97e9e69` | Incident rephrasing uses model output only when it contains one to three failure-mode strings of 20 to 200 characters. | scripts/lib/neighbourhood-query.mjs |
+| `REQ-correctness-d99154ad` | Invalid maintenance interval values fall back to the default unless they are finite positive integers. | scripts/maintenance-checks.mjs |
 | `REQ-correctness-d9e68c94` | Active exclusions filter cohort arm runs without duplicating runs that match multiple exclusions. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-d9f102e8` | A parsed verdict requires a nonempty worksheet row ID and confidence between zero and one inclusive. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-correctness-d9fb3101` | When both thresholds are selected, the extend threshold is strictly below the reuse threshold. | scripts/lib/arch-memory/calibrate.mjs |
 | `REQ-correctness-da2686fd` | Returned tool findings are filtered to the normalized audited file set. | scripts/lib/linter.mjs |
+| `REQ-correctness-da47d19b` | Usage aggregation validates events and groups them by run ID, role, arm ID, and candidate reference. | scripts/lib/model-eval/cost.mjs |
 | `REQ-correctness-daf2d92c` | GitHub origin lookup runs in the target repo directory rather than the caller's working directory. | scripts/check-setup.mjs |
+| `REQ-correctness-db15dcef` | Arm-set validation reports duplicate arm IDs and requires at least two scored arms. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-db57c99c` | Each mapped Python file is indexed under its most-specific matching source root. | scripts/lib/arch-intent/adapters/python.mjs |
 | `REQ-correctness-db7bb192` | resolveReferenceExtension returns an extension only for paths classified as source or declarative. | scripts/lib/plan-paths.mjs |
 | `REQ-correctness-db8809b1` | When orphan scope eligibility reports changed files but zero eligible files, the pass returns SKIPPED_INELIGIBLE. | scripts/lib/audit/orphan-pass.mjs |
@@ -2678,6 +2795,7 @@ pie title Active invariants by kind
 | `REQ-correctness-dcef40cb` | Compiler-level error findings normalize to HIGH severity and BUG classification. | scripts/lib/linter.mjs |
 | `REQ-correctness-dcf34bfe` | Findings without matching loci count as unmatchable rather than primary-only or shadow-only. | scripts/lib/finding-match.mjs |
 | `REQ-correctness-dcf76427` | The subprocess runner parses each nonempty stdout line as JSON, including a final line without a newline. | scripts/lib/subprocess.mjs |
+| `REQ-correctness-dd3689de` | DB suite exemptions must name scanned tests that mention AUDIT_DB_TEST_URL and provide a nonblank reason. | scripts/check-db-suite-enrolment.mjs |
 | `REQ-correctness-dd4dcff1` | Clustering returns unknown coverage and no clusters when there are no findings. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-correctness-ddc1491d` | The SHA-256 helper returns the full digest as lowercase hexadecimal. | scripts/lib/canonical-hash.mjs |
 | `REQ-correctness-ddc35494` | The finding embedding-space descriptor includes both the resolved provenance ID and the dimension. | scripts/lib/embed-text.mjs |
@@ -2693,13 +2811,15 @@ pie title Active invariants by kind
 | `REQ-correctness-deea076c` | Geometry drift is not emitted when matched nodes have different recorded undefined-element sequences. | scripts/lib/visual/theme-parity.mjs |
 | `REQ-correctness-df54a823` | The Stage 0 blame adapter returns null when the base reference or cached base content is unavailable. | scripts/lib/audit/stage0-relevance-context.mjs |
 | `REQ-correctness-df736ec4` | File-hash computation normalizes backslashes in manifest keys to forward slashes. | scripts/lib/sync-manifest.mjs |
+| `REQ-correctness-dfbe29c0` | The diversity count unions prospective default-variant finding and cost rows by distinct commit SHA and stage type. | scripts/lib/model-ab-decision.mjs |
 | `REQ-correctness-e048af19` | Only verified realized-schema results are cached; behind and indeterminate results are not cached. | scripts/lib/db/schema-realization.mjs |
-| `REQ-correctness-e086754e` | A contradictory gap assessment must name at least one conflicting requirement ID. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-e086754e` | A contradictory gap assessment names at least one conflicting requirement ID. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-e096fc45` | Navigation inventory entries with string IDs appear as discovered destinations even when they have no inbound edges. | scripts/lib/nav/model.mjs |
 | `REQ-correctness-e103998c` | Debt review uses authoritative entries and local-ledger budgets when constructing the review ledger. | scripts/debt-review.mjs |
 | `REQ-correctness-e10f480a` | Reachability queries restrict results to the requested repo and time window and cap sessions per persona before the overall 500-row limit. | scripts/lib/store/persona.mjs |
 | `REQ-correctness-e11747bf` | A cohort run must supply comparisonId and armId together or omit both. | scripts/lib/store/model-eval.mjs |
 | `REQ-correctness-e1484ed5` | Promotion rejects a snapshot if its live arms resolve no revision or more than one distinct revision. | scripts/lib/campaign/promote.mjs |
+| `REQ-correctness-e16673bf` | Usage event construction requires pricingModel and prices usage against it rather than the deployment ID. | scripts/lib/model-eval/cost.mjs |
 | `REQ-correctness-e18460e7` | A truncated duplicates page reports a null total; an untruncated page reports its cluster count as the total. | scripts/symbol-index/duplicates.mjs |
 | `REQ-correctness-e1e2c962` | If no local layer names a DSN and launchNamesDsn is false, DB group keys merge individually by layer precedence. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-correctness-e206539c` | Drift and duplicate-cluster adapters preserve FLOOR_UNSUPPORTED and attach the original error as cause. | scripts/lib/store/arch/neighbourhood.mjs |
@@ -2711,6 +2831,7 @@ pie title Active invariants by kind
 | `REQ-correctness-e2d099c6` | Every declared corpus case file must match a changed diff file after path normalization. | scripts/lib/model-eval/known-defect-corpus.mjs |
 | `REQ-correctness-e2de6432` | Admitted Python files are routed to the Python stage rather than parsed by ts-morph. | scripts/symbol-index/extract.mjs |
 | `REQ-correctness-e2f5f782` | Transcript construction accepts only plan and code audit modes. | scripts/lib/audit/transcript.mjs |
+| `REQ-correctness-e3003281` | When no fork information is supplied, requirement freshness is checked against files on disk. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-e3458ce8` | List extraction requires at least two distinct quoted path-shaped tokens. | scripts/lib/audit/finding-verification.mjs |
 | `REQ-correctness-e3dae1f9` | Unread changed lines for partial renders are measured against the union of ranges rendered by completed passes. | scripts/lib/audit/file-coverage.mjs |
 | `REQ-correctness-e4013c6d` | Check mode exits with status 1 when a registered canonical is missing or a discovered target differs from its rendered canonical. | scripts/sync-shared-audit-refs.mjs |
@@ -2730,7 +2851,7 @@ pie title Active invariants by kind
 | `REQ-correctness-e759abc7` | Range resolution resolves HEAD before resolving an explicit base or deriving an inferred parent. | scripts/lib/worktree-identity.mjs |
 | `REQ-correctness-e75e489b` | A nonempty finding comparison below the coverage floor returns an unknown verdict. | scripts/lib/finding-match.mjs |
 | `REQ-correctness-e784f1d2` | A populated error parameter naming something other than reasoning_effort prevents the parameter-removal retry. | scripts/lib/brainstorm/openai-adapter.mjs |
-| `REQ-correctness-e78ef2c0` | Consumer source metadata is obtained from current Git metadata rather than the potentially stale manifest stamp. | scripts/sync-to-repos.mjs |
+| `REQ-correctness-e78ef2c0` | The sync reads source Git metadata independently of the regenerated manifest. | scripts/sync-to-repos.mjs |
 | `REQ-correctness-e7aaf771` | Description budget checks report descriptions longer than 1024 characters as over budget. | scripts/lib/skill-description-lint.mjs |
 | `REQ-correctness-e7fcd17a` | A live arm's shadowError takes precedence over its error when promotion classifies the arm. | scripts/lib/campaign/promote.mjs |
 | `REQ-correctness-e8399fe6` | Automatic selection and drift lint use branch-owned changed files, excluding changes attributed to merges from the default branch. | scripts/check-plan-status.mjs |
@@ -2744,6 +2865,7 @@ pie title Active invariants by kind
 | `REQ-correctness-ea742726` | Discovery generators record provider usage even when the returned findings array is empty. | scripts/lib/audit/tiered-provider-calls.mjs |
 | `REQ-correctness-ea78c235` | A completed wave with some but not all paths eligible is recorded as partial with eligible and changed counts. | scripts/lib/audit/wave-eligibility.mjs |
 | `REQ-correctness-ea867889` | Recognized affected paths are stored using the manifest key after separator normalization and upstream-to-destination mapping. | scripts/lib/upstream/commands.mjs |
+| `REQ-correctness-ea8b1be4` | Word-overlap matching does not alias an unmatched candidate when all its newly covered provenance files were judged by the pairing pass. | scripts/lib/requirements/ledger.mjs |
 | `REQ-correctness-eaa3aa8d` | A valid batch-shaped entry that is not a complete ruling is classified as incomplete rather than unrecognised. | scripts/lib/ledger.mjs |
 | `REQ-correctness-eab61f55` | A run with zero raw findings is classified as ungradeable rather than a contract failure or acceptance. | scripts/verify-anchor-contract.mjs |
 | `REQ-correctness-eac06bb0` | Review rows use per-finding events to determine terminal outcomes, including findings outside complete snapshot clusters. | scripts/lib/dashboard/collect-campaigns.mjs |
@@ -2765,15 +2887,15 @@ pie title Active invariants by kind
 | `REQ-correctness-ed4e9418` | Azure route lineage is labeled operator-attested and its pricing sentinel is resolved when the route is resolved. | scripts/lib/model-eval/route-catalog.mjs |
 | `REQ-correctness-ed5111d7` | Ledger entry writes normalize classification and reject entries that fail persisted-entry validation. | scripts/lib/debt-ledger.mjs |
 | `REQ-correctness-ed8a2438` | When fewer extraction runs succeed than requested, high-confidence candidates are downgraded to medium. | scripts/lib/requirements/extract.mjs |
-| `REQ-correctness-ee160573` | The checker pairs AGENTS.md and CLAUDE.md only when they are in the same directory. | scripts/check-context-drift.mjs |
+| `REQ-correctness-ee160573` | Drift checks pair AGENTS.md and CLAUDE.md only when they reside in the same directory. | scripts/check-context-drift.mjs |
 | `REQ-correctness-ee25dfc4` | Dependency install outcomes are verified by rechecking package manifests, regardless of the package manager's exit status. | scripts/lib/install/deps.mjs |
 | `REQ-correctness-ee2f58ea` | Flow node IDs are unique within a valid manifest. | scripts/lib/dashboard/schema.mjs |
 | `REQ-correctness-ee52ad6b` | A non-trust-safety purpose is marked na when HIGH attribution is unavailable or it has no mapped domains. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-correctness-eea17308` | Review requires the absolute parent-variant posterior mean difference to exceed twice the sum of their posterior standard deviations. | scripts/evolve-prompts.mjs |
 | `REQ-correctness-eea739fe` | A timed-out required install with packages still missing returns 'timed-out' rather than 'failed'. | scripts/lib/install/deps.mjs |
 | `REQ-correctness-eec0ee09` | Mitigation references must contain a nonempty ref and an allowed kind, and must not contain extra fields. | scripts/lib/memory-paths.mjs |
-| `REQ-correctness-eedcdb6a` | Orphaned event pragma findings require a nonnegative integer dedupeOrdinal. | scripts/lib/schemas.mjs |
-| `REQ-correctness-ef0c3f61` | Requirement IDs must have the form REQ-<kind>-<8 lowercase hexadecimal digits>, using a recognized requirement kind. | scripts/lib/requirements/schema.mjs |
+| `REQ-correctness-eedcdb6a` | Event-wiring orphaned-pragma findings require a nonnegative integer dedupeOrdinal. | scripts/lib/schemas.mjs |
+| `REQ-correctness-ef0c3f61` | Requirement IDs use REQ-<kind>-<hash8>, where kind is an allowed requirement kind and hash8 is eight lowercase hexadecimal characters. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-ef18bb9e` | Dependency fingerprints include the four dependency maps, peerDependenciesMeta, both bundled-dependency spellings, overrides, and engines. | scripts/lib/dependency-identity.mjs |
 | `REQ-correctness-ef2d8fed` | Setting the active embedding model rejects empty, whitespace-padded, non-string, and sentinel model IDs. | scripts/lib/store/arch/snapshots.mjs |
 | `REQ-correctness-ef407a50` | A branch tag qualifies a file only when the quoted tag immediately follows an accepted path with whitespace between them. | scripts/plan-file-coverage-check.mjs |
@@ -2786,7 +2908,7 @@ pie title Active invariants by kind
 | `REQ-correctness-f071c2ab` | Omission findings hydrate triggerAnchor; other findings hydrate anchor. | scripts/lib/audit/diff-path-map.mjs |
 | `REQ-correctness-f081a570` | A fenced block closes only on a fence with the opening character, at least the opening length, and only whitespace afterward. | scripts/lib/markdown-fence-tracker.mjs |
 | `REQ-correctness-f0828568` | Unknown audit-depth values are returned as unclassified, while an absent audit-depth field remains absent. | scripts/lib/commit-trailers.mjs |
-| `REQ-correctness-f0c5dffb` | Code-render truncation is reported as unmeasured when the renderer provides no statistics. | scripts/lib/final-review/envelope.mjs |
+| `REQ-correctness-f0c5dffb` | When code-render statistics are unavailable, envelope accounting reports code truncation as unmeasured. | scripts/lib/final-review/envelope.mjs |
 | `REQ-correctness-f0c766e0` | A poison-pill contract whose command is unreachable from the check chain fails reconciliation. | scripts/check-gate-poison-pills.mjs |
 | `REQ-correctness-f0ea8be4` | Shadow overlap is calculated separately for each run and does not measure cross-run overlap. | scripts/lib/model-eval/shadow-overlap.mjs |
 | `REQ-correctness-f0fcdc7a` | Gate 7 requires exactly one correctly ordered pair of managed .gitignore block markers. | scripts/lib/sync-isolation-verify.mjs |
@@ -2802,7 +2924,6 @@ pie title Active invariants by kind
 | `REQ-correctness-f235bfd2` | Extraction exhaustivity compares the sum of the named extraction edge buckets with the total cruised edge count. | scripts/lib/symbol-index/graph-coverage.mjs |
 | `REQ-correctness-f25a9b2c` | Ground truth deduplicates eligible rows by fingerprint before applying the cursor and limit. | scripts/lib/store/model-ab.mjs |
 | `REQ-correctness-f26b6e7e` | The judge prompt labels outputs opaquely and does not add the label-to-arm mapping. | scripts/lib/arm-eval/judge.mjs |
-| `REQ-correctness-f2c0c3c6` | Registered provider-facing schemas remain free of refinements that JSON Schema cannot enforce. | scripts/lib/schemas.mjs |
 | `REQ-correctness-f33e4fe1` | Persona outcomes are unmeasured unless all four open and pending-verification counts are non-negative safe integers after numeric-string conversion. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-correctness-f3430877` | The friction fingerprint must depend on the normalized description and sorted scope tags, not their input order. | scripts/lib/memory-paths.mjs |
 | `REQ-correctness-f37d94da` | A malformed criterion clears the pending criterion so subsequent nested setup or assertion bullets cannot attach to it. | scripts/lib/plan-criteria-parser.mjs |
@@ -2810,11 +2931,12 @@ pie title Active invariants by kind
 | `REQ-correctness-f3fecf89` | Probe-set hashes are insensitive to object key order but preserve array order. | scripts/lib/arch-memory/calibrate.mjs |
 | `REQ-correctness-f40476aa` | When a banner is inserted into a file with a leading shebang, the shebang remains above the banner. | scripts/lib/sync-banner.mjs |
 | `REQ-correctness-f44eeaf6` | Worktree and index tree helpers accept only lowercase 40- or 64-hex tree IDs. | scripts/lib/vcs.mjs |
+| `REQ-correctness-f456c5f8` | Spend projection uses the candidate reference as the arm ID when a cost row has no arm ID. | scripts/lib/model-eval/cost.mjs |
 | `REQ-correctness-f466d13b` | Visual contracts reject unknown fields at the top level and in surfaces, token sources, themes, theme-apply modes and reach steps. | scripts/lib/visual/schema.mjs |
 | `REQ-correctness-f46ca41e` | Solo runs validate reasoning effort against the resolved recipient's supported tiers. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-f485db3e` | Semgrep binary unavailability and scan tool errors both require manual verification and have distinct evidence values. | scripts/security-memory/incident-status.mjs |
 | `REQ-correctness-f496ec92` | When HIGH-by-file data is absent, purpose attribution is unavailable and the unattributable count is null. | scripts/lib/dashboard/collect-telemetry.mjs |
-| `REQ-correctness-f4a53427` | Debt entries with deferredReason policy-exception require a nonempty policyRef and approver. | scripts/lib/schemas.mjs |
+| `REQ-correctness-f4a53427` | A debt entry with deferredReason policy-exception requires nonempty policyRef and approver values. | scripts/lib/schemas.mjs |
 | `REQ-correctness-f4c3dc09` | Layout overflow is reported only when a node's right edge exceeds viewport width by more than one pixel. | scripts/lib/visual/layout-physics.mjs |
 | `REQ-correctness-f4da6c8c` | The default apparatus generation model is the concrete gpt-5.6-terra pin. | scripts/solo-control-audit.mjs |
 | `REQ-correctness-f4f74d73` | Worksheet findings are hashed using the URL lookup for the session in which each finding occurred. | scripts/lib/store/persona-outcomes.mjs |
@@ -2836,6 +2958,8 @@ pie title Active invariants by kind
 | `REQ-correctness-f75638c7` | Rebuttal output is stamped with a null audit round rather than the audit round argument. | scripts/openai-audit.mjs |
 | `REQ-correctness-f75ddd23` | Campaign verdict events record the verdict as adjudication_outcome and leave ruling null. | scripts/lib/store/campaign.mjs |
 | `REQ-correctness-f777bcd9` | Code-audit context records a null audited branch when branch identity capture fails or HEAD is detached. | scripts/openai-audit.mjs |
+| `REQ-correctness-f7b10e83` | A root CLAUDE.md using the slim import produces an error if it never names AGENTS.md outside HTML comments. | scripts/check-context-drift.mjs |
+| `REQ-correctness-f7bb06ab` | Structured extraction rejects roles other than auditor and adjudicator before invoking a provider. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-correctness-f7e93179` | An auditor child exiting zero with a budgetStop body is classified as terminal. | scripts/lib/model-eval/executors.mjs |
 | `REQ-correctness-f7e99d53` | A thrown adjacency step produces failed state and retains the thrown reason even when the wave was not selected. | scripts/lib/audit/adjacency-state.mjs |
 | `REQ-correctness-f809fdc1` | CLI script discovery includes tracked and untracked non-ignored JavaScript and ESM files under scripts at nested depths. | scripts/check-cli-flags.mjs |
@@ -2847,6 +2971,7 @@ pie title Active invariants by kind
 | `REQ-correctness-f8cca27b` | Diff text parsing must handle a leading BOM and CRLF line endings. | scripts/lib/diff-annotation.mjs |
 | `REQ-correctness-f8f6e691` | After a deployment fix, the doctor warns when the live environment value differs from the value just written. | scripts/azure-doctor.mjs |
 | `REQ-correctness-f9674a37` | Only clusters from complete snapshots contribute to campaign accepted counts. | scripts/lib/campaign/verdict.mjs |
+| `REQ-correctness-f98bfe25` | Replicate and control arms do not count as scored arms. | scripts/lib/comparison/arms.mjs |
 | `REQ-correctness-f9ab1fe8` | Detailed context statistics distinguish full, truncated, budget-omitted, unreadable, and sensitive-excluded files. | scripts/lib/audit-scope.mjs |
 | `REQ-correctness-f9c470bf` | Cost reports with no accepted HIGH-equivalent findings must return null per-accepted-HIGH cost and operator-minute rates with reason `no-accepted-highs`. | scripts/lib/audit/cost-budget.mjs |
 | `REQ-correctness-f9e226b0` | When audit Azure routing is active, brainstorm requests use the configured GPT deployment as the wire model. | scripts/lib/brainstorm/openai-adapter.mjs |
@@ -2861,12 +2986,12 @@ pie title Active invariants by kind
 | `REQ-correctness-fb4130e3` | An incomplete liveness scan exits with status 1 even without --gating. | scripts/check-doc-citations.mjs |
 | `REQ-correctness-fb5663f4` | Numstat reports binary entries with zero added and deleted counts and binary set to true. | scripts/lib/vcs.mjs |
 | `REQ-correctness-fc0cf7ec` | The adjudicator accumulates usage from every provider response, including responses that require a retry. | scripts/campaign.mjs |
-| `REQ-correctness-fc29dfbf` | ProducerFindingSchema requires a classification and a non-null boolean is_reopened. | scripts/lib/schemas.mjs |
+| `REQ-correctness-fc29dfbf` | Producer findings require a classification and a non-null boolean is_reopened. | scripts/lib/schemas.mjs |
 | `REQ-correctness-fc6aa5ec` | A non-finite drift score is reported as UNKNOWN rather than classified as GREEN. | scripts/symbol-index/drift.mjs |
 | `REQ-correctness-fc97c8f2` | Precedent and legacy justify-divergence decisions resolve as divergence-justified when a pragma targets the same normalized file and symbol. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-correctness-fd316f45` | The Playwright runner reads its JSON report from a temporary file rather than subprocess stdout. | scripts/lib/playwright-runner.mjs |
+| `REQ-correctness-fd3af2b0` | Assertions longer than 200 characters are clipped to at most 200 characters and marked with an ellipsis. | scripts/lib/requirements/schema.mjs |
 | `REQ-correctness-fd8f7257` | Audit summaries are indexed separately without parsing their status as a plan status. | scripts/generate-plans-index.mjs |
-| `REQ-correctness-fd90b4b5` | The requirements ledger is marked stale when a covered file changed between its extraction SHA and HEAD. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-fdf7e9dc` | Capture groups that fail the settle or closing fingerprint verdict are excluded from evidence. | scripts/lib/visual/extract.mjs |
 | `REQ-correctness-fe1ba264` | Closing the pool waits for an in-flight initialization before draining the resulting pool. | scripts/lib/db/client.mjs |
 | `REQ-correctness-fe1c139b` | Review deadline detection excludes superseded entries and flags only valid deadlines strictly before the current time. | scripts/lib/debt-review-helpers.mjs |
@@ -2884,6 +3009,7 @@ pie title Active invariants by kind
 | `REQ-correctness-ffe0b7c4` | When cloud storage is enabled, annotation rejects notes that are not strings or contain only whitespace. | scripts/lib/store/upstream-issues.mjs |
 | `REQ-correctness-fff6eda9` | Intent embedding cache keys incorporate the redacted intent, embedding model, and dimension. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-persistence-0289dc65` | Rollback listing is scoped to one repository and orders rollback-class runs by completion time descending with nulls last. | scripts/lib/store/arch/refresh-runs.mjs |
+| `REQ-persistence-0b808e9c` | A debt entry with deferredReason deferred-followup requires a nonempty followupPr value. | scripts/lib/schemas.mjs |
 | `REQ-persistence-0d7033a9` | Acknowledgement keys depend on the document path, trimmed line text and cited path, not the line number. | scripts/lib/context-staleness.mjs |
 | `REQ-persistence-180a6868` | A non-finite or missing attempt cost is represented as null with status unpriced, not as zero. | scripts/lib/campaign/promote.mjs |
 | `REQ-persistence-1afe55ef` | New persona outcome labels accept only current-shape, 64-character lowercase hexadecimal finding hashes. | scripts/lib/store/persona-outcomes.mjs, scripts/lib/persona/audit-correlator.mjs |
@@ -2891,12 +3017,19 @@ pie title Active invariants by kind
 | `REQ-persistence-2c841acf` | Present EUR costs equal USD costs times the recorded FX rate within a tolerance of 1e-9 times max(1, absolute expected EUR). | scripts/lib/audit/usage-event.mjs |
 | `REQ-persistence-421c23c9` | Candidate IDs are derived from kind, normalized assertion text, and sorted provenance file names. | scripts/lib/requirements/extract.mjs |
 | `REQ-persistence-4a549f1d` | Shadow findings are bucketed as both or shadow-only by semantic hash against baseline findings. | scripts/lib/audit-shadow.mjs |
+| `REQ-persistence-4f2252c1` | FindingSchema and PersistedFindingV2Schema alias the canonical persisted finding schema. | scripts/lib/schemas.mjs |
 | `REQ-persistence-5d74a403` | Criteria mapping emits one item per distinct expected hash and reports unmatched tests separately as orphans. | scripts/lib/playwright-runner.mjs |
-| `REQ-persistence-77b1cfdf` | Ledger requirements, extraction candidates, and gap assessments must each have unique requirement IDs within their respective collections. | scripts/lib/requirements/schema.mjs |
+| `REQ-persistence-659a5c3f` | Each orphan finding retains the full sorted set of callers that removed an edge to it and exposes at most three as priorCallers. | scripts/lib/audit/orphan-introduced.mjs |
+| `REQ-persistence-680f0d90` | Each reviewer result carries its request fingerprint, request identity and envelope accounting. | scripts/gemini-review.mjs |
+| `REQ-persistence-8a97375d` | When a requirement loses some provenance files, dropping gone files removes the recorded hashes of its remaining provenance files. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-93d6b452` | Bedrock clients configured for different resolved AWS regions do not share a cache entry. | scripts/lib/anthropic-client.mjs |
 | `REQ-persistence-962455b6` | The scanner discovers candidate files and resolution targets from the Git index. | scripts/check-docs-refs.mjs |
-| `REQ-persistence-98890646` | The pass-result cache is cleaned up whenever a legacy audit exits, including when a wave or finalization throws. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-persistence-9c9457cd` | A debt entry with deferredReason blocked-by requires a nonempty blockedBy value. | scripts/lib/schemas.mjs |
+| `REQ-persistence-c0add3fb` | Reconciliation merges seen-in-run counts and confidence using the highest values among the candidate and matched priors. | scripts/lib/requirements/ledger.mjs |
+| `REQ-persistence-eb74d548` | Reconciliation removes a covered file's prior hash when no new hash is supplied for that file. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-f250375c` | The plans index excludes untracked top-level Markdown files and its own README from collected rows. | scripts/generate-plans-index.mjs |
+| `REQ-persistence-f6b5f003` | Manifest hashes for written payloads are derived from final outbound content rather than a later disk read. | scripts/sync-to-repos.mjs |
+| `REQ-safety-001496f6` | Canonical arm configurations are validated when the audit-arms module loads. | scripts/lib/audit-arms.mjs |
 | `REQ-safety-02481f3f` | Database pool connections set search_path to public during connection startup. | scripts/lib/db/client.mjs |
 | `REQ-safety-02f3badd` | Overflow of the Gemini billed output sum sets usageMissing and returns zero output tokens. | scripts/lib/gemini-usage.mjs |
 | `REQ-safety-21f8a97e` | An extraction run fails if every batch fails. | scripts/lib/requirements/extract.mjs |
@@ -2917,13 +3050,14 @@ pie title Active invariants by kind
 | `REQ-safety-94e09d8f` | An unreadable, invalid JSON, or schema-invalid observed-graph envelope makes the coverage gate exit 1. | scripts/arch-coverage-gate.mjs |
 | `REQ-safety-ca172478` | A custom viewport flag must have integer dimensions in WxH format, with each dimension between 320 and 4096 inclusive. | scripts/lib/device-presets.mjs |
 | `REQ-safety-d5302bf9` | When push changes cannot be determined, automatic selection receives null rather than an empty changed-file list. | scripts/check-plan-status.mjs |
-| `REQ-safety-d67141fd` | V3 producer anchors restrict diffPathId to the IDs supplied to the schema factory. | scripts/lib/schemas.mjs |
+| `REQ-safety-d67141fd` | A V3 producer anchor's diffPathId must be one of the IDs supplied to the schema factory. | scripts/lib/schemas.mjs |
+| `REQ-safety-d7e1964c` | The orphan detector rejects scope or HEAD graph inputs that fail their respective schemas. | scripts/lib/audit/orphan-introduced.mjs |
 | `REQ-safety-de6e9566` | A staleness check is unverifiable when the file is empty, no lines have dates, or no lines cite a resolved path. | scripts/lib/context-staleness.mjs |
 | `REQ-safety-f32c38e0` | Manifest-dependent gates fail preflight when the consumer manifest is missing, invalid JSON, or schema-invalid. | scripts/lib/sync-isolation-verify.mjs |
 | `REQ-security-9244037f` | Detectors accept only the regex kind, a nonempty pattern, and at least one nonempty glob. | scripts/lib/audit/detector.mjs |
 | `REQ-security-a81a1998` | Persona outcome summaries and worksheets select sessions by repository ID when supplied, otherwise by repository name. | scripts/lib/store/persona-outcomes.mjs |
 
-### behavioural (771)
+### behavioural (807)
 
 | ID | Assertion | Governs |
 |---|---|---|
@@ -2939,7 +3073,6 @@ pie title Active invariants by kind
 | `REQ-behavioural-0678b3cc` | Outcome resolution requests quickfix_hit, arch_memory_band, convergence_predict, and pass_selection decisions. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-behavioural-068c9d98` | An archive export failure is logged without failing an otherwise completed session. | scripts/lib/arm-eval/run.mjs |
 | `REQ-behavioural-077ab716` | Plan-run registration returns null identifiers when cloud storage is disabled or no repository profile is provided. | scripts/lib/audit/plan-audit-cloud.mjs |
-| `REQ-behavioural-07bc8c96` | An empty requirements ledger produces an empty, degraded requirements context. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-07c1be5a` | The identity git runner retries a timed-out or signaled probe once and returns the second result without further retries. | scripts/lib/worktree-identity.mjs |
 | `REQ-behavioural-07cb2763` | Bandit selection tries exact context, then size context, then global context, using the first bucket meeting the sample threshold. | scripts/bandit.mjs |
 | `REQ-behavioural-07cfa257` | Git history search queries commit messages, net content changes, and changed lines across all refs. | scripts/explain-history.mjs |
@@ -2965,15 +3098,15 @@ pie title Active invariants by kind
 | `REQ-behavioural-0be9127a` | A deletion-only push skips the audit, plan-status gate, and local hook after launching available opportunistic maintenance. | scripts/install-prepush-hook.mjs |
 | `REQ-behavioural-0c2215a5` | The manifest builder resolves the consumer root from SURFACES_ROOT when set and otherwise from the working directory. | scripts/build-surfaces-manifest.mjs |
 | `REQ-behavioural-0d7c6e04` | JSON source paths are classified as co-owned only when their destination equals their normalized source path. | scripts/lib/sync-path-map.mjs |
-| `REQ-behavioural-0dab221e` | Warnings without errors make the CLI exit with status 2 normally and status 1 in strict mode. | scripts/check-context-drift.mjs |
+| `REQ-behavioural-0dab221e` | Warning-only drift reports exit 2 normally and 1 in strict mode. | scripts/check-context-drift.mjs |
 | `REQ-behavioural-0de52b9d` | The all-shadow-failure reason breakdown includes failures with an error even when the legacy pipeline also failed. | scripts/lib/audit/tiered-shadow-summary.mjs |
-| `REQ-behavioural-0f70b618` | Status mode reports the saved heartbeat without executing maintenance checks. | scripts/maintenance-checks.mjs |
+| `REQ-behavioural-0f70b618` | Status mode reads and reports the heartbeat without running maintenance checks. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-103b0255` | Unless --force is supplied, assessment skips when the configured run interval has not elapsed. | scripts/meta-assess.mjs |
 | `REQ-behavioural-108b5b92` | A debt embedding persistence failure does not turn a successful debt entry upsert into a failure. | scripts/lib/store/debt.mjs |
 | `REQ-behavioural-10a17bc6` | The final result includes path-rule details when their status is partial or unmeasured. | scripts/lib/audit/run-finalization.mjs |
 | `REQ-behavioural-10b6fb3e` | readClassifiedFile opens the accepted canonical path read-only and reads its content as UTF-8 from the resulting descriptor. | scripts/lib/path-validation.mjs |
 | `REQ-behavioural-10f47627` | A missing cloud run is reported as a gate-evidence gap only when cloud recording is enabled and the run is not observation-only. | scripts/lib/audit/gate-evidence.mjs |
-| `REQ-behavioural-10f595ec` | An accept override gives a reconciled requirement active status even when its identity or gap would otherwise require review. | scripts/lib/requirements/ledger.mjs |
+| `REQ-behavioural-10f595ec` | An accept override sets a reconciled requirement's status to active even when its identity is ambiguous or its gap requires review. | scripts/lib/requirements/ledger.mjs |
 | `REQ-behavioural-114c6bdd` | The deterministic architecture fallback emits unmapped-file findings only for paths starting with src/ or scripts/. | scripts/lib/audit/architecture-pass.mjs |
 | `REQ-behavioural-1216c593` | If repository identity cannot be resolved in auto mode, assessment outcome resolution falls back to local data. | scripts/meta-assess.mjs |
 | `REQ-behavioural-123f13af` | The duplication analysis override bypasses Git diff resolution. | scripts/lib/audit/duplication-pass.mjs |
@@ -2981,7 +3114,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-12f0ec0f` | Python dependency violations are deduplicated by source and target file and sorted by those paths. | scripts/lib/arch-intent/adapters/python.mjs |
 | `REQ-behavioural-142eaf93` | Message composition normalizes CRLF, strips trailing horizontal whitespace from lines and ends the message with a newline. | scripts/lib/commit-trailers.mjs |
 | `REQ-behavioural-1481ebb5` | Malformed extraction items are dropped without failing an otherwise successful batch. | scripts/lib/requirements/extract.mjs |
-| `REQ-behavioural-14c580df` | A requirement seen in fewer than two runs is inferred-only unless an accept override or review condition takes precedence. | scripts/lib/requirements/ledger.mjs |
+| `REQ-behavioural-14c580df` | Without an accept override or review condition, a requirement seen in fewer than two runs is inferred-only. | scripts/lib/requirements/ledger.mjs |
 | `REQ-behavioural-14dc246f` | Top-level efficacy configuration keys beginning with an underscore are ignored before strict validation. | scripts/lib/efficacy-lints.mjs |
 | `REQ-behavioural-1507e379` | Replay accepts only pass_selection, convergence_predict, and arch_memory_band as decision types. | scripts/learning/replay.mjs |
 | `REQ-behavioural-156d3197` | Evolution selects the eligible pass with the lowest EWR. | scripts/evolve-prompts.mjs |
@@ -2997,14 +3130,15 @@ pie title Active invariants by kind
 | `REQ-behavioural-198225ac` | Device description resolution uses the first matching pattern and defaults to desktop when no fallback is supplied. | scripts/lib/device-presets.mjs |
 | `REQ-behavioural-19c2a06c` | An unset or empty CLAUDE_BACKEND selects the SDK backend. | scripts/lib/anthropic-client.mjs |
 | `REQ-behavioural-1a27b16e` | In JSON mode the version checker emits structured verdicts on stdout and suppresses human-readable warnings. | scripts/check-audit-tool-version.mjs |
-| `REQ-behavioural-1a5e67bd` | A consumer without package.json receives an advisory rather than being rejected for lacking a Node runtime. | scripts/sync-to-repos.mjs |
+| `REQ-behavioural-1a5e67bd` | A tier-2 consumer produces a runtime warning but is not rejected solely for lacking package.json. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-1ab18740` | A failed consultation is recorded as a probe error without stopping the remaining consultations. | scripts/lib/arch-memory/calibrate.mjs |
-| `REQ-behavioural-1b198569` | Opportunistic mode runs checks only when AUDIT_LOOP_WEEKLY_MAINTENANCE equals '1'. | scripts/maintenance-checks.mjs |
+| `REQ-behavioural-1b198569` | Opportunistic maintenance runs checks only when AUDIT_LOOP_WEEKLY_MAINTENANCE is exactly 1. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-1befeae1` | The worksheet includes unlabeled findings from scanned sessions and open fixed or stale findings observed in the latest session. | scripts/lib/store/persona-outcomes.mjs |
 | `REQ-behavioural-1bfcf625` | The docs placement check excludes directories and other non-regular entries from its root file check. | scripts/check-docs-placement.mjs |
 | `REQ-behavioural-1c72e19e` | The default staleness report excludes acknowledged rows from flagged results while retaining them as suppressed results. | scripts/context-staleness.mjs |
 | `REQ-behavioural-1ce1943c` | An active Azure profile with a blank embedding deployment produces a warning rather than a failure. | scripts/check-setup.mjs |
 | `REQ-behavioural-1cfee1d9` | File and principle debt clusters use each entry's first affected file or principle and omit unknown groups. | scripts/lib/debt-review-helpers.mjs |
+| `REQ-behavioural-1d0c9483` | Structured extraction retries malformed provider output at most once and reports whether a successful result required a retry. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-behavioural-1d0d0f7c` | Finding pairs are accepted greedily by descending similarity, with primary and shadow hashes as ascending tie breakers. | scripts/lib/finding-match.mjs |
 | `REQ-behavioural-1d7b464a` | Staleness tracking excludes generated documents, plan audit summaries, terminal plans and parked plans. | scripts/lib/context-staleness.mjs |
 | `REQ-behavioural-1dd30486` | Gate 9 reports non-inert, unverifiable findings in consumer-owned skills without failing solely for those findings. | scripts/lib/sync-isolation-verify.mjs |
@@ -3012,6 +3146,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-1e04ab26` | When friction items exist, the digest caps friction, triage, no-brainer, and stale items at 3, 2, 2, and 0 respectively. | scripts/learning/weekly-review.mjs |
 | `REQ-behavioural-1e108dce` | Round one resolves to an explicit unblocked detector result with zero checks. | scripts/lib/audit/convergence.mjs |
 | `REQ-behavioural-1e6f2ee6` | readFileOrDie reports a missing resolved path and exits with status 1. | scripts/lib/file-io.mjs |
+| `REQ-behavioural-1ea0dd77` | Importing the reviewer module does not automatically run its CLI. | scripts/gemini-review.mjs |
 | `REQ-behavioural-1ea7ca7d` | The installer recognizes both the current management marker and the legacy management marker. | scripts/install-prepush-hook.mjs |
 | `REQ-behavioural-1f3ca3eb` | The default age threshold is six hours for pre-push sandboxes and 24 hours for consumer snapshots. | scripts/lib/prepush-sandbox-cleanup.mjs |
 | `REQ-behavioural-1f42581f` | The freshness CLI exits 1 for error findings and exits 2 for warning findings unless --strict changes the warning exit to 1. | scripts/check-model-freshness.mjs |
@@ -3021,6 +3156,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-2032d99b` | Compact skill markdown marks skills with disabled model invocation with a lock. | scripts/skills-help.mjs |
 | `REQ-behavioural-203af5ff` | Zero-finding reports include only non-solo arms whose shadow ran and whose shadow-only count is zero or missing. | scripts/lib/bakeoff/summary.mjs |
 | `REQ-behavioural-20a15c33` | When the resolved AUDIT_DB_URL is unset, the audit database check warns and does not query tables. | scripts/check-setup.mjs |
+| `REQ-behavioural-20e94758` | Argument errors print a diagnostic without a stack trace and exit with status 2. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-211ae092` | Changes confined to package.json fields outside DEPENDENCY_FIELDS do not change the dependency fingerprint. | scripts/lib/dependency-identity.mjs |
 | `REQ-behavioural-218bedae` | Memory and agent-context scans cannot be combined with each other or with named documents. | scripts/check-doc-citations.mjs |
 | `REQ-behavioural-21bd8e05` | Adjacency analysis injection takes precedence over resolving the audit base commit. | scripts/lib/audit/adjacency-pass.mjs |
@@ -3079,17 +3215,20 @@ pie title Active invariants by kind
 | `REQ-behavioural-30f8e2e3` | A skill's manifest summary falls back to its name when no description summary is extracted. | scripts/build-manifest.mjs |
 | `REQ-behavioural-3122c782` | Reference parsing preserves fields inside non-null navAudit, visualAudit, and campaigns payloads. | scripts/lib/dashboard/schema.mjs |
 | `REQ-behavioural-314050bd` | Symbol neighbourhood calls treat an empty kind filter as no filter and default k to 50. | scripts/lib/db/rpc.mjs |
+| `REQ-behavioural-31fc4174` | Toggle reads distinguish absent, unreadable, malformed, and valid files. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-behavioural-325c17dc` | Incident lookup warns when the security strategy file is more than five seconds newer than the recorded incident refresh. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-behavioural-327ae783` | Quickfix patterns named in the caller's skip set do not produce matches. | scripts/lib/quickfix-patterns.mjs |
 | `REQ-behavioural-32f194fe` | A mechanical-dismissal ledger write failure is logged and does not abort Stage 1 triage. | scripts/lib/audit/stage1-triage.mjs |
+| `REQ-behavioural-331af141` | Gap findings are ordered by severity, then file, then category before budget-based omission. | scripts/lib/final-review/gap-projection.mjs |
 | `REQ-behavioural-3339691a` | EOL pin derivation emits only globs that cover a destination, in the configured glob order. | scripts/lib/sync-eol-pins.mjs |
-| `REQ-behavioural-347cc4d2` | Schema-guided clamping traverses the first anyOf or oneOf branch matching the value's shape. | scripts/lib/schemas.mjs |
+| `REQ-behavioural-347cc4d2` | The JSON Schema limit clamp traverses the first anyOf or oneOf branch matching the value's shape. | scripts/lib/schemas.mjs |
 | `REQ-behavioural-348df364` | A save topic that differs from the recorded round topic produces a warning but is still passed to the insight store. | scripts/brainstorm-round.mjs |
 | `REQ-behavioural-35299cff` | The truncated-response message identifies the response as incomplete and includes the supplied remedy or a default depth-or-token remedy. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-behavioural-36901e0a` | Outside a Git worktree, local .env discovery searches the current directory and its ancestors for the nearest existing .env. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-behavioural-36bdfc26` | A duplication justification suppresses a candidate when its target file and symbol match any retained match. | scripts/lib/audit/duplication-detector.mjs |
+| `REQ-behavioural-36d35de8` | Gap classification returns an empty list for a non-array or empty candidate input without calling the provider. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-behavioural-371dfe78` | Adjacency enumeration examines only top-level statements of each selected conditional branch. | scripts/lib/audit/adjacency-detector.mjs |
-| `REQ-behavioural-375593d3` | Schema-guided clamping truncates oversized non-enum strings and slices oversized arrays to their declared limits. | scripts/lib/schemas.mjs |
+| `REQ-behavioural-375593d3` | The JSON Schema limit clamp truncates overlong non-enum strings and slices arrays exceeding maxItems. | scripts/lib/schemas.mjs |
 | `REQ-behavioural-381b3995` | Outside bootstrap mode, a missing visual contract causes exit code 3. | scripts/visual-audit.mjs |
 | `REQ-behavioural-384884cf` | When cache seeding is used, the selected seed unit finishes before the remaining units are dispatched. | scripts/lib/audit/map-reduce-scheduler.mjs |
 | `REQ-behavioural-39568173` | When infrastructure is admitted, full-scope review adds eligible changed infrastructure files even if transcript code_files is absent. | scripts/lib/final-review/scope.mjs |
@@ -3103,7 +3242,8 @@ pie title Active invariants by kind
 | `REQ-behavioural-3a0f6c80` | Absent a linter failure, error findings yield exit 1, warnings without errors yield exit 2, and info-only findings yield exit 0. | scripts/claudemd-lint.mjs |
 | `REQ-behavioural-3a2724d6` | Architecture-pass findings retain their original categories during architecture-category normalization. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-behavioural-3abb08c6` | After a capture write, uncaptured deferrals and corrupt round ledgers found by the trail scan are reported as warnings. | scripts/debt-auto-capture.mjs |
-| `REQ-behavioural-3b4038f2` | The audit reports scope files rejected by the scope merger to standard error. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-behavioural-3b151040` | Reconcile proceeds without gap assessments when the gaps file is absent or invalid, and reports the condition. | scripts/requirements.mjs |
+| `REQ-behavioural-3b4038f2` | Rejected scope files are reported on stderr rather than silently dropped. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-behavioural-3b55b16c` | The default probe loads the committed anchor-contract fixture bundle rather than a historical revision. | scripts/verify-anchor-contract.mjs |
 | `REQ-behavioural-3b9806dc` | Each project-scoped tool runs at most once per resolved project and runs projects serially. | scripts/lib/linter.mjs |
 | `REQ-behavioural-3baf31fe` | SAST triage consumes an operator-supplied SARIF file rather than executing a scanner. | scripts/security-triage.mjs |
@@ -3133,14 +3273,16 @@ pie title Active invariants by kind
 | `REQ-behavioural-4317b5fe` | Collection requires existing transcript and plan paths unless progress or help is requested. | scripts/bakeoff-collect.mjs |
 | `REQ-behavioural-43608b34` | An unresolvable base returns SKIPPED_NO_BASELINE with no changed files. | scripts/lib/audit/diff-scope-resolver.mjs |
 | `REQ-behavioural-43610603` | Each lock acquisition permits at most one successful stale recovery before acquiring or failing. | scripts/lib/file-lock.mjs |
+| `REQ-behavioural-4373a814` | Full-scope envelope assembly renders the supplied code paths once and applies no envelope character budget. | scripts/lib/final-review/envelope.mjs |
 | `REQ-behavioural-4376bc3b` | Adding request cost preserves an existing costUsd value, including null. | scripts/lib/model-pricing.mjs |
 | `REQ-behavioural-43836e3a` | Visual findings are partitioned by the truthiness of their gateEligible field. | scripts/lib/visual/drift.mjs |
 | `REQ-behavioural-441da13e` | A visual divergence with no first-seen lookup result uses the head commit date as its first-seen date. | scripts/lib/visual/drift.mjs |
 | `REQ-behavioural-44881f0f` | When no database pool is configured, --check-drift reports a skip and exits successfully. | scripts/setup-postgres.mjs |
 | `REQ-behavioural-44c92d03` | If run ID resolution fails, the audit-run collector returns null data without querying cloud state or the store. | scripts/lib/dashboard/collect-audit-run.mjs |
+| `REQ-behavioural-44e72294` | Admitted scope files can enter the audit even when the plan does not reference them. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-behavioural-454dad36` | The rendered requirements map warns when any ledger requirement has a degraded gap assessment. | scripts/lib/requirements/render.mjs |
 | `REQ-behavioural-463d87e5` | Non-exact module resolution probes supported file extensions before directory index files. | scripts/lib/module-graph.mjs |
 | `REQ-behavioural-46ac10fa` | A surveyed sandbox with a provably dead owner and no preservation marker is eligible for sweeping immediately. | scripts/lib/prepush-sandbox-cleanup.mjs |
-| `REQ-behavioural-46c2fdba` | Replacing a clipped assertion with a complete one restores checkability when the row recorded that it was checkable if whole. | scripts/lib/requirements/schema.mjs |
 | `REQ-behavioural-46c8ae46` | Manifest generation skips skill directories without SKILL.md. | scripts/build-manifest.mjs |
 | `REQ-behavioural-4779043c` | When an output file is specified, code-audit presentation writes the result through writeOutput instead of printing JSON to stdout. | scripts/openai-audit.mjs |
 | `REQ-behavioural-47791b1f` | GPT trigger resolution consults the bandit only when neither deterministic nor exploration firing occurred. | scripts/lib/audit/gpt-sentinel-trigger.mjs |
@@ -3159,7 +3301,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-4cd1a02a` | Node modules lookup returns null when no existing node_modules path is found up to the filesystem root. | scripts/lib/node-modules-resolver.mjs |
 | `REQ-behavioural-4d3a82ee` | A nonempty explicit file allowlist takes precedence over diff recomputation. | scripts/lib/audit-scope.mjs |
 | `REQ-behavioural-4d7fc6d7` | Bandit selection chooses only underexplored candidates while any candidate has fewer than the configured minimum pulls. | scripts/bandit.mjs |
-| `REQ-behavioural-4da91b11` | In-scope requirements are ranked by exact target match, then target glob match, then directly imported file. | scripts/lib/requirements/context.mjs |
+| `REQ-behavioural-4da91b11` | Requirements are ranked by exact target match before glob match, and glob match before direct imported-file match. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-4e0c4481` | When no scripts ancestor exists, the repo-root guard returns without checking cwd. | scripts/lib/assert-repo-root.mjs |
 | `REQ-behavioural-4e0e7699` | Explicit identity flags take precedence over audit evidence, including when the flags form an incomplete expectation. | scripts/lib/worktree-identity.mjs |
 | `REQ-behavioural-4e153f34` | Session and persistent debt ledger entries are merged for re-raise suppression. | scripts/lib/audit/finding-assembly.mjs |
@@ -3190,7 +3332,9 @@ pie title Active invariants by kind
 | `REQ-behavioural-576c8c0a` | Autofix reports malformed non-object findings as skipped instead of silently dropping them. | scripts/lib/claudemd/autofix.mjs |
 | `REQ-behavioural-5793a84a` | When Git inventory fails, C# detection falls back to the repository filesystem inventory. | scripts/lib/repo-stack.mjs |
 | `REQ-behavioural-592cf3dc` | The discovery evaluation rejects unknown CLI flags with exit code 2. | scripts/model-eval-discovery.mjs |
+| `REQ-behavioural-596e049e` | Structured extraction forwards the caller's cancellation signal and dials to each provider invocation. | scripts/lib/model-eval/structured-extractor.mjs |
 | `REQ-behavioural-5a00ed46` | Scope exclusions match dotfiles as well as other paths. | scripts/openai-audit.mjs |
+| `REQ-behavioural-5a178eb8` | Coverage notes list at most 25 incompletely examined files and report any additional recorded files. | scripts/lib/final-review/envelope.mjs |
 | `REQ-behavioural-5a5c10f7` | Instruction scanning excludes paths identified as ignored and untracked unless respectGitignore is false. | scripts/lib/claudemd/file-scanner.mjs |
 | `REQ-behavioural-5a6175ee` | Container workload steps disable Postgres SSL through both AUDIT_DB_SSL_MODE and PGSSLMODE. | scripts/db-test-container.mjs |
 | `REQ-behavioural-5a676cce` | Pre-existing findings are displayed under a separate heading from in-diff findings. | scripts/lib/findings-format.mjs |
@@ -3211,6 +3355,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-5fb34e71` | A populated neighbourhood callout shows at most five records and includes all supplied records in its appendix. | scripts/lib/arch-render.mjs |
 | `REQ-behavioural-62735204` | Security statistics query failures must return the empty cloud:false result and log the failure to stderr. | scripts/lib/store/security.mjs |
 | `REQ-behavioural-62a14773` | When findings exist but none are labelled, the outcomes CLI includes a diagnostic warning in stdout JSON. | scripts/write-code-outcomes.mjs |
+| `REQ-behavioural-62b0c320` | Legacy-surface inspection failures are advisory and do not abort the sync. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-62cad97a` | With --no-op-if-empty, debt-comment output is suppressed when touched debt is below threshold and recurring debt is empty. | scripts/debt-pr-comment.mjs |
 | `REQ-behavioural-62e657eb` | A non-conformant judge answer is retried with corrective feedback requesting a complete response. | scripts/lib/arm-eval/judge.mjs |
 | `REQ-behavioural-630e061f` | Every eligible symbol is emitted with its resulting purposeSummary, including null when unresolved. | scripts/symbol-index/summarise.mjs |
@@ -3220,6 +3365,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-644b076f` | A successful shadow observation read marks the result truncated when the returned row count equals the requested limit. | scripts/lib/store/tiered-shadow.mjs |
 | `REQ-behavioural-64f47ece` | Every V2 pass prompt includes the evidence contract, including the fallback prompt for unknown pass names. | scripts/lib/prompt-seeds.mjs |
 | `REQ-behavioural-656a665c` | Skills-help JSON wraps a skill list in a skills property but emits a detail result as a single skill object. | scripts/skills-help.mjs |
+| `REQ-behavioural-657dce32` | A gap projection retains at least one finding when the primary reported findings, even if that exceeds the requested budget. | scripts/lib/final-review/gap-projection.mjs |
 | `REQ-behavioural-6644ba3e` | The probe defaults to three runs per generator and permits any positive integer run count. | scripts/verify-anchor-contract.mjs |
 | `REQ-behavioural-6696d363` | The docs placement check rejects format values other than json with exit code 2. | scripts/check-docs-placement.mjs |
 | `REQ-behavioural-6759ad00` | A failed active-snapshot lookup does not prevent an otherwise valid interactive embedding fix. | scripts/azure-doctor.mjs |
@@ -3232,15 +3378,16 @@ pie title Active invariants by kind
 | `REQ-behavioural-693c8197` | The coverage gate returns exit code 2 for degraded or unverified verdicts only when enforcement is enabled. | scripts/lib/symbol-index/graph-verdict.mjs |
 | `REQ-behavioural-69412f45` | Prunable-run selection is global across repositories and filters by status or retention class. | scripts/lib/store/arch/refresh-runs.mjs |
 | `REQ-behavioural-695df65f` | When cloud is disabled, the audit-run collector returns cloud_disabled without querying run metadata or findings. | scripts/lib/dashboard/collect-audit-run.mjs |
+| `REQ-behavioural-69ab7895` | Inferred-only requirements are eligible for display only in planned code audits and only at exact-match rank. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-6a95e9e5` | The RLS check accepts both --format=json and --format json for JSON output. | scripts/check-rls.mjs |
-| `REQ-behavioural-6ab47d10` | normalizeClassificationEnvelope adds the default unavailable reason when an object has neither a truthy classification nor a nonblank reason. | scripts/lib/schemas.mjs |
+| `REQ-behavioural-6ab47d10` | normalizeClassificationEnvelope supplies not-provided-by-capture-source when an object lacks both a truthy classification and a nonblank unavailability reason. | scripts/lib/schemas.mjs |
 | `REQ-behavioural-6af97928` | An active pending-shadow uniqueness violation is reported as EvalRunAlreadyActiveError. | scripts/lib/store/model-eval.mjs |
 | `REQ-behavioural-6b2a73f5` | The production clean-region adapter returns the first new finding as a missed candidate when new_findings is nonempty. | scripts/lib/audit/final-adjudication.mjs |
 | `REQ-behavioural-6b388195` | Importing the schema fixture generator does not run its database preflight or generate a fixture. | scripts/postgres-parity/generate-expected-schema.mjs |
 | `REQ-behavioural-6bde85e3` | The dashboard warns when the cloud observation read was truncated. | scripts/lib/dashboard/sections/tiered-shadow.mjs |
 | `REQ-behavioural-6c108634` | Shared visible-token budgets are 400 for shallow, 800 for standard, and 1600 for deep. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-behavioural-6c42142e` | Skill entry-point collection includes existing top-level scripts named by skill documents only when no npm command mentions their path. | scripts/lib/dashboard/collect-cli.mjs |
-| `REQ-behavioural-6cc3a903` | AGENTS.md size and kernel checks run whether or not a CLAUDE.md exists in the same directory. | scripts/check-context-drift.mjs |
+| `REQ-behavioural-6cc3a903` | AGENTS.md size and kernel checks run even when no CLAUDE.md exists in the same directory. | scripts/check-context-drift.mjs |
 | `REQ-behavioural-6d6831b7` | When finish runs, an enabled existing consumer-local hook can refuse the push with its own exit status. | scripts/install-prepush-hook.mjs |
 | `REQ-behavioural-6d882613` | Symbol copy-forward retains the prior domain tag when the retag callback returns a falsy value. | scripts/lib/store/arch/symbols.mjs |
 | `REQ-behavioural-6d96dfc8` | When an adjudicator promotion has an active shadow run, it checks or finalizes that run instead of starting a new ground-truth check. | scripts/model-eval-adjudicator.mjs |
@@ -3265,7 +3412,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-7533ebe6` | The event-wiring pass processes raw findings with the ledger and plan content before converting survivors to standard findings. | scripts/lib/audit/event-wiring-pass.mjs |
 | `REQ-behavioural-756d517a` | The Mermaid linter warns about recognized unquoted labels containing <br or non-ASCII characters outside state diagrams. | scripts/lint-plan-mermaid.mjs |
 | `REQ-behavioural-758f91ca` | The shadowing skill surfaces are .github/skills and .agents/skills, and the live surface is .claude/skills. | scripts/lib/skill-surface-identity.mjs |
-| `REQ-behavioural-7673d6d4` | Retired configuration produces an error in strict mode and a warning in non-strict mode. | scripts/check-context-drift.mjs |
+| `REQ-behavioural-761eee03` | normalizeClassificationEnvelope returns null and non-object inputs unchanged. | scripts/lib/schemas.mjs |
 | `REQ-behavioural-76a2a40a` | The filesystem inventory fallback excludes dependency, build, cache, and audit directories listed by the module. | scripts/lib/arch-intent/adapter-contract.mjs |
 | `REQ-behavioural-76b5b556` | The adjudicator prompt directs the model to verify plan-document claims against the plan text rather than reject them for being prose. | scripts/lib/campaign/adjudicate.mjs |
 | `REQ-behavioural-76bc680e` | Pool construction announces the store descriptor on stderr rather than stdout. | scripts/lib/db/client.mjs |
@@ -3305,15 +3452,15 @@ pie title Active invariants by kind
 | `REQ-behavioural-7fd5ca8e` | A judge session rejects fewer than two outputs. | scripts/lib/arm-eval/judge.mjs |
 | `REQ-behavioural-80398884` | A declined live write that is not applied is reported as skipped, including when envelope creation is unavailable. | scripts/lib/durable-write.mjs |
 | `REQ-behavioural-8077825d` | Issue listings are unscoped by repository unless a repoId filter is supplied. | scripts/lib/store/upstream-issues.mjs |
-| `REQ-behavioural-809c3de3` | Reduced envelope trimming removes debt before transcript rounds and removes oldest transcript rounds before code files. | scripts/lib/final-review/envelope.mjs |
 | `REQ-behavioural-80d574c8` | Replay defaults to JSON output and accepts only json or markdown as a supplied format. | scripts/learning/replay.mjs |
 | `REQ-behavioural-8126ae31` | Providers other than azure-claude and openai receive null reasoning effort from provider-call resolution. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-behavioural-812edaed` | Adjacency candidate findings are quick fixes and are never marked reopened. | scripts/lib/audit/adjacency-report.mjs |
-| `REQ-behavioural-81340b4e` | Ownership sidecar and watermark write failures are reported without failing an otherwise successful sync. | scripts/sync-to-repos.mjs |
+| `REQ-behavioural-81340b4e` | Ownership sidecar and watermark write failures are reported but do not themselves fail a successful payload sync. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-815177fb` | Mermaid lint warnings alone do not cause a nonzero exit; errors cause exit 1. | scripts/lint-plan-mermaid.mjs |
 | `REQ-behavioural-81532c5c` | Full-DOM collection is opt-in and runs only for the base capture group. | scripts/lib/visual/extract.mjs |
 | `REQ-behavioural-817154ee` | Active Azure configuration defaults model catalog refresh to skip only when MODEL_CATALOG_REFRESH is unset. | scripts/lib/config.mjs |
 | `REQ-behavioural-81c1fe3e` | Fuzzy discovery runs only when fewer than five regex-extracted citations resolve before fuzzy discovery. | scripts/lib/plan-paths.mjs |
+| `REQ-behavioural-8299e424` | Unexpected exceptions during skill-shadow inspection produce a warning rather than aborting the whole sync. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-82d9805c` | The verdict command exits with code 3 when cohort evidence cannot be read or the decision is not eligible. | scripts/campaign.mjs |
 | `REQ-behavioural-830f9679` | Ledger capture selects entries whose ruling is defer and does not capture other rulings. | scripts/debt-auto-capture.mjs |
 | `REQ-behavioural-83fc8363` | When no contract theme matches the requested names, extraction uses a default theme. | scripts/lib/visual/extract.mjs |
@@ -3333,13 +3480,14 @@ pie title Active invariants by kind
 | `REQ-behavioural-8863ec14` | A failed contamination count leaves the ground-truth rows available and reports the count as null. | scripts/lib/store/model-ab.mjs |
 | `REQ-behavioural-8906059e` | A local outcome write without an idempotency key appends without consulting the finalized marker. | scripts/lib/outcome-sync.mjs |
 | `REQ-behavioural-89515428` | Unsupported provider or logical-tier combinations return null from sentinelForTier. | scripts/lib/model-resolver.mjs |
-| `REQ-behavioural-89574085` | The managed .gitignore block includes the consumer's declared extra ignore patterns. | scripts/sync-to-repos.mjs |
+| `REQ-behavioural-89574085` | Consumer-declared gitignore patterns are included in the managed .gitignore block. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-8b1f47f7` | Banner injection leaves content unchanged when the destination does not start with scripts/.claude-skills/. | scripts/lib/sync-banner.mjs |
 | `REQ-behavioural-8b28981e` | In select mode, stdout contains only the selected repo-relative path followed by a newline, or nothing. | scripts/check-plan-status.mjs |
 | `REQ-behavioural-8c00ffc7` | A completed consistency run returns exit code 0 when canary expectations pass and 2 when they fail. | scripts/persona-consistency-run.mjs |
 | `REQ-behavioural-8c54a6bb` | The scanner extracts docs Markdown citations from every non-excluded text file it scans. | scripts/check-docs-refs.mjs |
 | `REQ-behavioural-8c798449` | Nav bootstrap continues without persona seeds when the reachability evidence reader fails. | scripts/nav-audit.mjs |
 | `REQ-behavioural-8cc09d12` | The plan-paths CLI exits unsuccessfully when no plan file is supplied or the plan file cannot be read. | scripts/lib/plan-paths.mjs |
+| `REQ-behavioural-8cf1a241` | The shape profile exposes package-manager ambiguity and invalid-declaration status separately from the selected package-manager name. | scripts/lib/fit-check/detect.mjs |
 | `REQ-behavioural-8d03e30e` | A GPT generator must be invoked only when both an adapter is supplied and the caller-provided trigger decision fires, and otherwise must record a skipped outcome with the applicable reason. | scripts/lib/audit/discovery-portfolio.mjs |
 | `REQ-behavioural-8d209063` | A wont_fix transition requires a nonblank note. | scripts/lib/upstream/commands.mjs |
 | `REQ-behavioural-8d3dff06` | Oversized context files without changed-line ranges use a whole-line head cut as their base render. | scripts/lib/audit-scope.mjs |
@@ -3354,6 +3502,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-90d0d2fc` | An unregistered repository returns cloud=true, repoRegistered=false, and no neighbourhood records. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-behavioural-90deca0d` | Ship health renders a warning panel when the source status is in ui.NON_OK. | scripts/lib/dashboard/sections/ship-health.mjs |
 | `REQ-behavioural-90f91879` | Each stdout chunk resets the active idle timeout, even if it contains no complete line. | scripts/lib/subprocess.mjs |
+| `REQ-behavioural-9105bc0e` | Informational drift findings alone do not cause a nonzero exit, including in strict mode. | scripts/check-context-drift.mjs |
 | `REQ-behavioural-91bc042e` | Auditor corpus selection prefers the explicit CLI corpus, then the resolved manifest corpus, then the default corpus. | scripts/lib/model-eval/executors.mjs |
 | `REQ-behavioural-91d2f402` | Symbol snapshot listings are ordered by file path and then start line before pagination. | scripts/lib/store/arch/symbols.mjs |
 | `REQ-behavioural-92694b7c` | The drift CLI skips with exit code 0 when cloud storage is disabled. | scripts/symbol-index/drift.mjs |
@@ -3368,15 +3517,16 @@ pie title Active invariants by kind
 | `REQ-behavioural-96cc9719` | A failure to write incident audit events is logged but does not itself fail the refresh. | scripts/security-memory/refresh-incidents.mjs |
 | `REQ-behavioural-96e8380e` | Scope merging admits non-auditable extensions only when their normalized paths appear in requiredPaths. | scripts/lib/plan-paths.mjs |
 | `REQ-behavioural-96fb00cb` | When cloud learning is disabled, backfill returns successfully without draining, resolving, refreshing clusters, or rebuilding stats. | scripts/learning/backfill-outcomes.mjs |
-| `REQ-behavioural-974f8a93` | The remediation reconciliation check requires AUDIT_DB_URL but not an LLM credential, and runs with --apply. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-978e3ea8` | An explicitly requested timeout is returned verbatim, even when it is below the default timeout floor. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-behavioural-989a9b0c` | The default generator selection probes both sonnet and glm. | scripts/verify-anchor-contract.mjs |
+| `REQ-behavioural-9961942a` | Only active requirements are eligible for non-planned-code-audit rubrics. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-99b1c165` | Valid required subjects absent from the change record are included in the coverage ledger as required context. | scripts/lib/audit/file-coverage.mjs |
 | `REQ-behavioural-99b7b04f` | A heartbeat returns whether a matching running row was updated, except that cloud-disabled heartbeats return true. | scripts/lib/store/arch/refresh-runs.mjs |
 | `REQ-behavioural-99eaa640` | A busy non-explicit dashboard port triggers up to 20 attempts on successive higher ports. | scripts/lib/dashboard/serve.mjs |
 | `REQ-behavioural-9a6e112b` | A route-resolution error in claudeAvailability returns unavailable with an error message rather than throwing. | scripts/lib/anthropic-client.mjs |
-| `REQ-behavioural-9a6efc47` | Each overwrite classified as WRITE_LOUD is reported for its destination and recorded in the receipt entry. | scripts/sync-to-repos.mjs |
+| `REQ-behavioural-9a6efc47` | Every WRITE_LOUD decision reports the affected path and records the overwrite in the receipt. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-9a826ec3` | Importing the summariser does not start its stdin-reading main routine. | scripts/symbol-index/summarise.mjs |
+| `REQ-behavioural-9abf683c` | The telemetry export check requires both TELEMETRY_CONSUMER_ALIAS and TELEMETRY_DROP_DIR and requests a 24-hour minimum age. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-9ac09fed` | An advisory finding never counts toward the verdict, even if its verification says otherwise. | scripts/lib/audit/finding-verification.mjs |
 | `REQ-behavioural-9ac971dc` | When changed files are supplied, same-file batch warnings exclude files outside that list. | scripts/debt-auto-capture.mjs |
 | `REQ-behavioural-9b818653` | A non-positive or non-finite batch length receives the maximum output-token ceiling of 16384. | scripts/symbol-index/summarise.mjs |
@@ -3393,13 +3543,14 @@ pie title Active invariants by kind
 | `REQ-behavioural-a03c45cf` | The dashboard serve command reports degraded builds and starts the server anyway. | scripts/build-dashboard.mjs |
 | `REQ-behavioural-a0af8c38` | A finding is cross-cutting when explicitly marked so or when affectedFiles contains more than one entry. | scripts/lib/audit/detector.mjs |
 | `REQ-behavioural-a0d5e29b` | Collected CLI entries are sorted alphabetically by category and then by name. | scripts/lib/dashboard/collect-cli.mjs |
-| `REQ-behavioural-a10fa3e1` | Any error finding makes the CLI exit with status 1. | scripts/check-context-drift.mjs |
+| `REQ-behavioural-a10fa3e1` | Drift-check CLI error findings cause exit code 1. | scripts/check-context-drift.mjs |
 | `REQ-behavioural-a1e12871` | Known false-positive context includes entries with no pass, pass 'any', or the requested pass. | scripts/lib/context.mjs |
 | `REQ-behavioural-a26fbcd3` | A duplication scan with no eligible changed files returns clean without accessing the store. | scripts/lib/audit/duplication-detector.mjs |
 | `REQ-behavioural-a389bc1e` | Skipping a guarded map write does not skip observed-dependency processing. | scripts/symbol-index/render-mermaid.mjs |
 | `REQ-behavioural-a3a69a66` | Accept-v1 suppressed findings retain the matching marker's reason as acceptReason. | scripts/lib/audit/findings-pipeline.mjs |
 | `REQ-behavioural-a3eea449` | The adjacency bouncer makes no model call when prompt construction includes no candidate IDs. | scripts/lib/audit/adjacency-report.mjs |
 | `REQ-behavioural-a417ea93` | Embedding deployment selection probes the configured name first, then user candidates, then sorted catalog candidates, after deduplication. | scripts/lib/azure/embed-discovery.mjs |
+| `REQ-behavioural-a41a2cc4` | The frontend quality pass is not dispatched when there are no effective frontend files. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-behavioural-a45a24f7` | The orphan pass processes raw findings with the ledger and plan content before converting survivors to standard findings. | scripts/lib/audit/orphan-pass.mjs |
 | `REQ-behavioural-a4d38da8` | USD-to-EUR conversion uses a fixed rate of 0.92 and returns null for nullish or non-finite amounts. | scripts/lib/model-pricing.mjs |
 | `REQ-behavioural-a4fe7c82` | The audit CLI exposes its internal test wrappers only when AUDIT_EXPORTS_FOR_TESTS equals 1. | scripts/openai-audit.mjs |
@@ -3408,10 +3559,11 @@ pie title Active invariants by kind
 | `REQ-behavioural-a5793ddc` | The ship-health collector requires a canonical repository ID and requests at most 10 recent events. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-behavioural-a57e3769` | A cohort attempt-sequence trigger violation is reported as ComparisonArmAttemptCollisionError. | scripts/lib/store/model-eval.mjs |
 | `REQ-behavioural-a655e186` | Changing changedFiles alone does not affect the deterministic GPT trigger decision. | scripts/lib/audit/gpt-sentinel-trigger.mjs |
+| `REQ-behavioural-a68c2e58` | The decision remains collecting until the configured minimum number of distinct code units is reached. | scripts/lib/model-ab-decision.mjs |
 | `REQ-behavioural-a6eebb1c` | The migrate flow skips the compat bootstrap when no pending migration matches the surface-reference checks. | scripts/setup-postgres.mjs |
+| `REQ-behavioural-a70c633d` | Unknown severities fall back to MEDIUM and unknown remediation states fall back to pending for scoring. | scripts/lib/model-ab-decision.mjs |
 | `REQ-behavioural-a71e5181` | Scrubbing the test child environment preserves ambient API credentials. | scripts/run-tests.mjs |
 | `REQ-behavioural-a7628dc9` | Missing tiered shadow truncated and windowMet fields parse as false. | scripts/lib/dashboard/schema.mjs |
-| `REQ-behavioural-a7b32d43` | A reject override removes its requirement from the reconciled ledger, including when the requirement is outside the new scope. | scripts/lib/requirements/ledger.mjs |
 | `REQ-behavioural-a8324c3e` | The semantic-cluster wrapper returns null for SQLSTATE 42883 and rethrows other errors. | scripts/lib/db/rpc.mjs |
 | `REQ-behavioural-a84c3cf2` | Drift checking returns exit code 3 when the migration ledger is missing. | scripts/setup-postgres.mjs |
 | `REQ-behavioural-a8cc645e` | A matching closed sticky issue is reopened and updated instead of creating a new issue. | scripts/learning/weekly-review.mjs |
@@ -3444,13 +3596,14 @@ pie title Active invariants by kind
 | `REQ-behavioural-b075857b` | Claude availability for the cli backend does not require an Anthropic API key. | scripts/lib/anthropic-client.mjs |
 | `REQ-behavioural-b1513b4f` | Explain-history rejects unknown command-line flags. | scripts/explain-history.mjs |
 | `REQ-behavioural-b157d6a5` | Cost preflight reports unknown actual cost when the model has no pricing entry. | scripts/openai-audit.mjs |
-| `REQ-behavioural-b15b54b2` | Every step of an eligible multi-step check runs even if an earlier step fails. | scripts/maintenance-checks.mjs |
+| `REQ-behavioural-b15b54b2` | Every step of an eligible maintenance check is attempted even if an earlier step fails. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-b17dfebf` | Without an explicit extract heap setting, an existing NODE_OPTIONS heap limit is not overridden. | scripts/symbol-index/refresh-subprocess.mjs |
 | `REQ-behavioural-b1fa8926` | readClassifiedFile returns not-found if opening the accepted canonical path fails. | scripts/lib/path-validation.mjs |
 | `REQ-behavioural-b21a7af0` | Untracked files alone do not cause the clone updater's cleanliness check to reject an update. | scripts/update-auditloop.mjs |
 | `REQ-behavioural-b2298eb0` | Stage 1 fallback identifies a resolved model with an unavailable OSS provider as oss_provider_unavailable. | scripts/lib/audit/tiered-model-selection.mjs |
 | `REQ-behavioural-b23ac4ed` | The sync check exits with code 0 for SYNCING and code 1 for other completed verdicts. | scripts/check-sync.mjs |
-| `REQ-behavioural-b276e085` | A file matches an active file filter if either its path contains a filter entry or a filter entry contains its path. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-behavioural-b276e085` | Quality-pass file filters match when either the file path contains a filter or the filter contains the file path. | scripts/lib/audit/legacy-production-audit.mjs |
+| `REQ-behavioural-b2afea23` | Explicit orphan adoption reports each collision and whether its content carries the upstream-owned banner. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-b2cfbdd4` | Policy heading aliases are tried in order, and the first nonempty section found is used. | scripts/lib/brainstorm/policy-context.mjs |
 | `REQ-behavioural-b2fb2b14` | The index-link reference kind is rejected unless --memory is enabled. | scripts/check-doc-citations.mjs |
 | `REQ-behavioural-b32e0733` | Above-threshold staleness rows are split into flagged and suppressed results according to their acknowledgement keys. | scripts/lib/context-staleness.mjs |
@@ -3461,7 +3614,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-b4e58eab` | An explicit skills root is used without falling back to discovered roots. | scripts/lib/skills-index.mjs |
 | `REQ-behavioural-b527931d` | Recording symbol definitions returns a path, name, and kind lookup to persisted definition IDs. | scripts/lib/store/arch/symbols.mjs |
 | `REQ-behavioural-b52f96b3` | Strict coverage reads throw on database errors and schema-invalid stored payloads. | scripts/lib/store/arch/coverage.mjs |
-| `REQ-behavioural-b55dec79` | An opted-in opportunistic run skips check execution unless the heartbeat is overdue or a previously skipped check has all required environment variables. | scripts/maintenance-checks.mjs |
+| `REQ-behavioural-b55dec79` | An opted-in opportunistic run starts only when the heartbeat is overdue or a previously skipped check has all required environment variables. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-b58ae4a5` | Scored symbol recommendations are limited to unscored, review and precedent. | scripts/lib/symbol-index-contracts.mjs |
 | `REQ-behavioural-b5e883a6` | Each mutation target's Stryker configuration uses its floor as the break threshold, not its goal. | scripts/mutation-test.mjs |
 | `REQ-behavioural-b604b854` | Installing an identical rendered hook reports a no-op without rewriting it. | scripts/install-prepush-hook.mjs |
@@ -3469,20 +3622,23 @@ pie title Active invariants by kind
 | `REQ-behavioural-b6f00ccf` | The npm-arguments check must report stale baseline entries without treating them as drift. | scripts/check-npm-run-args.mjs |
 | `REQ-behavioural-b7069dc4` | Disabled efficacy lints exit successfully, leave stdout empty, and report on stderr that nothing was checked. | scripts/efficacy-lints-check.mjs |
 | `REQ-behavioural-b7531570` | Python environment detection prefers Poetry, then uv, then Pipenv, then a virtual environment. | scripts/lib/repo-stack.mjs |
+| `REQ-behavioural-b78cc8b0` | The extract CLI sets exit code 3 when any gap assessment is degraded after output files are written. | scripts/requirements.mjs |
 | `REQ-behavioural-b84210a2` | Quick-fix convergence counts use all scope-gating findings, not just the verdict severity population. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-behavioural-b8d02b1e` | OpenAI reasoning effort is low for shallow and null for standard and deep. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-behavioural-b9b6f779` | Without an explicit base, a dirty worktree uses the resolved HEAD as its base. | scripts/lib/worktree-identity.mjs |
 | `REQ-behavioural-b9bd8190` | The static nav gate exits with code 1 only when --gate is set and changed-surface blocking divergences exist. | scripts/nav-audit.mjs |
 | `REQ-behavioural-b9c1785f` | Document-only gates require a nonempty reason but do not validate their optional statedIn metadata against disk. | scripts/lib/gate-honesty/schema.mjs |
+| `REQ-behavioural-b9c6d5b3` | Non-array rules produce the same domain map digest as an empty rule array. | scripts/lib/observed-deps.mjs |
 | `REQ-behavioural-ba6a670e` | EOL canonicalization returns a new buffer without modifying its input. | scripts/lib/file-io.mjs |
 | `REQ-behavioural-baf878dc` | Abort reports whether a row was updated and returns aborted false when cloud storage is disabled. | scripts/lib/store/arch/refresh-runs.mjs |
 | `REQ-behavioural-bb0a3b85` | A purpose configuration with omitted flowNodes parses with an empty flowNodes array. | scripts/lib/dashboard/schema.mjs |
 | `REQ-behavioural-bb28d63b` | Removing an absent environment key must return the original text unchanged unless dotenv still reads the key. | scripts/lib/env-setting.mjs |
 | `REQ-behavioural-bb813265` | Unreadable migration bundles, unreadable ledgers, and absent ledger tables produce warnings when a schema assertion allows the write. | scripts/lib/db/schema-realization.mjs |
 | `REQ-behavioural-bba8d8e7` | A repository without an active snapshot returns no neighbourhood records and a refresh hint. | scripts/lib/neighbourhood-query.mjs |
-| `REQ-behavioural-bc477f66` | A detected ownership-watermark regression is reported but does not itself block synchronization. | scripts/sync-to-repos.mjs |
+| `REQ-behavioural-bc477f66` | An ownership watermark regression is reported but does not itself abort the sync. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-bc83e8b8` | Changed-chunk overlap includes a 15-line window around diff hunks. | scripts/lib/code-analysis.mjs |
 | `REQ-behavioural-bc895dbf` | Absolute and idle subprocess timeouts are disabled unless configured with positive finite durations. | scripts/lib/subprocess.mjs |
+| `REQ-behavioural-bce723db` | The planned-code-audit rubric instructs the reviewer that explicit plan changes override conflicting prior invariants. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-bcfc4fb1` | The setup-cloud CLI requires a value after --format and --source-repo and rejects a following flag as that value. | scripts/setup-cloud.mjs |
 | `REQ-behavioural-be49d77e` | Friction logging uses an explicit repo name before trying the Git origin and then the working-directory basename. | scripts/friction-log.mjs |
 | `REQ-behavioural-bf1967b2` | The --source option must override the cache checker's default source selection. | scripts/cache-hitrate-check.mjs |
@@ -3493,7 +3649,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-c036a7ce` | An unborn HEAD skips the worktree identity check. | scripts/ship-commit.mjs |
 | `REQ-behavioural-c03d4c96` | Truncation remedies recommend a max-token value above the current ceiling when the ceiling was overridden or depth is deep. | scripts/lib/brainstorm/depth-config.mjs |
 | `REQ-behavioural-c071e7eb` | Truncation remedies recommend the next depth tier for shallow or standard when the ceiling was not overridden. | scripts/lib/brainstorm/depth-config.mjs |
-| `REQ-behavioural-c07eb65a` | Sync-refresh uses a fast-forward-only pull and continues syncing the current clone if that pull fails. | scripts/sync-refresh.mjs |
+| `REQ-behavioural-c07eb65a` | Canonical pulls use fast-forward-only mode, and a failed pull does not prevent syncing the current clone. | scripts/sync-refresh.mjs |
 | `REQ-behavioural-c0817620` | Without force, the shared environment file is attempted at most once per process after shared loading is enabled. | scripts/lib/load-shared-env.mjs |
 | `REQ-behavioural-c0845b53` | A resolved cross-file SQL dependency must produce at most one violation per source file, target file, and dependency kind when its source domain is not allowed to depend on its target domain. | scripts/lib/arch-intent/adapters/postgres.mjs |
 | `REQ-behavioural-c09c9d9a` | Reference snapshots may omit home, purposes, navAudit, visualAudit, and campaigns. | scripts/lib/dashboard/schema.mjs |
@@ -3501,6 +3657,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-c0fd0d2f` | An unreadable run pointer produces missing_run_pointer, while malformed JSON or a blank or non-string runId produces invalid_run_pointer. | scripts/lib/dashboard/collect-audit-run.mjs |
 | `REQ-behavioural-c1748081` | Without a usable repo-id or origin, repository identity derives from the lowercased absolute root path and emits a warning. | scripts/lib/repo-identity.mjs |
 | `REQ-behavioural-c17e31b1` | Rejected skill files return null and report their rejection reason when an onSkip callback is supplied. | scripts/lib/skills-index.mjs |
+| `REQ-behavioural-c1e5ac1c` | A model override takes precedence over the provider's resolved model for a reviewer call. | scripts/gemini-review.mjs |
 | `REQ-behavioural-c1e7c211` | Scope merging preserves the input plan files and appends admitted scope files in their input order. | scripts/lib/plan-paths.mjs |
 | `REQ-behavioural-c1fa1009` | An indistinguishable auditor promotion reports UNDISTINGUISHABLE and null next action while exposing the stored verdict separately. | scripts/model-eval-auditor.mjs |
 | `REQ-behavioural-c251c784` | When a round is supplied, arm-eval capture spawns only for round zero. | scripts/lib/arm-eval/capture-trigger.mjs |
@@ -3512,18 +3669,20 @@ pie title Active invariants by kind
 | `REQ-behavioural-c3fd40d0` | An unavailable round-one provider returns a misconfigured result without invoking its adapter. | scripts/brainstorm-round.mjs |
 | `REQ-behavioural-c4120a00` | Absent an output-write failure, measured drift exits 1 only for RED and exits 0 for GREEN, AMBER, or UNKNOWN. | scripts/symbol-index/drift.mjs |
 | `REQ-behavioural-c4256c1b` | When both corpus and commits are supplied, solo and apparatus runs select targets from the corpus. | scripts/solo-control-audit.mjs |
+| `REQ-behavioural-c56c15ec` | Reduced-scope and compact reviews omit the repository inventory block from the review envelope. | scripts/gemini-review.mjs |
 | `REQ-behavioural-c5ab151b` | A catalog candidate with a truthy lifecycle status is included only if that status is generally-available. | scripts/lib/azure/embed-discovery.mjs |
 | `REQ-behavioural-c5ea07e6` | Installation skips repositories whose path or .git/hooks directory does not exist. | scripts/install-prepush-hook.mjs |
 | `REQ-behavioural-c6084fcf` | Citation resolution compares the pinned excerpt against the working-tree file when present, falling back to HEAD when absent. | scripts/lib/doc-citations.mjs |
 | `REQ-behavioural-c6cc02b8` | A non-required non-code or uncovered file is not admitted for audit unless an earlier outcome such as deletion or exclusion applies. | scripts/lib/audit/file-coverage.mjs |
-| `REQ-behavioural-c74cf405` | Condensation suggestions include only sections of at least 2300 characters that contain a docs/ Markdown pointer. | scripts/check-context-drift.mjs |
 | `REQ-behavioural-c7cdbea9` | A capture-trail scan failure does not change the capture's exit status. | scripts/debt-auto-capture.mjs |
 | `REQ-behavioural-c8116795` | Findings not classified as existence claims pass through verification unchanged. | scripts/lib/audit/finding-verification.mjs |
 | `REQ-behavioural-c843e41a` | safeInt parses decimal integers and returns the supplied fallback when parsing yields NaN. | scripts/lib/file-io.mjs |
 | `REQ-behavioural-c878e595` | Adjudication events are returned in ascending creation-time and ID order. | scripts/lib/store/campaign.mjs |
+| `REQ-behavioural-c8b2ddf1` | If edges or rules is not an array, observed dependency computation returns empty dependencies, zeroed buckets, and no samples. | scripts/lib/observed-deps.mjs |
 | `REQ-behavioural-c8fbe78a` | Code-path citations are extracted only from sources classified as live operational surfaces. | scripts/check-docs-refs.mjs |
 | `REQ-behavioural-c9a33b1b` | The recurring-debt section renders at most 20 entries and reports the number omitted. | scripts/debt-pr-comment.mjs |
 | `REQ-behavioural-c9a95c27` | readTextOrNull returns UTF-8 text on a successful read and null when reading fails. | scripts/lib/file-io.mjs |
+| `REQ-behavioural-cabbfc6c` | Reduced-scope truncation drops code paths from the end of the supplied path list. | scripts/lib/final-review/envelope.mjs |
 | `REQ-behavioural-cb79fd10` | The requirements section displays at most the first 200 ledger items while counting all ledger requirements. | scripts/lib/dashboard/collect-telemetry.mjs |
 | `REQ-behavioural-ccc3567e` | A cached pattern is skipped only when its acceptance rate is below the resolved threshold and its hit count meets the resolved minimum. | scripts/lib/quickfix-patterns.mjs |
 | `REQ-behavioural-ccd862fe` | An explicit non-empty --log option makes the shadow report use that local log without querying cloud storage. | scripts/tiered-shadow-report.mjs |
@@ -3548,6 +3707,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-d234785b` | The outcomes CLI omits the enriched findings payload from its stdout JSON. | scripts/write-code-outcomes.mjs |
 | `REQ-behavioural-d2eeffde` | T1 context must allocate budget to adjacency before inventory while emitting inventory before adjacency. | scripts/lib/repo-context.mjs |
 | `REQ-behavioural-d375eae6` | isPathContained performs no filesystem operations. | scripts/lib/path-validation.mjs |
+| `REQ-behavioural-d37fae51` | Hydrated debt entries default occurrences, distinctRunCount, and matchCount to zero and escalated to false. | scripts/lib/schemas.mjs |
 | `REQ-behavioural-d427d7ce` | GitHub checks skip permission probes when no GitHub origin or winning token is found. | scripts/check-setup.mjs |
 | `REQ-behavioural-d4280a7a` | Evolution considers only configured passes with at least 10 outcomes and confidence of at least 0.5. | scripts/evolve-prompts.mjs |
 | `REQ-behavioural-d4de49d7` | A missing observed-graph envelope causes the coverage gate to skip successfully unless strict envelope presence is requested. | scripts/arch-coverage-gate.mjs |
@@ -3555,14 +3715,13 @@ pie title Active invariants by kind
 | `REQ-behavioural-d5adf84f` | Repo-root lookup from a cwd falls back to the resolved start directory when Git lookup fails. | scripts/lib/assert-repo-root.mjs |
 | `REQ-behavioural-d6241c0e` | A verified replacement without --fix returns exit code 3 and does not write the environment file. | scripts/azure-doctor.mjs |
 | `REQ-behavioural-d62ca9bc` | Each clustered finding joins the first qualifying canonical or becomes the canonical of a new cluster. | scripts/lib/semantic-suppression.mjs |
-| `REQ-behavioural-d658d714` | Step diagnostics retain the last six lines of combined stdout and stderr and include any spawn error or terminating signal. | scripts/maintenance-checks.mjs |
 | `REQ-behavioural-d8daf41c` | Reviewer timeout precedence is operator environment, then arm environment, then 300000 milliseconds. | scripts/lib/bakeoff/spawn.mjs |
 | `REQ-behavioural-d91f8aeb` | The fit-check --json option emits the report as JSON even when --quiet is also set. | scripts/skills-fit-check.mjs |
 | `REQ-behavioural-d9343b9e` | Linter and type-checker findings are excluded from verdict counts unless strict lint is enabled. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-behavioural-d9dbac95` | A missing local cache metrics log returns a successful INSUFFICIENT_DATA result rather than a load failure. | scripts/cache-hitrate-check.mjs |
 | `REQ-behavioural-da336e67` | UX lock and UX lock verify report a mismatch for plugin profiles or profiles without UI routes. | scripts/lib/fit-check/rules.mjs |
 | `REQ-behavioural-da4529dc` | An absent local registry contributes no local consumer entries. | scripts/lib/consumer-repos.mjs |
-| `REQ-behavioural-da628a30` | The requirements index is omitted whenever any in-scope rule is omitted for budget. | scripts/lib/requirements/context.mjs |
+| `REQ-behavioural-da628a30` | The requirements index summary is omitted whenever an in-scope rule is omitted for budget. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-dadcd616` | Domains with more than 50 symbols render only their first 15 symbols in the diagram and disclose that truncation. | scripts/lib/arch-render.mjs |
 | `REQ-behavioural-db7feea6` | Thin delegates are omitted by default and included when includeDelegates is enabled. | scripts/symbol-index/extract.mjs |
 | `REQ-behavioural-dbfadb10` | The dashboard requests the latest cohort by loading campaign evidence with a null lock. | scripts/lib/dashboard/collect-campaigns.mjs |
@@ -3582,13 +3741,14 @@ pie title Active invariants by kind
 | `REQ-behavioural-dfb9801f` | Skills-help rejects unknown long flags and more than one nonempty skill name. | scripts/skills-help.mjs |
 | `REQ-behavioural-dfec905c` | The --skip-arch flag prevents the arch-memory subprocess from running. | scripts/explain-history.mjs |
 | `REQ-behavioural-e0e668e0` | Fresh provider catalogs are merged with static fallback IDs and deduplicated for sentinel resolution. | scripts/lib/model-resolver.mjs |
+| `REQ-behavioural-e137b610` | JSON review output includes the provider, model, usage, estimated cost and gate metadata. | scripts/gemini-review.mjs |
 | `REQ-behavioural-e153e16c` | Malformed and blank input lines are skipped by the embedder. | scripts/symbol-index/embed.mjs |
 | `REQ-behavioural-e1e991d7` | When no push base is supplied, the sandbox warns that drift gates may infer an underscoped range. | scripts/prepush-check.mjs |
 | `REQ-behavioural-e2241fc4` | A normal nav audit without a contract exits 3 and requests bootstrap. | scripts/nav-audit.mjs |
-| `REQ-behavioural-e237443b` | Non-bundled skills found on shadowing surfaces are advisory and do not themselves fail a target sync. | scripts/sync-to-repos.mjs |
+| `REQ-behavioural-e237443b` | Skill names outside the intended bundle are advisory and do not by themselves fail shadow inspection. | scripts/sync-to-repos.mjs |
 | `REQ-behavioural-e2426c37` | An absent .github/skills path is treated as a successful no-op. | scripts/regenerate-skill-copies.mjs |
 | `REQ-behavioural-e2b83467` | The clone updater runs skills:check after a successful pull and any required successful dependency repair. | scripts/update-auditloop.mjs |
-| `REQ-behavioural-e2e2c03e` | Within each match rank, rubric selection cycles through governing files before taking another rule from the same file. | scripts/lib/requirements/context.mjs |
+| `REQ-behavioural-e2e2c03e` | Within each match rank, rubric selection alternates among governing files before taking a second rule from a file. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-e2f4e27f` | A failed or degraded side telemetry build does not fail the commanded reference build. | scripts/build-dashboard.mjs |
 | `REQ-behavioural-e32747d0` | The default citation scan reports stale verdicts without failing solely because citations have decayed. | scripts/check-doc-citations.mjs |
 | `REQ-behavioural-e47951fb` | With an available ledger and no configured budgets, the budget checker exits 0. | scripts/debt-budget-check.mjs |
@@ -3614,6 +3774,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-eaa39f1d` | The first nonblank CLI scope takes precedence over the environment scope, including when the CLI value is invalid. | scripts/lib/final-review/scope.mjs |
 | `REQ-behavioural-eaa73252` | Without an explicit base, a clean worktree uses the resolved HEAD's parent or HEAD itself when no parent resolves. | scripts/lib/worktree-identity.mjs |
 | `REQ-behavioural-eb4d1efd` | An operator-specified DOTENV_CONFIG_PATH selects exactly one local environment file. | scripts/lib/load-shared-env.mjs |
+| `REQ-behavioural-ec521e32` | Plan-audit requirement targets are derived from existing paths extracted from the plan. | scripts/lib/requirements/context.mjs |
 | `REQ-behavioural-ec8bbee6` | Parsed skill paths are relative to the process working directory and use forward slashes. | scripts/lib/skills-index.mjs |
 | `REQ-behavioural-ed7e8b60` | The shadow report warns when a cloud observation result reaches its query limit. | scripts/tiered-shadow-report.mjs |
 | `REQ-behavioural-ed8806b3` | Local and cloud false-positive suppression passes run independently of whether the merged ledger contains entries. | scripts/lib/audit/finding-assembly.mjs |
@@ -3621,19 +3782,20 @@ pie title Active invariants by kind
 | `REQ-behavioural-eedf6b24` | On-conflict lint defaults to gating findings in changed hunks rather than all findings. | scripts/on-conflict-lint.mjs |
 | `REQ-behavioural-ef19761b` | Knip report mode reports net-new and stale findings without failing because of those findings. | scripts/knip-gate.mjs |
 | `REQ-behavioural-ef3e52e1` | Consistency-mode persona testing reports a mismatch for plugins and profiles without an HTTP boundary. | scripts/lib/fit-check/rules.mjs |
+| `REQ-behavioural-efac5476` | Untagged path samples are unique, sorted, and limited by sampleCap clamped to an integer from 0 through 100. | scripts/lib/observed-deps.mjs |
 | `REQ-behavioural-f18daaf7` | For an enabled efficacy rule with matched files, high-confidence findings take precedence over unable-to-prove findings. | scripts/lib/efficacy-lints.mjs |
 | `REQ-behavioural-f1c6bc00` | When LEARNING_DISABLE is 1, recording returns null and outcome backfill does nothing. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-behavioural-f1e23a16` | Message composition joins AI trailers to an existing trailer block or separates them from other message text by one blank line. | scripts/lib/commit-trailers.mjs |
 | `REQ-behavioural-f204c1a1` | Unknown coverage config keys produce unknown warnings and do not change effective settings. | scripts/lib/symbol-index/graph-verdict.mjs |
 | `REQ-behavioural-f207803a` | An absent skill surface is reported as empty and readable when the repository root exists. | scripts/lib/skill-surface-identity.mjs |
-| `REQ-behavioural-f2662e5f` | Gap reassessment without named IDs must target only requirements with degraded gap assessments. | scripts/requirements.mjs |
+| `REQ-behavioural-f2662e5f` | Without explicit IDs, reassess-gaps targets only ledger entries with degraded gap assessments. | scripts/requirements.mjs |
 | `REQ-behavioural-f2932127` | A non-OK architecture source returns a warning panel instead of rendering the graph. | scripts/lib/dashboard/sections/architecture.mjs |
 | `REQ-behavioural-f369b65d` | Failures in equivalence recording or automatic outcome capture do not undo the ledger write. | scripts/write-ledger-entries.mjs |
 | `REQ-behavioural-f3ce4b8d` | Both passes provide the ledger file to the bouncer prompt only for R2-or-later audits. | scripts/lib/audit/adjacency-pass.mjs, scripts/lib/audit/duplication-pass.mjs |
 | `REQ-behavioural-f3d0a7b2` | In report-only mode, degraded or unverified coverage is reported as a condition that would fail under enforcement. | scripts/arch-coverage-gate.mjs |
 | `REQ-behavioural-f4cbfff0` | The CLI emits its backfill summary as JSON on stdout and exits with status 1 when the summary is not ok. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-behavioural-f534cdb6` | Gate-only apparatus runs warn but do not reject a legacy artifact solely because it lacks a findings digest. | scripts/solo-control-audit.mjs |
-| `REQ-behavioural-f56e56d6` | buildExecutionMeta removes fields whose values are undefined and returns undefined when no fields remain. | scripts/lib/schemas.mjs |
+| `REQ-behavioural-f56e56d6` | buildExecutionMeta drops fields whose values are undefined and returns undefined when no fields remain. | scripts/lib/schemas.mjs |
 | `REQ-behavioural-f59d49fb` | A missing or whitespace-only Azure OpenAI endpoint produces an inactive Azure config without validating other Azure settings. | scripts/lib/config.mjs |
 | `REQ-behavioural-f603bcb0` | The duplicate-cluster adapter maps database snake_case result fields to their camelCase counterparts. | scripts/lib/store/arch/neighbourhood.mjs |
 | `REQ-behavioural-f67c1b6f` | A stale observed dependency envelope is rejected while its generatedAt value remains available in dependency source metadata. | scripts/lib/dashboard/collect-reference.mjs |
@@ -3653,6 +3815,7 @@ pie title Active invariants by kind
 | `REQ-behavioural-fba8d8c6` | A unique-constraint conflict when opening a refresh run is reported with code REFRESH_IN_FLIGHT. | scripts/lib/store/arch/refresh-runs.mjs |
 | `REQ-behavioural-fbca574b` | Failures to write the observed envelope or verify result are reported to stderr without directly aborting the audit. | scripts/visual-audit.mjs |
 | `REQ-behavioural-fc021fbf` | A nonblank explicit audit run ID takes precedence over the pointer file and is trimmed. | scripts/lib/dashboard/collect-audit-run.mjs |
+| `REQ-behavioural-fca02a37` | Without a nonblank environment override, an enabled toggle selects shadow arms B and C. | scripts/lib/arm-eval/toggle.mjs |
 | `REQ-behavioural-fca8e653` | An unresolved concrete citation marked planned is classified as PLANNED rather than GONE. | scripts/check-docs-refs.mjs |
 | `REQ-behavioural-fdd08e89` | The first SIGINT awaits a drain before exiting; a second SIGINT exits without waiting for it. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-behavioural-fe0075b8` | A nonempty source families list restricts which extracted token families enter the allowed set. | scripts/lib/visual/tokens.mjs |
@@ -3661,13 +3824,18 @@ pie title Active invariants by kind
 | `REQ-behavioural-ff9ac358` | AUDIT_PREPUSH_DISABLE=1 skips the hook's checks and records a disabled invocation on a best-effort basis. | scripts/install-prepush-hook.mjs |
 | `REQ-behavioural-ffe16148` | Debt alias lookup matches a candidate against either the topic ID or a content alias. | scripts/lib/debt-ledger.mjs |
 | `REQ-behavioural-fff1ad8f` | Missing provider keys in an injected freshness catalog default to empty arrays. | scripts/check-model-freshness.mjs |
+| `REQ-correctness-05b0958e` | An AGENTS.md exceeding its configured character cap produces a warning finding. | scripts/check-context-drift.mjs |
+| `REQ-correctness-1b54fc1a` | A paired CLAUDE.md exceeding its configured line cap produces a warning finding. | scripts/check-context-drift.mjs |
+| `REQ-correctness-1db75c17` | Framework detection uses the first matching rule and gives the Obsidian plugin signature precedence over package-based frameworks. | scripts/lib/fit-check/detect.mjs |
 | `REQ-correctness-1e700b3d` | Duplicate normalized tokens with the same family and theme retain the first definition and emit a warning. | scripts/lib/visual/tokens.mjs |
 | `REQ-correctness-1ef88da4` | Efficacy findings are sorted by rule ID, file, and location before being returned. | scripts/lib/efficacy-lints.mjs |
 | `REQ-correctness-35e71a34` | A completed setup check exits 1 when it reports failures and 0 otherwise, including when it reports warnings. | scripts/check-setup.mjs |
 | `REQ-correctness-48c2ae34` | A consistency run without --canary or --url returns fatal-rig exit code 3 before opening a ledger. | scripts/persona-consistency-run.mjs |
 | `REQ-correctness-7519d52a` | The reference-files section ends at the next level-two Markdown heading or the end of the document. | scripts/lib/skill-refs-parser.mjs |
 | `REQ-correctness-7c422226` | Each auditor arm invokes the auditor CLI with its model encoded as a sentinel candidate. | scripts/lib/model-eval/executors.mjs |
+| `REQ-correctness-873e035c` | Requirements match targets using both appliesTo paths and provenance file paths. | scripts/lib/requirements/context.mjs |
 | `REQ-correctness-8dacff3f` | Rebuttal mode exits with status 1 when no rebuttal file is supplied. | scripts/openai-audit.mjs |
+| `REQ-correctness-9041ea0a` | Malformed or invalid drift configuration throws in strict mode and falls back to defaults with a warning otherwise. | scripts/check-context-drift.mjs |
 | `REQ-correctness-9a91fd82` | JSON and SARIF linter output require an output path or the linter exits with code 3. | scripts/claudemd-lint.mjs |
 | `REQ-correctness-ae4c04cf` | Every rendered debt PR comment begins with the sticky comment marker. | scripts/debt-pr-comment.mjs |
 | `REQ-correctness-bd436c3b` | Absolute Python imports whose top-level name is in the standard-library allowlist are classified as external before local lookup. | scripts/lib/arch-intent/adapters/python.mjs |
@@ -3685,24 +3853,27 @@ pie title Active invariants by kind
 | `REQ-safety-1875cd96` | The migration scanner exits 1 on findings only when strict mode is enabled. | scripts/postgres-parity/check-non-core-references.mjs |
 | `REQ-safety-2014aa79` | The deterministic duplication fallback creates one MEDIUM finding per semantic candidate. | scripts/lib/audit/duplication-report.mjs |
 | `REQ-safety-23d91fd3` | When cloud access is disabled, neighbourhood and duplicate-cluster adapters return empty arrays and the drift adapter returns null. | scripts/lib/store/arch/neighbourhood.mjs |
+| `REQ-safety-277bc088` | Sync refresh requires a known target alias and exits with usage status 2 when it is missing or unknown. | scripts/sync-refresh.mjs |
 | `REQ-safety-3c842201` | Invalid JSON CLI arguments raise a RunPreflightError with reason bad_arg. | scripts/lib/model-eval/cli-shared.mjs |
 | `REQ-safety-3e52e6a1` | An automatic solo run exits without auditing when the shadow toggle is off and force is absent. | scripts/solo-control-audit.mjs |
+| `REQ-safety-420c551e` | A maintenance check with any missing required environment variable is skipped without launching its steps. | scripts/maintenance-checks.mjs |
 | `REQ-safety-47da8c5d` | A section builder failure renders a warning for that section without preventing other sections from rendering. | scripts/lib/dashboard/render.mjs |
 | `REQ-safety-4fde18dc` | Only EXEC_FAILED is classified as retryable by isRetryableVcsError. | scripts/lib/vcs.mjs |
 | `REQ-safety-548d0892` | A missing or unreadable quickfix stats cache loads as an empty patterns object. | scripts/lib/learning/quickfix-stats.mjs |
 | `REQ-safety-7cae6bdc` | Memory-health exits with code 1 when any metric trigger fires, a protected friction cluster hard-fails, or the friction check unexpectedly errors. | scripts/memory-health.mjs |
+| `REQ-safety-8bb507c4` | Provider token estimation returns the ceiling of the input string length divided by four. | scripts/lib/brainstorm/provider-limits.mjs |
+| `REQ-safety-92cdb0f5` | Gap reassessment rejects --with and --assume-unambiguous unless --ids is also supplied. | scripts/requirements.mjs |
 | `REQ-safety-95acce45` | An in-scope finding is not suggested as a deferral candidate, regardless of severity. | scripts/lib/debt-capture.mjs |
 | `REQ-safety-bbc4c9b4` | V2 backend and sustainability prompts include positive obligations; other V2 pass prompts do not. | scripts/lib/prompt-seeds.mjs |
-| `REQ-safety-ca15c502` | Gap classification returns a none assessment for each candidate when the provider call or response parsing fails. | scripts/lib/requirements/gap-challenge.mjs |
 | `REQ-safety-d003ba72` | The tiered production pipeline and its shadow comparison are independently disabled unless their respective environment variables are exactly true. | scripts/lib/config.mjs |
 | `REQ-safety-e0f3a074` | The Azure limits diagnostic makes no deployment probes when the Azure work profile is inactive. | scripts/azure-limits.mjs |
-| `REQ-safety-e5796eb8` | Evidence normalization returns missing for absent, malformed or unsupported evidence. | scripts/lib/schemas.mjs |
 | `REQ-safety-e7009e56` | A quickfix pattern is skipped only when its acceptance rate is below the configured threshold and its hit count meets the minimum. | scripts/lib/learning/quickfix-stats.mjs |
 
-### persistence (387)
+### persistence (394)
 
 | ID | Assertion | Governs |
 |---|---|---|
+| `REQ-behavioural-a7b32d43` | Reconciliation retains prior requirements outside the newly covered provenance files unless a current override rejects them. | scripts/lib/requirements/ledger.mjs |
 | `REQ-correctness-09b5e7b0` | Fresh domain summaries are persisted only when their trimmed text is between 20 and 400 characters inclusive. | scripts/symbol-index/summarise-domains.mjs |
 | `REQ-correctness-183bc0f4` | All records in a metrics batch must be appended under one lock acquisition. | scripts/lib/audit/orphan-metrics.mjs |
 | `REQ-correctness-27c4ad44` | Reconciliation mutations run in one transaction after acquiring the fixed transaction-scoped advisory lock. | scripts/reconcile-repo-identity.mjs |
@@ -3712,9 +3883,9 @@ pie title Active invariants by kind
 | `REQ-correctness-59bb3435` | Each recorded spec run receives the selector violation count for that spec and its scanned helper closure, not the global count. | scripts/ux-lock-run.mjs |
 | `REQ-correctness-734709ad` | A changed hits-file fingerprint or a file smaller than the saved offset resets the quickfix drain to offset zero. | scripts/learning/backfill-outcomes.mjs |
 | `REQ-correctness-7d560685` | The trailer renderer emits AI-Audited-Tree only for a passed gate with a valid tree identifier. | scripts/lib/commit-trailers.mjs |
-| `REQ-correctness-aeaebb7f` | Shadow review and persistence run before the primary review output is emitted. | scripts/gemini-review.mjs |
+| `REQ-correctness-aeaebb7f` | Shadow review and persistence finish before the primary output is emitted. | scripts/gemini-review.mjs |
 | `REQ-correctness-d756d05e` | When no nonempty repo-id exists, an available canonical origin URL must determine the repository UUID independently of clone path. | scripts/lib/repo-identity.mjs |
-| `REQ-correctness-e33884a4` | Render --check must compare the generated map with the existing file without writing it and fail if it is missing or stale. | scripts/requirements.mjs |
+| `REQ-correctness-d834f089` | When file hashes are present, each hash has a nonempty path key and exactly 64 lowercase hexadecimal characters. | scripts/lib/requirements/schema.mjs |
 | `REQ-persistence-0119a4c3` | A nonempty .audit-loop/repo-id at the repository root must take precedence over origin-derived identity. | scripts/lib/repo-identity.mjs |
 | `REQ-persistence-02c170df` | Bootstrap quickfix rebuilds return a typed retirement failure and write no cache. | scripts/lib/learning/quickfix-stats.mjs |
 | `REQ-persistence-02fc3bcd` | Lost or spilled telemetry writes increment telemetryLost instead of the aggregate lost or spilled counts. | scripts/lib/robustness.mjs |
@@ -3738,7 +3909,7 @@ pie title Active invariants by kind
 | `REQ-persistence-128d8ada` | audit-full passes the GPT result's _cloudRunId to final review when that value is available. | scripts/audit-full.mjs |
 | `REQ-persistence-12a197f6` | Final-review bakeoff writes its aggregate results to bakeoff-summary.json in the output directory. | scripts/final-review-bakeoff.mjs |
 | `REQ-persistence-13e1bd98` | Dropped buffered LLM call records are counted as a lost write even if the retained records are persisted. | scripts/lib/audit/run-persistence.mjs |
-| `REQ-persistence-14d24e58` | Ledger entry parsing preserves optional latestFindingId, concernId, unresolvedConcernRef, and newConcernOf fields. | scripts/lib/schemas.mjs |
+| `REQ-persistence-14d24e58` | Session and debt ledger schemas retain optional latestFindingId, concernId, unresolvedConcernRef, and newConcernOf fields. | scripts/lib/schemas.mjs |
 | `REQ-persistence-14efdda9` | An ambiguity report is published at its final path only after the backfill transaction commits. | scripts/lib/store/persona-outcomes-hash-backfill.mjs |
 | `REQ-persistence-161ade1a` | Writing an existing topic unions its existing and incoming content aliases without duplicates. | scripts/lib/debt-ledger.mjs |
 | `REQ-persistence-17707a9f` | A domain summary stopped at the provider output-token ceiling is not persisted as a fresh summary. | scripts/symbol-index/summarise-domains.mjs |
@@ -3746,7 +3917,7 @@ pie title Active invariants by kind
 | `REQ-persistence-1941aabf` | The brainstorm output schema accepts legacy V1 records without requiring V2 session metadata. | scripts/lib/brainstorm/schemas.mjs |
 | `REQ-persistence-1a18631b` | The local outcome idempotency key uses the cloud run ID when present, otherwise the session ID, followed by the round. | scripts/lib/finalize-outcomes.mjs |
 | `REQ-persistence-1a2abecd` | Prune preserves the first four listed rollbacks per repository and demotes subsequent rollbacks to transient. | scripts/symbol-index/prune.mjs |
-| `REQ-persistence-1a89e547` | Session ledger entries without a source parse with source set to session. | scripts/lib/schemas.mjs |
+| `REQ-persistence-1a89e547` | A session ledger entry without a source parses with source set to session. | scripts/lib/schemas.mjs |
 | `REQ-persistence-1b4265a3` | Learning decision inserts omit provenance columns when the store lacks them and warn about the loss. | scripts/lib/store/learning-decisions.mjs |
 | `REQ-persistence-1c4c4b02` | An incident with neither a generated embedding nor a prior embedding is not upserted. | scripts/security-memory/refresh-incidents.mjs |
 | `REQ-persistence-1d01c9c9` | The event-wiring pass forwards its learning-writes permission to the detector. | scripts/lib/audit/event-wiring-pass.mjs |
@@ -3780,8 +3951,9 @@ pie title Active invariants by kind
 | `REQ-persistence-32748436` | Debt event append ignores conflicts on repository, topic, run, and event. | scripts/lib/store/debt.mjs |
 | `REQ-persistence-32a352ed` | Audit cleanup excludes every basename in KEEP even when it matches a transient pattern. | scripts/audit-clean.mjs |
 | `REQ-persistence-32aba01f` | Production autofix writes modified canonical files atomically. | scripts/lib/claudemd/autofix.mjs |
-| `REQ-persistence-32ac48e7` | A candidate matched to an in-scope prior requirement retains the prior requirement's ID. | scripts/lib/requirements/ledger.mjs |
+| `REQ-persistence-32ac48e7` | A candidate matched to an in-scope prior by identity or reword retains the prior requirement's ID. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-347784cc` | Regenerating the base pre-gate artifact removes the old artifact before generation calls begin. | scripts/solo-control-audit.mjs |
+| `REQ-persistence-34805c79` | A completed maintenance run atomically records its timestamp, mode, and per-check status and exit code in the heartbeat. | scripts/maintenance-checks.mjs |
 | `REQ-persistence-34d622e5` | Visual contract writes persist the schema-validated normalized data rather than the original input object. | scripts/lib/visual/contract.mjs |
 | `REQ-persistence-352a863a` | The auditor's expect_clean path produces a report without creating a stored evaluation run. | scripts/model-eval-auditor.mjs |
 | `REQ-persistence-35ec565d` | Report outbox entries are removed after a store response only when it is successful and does not indicate cloud is off. | scripts/lib/upstream/commands.mjs |
@@ -3809,18 +3981,17 @@ pie title Active invariants by kind
 | `REQ-persistence-43f7f60c` | A shared-config rewrite preserves parsed key-value pairs for existing unmanaged keys. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-persistence-44b54601` | The audit.findings writer declares a per-row key containing run_id, finding_fingerprint, and pass_name. | scripts/lib/audit-store-writers.mjs |
 | `REQ-persistence-45af292d` | A malformed quickfix record or reported insertion failure freezes the drain cursor at the first failed record. | scripts/learning/backfill-outcomes.mjs |
-| `REQ-persistence-45c09c6c` | Adjudication ledgers use version 1 and preserve arbitrary values in their optional metadata map. | scripts/lib/schemas.mjs |
+| `REQ-persistence-45c09c6c` | Adjudication ledgers require version 1 and preserve arbitrary entries in their optional metadata record. | scripts/lib/schemas.mjs |
 | `REQ-persistence-45ff81f2` | Coverage writes reject payloads that fail CoverageSchema validation. | scripts/lib/store/arch/coverage.mjs |
 | `REQ-persistence-46a25381` | Verify persistence writes the verification run before attempting its criterion items and skips item writing if the run write fails. | scripts/ux-lock-run.mjs |
 | `REQ-persistence-4a2735f8` | Nested transactions reuse the parent client and isolate their work with a savepoint. | scripts/lib/db/query.mjs |
 | `REQ-persistence-4b000ddd` | File-import recording deduplicates importer and imported path pairs globally before writing batches. | scripts/lib/store/arch/imports.mjs |
 | `REQ-persistence-4d95be94` | A gate-evidence payload includes resumed only when resumed is exactly true. | scripts/lib/audit/gate-evidence.mjs |
-| `REQ-persistence-4f2252c1` | FindingSchema and PersistedFindingV2Schema alias the canonical persisted finding schema. | scripts/lib/schemas.mjs |
+| `REQ-persistence-4ecee443` | Observed dependency envelopes require an ISO datetime generatedAt and a deps record whose values are arrays of strings. | scripts/lib/observed-deps.mjs |
 | `REQ-persistence-5099fd16` | Run-level suppression statistics do not copy suppressed or reopened finding arrays into the completion record. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-persistence-50f49d2f` | A quarantined artifact records a quarantine timestamp and the reason for quarantine. | scripts/lib/durable-write.mjs |
 | `REQ-persistence-51733992` | Persisted Git object IDs accepted by the identity oracle are exactly 40 lowercase hexadecimal characters. | scripts/lib/worktree-identity.mjs |
 | `REQ-persistence-51996623` | A calibration write cannot overwrite a calibration with a strictly newer stored timestamp. | scripts/lib/store/arch/snapshots.mjs |
-| `REQ-persistence-51be5a52` | Reconciliation retains prior requirements with no provenance file in the newly covered scope, subject to current overrides. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-51d461bb` | A valid shadow observation append does not write to the database when cloud storage is disabled. | scripts/lib/store/tiered-shadow.mjs |
 | `REQ-persistence-530c5fc5` | Repeated shadow-observation writes for the same model-evaluation run and idempotency key must update the existing observation rather than create duplicate observations. | scripts/lib/model-eval/finalize-shadow-eval.mjs |
 | `REQ-persistence-531e8075` | Debt entry persistence writes the local cache before attempting the cloud durable write. | scripts/lib/debt-memory.mjs |
@@ -3829,6 +4000,7 @@ pie title Active invariants by kind
 | `REQ-persistence-55ec8533` | Adjudication attempts with a cost status other than priced are stored with a null cost. | scripts/lib/store/campaign.mjs |
 | `REQ-persistence-57007dbb` | Only committed lifecycle transitions are sent to the cloud remediation projection. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-persistence-572d2a65` | When the checkout debt ledger exists, the audit receives it with the read-only debt option. | scripts/install-prepush-hook.mjs |
+| `REQ-persistence-573b276e` | An unmatched in-scope prior requirement with an accept or assertion override is retained unless rejected and is reported as kept. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-5896078f` | Cloud run completion is awaited and its durable-write outcome is tallied. | scripts/lib/audit/run-persistence.mjs |
 | `REQ-persistence-597a823e` | A queued annotation rejected as not found or ambiguous is quarantined rather than retried. | scripts/lib/upstream/commands.mjs |
 | `REQ-persistence-59b948e8` | For round two or later, ledger resolution prefers a session manifest path and otherwise uses the stable session ledger. | scripts/lib/robustness.mjs |
@@ -3841,22 +4013,23 @@ pie title Active invariants by kind
 | `REQ-persistence-5fea5806` | Gate evidence omits an absent audit depth and records an unrecognized depth as unclassified. | scripts/lib/audit/gate-evidence.mjs |
 | `REQ-persistence-60abc582` | All MutexFileStore mutations and saves must hold the store lock through validation and atomic replacement of the state file, and must release the lock even if mutation, validation, or writing fails. | scripts/lib/file-store.mjs |
 | `REQ-persistence-6100b403` | Cohort creation is idempotent by campaign and lock digest and refreshes the resolved configuration for an existing cohort. | scripts/lib/store/campaign.mjs |
-| `REQ-persistence-61168bb4` | Receipt commits re-read the consumer receipt before writing a new sync entry. | scripts/sync-to-repos.mjs |
-| `REQ-persistence-6154fde5` | Audit run results accept writeOutcomes without telemetryLost for compatibility with older persisted results. | scripts/lib/schemas.mjs |
+| `REQ-persistence-61168bb4` | Receipt commit re-reads the on-disk receipt before writing to detect changes during the sync. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-6154fde5` | Audit result writeOutcomes is optional, and telemetryLost is optional within it. | scripts/lib/schemas.mjs |
 | `REQ-persistence-615b1221` | Audit cleanup retains the 25 newest matching final-review transcripts regardless of age. | scripts/audit-clean.mjs |
 | `REQ-persistence-6170a670` | A batch containing an invalid ledger entry does not replace the ledger. | scripts/write-ledger-entries.mjs |
 | `REQ-persistence-61a5d9e9` | When no gitignore exists, a managed block update returns create with the block followed by a newline. | scripts/lib/sync-gitignore.mjs |
 | `REQ-persistence-62c045db` | Persisting a repository identity must not overwrite an existing .audit-loop/repo-id file. | scripts/lib/repo-identity.mjs |
-| `REQ-persistence-6333bb61` | Persisted findings may omit is_reopened, but retain it when a boolean value is supplied. | scripts/lib/schemas.mjs |
+| `REQ-persistence-6333bb61` | Persisted findings accept a missing is_reopened field and preserve it when supplied as a boolean. | scripts/lib/schemas.mjs |
 | `REQ-persistence-64231289` | Superseding prior live arm runs and inserting the new attempt occur in one transaction. | scripts/lib/store/campaign.mjs |
 | `REQ-persistence-64a74646` | A non-exclusive atomic write through a resolvable destination symlink preserves the symlink and replaces its target. | scripts/lib/file-io.mjs |
 | `REQ-persistence-6506b19c` | Marking an import graph populated reports whether a refresh row was actually updated. | scripts/lib/store/arch/imports.mjs |
-| `REQ-persistence-666a36a9` | Persisted findings retain declared evidence fields rather than stripping them during parsing. | scripts/lib/schemas.mjs |
+| `REQ-persistence-666a36a9` | The persisted finding schema retains evidenceType, anchor, triggerAnchor, and causalChain when they validate. | scripts/lib/schemas.mjs |
 | `REQ-persistence-66caa3da` | The CLI writes confirmed deployment fixes using an atomic file write. | scripts/azure-doctor.mjs |
 | `REQ-persistence-68281b9b` | An annotation insert using an existing event ID returns success with created false and does not insert another event. | scripts/lib/store/upstream-issues.mjs |
 | `REQ-persistence-6900a667` | Generation shadow refuses model calls when cloud is enabled but the model A/B schema is not ready. | scripts/lib/audit-shadow.mjs |
 | `REQ-persistence-6ae6a517` | Outcome capture writes its status to the result artifact atomically and does not include the enriched findings payload in that status. | scripts/lib/finalize-outcomes.mjs |
 | `REQ-persistence-6bee4157` | Recording an agent verdict supersedes prior live agent verdicts for the finding in the same transaction as the insert. | scripts/lib/store/campaign.mjs |
+| `REQ-persistence-6c4f5432` | A destination held by the divergence decision is not overwritten and is recorded in the receipt's held entries. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-6e010150` | A successful metrics batch with no raw findings must still contain a summary record. | scripts/lib/audit/orphan-metrics.mjs |
 | `REQ-persistence-6f4b80e5` | A successful quarantine rewrite retains at most the 100 newest quarantine lines. | scripts/lib/brainstorm/session-store.mjs |
 | `REQ-persistence-6f9e4468` | A plan upsert write failure is reported to stderr and returned as planLinkLost. | scripts/lib/audit/plan-audit-cloud.mjs |
@@ -3878,6 +4051,7 @@ pie title Active invariants by kind
 | `REQ-persistence-7bc1224d` | A durable-write writer may declare rowKey (spill-replay-eligible) only when a real DB uniqueness constraint arbitrates its idempotency; a keyless writer is lost-only. | scripts/lib/audit-store-writers.mjs |
 | `REQ-persistence-7c502b42` | Security incidents are upserted using the repository ID and incident ID as the conflict key. | scripts/lib/store/security.mjs |
 | `REQ-persistence-7c801aa0` | Outside CI, a flush retains entries in memory when both cloud persistence and outbox writing fail. | scripts/lib/learning/decision-logger.mjs |
+| `REQ-persistence-7e173945` | The gaps file rejects multiple assessments for the same requirement ID. | scripts/lib/requirements/schema.mjs |
 | `REQ-persistence-7e7332f5` | The trailer renderer emits AI-Final-Review only with a run ID and a recognized final-review disposition. | scripts/lib/commit-trailers.mjs |
 | `REQ-persistence-7efb4929` | Plan ledger entries submitted for writing start with pending adjudication and remediation states. | scripts/openai-audit.mjs |
 | `REQ-persistence-7f9cfef6` | A calibration write with the same timestamp as the stored calibration is eligible to overwrite it. | scripts/lib/store/arch/snapshots.mjs |
@@ -3891,12 +4065,12 @@ pie title Active invariants by kind
 | `REQ-persistence-8511dac8` | The final reviewer receives the same run ID as the code-audit rounds. | scripts/audit-loop.mjs |
 | `REQ-persistence-85141054` | Friction breadcrumb read-prune-write operations run under a file lock and write atomically. | scripts/lib/friction/breadcrumb.mjs |
 | `REQ-persistence-8576f093` | Finding semantic IDs for LINTER and TYPE_CHECKER findings must be derived from normalized file path, rule, and the first 60 lowercased trimmed detail characters rather than line position. | scripts/lib/findings.mjs |
+| `REQ-persistence-86109057` | When all provenance files of a requirement are removed, dropGoneFiles removes the requirement. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-86929234` | Batch insertion retains incoming fields beyond the minimal batch schema while applying schema transformations. | scripts/lib/ledger.mjs |
-| `REQ-persistence-8768bf15` | Held, refused, failed, or skipped payloads do not acquire a new manifest base from their current disk content. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-8768bf15` | For held, refused, failed, or skipped paths, the manifest carries an eligible prior base rather than hashing consumer bytes as a new base. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-878baacf` | New ledger entries for refuted findings are submitted as dismissed with the verification reason. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-persistence-894d1053` | The publish request includes the active embedding model and dimension with the refresh ID. | scripts/symbol-index/refresh.mjs |
-| `REQ-persistence-8a97375d` | When gone provenance is trimmed from a surviving requirement, hashes for its remaining provenance files are removed. | scripts/lib/requirements/ledger.mjs |
-| `REQ-persistence-8c39ff4c` | A completed check batch atomically writes a heartbeat containing its timestamp, execution mode, and each result's key, status, and exit code. | scripts/maintenance-checks.mjs |
+| `REQ-persistence-8a6d1209` | Reconciliation applies current assertion and accept overrides to retained requirements, including those outside the refreshed scope. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-8e2b2dc5` | Coverage validation accepts reports without scopeOutcome but checks its derivation when it is present. | scripts/lib/audit/file-coverage.mjs |
 | `REQ-persistence-8ea71b86` | Source-model stamping does not overwrite a finding's existing non-null source model. | scripts/lib/audit/plan-audit-cloud.mjs |
 | `REQ-persistence-8ed33f40` | Band calibration replay rejects payloads without a parseable string computedAt timestamp. | scripts/lib/audit-store-writers.mjs |
@@ -3917,10 +4091,11 @@ pie title Active invariants by kind
 | `REQ-persistence-95ab6a1f` | Save mode requires an existing session and an existing round in that session before saving an insight. | scripts/brainstorm-round.mjs |
 | `REQ-persistence-96c1c3c7` | The reference source hash excludes provenance and hashes the Home content projection rather than raw Home data. | scripts/lib/dashboard/collect-reference.mjs |
 | `REQ-persistence-9876290b` | A newly created issue and its initial reported event are written in the same transaction. | scripts/lib/store/upstream-issues.mjs |
+| `REQ-persistence-98890646` | The legacy audit cleans up its pass-result cache on both successful and exceptional exits. | scripts/lib/audit/legacy-production-audit.mjs |
 | `REQ-persistence-989ad415` | When a skill file needs writing, the destination receives the original source bytes via an atomic write. | scripts/regenerate-skill-copies.mjs |
 | `REQ-persistence-98a6fd69` | Marking an already active exclusion succeeds without creating another matching active exclusion. | scripts/lib/store/campaign.mjs |
-| `REQ-persistence-99105a5f` | The persisted debt entry schema strips event-replay fields such as occurrences and escalated rather than retaining them. | scripts/lib/schemas.mjs |
-| `REQ-persistence-994a3964` | A manifest write failure counts as a target error and leaves the in-progress journal available for recovery. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-99105a5f` | Persisted debt entry parsing strips runtime-derived fields such as occurrences and escalated. | scripts/lib/schemas.mjs |
+| `REQ-persistence-994a3964` | A manifest write failure counts as a target error and leaves the recovery journal in place. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-9974afa8` | Debt embedding persistence includes only validated topics and runs only when an embedding space is supplied. | scripts/lib/store/debt.mjs |
 | `REQ-persistence-99b09930` | Importing the round-one ledger script does not write its ledger. | scripts/write-ledger-r1.mjs |
 | `REQ-persistence-9a30dadb` | A meta-review capture that reaches persistence exits nonzero if its debt-capture handoff event cannot be recorded. | scripts/debt-auto-capture.mjs |
@@ -3932,7 +4107,9 @@ pie title Active invariants by kind
 | `REQ-persistence-9e99879e` | Knip baseline update writes the current sorted finding keys to the selected baseline path. | scripts/knip-gate.mjs |
 | `REQ-persistence-9f722a39` | The persisted detail snapshot contains at most 600 characters of the redacted detail. | scripts/lib/debt-capture.mjs |
 | `REQ-persistence-9f8a816c` | Replacing a valid managed gitignore block preserves all bytes outside the marker lines and their contents. | scripts/lib/sync-gitignore.mjs |
+| `REQ-persistence-a013fa2f` | Usage capture time defaults to null and any supplied non-null capture time must be an ISO datetime. | scripts/lib/model-eval/cost.mjs |
 | `REQ-persistence-a1681396` | Single-entry and batch ledger writes hold the ledger lock throughout their read-modify-write operations. | scripts/lib/ledger.mjs |
+| `REQ-persistence-a1c8f687` | A successful in-progress journal write is required before payload writes begin. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-a2496ce5` | A generated prompt revision ID is derived from the generated prompt text. | scripts/evolve-prompts.mjs |
 | `REQ-persistence-a24c2d6c` | Appending to a local event log that ends mid-line inserts a newline before the new events. | scripts/lib/debt-events.mjs |
 | `REQ-persistence-a319c649` | Coverage copy-forward cannot overwrite a destination's non-stale measurement, even during a concurrent write. | scripts/lib/store/arch/coverage.mjs |
@@ -3942,7 +4119,6 @@ pie title Active invariants by kind
 | `REQ-persistence-a630ed7d` | When both worksheet identifiers are supplied, recording an agent verdict updates that worksheet row's agent event in the verdict transaction. | scripts/lib/store/campaign.mjs |
 | `REQ-persistence-a6fffb0a` | Repeated saves with the same sid, round, and insight text for a resolved topic slug must return the existing matching file without creating another file. | scripts/lib/brainstorm/insight-store.mjs |
 | `REQ-persistence-a7301d95` | Completed calibration runs write a JSON report before exiting for a pass, failure, or unverified verdict. | scripts/lib/arch-memory/calibrate.mjs |
-| `REQ-persistence-a799b783` | Audit run results may omit writeOutcomes, but when present it requires written, spilled, lost, skipped, and byWriter. | scripts/lib/schemas.mjs |
 | `REQ-persistence-a8e7ed6e` | Releasing a single reserved ledger entry sets its status to released and its actual spend to zero. | scripts/lib/store/model-ab.mjs |
 | `REQ-persistence-a95754e0` | The default bake-off log path is anchored to the repository containing the log module rather than the current working directory. | scripts/lib/bakeoff/log.mjs |
 | `REQ-persistence-a96713e7` | A terminal disposition landing is attempted before the corresponding store transition. | scripts/lib/upstream/commands.mjs |
@@ -3956,17 +4132,17 @@ pie title Active invariants by kind
 | `REQ-persistence-ad1b2feb` | Single-entry ledger writes reject entries that fail their corresponding schema validation. | scripts/lib/ledger.mjs |
 | `REQ-persistence-ad8cad6f` | Judgments are recorded only when the session judge reports a conformant result. | scripts/lib/arm-eval/run.mjs |
 | `REQ-persistence-ae3ee218` | Migration skips a ledgered file when its stored hash matches its canonical source hash. | scripts/setup-postgres.mjs |
-| `REQ-persistence-ae98a28d` | Ledger writes validate the ledger before atomically replacing the persisted file. | scripts/lib/requirements/ledger.mjs |
+| `REQ-persistence-ae98a28d` | Ledger writes validate the ledger schema before atomically replacing .requirements/ledger.json. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-b048eecc` | Batch upserts preserve an existing entry's adjudication outcome, remediation state, ruling, and ruling rationale. | scripts/lib/ledger.mjs |
-| `REQ-persistence-b0a114b0` | Removing gone files removes requirements whose entire provenance is gone and trims gone provenance from surviving requirements. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-b0b12de7` | Memory-health writes an explicitly requested markdown report atomically. | scripts/memory-health.mjs |
-| `REQ-persistence-b0b8973b` | A real sync regenerates the source version-contract manifest before copying to consumers. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-b0b8973b` | A non-dry sync regenerates the source manifest before copying consumer files. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-b1f580d0` | Both keys and values of ledger identity aliases must be valid requirement IDs. | scripts/lib/requirements/schema.mjs |
 | `REQ-persistence-b33b3465` | Gate 2A fails when isolated tooling paths appear in Git status or are already tracked. | scripts/lib/sync-isolation-verify.mjs |
 | `REQ-persistence-b345f63d` | Bandit updates support legacy arm keys when the requested bucketed key is absent. | scripts/bandit.mjs |
 | `REQ-persistence-b46ce044` | Ledger auto-write is skipped when no ledger file is resolved or noLedger is enabled. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-persistence-b5a31203` | Superseding live rows for a comparison arm and inserting its replacement occur in one transaction. | scripts/lib/store/model-eval.mjs |
 | `REQ-persistence-b6104a7b` | A plan ledger write failure is reported without aborting the audit result processing. | scripts/openai-audit.mjs |
-| `REQ-persistence-b642c8e8` | The decision-ledger flush is available to consumer repositories and requires AUDIT_DB_URL. | scripts/maintenance-checks.mjs |
+| `REQ-persistence-b642c8e8` | The ledger flush maintenance check requires AUDIT_DB_URL and is not restricted to the source repository. | scripts/maintenance-checks.mjs |
 | `REQ-persistence-b6e04cce` | Duplicate justifications are written before untouched symbol rows are copied forward. | scripts/symbol-index/refresh.mjs |
 | `REQ-persistence-b7074701` | Diff filtering rewrites a rename from an allowed path to a skipped path as a deletion of the source. | scripts/lib/sensitive-paths.mjs |
 | `REQ-persistence-b7251c77` | A failed keyless write with an envelope is classified as lost and is moved to the lost directory when possible. | scripts/lib/durable-write.mjs |
@@ -3982,18 +4158,18 @@ pie title Active invariants by kind
 | `REQ-persistence-bae8a033` | Observed-dependency envelopes are schema-validated before they are atomically persisted. | scripts/symbol-index/render-mermaid.mjs |
 | `REQ-persistence-bd13946e` | Batch writes quarantine unrecognised resident entries before removing them from the ledger. | scripts/lib/ledger.mjs |
 | `REQ-persistence-be5a50ae` | Copied coverage is marked stale and preserves the original measurement timestamp and refresh ID. | scripts/lib/store/arch/coverage.mjs |
-| `REQ-persistence-bf200f13` | Extraction, reconciliation and gap reassessment must hold the same repository-scoped lock while modifying requirements data. | scripts/requirements.mjs |
+| `REQ-persistence-bf200f13` | Extract, reconcile, and gap reassessment hold the repository requirements lock during their critical sections. | scripts/requirements.mjs |
 | `REQ-persistence-bfc468ee` | Keyed local outcome writes hold a file lock across marker checking, appending, and marker writing. | scripts/lib/outcome-sync.mjs |
 | `REQ-persistence-bfd632e1` | Before inspecting legacy surfaces, cleanup attempts recovery of both repo and global journals. | scripts/install-skills.mjs |
-| `REQ-persistence-c02e689b` | An unreadable, invalid, or unsupported prior sync receipt aborts that target rather than replacing its history. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-c02e689b` | An unreadable, invalid or unsupported prior sync receipt aborts the target before payload writes. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-c04875fa` | Promotion considers superseded attempts before the live attempt for each arm. | scripts/lib/campaign/promote.mjs |
 | `REQ-persistence-c06a7119` | Index links point to plan filenames in the plans directory rather than relocating the plans. | scripts/generate-plans-index.mjs |
-| `REQ-persistence-c0add3fb` | Matched requirements retain the highest seen-in-runs count and confidence among the candidate and matched priors. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-c157ee4d` | Dry-run capture does not persist debt entries or apply supersession. | scripts/debt-auto-capture.mjs |
 | `REQ-persistence-c16fde55` | A missing campaign HMAC key causes worksheet key retrieval to throw rather than generate a replacement. | scripts/lib/store/campaign.mjs |
 | `REQ-persistence-c1b93d28` | Adopt seeds only migrations absent from the ledger and leaves existing ledger rows untouched. | scripts/setup-postgres.mjs |
 | `REQ-persistence-c2aae3f8` | Bake-off log updates hold a file lock while reading existing contents and atomically writing the appended entry. | scripts/bakeoff-collect.mjs |
 | `REQ-persistence-c343e4f2` | A failure preparing or recording the run diff is tallied as a lost audit.runDiff write. | scripts/lib/audit/run-persistence.mjs |
+| `REQ-persistence-c39d0ed1` | Applying a degraded gap assessment leaves the target ledger entry unchanged. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-c4819208` | Permanent acceptance puts the new rationale before prior deferral text and truncates only the tail when the combined text exceeds the cap. | scripts/lib/debt-memory.mjs |
 | `REQ-persistence-c5459ad8` | gitWorktreeTree computes its tree from the worktree using a temporary index without modifying the real index. | scripts/lib/vcs.mjs |
 | `REQ-persistence-c7dc1a56` | Confirmed deployment fixes write the selected name to the env key associated with the selected target. | scripts/azure-doctor.mjs |
@@ -4018,24 +4194,26 @@ pie title Active invariants by kind
 | `REQ-persistence-d24b5638` | An arm run whose cost status is not priced is stored with a null cost. | scripts/lib/store/campaign.mjs |
 | `REQ-persistence-d270a704` | The trailer renderer emits AI-Audit-Depth only with a run ID and a recognized depth other than full. | scripts/lib/commit-trailers.mjs |
 | `REQ-persistence-d33e9547` | A worksheet row upsert batch commits or rolls back as one transaction. | scripts/lib/store/campaign.mjs |
+| `REQ-persistence-d34f3d74` | Extract atomically writes gaps before candidates, making the candidates write the effective commit point. | scripts/requirements.mjs |
 | `REQ-persistence-d42d9ac4` | Observed navigation envelopes must be rejected when unreadable, malformed, schema-invalid, or when their config digest differs from a supplied expected digest. | scripts/lib/nav/envelope.mjs |
 | `REQ-persistence-d4c5c24b` | A coverage upsert affecting zero rows is not reported as recorded. | scripts/lib/store/arch/coverage.mjs |
 | `REQ-persistence-d58d8418` | Gate evidence is written as JSON to .audit/last-audit-run.json using the atomic write function by default. | scripts/lib/audit/gate-evidence.mjs |
 | `REQ-persistence-d5be4a77` | A nonempty cloud result with no recognizable pattern fails without overwriting the quickfix cache. | scripts/lib/learning/quickfix-stats.mjs |
 | `REQ-persistence-d5c57e01` | Evolution saves the revision before registering its bandit arm and appends the experiment after arm registration. | scripts/evolve-prompts.mjs |
 | `REQ-persistence-d75d0bf9` | Reposting a persona session without clickPath leaves its existing click_path unchanged. | scripts/lib/store/persona.mjs |
-| `REQ-persistence-d78fbd60` | Persisted findings may omit classification, and classification may be null. | scripts/lib/schemas.mjs |
+| `REQ-persistence-d78fbd60` | Persisted findings accept absent or null classification. | scripts/lib/schemas.mjs |
 | `REQ-persistence-d7ee524d` | Permanent debt acceptance updates the entry in place without emitting a resolved event. | scripts/debt-resolve.mjs |
 | `REQ-persistence-d85087d0` | Calibration writes require cloud storage, a repository identity, and a parseable computedAt timestamp. | scripts/lib/store/arch/snapshots.mjs |
+| `REQ-persistence-d9f34c33` | Debt events require a datetime timestamp, a runId of at most 40 characters, and a declared event type. | scripts/lib/schemas.mjs |
 | `REQ-persistence-da088c28` | Calibration provenance records embedding configuration, composition version, normalizer configuration, prompt version, and probe-set hash. | scripts/lib/arch-memory/calibrate.mjs |
-| `REQ-persistence-da46f963` | The requirements index is derived in memory from ledger entries rather than written as a separate index file. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-db00bb4d` | Symbol index rows are upserted by refresh ID and definition ID. | scripts/lib/store/arch/symbols.mjs |
 | `REQ-persistence-dc9410d8` | Mark-fixed preserves each existing entry's other fields while setting its remediation state to fixed. | scripts/write-ledger-entries.mjs |
 | `REQ-persistence-dccf8bc0` | Persisted live nav verification results include the digest of the contract used for verification. | scripts/nav-audit.mjs |
 | `REQ-persistence-dd0ce823` | Debt capture writes through persistDebtEntries without using the input ledger path as the debt ledger path. | scripts/debt-auto-capture.mjs |
 | `REQ-persistence-de7c79fb` | Architecture map renders and abort stubs are written atomically when their output path is allowed. | scripts/symbol-index/render-mermaid.mjs |
-| `REQ-persistence-dea44b41` | Debt entries require a deferred rationale between 20 and 4000 characters. | scripts/lib/schemas.mjs |
+| `REQ-persistence-dea44b41` | Debt entries require a deferred rationale between 20 and 4000 characters long. | scripts/lib/schemas.mjs |
 | `REQ-persistence-dec683d4` | When target-path and relevant checks are supplied, copy-forward filtering excludes rows with missing or disowned target paths. | scripts/lib/store/arch/_shared.mjs |
+| `REQ-persistence-e06667d4` | Extract validates both output documents before writing either the gaps file or the candidates file. | scripts/requirements.mjs |
 | `REQ-persistence-e2f6670e` | A thrown verify item writer is reported as an item persistence failure rather than suppressing the verification report. | scripts/ux-lock-run.mjs |
 | `REQ-persistence-e32dd741` | An incident source fingerprint must be a stable 16-character SHA-256 prefix derived from its description, lessons learned, sorted affected paths, and mitigation reference. | scripts/security-memory/parse-strategy.mjs |
 | `REQ-persistence-e3f32728` | Ensuring an existing campaign refreshes its config digest without creating a duplicate for the same repository and campaign key. | scripts/lib/store/campaign.mjs |
@@ -4049,12 +4227,12 @@ pie title Active invariants by kind
 | `REQ-persistence-e6a83065` | When an embedding attempt fails but a prior embedding exists, refresh retains the prior embedding and its model and dimension. | scripts/security-memory/refresh-incidents.mjs |
 | `REQ-persistence-e84f3190` | Nested objects in JSON-bound evaluation records reject symbol keys, non-enumerable properties and accessors. | scripts/lib/store/model-eval.mjs |
 | `REQ-persistence-e8db2086` | All code audit rounds in one loop receive the same run ID and session ID. | scripts/audit-loop.mjs |
+| `REQ-persistence-e9a0250d` | Historically valid auditor prompt and extraction-schema identities remain accepted when new identities are added. | scripts/lib/comparison/controls.mjs |
 | `REQ-persistence-ea38af0a` | A failed archive of a volatile transcript produces a nonzero exit unless --allow-nondurable is supplied. | scripts/build-audit-transcript.mjs |
 | `REQ-persistence-ea39d5d2` | Debt surfaced events are emitted at most once per topic per run, with a match count. | scripts/lib/audit/finding-assembly.mjs |
 | `REQ-persistence-eade6583` | A cohort run defaults to attempt 1 when no attempt is supplied. | scripts/lib/store/model-eval.mjs |
-| `REQ-persistence-eb74d548` | Reconciliation removes a covered file's old hash when no new hash is supplied for it. | scripts/lib/requirements/ledger.mjs |
 | `REQ-persistence-ec7fd6de` | Plan status persistence spellings must be derived from every markdown status in PLAN_STATUS_VOCABULARY plus the legacy abandoned status. | scripts/lib/status-vocabulary.mjs |
-| `REQ-persistence-ec9dd96a` | The in-progress journal is removed only after the manifest lands and no failed unbased write requires recovery. | scripts/sync-to-repos.mjs |
+| `REQ-persistence-ec9dd96a` | The recovery journal is removed only after the manifest lands and no failed baseless write requires it. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-ed210e26` | Local event writes compact nonempty string runId and resolvedBy values before schema validation. | scripts/lib/debt-events.mjs |
 | `REQ-persistence-f06867fd` | Neighbourhood decision telemetry is flushed before the query returns when records are present. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-persistence-f1631d84` | Writing an existing topic preserves its original deferredAt and deferredRun values. | scripts/lib/debt-ledger.mjs |
@@ -4065,7 +4243,6 @@ pie title Active invariants by kind
 | `REQ-persistence-f4addbf1` | EOL repair preserves each repaired migration's applied_at timestamp. | scripts/setup-postgres.mjs |
 | `REQ-persistence-f52da863` | Nested Date values in JSON-bound evaluation records must be valid, unmodified Date instances with no own properties. | scripts/lib/store/model-eval.mjs |
 | `REQ-persistence-f571d2a0` | Plan-run registration passes the supplied run ID and audit session and round identity to the run-start writer. | scripts/lib/audit/plan-audit-cloud.mjs |
-| `REQ-persistence-f6b5f003` | Manifest hashes for written payloads are derived from final outbound content, not a later disk reread. | scripts/sync-to-repos.mjs |
 | `REQ-persistence-f6d22307` | The backfill leaves version 1 source outcome rows unchanged. | scripts/lib/store/persona-outcomes-hash-backfill.mjs |
 | `REQ-persistence-f711d83f` | A shared-config rewrite omits managed keys not present in the desired managed values. | scripts/lib/shared-cloud-config.mjs |
 | `REQ-persistence-f7245ba0` | A friction note whose insertion fails is retained in the fallback file for a later drain. | scripts/learning/backfill-outcomes.mjs |
@@ -4117,8 +4294,8 @@ pie title Active invariants by kind
 | `scripts/check-architecture-intent-drift.mjs` | 6 | 0 | 9 |
 | `scripts/check-audit-tool-version.mjs` | 3 | 0 | 3 |
 | `scripts/check-cli-flags.mjs` | 12 | 0 | 2 |
-| `scripts/check-context-drift.mjs` | 17 | 0 | 15 |
-| `scripts/check-db-suite-enrolment.mjs` | 1 | 0 | 5 |
+| `scripts/check-context-drift.mjs` | 19 | 0 | 6 |
+| `scripts/check-db-suite-enrolment.mjs` | 4 | 0 | 4 |
 | `scripts/check-deps.mjs` | 8 | 0 | 11 |
 | `scripts/check-doc-citations.mjs` | 8 | 0 | 3 |
 | `scripts/check-docs-placement.mjs` | 4 | 0 | 3 |
@@ -4154,7 +4331,7 @@ pie title Active invariants by kind
 | `scripts/explain-history.mjs` | 10 | 0 | 12 |
 | `scripts/final-review-bakeoff.mjs` | 4 | 0 | 16 |
 | `scripts/friction-log.mjs` | 7 | 0 | 4 |
-| `scripts/gemini-review.mjs` | 11 | 0 | 25 |
+| `scripts/gemini-review.mjs` | 26 | 0 | 25 |
 | `scripts/generate-plans-index.mjs` | 7 | 0 | 14 |
 | `scripts/grok-effort-preflight.mjs` | 12 | 0 | 4 |
 | `scripts/install-git-hooks.mjs` | 4 | 0 | 0 |
@@ -4196,10 +4373,10 @@ pie title Active invariants by kind
 | `scripts/lib/arm-eval/producers/model-call.mjs` | 5 | 0 | 6 |
 | `scripts/lib/arm-eval/producers/plan.mjs` | 5 | 0 | 0 |
 | `scripts/lib/arm-eval/run.mjs` | 10 | 0 | 3 |
-| `scripts/lib/arm-eval/toggle.mjs` | 0 | 0 | 4 |
+| `scripts/lib/arm-eval/toggle.mjs` | 7 | 0 | 2 |
 | `scripts/lib/assert-repo-root.mjs` | 8 | 0 | 0 |
 | `scripts/lib/ast.mjs` | 3 | 0 | 0 |
-| `scripts/lib/audit-arms.mjs` | 0 | 0 | 5 |
+| `scripts/lib/audit-arms.mjs` | 5 | 0 | 0 |
 | `scripts/lib/audit-scope.mjs` | 24 | 0 | 16 |
 | `scripts/lib/audit-shadow.mjs` | 17 | 0 | 21 |
 | `scripts/lib/audit-store-writers.mjs` | 8 | 0 | 9 |
@@ -4236,11 +4413,11 @@ pie title Active invariants by kind
 | `scripts/lib/audit/gate-evidence.mjs` | 8 | 0 | 0 |
 | `scripts/lib/audit/glob-match.mjs` | 0 | 0 | 1 |
 | `scripts/lib/audit/gpt-sentinel-trigger.mjs` | 3 | 0 | 17 |
-| `scripts/lib/audit/legacy-production-audit.mjs` | 9 | 1 | 21 |
+| `scripts/lib/audit/legacy-production-audit.mjs` | 12 | 0 | 8 |
 | `scripts/lib/audit/llm-helpers.mjs` | 12 | 0 | 8 |
 | `scripts/lib/audit/malformed-details.mjs` | 0 | 0 | 4 |
 | `scripts/lib/audit/map-reduce-scheduler.mjs` | 12 | 0 | 14 |
-| `scripts/lib/audit/orphan-introduced.mjs` | 1 | 0 | 10 |
+| `scripts/lib/audit/orphan-introduced.mjs` | 7 | 0 | 3 |
 | `scripts/lib/audit/orphan-metrics.mjs` | 5 | 0 | 11 |
 | `scripts/lib/audit/orphan-pass.mjs` | 7 | 0 | 5 |
 | `scripts/lib/audit/pass-result-cache.mjs` | 4 | 0 | 3 |
@@ -4270,7 +4447,7 @@ pie title Active invariants by kind
 | `scripts/lib/backfill-parser.mjs` | 0 | 0 | 3 |
 | `scripts/lib/bakeoff/arms.mjs` | 5 | 0 | 11 |
 | `scripts/lib/bakeoff/log.mjs` | 5 | 0 | 4 |
-| `scripts/lib/bakeoff/module-contract.mjs` | 0 | 0 | 1 |
+| `scripts/lib/bakeoff/module-contract.mjs` | 1 | 0 | 4 |
 | `scripts/lib/bakeoff/progress.mjs` | 5 | 0 | 4 |
 | `scripts/lib/bakeoff/scope.mjs` | 3 | 0 | 1 |
 | `scripts/lib/bakeoff/spawn.mjs` | 8 | 2 | 7 |
@@ -4286,7 +4463,7 @@ pie title Active invariants by kind
 | `scripts/lib/brainstorm/policy-context.mjs` | 5 | 0 | 4 |
 | `scripts/lib/brainstorm/pricing.mjs` | 0 | 0 | 8 |
 | `scripts/lib/brainstorm/prompt.mjs` | 0 | 0 | 0 |
-| `scripts/lib/brainstorm/provider-limits.mjs` | 0 | 0 | 3 |
+| `scripts/lib/brainstorm/provider-limits.mjs` | 3 | 0 | 1 |
 | `scripts/lib/brainstorm/resume-context.mjs` | 0 | 0 | 5 |
 | `scripts/lib/brainstorm/schemas.mjs` | 6 | 0 | 1 |
 | `scripts/lib/brainstorm/session-store.mjs` | 12 | 0 | 8 |
@@ -4309,8 +4486,8 @@ pie title Active invariants by kind
 | `scripts/lib/code-analysis.mjs` | 7 | 0 | 8 |
 | `scripts/lib/command-input.mjs` | 4 | 0 | 0 |
 | `scripts/lib/commit-trailers.mjs` | 28 | 0 | 12 |
-| `scripts/lib/comparison/arms.mjs` | 0 | 1 | 5 |
-| `scripts/lib/comparison/controls.mjs` | 0 | 0 | 5 |
+| `scripts/lib/comparison/arms.mjs` | 8 | 0 | 0 |
+| `scripts/lib/comparison/controls.mjs` | 12 | 0 | 7 |
 | `scripts/lib/concurrency.mjs` | 0 | 0 | 3 |
 | `scripts/lib/config.mjs` | 20 | 0 | 24 |
 | `scripts/lib/consumer-repos.mjs` | 22 | 0 | 21 |
@@ -4384,8 +4561,8 @@ pie title Active invariants by kind
 | `scripts/lib/file-store.mjs` | 1 | 0 | 5 |
 | `scripts/lib/file-taxonomy.mjs` | 5 | 0 | 9 |
 | `scripts/lib/final-review-credit.mjs` | 7 | 2 | 13 |
-| `scripts/lib/final-review/envelope.mjs` | 6 | 0 | 8 |
-| `scripts/lib/final-review/gap-projection.mjs` | 1 | 0 | 7 |
+| `scripts/lib/final-review/envelope.mjs` | 10 | 0 | 17 |
+| `scripts/lib/final-review/gap-projection.mjs` | 6 | 0 | 2 |
 | `scripts/lib/final-review/scope.mjs` | 10 | 0 | 10 |
 | `scripts/lib/finalize-outcomes.mjs` | 10 | 0 | 7 |
 | `scripts/lib/find-rmsync-sites.mjs` | 3 | 0 | 2 |
@@ -4394,7 +4571,7 @@ pie title Active invariants by kind
 | `scripts/lib/findings-outcomes.mjs` | 0 | 0 | 1 |
 | `scripts/lib/findings-tracker.mjs` | 1 | 0 | 7 |
 | `scripts/lib/findings.mjs` | 1 | 0 | 2 |
-| `scripts/lib/fit-check/detect.mjs` | 0 | 0 | 5 |
+| `scripts/lib/fit-check/detect.mjs` | 3 | 0 | 2 |
 | `scripts/lib/fit-check/rules.mjs` | 5 | 0 | 3 |
 | `scripts/lib/friction/breadcrumb.mjs` | 4 | 0 | 6 |
 | `scripts/lib/friction/commands.mjs` | 0 | 0 | 10 |
@@ -4432,14 +4609,14 @@ pie title Active invariants by kind
 | `scripts/lib/load-shared-env.mjs` | 12 | 0 | 6 |
 | `scripts/lib/markdown-fence-tracker.mjs` | 1 | 0 | 4 |
 | `scripts/lib/memory-paths.mjs` | 8 | 0 | 8 |
-| `scripts/lib/model-ab-decision.mjs` | 2 | 0 | 6 |
+| `scripts/lib/model-ab-decision.mjs` | 14 | 0 | 11 |
 | `scripts/lib/model-eval/adjudicator-executor.mjs` | 6 | 1 | 1 |
 | `scripts/lib/model-eval/arm-generation.mjs` | 10 | 0 | 10 |
 | `scripts/lib/model-eval/blind-judge.mjs` | 1 | 0 | 10 |
 | `scripts/lib/model-eval/cli-shared.mjs` | 2 | 0 | 0 |
 | `scripts/lib/model-eval/config/schema.mjs` | 0 | 0 | 3 |
 | `scripts/lib/model-eval/contracts.mjs` | 3 | 0 | 3 |
-| `scripts/lib/model-eval/cost.mjs` | 0 | 0 | 8 |
+| `scripts/lib/model-eval/cost.mjs` | 7 | 0 | 9 |
 | `scripts/lib/model-eval/deterministic-scorer.mjs` | 3 | 0 | 9 |
 | `scripts/lib/model-eval/egress-path-scan.mjs` | 0 | 0 | 2 |
 | `scripts/lib/model-eval/executors.mjs` | 17 | 0 | 7 |
@@ -4449,7 +4626,7 @@ pie title Active invariants by kind
 | `scripts/lib/model-eval/provider-adapter.mjs` | 6 | 0 | 9 |
 | `scripts/lib/model-eval/route-catalog.mjs` | 16 | 0 | 13 |
 | `scripts/lib/model-eval/shadow-overlap.mjs` | 3 | 0 | 3 |
-| `scripts/lib/model-eval/structured-extractor.mjs` | 0 | 0 | 7 |
+| `scripts/lib/model-eval/structured-extractor.mjs` | 12 | 0 | 5 |
 | `scripts/lib/model-eval/verdict.mjs` | 17 | 0 | 7 |
 | `scripts/lib/model-pricing.mjs` | 13 | 6 | 10 |
 | `scripts/lib/model-resolver.mjs` | 16 | 0 | 26 |
@@ -4478,7 +4655,7 @@ pie title Active invariants by kind
 | `scripts/lib/neighbourhood-query.mjs` | 26 | 0 | 14 |
 | `scripts/lib/node-modules-resolver.mjs` | 3 | 0 | 0 |
 | `scripts/lib/npm-script-enumerator.mjs` | 2 | 0 | 4 |
-| `scripts/lib/observed-deps.mjs` | 0 | 0 | 9 |
+| `scripts/lib/observed-deps.mjs` | 12 | 2 | 11 |
 | `scripts/lib/openai-client.mjs` | 9 | 0 | 4 |
 | `scripts/lib/openai-responses-capability.mjs` | 1 | 0 | 0 |
 | `scripts/lib/oss-call-policy.mjs` | 0 | 0 | 4 |
@@ -4514,20 +4691,20 @@ pie title Active invariants by kind
 | `scripts/lib/repo-inventory.mjs` | 6 | 0 | 4 |
 | `scripts/lib/repo-scope.mjs` | 5 | 0 | 9 |
 | `scripts/lib/repo-stack.mjs` | 4 | 0 | 14 |
-| `scripts/lib/requirements/context.mjs` | 10 | 1 | 6 |
+| `scripts/lib/requirements/context.mjs` | 13 | 0 | 7 |
 | `scripts/lib/requirements/extract.mjs` | 14 | 0 | 9 |
-| `scripts/lib/requirements/gap-challenge.mjs` | 7 | 0 | 9 |
-| `scripts/lib/requirements/ledger.mjs` | 15 | 0 | 8 |
+| `scripts/lib/requirements/gap-challenge.mjs` | 10 | 1 | 4 |
+| `scripts/lib/requirements/ledger.mjs` | 19 | 0 | 9 |
 | `scripts/lib/requirements/llm-json.mjs` | 0 | 0 | 2 |
-| `scripts/lib/requirements/render.mjs` | 0 | 0 | 0 |
-| `scripts/lib/requirements/schema.mjs` | 9 | 0 | 8 |
+| `scripts/lib/requirements/render.mjs` | 1 | 0 | 5 |
+| `scripts/lib/requirements/schema.mjs` | 13 | 2 | 9 |
 | `scripts/lib/retry-transient-fs.mjs` | 0 | 0 | 4 |
 | `scripts/lib/rng.mjs` | 0 | 0 | 4 |
 | `scripts/lib/robustness.mjs` | 13 | 2 | 27 |
 | `scripts/lib/rule-metadata.mjs` | 1 | 0 | 4 |
-| `scripts/lib/sanitizer.mjs` | 0 | 0 | 4 |
+| `scripts/lib/sanitizer.mjs` | 3 | 3 | 18 |
 | `scripts/lib/schemas-install.mjs` | 0 | 0 | 4 |
-| `scripts/lib/schemas.mjs` | 47 | 0 | 58 |
+| `scripts/lib/schemas.mjs` | 61 | 0 | 52 |
 | `scripts/lib/secret-patterns.mjs` | 3 | 0 | 10 |
 | `scripts/lib/security/predicates.mjs` | 3 | 0 | 5 |
 | `scripts/lib/security/sarif.mjs` | 0 | 0 | 9 |
@@ -4630,7 +4807,7 @@ pie title Active invariants by kind
 | `scripts/lib/visual/unadapted-color.mjs` | 2 | 0 | 5 |
 | `scripts/lib/worktree-identity.mjs` | 15 | 0 | 7 |
 | `scripts/lint-plan-mermaid.mjs` | 3 | 0 | 1 |
-| `scripts/maintenance-checks.mjs` | 17 | 0 | 14 |
+| `scripts/maintenance-checks.mjs` | 18 | 0 | 3 |
 | `scripts/memory-health.mjs` | 9 | 0 | 7 |
 | `scripts/memory-pgvector-prototype.mjs` | 0 | 0 | 9 |
 | `scripts/meta-assess.mjs` | 13 | 0 | 12 |
@@ -4651,7 +4828,7 @@ pie title Active invariants by kind
 | `scripts/reconcile-repo-identity.mjs` | 9 | 0 | 11 |
 | `scripts/refine-prompts.mjs` | 4 | 0 | 4 |
 | `scripts/regenerate-skill-copies.mjs` | 15 | 0 | 8 |
-| `scripts/requirements.mjs` | 11 | 0 | 12 |
+| `scripts/requirements.mjs` | 18 | 0 | 4 |
 | `scripts/run-tests.mjs` | 18 | 1 | 14 |
 | `scripts/security-memory/incident-status.mjs` | 6 | 0 | 5 |
 | `scripts/security-memory/parse-strategy.mjs` | 2 | 0 | 2 |
@@ -4684,9 +4861,9 @@ pie title Active invariants by kind
 | `scripts/symbol-index/spike-extract.mjs` | 0 | 0 | 0 |
 | `scripts/symbol-index/summarise-domains.mjs` | 7 | 0 | 3 |
 | `scripts/symbol-index/summarise.mjs` | 19 | 0 | 10 |
-| `scripts/sync-refresh.mjs` | 6 | 0 | 2 |
+| `scripts/sync-refresh.mjs` | 6 | 0 | 5 |
 | `scripts/sync-shared-audit-refs.mjs` | 10 | 0 | 1 |
-| `scripts/sync-to-repos.mjs` | 45 | 0 | 34 |
+| `scripts/sync-to-repos.mjs` | 53 | 2 | 36 |
 | `scripts/tiered-shadow-report.mjs` | 7 | 0 | 4 |
 | `scripts/update-auditloop.mjs` | 9 | 0 | 5 |
 | `scripts/ux-lock-run.mjs` | 13 | 1 | 18 |
