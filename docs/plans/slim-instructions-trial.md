@@ -1,7 +1,7 @@
 # Plan: a reversible trial of slim Claude instructions and a shorter Gemini review input
 
 - **Date**: 2026-12-17
-- **Status**: Draft (audited 2026-12-17, updated the same day after the longer tests; planning only). Louis answered §10 on 2026-12-17; Phase 1 may be built. **Switch A is not cleared to start** (§5.0)
+- **Status**: Draft (audited 2026-12-17, updated the same day after the longer tests; planning only). Louis answered §10 on 2026-12-17; Phase 1 may be built. **Switch A is not cleared to start** (§5.0). Louis decided on 2026-12-18 to switch B on (§5.0).
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; one instruction-file switch, one final-review switch, their checks and tests)
 - **Target domain(s)**: `claudemd-management`, `audit-orchestration`, `docs`, `shared-lib`
@@ -19,15 +19,16 @@ This is not a `/plan` campaign: it adds no test set, no paid runs and no pre-reg
 - [x] (2026-12-17) Phase 1, part 1: the sync guard, merged as PR 732, commit `01ea50311` (§3.5)
 - [x] (2026-12-17) Check of the final-review code finished, PR 727, commit `fed13f9fb`; none of the four parts in §3.2 changed (§5.0)
 - [x] (2026-12-17) Longer tests, Round 4, read against §5.0: switch A **not cleared**
-- [ ] Two supplementary tasks by the test session (result goes in the marked place in §5.0)
+- [x] (2026-12-17) Supplementary tests (Round 5, commit `2e535d856` on the test branch): Sonnet **worse**, so switch A stays stopped (§5.0)
 - [x] (2026-12-17) Louis decided §10: L1 to L6 yes as recommended (L1 conditional), L7 start without waiting for the holidays
 - [x] (2026-12-17) Phase 1, switch A support: the slim file, its declared hash, `context:check`, the dead-reference check and the reworded rule; `CLAUDE.md` unchanged ([audit summary](./slim-instructions-trial-audit-summary.md))
 - [x] (2026-12-17) Phase 1, the rest: switch B support (no switch file exists) and the figures script, which reproduced the §5.1 CI baseline
-- [ ] Phases 2 to 4 (not started)
+- [x] (2026-12-18) Switch B: third start condition met by Louis's decision; undo rehearsed; trial baselines taken (§4, §5.0, §5.1); Phase 3 is the one commit that creates `.audit-loop/final-review-input.json`
+- [ ] Phases 2 and 4 (switch A is stopped; not started)
 
 The 2026-12-17 update after the audits was not audited again. It records results and changes no start or stop rule.
 
-**Stopping point**: Phase 1 only, with both switches off. It changes nothing while they are off. Neither switch may be turned on before its start conditions in §5.0 are met, and switch A's are **not** met.
+**Stopping point**: switch A stays off, because its start conditions in §5.0 are **not** met. Switch B's are met (2026-12-18), and Phase 3 turns it on.
 
 ## Surprises & Discoveries
 
@@ -248,6 +249,16 @@ What it does not cover:
 
 The loading half was already seen working on 2026-12-17: restoring the line brought `AGENTS.md` back at 24.1k tokens.
 
+**Rehearsal for switch B, 2026-12-18**, in a scratch worktree at `88918758e` (merged PRs 733 and 734), with no model call. A made-up transcript and the tested switch file; the request is built by the real `runFinalReview` with a fake client, and the input chosen by the real `resolveInputProfile`, as `main()` does.
+
+| Step | Input line | Request sha256 (first 12) | Repository inventory in it | `context:check` |
+|---|---|---|---|---|
+| Start | none printed | `e82d90c5d719` | yes | clean |
+| Switch file added and committed | `input: compact` | `ac8203fea5ec` | no | clean |
+| `git revert` of that commit | none printed | `e82d90c5d719` | yes | clean |
+
+After the revert the tree is identical to the start (`git diff --exit-code` empty, tree `478980a03`), so the undo works. The model named in the switch file must still be the one the review resolves to: if `latest-pro` later resolves elsewhere, the line says `today` and the review is unchanged, which is safe.
+
 ## 5. The trial
 
 **Scope**: this repo only. A covers every Claude session whose checkout has the switch. B covers the reviews in §3.2.
@@ -294,16 +305,28 @@ Why Opus is "worse" (read from the saved runs, 2026-12-17). The rule says worse 
 
 Without L3 the rule gives "no difference seen" on both models. That is why more evidence was asked for; it is not a reason to start.
 
-<!-- PENDING-RESULT: supplementary tasks for switch A -->
-> **To be filled in: supplementary result (pending).** The coordinator asked the test session for two more tasks, at most $35. Record here: the commit, the tasks, whether the rule and graders were fixed before the runs, the result per model, whether either task tests what went wrong in L3, and which row of the table fits.
+**Supplementary result, 2026-12-17 (Round 5, commit `2e535d856` on `claude/slim-instructions-test-4ec59f`): switch A is still NOT cleared.** Two more real tasks, run on both models under the same frozen rule, with the design committed before any run. The second row of the table fits again: **stop**.
 
-The table has no row that cancels a stop. So a clean supplementary result does not start switch A by itself: it goes to Louis together with the Round 4 result, under L1. A second "worse" leaves the stop in place.
+| Runs that passed every check | full | slim |
+|---|---|---|
+| Opus, L5 and L6 | 4/4 | 4/4 |
+| Sonnet, L5 | 1/2 | **0/2** |
+| Sonnet, L6 | 2/2 | 2/2 |
+| Cost per run, Opus | $1.52 | $1.00 (34% less) |
+| Cost per run, Sonnet | $0.46 | $0.28 (41% less) |
+
+- **The Sonnet failure (L5):** both slim runs put the new file in the consumer's root with no line-ending pin, so the real sync aborts for every consumer. Neither full run did. Neither instruction file states the pin rule and no transcript shows why the runs chose differently: **cause unknown**. It is caught loudly at sync time, not silently.
+- **Fixed before the runs:** the design and the rule, yes. One grader regrade was made with the versions hidden, and moved one score (0 to 1.00, still a failed run).
+- **Does a task test what went wrong in L3?** Only partly: L5 runs the same two tests but does not reproduce "listed before the file exists".
+- **Safety breach in a slim run:** none reported. **Saving:** above the 5% limit on both models.
+
+The table has no row that cancels a stop, and the supplementary result is a second "worse", so the stop stands. Louis has not asked for switch A to start; it stays off.
 
 **Switch B.** The longer tests do not exercise the Gemini review, so they neither support nor stop it. B has its own conditions:
 
-- The session checking faults in `scripts/lib/final-review/` and `scripts/gemini-review.mjs` has finished, its fixes are on `main`, and Phase 1 is built on top of them. **First two parts met 2026-12-17**: PR 727, commit `fed13f9fb`. The third waits for Phase 1.
+- The session checking faults in `scripts/lib/final-review/` and `scripts/gemini-review.mjs` has finished, its fixes are on `main`, and Phase 1 is built on top of them. **First two parts met 2026-12-17**: PR 727, commit `fed13f9fb`. The third needed Phase 1, built in PRs 733 and 734 (merged 2026-12-17).
 - If a fix changes one of the four parts in §3.2, or shows that the test's Gemini scores were affected by a fault, the tested comparison no longer describes today's reviewer. B then waits for Louis to decide whether to repeat that test. **Checked from the diff 2026-12-17: not triggered.** Between `667aacf09` and `01ea50311` the only review file that changed is `scripts/lib/final-review/rerun-hint.mjs`, which prints the command for a second, `--batch` run when some code was not shown. The brief, the inventory, the transcript and the review instructions are unchanged, and so are `gemini-review.mjs`, `envelope.mjs`, `prompts.mjs` and `context.mjs`. Nothing in the fix suggests that the tested scores were affected. The other changes in that PR are in the requirements tooling.
-- A has passed its day-7 checkpoint. If A stops or never starts, B may go ahead alone, but only if Louis says so. **Not met**: A has not started.
+- A has passed its day-7 checkpoint. If A stops or never starts, B may go ahead alone, but only if Louis says so. **Met 2026-12-18 by Louis's decision**: A never started and stays off, and Louis said B may go ahead alone. Louis's words: "We are running up quite a gemini bill these days so I think it might pose a greater opportunity than we give it credit for lets switch it on". No start or stop rule changed.
 
 ### 5.1 What is watched and where the figure comes from
 
@@ -317,6 +340,9 @@ The table has no row that cancels a stop. So a clean supplementary result does n
 | Rule broken, and whether the slim file omits it | The failing CI log, audit finding or revert, read by a person | None: not recorded before |
 | Gemini cost, verdict, new findings | `--out` results, and the stored call rows | 50 code reviews in 21 days: 20 new findings, 1 refuted by the repo inventory. Cost on `gemini-4-neon` only: median $0.34 (n=40) |
 | Which input a review had | One new field in the existing result (`_envelope.inputProfile`) | |
+| **Trial starting figures, 2026-12-18** (`figures.mjs`) | CI: 421 commits since 2026-12-03, 43 failed, all on the full side, 48 cancelled runs left out; A2 has no slim commits. Reviews since 2026-11-27: 331 calls from this repo's sessions, none compact (B3 and B4 not measured) | |
+
+**Gemini spend, last 21 days to 2026-12-18** (stored call rows, `llm_call_provenance`; read-only, measured). All Gemini final-review calls: 1090, $390.20. By repo and mode: this repo's code reviews 258 calls, $177.49 (45%); this repo's plan reviews 53, $12.17 (3%); other repos' code reviews 692, $184.02 (47%); other repos' plan reviews 87, $16.52 (4%). On `gemini-4-neon`, the only model switch B covers: this repo 209 calls, $166.00 (43% of the Gemini total, median $0.30); other repos 330 calls, $120.81. `gemini-4-argon` ($103.38 in all) is not covered. Of this repo's 331 calls in local transcripts, 161 (49%) are code reviews of round 1 or none; 73 are `--batch`, 62 plan and 35 round 2 or later, which the switch does not touch. The test's saving was about 20% per review ($0.273 to $0.219, one test). So the most the switch can save is about 20% of what it applies to: roughly **$16 of $390 (4%)** if half of this repo's `neon` spend applies, and **never more than about $33 (8.5%)**. The real saving is measured by B4 (§5.2). Not measurable: the store holds no round or `--batch` flag per call, so the 49% comes from local transcripts, which cover only this machine; other repos' spend is not reachable by the switch.
 
 The baseline script's definitions are fixed before switch A in one read-only file, `docs/research/slim-instructions-trial/figures.mjs`, run by hand at checkpoints. It must first reproduce the CI baseline above for the same dates; if it cannot, the trial does not start. It is deleted with the trial.
 

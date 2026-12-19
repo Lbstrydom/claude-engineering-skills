@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "profile": "compact",
+  "models": ["gemini-4-neon"],
+  "projectFacts": "Node.js CLI scripts, ESM only. Major versions: zod 4, openai 7, dotenv 18. No build step."
+}
