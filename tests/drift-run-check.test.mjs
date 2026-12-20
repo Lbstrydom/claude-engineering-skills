@@ -99,6 +99,16 @@ describe('checkDriftRuns', () => {
     fs.renameSync(driftRunFile(dir, 'a/other'), driftRunFile(dir, REPO));
     assert.equal(checkDriftRuns({ repos: [REPO], dir, now: NOW }).exitCode, 2);
   });
+  it('only a measured status counts: UNKNOWN and UNMEASURED are refused on write and on read', () => {
+    for (const status of ['UNKNOWN', 'UNMEASURED', undefined]) {
+      const dir = tmp();
+      assert.equal(writeDriftRun({ dir, repo: REPO, status, now: daysAgo(1) }).ok, false);
+      put(dir, daysAgo(1));
+      const f = driftRunFile(dir, REPO);
+      fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), status }));
+      assert.equal(checkDriftRuns({ repos: [REPO], dir, now: NOW }).exitCode, 2);
+    }
+  });
   it('a record of the wrong shape is unreadable', () => {
     const dir = tmp();
     fs.writeFileSync(driftRunFile(dir, REPO), JSON.stringify({ schemaVersion: 1, repo: REPO }));

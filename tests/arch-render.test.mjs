@@ -405,6 +405,14 @@ describe('renderDriftIssue — the copies sections (drift-new-copies-rule plan, 
     assert.match(markdown, /Red when any copy is new/);
     assert.doesNotMatch(markdown, /0 metrics fired for 4 weeks/);
   });
+  it('a score or layering count that was not read says unknown, never 0', () => {
+    for (const status of ['UNKNOWN', 'RED']) {
+      const { markdown } = renderDriftIssue({ ...base, status, drift: { score: null, layering_violations: undefined }, copies: list() });
+      assert.match(markdown, /Drift score:\*\* unknown \//);
+      assert.match(markdown, /Layering violations [^\n]*\*\* unknown/);
+    }
+    assert.match(renderDriftIssue({ ...base, drift: { score: 0, layering_violations: 0 } }).markdown, /Drift score:\*\* 0 \//);
+  });
   it('new copies come first, with the rename hint', () => {
     const n = { ...group('f', 3), newFiles: ['src/f2.js'], possibleRenames: ['src/old.js'] };
     const { markdown } = renderDriftIssue({ ...base, copies: list({ new: [n], gone: [group('g', 2)], belowRule: [group('h', 2)] }) });

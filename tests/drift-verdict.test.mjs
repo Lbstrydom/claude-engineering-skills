@@ -286,6 +286,16 @@ describe('updateCopiesList', () => {
     assert.equal(fs.readFileSync(file, 'utf8'), text);
   });
 
+  it('a refusal over many files and groups stays short and says how many it left out', async () => {
+    const text = listOf(entry('f', ['src/a.js', 'src/b.js']));
+    const groups = Array.from({ length: 25 }, (_, g) => qual(`g${String(g).padStart(2, '0')}`, Array.from({ length: 300 }, (_, i) => `src/g${g}/${i}.js`)));
+    const { root, loaded } = await setup({ committed: text, groups });
+    const { message } = updateCopiesList({ root, loaded });
+    assert.match(message, /25 new copy group/);
+    assert.match(message, /and 290 more files/);
+    assert.match(message, /and 5 more groups/);
+    assert.equal((message.match(/src\/g\d+\/\d+\.js/g) || []).length, 200);
+  });
   it('shrinks: a gone file leaves the list', async () => {
     const text = listOf(entry('f', ['src/a.js', 'src/b.js', 'src/c.js']));
     const { root, file, loaded } = await setup({ committed: text, groups: [qual('f', ['src/a.js', 'src/b.js'])] });

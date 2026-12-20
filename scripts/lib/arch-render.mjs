@@ -614,6 +614,8 @@ export function renderCopiesSections(copies) {
 
 export function renderDriftIssue({ drift, threshold, status, clusters = [], violations = [], generatedAt, commitSha, refreshId, repoName, symbolCount = null, store = null, freshness = null, copies = null }) {
   const listMode = copies?.mode === 'list';
+  // A number that was not read is "unknown", never 0: the verdict treats it as unmeasured.
+  const measured = (n) => (Number.isFinite(n) ? n : 'unknown');
   const TOP_CLUSTERS = 5;
   const top = clusters.slice(0, TOP_CLUSTERS);
   const tail = clusters.slice(TOP_CLUSTERS);
@@ -628,9 +630,9 @@ export function renderDriftIssue({ drift, threshold, status, clusters = [], viol
     ...[renderFreshnessLine(freshness, commitSha)].filter(Boolean),
     `- **Store:** ${store?.label ? `\`${escapeMarkdown(store.label)}\`` : 'unknown'}`,
     `- **Corpus measured:** ${Number.isFinite(symbolCount) ? `${symbolCount} symbols` : 'unknown — the score below describes an unknown number of symbols'}`,
-    `- **Drift score:** ${drift?.score ?? 0} / threshold ${threshold}${listMode ? ' (a trend only: it decides nothing, except through layering violations)' : ''}`,
+    `- **Drift score:** ${measured(drift?.score)} / threshold ${threshold}${listMode ? ' (a trend only: it decides nothing, except through layering violations)' : ''}`,
     `- **Duplication pairs:** ${drift?.duplication_pairs ?? drift?.duplicationPairs ?? 0}`,
-    `- **Layering violations (dep-cruiser rules):** ${drift?.layering_violations ?? drift?.layeringViolations ?? 0}`,
+    `- **Layering violations (dep-cruiser rules):** ${measured(drift?.layering_violations ?? drift?.layeringViolations)}`,
     ...renderCopiesSections(copies),
     '',
   ];

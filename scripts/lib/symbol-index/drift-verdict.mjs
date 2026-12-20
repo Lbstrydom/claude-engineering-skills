@@ -191,6 +191,11 @@ export async function loadCopies({
 
 // ── --update-copies-list ───────────────────────────────────────────────────
 
+/** Limits for the refusal message; `arch:drift --json` has every new copy. */
+const REFUSAL_MAX_GROUPS = 20;
+const REFUSAL_MAX_FILES = 10;
+const cut = (items, max, show, more) => [...items.slice(0, max).map(show), ...(items.length > max ? [more(items.length - max)] : [])];
+
 const canon = (text) => (text === null ? null : canonicalizeEol(Buffer.from(text, 'utf8')).toString('utf8'));
 const label = (t) => (t === null ? 'absent' : 'present');
 
@@ -237,7 +242,7 @@ export function updateCopiesList({ root, loaded, readIndex = gitIndexFile, readO
     ? nextCopiesList(null, null, loaded.clusters)
     : nextCopiesList(loaded.assessment, loaded.listRead.list);
   if (!next.ok) {
-    const lines = next.new.map((n) => `  - ${n.kind} ${n.name}: ${n.newFiles.join(', ')}`);
+    const lines = cut(next.new, REFUSAL_MAX_GROUPS, (n) => `  - ${n.kind} ${n.name}: ${cut(n.newFiles, REFUSAL_MAX_FILES, (f) => f, (k) => `and ${k} more files`).join(', ')}`, (k) => `  - and ${k} more groups`);
     return { ok: false, message: `refusing to add to ${COPIES_LIST_PATH}: ${next.new.length} new copy group(s). The tool only shrinks the list; deal with them or add one entry by hand in review:\n${lines.join('\n')}\nNothing was written.` };
   }
   const bytes = serializeCopiesList(next.list);

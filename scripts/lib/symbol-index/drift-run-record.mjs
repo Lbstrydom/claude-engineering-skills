@@ -18,6 +18,8 @@ import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
 
 export const DRIFT_RUN_VERSION = 1;
+/** A run was measured only if it ended in one of these; UNKNOWN and UNMEASURED are not runs. */
+export const MEASURED_STATUSES = Object.freeze(['GREEN', 'AMBER', 'RED']);
 /** Overrides the folder; read only by {@link defaultDriftRunsDir}. */
 export const DRIFT_RUNS_DIR_ENV = 'AUDIT_LOOP_DRIFT_RUNS_DIR';
 
@@ -39,6 +41,7 @@ export function driftRunFile(dir, repo) {
  */
 export function writeDriftRun({ dir, repo, status, refreshId, commitSha, now = new Date() }) {
   const file = driftRunFile(dir, repo);
+  if (!MEASURED_STATUSES.includes(status)) return { ok: false, error: `status ${status} is not a measured result` };
   try {
     const record = {
       schemaVersion: DRIFT_RUN_VERSION, repo, finishedAt: now.toISOString(),
@@ -74,8 +77,8 @@ export function readDriftRun({ dir, repo }) {
   if (!raw || typeof raw !== 'object' || raw.schemaVersion !== DRIFT_RUN_VERSION) {
     return { state: 'unreadable', file, reason: 'unknown shape or schemaVersion' };
   }
-  if (typeof raw.repo !== 'string' || typeof raw.status !== 'string' || !Number.isFinite(Date.parse(raw.finishedAt))) {
-    return { state: 'unreadable', file, reason: 'missing repo, status or a valid finishedAt' };
+  if (typeof raw.repo !== 'string' || !MEASURED_STATUSES.includes(raw.status) || !Number.isFinite(Date.parse(raw.finishedAt))) {
+    return { state: 'unreadable', file, reason: 'missing repo, a measured status or a valid finishedAt' };
   }
   // A copied or hand-edited file must not vouch for another repo.
   if (raw.repo !== repo) return { state: 'unreadable', file, reason: `it records ${JSON.stringify(raw.repo)}, not ${JSON.stringify(repo)}` };
