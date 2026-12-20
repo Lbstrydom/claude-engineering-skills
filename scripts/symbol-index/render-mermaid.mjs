@@ -28,6 +28,7 @@ import {
   listSymbolsForSnapshot,
   listLayeringViolationsForSnapshot,
   computeDriftScore,
+  getTopDuplicateClusters,
   getImportersForFiles,
   listFileImportsForSnapshot,
   getGraphCoverage,
@@ -36,6 +37,7 @@ import {
 import { resolveRepoIdentity } from '../lib/repo-identity.mjs';
 import { renderArchitectureMap } from '../lib/arch-render.mjs';
 import { symbolIndexConfig } from '../lib/config.mjs';
+import { decideDriftStatus, loadCopies, DRIFT_STATUS } from '../lib/symbol-index/drift-verdict.mjs';
 import { FloorArgError, resolveMinLines, readMinLinesFlag, buildFloorState, floorExitCode } from '../lib/symbol-index/duplicate-floor.mjs';
 import { assertRepoRoot } from '../lib/assert-repo-root.mjs';
 import { loadDomainRules, loadCoverageConfig } from '../lib/symbol-index/domain-tagger.mjs';
@@ -204,10 +206,43 @@ export function writeMapOutput(outPath, markdown) {
   return true;
 }
 
-function classify(score, threshold) {
-  if (score <= threshold * 0.5) return 'GREEN';
-  if (score <= threshold) return 'AMBER';
-  return 'RED';
+/**
+ * The map's drift status, from the same decision as `arch:drift` (drift-verdict.mjs) so the two cannot
+ * disagree; the only difference is the name of "not measured". It never throws or exits: a list or read
+ * problem becomes INSUFFICIENT_DATA with its reason on stderr, and the render carries on
+ * (docs/plans/drift-new-copies-rule.md section 2.4).
+ *
+ * @param {object} a
+ * @param {object|null} a.drift       the drift_score payload, or null when that read failed
+ * @param {number} a.threshold
+ * @param {object} a.load             loadCopies inputs: {root, commitSha, repoId, refreshId, getClusters}
+ * @param {Function} [a.loadCopiesFn] injected for tests
+ * @param {(m: string) => void} [a.log]
+ * @returns {Promise<'GREEN'|'AMBER'|'RED'|'INSUFFICIENT_DATA'>}
+ */
+export async function resolveMapDriftStatus({ drift, threshold, load, loadCopiesFn = loadCopies, log = (m) => process.stderr.write(m) }) {
+  const named = (st) => (st === DRIFT_STATUS.UNKNOWN ? 'INSUFFICIENT_DATA' : st);
+  const scoreOnly = () => named(decideDriftStatus({ mode: 'score', score: drift?.score, threshold }).status);
+  let copiesLoad;
+  try {
+    copiesLoad = await loadCopiesFn(load);
+  } catch (err) {
+    log(`arch:render: copies check failed (${err.message}); drift status unavailable\n`);
+    return 'INSUFFICIENT_DATA';
+  }
+  if (copiesLoad.kind === 'absent') return scoreOnly();
+  if (copiesLoad.kind === 'invalid') {
+    log(`arch:render: .audit-loop/duplicate-copies.json is invalid (${copiesLoad.reason}); drift status unavailable\n`);
+    return 'INSUFFICIENT_DATA';
+  }
+  if (copiesLoad.kind === 'unmeasured') {
+    log(`arch:render: copies not measured (${copiesLoad.reason}: ${copiesLoad.detail}); drift status unavailable\n`);
+    return 'INSUFFICIENT_DATA';
+  }
+  return named(decideDriftStatus({
+    mode: 'list', newCopies: copiesLoad.assessment.new.length,
+    violations: drift?.layering_violations, score: drift?.score, threshold,
+  }).status);
 }
 
 /**
@@ -455,6 +490,7 @@ async function main() {
     // a false GREEN signal in a rendered surface humans trust. Surface the
     // failure as a distinct status so the document tells the truth.
     let drift = { score: 0 };
+    let scoreRead = false;
     let driftStatus;
     const threshold = symbolIndexConfig.driftThreshold;
     // Same floor policy as arch:drift: the floor was resolved (flag > env > default)
@@ -479,13 +515,22 @@ async function main() {
           drift = await scoreWith(0);
         }
         // A missing / non-numeric score is an unavailable measurement, never 0 (=GREEN).
-        driftStatus = Number.isFinite(drift?.score) ? classify(drift.score, threshold) : 'INSUFFICIENT_DATA';
+        scoreRead = true;
       } catch (err) {
         if (err?.code === 'ARGV_ERROR') throw err;
         process.stderr.write(`arch:render: drift_score RPC failed: ${err.message}\n`);
-        driftStatus = 'INSUFFICIENT_DATA';
       }
     }
+    // The score read alone does not decide the status any more: a recorded list of known copies, when the
+    // repo has one, does. A failed score read is passed as null, so a NEW copy still reads RED and anything else
+    // reads INSUFFICIENT_DATA, never GREEN.
+    driftStatus = await resolveMapDriftStatus({
+      drift: scoreRead ? drift : null, threshold,
+      load: {
+        root: repoRoot, commitSha: snap.commitSha ?? null, repoId: repo.id, refreshId: snap.refreshId,
+        getClusters: getTopDuplicateClusters,
+      },
+    });
     const status = driftStatus;
 
     // Plan v6 §2.5 — generate (or reuse cached) per-domain summaries
