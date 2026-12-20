@@ -50,6 +50,10 @@
   the rest (19 of 42 with unsure labels as no) were mostly one-line type guards and path helpers. The reviewer may not clear an identical copy, so size is the only control.
 - D10 — the 6-line limit stays for similar pairs (2026-12-20). Of the 4-5 line pairs the reviewer kept, 21 of 25 were worth acting on
   (84%; production 10 of 13, test 11 of 12; 18 of 25 with unsure labels as no), under the 90% fixed before labelling.
+- D11 — `isCopyEligiblePath` (the drift rule's path filter) is not reused: it drops test files, and the review keeps a test that copies
+  production code (shown first) and identical test helpers. Both use `isTestFile`, so there is one definition of a test file. The review
+  still treats `examples/` as production code, which drift leaves out; changing that would be another rule change after the sample.
+- D12 — no third sample after the audit fixes (2026-12-20): they moved 34 pairs of sample 2, none of them shown (Outcomes).
 
 ## Outcomes & Retrospective
 All figures measured 2026-12-20 on landed commits of four repos, labelled by one reader. Brackets are 95% intervals. A label marked
@@ -71,6 +75,11 @@ labelled with decisions hidden (43 shown similar, 7 shown identical, 50 of the d
 **The 90% target is not met by the written rule.** Per repo, sample 2 production, looser count: CES 10/12, wine 4/4, ai-organiser 18/20,
 storyline 10/10. 46 pairs involve 40 different targets, so they are not fully independent. One of 50 dropped pairs was worth acting on.
 No rule was changed after this sample. At most 8 pairs were shown for one commit, so the display limit of 10 cut nothing.
+
+**After code audit round 1** the second sample was selected again with the fixed code, on the same commits: 724 pairs became 692. The 33
+that left all had names that differ only in an ending, word order, an underscore or case, and overlap of 0.13 or less; the reviewer had
+dropped every one. One new pair came in (equal
+name, overlap 0.03) and was not put to the reviewer. All shown pairs are still selected, so the table above was not redrawn.
 
 **Known copies caught** is low. Of the 55 real duplicates in the old sample the search selects 13 and 6 are reported:
 
@@ -177,13 +186,13 @@ and `isDriftPathExempt`. Test files are recognised by `isTestFile` in `path-clas
    decides each one **before it is opened**: containment, real path, sensitive class, extension, 500 KB, and `readAdmittedSource`
    reads exactly the file that was admitted. Parse in-process with the
    `ts` that `ts-morph` ships, imported on use. Top-level functions, function-valued variables and classes, as the index does; thin
-   delegates skipped. Measured cost: 14 s here, 18 s in wine for 40 changed functions, under 1 GB.
+   delegates skipped. A file with syntax errors counts as not parsed. Measured cost: 14 s here, 18 s in wine for 40 changed functions, under 1 GB.
    A file refused by policy (sensitive, extension, outside the repo) or deleted is an exclusion. A file too large, unreadable or
    not parsed is a **gap**: the wave is `unmeasured` with the count, whichever side of the comparison it was on.
 2. **Changed functions** still come from git, and the caller's scope rules stay as they are (null scope = all, empty = none,
    untracked = added, rename carries its old path, injected analysis bypasses git). Base content comes through
    `gitShowFileAtRevision`, parsed by the same function; `BAD_REVISION` means no base side, any other error fails the scan; an
-   unsafe base revision is refused first. No temp directory, subprocess, store, snapshot or embedding. A function is a candidate
+   unsafe base revision is refused first. A sensitive old path of a renamed file is never read and counts as a gap. No temp directory, subprocess, store, snapshot or embedding. A function is a candidate
    when it has no base symbol of the same name and kind, or that symbol's `signatureHash` (which covers the body) differs.
 3. **Similarity** of two symbols of the same kind, from source text:
 
@@ -197,7 +206,7 @@ and `isDriftPathExempt`. Test files are recognised by `isTestFile` in `path-clas
 
    Select when overlap >= 0.5, or name >= 0.5 and overlap >= 0.15, or the names are equal and at most 15 symbols carry it.
    Never select a pair with different names where one calls the other. Order by overlap, then name, then path and symbol.
-   Two symbols are *identical* when their full token sequences match with only bound names neutral and **every string, number, regex
+   Two symbols are *identical* when their full token sequences match with bound names numbered by first appearance (so `a - b` is not `b - a`) and **every string, number, regex
    and outside name kept as written**, so two checks for different roles are not identical; that pair scores 1 on every part, however
    small. The numbers are default options of the search, not settings. A pair whose name is below 0.5 can only qualify at overlap 0.5, so a
    pair whose sizes rule that out is skipped without scoring.
@@ -228,7 +237,7 @@ and `isDriftPathExempt`. Test files are recognised by `isTestFile` in `path-clas
 7. **Detector failed**: the finding and wave reason carry a code from a closed list (`GIT_SHOW_FAILED`, `PARSER_UNAVAILABLE`,
    `ENUMERATION_FAILED`, `INTERNAL`). When several outcomes hold at once the order is `errored`, `unmeasured`, `completed`, and the reason lists every count.
    The finding keeps its `DUPLICATION_DETECTOR_FAILED:` prefix. Messages and paths stay in stderr.
-8. **Pragma**: read only in `duplicate-justification-pragma.mjs`. A pair is justified when a pragma on **either** side names the
+8. **Pragma**: read only in `duplicate-justification-pragma.mjs`, by its own line and distance rules; two pragmas on one function justify nothing. A pair is justified when a pragma on **either** side names the
    other's file and symbol; it is then suppressed, unless one copy was just edited (item 5). Other pairs of that function are still
    reviewed. If the target no longer exists in the working tree the pragma is reported as orphaned. If it exists but is not a match,
    nothing is reported. Today that last case is also "orphaned", which an old index causes by itself.
@@ -264,7 +273,7 @@ embeddings as a second selector. *Chosen*: parse on each audit, because it fits 
 `scripts/lib/prompt-seeds.mjs` (modify), `scripts/lib/config.mjs` (modify), `tests/duplication-detector.test.mjs` (modify),
 `tests/duplication-report.test.mjs` (modify), `tests/duplication-egress.test.mjs` (modify),
 `tests/duplication-pipeline.test.mjs` (modify), `tests/duplication-pass.test.mjs` (modify),
-`tests/duplication-bouncer-mapping.test.mjs` (modify), `tests/audit-wave-usage-accounting.test.mjs` (modify), `tests/audit-wave-skipped-reporting.test.mjs` (modify),
+`tests/duplication-bouncer-mapping.test.mjs` (delete, replaced by the next one), `tests/duplication-review.test.mjs` (create), `tests/audit-wave-usage-accounting.test.mjs` (modify), `tests/audit-wave-skipped-reporting.test.mjs` (modify),
 `tests/embed-provenance.test.mjs` (modify), `skills/audit-code/references/duplication-wave.md` (modify),
 `docs/reference/skill-roster.md` (modify)
 
