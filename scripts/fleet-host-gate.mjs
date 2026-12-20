@@ -94,7 +94,7 @@ export async function run(o, { env = process.env, measure = measureHostLoad, rea
   }
   if (res.code === 'stopped') { err('fleet-host-gate: stopped while waiting. NOT RUN.'); return 130; }
   if (res.assessment.hostUnknown) {
-    err(`fleet-host-gate: NOT RUN - the host's load could not be measured for ${Math.round(res.waitedMs / 1000)} s (nothing measured was busy): ${res.assessment.reasons.join('; ')}. Fix the reading, then re-run the job; this is not a test result.`);
+    err(`fleet-host-gate: NOT RUN after ${Math.round(res.waitedMs / 1000)} s - the host's load could not be measured${res.unknownMs ? ` for the last ${Math.round(res.unknownMs / 1000)} s` : ''} (nothing measured was busy then): ${res.assessment.reasons.join('; ')}. Fix the reading, then re-run the job; this is not a test result.`);
     return HOST_BUSY_EXIT;
   }
   err(`fleet-host-gate: NOT RUN - machine busy after ${Math.round(res.waitedMs / 1000)} s: ${res.assessment.reasons.join('; ')}. Re-run the job when the host is free; this is not a test result.`);

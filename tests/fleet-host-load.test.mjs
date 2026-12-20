@@ -322,7 +322,7 @@ describe('fleet-host-gate gate: the CI pre-job gate (plan §2.4)', () => {
       const r = await waiting(() => load(cpuOk(10), no('the commit query took more than 15 s')));
       assert.equal(r.code, 75);
       assert.equal(r.minutes, 5);
-      assert.match(r.text, /NOT RUN - the host's load could not be measured for 300 s .*memory: the commit query took more than 15 s/);
+      assert.match(r.text, /NOT RUN after 300 s - the host's load could not be measured for the last 300 s .*memory: the commit query took more than 15 s/);
       assert.doesNotMatch(r.text, /machine busy|host busy/);
     });
     it('no snapshot at all ends the same way', async () => {
@@ -340,6 +340,13 @@ describe('fleet-host-gate gate: the CI pre-job gate (plan §2.4)', () => {
     it('the 5 minutes are unbroken: a busy reading in between starts them again', async () => {
       const r = await waiting((m) => load(cpuOk(m === 4 ? 99 : 10), no('mem')));
       assert.equal(r.minutes, 9.5);
+      assert.match(r.text, /NOT RUN after 570 s - .*could not be measured for the last 300 s/);
+    });
+    it('busy for 29 minutes, then unmeasured at the deadline: only the last minute is called unmeasured', async () => {
+      const r = await waiting((m) => load(cpuOk(m < 29 ? 99 : 10), no('mem')));
+      assert.equal(r.code, 75);
+      assert.equal(r.minutes, 30);
+      assert.match(r.text, /NOT RUN after 1800 s - .*could not be measured for the last 60 s/);
     });
     it('a reading that recovers inside the 5 minutes admits the job', async () => {
       const r = await waiting((m) => load(cpuOk(10), m < 4 ? no('mem') : memOk(50_000)));

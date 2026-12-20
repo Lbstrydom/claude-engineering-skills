@@ -289,8 +289,8 @@ export function windowText(load) {
  * than `minMeasureMs`: one assessment decides. Otherwise every result that completes at or after the deadline ends the wait as
  * `host-busy` whatever its verdict, so a wait that began is never admitted late. `unmeasured` proceeds, said by the caller.
  * An assessment marked `hostUnknown` (nothing is busy, the required host reading is missing) ends the wait as `host-unmeasured`
- * once that has lasted `unknownMaxMs` without a break.
- * @returns {Promise<{ok: true, assessment: object, waitedMs: number} | {ok: false, code: 'host-busy'|'host-unmeasured'|'stopped', assessment: object|null, waitedMs: number}>}
+ * once that has lasted `unknownMaxMs` without a break; `unknownMs` is how long it has lasted at the end, 0 when the last reading was not one.
+ * @returns {Promise<{ok: true, assessment: object, waitedMs: number, unknownMs: number} | {ok: false, code: 'host-busy'|'host-unmeasured'|'stopped', assessment: object|null, waitedMs: number, unknownMs: number}>}
  */
 export async function waitForHostCapacity({
   waitMin = 0, pollMs = 30_000, measure, assess = (r) => r, sleep = defaultSleep, now = () => Date.now(), log = () => {},
@@ -301,20 +301,20 @@ export async function waitForHostCapacity({
   if (Number.isFinite(deadlineMs)) deadline = Math.min(deadline, deadlineMs);
   const external = Number.isFinite(deadlineMs);
   const oneShot = waitMin <= 0 || deadline - start < minMeasureMs;
-  const end = (ok, code, assessment) => ({ ok, ...(code ? { code } : {}), assessment, waitedMs: now() - start });
+  const end = (ok, code, assessment) => ({ ok, ...(code ? { code } : {}), assessment, waitedMs: now() - start, unknownMs: unknownSince === null ? 0 : now() - unknownSince });
+  let unknownSince = null;
   // An enclosing deadline already past leaves no time to start anything: refused without measuring (code audit R2 H3/H4).
   if (external && start >= deadlineMs) return end(false, 'host-busy', { verdict: 'busy', reasons: ['no time is left before the enclosing deadline'], text: 'not measured: the enclosing deadline has passed' });
   // Every deadline in force binds, in one-shot mode too (code audit R3 H1): a positive wait's own (already the earlier of it and
   // an enclosing one), else the enclosing one; only a zero wait with no enclosing deadline is unbounded.
   const bound = waitMin > 0 ? deadline : (external ? deadlineMs : Infinity);
-  let unknownSince = null;
   for (;;) {
     const assessment = assess(await measure({ budgetMs: Number.isFinite(bound) ? Math.max(0, bound - now()) : Infinity, signal }));
+    unknownSince = assessment.hostUnknown ? (unknownSince ?? now()) : null;
     if (signal?.aborted) return end(false, 'stopped', assessment);
     if (now() >= bound) return end(false, 'host-busy', assessment);
     if (assessment.verdict !== 'busy') return end(true, null, assessment);
     if (oneShot) return end(false, 'host-busy', assessment);
-    unknownSince = assessment.hostUnknown ? (unknownSince ?? now()) : null;
     if (unknownSince !== null && now() - unknownSince >= unknownMaxMs) return end(false, 'host-unmeasured', assessment);
     const left = deadline - now();
     const wait = Math.max(1, Math.min(pollMs, left));

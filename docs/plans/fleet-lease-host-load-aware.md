@@ -288,8 +288,8 @@ FreeVirtualMemory` alone 28 ms (`measured` by the wine session). Why counting is
 (1.1-1.4 s), but it compiles C# on every reading for no gain. Raising the cap was rejected: it keeps the cost that failed.
 
 **Change 2: "could not measure" ends early.** With `--require-host`, when nothing measured is busy and the host reading has been missing,
-stale or incomplete for 5 unbroken minutes, the gate ends with 75 and `NOT RUN - the host's load could not be measured`, naming
-the part and its reason. It never admits the job. A busy reading starts the 5 minutes again, and a busy host is still waited for in
+stale or incomplete for 5 unbroken minutes, the gate ends with 75 and `NOT RUN after N s - the host's load could not be measured for the last M s`,
+naming the part and its reason; a busy stretch before that counts in N, never in M. It never admits the job. A busy reading starts the 5 minutes again, and a busy host is still waited for in
 full. Five minutes is about ten requests to a publisher asked every 30 s.
 
 | Proof | Pass condition |
@@ -298,6 +298,7 @@ full. Five minutes is about ten requests to a publisher asked every 30 s.
 | The real query works on Windows | Free commit is positive and not above the limit; the limit is at least about the RAM |
 | Memory never measured, or no snapshot | 75 at 5 minutes, the message names the cause and does not say "busy" |
 | Busy host with memory unmeasured | Waits all 30 minutes, "machine busy" |
+| Busy for 29 minutes, then unmeasured | 75 at 30 minutes, "not measured" for the last 60 s only |
 | A busy reading in between; a recovery in time | The 5 minutes restart; the job is admitted |
 
 **Rollout.** The publisher on Windows runs the synced copy, so change 1 works in a consumer after a sync. The gate inside a CI distro is an
