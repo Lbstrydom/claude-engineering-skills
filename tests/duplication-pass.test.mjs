@@ -65,4 +65,19 @@ describe('runDuplicationPass — the display limit and the dropped list', () => 
     assert.equal(out.callCount, 0);
     assert.equal(out.result.findings.length, 0);
   });
+
+  it('pairs the secret check held back are counted, never named, and the wave is unmeasured', async () => {
+    const leak = fakePair({ id: 'dup-leak', a: { path: 'package.json', name: 'secretFn', excerpt: 'const k = "AKIAABCDEFGHIJKLMNOP";' }, b: { path: 'package.json', name: 'other' } });
+    const out = await run([leak]);
+    assert.equal(out.callCount, 0);
+    assert.equal(out._wave.state, 'unmeasured');
+    assert.match(out._wave.reason, /1 pair\(s\) held back by the secret check, not reviewed/);
+    assert.match(out.result.summary, /1 pair\(s\) held back by the secret check, not reviewed/);
+    assert.ok(!JSON.stringify(out).includes('secretFn') && !JSON.stringify(out).includes('AKIA'), 'no path, name or code in the result');
+    // control: the same pair without the secret leaves the wave completed
+    const clean = await run([fakePair({ id: 'dup-ok', identical: true, overlap: 1, a: { path: 'package.json' }, b: { path: 'package.json' } })]);
+    assert.equal(clean._wave.state, 'completed');
+    assert.doesNotMatch(clean.result.summary, /held back/);
+  });
 });
+

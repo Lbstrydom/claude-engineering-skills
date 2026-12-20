@@ -9,6 +9,7 @@
  * @module scripts/lib/symbol-index/lookalike-corpus
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { admitFile, MAX_FILE_BYTES } from './file-admission.mjs';
@@ -19,7 +20,8 @@ import { signatureHash } from '../symbol-index.mjs';
 import { findPragmaAbove } from '../duplicate-justification-pragma.mjs';
 
 /** Only what the TypeScript parser reads; `.vue`/`.svelte` and Python are outside this corpus. */
-const SOURCE_EXT_RE = /\.(m?[jt]sx?|c[jt]s)$/;
+/** Extensions the parser reads: the one definition, shared with callers that pre-filter paths. */
+export const SOURCE_EXT_RE = /\.(m?[jt]sx?|c[jt]s)$/;
 const EXCERPT_PADDING_LINES = 2;
 export const EXCERPT_MAX_CHARS = 3000;
 /** String literals at least this long are not worth matching on as words. */
@@ -183,6 +185,32 @@ export async function loadFileSymbols(repoRoot, rel, { includePath = () => true 
     if (err?.code === 'PARSER_UNAVAILABLE') throw err;
     return { status: 'gap', reason: 'parse-failed' };
   }
+}
+
+/**
+ * Does a working-tree file mention a name? A word search over the admitted text, for a caller that must tell "the name is
+ * gone" from "it was never a parsed function" (a constant, a method, a thin delegate).
+ *
+ * `absent` and `missing` are the only answers that say the name is not there; anything the policy refuses, the path
+ * leaving the repo, or a file that cannot be read is `unknown`, never a claim.
+ * @returns {{status:'missing'|'absent'|'found'|'unknown'}}
+ */
+export function findNameInFile(repoRoot, rel, name) {
+  const root = path.resolve(repoRoot);
+  const abs = path.resolve(root, rel);
+  const back = path.relative(root, abs);
+  if (back === '' || back.startsWith('..') || path.isAbsolute(back)) return { status: 'unknown' };
+  // A path that does not exist is the only thing admission cannot say apart from a resolution failure, so ask the filesystem.
+  try { fs.lstatSync(abs); } catch (err) { return { status: err?.code === 'ENOENT' ? 'missing' : 'unknown' }; }
+  const admission = admitFile(abs, { repoRoot });
+  if (!admission.admitted) return { status: 'unknown' };
+  const read = readAdmittedSource(admission, { maxBytes: MAX_FILE_BYTES, readmit: () => admitFile(abs, { repoRoot }) });
+  if (!read.ok) return read.outcome === READ_OUTCOME.READ_ERROR && read.detail === 'ENOENT' ? { status: 'missing' } : { status: 'unknown' };
+  const text = read.bytes.toString('utf8');
+  const parts = String(name).split('.').filter(Boolean);
+  if (parts.length === 0) return { status: 'unknown' };
+  const word = (w) => new RegExp(`(?<![\\w$])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w$])`).test(text);
+  return { status: parts.every(word) ? 'found' : 'absent' };
 }
 
 /**

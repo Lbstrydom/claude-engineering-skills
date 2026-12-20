@@ -202,6 +202,43 @@ describe('justification pragmas', () => {
     assert.equal(r.pairs[0].diverged, false);
   });
 
+  describe('an orphaned pragma is one whose target is really gone', () => {
+    const orphaned = async (files, target) => {
+      const root = repo({ 'keep.mjs': S.SUM_PRICES, ...files });
+      write(root, { 'p.mjs': probe(PRAGMA(...target)) });
+      return (await run(root, added('p.mjs'))).deterministicFindings.map((f) => f.type);
+    };
+    it('file missing from the working tree: orphaned', async () => {
+      assert.deepEqual(await orphaned({}, ['gone.mjs', 'parseRows']), ['orphaned-pragma']);
+    });
+    it('file present and never names the symbol: orphaned', async () => {
+      assert.deepEqual(await orphaned({ 'a.mjs': S.SUM_PRICES }, ['a.mjs', 'parseRows']), ['orphaned-pragma']);
+    });
+    it('a substring is not the name (whole word only): orphaned', async () => {
+      assert.deepEqual(await orphaned({ 'a.mjs': 'export const parseRowsLater = 1;\n' }, ['a.mjs', 'parseRows']), ['orphaned-pragma']);
+    });
+    it('a constant, a method, and a thin delegate are not orphaned', async () => {
+      assert.deepEqual(await orphaned({ 'a.mjs': 'export const LIMITS = { a: 1, b: 2 };\n' }, ['a.mjs', 'LIMITS']), []);
+      assert.deepEqual(await orphaned({ 'a.mjs': 'export class Box {\n  parseRows(x) { return x.split(","); }\n}\n' }, ['a.mjs', 'parseRows']), []);
+      assert.deepEqual(await orphaned({ 'a.mjs': 'import { real } from "./r.mjs";\nexport function wrap(x) { return real(x); }\n' }, ['a.mjs', 'wrap']), []);
+    });
+    it('a target the policy excludes, or in a non-JS file, is not orphaned', async () => {
+      assert.deepEqual(await orphaned({ 'tests/arch-intent-adapter-java.test.mjs': 'export function fixtureOnly() {}\n' }, ['tests/arch-intent-adapter-java.test.mjs', 'fixtureOnly']), []);
+      assert.deepEqual(await orphaned({ 'tool.py': 'def parse_rows(x):\n  return x\n' }, ['tool.py', 'parse_rows']), []);
+      assert.deepEqual(await orphaned({ 'notes.md': 'nothing here\n' }, ['notes.md', 'parseRows']), [], 'refused by the extension allowlist: unknown, not gone');
+    });
+    it('a sensitive or repo-escaping target is not orphaned and is never read', async () => {
+      assert.deepEqual(await orphaned({ 'secrets/key.mjs': 'export const x = 1;\n' }, ['secrets/key.mjs', 'nothing']), []);
+      assert.deepEqual(await orphaned({}, ['../outside.mjs', 'parseRows']), []);
+    });
+    it('a target file that cannot be read is not orphaned', async () => {
+      const root = repo({ 'keep.mjs': S.SUM_PRICES, 'a.mjs': S.SUM_PRICES });
+      write(root, { 'p.mjs': probe(PRAGMA('a.mjs', 'parseRows')) });
+      const r = await run(root, added('p.mjs'), { adapters: { findNameInFile: () => ({ status: 'unknown' }) } });
+      assert.deepEqual(r.deterministicFindings, []);
+    });
+  });
+
   it('a target that no longer exists is orphaned; one that exists but is not a match is not', async () => {
     const root = repo({ 'a.mjs': S.PARSE_ROWS, 'keep.mjs': S.SUM_PRICES });
     write(root, { 'p.mjs': probe(PRAGMA('gone.mjs', 'parseRows')) });

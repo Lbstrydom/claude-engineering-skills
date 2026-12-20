@@ -12,7 +12,7 @@ becomes a `[Duplication]` finding that gates convergence like `quickfix`
 (`is_quick_fix`). Identical copies (25+ tokens, or 6+ lines between two test
 files) are reported without asking the model; at most 10 matches are shown per
 review (test-copies-production first), the rest are listed in the result JSON,
-as are pairs the model dropped. Only top-level functions are read, not code
+as are pairs the model dropped (`_duplicationReview` in the round JSON). Only top-level functions are read, not code
 inside `it`/`test`/callbacks. A pair whose copy was edited since the base is
 flagged: keep it if the other copy needs the same change.
 **Scope**: JS/TS-family files (`.js .jsx .mjs .cjs .ts .tsx`, ts-morph); other
@@ -30,8 +30,7 @@ Put a pragma immediately above the declaration, on EITHER side of the pair:
 
 It silences that pair only, unless the changed copy has drifted from the other
 since the base. Matching accepts any comment syntax (`//`, `#`, `/* */`,
-`<!-- -->`). Test files are scanned, so a pragma in one is read too; the repo
--wide stale-pragma sweep skips `*.md`. A `target` that no longer exists gives a
+`<!-- -->`). Test files are scanned, so a pragma in one is read too; the repo-wide stale-pragma sweep skips `*.md`. A `target` that no longer exists gives a
 `[Duplication] Orphaned suppression pragma` finding.
 
 ## Opting out

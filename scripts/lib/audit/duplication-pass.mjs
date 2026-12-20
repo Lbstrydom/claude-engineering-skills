@@ -140,6 +140,7 @@ export async function runDuplicationPass({
       });
       let reviewFindings = [];
       let notReviewed = 0;
+      let heldBack = 0;
       if (review) {
         reviewCalls = review.calls;
         reviewUsage = review.calls > 0 ? review.usage : null;
@@ -149,15 +150,16 @@ export async function runDuplicationPass({
         dropped = review.dropped.map((d) => describePair(d.pair, d.rationale));
         reviewFindings = buildReviewFindings(split.shown);
         if (notReviewed > 0) reviewFindings.push(buildReviewerFailedFinding(notReviewed));
-        if (review.refused.length > 0) process.stderr.write(`  Duplication: ${review.refused.length} pair(s) refused by the egress scan, not sent\n`);
+        heldBack = review.refused.length;
       }
       dupFindings = [...deterministic, ...reviewFindings];
       const reasons = [
         notReviewed > 0 && `REVIEWER_FAILED: ${notReviewed} pair(s) not reviewed`,
+        heldBack > 0 && `${heldBack} pair(s) held back by the secret check, not reviewed`,
         gapText,
       ].filter(Boolean);
       if (notReviewed > 0) waveRan = 'errored';
-      else if (gapText) waveRan = 'unmeasured';
+      else if (gapText || heldBack > 0) waveRan = 'unmeasured';
       waveReason = reasons.length > 0 ? reasons.join('; ') : null;
       dupSummary = `Duplication: ${dupFindings.length} finding(s) (${deterministic.length} deterministic, ${reviewFindings.length - (notReviewed > 0 ? 1 : 0)} look-alike)`
         + (cut.length > 0 ? `; ${cut.length} further match(es) cut at ${MAX_SHOWN_MATCHES}, listed in the result JSON` : '')

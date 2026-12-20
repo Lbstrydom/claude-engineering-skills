@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { reviewPairs, validateDecisions } from '../scripts/lib/audit/duplication-review.mjs';
+import { BudgetStopError } from '../scripts/lib/llm-budget.mjs';
 import { fakePair } from './helpers/lookalike-pairs.mjs';
 
 // The path gate resolves real files, so the paths the fixtures name exist.
@@ -148,5 +149,37 @@ describe('reviewPairs — what the reviewer is told', () => {
     assert.match(await sentFor({ diverged: true }), /near-identical before this change and only the changed copy was edited/);
     const plain = await sentFor({});
     assert.doesNotMatch(plain, /helper with logic|near-identical before|keep its own copy/);
+  });
+});
+
+describe('reviewPairs — a failed call leaves its cause, and a budget stop ends the review', () => {
+  const captureStderr = async (fn) => {
+    const orig = process.stderr.write.bind(process.stderr);
+    let text = '';
+    process.stderr.write = (c) => { text += String(c); return true; };
+    try { return { res: await fn(), text }; } finally { process.stderr.write = orig; }
+  };
+
+  it('writes the error name and message to stderr', async () => {
+    const r = reviewer(() => Object.assign(new Error('deployment not found'), { name: 'LlmError' }));
+    const { text } = await captureStderr(() => reviewPairs(pairs(2), { repoRoot: REPO, callReviewer: r.call }));
+    assert.match(text, /reviewer call failed — LlmError: deployment not found/);
+  });
+
+  it('after a BudgetStopError no further batch is sent; the rest is unreviewed', async () => {
+    const r = reviewer((ids, n) => (n === 0 ? new BudgetStopError('budget-exceeded', 'cap reached') : { decisions: keepAll(ids) }));
+    const { res: out, text } = await captureStderr(() => reviewPairs(pairs(35), { repoRoot: REPO, callReviewer: r.call }));
+    assert.equal(r.sent.length, 1, 'batches 2 and 3 were never sent');
+    assert.equal(out.calls, 1);
+    assert.equal(out.unreviewed.length, 35);
+    assert.match(text, /BudgetStopError/);
+  });
+
+  it('control: an ordinary failure does not stop the later batches', async () => {
+    const r = reviewer((ids, n) => (n === 0 ? new Error('boom') : { decisions: keepAll(ids) }));
+    const { res: out } = await captureStderr(() => reviewPairs(pairs(35), { repoRoot: REPO, callReviewer: r.call }));
+    assert.equal(r.sent.length, 3);
+    assert.equal(out.kept.length, 20);
+    assert.equal(out.unreviewed.length, 15);
   });
 });

@@ -8,6 +8,7 @@
  * @module scripts/lib/audit/duplication-review
  */
 
+import { BudgetStopError } from '../llm-budget.mjs';
 import { resolveAndClassify } from '../sensitive-paths.mjs';
 import { scanEgressPayload } from '../sensitive-egress-gate.mjs';
 
@@ -65,11 +66,19 @@ export async function reviewPairs(pairs, { repoRoot, callReviewer, batchSize = R
     if (!scanEgressPayload(`${p.a.excerpt}\n${p.b.excerpt}`).safe) { out.refused.push(p); continue; }
     sendable.push(p);
   }
+  let stopped = false;
   for (let i = 0; i < sendable.length; i += batchSize) {
     const batch = sendable.slice(i, i + batchSize);
+    // After a budget stop nothing more is sent: the rest of the pairs are simply unreviewed.
+    if (stopped) { out.unreviewed.push(...batch); continue; }
     const ids = batch.map((p) => p.id);
     let reply = null;
-    try { reply = await callReviewer(batch.map(pairBlock).join('\n---\n'), batch.length); } catch { reply = null; }
+    try { reply = await callReviewer(batch.map(pairBlock).join('\n---\n'), batch.length); } catch (err) {
+      // The cause is written down (the pass's own outer catch does the same); only a code and a count leave this module.
+      process.stderr.write(`  Duplication: reviewer call failed — ${err?.name || 'Error'}: ${err?.message}\n`);
+      if (err instanceof BudgetStopError) stopped = true;
+      reply = null;
+    }
     // A failed call still spent tokens.
     out.calls += 1;
     addUsage(out.usage, reply?.usage);

@@ -16,12 +16,17 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 process.env.LEARNING_DISABLE = '1';
 process.env.AUDIT_DB_URL = '';
 
 const { finalizeRun } = await import('../scripts/lib/audit/run-finalization.mjs');
 
+const { AuditRunResultSchema } = await import('../scripts/lib/schemas.mjs');
+const { initResultCache, cachePassResult, cleanupCache } = await import('../scripts/lib/audit/pass-result-cache.mjs');
 const { minimalFinalizationData } = await import('./helpers/multi-pass-audit-fixtures.mjs');
 
 function emptyWriteOutcomes() {
@@ -80,3 +85,51 @@ describe('finalizeRun — coordinator composition, called directly (no wave orch
     }
   });
 });
+
+describe('finalizeRun — the duplication wave\'s dropped and cut lists reach the round JSON', () => {
+  const DROPPED = [{ id: 'dup-1', class: 'production', a: 'a.mjs:foo', b: 'b.mjs:bar', overlap: 0.7, identical: false, rationale: 'different job' }];
+  const CUT = [{ id: 'dup-2', class: 'test-helper', a: 't/a.test.mjs:x', b: 't/b.test.mjs:y', overlap: 0.9, identical: false, rationale: null }];
+  const ranWith = (extra) => minimalFinalizationData({
+    runDuplication: true,
+    duplicationResult: { result: { pass_name: 'duplication', findings: [], summary: 's' }, usage: {}, latencyMs: 0, ...extra },
+  });
+
+  it('carries both lists as _duplicationReview, through the real merge, and the result contract keeps them', async () => {
+    const { mergedResult } = await finalizeRun(ranWith({ _dropped: DROPPED, _cut: CUT }), emptyWriteOutcomes());
+    assert.deepEqual(mergedResult._duplicationReview, { dropped: DROPPED, cut: CUT });
+    // The contract is not strict, so a missing declaration would silently STRIP the key from a parsed result.
+    const parsed = AuditRunResultSchema.safeParse(mergedResult);
+    assert.equal(parsed.success, true, parsed.success ? '' : parsed.error.message);
+    assert.deepEqual(parsed.data._duplicationReview, { dropped: DROPPED, cut: CUT });
+  });
+
+  it('an empty list is still a measurement: a wave that ran and dropped nothing says so', async () => {
+    const { mergedResult } = await finalizeRun(ranWith({ _dropped: [], _cut: [] }), emptyWriteOutcomes());
+    assert.deepEqual(mergedResult._duplicationReview, { dropped: [], cut: [] });
+  });
+
+  it('absent when the wave did not run, even if a stale result object is lying around (control)', async () => {
+    const data = ranWith({ _dropped: DROPPED, _cut: CUT });
+    data.runDuplication = false;
+    const { mergedResult } = await finalizeRun(data, emptyWriteOutcomes());
+    assert.equal('_duplicationReview' in mergedResult, false);
+    const skipped = await finalizeRun(minimalFinalizationData(), emptyWriteOutcomes());
+    assert.equal('_duplicationReview' in skipped.mergedResult, false);
+  });
+
+  it('the session cache keeps both fields in the pass result it writes', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dup-cache-'));
+    try {
+      initResultCache(path.join(dir, 'out.json'));
+      assert.equal(cachePassResult('duplication', { result: {}, _dropped: DROPPED, _cut: CUT }), true);
+      const file = fs.readdirSync(dir).map((d) => path.join(dir, d, 'duplication.json')).find((f) => fs.existsSync(f));
+      assert.ok(file, 'the cache file was written (vacuous-pass guard)');
+      const back = JSON.parse(fs.readFileSync(file, 'utf8'));
+      assert.deepEqual([back._dropped, back._cut], [DROPPED, CUT]);
+    } finally {
+      cleanupCache();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+});
+

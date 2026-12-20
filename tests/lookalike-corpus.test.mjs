@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from '../scripts/lib/child-process.mjs';
-import { parseSymbols, loadSymbols, loadFileSymbols, EXCERPT_MAX_CHARS } from '../scripts/lib/symbol-index/lookalike-corpus.mjs';
+import { parseSymbols, loadSymbols, loadFileSymbols, EXCERPT_MAX_CHARS, SOURCE_EXT_RE } from '../scripts/lib/symbol-index/lookalike-corpus.mjs';
 import { _resetDegradedScanNotes } from '../scripts/lib/disowned-paths.mjs';
 import * as S from './fixtures/lookalike-sources.mjs';
 
@@ -146,3 +146,14 @@ describe('loadSymbols — the working tree as it is now', () => {
     assert.equal((await loadFileSymbols(root, 'ok.mjs')).status, 'ok');
   });
 });
+
+describe('SOURCE_EXT_RE — the one definition of what the parser reads', () => {
+  it('matches the JS/TS family and nothing else', () => {
+    for (const p of ['a.js', 'a.mjs', 'a.cjs', 'a.ts', 'a.tsx', 'a.jsx', 'a.mts', 'a.cts']) assert.equal(SOURCE_EXT_RE.test(p), true, p);
+    for (const p of ['a.py', 'a.md', 'a.vue', 'a.json', 'a.mjs.bak']) assert.equal(SOURCE_EXT_RE.test(p), false, p);
+  });
+  it('the detector does not carry its own copy', () => {
+    assert.doesNotMatch(fs.readFileSync('scripts/lib/audit/duplication-detector.mjs', 'utf8'), /SOURCE_EXT_RE\s*=/);
+  });
+});
+

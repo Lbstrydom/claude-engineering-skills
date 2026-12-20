@@ -986,6 +986,8 @@ export const AuditRunResultSchema = z.object({
   // declared below would be in the temporal dead zone when this object literal
   // is evaluated at module load.
   _executionMeta: ExecutionMetaSchema,
+  // Duplication wave: pairs the reviewer dropped and matches cut by the display limit (paths and names, never code); present only when the wave ran.
+  _duplicationReview: z.object({ dropped: z.array(z.record(z.string(), z.any())), cut: z.array(z.record(z.string(), z.any())) }).optional(),
   _suppression: z.record(z.string(), z.any()).optional(),
   _debtMemory: z.record(z.string(), z.any()).optional(),
   _ledgerRejectedCount: z.number().optional(),

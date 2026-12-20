@@ -11,13 +11,11 @@
 import { gitShowFileAtRevision, isSafeGitRevision } from '../vcs.mjs';
 import { noteDegradedScan } from '../disowned-paths.mjs';
 import { isDriftPathExempt } from '../symbol-index/drift-path-exemptions.mjs';
-import { loadSymbols, loadFileSymbols, parseSymbols } from '../symbol-index/lookalike-corpus.mjs';
+import { loadSymbols, loadFileSymbols, parseSymbols, findNameInFile, SOURCE_EXT_RE } from '../symbol-index/lookalike-corpus.mjs';
 import { buildWeights, findLookalikes, scorePair, symbolKey } from '../symbol-index/lookalike-search.mjs';
 import { isDuplicationQueryExcluded, DETECTOR_FAILURE_CODES } from './duplication-report.mjs';
 import { isTestFile } from './path-classifiers.mjs';
 
-/** Source extensions the parser reads. */
-const SOURCE_EXT_RE = /\.(m?[jt]sx?|c[jt]s)$/;
 /** An identical pair of two production files must carry at least this many tokens on each side. */
 export const IDENTICAL_MIN_TOKENS = 25;
 /** Two test files: an identical pair needs this many lines instead. */
@@ -32,7 +30,7 @@ const lineCount = (s) => s.endLine - s.startLine + 1;
 
 function defaultAdapters() {
   return {
-    loadSymbols, loadFileSymbols, parseSymbols,
+    loadSymbols, loadFileSymbols, parseSymbols, findNameInFile,
     gitShowAtRevision: (repoRoot, revision, filePath) => gitShowFileAtRevision(repoRoot, revision, filePath),
   };
 }
@@ -144,10 +142,17 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
     });
     const pairs = found.pairs.map((p) => ({ ...p, pairClass: pairClassOf(p.a, p.b), diverged: diverged(p.a, p.b, p) }));
 
-    // A pragma whose target is gone from the working tree is stale. One whose target exists but is not a match is just unused.
-    const present = new Set(corpus.symbols.map((s) => `${s.path}\0${s.name}`));
+    // Orphaned means the target is gone: its file is not in the working tree, or the file reads fine and never names the symbol.
+    // The corpus holds parsed top-level functions and classes only, so a constant, method, thin delegate, excluded or non-JS
+    // target is looked up as text instead, and anything refused or unreadable is "unknown", never orphaned.
+    const isOrphan = (t) => {
+      const inCorpus = corpus.symbols.some((s) => s.path === t.file && s.name === t.symbolName);
+      if (inCorpus) return false;
+      const { status } = a.findNameInFile(repoRoot, t.file, t.symbolName);
+      return status === 'missing' || status === 'absent';
+    };
     const deterministicFindings = candidates
-      .filter((c) => c.justification && !present.has(`${c.justification.target.file}\0${c.justification.target.symbolName}`))
+      .filter((c) => c.justification && isOrphan(c.justification.target))
       .map((c) => ({ type: 'orphaned-pragma', filePath: c.path, symbolName: c.name, target: c.justification.target, reason: c.justification.reason }));
 
     const o = found.omitted;
@@ -162,4 +167,4 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
   }
 }
 
-export const _internals = { includePath, SOURCE_EXT_RE };
+export const _internals = { includePath };
