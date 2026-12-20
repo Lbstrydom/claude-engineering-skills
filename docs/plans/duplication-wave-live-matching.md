@@ -36,8 +36,12 @@
 - D5 — one search core with parameters, shared with `arch:drift` (Louis, 2026-12-20). Drift does not use it yet: its rule is exact
   copies against a list (`docs/plans/drift-new-copies-rule.md` §2.6). So only options the audit needs exist, plus "compare everything
   with everything", which is the same call with the corpus as probes.
-- D6 — the audit keeps test files in scope, as today. 36 of the 77 real labelled pairs are between two test files. `isCopyEligiblePath`
-  (production only) can be passed in as `includePath` if Louis prefers that; no second rule is added.
+- D6 — test files stay in scope for code review; `arch:drift` leaves them out (decided 2026-12-20). The search reads top-level
+  functions and classes, so in tests it sees shared helpers, not test cases, and it must never be extended to callbacks inside
+  `it`/`test`. Repeated test cases often help the reader; a copied helper means a fix can miss the other test. Fixed in advance: if
+  test pairs fall below 90% worth acting on in the fresh sample, or are too few to tell, test-to-test pairs show identical copies only.
+- D7 — size and display limits agreed by Louis (2026-12-20): similar pairs need 6 lines on each side, at most 10 matches are shown and
+  the rest are counted. The line limit costs recall on the old sample, where many real pairs are shorter; the figures are in Outcomes.
 
 ## Outcomes & Retrospective
 Pending.
@@ -110,7 +114,7 @@ graph LR
 
 The first two know nothing about audits, scores, exit codes or an LLM. Git attribution stays in the detector and turning results into
 findings stays in `duplication-report.mjs`. `includePath` is built from the two exclusion lists that exist: `isDuplicationQueryExcluded`
-and `isDriftPathExempt`.
+and `isDriftPathExempt`. Test files are recognised by `isTestFile` in `path-classifiers.mjs`, the only definition.
 
 1. **Corpus = the working tree.** `enumerateFilesWithOwnership` lists owned files (git answers ownership); `admitFile` then
    decides each one **before it is opened**: containment, real path, sensitive class, extension, 500 KB, and `readAdmittedSource`
@@ -140,7 +144,10 @@ and `isDriftPathExempt`.
    and outside name kept as written**, so two checks for different roles are not identical; that pair scores 1 on every part, however
    small. The numbers are default options of the search, not settings. A pair whose name is below 0.5 can only qualify at overlap 0.5, so a
    pair whose sizes rule that out is skipped without scoring.
-4. **Budgets, both visible.** They are options of the search with these defaults, so a whole-repo caller gets the same bounds, the same
+   **Size**: a similar pair needs 6 lines on each side.
+4. **Budgets, all visible.** At most **10 matches are shown** per review, in this order: a test that copies production code instead of
+   importing it, then production pairs, then test-helper pairs; identical before similar in each. The summary says how many were
+   cut, and the result JSON lists them. The limits below bound the search itself. They are options of the search with these defaults, so a whole-repo caller gets the same bounds, the same
    fixed order and the same `omitted` counts, and raises them if it wants more. At most 300 changed functions are compared, and the strongest 60 pairs go to the reviewer, best 3
    per function and after justified pairs are removed, each unordered pair once. A function or pair past a limit is counted in the wave's summary, and the wave is
    `unmeasured` when what was left out could be a real copy: any uncompared function, any pair past 60, or a fourth or later match
@@ -152,7 +159,10 @@ and `isDriftPathExempt`.
    name, different job; boilerplate such as argument parsing or `main`; copies that cannot share a module. Kept pairs of one
    changed function become one finding, at the highest severity, naming the others. Dropped pairs (ids, paths, names, rationale, no
    code) go into the audit's result JSON so wrong drops can be measured.
-   *Identical* pairs of at least 25 tokens are not sent: they become MEDIUM findings, because the reviewer may not clear a copy.
+   *Identical* pairs never go to the reviewer, because it may not clear a copy. At 25 tokens and up (6 lines for two test files) they
+   become MEDIUM findings; smaller ones are left out by that size rule.
+   For two test files the reviewer keeps helpers with logic (scanner, parser, fake, builder with rules) and drops pairs that differ
+   only in test data, scenario or simple setup. The advice is to move the helper to the shared test helpers, with its own test.
    *One copy edited*: when the base version had overlap >= 0.85 with the match and the new one has less, the pair is marked, and
    the reviewer is asked whether the other copy needs the same change. This covers pairs the current code still selects; a former
    copy that no longer qualifies is not reported.
@@ -227,6 +237,7 @@ embeddings as a second selector. *Chosen*: parse on each audit, because it fits 
 - *Whole repo against itself* — corpus as probes gives each unordered pair once, and past the limits `omitted` says how many.
 - *Identical copies* — score 1.0 even for a one-line body; functions that differ only in a string, number or regex are not identical; 25+ tokens reported without the reviewer; a dropped pair reaches the result JSON.
 - *The shipped rule is the measured rule* — fixed pairs with expected scores and order; the labelled sample gives the counts above.
+- *Size and order* — a 5-line similar pair is left out, a 6-line one kept; 12 matches show 10 in the stated order and report 2 cut.
 - *Cost* — time and memory at 40, 150 and 300 changed functions in two repos, recorded in Outcomes.
 - *No wasted work* — a change with no changed function never lists the repo; multi-batch usage equals the sum of the calls.
 - *No provider or store needed* — the detector runs with no database or key variables set; a source check that it imports neither.
