@@ -9,7 +9,7 @@
  *    summed to +49.7. Process-attributed sampling (summing per-process CPU deltas) is NOT used: a process that exits inside
  *    the window takes its CPU with it, and test workers are exactly that (it read +0 for 16 loops that exited first).
  *    Never Task Manager's `% Processor Utility`, which is frequency-scaled (it read 101.8 while `% Processor Time` read 65.6).
- *  - Memory: on Windows the COMMIT headroom (limit minus total, from `GetPerformanceInfo`), the quantity whose exhaustion is
+ *  - Memory: on Windows the COMMIT headroom (`Win32_OperatingSystem.FreeVirtualMemory`), the quantity whose exhaustion is
  *    error 1455; elsewhere `/proc/meminfo` `MemAvailable`.
  *
  * NODE BUILT-INS ONLY, on purpose: this file, `./cli-entry.mjs` and `../fleet-host-gate.mjs` are copied as-is into a CI
@@ -119,18 +119,10 @@ export async function sampleCpuBusy({ cpus = () => os.cpus(), sleep = defaultSle
 // ── Memory ───────────────────────────────────────────────────────────────────
 
 /**
- * Asks the kernel directly, never WMI/CIM: on 2026-12-20 `Get-CimInstance Win32_OperatingSystem` took 15-37 s on the CI host, past
- * {@link PS_CAP_MS}, so every `--require-host` job waited on a memory reading that never came. This call answered in about 2 s.
- * `GetPerformanceInfo` is system-wide; `GlobalMemoryStatusEx` reports the PROCESS's limit when that is lower (a job object).
+ * Names the two properties on purpose. Reading the WHOLE class also counts processes, which took 15-37 s on the CI host on
+ * 2026-12-20, past {@link PS_CAP_MS}, so every `--require-host` job waited on a memory reading that never came.
  */
-const COMMIT_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
-  "Add-Type -Namespace Ces -Name Mem -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct Info { public uint Cb; public UIntPtr CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable, SystemCache, KernelTotal, KernelPaged, KernelNonpaged, PageSize; public uint Handles, Processes, Threads; } [DllImport(\"kernel32.dll\", EntryPoint = \"K32GetPerformanceInfo\", SetLastError = true)] public static extern bool Get(out Info i, uint cb);'",
-  "$i = New-Object 'Ces.Mem+Info'",
-  "if (-not [Ces.Mem]::Get([ref]$i, [Runtime.InteropServices.Marshal]::SizeOf($i))) { throw 'GetPerformanceInfo failed' }",
-  "$limit = $i.CommitLimit.ToUInt64(); $used = $i.CommitTotal.ToUInt64(); $kb = $i.PageSize.ToUInt64() / 1024",
-  "'{0} {1}' -f [long]($limit * $kb), [long]([math]::Max(0, [double]$limit - $used) * $kb)",
-].join('; ');
+const COMMIT_SCRIPT = "$o = Get-CimInstance -Query 'SELECT TotalVirtualMemorySize, FreeVirtualMemory FROM Win32_OperatingSystem'; '{0} {1}' -f $o.TotalVirtualMemorySize, $o.FreeVirtualMemory";
 
 /** Windows PowerShell by ABSOLUTE path (never a PATH lookup), so a planted `powershell.exe` cannot answer. */
 export function windowsPowerShell(env = process.env) {

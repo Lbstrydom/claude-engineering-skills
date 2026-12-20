@@ -89,11 +89,11 @@ describe('measurement', () => {
     await H.readMemory({ platform: 'win32', env: { SystemRoot: 'D:\\Win' }, execFile: (file, a, o, cb) => { used = file; cb(null, '100 50'); return {}; } });
     assert.equal(used, 'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
   });
-  it('the commit query never goes through WMI/CIM, which took 15-37 s on the CI host (2026-12-20)', async () => {
+  it('the commit query names its two properties: the whole class took 15-37 s on the CI host (2026-12-20)', async () => {
     let script;
     await H.readMemory({ platform: 'win32', execFile: (f, a, o, cb) => { script = a.at(-1); cb(null, '100 50'); return {}; } });
-    assert.match(script, /K32GetPerformanceInfo/);
-    assert.doesNotMatch(script, /Cim|Wmi|Win32_/i);
+    assert.match(script, /SELECT TotalVirtualMemorySize, FreeVirtualMemory FROM Win32_OperatingSystem/);
+    assert.equal(script.match(/Win32_OperatingSystem/g).length, 1, 'no second, unfiltered read');
   });
   it('the real commit query answers with usable figures', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
     const m = await H.readMemory();
