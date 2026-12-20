@@ -16,9 +16,11 @@
 - [x] Phase 4: docs (`architecture-index.md`, the runbook row). `.audit-loop/duplicate-copies.json` is not created here (see Phase 1).
 - [ ] Rollout: wine-cellar-app and ai-organiser lists (their own PRs)
 
-**Stopping point**: Louis approved building it on 2026-12-20; phases 1 to 4 are built on branch `claude/drift-new-copies-build` and wait for the coordinator's audit. Not marked Complete: the CES list, the DB suite run and the live check (last proof-plan row) remain.
+**Stopping point**: Louis approved building it on 2026-12-20; phases 1 to 4 are built and audited. Not marked Complete: the CES list, the DB suite run and the live check (last proof-plan row) remain.
 
-**Audit record (2026-12-20)**: three GPT rounds, 14 findings: 13 accepted and fixed here, 1 dismissed (the store's unique keys already rule it out). Gemini final review: approve, one low finding on line endings, fixed here afterwards. The Mermaid diagram was not validated because its server was unavailable.
+**Plan audit (2026-12-20)**: three GPT rounds, 14 findings: 13 accepted and fixed here, 1 dismissed (the store's unique keys already rule it out). Gemini final review: approve, one low finding on line endings, fixed here afterwards. The Mermaid diagram was not validated because its server was unavailable.
+
+**Code audit (2026-12-20)**: three GPT rounds, 27 findings: 18 accepted and 9 dismissed. Every accepted code fault is fixed with a test that fails without the fix; the one left open is the real-Postgres run, which the pull request must show before merging. Dismissed: three that need two names in one group (the hash covers the name), the missing CES list (made after the merge), an end-to-end map test, the instant between the last check and the file replacement, and three on cost or size with no realistic input. Gemini final review, every changed line read: approve, one low finding on a test fixture, fixed afterwards.
 
 ## Surprises & Discoveries
 

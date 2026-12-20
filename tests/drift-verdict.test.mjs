@@ -430,9 +430,15 @@ describe('arch:drift entry point with a recorded list', () => {
   });
 
   it('removing one copy does not pay for another: A, C with B still on disk is red', async () => {
-    const { root, sha } = makeRepo({ list: pairList });
+    const { root } = makeRepo({ list: pairList });
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.writeFileSync(path.join(root, B), 'changed\n');
+    git(root, 'add', B);
+    git(root, 'commit', '-q', '-m', 'B still exists');
+    const sha = git(root, 'rev-parse', 'HEAD');
     const r = await drive([], { root, sha, all: [cluster('f', [A, C])] });
     assert.equal(r.code, 1);
+    assert.doesNotMatch(r.out, /possible rename/);
   });
 
   it('a rename is red, with the hint', async () => {
