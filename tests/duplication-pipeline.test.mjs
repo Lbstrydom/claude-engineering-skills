@@ -21,6 +21,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeStubClient } from './helpers/fixtures.mjs';
+import { fakePair } from './helpers/lookalike-pairs.mjs';
 
 process.env.AUDIT_EXPORTS_FOR_TESTS = '1';
 const _priorEnv = {
@@ -86,24 +87,17 @@ describe('duplication wave — pass registration and --passes gating', () => {
 });
 
 function syntheticFindingsReport() {
-  // formatCandidatesForPrompt (round-1 code-audit M24 fix) reads REAL files
-  // from disk to build the bouncer excerpt — both paths here must exist.
-  // Points both candidate and match at the same real fixture file; this
-  // test exercises the PIPELINE WIRING, not the detector's own self-match
-  // exclusion (already covered in tests/duplication-detector.test.mjs).
+  // The review reads the excerpts captured at parse time, but its path gate resolves the real files, so both paths exist.
+  // Both sides are the same real fixture file: this test exercises the PIPELINE WIRING, not the matcher.
   return {
     state: 'findings',
     deterministicFindings: [],
-    semanticCandidates: [{
-      id: 'dup-synth1',
-      candidate: { filePath: BACKEND_FILE, symbolName: 'foo', kind: 'function', startLine: 1, endLine: 3, purposeSummary: 'x' },
-      topMatch: { filePath: BACKEND_FILE, symbolName: 'foo', kind: 'function', startLine: 1, endLine: 3, similarity: 0.95 },
-      allMatches: [{ filePath: BACKEND_FILE, symbolName: 'foo', kind: 'function', similarity: 0.95 }],
-    }],
+    pairs: [fakePair({ a: { path: BACKEND_FILE }, b: { path: BACKEND_FILE } })],
+    coverage: null,
   };
 }
 
-describe('duplication wave — state:findings reaches the bouncer and flips convergence (round-1 code-audit M25/M26 fix)', () => {
+describe('duplication wave — state:findings reaches the reviewer and flips convergence (round-1 code-audit M25/M26 fix)', () => {
   it('a bouncer "keep" decision produces a MEDIUM finding with is_quick_fix:true that blocks convergence', async () => {
     const stub = makeStubClient({
       duplication_bouncer: { decisions: [{ candidateId: 'dup-synth1', decision: 'keep', severity: 'MEDIUM', rationale: 'same responsibility' }] },
@@ -135,33 +129,41 @@ describe('duplication wave — state:findings reaches the bouncer and flips conv
     assert.equal(dupFindings.length, 0);
   });
 
-  it('a bouncer failure (malformed response) falls back to the deterministic MEDIUM finding for the same candidate', async () => {
+  it('a reviewer failure (malformed response) gives one control finding, and the wave is errored', async () => {
     const stub = makeStubClient({
-      duplication_bouncer: { decisions: [] }, // missing the required candidateId — mapBouncerDecisionsToFindings rejects this as incomplete
+      duplication_bouncer: { decisions: [] }, // exact-id validation rejects this as incomplete
     });
     const result = await runMultiPassCodeAudit(stub, PLAN_CONTENT, '', false, null, '', {
       ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticFindingsReport(),
     });
     const dupFindings = result.findings.filter((f) => f.category?.startsWith('[Duplication]'));
-    assert.equal(dupFindings.length, 1); // deterministic fallback still produced a finding
-    assert.equal(dupFindings[0].is_mechanical, true);
+    // The pair is near-identical and big enough to stand on its own, so it is kept without a verdict, beside ONE control finding.
+    assert.equal(dupFindings.length, 2);
+    const control = dupFindings.filter((f) => /^REVIEWER_FAILED: 1 look-alike pair/.test(f.detail));
+    assert.equal(control.length, 1);
+    assert.equal(dupFindings.filter((f) => /Near-duplicate/.test(f.category)).length, 1);
+    dupFindings.splice(0, dupFindings.length, ...control);
+    assert.equal(dupFindings[0].is_quick_fix, true);
+    const wave = result._coverage?.waves?.find((w) => w.id === 'duplication');
+    if (wave) assert.equal(wave.state, 'errored');
   });
 
   it('state:clean never invokes the bouncer (stub throws if it does)', async () => {
     const stub = makeStubClient(); // no duplication_bouncer registered
     await assert.doesNotReject(() => runMultiPassCodeAudit(stub, PLAN_CONTENT, '', false, null, '', {
-      ...BASE_OPTS, __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], semanticCandidates: [] }),
+      ...BASE_OPTS, __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], pairs: [] }),
     }));
   });
 
   it('state:failed produces the deterministic detector-failed finding, which also blocks convergence', async () => {
     const stub = makeStubClient();
     const result = await runMultiPassCodeAudit(stub, PLAN_CONTENT, '', false, null, '', {
-      ...BASE_OPTS, __runDuplicationAnalysis: async () => ({ state: 'failed', reason: 'boom', deterministicFindings: [], semanticCandidates: [] }),
+      ...BASE_OPTS, __runDuplicationAnalysis: async () => ({ state: 'failed', reason: 'INTERNAL', code: 'INTERNAL', deterministicFindings: [], pairs: [] }),
     });
     const dupFindings = result.findings.filter((f) => f.category?.startsWith('[Duplication]'));
     assert.equal(dupFindings.length, 1);
     assert.match(dupFindings[0].category, /detector failed/);
+    assert.match(dupFindings[0].detail, /^DUPLICATION_DETECTOR_FAILED: INTERNAL/);
     assert.equal(dupFindings[0].is_quick_fix, true);
   });
 });

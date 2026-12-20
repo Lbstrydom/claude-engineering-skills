@@ -66,27 +66,41 @@ describe('A - the 128 cause: a scratch root is not a work tree', () => {
     assert.equal(lines.some((l) => l.type === 'ownership'), false);
     assert.ok(lines.some((l) => l.type === 'symbol' && l.symbolName === 'foo'), 'the scratch side still yields its symbols');
   });
-  it('the duplication detector asks for --materialised on the base (scratch) side only', async () => {
-    const seen = [];
-    await runDuplicationAnalysis({
+  it('the duplication detector reads the base in memory: no scratch root, no extraction subprocess', async () => {
+    const parsed = [];
+    const r = await runDuplicationAnalysis({
       repoRoot: '/repo', changedFiles: [{ status: 'modified', currentPath: 'a.mjs' }], auditBaseCommit: 'HEAD',
       adapters: {
-        async getRepoId() { return 'r'; },
-        async getActiveSnapshot() { return { refreshId: 'x', activeEmbeddingModel: 'm', activeEmbeddingDim: 4 }; },
-        async extractSymbolsForFiles(root, files, opts) { seen.push({ root, opts }); return []; },
+        async loadFileSymbols() { return { status: 'ok', symbols: [] }; },
+        async parseSymbols(p, text) { parsed.push([p, text]); return []; },
+        async loadSymbols() { return { symbols: [], excluded: 0, gaps: [], degraded: false }; },
         async gitShowAtRevision() { return { ok: true, content: 'old' }; },
-        async embedText() { return [0, 0, 0, 0]; },
-        embedRoute() { return { available: true, route: 'public', code: null, reason: null }; },
-        async callNeighbourhoodRpc() { return []; },
-        gateSymbolForEgress() { return { category: null }; },
-        readFileSync() { return ''; },
       },
     });
-    assert.equal(seen.length, 2);
-    assert.equal(seen[0].root, '/repo');
-    assert.ok(!seen[0].opts?.materialised, 'the real repo is asked normally');
-    assert.notEqual(seen[1].root, '/repo');
-    assert.equal(seen[1].opts?.materialised, true);
+    assert.equal(r.state, 'clean');
+    assert.deepEqual(parsed, [['a.mjs', 'old']], 'the base text is parsed as given, at its own path');
+  });
+  it('a corpus whose ownership scan was degraded reaches the verdict notes', async () => {
+    _resetDegradedScanNotes();
+    const sym = { path: 'a.mjs', name: 'foo', kind: 'function', startLine: 1, endLine: 9, signatureHash: 'h', tokenCount: 30, tokens: ['x'], words: [], calls: [], identity: 'i', justification: null, excerpt: '' };
+    await runDuplicationAnalysis({
+      repoRoot: '/repo', changedFiles: [{ status: 'added', currentPath: 'a.mjs' }], auditBaseCommit: 'HEAD',
+      adapters: {
+        async loadFileSymbols() { return { status: 'ok', symbols: [sym] }; },
+        async loadSymbols() { return { symbols: [sym], excluded: 0, gaps: [], degraded: 'git exit 128' }; },
+      },
+    });
+    assert.deepEqual(degradedScanNotesSoFar(), ['git exit 128']);
+    _resetDegradedScanNotes();
+    // control: a verified scan leaves no note
+    await runDuplicationAnalysis({
+      repoRoot: '/repo', changedFiles: [{ status: 'added', currentPath: 'a.mjs' }], auditBaseCommit: 'HEAD',
+      adapters: {
+        async loadFileSymbols() { return { status: 'ok', symbols: [sym] }; },
+        async loadSymbols() { return { symbols: [sym], excluded: 0, gaps: [], degraded: false }; },
+      },
+    });
+    assert.deepEqual(degradedScanNotesSoFar(), []);
   });
 });
 

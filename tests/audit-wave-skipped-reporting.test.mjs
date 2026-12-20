@@ -86,42 +86,40 @@ describe('generateIntentEmbedding refuses the wrong vector space before any prov
 });
 
 // ── The duplication detector ────────────────────────────────────────────────────────────────────────────────────
-const SNAP = { refreshId: 'r1', activeEmbeddingModel: AZURE_INDEX, activeEmbeddingDim: 3072 };
-function adapters(route, calls) {
+const SYM = { path: 'a.mjs', name: 'foo', kind: 'function', startLine: 1, endLine: 9, signatureHash: 'h', tokenCount: 30, tokens: ['x'], words: [], calls: [], identity: 'i', justification: null, excerpt: '' };
+function adapters(calls, { parserUp }) {
   return {
-    async getRepoId() { return 'repo-1'; },
-    async getActiveSnapshot() { return SNAP; },
-    async extractSymbolsForFiles() { calls.extract += 1; return [{ filePath: 'a.mjs', symbolName: 'foo', kind: 'function', signatureHash: 'h' }]; },
+    async loadFileSymbols() {
+      calls.parse += 1;
+      if (!parserUp) throw Object.assign(new Error('cannot import /secret/path/ts-morph'), { code: 'PARSER_UNAVAILABLE' });
+      return { status: 'ok', symbols: [SYM] };
+    },
+    async parseSymbols() { return []; },
+    async loadSymbols() { calls.corpus += 1; return { symbols: [SYM], excluded: 0, gaps: [], degraded: false }; },
     async gitShowAtRevision() { return { ok: false, error: { code: 'BAD_REVISION', message: 'x' } }; },
-    async embedText() { calls.embed += 1; return new Array(3072).fill(0.1); },
-    embedRoute(model) { calls.routeAsked = model; return route; },
-    async callNeighbourhoodRpc() { return []; },
-    gateSymbolForEgress() { return { category: null }; },
-    readFileSync() { return ''; },
   };
 }
 const CHANGED = [{ status: 'added', currentPath: 'a.mjs' }];
 
-describe('duplication wave — a missing embedding route is SKIPPED with its reason', () => {
-  it('no route → state unavailable, reason "no embedding route — …", and nothing is extracted or embedded', async () => {
-    const calls = { extract: 0, embed: 0 };
-    const route = resolveEmbedRoute(AZURE_INDEX, { azure: AZ_OFF, env: { GEMINI_API_KEY: 'k' } });
-    const r = await runDuplicationAnalysis({ repoRoot: '/repo', changedFiles: CHANGED, auditBaseCommit: 'HEAD', adapters: adapters(route, calls) });
+describe('duplication wave — a parser that cannot load is SKIPPED with its code', () => {
+  it('no parser → state unavailable, reason PARSER_UNAVAILABLE (never the raw message), and the repo is not listed', async () => {
+    const calls = { parse: 0, corpus: 0 };
+    const r = await runDuplicationAnalysis({ repoRoot: '/repo', changedFiles: CHANGED, auditBaseCommit: 'HEAD', adapters: adapters(calls, { parserUp: false }) });
     assert.equal(r.state, 'unavailable');
-    assert.match(r.reason, /^no embedding route — Embedding provider mismatch/);
-    assert.equal(calls.routeAsked, AZURE_INDEX, 'the route is asked of the snapshot\'s own model');
-    assert.deepEqual([calls.extract, calls.embed], [0, 0]);
+    assert.equal(r.reason, 'PARSER_UNAVAILABLE');
+    assert.ok(!JSON.stringify(r).includes('/secret/path'));
+    assert.deepEqual([calls.parse, calls.corpus], [1, 0]);
   });
-  it('negative control: a route exists → the wave runs (extracts and embeds)', async () => {
-    const calls = { extract: 0, embed: 0 };
-    const r = await runDuplicationAnalysis({ repoRoot: '/repo', changedFiles: CHANGED, auditBaseCommit: 'HEAD', adapters: adapters({ available: true, route: 'azure', code: null, reason: null }, calls) });
+  it('negative control: a parser exists → the wave runs (parses and lists the corpus)', async () => {
+    const calls = { parse: 0, corpus: 0 };
+    const r = await runDuplicationAnalysis({ repoRoot: '/repo', changedFiles: CHANGED, auditBaseCommit: 'HEAD', adapters: adapters(calls, { parserUp: true }) });
     assert.equal(r.state, 'clean');
-    assert.deepEqual([calls.extract, calls.embed], [1, 1]);
+    assert.deepEqual([calls.parse, calls.corpus], [1, 1]);
   });
   it('the pass turns that report into an `unavailable` wave record with zero findings and a SKIPPED summary', async () => {
-    const reason = 'no embedding route — index built on Azure';
+    const reason = 'PARSER_UNAVAILABLE';
     const out = await runDuplicationPass({
-      openai: null, ctx: { __runDuplicationAnalysis: async () => ({ state: 'unavailable', reason, deterministicFindings: [], semanticCandidates: [] }) },
+      openai: null, ctx: { __runDuplicationAnalysis: async () => ({ state: 'unavailable', reason, deterministicFindings: [], pairs: [] }) },
       passPrompt: () => ({}), changedFiles: ['a.mjs'], auditBaseCommit: 'HEAD',
     });
     assert.equal(out._wave.state, 'unavailable');

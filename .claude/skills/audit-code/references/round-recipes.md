@@ -134,4 +134,4 @@ asked.
 Automatic waves need no flag: the requirements rubric and path rules (`.requirements/ledger.json` →
 `<requirements_rubric>`, matching `.claude/rules/*.md` → `<path_rules>`) and the duplication wave (Wave 5). Act on any `[stale]` or `[path-rules]` line. A `[Duplication]`
 finding that is intentional, a pragma not honoured, or turning the wave off: `duplication-wave.md`; an intentional
-duplicate takes a `@duplicate-justification` pragma above the declaration (never under `tests/`).
+duplicate takes a `@duplicate-justification` pragma above the declaration.

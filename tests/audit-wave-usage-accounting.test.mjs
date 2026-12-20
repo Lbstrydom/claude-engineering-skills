@@ -37,6 +37,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeStubClient } from './helpers/fixtures.mjs';
+import { fakePair } from './helpers/lookalike-pairs.mjs';
 
 process.env.AUDIT_EXPORTS_FOR_TESTS = '1';
 const _priorEnv = {
@@ -90,17 +91,13 @@ const baseOpts = (pass) => ({
   noTools: true, noDebtLedger: true, noLedger: true, scopeMode: 'plan',
 });
 
-/** Wave 5's detector shape — one semantic candidate that reaches the bouncer. */
+/** Wave 5's detector shape — one look-alike pair that reaches the reviewer. */
 function syntheticDuplicationReport() {
   return {
     state: 'findings',
     deterministicFindings: [],
-    semanticCandidates: [{
-      id: 'dup-synth1',
-      candidate: { filePath: BACKEND_FILE, symbolName: 'foo', kind: 'function', startLine: 1, endLine: 3, purposeSummary: 'x' },
-      topMatch: { filePath: BACKEND_FILE, symbolName: 'foo', kind: 'function', startLine: 1, endLine: 3, similarity: 0.95 },
-      allMatches: [{ filePath: BACKEND_FILE, symbolName: 'foo', kind: 'function', similarity: 0.95 }],
-    }],
+    pairs: [fakePair({ a: { path: BACKEND_FILE }, b: { path: BACKEND_FILE } })],
+    coverage: null,
   };
 }
 

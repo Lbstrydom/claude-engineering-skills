@@ -13,6 +13,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { fakePair } from './helpers/lookalike-pairs.mjs';
+
 const { runDuplicationPass } = await import('../scripts/lib/audit/duplication-pass.mjs');
 
 describe('runDuplicationPass — unavailable short-circuit', () => {
@@ -24,5 +26,43 @@ describe('runDuplicationPass — unavailable short-circuit', () => {
     assert.equal(out.result.findings.length, 0);
     assert.match(out.result.summary, /SKIPPED \(unavailable/);
     assert.equal(out.callCount, 0, 'no bouncer call when the detector never ran');
+  });
+});
+
+describe('runDuplicationPass — the display limit and the dropped list', () => {
+  const REPO_FILE = 'package.json'; // a real, non-sensitive file: the review's path gate resolves it
+  const pairsOf = (specs) => specs.map(([id, pairClass, overlap, identical = false]) =>
+    fakePair({ id, pairClass, overlap, identical, a: { path: REPO_FILE, name: `a-${id}` }, b: { path: REPO_FILE, name: `b-${id}` } }));
+  const run = (pairs, decide) => runDuplicationPass({
+    openai: { _decide: decide }, ctx: { __runDuplicationAnalysis: async () => ({ state: 'findings', deterministicFindings: [], pairs, coverage: null }) },
+    passPrompt: (o) => o, changedFiles: ['scripts/lib/rng.mjs'], auditBaseCommit: 'HEAD',
+    focusBlock: '', planContent: null, historyBlock: '', ledgerFile: null, impactSet: null, isR2Plus: false,
+  });
+
+  it('12 matches: 10 shown in class order, 2 cut and said so, and a cut alone leaves the wave completed', async (t) => {
+    // The reviewer is stubbed at the seam the pass owns: safeCallGPT is exercised in the pipeline test; here only the
+    // limit and the result fields are under test, so identical pairs (never sent) make the whole input deterministic.
+    const specs = [
+      ...Array.from({ length: 5 }, (_, i) => [`p${i}`, 'production', 1, true]),
+      ...Array.from({ length: 4 }, (_, i) => [`h${i}`, 'test-helper', 1, true]),
+      ...Array.from({ length: 3 }, (_, i) => [`t${i}`, 'test-copies-production', 1, true]),
+    ];
+    const out = await run(pairsOf(specs));
+    assert.equal(out.callCount, 0, 'identical pairs are never sent');
+    assert.equal(out.result.findings.length, 10, 'one finding per probe name; ten shown');
+    assert.match(out.result.summary, /2 further match\(es\) cut at 10, listed in the result JSON/);
+    assert.equal(out._cut.length, 2);
+    assert.deepEqual(out._cut.map((c) => c.class), ['test-helper', 'test-helper']);
+    assert.equal(out._wave.state, 'completed', 'a cut alone does not make the wave unmeasured');
+    // control: ten matches show all ten and say nothing about a cut
+    const ten = await run(pairsOf(specs.slice(0, 10)));
+    assert.equal(ten._cut.length, 0);
+    assert.doesNotMatch(ten.result.summary, /cut at/);
+  });
+
+  it('a small identical pair is neither sent nor shown (the detector never selects it)', async () => {
+    const out = await run([]);
+    assert.equal(out.callCount, 0);
+    assert.equal(out.result.findings.length, 0);
   });
 });

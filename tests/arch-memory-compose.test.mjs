@@ -50,9 +50,9 @@ describe('compose / template shape', () => {
     assert.equal(compose(SYM), compose(SYM));
   });
 
-  it('ignores extra fields callers still pass (duplication-detector)', () => {
-    // duplication-detector.mjs:247 passes filePath + signature. Those are now
-    // inert rather than a crash, so the caller needs no coordinated change.
+  it('ignores extra fields callers still pass', () => {
+    // Callers once passed filePath + signature. Those are inert rather than a
+    // crash, so a caller needs no coordinated change.
     const withExtras = compose({ ...SYM, somethingElse: 'x' });
     const minimal = compose({ kind: SYM.kind, symbolName: SYM.symbolName, purposeSummary: SYM.purposeSummary });
     assert.equal(withExtras, minimal);

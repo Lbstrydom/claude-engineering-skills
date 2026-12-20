@@ -102,14 +102,12 @@ export const ProducerFindingSchema = z.object({
  * `is_quick_fix`/`is_mechanical` directly on a full finding object means a
  * model could silently defeat convergence by omitting/misreporting the flag.
  * This schema exposes ONLY a keep/drop decision + severity + rationale per
- * candidate id — the orchestration-side mapper (`mapBouncerDecisionsToFindings`,
- * scripts/lib/audit/duplication-report.mjs) constructs the actual finding and
+ * pair id — the orchestration side (duplication-review.mjs validates, duplication-report.mjs
+ * builds) constructs the actual finding and
  * hardcodes `is_quick_fix: true` / `is_mechanical: true` as literals the model
- * cannot influence. `decisions.length` is capped in code (against the same
- * candidate count the detector itself bounds via `maxDuplicationCandidates`)
- * by the caller validating array length before/after parse, not by a Zod
- * `.max()` here — the cap is operator-configurable (env var), so baking a
- * fixed number into the schema would drift from `symbolIndexConfig` silently.
+ * cannot influence. `decisions.length` is not capped here: the review stage
+ * (duplication-review.mjs) sends at most one batch of pairs per call and requires exactly one decision per id, so the
+ * bound lives with the batch size, not in the schema.
  *
  * Plan: docs/plans/audit-code-duplication-wave.md §2 / §4 Phase 3 (round-3 H2).
  */

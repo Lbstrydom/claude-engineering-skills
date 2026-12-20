@@ -13,6 +13,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import {
   PRAGMA_RE,
+  findPragmaAbove,
   findRepoPragmas,
   resolvePragmasToDefinitions,
   parseGitGrepPragmaRecord,
@@ -469,5 +470,20 @@ describe('splitGitGrepRecords — a filename containing a newline', () => {
   it('empty / NUL-less input yields no records rather than a fragment', () => {
     assert.deepEqual(splitGitGrepRecords(''), []);
     assert.deepEqual(splitGitGrepRecords('no nul here\n'), []);
+  });
+});
+
+describe('findPragmaAbove — the pragma on the lines just above a declaration', () => {
+  const PRAGMA = '// @duplicate-justification: target=a.mjs:foo reason=separate runtime';
+  it('finds it directly above, and up to four lines above', () => {
+    for (const gap of [0, 1, 2]) {
+      const lines = [PRAGMA, ...Array(gap).fill(''), 'function bar() {}'];
+      assert.deepEqual(findPragmaAbove(lines, lines.length), { target: { file: 'a.mjs', symbolName: 'foo' }, reason: 'separate runtime' });
+    }
+  });
+  it('takes text as well as lines, and returns null when the pragma is out of reach (control)', () => {
+    assert.equal(findPragmaAbove(`${PRAGMA}\nfunction bar() {}`, 2).target.symbolName, 'foo');
+    const far = [PRAGMA, '', '', '', '', '', 'function bar() {}'];
+    assert.equal(findPragmaAbove(far, far.length), null);
   });
 });

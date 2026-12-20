@@ -94,7 +94,6 @@ describe('Phase 1 — atomic artifact writes', () => {
   // documented operations and not the module: a new fs.writeFileSync( added
   // to an allowlisted file changes the count and fails here.
   const NON_ARTIFACT_WRITES = {
-    'duplication-detector.mjs': { count: 1, reason: 'writes tool INPUT into a fresh temp root that is deleted after the run' },
     'final-adjudication.mjs': { count: 2, reason: "writes subprocess INPUT into a fresh temp dir with flag 'wx' (create-exclusive)" },
     'orphan-metrics.mjs': { count: 1, reason: "creates an EMPTY marker file with flag 'wx' — atomic at the filesystem level by construction" },
   };
