@@ -49,7 +49,7 @@ wholly off-peak, where the list price is half.
 - The proposed grouping of duplicates partly fell back to text matching, as in experiment 5. Both judges then set the
   grouping themselves, and their different groupings explain the different totals.
 - Four HIGH rows the GPT judge accepted carry no proof.
-- Known-defect recall says nothing here: most of the 30 known defects sit in changes outside these 19.
+- Known-defect recall is not usable here: only 4 of the 30 known defects are tied to one of these 19 changes.
 
 ## Reopening this
 
