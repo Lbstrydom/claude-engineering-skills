@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { reviewPairs, validateDecisions } from '../scripts/lib/audit/duplication-review.mjs';
 import { BudgetStopError } from '../scripts/lib/llm-budget.mjs';
+import { PASS_PROMPTS } from '../scripts/lib/prompt-seeds.mjs';
 import { fakePair } from './helpers/lookalike-pairs.mjs';
 
 // The path gate resolves real files, so the paths the fixtures name exist.
@@ -181,5 +182,13 @@ describe('reviewPairs — a failed call leaves its cause, and a budget stop ends
     assert.equal(r.sent.length, 3);
     assert.equal(out.kept.length, 20);
     assert.equal(out.unreviewed.length, 15);
+  });
+});
+
+describe('the system prompt matches what can reach the reviewer', () => {
+  it('has no rule for two test files (such a pair is never selected unless identical, and identical is never sent)', () => {
+    const text = PASS_PROMPTS.duplication;
+    assert.ok(text.includes('For a test and production code'), 'vacuous-pass guard: the test/production rule is still there');
+    assert.doesNotMatch(text, /For two test files/);
   });
 });

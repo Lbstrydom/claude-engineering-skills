@@ -234,7 +234,6 @@ Drop these false classes:
 - boilerplate: argument parsing, a \`main\`, a thin wrapper, a pass-through;
 - copies that cannot share a module (different runtimes or layers, or a deliberately frozen copy).
 
-For two test files: keep a helper that has logic (a scanner, parser, fake, or builder with rules); drop pairs that differ only in test data, scenario or simple setup.
 For a test and production code: keep it when the test carries its own copy of code it should import.
 Where a pair says the two were near-identical before this change and only the changed copy was edited, keep it if the other copy needs the same change.
 

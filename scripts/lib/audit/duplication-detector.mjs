@@ -16,8 +16,8 @@ import { buildWeights, findLookalikes, scorePair, symbolKey } from '../symbol-in
 import { isDuplicationQueryExcluded, DETECTOR_FAILURE_CODES } from './duplication-report.mjs';
 import { isTestFile } from './path-classifiers.mjs';
 
-/** An identical pair of two production files must carry at least this many tokens on each side. */
-export const IDENTICAL_MIN_TOKENS = 25;
+/** An identical pair with at least one production file must carry at least this many tokens on each side (shorter ones were type guards and path helpers). */
+export const IDENTICAL_MIN_TOKENS = 45;
 /** Two test files: an identical pair needs this many lines instead. */
 export const IDENTICAL_MIN_LINES_TESTS = 6;
 /** A copy edited since the base: the base scored at least this against the match and the new one scores lower. */
@@ -46,6 +46,20 @@ export function isEligibleChange(entry) {
 export function pairClassOf(a, b) {
   const tests = Number(isTestFile(a.path)) + Number(isTestFile(b.path));
   return tests === 2 ? 'test-helper' : tests === 1 ? 'test-copies-production' : 'production';
+}
+
+/**
+ * May this pair be reported at all? The one size/kind rule, shared with measurement.
+ * Two test files: only an identical copy of 6+ lines (similar test pairs were not worth acting on, even when one was just
+ * edited). Anything with a production side: an identical pair needs 45+ tokens each; a similar pair has no size rule here.
+ * @param {{path:string, tokenCount:number, startLine:number, endLine:number}} a
+ * @param {{path:string, tokenCount:number, startLine:number, endLine:number}} b
+ * @param {{identical:boolean}} score
+ * @returns {boolean}
+ */
+export function isReportablePair(a, b, { identical }) {
+  if (isTestFile(a.path) && isTestFile(b.path)) return identical && Math.min(lineCount(a), lineCount(b)) >= IDENTICAL_MIN_LINES_TESTS;
+  return !identical || Math.min(a.tokenCount, b.tokenCount) >= IDENTICAL_MIN_TOKENS;
 }
 
 class DetectorError extends Error {
@@ -129,10 +143,7 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
     };
     const names = (x, y) => (x.justification?.target.file === y.path && x.justification.target.symbolName === y.name);
     const skipPair = (x, y, score) => {
-      if (score.identical) {
-        const bothTests = isTestFile(x.path) && isTestFile(y.path);
-        if (bothTests ? Math.min(lineCount(x), lineCount(y)) < IDENTICAL_MIN_LINES_TESTS : Math.min(x.tokenCount, y.tokenCount) < IDENTICAL_MIN_TOKENS) return true;
-      }
+      if (!isReportablePair(x, y, score)) return true;
       return (names(x, y) || names(y, x)) && !diverged(x, y, score);
     };
 

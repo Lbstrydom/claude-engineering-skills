@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from '../scripts/lib/child-process.mjs';
-import { runDuplicationAnalysis, isEligibleChange, pairClassOf } from '../scripts/lib/audit/duplication-detector.mjs';
+import { runDuplicationAnalysis, isEligibleChange, pairClassOf, isReportablePair, IDENTICAL_MIN_TOKENS } from '../scripts/lib/audit/duplication-detector.mjs';
 import { DETECTOR_FAILURE_CODES } from '../scripts/lib/audit/duplication-report.mjs';
 import { _resetDegradedScanNotes, degradedScanNotesSoFar } from '../scripts/lib/disowned-paths.mjs';
 import * as S from './fixtures/lookalike-sources.mjs';
@@ -123,6 +123,54 @@ describe('pair classes and size rules', () => {
     assert.equal(pairClassOf(at('src/b.mjs'), at('tests/a.test.mjs')), 'test-copies-production');
     assert.equal(pairClassOf(at('tests/a.test.mjs'), at('tests/b.test.mjs')), 'test-helper');
     assert.equal(pairClassOf(at('src/a.mjs'), at('src/b.mjs')), 'production');
+  });
+
+  describe('isReportablePair — the one rule for what may be reported', () => {
+    const sym = (path, tokenCount, lines = 10) => ({ path, tokenCount, startLine: 1, endLine: lines });
+    it('production identical pairs need 45 tokens on each side', () => {
+      assert.equal(IDENTICAL_MIN_TOKENS, 45);
+      assert.equal(isReportablePair(sym('src/a.mjs', 44), sym('src/b.mjs', 90), { identical: true }), false);
+      assert.equal(isReportablePair(sym('src/a.mjs', 90), sym('src/b.mjs', 44), { identical: true }), false);
+      assert.equal(isReportablePair(sym('src/a.mjs', 45), sym('src/b.mjs', 45), { identical: true }), true);
+      assert.equal(isReportablePair(sym('tests/a.test.mjs', 45), sym('src/b.mjs', 45), { identical: true }), true);
+      assert.equal(isReportablePair(sym('tests/a.test.mjs', 44), sym('src/b.mjs', 90), { identical: true }), false);
+    });
+    it('a similar pair with at least one production file is unaffected by the token rule', () => {
+      assert.equal(isReportablePair(sym('src/a.mjs', 5), sym('src/b.mjs', 5), { identical: false }), true);
+      assert.equal(isReportablePair(sym('tests/a.test.mjs', 5), sym('src/b.mjs', 5), { identical: false }), true);
+    });
+    it('two test files: identical only, 6+ lines, whatever the tokens', () => {
+      assert.equal(isReportablePair(sym('tests/a.test.mjs', 10, 6), sym('tests/b.test.mjs', 10, 6), { identical: true }), true);
+      assert.equal(isReportablePair(sym('tests/a.test.mjs', 500, 5), sym('tests/b.test.mjs', 500, 9), { identical: true }), false);
+      assert.equal(isReportablePair(sym('tests/a.test.mjs', 500, 50), sym('tests/b.test.mjs', 500, 50), { identical: false }), false);
+    });
+  });
+
+  it('two test files that are merely similar are never selected, even when one copy was just edited', async () => {
+    const root = repo({ 'tests/a.test.mjs': S.PARSE_ROWS, 'tests/keep.test.mjs': S.SUM_PRICES });
+    write(root, { 'tests/b.test.mjs': S.READ_TABLE });
+    assert.deepEqual((await run(root, added('tests/b.test.mjs'))).pairs, []);
+    write(root, { 'tests/a.test.mjs': S.PARSE_ROWS.replace('rows.push(cells)', 'rows.push(cells, 1)') });
+    assert.deepEqual((await run(root, modified('tests/a.test.mjs'))).pairs, [], 'an edit does not bring it back');
+    // control: the same similar pair with a production side is selected
+    const prod = repo({ 'src/a.mjs': S.PARSE_ROWS });
+    write(prod, { 'tests/b.test.mjs': S.READ_TABLE });
+    assert.equal((await run(prod, added('tests/b.test.mjs'))).pairs.length, 1);
+  });
+
+  let seen = 0;
+  it('an identical production pair of 25-44 tokens is not selected; a 45+ one is (control)', async () => {
+    const MID = (name) => `export function ${name}(input) {\n  const out = [];\n  for (const ln of input.split('\\n')) out.push(ln.trim());\n  return out;\n}\n`;
+    const root = repo({ 'src/x.mjs': MID('lines') });
+    write(root, { 'src/y.mjs': MID('lines') });
+    const probe = await run(root, added('src/y.mjs'), { adapters: { async loadFileSymbols(...args) { const r = await (await import('../scripts/lib/symbol-index/lookalike-corpus.mjs')).loadFileSymbols(...args); seen = r.symbols[0]?.tokenCount; return r; } } });
+    assert.ok(seen >= 25 && seen < 45, `fixture is mid-sized (${seen} tokens)`);
+    assert.deepEqual(probe.pairs, []);
+    const root2 = repo({ 'src/x.mjs': S.PARSE_ROWS });
+    write(root2, { 'src/y.mjs': S.PARSE_ROWS });
+    const big = await run(root2, added('src/y.mjs'));
+    assert.equal(big.pairs.length, 1);
+    assert.ok(big.pairs[0].a.tokenCount >= 45 && big.pairs[0].identical);
   });
 
   const SMALL = (n) => `export function helper${n}() {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  return a;\n}\n`;
