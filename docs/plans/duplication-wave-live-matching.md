@@ -15,11 +15,10 @@
 - [x] (2026-12-20) Second fresh sample, known copies, planted copies, cost (Outcomes)
 - [x] (2026-12-20) Main merged in; code audit rounds 1 and 2 done, accepted findings fixed and committed; sample 2 and the known copies
   selected again on the final code
-- [ ] Gemini final review, pull request
+- [x] (2026-12-20) Gemini final review: approved, every changed file seen; its two LOW notes fixed afterwards
+- [ ] Pull request merged (Louis decides)
 
-**Stopping point**: next is the Gemini final review (round 1 not started) over the diff against `origin/main`, then preflight, push and the
-pull request. The pull request must not be merged until Louis decides whether about 80% is good enough to go live. The audit session id is
-in `.audit/lookalike-sid.txt` and the drafted description in `.claude/tmp/pr-body.md` (both local, not committed).
+**Stopping point**: the pull request is open. It must not be merged until Louis decides whether about 80% is good enough to go live.
 
 ## Surprises & Discoveries
 - Most false findings were not bad similarity. They were *moved* code: the store's index still held the old copy.
@@ -82,8 +81,8 @@ No rule was changed after this sample. At most 8 pairs were shown for one commit
 
 **After code audit round 1** the second sample was selected again with the fixed code, on the same commits: 724 pairs became 692. The 33
 that left all had names that differ only in an ending, word order, an underscore or case, and overlap of 0.13 or less; the reviewer had
-dropped every one. One new pair came in (equal name, overlap 0.03) and was not put to the reviewer. All shown pairs are still selected, so the table above was not redrawn. The round 2 fixes
-changed nothing further.
+dropped every one. One new pair came in (equal name, overlap 0.03) and was not put to the reviewer. All shown pairs are still selected, so the table above was not redrawn. The round 2 and
+final review fixes changed nothing further, here or in the known and planted copies.
 
 **Known copies caught** is low. Of the 55 real duplicates in the old sample the search selects 13 and 6 are reported:
 
