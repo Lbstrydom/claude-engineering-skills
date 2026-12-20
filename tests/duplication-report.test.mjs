@@ -136,3 +136,22 @@ describe('orphaned pragma', () => {
     assert.throws(() => finalizeDeterministicFindings([{ type: 'x' }]));
   });
 });
+
+describe('buildReviewFindings — text stays inside the finding schema', () => {
+  it('two 310-character paths and several matches parse with the real schema, in the stated cut order', async () => {
+    const { FindingSchema } = await import('../scripts/lib/schemas.mjs');
+    const long = (c) => `${c.repeat(300)}/file.mjs`;
+    const probe = { path: long('a'), name: 'probeFn' };
+    const ms = ['b', 'c', 'd'].map((c, i) => match({ id: `p${i}`, a: probe, b: { path: long(c), name: `other${i}` }, diverged: true }, { rationale: 'R'.repeat(200) }));
+    const [f] = buildReviewFindings(ms);
+    assert.ok(f.detail.length <= 600 && f.recommendation.length <= 600 && f.section.length <= 120, 'all three capped');
+    assert.ok(f.detail.endsWith('\u2026') && f.recommendation.endsWith('\u2026') && f.section.endsWith('\u2026'));
+    assert.ok(f.detail.startsWith(`${probe.path}:probeFn`.slice(0, 100)), 'the pair reference leads and survives');
+    assert.ok(!f.detail.includes('Also matches'), 'the least important part is the one cut');
+    assert.deepEqual(f.affectedFiles.sort(), [probe.path, long('b'), long('c'), long('d')].sort(), 'affectedFiles keeps full paths');
+    assert.equal(FindingSchema.safeParse(f).success, true);
+    // control: a short finding is unchanged and has no ellipsis
+    const [s] = buildReviewFindings([match()]);
+    assert.ok(!s.detail.endsWith('\u2026') && FindingSchema.safeParse(s).success);
+  });
+});

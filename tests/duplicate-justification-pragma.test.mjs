@@ -478,11 +478,17 @@ describe('parsePragmaLine — the one validated parse of a pragma line', () => {
     assert.deepEqual(parsePragmaLine('// @duplicate-justification: target=a.mjs:foo reason=separate runtime'), { targetFile: 'a.mjs', targetSymbol: 'foo', reason: 'separate runtime' });
     assert.equal(parsePragmaLine('  # @duplicate-justification: target=a.py:foo reason=other lang')?.targetFile, 'a.py');
   });
+  it('accepts a real name or path that contains a dollar sign', () => {
+    assert.deepEqual(parsePragmaLine('// @duplicate-justification: target=a.mjs:$parse reason=why'), { targetFile: 'a.mjs', targetSymbol: '$parse', reason: 'why' });
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=routes/$id.mjs:load reason=why')?.targetFile, 'routes/$id.mjs');
+  });
   it('refuses a blank reason, and a placeholder file or symbol', () => {
     assert.equal(parsePragmaLine('// @duplicate-justification: target=a.mjs:foo reason=   '), null);
     assert.equal(parsePragmaLine('// @duplicate-justification: target=<file>:foo reason=why'), null);
     assert.equal(parsePragmaLine('// @duplicate-justification: target=a.mjs:<symbol> reason=why'), null);
     assert.equal(parsePragmaLine('// @duplicate-justification: target=${file}:foo reason=why'), null);
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=a.mjs:{symbol} reason=why'), null);
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=a.mjs:a${b} reason=why'), null);
     assert.equal(parsePragmaLine('const x = "// @duplicate-justification: target=a.mjs:foo reason=why";'), null, 'mid-line text is not a pragma');
   });
 });

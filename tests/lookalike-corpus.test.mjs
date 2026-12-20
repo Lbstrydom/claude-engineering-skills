@@ -47,6 +47,10 @@ describe('parseSymbols', () => {
     const [s] = await parseSymbols('m.mjs', `${lines.join('\n')}\n`);
     assert.equal(s.startLine, 6);
     assert.deepEqual(s.excerpt.split('\n'), lines.slice(3, 10));
+    // a very long line above the declaration cannot push it out; the padding is dropped and the declaration leads
+    const wide = await parseSymbols('m.mjs', `// ${'y'.repeat(EXCERPT_MAX_CHARS + 50)}\nexport function g(a) {\n  return a;\n}\n`);
+    assert.ok(wide[0].excerpt.startsWith('export function g(a) {'));
+    assert.ok(wide[0].excerpt.includes('return a;'));
     const big = await parseSymbols('m.mjs', `export function f() {\n  return '${'x'.repeat(EXCERPT_MAX_CHARS * 2)}';\n}\n`);
     assert.equal(big[0].excerpt.length, EXCERPT_MAX_CHARS);
   });
@@ -147,6 +151,23 @@ describe('loadSymbols — the working tree as it is now', () => {
   });
 });
 
+describe('loadFileSymbols — a linked directory into a sensitive target is never opened', () => {
+  it('never opens the target through a junction, and does open an ordinary file', async () => {
+    const root = tempRepo({ 'secrets/key.mjs': 'export function leaked(a) {\n  return a + 1;\n}\n', 'ok.mjs': S.PARSE_ROWS });
+    fs.symlinkSync(path.join(root, 'secrets'), path.join(root, 'linked'), 'junction');
+    const opened = [];
+    const real = fs.openSync;
+    fs.openSync = (p, ...rest) => { opened.push(String(p)); return real(p, ...rest); };
+    try {
+      assert.deepEqual(await loadFileSymbols(root, 'linked/key.mjs'), { status: 'excluded' });
+      assert.deepEqual(opened.filter((p) => /secrets|linked/.test(p) && /key\.mjs$/.test(p)), [], 'the target was never opened');
+      // control: the spy sees an ordinary read
+      assert.equal((await loadFileSymbols(root, 'ok.mjs')).status, 'ok');
+      assert.ok(opened.some((p) => /ok\.mjs$/.test(p)), 'the spy sees the open of an ordinary file');
+    } finally { fs.openSync = real; }
+  });
+});
+
 describe('SOURCE_EXT_RE — the one definition of what the parser reads', () => {
   it('matches the JS/TS family and nothing else', () => {
     for (const p of ['a.js', 'a.mjs', 'a.cjs', 'a.ts', 'a.tsx', 'a.jsx', 'a.mts', 'a.cts']) assert.equal(SOURCE_EXT_RE.test(p), true, p);
@@ -208,6 +229,25 @@ describe('syntax errors are a gap, not a recovered tree', () => {
 });
 
 describe('identity (the exact token run)', () => {
+  const shorthand = (p, x) => `export function f(${p}) {\n  const k = 1;\n  return { ${x}, k };\n}\n`;
+  it('a shorthand property carries its property name; an ordinary local rename stays identical', async () => {
+    const id = async (t) => (await parseSymbols('i.mjs', t))[0].identity;
+    assert.notEqual(await id(shorthand('x', 'x')), await id(shorthand('y', 'y')));
+    const arrow = (n) => `export const f = ({ ${n} }) => {\n  const k = ${n} + 1;\n  return k * 2;\n};\n`;
+    assert.notEqual(await id(arrow('a')), await id(arrow('b')));
+    const ordinary = (n) => `export function f(${n}) {\n  const k = ${n} + 1;\n  return { v: k * ${n} };\n}\n`;
+    assert.equal(await id(ordinary('x')), await id(ordinary('y')));
+    // a renamed binding that keeps its property (`{ a: p }` vs `{ a: q }`) is still the same function
+    const renamed = (n) => `export function f({ a: ${n} }) {\n  const k = ${n} + 1;\n  return k * 2;\n}\n`;
+    assert.equal(await id(renamed('p')), await id(renamed('q')));
+  });
+  it('kinds, words, calls and tokenCount are not touched by the shorthand rule', async () => {
+    const [s] = await parseSymbols('i.mjs', 'export function f(x, { a }) {\n  const o = { x, k: a };\n  return helper({ x }) + o.k;\n}\n');
+    assert.deepEqual(s.tokens, ['const', '=', 'function', '(', 'v', ',', '{', 'v', '}', ')', '{', 'const', 'v', '=', '{', 'v', ',', 'I', ':', 'v', '}', ';', 'return', 'I', '(', '{', 'v', '}', ')', '+', 'v', '.', '.k', ';', '}']);
+    assert.equal(s.tokenCount, 33);
+    assert.deepEqual(s.words, ['k', 'helper']);
+    assert.deepEqual(s.calls, ['helper']);
+  });
   const id = async (text) => (await parseSymbols('i.mjs', text))[0].identity;
   const body = (x, y, expr) => `export function f(${x}, ${y}) {\n  const z = ${expr};\n  const w = z * 2;\n  return w + z;\n}\n`;
   it('a - b and b - a differ; a consistent rename of the locals does not', async () => {

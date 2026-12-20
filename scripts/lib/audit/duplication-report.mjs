@@ -43,6 +43,12 @@ let _idCounter = 0;
 export function _resetDuplicationIdCounter() { _idCounter = 0; }
 function nextId() { return `D${++_idCounter}`; }
 
+/** Cut `text` to `max` characters, ending in an ellipsis; the tail goes first. Caps mirror `FindingSchema` (scripts/lib/schemas.mjs). */
+const clip = (text, max) => (text.length <= max ? text : `${text.slice(0, max - 1)}\u2026`);
+const DETAIL_MAX = 600;
+const RECOMMENDATION_MAX = 600;
+const SECTION_MAX = 120;
+
 const ref = (s) => `${s.path}:${s.name}`;
 const probeKey = (p) => `${p.a.path}\0${p.a.name}\0${p.a.kind}`;
 
@@ -104,10 +110,10 @@ export function buildReviewFindings(shown) {
       id: nextId(),
       severity,
       category: '[Duplication] Near-duplicate of existing symbol',
-      detail,
+      detail: clip(detail, DETAIL_MAX),
       risk: 'Shipping a duplicate instead of reusing the existing canonical symbol compounds with every future edit to either copy.',
-      recommendation: advice(pair),
-      section: pair.a.path,
+      recommendation: clip(advice(pair), RECOMMENDATION_MAX),
+      section: clip(pair.a.path, SECTION_MAX),
       affectedFiles: [...new Set(ms.flatMap((m) => [m.pair.a.path, m.pair.b.path]))],
       affectedPrinciples: ['#1 DRY', '#5 SSoT'],
       pairClass: pair.pairClass,

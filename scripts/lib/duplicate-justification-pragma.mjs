@@ -67,9 +67,9 @@ export function parsePragmaLine(text) {
   const match = PRAGMA_RE.exec(text);
   if (!match) return null;
   const [, targetFile, targetSymbol, reason] = match;
-  // A docs-prose or instructional-string interpolation, not a real pragma on a real declaration.
-  // No real file path contains these characters.
-  if (/[<>${}]/.test(targetFile) || /[<>${}]/.test(targetSymbol)) return null;
+  // A docs-prose placeholder (`<file>`) or interpolation (`${file}`), not a real pragma on a real declaration. No real name or
+  // path has an angle bracket or a brace; a bare `$` is legal (`$parse`, `routes/$id.mjs`) and `${` is caught by its brace.
+  if (/[<>{}]/.test(targetFile) || /[<>{}]/.test(targetSymbol)) return null;
   // A whitespace-only reason satisfies PRAGMA_RE's `.+?` but trims to nothing: a justification with no justification.
   const trimmedReason = reason.trim();
   if (!trimmedReason) return null;

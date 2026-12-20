@@ -106,6 +106,10 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
       if (dropExport && n.parent === root && (n.kind === K.ExportKeyword || n.kind === K.DefaultKeyword)) return;
       if (n.kind === K.Identifier) {
         const prop = n.parent?.kind === K.PropertyAccessExpression && n.parent.name === n;
+        // `{ x }` and `({ x }) =>` name a property AND a binding in one token: the property is content, so only `exact` carries it.
+        const p = n.parent;
+        if (p?.name === n && (p.kind === K.ShorthandPropertyAssignment
+          || (p.kind === K.BindingElement && !p.propertyName && !p.dotDotDotToken && p.parent?.kind === K.ObjectBindingPattern))) exact.push(`:${t}`);
         // The symbol's own name is left out, except as a property: `x.parse` inside `parse` is real content for `exact`.
         if (t === name) { if (prop) exact.push(`.${t}`); return; }
         const local = !prop && locals.has(t);
@@ -181,12 +185,19 @@ export async function parseSymbols(filePath, text) {
     symbols.push({
       path: filePath, name: d.name, kind: d.kind, startLine, endLine,
       signatureHash: signatureHash({ symbolName: d.name, signature: d.signature, bodyText: d.bodyText }),
-      excerpt: lines.slice(Math.max(0, startLine - 1 - EXCERPT_PADDING_LINES), Math.min(lines.length, endLine + EXCERPT_PADDING_LINES)).join('\n').slice(0, EXCERPT_MAX_CHARS),
+      excerpt: excerptOf(lines, startLine, endLine),
       justification: justifications.get(i) ?? null,
       tokens: f.kinds, tokenCount: f.kinds.length - f.wrapperTokens, words: f.words, calls: f.calls, identity: f.identity,
     });
   });
   return symbols;
+}
+
+/** The declaration with its padding lines, cut at the limit; a padded text over the limit starts at the declaration, so a long line above cannot push it out. */
+function excerptOf(lines, startLine, endLine) {
+  const to = Math.min(lines.length, endLine + EXCERPT_PADDING_LINES);
+  const padded = lines.slice(Math.max(0, startLine - 1 - EXCERPT_PADDING_LINES), to).join('\n');
+  return (padded.length <= EXCERPT_MAX_CHARS ? padded : lines.slice(startLine - 1, to).join('\n')).slice(0, EXCERPT_MAX_CHARS);
 }
 
 /**
