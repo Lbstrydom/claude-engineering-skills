@@ -57,6 +57,20 @@ import { execFileSync } from './child-process.mjs';
 export const PRAGMA_RE = /^\s*(?:\/\/|#|\/\*|<!--)\s*@duplicate-justification:\s*target=([^\s:]+):([^\s]+)\s+reason=(.+?)(?:\*\/|-->)?\s*$/;
 
 /**
+ * The pragma on the lines just above a declaration starting at `startLine` (1-indexed), or null.
+ * @param {string|string[]} source file text, or its lines
+ * @returns {{target: {file: string, symbolName: string}, reason: string}|null}
+ */
+export function findPragmaAbove(source, startLine) {
+  const lines = Array.isArray(source) ? source : String(source).split('\n');
+  for (let i = startLine - 2; i >= Math.max(0, startLine - 5); i--) {
+    const m = PRAGMA_RE.exec(lines[i] || '');
+    if (m) return { target: { file: m[1], symbolName: m[2] }, reason: m[3].trim() };
+  }
+  return null;
+}
+
+/**
  * Full-repo `git grep` sweep for `@duplicate-justification` pragmas,
  * capturing target file/symbol/reason AND the pragma's own line number.
  * Excludes `*.md` (docs quoting the pragma syntax as prose) and shares the
