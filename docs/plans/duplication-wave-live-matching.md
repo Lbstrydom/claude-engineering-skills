@@ -3,29 +3,41 @@
 - **Status**: In Progress
 - **Author**: Claude + Louis
 - **Scope**: backend (js-ts) — principle set: `engineering-principles.md`
-- **Target domain(s)**: `audit-orchestration` (calls `arch-memory` and `shared-lib`, both already declared)
+- **Target domain(s)**: `audit-orchestration` (review and findings), `arch-memory` (the shared search core), `shared-lib` (the pragma). All edges are already declared.
 
 ## Progress
 - [x] (2026-12-20) Causes measured on the stored findings; matching options compared on one labelled sample
-- [x] (2026-12-20) Plan audit: 2 GPT rounds (7 HIGH then 1 HIGH, all accepted); Gemini approved, its two points folded in
+- [x] (2026-12-20) Plan audit: 2 GPT rounds (7 HIGH then 1 HIGH, all accepted); Gemini approved, its two
+  points folded in. Round 3 on the shared-core change: 2 accepted as clarifications, 1 dismissed by GPT on rebuttal
 - [ ] Phase 1 — live corpus and similarity
 - [ ] Phase 2 — detector, reviewer and failure handling
 - [ ] Before/after figures on the labelled sample
 
-**Stopping point**: plan approved; next: Phase 1.
+**Stopping point**: plan approved, then reshaped into a shared core on Louis's request; the change gets its own audit round.
 
 ## Surprises & Discoveries
 - Most false findings were not bad similarity. They were *moved* code: the store's index still held the old copy.
 - Stored vectors assumed to be "name only" (summary now null) failed their control (same-name pairs scored 0.90 median, not 1.0), so that measurement was discarded.
 
+- Summary embeddings were better than expected once both sides have a summary, so accuracy is not the reason to leave them (D2).
+
 ## Decision Log
 - D1 — compare against the working tree, parsed on the spot. Rejected: refreshing the index before each audit (a full
   extraction did not finish in 10 minutes here, costs summaries and vectors, and still needs a provider).
-- D2 — code overlap plus name similarity selects pairs, the LLM judges them. Rejected: summarising each changed function so
-  both sides embed like texts (fixes cause 1 only; keeps causes 2, 4 and 5). Rejected: code overlap alone (15 of 55 real pairs).
+- D2 — code overlap plus name similarity selects pairs, the LLM judges them. Rejected: summarising each changed function so both
+  sides embed like texts. On the 56 labelled live pairs where both sides have a stored summary vector it is **as accurate**: at 0.85
+  it keeps 35 of 38 real and 7 of 18 false pairs, against 34 and 6 for the chosen rule. It loses on the rest: it still compares with
+  an old index (cause 1), still needs a store and a provider (cause 5), and its cutoff shifts with the model. Rejected: code overlap
+  alone (35 of 77 real pairs).
 - D3 — no per-repo calibration. Overlap ratios do not depend on an embedding model, and the same rule selects a similar share
   of functions in all four repos.
 - D4 — an unreviewed pair is not a finding unless the two bodies are near-identical.
+
+- D5 — one search core with parameters, shared with `arch:drift` (Louis, 2026-12-20). Drift does not use it yet: its rule is exact
+  copies against a list (`docs/plans/drift-new-copies-rule.md` §2.6). So only options the audit needs exist, plus "compare everything
+  with everything", which is the same call with the corpus as probes.
+- D6 — the audit keeps test files in scope, as today. 36 of the 77 real labelled pairs are between two test files. `isCopyEligiblePath`
+  (production only) can be passed in as `includePath` if Louis prefers that; no second rule is added.
 
 ## Outcomes & Retrospective
 Pending.
@@ -80,11 +92,25 @@ failure, `deriveFindingsFromDuplicationReport`. Wave states are read by `unmeasu
 ```mermaid
 graph LR
   Pass[duplication-pass] --> Det[duplication-detector]
-  Det --> Corpus[duplication-corpus: list, parse]
-  Det --> Sim[duplication-similarity: features, score, select]
-  Pass --> Rep[duplication-report: prompt, findings]
-  Pass --> LLM[reviewer]
+  Det --> Search[lookalike-search: score, select]
+  Det --> Corpus[lookalike-corpus: list, parse]
+  Det --> Pragma[duplicate-justification-pragma]
+  Pass --> Rev[duplication-review: checks, batches]
+  Rev --> LLM[reviewer, passed in]
+  Pass --> Rep[duplication-report: findings]
 ```
+
+**Interfaces**
+
+| Function | Where | Returns |
+|---|---|---|
+| `loadSymbols({repoRoot, includePath})`, `parseSymbols(path, text)` | `scripts/lib/symbol-index/lookalike-corpus.mjs` | `{symbols, excluded, gaps, degraded}` |
+| `findLookalikes({probes, corpus, options, skipPair})`, `scorePair(a, b, weights)` | `scripts/lib/symbol-index/lookalike-search.mjs` | `{pairs, omitted}`; a pair is `{id, a, b, shape, words, name, overlap, identical}` |
+| `reviewPairs(pairs, {repoRoot, callReviewer, batchSize})` | `scripts/lib/audit/duplication-review.mjs` | `{kept, dropped, refused, unreviewed, calls, usage}` |
+
+The first two know nothing about audits, scores, exit codes or an LLM. Git attribution stays in the detector and turning results into
+findings stays in `duplication-report.mjs`. `includePath` is built from the two exclusion lists that exist: `isDuplicationQueryExcluded`
+and `isDriftPathExempt`.
 
 1. **Corpus = the working tree.** `enumerateFilesWithOwnership` lists owned files (git answers ownership); `admitFile` then
    decides each one **before it is opened**: containment, real path, sensitive class, extension, 500 KB, and `readAdmittedSource`
@@ -110,10 +136,13 @@ graph LR
 
    Select when overlap >= 0.5, or name >= 0.5 and overlap >= 0.15, or the names are equal and at most 15 symbols carry it.
    Never select a pair with different names where one calls the other. Order by overlap, then name, then path and symbol.
-   These numbers are constants beside the rule, not settings. A pair whose name is below 0.5 can only qualify at overlap 0.5, so a
+   Two symbols are *identical* when their full token sequences match with only bound names neutral and **every string, number, regex
+   and outside name kept as written**, so two checks for different roles are not identical; that pair scores 1 on every part, however
+   small. The numbers are default options of the search, not settings. A pair whose name is below 0.5 can only qualify at overlap 0.5, so a
    pair whose sizes rule that out is skipped without scoring.
-4. **Budgets, both visible.** At most 300 changed functions are compared, and the strongest 60 pairs go to the reviewer, best 3
-   per function, each unordered pair once. A function or pair past a limit is counted in the wave's summary, and the wave is
+4. **Budgets, both visible.** They are options of the search with these defaults, so a whole-repo caller gets the same bounds, the same
+   fixed order and the same `omitted` counts, and raises them if it wants more. At most 300 changed functions are compared, and the strongest 60 pairs go to the reviewer, best 3
+   per function and after justified pairs are removed, each unordered pair once. A function or pair past a limit is counted in the wave's summary, and the wave is
    `unmeasured` when what was left out could be a real copy: any uncompared function, any pair past 60, or a fourth or later match
    with overlap >= 0.5. It never skips the whole check. The 30-file and 40-function limits and their two settings go.
 5. **Reviewer** decides each pair by id (a hash of both symbol keys). Excerpts come from the text captured at parse time, so an
@@ -121,20 +150,26 @@ graph LR
    existing exact-id validation runs per batch. A full batch is at most 90,000 characters (about 25,000 tokens) and 15 short decisions
    (about 2,000 tokens); `computePassLimits` sizes the output from the batch, and a truncated reply is a failed batch. The prompt adds the observed false classes: one calls or wraps the other; same
    name, different job; boilerplate such as argument parsing or `main`; copies that cannot share a module. Kept pairs of one
-   changed function become one finding, at the highest severity, naming the others.
+   changed function become one finding, at the highest severity, naming the others. Dropped pairs (ids, paths, names, rationale, no
+   code) go into the audit's result JSON so wrong drops can be measured.
+   *Identical* pairs of at least 25 tokens are not sent: they become MEDIUM findings, because the reviewer may not clear a copy.
+   *One copy edited*: when the base version had overlap >= 0.85 with the match and the new one has less, the pair is marked, and
+   the reviewer is asked whether the other copy needs the same change. This covers pairs the current code still selects; a former
+   copy that no longer qualifies is not reported.
 6. **Reviewer failed** (call failed, or missing, duplicate or unknown ids) applies to that batch only. Its pairs with overlap
    >= 0.85 and at least 25 tokens each become MEDIUM findings. One control finding, `REVIEWER_FAILED`, states that the check is
    incomplete and how many pairs were not reviewed, and the wave is `errored`. So the gap still blocks, as one entry and not as a guess per pair.
 7. **Detector failed**: the finding and wave reason carry a code from a closed list (`GIT_SHOW_FAILED`, `PARSER_UNAVAILABLE`,
    `ENUMERATION_FAILED`, `INTERNAL`). When several outcomes hold at once the order is `errored`, `unmeasured`, `completed`, and the reason lists every count.
    The finding keeps its `DUPLICATION_DETECTOR_FAILED:` prefix. Messages and paths stay in stderr.
-8. **Pragma**: suppresses its function when the target file and symbol match **any** selected pair, not only those sent on. If
-   the target no longer exists in the working tree it is reported as orphaned. If it exists but was not selected, the pairs go to the
-   reviewer as usual. Today that last case is also "orphaned", which an old index causes by itself.
+8. **Pragma**: read only in `duplicate-justification-pragma.mjs`. A pair is justified when a pragma on **either** side names the
+   other's file and symbol; it is then suppressed, unless one copy was just edited (item 5). Other pairs of that function are still
+   reviewed. If the target no longer exists in the working tree the pragma is reported as orphaned. If it exists but is not a match,
+   nothing is reported. Today that last case is also "orphaned", which an old index causes by itself.
 
 **Invariants this changes** (`.requirements/ledger.json`, refreshed by its own job after merge): `REQ-safety-2014aa79` and
 `REQ-safety-9ac764a9` (one finding per unreviewed candidate → item 6), `REQ-correctness-92e77d9a` (snapshot embedding model → none
-used), and the store, cap and temp-file entries for the detector. Every other duplication invariant stays and keeps its test.
+used), `REQ-behavioural-36bdfc26` (a pragma suppresses its pair, not its whole function), and the store, cap and temp-file entries for the detector. Every other duplication invariant stays and keeps its test.
 
 **Security Considerations (INC-001)**: `admitFile` resolves the real path before any read, so a symlink into a sensitive target never
 enters the corpus; both paths of a pair still pass `resolveAndClassify` before an excerpt is built, and `scanEgressPayload` still
@@ -153,11 +188,12 @@ embeddings as a second selector. *Chosen*: parse on each audit, because it fits 
 - `driftSimDup` stays: `arch:drift` uses it and is out of scope.
 
 ## 7. File-Level Plan
-**Phase 1 — live corpus and similarity**: pure modules with their tests. Files: `scripts/lib/audit/duplication-corpus.mjs`
-(create), `scripts/lib/audit/duplication-similarity.mjs` (create), `tests/duplication-corpus.test.mjs` (create),
-`tests/duplication-similarity.test.mjs` (create)
+**Phase 1 — live corpus and similarity**: pure modules with their tests. Files: `scripts/lib/symbol-index/lookalike-corpus.mjs`
+(create), `scripts/lib/symbol-index/lookalike-search.mjs` (create), `tests/lookalike-corpus.test.mjs` (create),
+`tests/lookalike-search.test.mjs` (create)
 
 **Phase 2 — detector, reviewer and failure handling**: Files: `scripts/lib/audit/duplication-detector.mjs` (modify),
+`scripts/lib/audit/duplication-review.mjs` (create), `scripts/lib/duplicate-justification-pragma.mjs` (modify),
 `scripts/lib/audit/duplication-report.mjs` (modify), `scripts/lib/audit/duplication-pass.mjs` (modify),
 `scripts/lib/prompt-seeds.mjs` (modify), `scripts/lib/config.mjs` (modify), `tests/duplication-detector.test.mjs` (modify),
 `tests/duplication-report.test.mjs` (modify), `tests/duplication-egress.test.mjs` (modify),
@@ -169,6 +205,8 @@ embeddings as a second selector. *Chosen*: parse on each audit, because it fits 
 **Close-out (not a phase)**: `npm run skills:regenerate`, `npm run plans:index`, `npm run guards:preflight`.
 
 ## 8. Risk & Trade-off Register
+- The labelled sample was used to choose the cutoffs, so it cannot also prove them. A fresh sample from all four repos, labelled before
+  the reviewer sees it, gives the final figures. The 122 findings nobody judged are not treated as false.
 - A duplicate with neither similar code nor similar name is missed (6 of 77). Embeddings found those six, but only beside a score
   that could not separate real from false.
 - More pairs reach the reviewer: about one per changed function, capped at 60 (four calls).
@@ -185,7 +223,9 @@ embeddings as a second selector. *Chosen*: parse on each audit, because it fits 
   finding with the count, wave `errored`; the other batch's decisions kept. Same for missing, duplicate and unknown ids.
 - *Limits and gaps are visible* — too many pairs, too many functions, an oversized file and an unreadable file each give `unmeasured`
   with the number; a strong fourth match too; a gap together with a failed batch gives `errored` naming both; a repo with no other symbols gives clean.
-- *Pragma* — match beyond the top two suppresses; missing target file or symbol is orphaned; existing but unselected target goes to review.
+- *Pragma* — either side suppresses that pair only; an edited near-identical copy is reviewed despite it; a missing target is orphaned.
+- *Whole repo against itself* — corpus as probes gives each unordered pair once, and past the limits `omitted` says how many.
+- *Identical copies* — score 1.0 even for a one-line body; functions that differ only in a string, number or regex are not identical; 25+ tokens reported without the reviewer; a dropped pair reaches the result JSON.
 - *The shipped rule is the measured rule* — fixed pairs with expected scores and order; the labelled sample gives the counts above.
 - *Cost* — time and memory at 40, 150 and 300 changed functions in two repos, recorded in Outcomes.
 - *No wasted work* — a change with no changed function never lists the repo; multi-batch usage equals the sum of the calls.
