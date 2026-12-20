@@ -26,7 +26,7 @@
 - The starting lists are small (§1.3), so "only new copies count" hides little.
 - `arch:drift` on the CES repo reports UNMEASURED today, because its index trails `main`.
 - **Build, 2026-12-20: the DB suite cannot run on this machine today** (Docker Desktop is not running), so the real-Postgres test of the two reads is written and unrun.
-- **Build, 2026-12-20: `path-classifiers.mjs` was retagged to `shared-lib` in `.audit-loop/domain-map.json`.** `copy-baseline.mjs` (arch-memory) imports `isTestFile`/`isDocExampleFile`, which sat in `audit-orchestration`; `tests/arm-vocabulary-layering.test.mjs` failed on `arch-memory -> audit-orchestration`, and the reverse edge already exists, so declaring it would close a cycle. The file imports nothing, so it follows the existing "RETAG, not move" precedent (`control-markers.mjs`).
+- **Build, 2026-12-20: `path-classifiers.mjs` was retagged to `shared-lib` in `.audit-loop/domain-map.json`.** `copy-baseline.mjs` (arch-memory) imports `isTestFile`/`isDocExampleFile`, which sat in `audit-orchestration`; `tests/arm-vocabulary-layering.test.mjs` failed on `arch-memory -> audit-orchestration`, and the reverse edge already exists, so declaring it would close a cycle. The file imports nothing, so it follows the existing "RETAG, not move" precedent (`control-markers.mjs`). The same applies to `drift-run-record.mjs` (imported by the top-level `drift-run-check.mjs`, whose domain `scripts` may not depend on arch-memory): retagged to `shared-lib`.
 
 ## Decision Log
 
