@@ -1,7 +1,7 @@
 # Plan: `arch:drift` turns red on new copies, not on a score
 
 - **Date**: 2026-12-20
-- **Status**: Draft
+- **Status**: In Progress
 - **Author**: Claude + Louis
 - **Scope**: backend (one CLI, its report, one weekly check; JavaScript)
 - **Target domain(s)**: `arch-memory`, `shared-lib`
@@ -10,13 +10,13 @@
 
 ## Progress
 
-- [ ] Phase 1: the pure rule and the recorded list
-- [ ] Phase 2: the CLI, the report and the architecture map
-- [ ] Phase 3: the missed-run check
-- [ ] Phase 4: docs and the CES list
+- [x] Phase 1: the pure rule (`copy-baseline.mjs`, `tests/copy-baseline.test.mjs`). The list file itself is not created here: the coordinator generates it after merge.
+- [x] Phase 2: the CLI, the report and the architecture map (`drift-verdict.mjs`, `drift.mjs`, `render-mermaid.mjs`, `arch-render.mjs`). The real-Postgres test is written but not run (no Docker running); see Surprises.
+- [x] Phase 3: the missed-run check (`drift-run-record.mjs`, `drift-run-check.mjs`, the `drift-run` entry). Committed together with Phase 2, because `drift.mjs` writes the record.
+- [x] Phase 4: docs (`architecture-index.md`, the runbook row). `.audit-loop/duplicate-copies.json` is not created here (see Phase 1).
 - [ ] Rollout: wine-cellar-app and ai-organiser lists (their own PRs)
 
-**Stopping point**: plan audited, waiting for Louis's approval to build. Nothing implemented.
+**Stopping point**: Louis approved building it on 2026-12-20; phases 1 to 4 are built on branch `claude/drift-new-copies-build` and wait for the coordinator's audit. Not marked Complete: the CES list, the DB suite run and the live check (last proof-plan row) remain.
 
 **Audit record (2026-12-20)**: three GPT rounds, 14 findings: 13 accepted and fixed here, 1 dismissed (the store's unique keys already rule it out). Gemini final review: approve, one low finding on line endings, fixed here afterwards. The Mermaid diagram was not validated because its server was unavailable.
 
@@ -25,6 +25,8 @@
 - No migration is needed. Calling the existing `top_duplicate_clusters` at floor 0 and again at floor 6 tells large clusters from small ones, so the rule can be computed from two reads (§2.2).
 - The starting lists are small (§1.3), so "only new copies count" hides little.
 - `arch:drift` on the CES repo reports UNMEASURED today, because its index trails `main`.
+- **Build, 2026-12-20: the DB suite cannot run on this machine today** (Docker Desktop is not running), so the real-Postgres test of the two reads is written and unrun.
+- **Build, 2026-12-20: `path-classifiers.mjs` was retagged to `shared-lib` in `.audit-loop/domain-map.json`.** `copy-baseline.mjs` (arch-memory) imports `isTestFile`/`isDocExampleFile`, which sat in `audit-orchestration`; `tests/arm-vocabulary-layering.test.mjs` failed on `arch-memory -> audit-orchestration`, and the reverse edge already exists, so declaring it would close a cycle. The file imports nothing, so it follows the existing "RETAG, not move" precedent (`control-markers.mjs`).
 
 ## Decision Log
 
@@ -38,6 +40,9 @@
 - **D7. Fuzzy matching stays out of this check.** Decided with Louis on 2026-12-20: fuzzy matches are advice at code review.
 - **D8. Layering keeps its present power.** Violations alone still turn the check red at today's level (2 x violations > threshold). Dropping them silently would weaken a gate nobody asked to weaken.
 - **D9. The missed-run check looks at the last measured run, not at the index's age.** The first draft read snapshot dates from the store. Audit round 3 showed that another refresh would hide a job that never ran, and that reading several repos' stores needs a mapping nobody maintains.
+- **D10. "No list" is told from "git failed" with `git ls-tree`, not with `gitShowFileAtRevision`.** The show helper returns `BAD_REVISION` both for a missing path and for a bad or unknown commit. `gitPathAtRevision` asks `ls-tree` (exit 0 and empty = absent; non-zero = unreadable, reason `copies-list-unreadable`), then the show helper reads the file. A snapshot with no commit is also `copies-list-unreadable`.
+- **D11. `--update-copies-list` prints a one-line result and exits 0; it does not print the verdict, write `--out`, or write the run record.** It is a maintenance action, not a measurement.
+- **D12. Only a GREEN, AMBER or RED result writes the run record.** The plan says "exit 0 or 1"; score mode exits 0 for `UNKNOWN`, which was not measured, so it writes nothing.
 
 ## Outcomes & Retrospective
 

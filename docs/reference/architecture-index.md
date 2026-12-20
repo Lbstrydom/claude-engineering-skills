@@ -178,3 +178,49 @@ over-report; if the page is `truncated`, trivial clusters can push real ones off
 it — raise `--limit`); if you asked for the floor explicitly (flag or env), the CLI
 exits 2 instead. A malformed value (`--min-lines 1O`) is exit 2, not a quiet
 default. Design: [`duplicate-min-lines-floor.md`](../plans/duplicate-min-lines-floor.md).
+
+## `arch:drift` turns red on NEW copies, not on a score
+
+A repo that commits **`.audit-loop/duplicate-copies.json`** switches `arch:drift` (and the status on the
+architecture map) from the score rule to this one. Without the file nothing changes: same status, exit code and
+store calls as before. Design and audit record: [`drift-new-copies-rule.md`](../plans/drift-new-copies-rule.md).
+
+**The rule.** Only production files count (`isTestFile` and `isDocExampleFile` files never do). A group of identical
+functions *qualifies* when at least 2 production files hold a copy of 6 or more lines, or at least 3 production files
+hold a copy of any size. The list records each qualifying group as kind, name and files. Red means a qualifying group
+holds a file its list entry does not: removing one copy never buys room for another, and a renamed or moved file is
+red too (the report says "possible rename of X" so the fix is a one-line edit). Copies that disappeared never turn it
+red; the report says which entries can go. Two short copies (under 6 lines, two files) are listed and never red. Layering
+violations keep their power: 2 x violations above the threshold is still red. The score is printed as a trend and decides
+nothing.
+
+**Exit codes** are unchanged in meaning: 0 not red, 1 red, 2 cannot verify (an **invalid list** is 2: it is neither
+empty nor absent), 3 unmeasured. In list mode 3 also covers a group read that failed or was cut off
+(`copies-read-failed`, `copies-list-truncated`), a store without the floor function (`store-not-migrated`), a git failure
+reading the list (`copies-list-unreadable`) and a score or layering count that is missing or not a number (status
+`UNKNOWN`): none of them is ever green. `--json` gains `copies: { mode, new, gone, belowRule, listed }`; in `score`
+mode the arrays are `null`, because the question was not asked.
+
+**The list is read at the snapshot's commit**, not the working tree: the index describes one commit, and a list from
+another branch would be compared with code it does not describe. So a change to the list counts after it is merged and
+the index is refreshed on the default branch.
+
+**Creating and shrinking it.**
+
+```bash
+node scripts/.claude-skills/symbol-index/drift.mjs --update-copies-list
+```
+
+(In the CES repo itself: `node scripts/symbol-index/drift.mjs --update-copies-list`.) With no list it records every
+qualifying group; with one it removes entries and files that are gone. It **never grows a list**: it refuses
+(exit 2, file untouched) while any copy is new, and unless the list on disk, in the git index and at the snapshot's
+commit are identical (CRLF is folded), so it cannot overwrite someone's edit or a list the index has not caught up with.
+Commit the result and refresh the index.
+
+**Accepting a copy.** Either justify it where it lives (`// @duplicate-justification: target=path:name reason=why`, which
+already removes it from the score and the list), or, as a reviewed edit, add the new file to its entry in the list. Growth is always a hand
+edit of one entry, visible in the diff; the tool will not do it.
+
+**A weekly job that never started** is a different failure from a stale index. Each measured run writes
+`~/.audit-loop/drift-runs/<owner>__<repo>.json`; the `drift-run` maintenance check fails when a repo's record is missing
+or older than 14 days ([runbook](../runbooks/local-maintenance-checks.md)).
