@@ -135,7 +135,7 @@ describe('loadSymbols — the working tree as it is now', () => {
 
   it('a file deleted after listing is an exclusion', async () => {
     const root = tempRepo({ 'a.mjs': S.PARSE_ROWS });
-    fs.rmSync(path.join(root, 'a.mjs'));
+    fs.unlinkSync(path.join(root, 'a.mjs'));
     assert.deepEqual(await loadFileSymbols(root, 'a.mjs'), { status: 'excluded' });
   });
 
@@ -240,6 +240,17 @@ describe('identity (the exact token run)', () => {
     // a renamed binding that keeps its property (`{ a: p }` vs `{ a: q }`) is still the same function
     const renamed = (n) => `export function f({ a: ${n} }) {\n  const k = ${n} + 1;\n  return k * 2;\n}\n`;
     assert.equal(await id(renamed('p')), await id(renamed('q')));
+  });
+  it('a property key that is also a local name is content, in an object, a destructuring and a class', async () => {
+    const id = async (t) => (await parseSymbols('i.mjs', t))[0].identity;
+    const shapes = {
+      object: (n) => `export function f(${n}, v) {\n  const k = ${n} + v;\n  return { ${n}: v, k };\n}\n`,
+      destructuring: (n) => `export function f(${n}, o) {\n  const { ${n}: got } = o;\n  return got + ${n};\n}\n`,
+      method: (n) => `export function f(${n}) {\n  const o = { ${n}() { return 1; } };\n  return [o, ${n}];\n}\n`,
+    };
+    for (const [what, shape] of Object.entries(shapes)) assert.notEqual(await id(shape('x')), await id(shape('y')), what);
+    const ownName = (n) => `export function parse(v) {\n  const k = v + 1;\n  return { ${n}: k };\n}\n`;
+    assert.notEqual(await id(ownName('parse')), await id(ownName('other')));
   });
   it('kinds, words, calls and tokenCount are not touched by the shorthand rule', async () => {
     const [s] = await parseSymbols('i.mjs', 'export function f(x, { a }) {\n  const o = { x, k: a };\n  return helper({ x }) + o.k;\n}\n');

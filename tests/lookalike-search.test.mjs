@@ -130,18 +130,18 @@ describe('size: a similar pair needs 6 lines on each side', () => {
   const near = (x) => x.replace('rows.push(line', 'rows.push(line.trim() && line');
 
   it('5 lines is left out and 6 is kept', async () => {
-    // 6 lines: the function above. 5 lines: the same job with the loop body on one line.
-    const six = body('');
+    // 5 lines: the loop body on the `for` line. 6 lines: on its own line, without braces.
+    const six = 'export function load(text) {\n  const rows = [];\n  for (const line of text.split(\'\\n\'))\n    rows.push(line.split(\',\').map((c) => c.trim()));\n  return rows;\n}\n';
     const five = 'export function load(text) {\n  const rows = [];\n  for (const line of text.split(\'\\n\')) rows.push(line.split(\',\').map((c) => c.trim()));\n  return rows;\n}\n';
-    const sixB = near(six).replace('function load', 'function loadAll');
-    for (const [probe, lines] of [[five, 5], [six, 7]]) {
-      const c = await corpusOf({ 'a.mjs': probe, 'b.mjs': sixB });
+    const sevenB = near(body('')).replace('function load', 'function loadAll');
+    for (const [probe, lines] of [[five, 5], [six, 6]]) {
+      const c = await corpusOf({ 'a.mjs': probe, 'b.mjs': sevenB });
       const got = findLookalikes({ probes: [c[0]], corpus: c, options: { minLinesSimilar: 6 } }).pairs.length;
       assert.equal(c[0].endLine - c[0].startLine + 1, lines);
       assert.equal(got, lines >= 6 ? 1 : 0, `${lines} lines`);
     }
     // control: the 5-line pair is a real look-alike once the size rule is lowered
-    const c = await corpusOf({ 'a.mjs': five, 'b.mjs': sixB });
+    const c = await corpusOf({ 'a.mjs': five, 'b.mjs': sevenB });
     assert.equal(findLookalikes({ probes: [c[0]], corpus: c, options: { minLinesSimilar: 1 } }).pairs.length, 1);
   });
 });

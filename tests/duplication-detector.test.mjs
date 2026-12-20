@@ -26,7 +26,7 @@ function repo(files) {
 }
 function write(root, files) {
   for (const [p, text] of Object.entries(files)) {
-    if (text === null) { fs.rmSync(path.join(root, p), { force: true }); continue; }
+    if (text === null) { fs.unlinkSync(path.join(root, p)); continue; }
     fs.mkdirSync(path.dirname(path.join(root, p)), { recursive: true });
     fs.writeFileSync(path.join(root, p), text);
   }

@@ -37,5 +37,3 @@ since the base. Matching accepts any comment syntax (`//`, `#`, `/* */`,
 
 `--passes <csv>` omitting `duplication` skips it for one run. No `.env` var and
 no store are needed.
-
-Plan: `docs/plans/duplication-wave-live-matching.md`.

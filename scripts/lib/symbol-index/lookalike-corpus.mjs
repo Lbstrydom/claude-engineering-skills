@@ -97,6 +97,8 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
   const localIds = new Map(); // locals numbered by first appearance, so `a - b` and `b - a` differ while a consistent rename does not
   const localId = (t) => { if (!localIds.has(t)) localIds.set(t, localIds.size); return `v${localIds.get(t)}`; };
   const words = new Set();
+  // Nodes whose `name` is a property, not a reference: `{ x: v }` keeps `x` even when `x` is also a local.
+  const keyed = new Set([K.PropertyAssignment, K.PropertyDeclaration, K.MethodDeclaration, K.GetAccessor, K.SetAccessor, K.PropertySignature, K.MethodSignature, K.JsxAttribute]);
   const strings = new Set([K.StringLiteral, K.NoSubstitutionTemplateLiteral, K.TemplateHead, K.TemplateMiddle, K.TemplateTail]);
   const walk = (n) => {
     const children = n.getChildren(sf);
@@ -108,13 +110,14 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
         const prop = n.parent?.kind === K.PropertyAccessExpression && n.parent.name === n;
         // `{ x }` and `({ x }) =>` name a property AND a binding in one token: the property is content, so only `exact` carries it.
         const p = n.parent;
+        const key = prop || (p?.name === n && keyed.has(p.kind)) || (p?.kind === K.BindingElement && p.propertyName === n);
         if (p?.name === n && (p.kind === K.ShorthandPropertyAssignment
           || (p.kind === K.BindingElement && !p.propertyName && !p.dotDotDotToken && p.parent?.kind === K.ObjectBindingPattern))) exact.push(`:${t}`);
         // The symbol's own name is left out, except as a property: `x.parse` inside `parse` is real content for `exact`.
-        if (t === name) { if (prop) exact.push(`.${t}`); return; }
+        if (t === name) { if (key) exact.push(`.${t}`); return; }
         const local = !prop && locals.has(t);
         kinds.push(local ? 'v' : prop ? `.${t}` : 'I');
-        exact.push(local ? localId(t) : prop ? `.${t}` : `I:${t}`);
+        exact.push(key ? `.${t}` : local ? localId(t) : `I:${t}`);
         if (!local) words.add(t);
       } else if (strings.has(n.kind)) {
         kinds.push('S'); exact.push(t);
