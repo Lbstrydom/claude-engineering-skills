@@ -1,5 +1,7 @@
 # Experiment 11: DeepSeek V4.1 Flash 1214 retest, step 1
 
+<!-- population: not-store-derived — every figure comes from the pinned run's own files (findings, call ledger, blind sheet, two sets of grades) and from experiment 5's saved findings; building the sheet opened the store, but no row on it came from there -->
+
 Follows [experiment 5](experiment-5-reviewer-cost-value.md), where the earlier DeepSeek Flash (arm E) was ineligible.
 Run and judged 2026-12-20, in one sitting, from a checkout pinned at `f8d429da4`.
 
