@@ -35,7 +35,6 @@ This is the list to read when asking "what is in flight?".
 | [Debt section D — legacy production audit and solo-control](./debt-section-d-audit-engine.md) | `In Progress` |  |
 | [Drift section A — duplicated test helpers](./drift-a-test-helper-dedup.md) | `In Progress` |  |
 | [Drift and Backlog Burndown, 2026-12](./drift-backlog-burndown.md) | `Draft` |  |
-| [`arch:drift` turns red on new copies, not on a score](./drift-new-copies-rule.md) | `In Progress` |  |
 | [drift section B (production duplicate clusters and their open debt)](./drift-section-b-prod-duplicates.md) | `Draft` |  |
 | [Size floor for `arch:duplicates` and the drift score](./duplicate-min-lines-floor.md) | `In Progress` |  |
 | [Duplication wave compares live code, not stored summaries](./duplication-wave-live-matching.md) | `In Progress` |  |
@@ -233,6 +232,7 @@ source comments that no docs linter sees — stays valid.
 | [Dismissed-FP Reopen Policy (split `dismissed` from `fixed`)](./dismissed-fp-reopen-policy.md) | `Complete` | (closed 2026-07-22) — this plan's committed scope was Phase 1 only, which shipped and cleared the Gemini… |
 | [Dogfooding Ergonomics v1](./dogfooding-ergonomics-v1.md) | `Complete` | shipped 2026-05-09; archive auto-moves this file via `/ship` Step 5.5 |
 | [Domain-Map Reconciliation (architecture-intent backlog)](./domain-map-reconciliation.md) | `Complete` | Phases A/B (`f94371c`) + C (`144be83`, `500f3aa`), 2026-07-17. Gemini final gate: APPROVE. |
+| [`arch:drift` turns red on new copies, not on a score](./drift-new-copies-rule.md) | `Complete` |  |
 | [The drift signal must be falsifiable from CI](./drift-signal-attribution-2026-09-04.md) | `Complete` | implemented and audited. `/audit-code` ×7 rounds (H:2→2→2→0→1→2→0), 25 findings ruled, 0 unadjudicated: 17… |
 | [Egress secret coverage — the two layers are not independent](./egress-secret-coverage-gap.md) | `Complete` | option B implemented 2026-07-19; §4e records a correction to §1 |
 | [Event-Wiring Symmetry Check](./event-wiring-symmetry.md) | `Complete` |  |

@@ -1,7 +1,7 @@
 # Plan: `arch:drift` turns red on new copies, not on a score
 
 - **Date**: 2026-12-20
-- **Status**: In Progress
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (one CLI, its report, one weekly check; JavaScript)
 - **Target domain(s)**: `arch-memory`, `shared-lib`
@@ -16,7 +16,7 @@
 - [x] Phase 4: docs (`architecture-index.md`, the runbook row). `.audit-loop/duplicate-copies.json` is not created here (see Phase 1).
 - [x] Rollout: claude-engineering-skills list, 0 entries, generated from the index at `371c5432a` (2026-12-20)
 - [x] Rollout: ai-organiser list, 0 entries (its PR 276, 2026-12-20)
-- [ ] Rollout: wine-cellar-app list (its own PR, after its sync PR 1810 merges)
+- [x] Rollout: wine-cellar-app list, 32 groups (its PR 1811, 2026-12-20). All three repos measured green the same day
 
 **Stopping point**: Louis approved building it on 2026-12-20; phases 1 to 4 are built and audited. Not marked Complete: the wine-cellar-app list and the live check (last proof-plan row) remain.
 
