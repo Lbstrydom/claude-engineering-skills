@@ -120,8 +120,8 @@ load IS visible to Windows. Wire it with `node scripts/fleet-host-gate.mjs`, whi
 
 `gate` waits while the VM OR the host snapshot is busy and exits **75 NOT RUN - machine busy** when the wait runs out: fail the
 job with that message (a re-run is the remedy, never `neutral`/`skipped`). `--require-host` treats a missing, stale (> 2 min)
-or partly unmeasured snapshot as busy, so a dead publisher cannot silently remove protection; without it the gate is
-fail-open and says so. Load that rises between two snapshots is not seen until the next one, and runners that read the same
-idle snapshot can start together: this is load shedding at admission, not a reservation.
+or partly unmeasured snapshot as busy, and after 5 minutes of that with nothing busy ends with 75 `the host's load could not be
+measured` (fix the reading); without it the gate is fail-open and says so. Load that rises between two snapshots is not seen,
+and runners can start together on one idle snapshot: load shedding at admission, not a reservation.
 
 A second heavy slot and reclaiming an idle one: `lease-slots.md`.
