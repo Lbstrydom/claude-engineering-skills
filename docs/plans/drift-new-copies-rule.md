@@ -14,9 +14,11 @@
 - [x] Phase 2: the CLI, the report and the architecture map (`drift-verdict.mjs`, `drift.mjs`, `render-mermaid.mjs`, `arch-render.mjs`). The real-Postgres test is written but not run (no Docker running); see Surprises.
 - [x] Phase 3: the missed-run check (`drift-run-record.mjs`, `drift-run-check.mjs`, the `drift-run` entry). Committed together with Phase 2, because `drift.mjs` writes the record.
 - [x] Phase 4: docs (`architecture-index.md`, the runbook row). `.audit-loop/duplicate-copies.json` is not created here (see Phase 1).
-- [ ] Rollout: wine-cellar-app and ai-organiser lists (their own PRs)
+- [x] Rollout: claude-engineering-skills list, 0 entries, generated from the index at `371c5432a` (2026-12-20)
+- [x] Rollout: ai-organiser list, 0 entries (its PR 276, 2026-12-20)
+- [ ] Rollout: wine-cellar-app list (its own PR, after its sync PR 1810 merges)
 
-**Stopping point**: Louis approved building it on 2026-12-20; phases 1 to 4 are built and audited. Not marked Complete: the CES list, the DB suite run and the live check (last proof-plan row) remain.
+**Stopping point**: Louis approved building it on 2026-12-20; phases 1 to 4 are built and audited. Not marked Complete: the wine-cellar-app list and the live check (last proof-plan row) remain.
 
 **Plan audit (2026-12-20)**: three GPT rounds, 14 findings: 13 accepted and fixed here, 1 dismissed (the store's unique keys already rule it out). Gemini final review: approve, one low finding on line endings, fixed here afterwards. The Mermaid diagram was not validated because its server was unavailable.
 
@@ -27,7 +29,7 @@
 - No migration is needed. Calling the existing `top_duplicate_clusters` at floor 0 and again at floor 6 tells large clusters from small ones, so the rule can be computed from two reads (§2.2).
 - The starting lists are small (§1.3), so "only new copies count" hides little.
 - `arch:drift` on the CES repo reports UNMEASURED today, because its index trails `main`.
-- **Build, 2026-12-20: the DB suite cannot run on this machine today** (Docker Desktop is not running), so the real-Postgres test of the two reads is written and unrun.
+- **Build, 2026-12-20: the DB suite cannot run on this machine today** (Docker Desktop is not running), so the real-Postgres test of the two reads is written and unrun. **Closed the same day:** it ran and passed in CI on `main` at `f8d429da4` (postgres-parity run 50627849175: 771 DB tests passed, 0 failed, 0 skipped).
 - **Build, 2026-12-20: `path-classifiers.mjs` was retagged to `shared-lib` in `.audit-loop/domain-map.json`.** `copy-baseline.mjs` (arch-memory) imports `isTestFile`/`isDocExampleFile`, which sat in `audit-orchestration`; `tests/arm-vocabulary-layering.test.mjs` failed on `arch-memory -> audit-orchestration`, and the reverse edge already exists, so declaring it would close a cycle. The file imports nothing, so it follows the existing "RETAG, not move" precedent (`control-markers.mjs`). The same applies to `drift-run-record.mjs` (imported by the top-level `drift-run-check.mjs`, whose domain `scripts` may not depend on arch-memory): retagged to `shared-lib`.
 
 ## Decision Log
@@ -48,7 +50,7 @@
 
 ## Outcomes & Retrospective
 
-Nothing shipped yet.
+Shipped 2026-12-20 in PR 739. Lists are in place for claude-engineering-skills and ai-organiser, both empty.
 
 ## Idempotence and Recovery
 
