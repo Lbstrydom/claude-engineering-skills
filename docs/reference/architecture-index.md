@@ -222,5 +222,5 @@ already removes it from the score and the list), or, as a reviewed edit, add the
 edit of one entry, visible in the diff; the tool will not do it.
 
 **A weekly job that never started** is a different failure from a stale index. Each measured run writes
-`~/.audit-loop/drift-runs/<owner>__<repo>.json`; the `drift-run` maintenance check fails when a repo's record is missing
+`~/.audit-loop/drift-runs/<owner>%2F<repo>.json`; the `drift-run` maintenance check fails when a repo's record is missing
 or older than 14 days ([runbook](../runbooks/local-maintenance-checks.md)).

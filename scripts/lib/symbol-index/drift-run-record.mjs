@@ -27,10 +27,9 @@ export function defaultDriftRunsDir({ env = process.env, home = os.homedir() } =
   return override ? override : path.join(home, '.audit-loop', 'drift-runs');
 }
 
-/** `owner/repo` -> `owner__repo.json`; nothing else can climb out of the folder. */
+/** `owner/repo` -> `owner%2Frepo.json`: one file per name, and no name can climb out of the folder. */
 export function driftRunFile(dir, repo) {
-  const stem = String(repo).replaceAll('/', '__').replace(/[^A-Za-z0-9._-]/g, '_');
-  return path.join(dir, `${stem}.json`);
+  return path.join(dir, `${encodeURIComponent(repo).replaceAll('*', '%2A')}.json`);
 }
 
 /**
@@ -78,7 +77,7 @@ export function readDriftRun({ dir, repo }) {
   if (typeof raw.repo !== 'string' || typeof raw.status !== 'string' || !Number.isFinite(Date.parse(raw.finishedAt))) {
     return { state: 'unreadable', file, reason: 'missing repo, status or a valid finishedAt' };
   }
-  // Two names can share a file (`a/b__c`, `a__b/c`), so the record must say it is this repo's.
+  // A copied or hand-edited file must not vouch for another repo.
   if (raw.repo !== repo) return { state: 'unreadable', file, reason: `it records ${JSON.stringify(raw.repo)}, not ${JSON.stringify(repo)}` };
   return { state: 'ok', file, record: raw };
 }

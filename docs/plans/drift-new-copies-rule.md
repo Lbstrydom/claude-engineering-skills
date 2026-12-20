@@ -190,7 +190,7 @@ The shared function returns a result with a reason and never exits or throws for
 
 `arch:drift` already reports `UNMEASURED` when it runs on a stale index, and weekly wrappers turn that into an alert. The gap is a job that never starts. ai-organiser's weekly task failed on 14 December because its working folder was gone, so its own failure reporting never ran.
 
-**Who writes.** When `arch:drift` finishes with a measured result (exit 0 or 1), it writes `~/.audit-loop/drift-runs/<owner>__<repo>.json` with the finish time, status, snapshot id and commit. It is one small file per repo, replaced each time. An unmeasured or failed run writes nothing, so the file always means "last time this was really measured". If the write fails, the run warns and keeps its result; the missing update then shows up below.
+**Who writes.** When `arch:drift` finishes with a measured result (exit 0 or 1), it writes `~/.audit-loop/drift-runs/<owner>%2F<repo>.json` with the finish time, status, snapshot id and commit. It is one small file per repo, replaced each time. An unmeasured or failed run writes nothing, so the file always means "last time this was really measured". If the write fails, the run warns and keeps its result; the missing update then shows up below.
 
 The folder is in the user's home, next to the `~/.audit-loop.env` every repo here already shares. It therefore survives a deleted worktree, and it needs no store, no credentials and no mapping between repos and databases.
 

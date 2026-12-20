@@ -4,7 +4,7 @@
  *
  * `arch:drift` already reports UNMEASURED when it runs on a stale index; the gap is a job that never
  * starts (ai-organiser's weekly task failed on 2026-12-14 because its working folder was gone, so its own
- * failure reporting never ran). Each MEASURED `arch:drift` run writes `~/.audit-loop/drift-runs/<owner>__<repo>.json`
+ * failure reporting never ran). Each MEASURED `arch:drift` run writes `~/.audit-loop/drift-runs/<owner>%2F<repo>.json`
  * (scripts/lib/symbol-index/drift-run-record.mjs); this check reads those files.
  *
  * Source-repo-only: it runs from this repo's weekly maintenance, never in a consumer, and is not synced.

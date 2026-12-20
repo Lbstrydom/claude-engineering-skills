@@ -501,7 +501,7 @@ export const CHECKS = [
     // docs/plans/drift-new-copies-rule.md section 2.5. `arch:drift` already reports UNMEASURED when it runs on a stale
     // index; this is for a job that never starts (ai-organiser's weekly task failed on 2026-12-14 because its working
     // folder was gone, so its own failure reporting never ran). Each MEASURED `arch:drift` run writes
-    // `~/.audit-loop/drift-runs/<owner>__<repo>.json`; this fails (exit 1, naming the repo) when that record is missing
+    // `~/.audit-loop/drift-runs/<owner>%2F<repo>.json`; this fails (exit 1, naming the repo) when that record is missing
     // or over 14 days old, and exit 2 when it cannot be read. Only ai-organiser for now: wine-cellar-app runs its own
     // drift script, which would never write a record, and a check cannot vouch for the run it is part of (not CES).
     // sourceRepoOnly: the script is deliberately not synced; it reads the home folder of the machine that runs the

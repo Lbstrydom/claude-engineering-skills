@@ -37,7 +37,7 @@ describe('the run record', () => {
     assert.equal(r.state, 'ok');
     assert.equal(r.record.status, 'RED');
     assert.equal(r.record.refreshId, 'r2');
-    assert.deepEqual(fs.readdirSync(dir), ['Lbstrydom__ai-organiser.json']);
+    assert.deepEqual(fs.readdirSync(dir), ['Lbstrydom%2Fai-organiser.json']);
   });
   it('a repo name cannot climb out of the folder', () => {
     const dir = tmp();
@@ -90,11 +90,14 @@ describe('checkDriftRuns', () => {
     const dir = tmp(); put(dir, daysAgo(-30));
     assert.equal(checkDriftRuns({ repos: [REPO], dir, now: NOW }).exitCode, 2);
   });
-  it('another repo whose name maps to the same file cannot vouch for this one: exit 2', () => {
-    const dir = tmp(); put(dir, daysAgo(1), 'a/b__c');
-    assert.equal(driftRunFile(dir, 'a/b__c'), driftRunFile(dir, 'a__b/c'));
-    assert.equal(checkDriftRuns({ repos: ['a/b__c'], dir, now: NOW }).exitCode, 0);
-    assert.equal(checkDriftRuns({ repos: ['a__b/c'], dir, now: NOW }).exitCode, 2);
+  it('similar names keep their own records', () => {
+    const dir = tmp(); put(dir, daysAgo(1), 'a/b__c'); put(dir, daysAgo(40), 'a__b/c');
+    assert.deepEqual(checkDriftRuns({ repos: ['a/b__c', 'a__b/c'], dir, now: NOW }).results.map((x) => x.verdict), ['fresh', 'stale']);
+  });
+  it('a file that records another repo cannot vouch for this one: exit 2', () => {
+    const dir = tmp(); put(dir, daysAgo(1), 'a/other');
+    fs.renameSync(driftRunFile(dir, 'a/other'), driftRunFile(dir, REPO));
+    assert.equal(checkDriftRuns({ repos: [REPO], dir, now: NOW }).exitCode, 2);
   });
   it('a record of the wrong shape is unreadable', () => {
     const dir = tmp();
