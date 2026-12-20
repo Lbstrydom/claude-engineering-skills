@@ -57,6 +57,26 @@ import { execFileSync } from './child-process.mjs';
 export const PRAGMA_RE = /^\s*(?:\/\/|#|\/\*|<!--)\s*@duplicate-justification:\s*target=([^\s:]+):([^\s]+)\s+reason=(.+?)(?:\*\/|-->)?\s*$/;
 
 /**
+ * Parse ONE line of source text as a pragma. The single validated parse: `PRAGMA_RE` plus the guards that make a match a real
+ * justification (no placeholder or template target, a reason with something in it). Used by the repo-wide sweep AND by the
+ * corpus, so the two cannot disagree about what a pragma is.
+ * @param {string} text one line, without its newline
+ * @returns {{targetFile: string, targetSymbol: string, reason: string}|null}
+ */
+export function parsePragmaLine(text) {
+  const match = PRAGMA_RE.exec(text);
+  if (!match) return null;
+  const [, targetFile, targetSymbol, reason] = match;
+  // A docs-prose placeholder (`<file>`) or interpolation (`${file}`), not a real pragma on a real declaration. No real name or
+  // path has an angle bracket or a brace; a bare `$` is legal (`$parse`, `routes/$id.mjs`) and `${` is caught by its brace.
+  if (/[<>{}]/.test(targetFile) || /[<>{}]/.test(targetSymbol)) return null;
+  // A whitespace-only reason satisfies PRAGMA_RE's `.+?` but trims to nothing: a justification with no justification.
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) return null;
+  return { targetFile, targetSymbol, reason: trimmedReason };
+}
+
+/**
  * Full-repo `git grep` sweep for `@duplicate-justification` pragmas,
  * capturing target file/symbol/reason AND the pragma's own line number.
  * Excludes `*.md` (docs quoting the pragma syntax as prose) and shares the
@@ -242,26 +262,13 @@ export function parseGitGrepPragmaRecord(record) {
   if (!lineMatch) return null;
   const lineField = lineMatch[1];
   const text = afterFile.slice(lineMatch[0].length);
-  const match = PRAGMA_RE.exec(text);
-  if (!match) return null;
-  const [, targetFile, targetSymbol, reason] = match;
-  // Same placeholder/template guard as findStalePragmas — a docs-prose or
-  // instructional-string interpolation, not a real pragma on a real
-  // declaration. No real file path contains these characters.
-  if (/[<>${}]/.test(targetFile)) return null;
-  const trimmedReason = reason.trim();
-  // A whitespace-only reason satisfies PRAGMA_RE's `.+?` (it requires only
-  // one character, not one non-whitespace character) but trims to nothing —
-  // a justification with no actual justification. Treat it the same as a
-  // structurally invalid pragma rather than persist an empty reason string.
-  if (!trimmedReason) return null;
-  return { pragmaFile, pragmaLine: Number(lineField), targetFile, targetSymbol, reason: trimmedReason };
+  const parsed = parsePragmaLine(text);
+  if (!parsed) return null;
+  return { pragmaFile, pragmaLine: Number(lineField), ...parsed };
 }
 
 /** How many lines a pragma may sit above the declaration it justifies before
- * being treated as unresolvable rather than mis-attached — matches
- * `findPragmaAbove`'s own documented "up to 3 lines above" convention
- * (`scripts/lib/audit/duplication-detector.mjs`), plus slack for a
+ * being treated as unresolvable rather than mis-attached: slack for a
  * multi-line JSDoc block between the pragma and its declaration. */
 export const PRAGMA_RESOLUTION_MAX_GAP_LINES = 5;
 

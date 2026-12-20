@@ -138,6 +138,12 @@ export async function finalizeRun(data, writeOutcomes) {
   // audit-loop, and (verbatim, via the transcript) the final reviewer — sees which changed files were and were
   // not audited. Absent means "not measured", never "clean".
   if (assembled.coverage) mergedResult._coverage = assembled.coverage;
+  // The duplication wave's own account of what it did not report: pairs the reviewer dropped and matches cut by the display limit
+  // (paths and names only). Present only when the wave ran, so a reader can measure wrong calls instead of trusting the summary.
+  const dupPass = assembled.passRegistry.find((e) => e.name === 'duplication' && e.ran);
+  if (dupPass?._result && (Array.isArray(dupPass._result._dropped) || Array.isArray(dupPass._result._cut))) {
+    mergedResult._duplicationReview = { dropped: dupPass._result._dropped ?? [], cut: dupPass._result._cut ?? [] };
+  }
   // The known-answer canary's outcome (AUDIT_CANARY=1 only; absent = not asked, never "passed").
   if (assembled.canary) mergedResult._canary = assembled.canary;
   // The code's own convergence verdict — the value that licenses `AI-Gate` — on the round JSON, so the skill's

@@ -1,9 +1,9 @@
 /**
- * @fileoverview Duplication audit pass (Wave 5) — mechanical detector → LLM
- * bouncer → deterministic fallback.
+ * @fileoverview Duplication audit pass (Wave 5): the detector finds look-alike pairs in the working tree, the review stage
+ * has the model judge them, and the report turns the outcome into findings and a wave state.
  *
- * Extracted from `legacy-production-audit.mjs` (docs/plans/legacy-production-audit-decomposition.md
- * Phase 3) — a pure relocation, verbatim bodies, no behaviour change.
+ * Reviewer calls and tokens are summed over every batch, failed ones included: a failed call still spends tokens, and
+ * dropping them would under-report spend (tests/audit-wave-usage-accounting.test.mjs guards the consequence).
  *
  * @module scripts/lib/audit/duplication-pass
  */
@@ -13,33 +13,31 @@ import { gitDiffWithWorkingTree } from '../vcs.mjs';
 import { normalizePath } from '../file-io.mjs';
 import { computePassLimits } from '../robustness.mjs';
 import { getPassPrompt, safeCallGPT } from './llm-helpers.mjs';
-import { runDuplicationAnalysis } from './duplication-detector.mjs';
-import { isEligibleChange } from './duplication-detector.mjs';
+import { runDuplicationAnalysis, isEligibleChange } from './duplication-detector.mjs';
+import { redactSecrets } from '../sensitive-egress-gate.mjs';
+import { reviewPairs } from './duplication-review.mjs';
 import { waveEligibility, ineligibleReason, eligibilityNote, waveRecord } from './wave-eligibility.mjs';
 import {
-  formatCandidatesForPrompt, mapBouncerDecisionsToFindings,
-  deriveFindingsFromDuplicationReport, buildDetectorFailedFinding, finalizeDeterministicFindings,
+  MAX_SHOWN_MATCHES, fallbackMatches, selectShown, buildReviewFindings, buildReviewerFailedFinding,
+  buildDetectorFailedFinding, finalizeDeterministicFindings, describePair,
 } from './duplication-report.mjs';
 
+const CLEAN_LINE = 'Duplication: clean — no candidates over threshold';
+
+/** What the search could not cover, as counts: the gap behind an `unmeasured` wave. */
+function coverageGapText(coverage) {
+  if (!coverage?.unmeasured) return '';
+  const o = coverage.omitted || {};
+  return [
+    coverage.gaps > 0 && `${coverage.gaps} file(s) could not be read or parsed`,
+    o.probes > 0 && `${o.probes} changed function(s) not compared (over the limit)`,
+    o.pairs > 0 && `${o.pairs} pair(s) past the review limit`,
+    o.strongMatches > 0 && `${o.strongMatches} further strong match(es) not shown`,
+  ].filter(Boolean).join('; ');
+}
+
 /**
- * Duplication audit pass (Wave 5) — mechanical detector → LLM bouncer →
- * deterministic fallback, mirroring `runArchitecturePass`'s two-stage shape.
- *
- * **Extracted from `runLegacyProductionAudit`'s body (2026-08-13).** The wave
- * had mirrored that shape since it landed, but not the `{result, usage,
- * latencyMs}` return contract this repo's passes follow: inline, the result
- * literal sat ~40 lines below its own `safeCallGPT` call and hard-coded
- * `usage: { input_tokens: 0, ... }`. `runLegacyProductionAudit` reduces
- * `allResults[].usage` into `totalUsage`, so the bouncer's tokens never
- * reached `_usage.costUsd` (under-reported spend) or `cacheMetrics.hitRate`
- * (whose denominator feeds the weekly `cache-hitrate-check`) — a fabricated
- * zero reading as a measurement. The waves already extracted into functions
- * (`runArchitecturePass`, `runOrphanIntroducedPass`) never had the bug,
- * because a function boundary is what carries the contract.
- *
- * Guarded by tests/audit-wave-usage-accounting.test.mjs, which asserts the
- * observable consequence (`result._usage`) and carries both a vacuous-pass
- * guard and a no-call negative control.
+ * Duplication audit pass (Wave 5).
  *
  * @returns {Promise<{result: object, usage: object, latencyMs: number}>}
  */
@@ -48,14 +46,8 @@ export async function runDuplicationPass({
   focusBlock, planContent, historyBlock, ledgerFile, impactSet, isR2Plus,
 }) {
   const dupStart = Date.now();
-  // The bouncer's measured usage, or null when no model call was made. Null →
-  // a zeroed envelope below, which is an honest "nothing was spent" rather
-  // than the constant this extraction removes.
-  // Counted independently of the token values, so "the bouncer was not invoked"
-  // stays distinguishable from "it ran and reported nothing" — the shadow
-  // reviewer's finding that no persisted signal separated those two.
-  let bouncerCalls = 0;
-  let bouncerUsage = null;
+  let reviewCalls = 0;
+  let reviewUsage = null;
   let dupFindings = [];
   let dupSummary = '';
   // How much of the change this wave could read at all (JS/TS only) — see wave-eligibility.mjs.
@@ -63,14 +55,11 @@ export async function runDuplicationPass({
   let dupChangedPaths = null; // the change set the detector was actually handed (git diff ∩ scope)
   let waveRan = 'completed';
   let waveReason = null;
+  let dropped = [];
+  let cut = [];
   try {
-    let report = { state: 'unavailable', reason: 'no auditBaseCommit resolved for this audit run', deterministicFindings: [], semanticCandidates: [] };
-    // Test-only injection point (round-1 code-audit M25/M26 fix): when set,
-    // bypasses Git resolution entirely and calls the override directly —
-    // a hermetic test harness can exercise the findings -> bouncer ->
-    // convergence path with a synthetic report, with no live Git/DB/
-    // embedding access and no need to also fake a real auditBaseCommit.
-    // Production callers never set this; it defaults to undefined.
+    let report = { state: 'unavailable', reason: 'no auditBaseCommit resolved for this audit run', deterministicFindings: [], pairs: [] };
+    // Test-only injection point: a hermetic harness can exercise the findings → review path with a synthetic report.
     if (ctx.__runDuplicationAnalysis) {
       report = await ctx.__runDuplicationAnalysis({ repoRoot: process.cwd(), changedFiles: changedFiles || [], auditBaseCommit });
     } else if (auditBaseCommit) {
@@ -88,7 +77,7 @@ export async function runDuplicationPass({
         dupChangedPaths = richChangedFiles.map((e) => e.currentPath);
         report = await runDuplicationAnalysis({ repoRoot: process.cwd(), changedFiles: richChangedFiles, auditBaseCommit });
       } else {
-        report = { state: 'unavailable', reason: `git diff failed: ${diff.error.message}`, deterministicFindings: [], semanticCandidates: [] };
+        report = { state: 'unavailable', reason: `git diff failed: ${diff.error.message}`, deterministicFindings: [], pairs: [] };
       }
     }
 
@@ -97,38 +86,38 @@ export async function runDuplicationPass({
       dupChangedPaths ?? (changedFiles || []),
       (p) => isEligibleChange({ status: 'modified', currentPath: p }),
     );
+    const gapText = coverageGapText(report.coverage);
     if (report.state === 'clean' && eligibility.state === 'ineligible') {
       // "clean" would be a lie: the detector reads JS/TS only and every changed file was something else.
       dupSummary = `Duplication: INELIGIBLE — ${ineligibleReason(eligibility, 'js/ts')}`;
       process.stderr.write(`  ${dupSummary}\n`);
+    } else if (report.state === 'clean' && gapText) {
+      waveRan = 'unmeasured';
+      waveReason = gapText;
+      dupSummary = `Duplication: UNMEASURED — no candidates found, but ${gapText}.`;
+      process.stderr.write(`  ${dupSummary}\n`);
     } else if (report.state === 'clean') {
       const note = eligibilityNote(eligibility, 'js/ts');
-      dupSummary = `Duplication: clean — no candidates over threshold${note ? ` (${note})` : ''}.`;
+      dupSummary = `${CLEAN_LINE}${note ? ` (${note})` : ''}.`;
     } else if (report.state === 'unavailable') {
       waveRan = 'unavailable';
       waveReason = report.reason;
-      process.stderr.write(`  Duplication: SKIPPED (unavailable — ${report.reason})\n`);
+      process.stderr.write(redactSecrets(`  Duplication: SKIPPED (unavailable — ${report.reason})\n`));
       dupSummary = `Duplication: SKIPPED (unavailable — ${report.reason})`;
     } else if (report.state === 'failed') {
       waveRan = 'errored';
-      waveReason = report.reason;
-      process.stderr.write(`  Duplication: FAILED — ${report.reason}\n`);
-      dupFindings = [buildDetectorFailedFinding(report.reason)];
+      waveReason = report.code || 'INTERNAL';
+      process.stderr.write(`  Duplication: FAILED — ${waveReason}\n`);
+      dupFindings = [buildDetectorFailedFinding(report.code)];
       dupSummary = 'Duplication: detector failed — see finding.';
     } else {
-      // 'findings' — deterministicFindings always land unconditionally;
-      // semanticCandidates go through the bouncer (round-2 M3: never let a
-      // bouncer outcome affect the deterministic channel).
+      // 'findings' — deterministic findings always land; look-alike pairs go through the review.
       const deterministic = finalizeDeterministicFindings(report.deterministicFindings);
-      let semanticFindings = [];
-      if (report.semanticCandidates.length > 0) {
-        const { prompt, includedIds } = formatCandidatesForPrompt(report.semanticCandidates, { repoRoot: process.cwd() });
-        const included = report.semanticCandidates.filter((c) => includedIds.includes(c.id));
-        if (included.length === 0) {
-          semanticFindings = []; // every candidate refused by the egress scan — nothing to send
-        } else {
-          const dupLimits = computePassLimits(prompt.length, 'low');
-          const bouncerResult = await safeCallGPT(openai, {
+      const pairs = report.pairs || [];
+      const review = pairs.length === 0 ? null : await reviewPairs(pairs, {
+        repoRoot: process.cwd(),
+        callReviewer: async (prompt, count) => {
+          const res = await safeCallGPT(openai, {
             ...passPrompt({
               rubric: getPassPrompt('duplication'),
               focusBlock,
@@ -138,52 +127,61 @@ export async function runDuplicationPass({
               impactSet,
               isR2Plus,
               historyBlock,
-              codeHeader: `## Candidates (${included.length})`,
+              codeHeader: `## Pairs (${count})`,
               code: prompt,
             }),
             schema: DuplicationBouncerResponseSchema,
             schemaName: 'duplication_bouncer',
             reasoning: 'low',
-            ...dupLimits,
+            ...computePassLimits(prompt.length, 'low'),
             passName: 'duplication',
           }, null);
-          // Captured whether or not the call succeeded: a failed bouncer still
-          // burns tokens, and dropping them would re-open this defect on the
-          // degraded path only — the harder half to notice.
-          bouncerCalls += 1;
-          bouncerUsage = bouncerResult?.usage ?? null;
-          const decisions = bouncerResult?.result?.decisions;
-          const mapped = decisions ? mapBouncerDecisionsToFindings(decisions, included, includedIds) : { ok: false, reason: 'bouncer call failed or returned no decisions' };
-          if (mapped.ok) {
-            semanticFindings = mapped.findings;
-          } else {
-            process.stderr.write(`  Duplication bouncer failed (${mapped.reason}) — using deterministic fallback for ${included.length} candidate(s)\n`);
-            semanticFindings = deriveFindingsFromDuplicationReport(included);
-          }
-        }
+          return { decisions: res?.result?.decisions ?? null, usage: res?.usage ?? null };
+        },
+      });
+      let reviewFindings = [];
+      let notReviewed = 0;
+      let heldBack = 0;
+      if (review) {
+        reviewCalls = review.calls;
+        reviewUsage = review.calls > 0 ? review.usage : null;
+        notReviewed = review.unreviewed.length;
+        const split = selectShown([...review.kept, ...fallbackMatches(review.unreviewed)]);
+        cut = split.cut.map((m) => describePair(m.pair));
+        dropped = review.dropped.map((d) => describePair(d.pair, d.rationale));
+        reviewFindings = buildReviewFindings(split.shown);
+        if (notReviewed > 0) reviewFindings.push(buildReviewerFailedFinding(notReviewed));
+        heldBack = review.refused.length;
       }
-      dupFindings = [...deterministic, ...semanticFindings];
-      dupSummary = `Duplication: ${dupFindings.length} finding(s) (${deterministic.length} deterministic, ${semanticFindings.length} semantic).`;
+      dupFindings = [...deterministic, ...reviewFindings];
+      const reasons = [
+        notReviewed > 0 && `REVIEWER_FAILED: ${notReviewed} pair(s) not reviewed`,
+        heldBack > 0 && `${heldBack} pair(s) held back by the secret check, not reviewed`,
+        gapText,
+      ].filter(Boolean);
+      if (notReviewed > 0) waveRan = 'errored';
+      else if (gapText || heldBack > 0) waveRan = 'unmeasured';
+      waveReason = reasons.length > 0 ? reasons.join('; ') : null;
+      dupSummary = `Duplication: ${dupFindings.length} finding(s) (${deterministic.length} deterministic, ${reviewFindings.length - (notReviewed > 0 ? 1 : 0)} look-alike)`
+        + (cut.length > 0 ? `; ${cut.length} further match(es) cut at ${MAX_SHOWN_MATCHES}, listed in the result JSON` : '')
+        + (reasons.length > 0 ? `; ${reasons.join('; ')}` : '') + '.';
     }
   } catch (err) {
-    // Still fail-open — a wave must never abort the audit — but the error is no
-    // longer flattened to a message. A TypeError from a bad injected seam and a
-    // detector I/O failure produced identical output, so a programming bug in
-    // this pass was indistinguishable from the environment being unavailable,
-    // and read as an ordinary "detector failed" finding. `err.name` + the stack
-    // are what tell those apart; the finding text keeps the message so the
-    // report is unchanged.
-    process.stderr.write(`  Duplication: unexpected ${err?.name || 'Error'} — ${err?.message}\n${err?.stack ? `${err.stack}\n` : ''}`);
-    dupFindings = [buildDetectorFailedFinding(`${err?.name || 'Error'}: ${err?.message}`)];
-    dupSummary = `Duplication: unexpected ${err?.name || 'Error'} — see finding.`;
+    // Still fail-open — a wave must never abort the audit. Name and stack go to stderr; only a code leaves this function.
+    process.stderr.write(redactSecrets(`  Duplication: unexpected ${err?.name || 'Error'} — ${err?.message}\n${err?.stack ? `${err.stack}\n` : ''}`));
+    dupFindings = [buildDetectorFailedFinding('INTERNAL')];
+    dupSummary = 'Duplication: unexpected error — see finding.';
     waveRan = 'errored';
-    waveReason = `${err?.name || 'Error'}: ${err?.message}`;
+    waveReason = 'INTERNAL';
   }
   return {
     result: { pass_name: 'duplication', findings: dupFindings, summary: dupSummary },
     _wave: waveRecord(eligibility, 'js/ts', waveRan, waveReason),
-    callCount: bouncerCalls,
-    usage: bouncerUsage ?? { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 },
+    // Pairs the reviewer dropped, and matches cut by the display limit: paths and names only, so wrong calls can be measured.
+    _dropped: dropped,
+    _cut: cut,
+    callCount: reviewCalls,
+    usage: reviewUsage ?? { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 },
     latencyMs: Date.now() - dupStart,
   };
 }

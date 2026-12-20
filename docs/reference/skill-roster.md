@@ -68,12 +68,13 @@ Single-file edits.
 Code that was just written (5-pass parallel static analysis + LLM audit + R2+
 suppression).
 
-**Duplication wave.** Always also runs a mechanical duplication wave (pure-Git
-diff attribution against the architectural-memory index, read-only). Suppress an
-intentional duplicate with a
+**Duplication wave.** Always also runs a mechanical duplication wave: it parses
+the working tree in process, picks look-alike pairs by code overlap plus name
+(shared search core in `scripts/lib/symbol-index/lookalike-*.mjs`), and has the
+model judge them. Suppress an intentional duplicate with a
 `// @duplicate-justification: target=<file>:<symbol> reason=<why>` pragma above
-the declaration; see `skills/audit-code/SKILL.md` and
-[`docs/plans/audit-code-duplication-wave.md`](../plans/audit-code-duplication-wave.md).
+the declaration; see `skills/audit-code/references/duplication-wave.md` and
+[`docs/plans/duplication-wave-live-matching.md`](../plans/duplication-wave-live-matching.md).
 
 **Wave 6 — containment adjacency ("what else is in this branch?").** A diff hunk
 landing inside an `if` branch triggers enumeration of that branch's other

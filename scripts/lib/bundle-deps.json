@@ -126,6 +126,7 @@
       "name": "ts-morph",
       "required": true,
       "importers": [
+        "scripts/.claude-skills/lib/symbol-index/lookalike-corpus.mjs",
         "scripts/.claude-skills/symbol-index/extract.mjs",
         "scripts/.claude-skills/symbol-index/spike-extract.mjs"
       ]

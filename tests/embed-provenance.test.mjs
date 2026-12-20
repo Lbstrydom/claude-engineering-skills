@@ -315,7 +315,6 @@ describe('D2 regression: the production call sites actually use the shared resol
       // QUERY side: embeds a search vector and persists no `embedding_model`, so
       // it publishes no provenance to diverge. It must still COMPARE against the
       // stored identity, which neighbourhood-query already does via its own guard.
-      ['scripts/lib/audit/duplication-detector.mjs', 'query-side; persists no provenance'],
       ['scripts/lib/neighbourhood-query.mjs', 'query-side; persists no provenance'],
       // docs/plans/debt-ledger-persisted-record-contract.md §2 Fix C:
       // resolves embeddingSpace via the SAME shared findingEmbeddingSpace()
@@ -347,7 +346,7 @@ describe('D2 regression: the production call sites actually use the shared resol
     for (const rel of [
       'scripts/symbol-index/refresh.mjs', 'scripts/symbol-index/embed.mjs',
       'scripts/security-memory/refresh-incidents.mjs', 'scripts/lib/embed-text.mjs',
-      'scripts/lib/audit/duplication-detector.mjs', 'scripts/lib/neighbourhood-query.mjs',
+      'scripts/lib/neighbourhood-query.mjs',
       'scripts/lib/store/runs-findings/record-findings.mjs', 'scripts/semantic-suppress.mjs',
       'scripts/memory-pgvector-prototype.mjs',
     ]) {
