@@ -566,12 +566,12 @@ export const COPIES_REPORT_MAX_GROUPS = 20;
 export const COPIES_REPORT_MAX_FILES = 10;
 
 function renderCopyGroup(g, { renames = false } = {}) {
-  const shown = g.files.slice(0, COPIES_REPORT_MAX_FILES).map((f) => `\`${escapeMarkdown(f)}\``).join(', ');
-  const more = g.files.length > COPIES_REPORT_MAX_FILES ? ` and ${g.files.length - COPIES_REPORT_MAX_FILES} more` : '';
+  const paths = (files) => files.slice(0, COPIES_REPORT_MAX_FILES).map((f) => `\`${escapeMarkdown(f)}\``).join(', ')
+    + (files.length > COPIES_REPORT_MAX_FILES ? ` and ${files.length - COPIES_REPORT_MAX_FILES} more` : '');
   const rename = renames && g.possibleRenames?.length > 0
-    ? `; possible rename of ${g.possibleRenames.map((f) => `\`${escapeMarkdown(f)}\``).join(', ')} (edit that list entry if so)`
+    ? `; possible rename of ${paths(g.possibleRenames)} (edit that list entry if so)`
     : '';
-  return `- \`${escapeMarkdown(g.kind)}\` **${escapeMarkdown(g.name)}** in ${g.total ?? g.files.length} files${g.total ? `, ${g.files.length} new` : ''}: ${shown}${more}${rename}`;
+  return `- \`${escapeMarkdown(g.kind)}\` **${escapeMarkdown(g.name)}** in ${g.total ?? g.files.length} files${g.total ? `, ${g.files.length} new` : ''}: ${paths(g.files)}${rename}`;
 }
 
 function renderCopyList(title, intro, groups, opts) {

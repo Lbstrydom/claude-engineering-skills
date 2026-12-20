@@ -243,6 +243,10 @@ describe('serializeCopiesList', () => {
 describe('qualifyClusters refuses malformed rows', () => {
   it('throws on a row without filePaths', () => {
     assert.throws(() => qualifyClusters([{ signatureHash: 'x', kind: 'function', symbolNames: ['f'] }], []), TypeError);
+    // The hash covers the name: a group with two names (or none) is not a group this rule can identify.
+    for (const symbolNames of [['f', 'g'], []]) {
+      assert.throws(() => qualifyClusters([{ signatureHash: 'x', kind: 'function', symbolNames, filePaths: ['src/a.js', 'src/b.js'] }], []), /must have one/);
+    }
     assert.throws(() => qualifyClusters(null, []), TypeError);
   });
 });

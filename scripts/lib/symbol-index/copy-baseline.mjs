@@ -72,7 +72,9 @@ export function qualifyClusters(all, large) {
     const files = sortedUnique(c.filePaths.filter(isCopyEligiblePath));
     if (files.length < 2) continue;
     const names = sortedUnique(c.symbolNames);
-    const name = names.length > 0 ? names.join(' / ') : '(unnamed)';
+    // `signatureHash` covers the name, so a group has exactly one. Anything else is a store this rule cannot read.
+    if (names.length !== 1) throw new TypeError(`all: a ${c.kind} group in ${files[0]} has ${names.length} names; the hash covers the name, so it must have one`);
+    const [name] = names;
     const isLarge = (largeFiles.get(groupKey(c))?.length ?? 0) >= LARGE_COPY_MIN_FILES;
     if (isLarge || files.length >= SMALL_COPY_MIN_FILES) qualifying.push({ kind: c.kind, name, files, large: isLarge });
     else belowRule.push({ kind: c.kind, name, files });
@@ -161,9 +163,10 @@ export function assessCopies({ clusters, list, fileExists = () => true }) {
     }
     const entry = best === null ? null : list.copies[best.idx];
     const inEntry = new Set(entry?.files ?? []);
+    const inGroup = new Set(g.files);
     const newFiles = g.files.filter((f) => !inEntry.has(f));
     if (newFiles.length === 0) continue;
-    const possibleRenames = entry ? entry.files.filter((f) => !g.files.includes(f) && !fileExists(f)) : [];
+    const possibleRenames = entry ? entry.files.filter((f) => !inGroup.has(f) && !fileExists(f)) : [];
     found.push({ kind: g.kind, name: g.name, files: g.files, newFiles, entryFiles: entry?.files ?? [], possibleRenames });
   }
 

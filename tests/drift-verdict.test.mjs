@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 
-import { decideDriftStatus, readCopiesList, measureCopies, loadCopies, updateCopiesList, COPY_READ_LIMIT } from '../scripts/lib/symbol-index/drift-verdict.mjs';
+import { decideDriftStatus, readCopiesList, measureCopies, loadCopies, updateCopiesList, gitIndexFile, COPY_READ_LIMIT } from '../scripts/lib/symbol-index/drift-verdict.mjs';
 import { serializeCopiesList, COPIES_LIST_PATH } from '../scripts/lib/symbol-index/copy-baseline.mjs';
 import { _internals } from '../scripts/symbol-index/drift.mjs';
 
@@ -123,6 +123,19 @@ describe('readCopiesList', () => {
     made.push(dir);
     assert.equal(readCopiesList({ root: dir, commitSha: 'a'.repeat(40) }).state, 'unreadable');
   });
+  it('reads this repo even when a hook points git at another one', () => {
+    const { root, sha } = makeRepo({ list: listOf(entry('f', ['a', 'b'])) });
+    const other = makeRepo();
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+    process.env.GIT_DIR = path.join(other.root, '.git');
+    process.env.GIT_INDEX_FILE = path.join(other.root, '.git', 'index');
+    try {
+      assert.equal(readCopiesList({ root, commitSha: sha }).state, 'present');
+      assert.ok(gitIndexFile(root, COPIES_LIST_PATH).content.includes('"f"'));
+    } finally {
+      for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+  });
   it('an unsafe revision and a missing commit are unreadable', () => {
     const { root } = makeRepo();
     assert.equal(readCopiesList({ root, commitSha: '--output=x' }).state, 'unreadable');
@@ -196,6 +209,18 @@ describe('loadCopies — the branch of section 2.7', () => {
     const r = await loadCopies({ root, commitSha: sha, repoId: 'r', refreshId: 'x', getClusters: async () => { reads++; throw new Error('no floor'); } });
     assert.equal(r.kind, 'absent');
     assert.equal(reads, 0);
+  });
+  it('rename hints read the tree once, however many files moved, and a failed read gives no hint', async () => {
+    const old = Array.from({ length: 50 }, (_, i) => `src/old${i}.js`);
+    const { root, sha } = makeRepo({ list: listOf(entry('f', ['src/a.js', ...old])) });
+    const load = (listPaths) => loadCopies({ root, commitSha: sha, repoId: 'r', refreshId: 'x', listPaths, getClusters: fakeClusters([cluster('f', ['src/a.js', 'src/new.js'])]) });
+    let calls = 0;
+    const r = await load(() => { calls++; return { ok: true, paths: new Set(['src/a.js', 'src/new.js']) }; });
+    assert.equal(calls, 1);
+    assert.equal(r.assessment.new[0].possibleRenames.length, 50);
+    const failed = await load(() => ({ ok: false, error: 'boom' }));
+    assert.deepEqual(failed.assessment.new[0].possibleRenames, []);
+    assert.equal(failed.assessment.new.length, 1);
   });
   it('an unreadable list is unmeasured with its own reason, not the score rule', async () => {
     const { root } = makeRepo();
@@ -314,6 +339,22 @@ describe('updateCopiesList', () => {
       assert.match(r.message, /older|refresh/);
       assert.equal(fs.readFileSync(path.join(root, COPIES_LIST_PATH), 'utf8'), text);
     });
+    for (const committed of [null, listOf(entry('f', ['src/a.js', 'src/b.js', 'src/c.js']))]) {
+      it(`an edit made while the command runs (${committed ? 'a list exists' : 'first run'})`, async () => {
+        const { root, file, loaded } = await setup({ committed, groups });
+        const mine = listOf(entry('mine', ['src/p.js', 'src/q.js']));
+        const readIndex = (...a) => {
+          const r = gitIndexFile(...a);
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, mine);
+          return r;
+        };
+        const r = updateCopiesList({ root, loaded, readIndex });
+        assert.equal(r.ok, false);
+        assert.match(r.message, /changed while/);
+        assert.equal(fs.readFileSync(file, 'utf8'), mine);
+      });
+    }
     it('a git failure reading the index refuses', async () => {
       const { root, loaded } = await setup({ groups });
       const r = updateCopiesList({ root, loaded, readIndex: () => ({ ok: false, error: 'index locked' }) });

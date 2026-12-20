@@ -549,10 +549,11 @@ async function main(overrides = {}) {
   process.exitCode = outWriteFailed ? 2 : decision.exitCode;
 
   // Only a MEASURED result counts as a run (docs/plans/drift-new-copies-rule.md section 2.5): exit 0 or 1 with a
-  // readable score. Unmeasured, UNKNOWN and failed runs write nothing, so the record always means "the last time
+  // readable score and, with a list, a readable layering count (a new copy is RED without them, but that is not a full measurement). Unmeasured, UNKNOWN and failed runs write nothing, so the record always means "the last time
   // this was really measured". A failed write warns and keeps the result; the missing update then shows up in
   // `drift-run-check`.
-  if ((process.exitCode === 0 || process.exitCode === 1) && status !== DRIFT_STATUS.UNKNOWN) {
+  const fullyMeasured = Number.isFinite(drift?.score) && (!listMode || Number.isFinite(drift?.layering_violations));
+  if ((process.exitCode === 0 || process.exitCode === 1) && status !== DRIFT_STATUS.UNKNOWN && fullyMeasured) {
     const rec = writeDriftRun({
       dir: deps.driftRunsDir ?? defaultDriftRunsDir(), repo: identity.name, status,
       refreshId: snap.refreshId, commitSha: snap.commitSha ?? null,

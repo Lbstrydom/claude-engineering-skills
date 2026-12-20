@@ -78,5 +78,7 @@ export function readDriftRun({ dir, repo }) {
   if (typeof raw.repo !== 'string' || typeof raw.status !== 'string' || !Number.isFinite(Date.parse(raw.finishedAt))) {
     return { state: 'unreadable', file, reason: 'missing repo, status or a valid finishedAt' };
   }
+  // Two names can share a file (`a/b__c`, `a__b/c`), so the record must say it is this repo's.
+  if (raw.repo !== repo) return { state: 'unreadable', file, reason: `it records ${JSON.stringify(raw.repo)}, not ${JSON.stringify(repo)}` };
   return { state: 'ok', file, record: raw };
 }

@@ -417,6 +417,8 @@ describe('renderDriftIssue — the copies sections (drift-new-copies-rule plan, 
     const { markdown } = renderDriftIssue({ ...base, copies: list({ new: [huge] }) });
     assert.match(markdown, /and 990 more/);
     assert.equal((markdown.match(/src\/huge\d+\.js/g) || []).length, 10);
+    const moved = { ...huge, possibleRenames: Array.from({ length: 300 }, (_, i) => `src/old${i}.js`) };
+    assert.match(renderDriftIssue({ ...base, copies: list({ new: [moved] }) }).markdown, /and 290 more \(edit/);
     const many = Array.from({ length: 25 }, (_, i) => ({ ...group(`n${i}`, 2), newFiles: group(`n${i}`, 2).files, possibleRenames: [] }));
     const r = renderDriftIssue({ ...base, copies: list({ new: many }) }).markdown;
     assert.match(r, /New copies \(these turn the check red\) \(25\)/);

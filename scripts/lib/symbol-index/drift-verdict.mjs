@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from '../child-process.mjs';
 import { gitShowFileAtRevision, isSafeGitRevision } from '../vcs.mjs';
+import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
 import { atomicWriteFileSync, canonicalizeEol } from '../file-io.mjs';
 import {
   COPIES_LIST_PATH, LARGE_COPY_MIN_LINES, qualifyClusters, parseCopiesList, assessCopies, nextCopiesList, serializeCopiesList,
@@ -55,6 +56,17 @@ export function decideDriftStatus({ mode, newCopies = 0, violations, score, thre
 
 // ── reading the list at the snapshot's commit ───────────────────────────────
 
+/** Run git in `root`'s own repository: a hook's GIT_DIR or GIT_INDEX_FILE must not point it at another one. */
+function runGit(root, args, maxBuffer = 20 * 1024 * 1024) {
+  const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer, env: sanitizeGitEnv(root) });
+  if (r.error) return { ok: false, error: r.error.message };
+  if (r.status !== 0) return { ok: false, error: String(r.stderr).trim().split('\n')[0] || `git exited ${r.status}` };
+  return { ok: true, stdout: String(r.stdout) };
+}
+
+const showAtRevision = (root, revision, filePath) => gitShowFileAtRevision(root, revision, filePath, { env: sanitizeGitEnv(root) });
+const unsafe = (revision) => ({ ok: false, error: `unsafe revision ${JSON.stringify(String(revision)).slice(0, 60)}` });
+
 /**
  * Does `filePath` exist at `revision`? Separate from the read itself, because
  * `gitShowFileAtRevision` returns one error shape for "no such path" and for several git failures,
@@ -62,23 +74,25 @@ export function decideDriftStatus({ mode, newCopies = 0, violations, score, thre
  * @returns {{ok: true, exists: boolean} | {ok: false, error: string}}
  */
 export function gitPathAtRevision(root, revision, filePath) {
-  if (!isSafeGitRevision(revision)) return { ok: false, error: `unsafe revision ${JSON.stringify(String(revision)).slice(0, 60)}` };
-  const r = spawnSync('git', ['ls-tree', '--name-only', '-z', revision, '--', filePath], {
-    cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  if (r.error) return { ok: false, error: r.error.message };
-  if (r.status !== 0) return { ok: false, error: String(r.stderr).trim().split('\n')[0] || `git exited ${r.status}` };
-  return { ok: true, exists: String(r.stdout).split('\0').includes(filePath) };
+  if (!isSafeGitRevision(revision)) return unsafe(revision);
+  const r = runGit(root, ['ls-tree', '--name-only', '-z', revision, '--', filePath]);
+  return r.ok ? { ok: true, exists: r.stdout.split('\0').includes(filePath) } : r;
+}
+
+/** Every path at `revision`, in one git call (the rename hints ask about many). */
+export function gitPathsAtRevision(root, revision) {
+  if (!isSafeGitRevision(revision)) return unsafe(revision);
+  const r = runGit(root, ['ls-tree', '-r', '--name-only', '-z', revision], 100 * 1024 * 1024);
+  return r.ok ? { ok: true, paths: new Set(r.stdout.split('\0').filter(Boolean)) } : r;
 }
 
 /** The file as the git index holds it (staged), or null when it is not there. */
 export function gitIndexFile(root, filePath) {
-  const ls = spawnSync('git', ['ls-files', '--stage', '-z', '--', filePath], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  if (ls.error || ls.status !== 0) return { ok: false, error: ls.error?.message || String(ls.stderr).trim().split('\n')[0] || `git exited ${ls.status}` };
-  if (String(ls.stdout).trim() === '') return { ok: true, content: null };
-  const show = spawnSync('git', ['show', `:${filePath}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024 });
-  if (show.error || show.status !== 0) return { ok: false, error: show.error?.message || String(show.stderr).trim().split('\n')[0] || `git exited ${show.status}` };
-  return { ok: true, content: show.stdout };
+  const ls = runGit(root, ['ls-files', '--stage', '-z', '--', filePath]);
+  if (!ls.ok) return ls;
+  if (ls.stdout.trim() === '') return { ok: true, content: null };
+  const show = runGit(root, ['show', `:${filePath}`]);
+  return show.ok ? { ok: true, content: show.stdout } : show;
 }
 
 /**
@@ -93,7 +107,7 @@ export function gitIndexFile(root, filePath) {
  * A git failure is `unreadable`, never `absent`: it must not fall back to the score rule.
  * @returns {ListRead}
  */
-export function readCopiesList({ root, commitSha, probe = gitPathAtRevision, show = gitShowFileAtRevision }) {
+export function readCopiesList({ root, commitSha, probe = gitPathAtRevision, show = showAtRevision }) {
   if (!commitSha) return { state: 'unreadable', reason: 'the snapshot records no commit to read the list at' };
   const there = probe(root, commitSha, COPIES_LIST_PATH);
   if (!there.ok) return { state: 'unreadable', reason: `git could not look up ${COPIES_LIST_PATH} at ${commitSha}: ${there.error}` };
@@ -156,7 +170,7 @@ export async function measureCopies({ repoId, refreshId, getClusters, limit = CO
  */
 export async function loadCopies({
   root, commitSha, repoId, refreshId, getClusters, readGroupsWhenAbsent = false,
-  readList = readCopiesList, probe = gitPathAtRevision, limit,
+  readList = readCopiesList, listPaths = gitPathsAtRevision, limit,
 }) {
   const listRead = readList({ root, commitSha });
   if (listRead.state === 'unreadable') return { kind: 'unmeasured', reason: 'copies-list-unreadable', detail: listRead.reason };
@@ -165,10 +179,11 @@ export async function loadCopies({
   const m = await measureCopies({ repoId, refreshId, getClusters, ...(limit ? { limit } : {}) });
   if (!m.ok) return { kind: 'unmeasured', reason: m.reason, detail: m.detail };
   if (listRead.state === 'absent') return { kind: 'absent', clusters: m.clusters };
-  // A probe failure counts as "exists": the hint is advice and must never change a result.
+  // Read once, and only when a hint is needed. A failure counts as "exists": the hint is advice and must never change a result.
+  let tree = null;
   const fileExists = (f) => {
-    const r = probe(root, commitSha, f);
-    return r.ok ? r.exists : true;
+    tree ??= listPaths(root, commitSha);
+    return tree.ok ? tree.paths.has(f) : true;
   };
   const assessment = assessCopies({ clusters: m.clusters, list: listRead.list, fileExists });
   return { kind: 'list', listRead, clusters: m.clusters, assessment };
@@ -227,6 +242,11 @@ export function updateCopiesList({ root, loaded, readIndex = gitIndexFile, readO
   }
   const bytes = serializeCopiesList(next.list);
   if (onDisk.content === bytes) return { ok: true, changed: false, entries: next.list.copies.length, created };
+  const readable = parseCopiesList(bytes);
+  if (!readable.ok) return { ok: false, message: `refusing to write ${COPIES_LIST_PATH}: the next run could not read it (${readable.reason}). Nothing was written.` };
+  // Last look before replacing: the git reads above take time, and an edit made meanwhile must survive.
+  const now = readOnDisk(file);
+  if (!now.ok || now.content !== onDisk.content) return { ok: false, message: `refusing to overwrite ${COPIES_LIST_PATH}: it changed while this command was running. Nothing was written.` };
   write(file, bytes);
   return { ok: true, changed: true, entries: next.list.copies.length, created };
 }

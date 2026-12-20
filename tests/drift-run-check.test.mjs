@@ -90,6 +90,12 @@ describe('checkDriftRuns', () => {
     const dir = tmp(); put(dir, daysAgo(-30));
     assert.equal(checkDriftRuns({ repos: [REPO], dir, now: NOW }).exitCode, 2);
   });
+  it('another repo whose name maps to the same file cannot vouch for this one: exit 2', () => {
+    const dir = tmp(); put(dir, daysAgo(1), 'a/b__c');
+    assert.equal(driftRunFile(dir, 'a/b__c'), driftRunFile(dir, 'a__b/c'));
+    assert.equal(checkDriftRuns({ repos: ['a/b__c'], dir, now: NOW }).exitCode, 0);
+    assert.equal(checkDriftRuns({ repos: ['a__b/c'], dir, now: NOW }).exitCode, 2);
+  });
   it('a record of the wrong shape is unreadable', () => {
     const dir = tmp();
     fs.writeFileSync(driftRunFile(dir, REPO), JSON.stringify({ schemaVersion: 1, repo: REPO }));
@@ -130,7 +136,7 @@ describe('drift-run-check CLI', () => {
 
 describe('only a measured arch:drift run writes the record', () => {
   const ACTIVE = 'active-id';
-  async function drive({ dir, score = { score: 5, layering_violations: 0 }, latest = { ok: true, run: { id: ACTIVE, status: 'published' } }, argv = [], failOut = false, driftRunsDir }) {
+  async function drive({ dir, score = { score: 5, layering_violations: 0 }, latest = { ok: true, run: { id: ACTIVE, status: 'published' } }, argv = [], driftRunsDir, list = null, groups = [] }) {
     await _internals.main({
       argv: ['node', 'drift.mjs', ...argv],
       stdout: () => {}, stderr: () => {},
@@ -141,9 +147,9 @@ describe('only a measured arch:drift run writes the record', () => {
       assessFreshness: () => ({ state: 'current', detail: 'x' }),
       computeDriftScore: async () => score, getActiveStoreDescriptor: () => ({ label: 's' }),
       countSymbolsForSnapshot: async () => 1, listSymbolsForSnapshot: async () => [],
-      getTopDuplicateClusters: async () => [],
+      getTopDuplicateClusters: async () => groups,
       // no list: a throwaway git repo is not needed, the list read is answered here
-      copiesIo: { readList: () => ({ state: 'absent' }) },
+      copiesIo: { readList: () => (list ? { state: 'present', text: '', list } : { state: 'absent' }) },
     });
     const code = process.exitCode ?? 0;
     process.exitCode = 0;
@@ -174,6 +180,18 @@ describe('only a measured arch:drift run writes the record', () => {
     const dir = tmp();
     await drive({ dir, score: { score: NaN } });
     assert.deepEqual(files(dir), []);
+  });
+  it('a new copy is RED without a score or layering count, but that is not a full measurement: writes nothing', async () => {
+    const groups = [{ signatureHash: 'h', kind: 'function', symbolNames: ['f'], filePaths: ['src/a.js', 'src/b.js'] }];
+    const list = { schemaVersion: 1, copies: [] };
+    for (const score of [{ score: null, layering_violations: 0 }, { score: 5, layering_violations: null }]) {
+      const dir = tmp();
+      assert.equal(await drive({ dir, list, groups, score }), 1);
+      assert.deepEqual(files(dir), []);
+    }
+    const dir = tmp();
+    assert.equal(await drive({ dir, list, groups }), 1);
+    assert.equal(files(dir).length, 1);
   });
   it('a failed --out write (exit 2) writes nothing', async () => {
     const dir = tmp();
