@@ -9,11 +9,13 @@
 - [x] (2026-12-20) Causes measured on the stored findings; matching options compared on one labelled sample
 - [x] (2026-12-20) Plan audit: 2 GPT rounds (7 HIGH then 1 HIGH, all accepted); Gemini approved, its two
   points folded in. Round 3 on the shared-core change: 2 accepted as clarifications, 1 dismissed by GPT on rebuttal
-- [ ] Phase 1 — live corpus and similarity
-- [ ] Phase 2 — detector, reviewer and failure handling
-- [ ] Before/after figures on the labelled sample
+- [x] (2026-12-20) Phase 1 — live corpus and similarity
+- [x] (2026-12-20) Phase 2 — detector, reviewer and failure handling
+- [x] (2026-12-20) First fresh sample: two fixed rules applied (D8, D9), so a second one gives the final figures
+- [x] (2026-12-20) Second fresh sample, known copies, planted copies, cost (Outcomes)
+- [ ] Code audit, final review, pull request
 
-**Stopping point**: plan approved, then reshaped into a shared core on Louis's request; the change gets its own audit round.
+**Stopping point**: code and figures done; next is the code audit on this diff, then the pull request.
 
 ## Surprises & Discoveries
 - Most false findings were not bad similarity. They were *moved* code: the store's index still held the old copy.
@@ -42,9 +44,64 @@
   test pairs fall below 90% worth acting on in the fresh sample, or are too few to tell, test-to-test pairs show identical copies only.
 - D7 — size and display limits agreed by Louis (2026-12-20): similar pairs need 6 lines on each side, at most 10 matches are shown and
   the rest are counted. The line limit costs recall on the old sample, where many real pairs are shorter; the figures are in Outcomes.
+- D8 — two test files show identical copies only (2026-12-20). On the first fresh sample 30 of 37 similar test pairs the reviewer kept
+  were worth acting on (81%), under the 90% fixed in D6. They are no longer selected, so they cost no reviewer call either.
+- D9 — an identical pair with production code needs 45 tokens on each side, not 25 (2026-12-20). At 25, 20 of 42 were worth acting on;
+  the rest (19 of 42 with unsure labels as no) were mostly one-line type guards and path helpers. The reviewer may not clear an identical copy, so size is the only control.
+- D10 — the 6-line limit stays for similar pairs (2026-12-20). Of the 4-5 line pairs the reviewer kept, 21 of 25 were worth acting on
+  (84%; production 10 of 13, test 11 of 12; 18 of 25 with unsure labels as no), under the 90% fixed before labelling.
 
 ## Outcomes & Retrospective
-Pending.
+All figures measured 2026-12-20 on landed commits of four repos, labelled by one reader. Brackets are 95% intervals. A label marked
+"unsure" counts as *not worth acting on*, as written in the labelling rules beforehand; the looser count, with unsure pairs as the
+reader leaned, is given beside it.
+
+**Share worth acting on** (target 90%), each sample separately. Samples 1a and 1b are the same 40 commits per repo: 1a was labelled
+before the reviewer ran, 1b after it with its decisions hidden. Sample 2 is the 60 commits before those, without any pair seen earlier,
+labelled with decisions hidden (43 shown similar, 7 shown identical, 50 of the dropped ones). Only sample 2 measures the shipped rules.
+
+| Shown pairs | 1a | 1b | 2 (shipped rules) |
+|---|---|---|---|
+| Production, similar | 5/5 | 20/26 | 34/43 = 79% [65-89] (looser 39/43 = 91%) |
+| Production, identical | 4/9 | 15/33 | 3/3 |
+| **Production, all** | 9/14 | 35/59 | **37/46 = 80% [67-89]** (looser 42/46 = 91% [80-97]) |
+| Test to test, similar | 6/7 | 24/30 | not shown (D8) |
+| Test to test, identical | - | 4/4 | 4/4 |
+
+**The 90% target is not met by the written rule.** Per repo, sample 2 production, looser count: CES 10/12, wine 4/4, ai-organiser 18/20,
+storyline 10/10. 46 pairs involve 40 different targets, so they are not fully independent. One of 50 dropped pairs was worth acting on.
+No rule was changed after this sample. At most 8 pairs were shown for one commit, so the display limit of 10 cut nothing.
+
+**Known copies caught** is low. Of the 55 real duplicates in the old sample the search selects 13 and 6 are reported:
+
+| Why the other 49 are missed | Pairs |
+|---|---|
+| 6-line limit (15 of them test to test) | 28 |
+| Dropped by the reviewer | 7 |
+| Not alike enough for the rule | 6 |
+| Similar test pair, identical only (D8) | 5 |
+| Identical test pair under 6 lines | 2 |
+| 45-token minimum (D9) | 1 |
+| Three matches per function; 10 shown | 0 |
+
+Of the 7 the reviewer dropped, most are copies in separate browser and server code, or helpers it calls boilerplate. Raising the
+three-per-function limit would catch none of these 55. Of 97 moved functions, 1 is still selected, because its old copy still exists.
+
+**Planted copies** (about 90 functions per repo, four repos, through the shipped search): exact 366 of 373, renamed 366 of 373, edited
+305 of 333, renamed and edited 262 of 333.
+
+**Failures**: none in 276 replayed commits and 10 reviewer runs; before, 19 of 144 runs lost the reviewer and reported every pair.
+Of the 169 sample-2 commits, 19 went past a search limit and would say `unmeasured`.
+
+**Cost** of the search (whole detector, files treated as new):
+
+| Changed functions | This repo | wine |
+|---|---|---|
+| 40 | 14 s, 647 MB | 18 s, 748 MB |
+| 150 | 15 s, 623 MB | 18 s, 747 MB |
+| 300 | 13 s, 537 MB | 20 s, 821 MB |
+
+Paid reviewer calls for all measurements: about $2.73. Review costs $0.001 to $0.002 per pair.
 
 ## Idempotence and Recovery
 Code-only change: no migration, no store write, no consumer sync. Revert the commits to undo.
@@ -159,10 +216,9 @@ and `isDriftPathExempt`. Test files are recognised by `isTestFile` in `path-clas
    name, different job; boilerplate such as argument parsing or `main`; copies that cannot share a module. Kept pairs of one
    changed function become one finding, at the highest severity, naming the others. Dropped pairs (ids, paths, names, rationale, no
    code) go into the audit's result JSON so wrong drops can be measured.
-   *Identical* pairs never go to the reviewer, because it may not clear a copy. At 25 tokens and up (6 lines for two test files) they
+   *Identical* pairs never go to the reviewer, because it may not clear a copy. At 45 tokens and up (6 lines for two test files) they
    become MEDIUM findings; smaller ones are left out by that size rule.
-   For two test files the reviewer keeps helpers with logic (scanner, parser, fake, builder with rules) and drops pairs that differ
-   only in test data, scenario or simple setup. The advice is to move the helper to the shared test helpers, with its own test.
+   Two test files are compared for identical copies only (D8). The advice is to move the helper to the shared test helpers, with its own test.
    *One copy edited*: when the base version had overlap >= 0.85 with the match and the new one has less, the pair is marked, and
    the reviewer is asked whether the other copy needs the same change. This covers pairs the current code still selects; a former
    copy that no longer qualifies is not reported.
@@ -235,7 +291,7 @@ embeddings as a second selector. *Chosen*: parse on each audit, because it fits 
   with the number; a strong fourth match too; a gap together with a failed batch gives `errored` naming both; a repo with no other symbols gives clean.
 - *Pragma* — either side suppresses that pair only; an edited near-identical copy is reviewed despite it; a missing target is orphaned.
 - *Whole repo against itself* — corpus as probes gives each unordered pair once, and past the limits `omitted` says how many.
-- *Identical copies* — score 1.0 even for a one-line body; functions that differ only in a string, number or regex are not identical; 25+ tokens reported without the reviewer; a dropped pair reaches the result JSON.
+- *Identical copies* — score 1.0 even for a one-line body; functions that differ only in a string, number or regex are not identical; 45+ tokens reported without the reviewer; a dropped pair reaches the result JSON.
 - *The shipped rule is the measured rule* — fixed pairs with expected scores and order; the labelled sample gives the counts above.
 - *Size and order* — a 5-line similar pair is left out, a 6-line one kept; 12 matches show 10 in the stated order and report 2 cut.
 - *Cost* — time and memory at 40, 150 and 300 changed functions in two repos, recorded in Outcomes.
