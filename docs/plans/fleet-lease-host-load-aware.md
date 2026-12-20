@@ -110,7 +110,7 @@ A stop signal kills an in-flight PowerShell child and ends the wait (not run).
 - `measureHostLoad({env, platform, cpus, sleep, readFile, execFile, now})` → `{at, source: 'local'|'pin', cpu, memory}`:
   - `cpu`: kernel busy % over `sampleMs` (default 3000) from `os.cpus()` — the method the controls above validate. `scope`:
     `'host'` on Windows, `'wsl-vm'` inside WSL (it then sees only the VM), `'host'` elsewhere.
-  - `memory`: Windows → commit (`Win32_OperatingSystem` `TotalVirtualMemorySize`/`FreeVirtualMemory`, one PowerShell call by
+  - `memory`: Windows → commit (`GetPerformanceInfo` limit and total; `Win32_OperatingSystem` until 2026-12-20, §7; one PowerShell call by
     ABSOLUTE path `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`, 15 s timeout, run concurrently with the CPU
     sample); Linux → `/proc/meminfo` `MemAvailable` (`kind: 'available'`). Each part is `{measured:false, reason}` on any failure.
   - `FLEET_HOST_LOAD_PIN` (JSON `{cpuBusyPct, memFreeMb}`) pins a reading (`source: 'pin'`) — a test seam, like `FLEET_NOW`.
@@ -138,7 +138,7 @@ A stop signal kills an in-flight PowerShell child and ends the wait (not run).
     snapshot (the host) is busy; waits bounded; on expiry prints `NOT RUN — machine busy: <reasons>` and exits **75**. A missing
     or stale snapshot is said with its age ("Windows-side load NOT measured: snapshot 7 min old"); with `--require-host`, host
     evidence means a FRESH snapshot whose host CPU AND host memory parts are BOTH measured. Anything less (missing, stale, or a
-    fresh snapshot with a failed part) is unknown capacity, treated as busy (waits, then 75 "not run, host load unknown"), so
+    fresh snapshot with a failed part) is unknown capacity, treated as busy (waits at most 5 minutes while nothing is busy, §7, then 75 "could not be measured"), so
     a dead or degraded publisher cannot silently remove protection.
     Without it the gate is fail-open BY DECLARATION, and says so on every run.
 
@@ -274,3 +274,30 @@ Measured constraint: CI can neither read the lease file nor sense host load. So:
 ## 6. For Louis (not done here)
 Commit is at ~96% with vmmemWSL holding 50.9 GB (the WSL VM's page cache). `.wslconfig` `autoMemoryReclaim` and/or a `memory=`
 cap would return most of it. That is a system setting and yours to decide.
+
+## 7. Correction 2026-12-20: the memory query, and a host that cannot be measured
+
+**What happened.** Wine's CI jobs sat in "Set up runner" until their time limits. On that machine `Get-CimInstance
+Win32_OperatingSystem` took 37, 23, 20, 18 and 19.5 s (`measured`, five tries in two sessions), past the 15 s cap, so every
+snapshot had an unmeasured memory part and `--require-host` held every job. That the stalled jobs waited on this is `derived`: their
+own logs were not available. Why WMI was slow is not known.
+
+**Change 1: ask the kernel, not WMI.** `K32GetPerformanceInfo` through PowerShell's `Add-Type` took 1.7, 1.9 and 2.0 s
+(`measured`, same machine, same hour). Same quantity: commit limit and commit total, system-wide. `GlobalMemoryStatusEx` was rejected because
+it reports the process's own limit when that is lower. Raising the cap was rejected: it keeps the dependency that failed.
+
+**Change 2: "could not measure" ends early.** With `--require-host`, when nothing measured is busy and the host reading has been missing,
+stale or incomplete for 5 unbroken minutes, the gate ends with 75 and `NOT RUN - the host's load could not be measured`, naming
+the part and its reason. It never admits the job. A busy reading starts the 5 minutes again, and a busy host is still waited for in
+full. Five minutes is about ten requests to a publisher asked every 30 s.
+
+| Proof | Pass condition |
+|---|---|
+| The query does not use WMI/CIM | Asserted on the script that is run |
+| The real query works on Windows | Free commit is positive and not above the limit; the limit is at least about the RAM |
+| Memory never measured, or no snapshot | 75 at 5 minutes, the message names the cause and does not say "busy" |
+| Busy host with memory unmeasured | Waits all 30 minutes, "machine busy" |
+| A busy reading in between; a recovery in time | The 5 minutes restart; the job is admitted |
+
+**Rollout.** The publisher on Windows runs the synced copy, so change 1 works in a consumer after a sync. The gate inside a CI distro is an
+installed copy of three files with pinned hashes: change 2 needs that copy reinstalled.

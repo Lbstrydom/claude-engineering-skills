@@ -9,7 +9,7 @@
  *    summed to +49.7. Process-attributed sampling (summing per-process CPU deltas) is NOT used: a process that exits inside
  *    the window takes its CPU with it, and test workers are exactly that (it read +0 for 16 loops that exited first).
  *    Never Task Manager's `% Processor Utility`, which is frequency-scaled (it read 101.8 while `% Processor Time` read 65.6).
- *  - Memory: on Windows the COMMIT headroom (`Win32_OperatingSystem.FreeVirtualMemory`), the quantity whose exhaustion is
+ *  - Memory: on Windows the COMMIT headroom (limit minus total, from `GetPerformanceInfo`), the quantity whose exhaustion is
  *    error 1455; elsewhere `/proc/meminfo` `MemAvailable`.
  *
  * NODE BUILT-INS ONLY, on purpose: this file, `./cli-entry.mjs` and `../fleet-host-gate.mjs` are copied as-is into a CI
@@ -44,6 +44,11 @@ export const SNAPSHOT_MAX_BYTES = 4096;
 export const SNAPSHOT_MAX_SKEW_MS = 5_000;
 /** The exit of anything that did NOT run because the host was busy (the lease's "not granted" code). */
 export const HOST_BUSY_EXIT = 75;
+/**
+ * How long the CI gate waits for a host it CANNOT MEASURE, as opposed to a busy one. The publisher is asked every 30 s, so this is
+ * about ten chances; past it, waiting only makes a broken probe look like a hung runner.
+ */
+export const HOST_UNKNOWN_MAX_MS = 5 * 60_000;
 
 /** A host-load variable that is set but unusable: a typo must never silently fall back to a default. */
 export class HostLoadConfigError extends Error {}
@@ -113,7 +118,19 @@ export async function sampleCpuBusy({ cpus = () => os.cpus(), sleep = defaultSle
 
 // ── Memory ───────────────────────────────────────────────────────────────────
 
-const COMMIT_SCRIPT = "$o = Get-CimInstance Win32_OperatingSystem; '{0} {1}' -f $o.TotalVirtualMemorySize, $o.FreeVirtualMemory";
+/**
+ * Asks the kernel directly, never WMI/CIM: on 2026-12-20 `Get-CimInstance Win32_OperatingSystem` took 15-37 s on the CI host, past
+ * {@link PS_CAP_MS}, so every `--require-host` job waited on a memory reading that never came. This call answered in about 2 s.
+ * `GetPerformanceInfo` is system-wide; `GlobalMemoryStatusEx` reports the PROCESS's limit when that is lower (a job object).
+ */
+const COMMIT_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "Add-Type -Namespace Ces -Name Mem -MemberDefinition '[StructLayout(LayoutKind.Sequential)] public struct Info { public uint Cb; public UIntPtr CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable, SystemCache, KernelTotal, KernelPaged, KernelNonpaged, PageSize; public uint Handles, Processes, Threads; } [DllImport(\"kernel32.dll\", EntryPoint = \"K32GetPerformanceInfo\", SetLastError = true)] public static extern bool Get(out Info i, uint cb);'",
+  "$i = New-Object 'Ces.Mem+Info'",
+  "if (-not [Ces.Mem]::Get([ref]$i, [Runtime.InteropServices.Marshal]::SizeOf($i))) { throw 'GetPerformanceInfo failed' }",
+  "$limit = $i.CommitLimit.ToUInt64(); $used = $i.CommitTotal.ToUInt64(); $kb = $i.PageSize.ToUInt64() / 1024",
+  "'{0} {1}' -f [long]($limit * $kb), [long]([math]::Max(0, [double]$limit - $used) * $kb)",
+].join('; ');
 
 /** Windows PowerShell by ABSOLUTE path (never a PATH lookup), so a planted `powershell.exe` cannot answer. */
 export function windowsPowerShell(env = process.env) {
@@ -279,11 +296,13 @@ export function windowText(load) {
  * injected so the gate (CI) and the audit share this loop. One-shot when `waitMin` is 0 or what the deadline leaves is shorter
  * than `minMeasureMs`: one assessment decides. Otherwise every result that completes at or after the deadline ends the wait as
  * `host-busy` whatever its verdict, so a wait that began is never admitted late. `unmeasured` proceeds, said by the caller.
- * @returns {Promise<{ok: true, assessment: object, waitedMs: number} | {ok: false, code: 'host-busy'|'stopped', assessment: object|null, waitedMs: number}>}
+ * An assessment marked `hostUnknown` (nothing is busy, the required host reading is missing) ends the wait as `host-unmeasured`
+ * once that has lasted `unknownMaxMs` without a break.
+ * @returns {Promise<{ok: true, assessment: object, waitedMs: number} | {ok: false, code: 'host-busy'|'host-unmeasured'|'stopped', assessment: object|null, waitedMs: number}>}
  */
 export async function waitForHostCapacity({
   waitMin = 0, pollMs = 30_000, measure, assess = (r) => r, sleep = defaultSleep, now = () => Date.now(), log = () => {},
-  signal, deadlineMs = null, minMeasureMs = 0,
+  signal, deadlineMs = null, minMeasureMs = 0, unknownMaxMs = Infinity,
 }) {
   const start = now();
   let deadline = start + Math.max(0, waitMin) * 60_000;
@@ -296,15 +315,18 @@ export async function waitForHostCapacity({
   // Every deadline in force binds, in one-shot mode too (code audit R3 H1): a positive wait's own (already the earlier of it and
   // an enclosing one), else the enclosing one; only a zero wait with no enclosing deadline is unbounded.
   const bound = waitMin > 0 ? deadline : (external ? deadlineMs : Infinity);
+  let unknownSince = null;
   for (;;) {
     const assessment = assess(await measure({ budgetMs: Number.isFinite(bound) ? Math.max(0, bound - now()) : Infinity, signal }));
     if (signal?.aborted) return end(false, 'stopped', assessment);
     if (now() >= bound) return end(false, 'host-busy', assessment);
     if (assessment.verdict !== 'busy') return end(true, null, assessment);
     if (oneShot) return end(false, 'host-busy', assessment);
+    unknownSince = assessment.hostUnknown ? (unknownSince ?? now()) : null;
+    if (unknownSince !== null && now() - unknownSince >= unknownMaxMs) return end(false, 'host-unmeasured', assessment);
     const left = deadline - now();
     const wait = Math.max(1, Math.min(pollMs, left));
-    log(`host busy - ${assessment.reasons.join('; ')}; waiting (next reading in ${Math.round(wait / 1000)} s, at most ${Math.ceil(left / 60_000)} min more)`);
+    log(`${assessment.hostUnknown ? 'host load not measured' : 'host busy'} - ${assessment.reasons.join('; ')}; waiting (next reading in ${Math.round(wait / 1000)} s, at most ${Math.ceil(left / 60_000)} min more)`);
     await sleep(wait, signal);
     if (signal?.aborted) return end(false, 'stopped', assessment);
     // Too little time left for a real sample after a busy reading: refused, never admitted on an empty reading (delta audit M1).
@@ -364,7 +386,8 @@ export function readSnapshot(file, now = new Date(), maxAgeMs = SNAPSHOT_MAX_AGE
 /**
  * The CI gate's assessment: busy when THIS machine's view (the VM, inside WSL) or a fresh host snapshot is busy. With
  * `requireHost`, host evidence means a fresh snapshot whose CPU AND memory were both measured; anything less is unknown
- * capacity and counts as busy (plan §2.1), so a dead or degraded publisher cannot silently remove protection.
+ * capacity and counts as busy (plan §2.1), so a dead or degraded publisher cannot silently remove protection. `hostUnknown` says
+ * that is the ONLY reason: nothing measured was busy.
  */
 export function assessForGate({ local, snapshot: read, requireHost = false, limits = HOST_LIMIT_DEFAULTS }) {
   // Provenance PER PART, whatever --require-host says (code audit R5, R6): only a reading OF THE WINDOWS HOST is host evidence - a
@@ -378,8 +401,10 @@ export function assessForGate({ local, snapshot: read, requireHost = false, limi
   const ageText = snapshot.measured ? `host snapshot ${Math.max(0, Math.round(snapshot.ageMs / 1000))} s old` : `Windows-side load NOT measured: ${snapshot.reason}`;
   const reasons = [...here.reasons.map((r) => `this machine: ${r}`), ...(host ? host.reasons.map((r) => `host: ${r}`) : [])];
   const full = snapshot.measured && validCpu(snapshot.load.cpu) && validMemory(snapshot.load.memory);
-  const gap = !snapshot.measured ? snapshot.reason : 'the snapshot has an unmeasured part';
+  const gap = !snapshot.measured ? snapshot.reason : [['CPU', normCpu(snapshot.load.cpu)], ['memory', normMem(snapshot.load.memory)]]
+    .filter(([, p]) => !p.measured).map(([n, p]) => `${n}: ${p.reason}`).join('; ');
+  const hostUnknown = requireHost && !full && reasons.length === 0;
   if (requireHost && !full) reasons.push(`host load unknown (${gap}) and --require-host is set`);
   const verdict = reasons.length ? 'busy' : (here.verdict === 'ok' || host?.verdict === 'ok' ? 'ok' : 'unmeasured');
-  return { verdict, reasons, text: `this machine: ${here.text} | ${host ? `host: ${host.text}; ` : ''}${ageText}` };
+  return { verdict, reasons, hostUnknown, text: `this machine: ${here.text} | ${host ? `host: ${host.text}; ` : ''}${ageText}` };
 }

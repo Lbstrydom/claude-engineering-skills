@@ -9,7 +9,8 @@
  * `gate` is the self-hosted CI pre-job gate. CI in an isolated WSL distro cannot read the machine lease or start Windows
  * programs, and a saturated Windows host is invisible from inside the VM (measured 2026-12-05). So a Windows scheduled task
  * runs `publish` into the distro's own filesystem, and the job runs `gate`, which waits while this machine (the VM) or a fresh
- * host snapshot is busy. On expiry it prints `NOT RUN - machine busy` and exits 75: never a pass.
+ * host snapshot is busy. On expiry it prints `NOT RUN - machine busy` and exits 75: never a pass. A required host reading that stays
+ * missing for 5 minutes ends the wait early with `NOT RUN - the host's load could not be measured`, also 75.
  *
  * Node built-ins only, through `lib/cli-entry.mjs` and `lib/host-load.mjs`: these three files are copied as-is into a CI
  * distro (`skills/fleet/references/lease-run.md` §The host gate).
@@ -20,7 +21,7 @@
  */
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import {
-  HOST_BUSY_EXIT, HostLoadConfigError, SNAPSHOT_MAX_AGE_MS, assessForGate, assessHostLoad, fullMeasureMs, hostGateDisabled, hostLimits, measureAndAssess, measureHostLoad,
+  HOST_BUSY_EXIT, HOST_UNKNOWN_MAX_MS, HostLoadConfigError, SNAPSHOT_MAX_AGE_MS, assessForGate, assessHostLoad, fullMeasureMs, hostGateDisabled, hostLimits, measureAndAssess, measureHostLoad,
   readSnapshot, waitForHostCapacity, writeSnapshot,
 } from './lib/host-load.mjs';
 
@@ -83,7 +84,7 @@ export async function run(o, { env = process.env, measure = measureHostLoad, rea
   const pollMs = Number(env.FLEET_HOST_POLL_MS) > 0 ? Number(env.FLEET_HOST_POLL_MS) : 30_000; // a test seam for the interval only
   const snapshotOf = () => (o.snapshot ? read(o.snapshot, new Date(now()), SNAPSHOT_MAX_AGE_MS) : { measured: false, reason: 'no --snapshot given' });
   const res = await waitForHostCapacity({
-    waitMin: o.waitMin, pollMs, signal, now, ...(sleep ? { sleep } : {}), log: (l) => err(`fleet-host-gate: ${l}`), minMeasureMs: fullMeasureMs(env),
+    waitMin: o.waitMin, pollMs, signal, now, ...(sleep ? { sleep } : {}), log: (l) => err(`fleet-host-gate: ${l}`), minMeasureMs: fullMeasureMs(env), unknownMaxMs: HOST_UNKNOWN_MAX_MS,
     measure: async ({ budgetMs }) => ({ local: await measure({ env, budgetMs, signal }), snapshot: snapshotOf() }),
     assess: (r) => assessForGate({ ...r, requireHost: o.requireHost, limits }),
   });
@@ -92,6 +93,10 @@ export async function run(o, { env = process.env, measure = measureHostLoad, rea
     return 0;
   }
   if (res.code === 'stopped') { err('fleet-host-gate: stopped while waiting. NOT RUN.'); return 130; }
+  if (res.assessment.hostUnknown) {
+    err(`fleet-host-gate: NOT RUN - the host's load could not be measured for ${Math.round(res.waitedMs / 1000)} s (nothing measured was busy): ${res.assessment.reasons.join('; ')}. Fix the reading, then re-run the job; this is not a test result.`);
+    return HOST_BUSY_EXIT;
+  }
   err(`fleet-host-gate: NOT RUN - machine busy after ${Math.round(res.waitedMs / 1000)} s: ${res.assessment.reasons.join('; ')}. Re-run the job when the host is free; this is not a test result.`);
   return HOST_BUSY_EXIT;
 }

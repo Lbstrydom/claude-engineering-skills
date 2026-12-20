@@ -89,6 +89,19 @@ describe('measurement', () => {
     await H.readMemory({ platform: 'win32', env: { SystemRoot: 'D:\\Win' }, execFile: (file, a, o, cb) => { used = file; cb(null, '100 50'); return {}; } });
     assert.equal(used, 'D:\\Win\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
   });
+  it('the commit query never goes through WMI/CIM, which took 15-37 s on the CI host (2026-12-20)', async () => {
+    let script;
+    await H.readMemory({ platform: 'win32', execFile: (f, a, o, cb) => { script = a.at(-1); cb(null, '100 50'); return {}; } });
+    assert.match(script, /K32GetPerformanceInfo/);
+    assert.doesNotMatch(script, /Cim|Wmi|Win32_/i);
+  });
+  it('the real commit query answers with usable figures', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
+    const m = await H.readMemory();
+    assert.equal(m.measured, true, m.reason);
+    assert.equal(m.kind, 'commit');
+    assert.ok(m.freeMb > 0 && m.freeMb <= m.totalMb, JSON.stringify(m));
+    assert.ok(m.totalMb >= os.totalmem() / 1024 / 1024 * 0.9, `the commit limit is at least the RAM: ${JSON.stringify(m)}`);
+  });
   it('a budget under the minimum samples nothing and says why', async () => {
     let sampled = false;
     const r = await H.measureHostLoad({ env: {}, platform: 'win32', cpus: () => { sampled = true; return [core(1, 1)]; }, budgetMs: 50, execFile: () => { sampled = true; return {}; } });
@@ -292,6 +305,47 @@ describe('fleet-host-gate gate: the CI pre-job gate (plan §2.4)', () => {
     const missing = await gate(['gate', '--wait', '0', '--snapshot', snap(), '--require-host']);
     assert.equal(missing.code, 75);
     assert.match(missing.text, /host load unknown \(no host snapshot/);
+  });
+  describe('a host that cannot be measured ends the wait early, in its own words', () => {
+    const T0 = Date.parse('2026-12-20T12:00:00Z');
+    // Each poll publishes what `at(minutes)` returns (null = nothing published), on a fake clock the gate sleeps on.
+    const waiting = async (at, measure = idleLocal) => {
+      const lines = []; let t = T0;
+      const put = () => { const l = at((t - T0) / 60_000); if (l) publish({ ...l, at: new Date(t).toISOString() }); };
+      put();
+      const code = await gateRun(parseArgs(['gate', '--wait', '30', '--snapshot', snap(), '--require-host']), {
+        env: {}, measure, err: (l) => lines.push(l), now: () => t, sleep: async (ms) => { t += ms; put(); },
+      });
+      return { code, text: lines.join('\n'), minutes: (t - T0) / 60_000 };
+    };
+    it('memory never measured: 75 after 5 minutes, naming the part and not calling the machine busy', async () => {
+      const r = await waiting(() => load(cpuOk(10), no('the commit query took more than 15 s')));
+      assert.equal(r.code, 75);
+      assert.equal(r.minutes, 5);
+      assert.match(r.text, /NOT RUN - the host's load could not be measured for 300 s .*memory: the commit query took more than 15 s/);
+      assert.doesNotMatch(r.text, /machine busy|host busy/);
+    });
+    it('no snapshot at all ends the same way', async () => {
+      const r = await waiting(() => null);
+      assert.equal(r.code, 75);
+      assert.equal(r.minutes, 5);
+      assert.match(r.text, /could not be measured .*no host snapshot/);
+    });
+    it('a busy host is still waited for, all 30 minutes, also when its memory is unmeasured', async () => {
+      const r = await waiting(() => load(cpuOk(99), no('mem')));
+      assert.equal(r.code, 75);
+      assert.equal(r.minutes, 30);
+      assert.match(r.text, /NOT RUN - machine busy/);
+    });
+    it('the 5 minutes are unbroken: a busy reading in between starts them again', async () => {
+      const r = await waiting((m) => load(cpuOk(m === 4 ? 99 : 10), no('mem')));
+      assert.equal(r.minutes, 9.5);
+    });
+    it('a reading that recovers inside the 5 minutes admits the job', async () => {
+      const r = await waiting((m) => load(cpuOk(10), m < 4 ? no('mem') : memOk(50_000)));
+      assert.equal(r.code, 0);
+      assert.equal(r.minutes, 4);
+    });
   });
   it('a snapshot that is not one of ours is unmeasured', () => {
     fs.writeFileSync(snap(), '{"v":2}');
