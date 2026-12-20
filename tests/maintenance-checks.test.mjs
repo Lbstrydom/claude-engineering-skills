@@ -55,6 +55,7 @@ describe('maintenance-checks — CHECKS manifest', () => {
       'debt-capture-trail',
       'debt-health',
       'debt-ledger-claims',
+      'drift-run',
       'fleet-telemetry',
       'learning-weekly-review',
       'ledger-flush',
@@ -172,6 +173,15 @@ describe('maintenance-checks — CHECKS manifest', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
+  });
+
+  it('drift-run is declared sourceRepoOnly, needs no env, and names exactly the repos whose weekly job writes a run record', () => {
+    const c = CHECKS.find((c) => c.key === 'drift-run');
+    assert.equal(c.sourceRepoOnly, true);
+    assert.deepEqual(c.requiredEnv, []);
+    assert.equal(c.steps.length, 1);
+    assert.equal(c.steps[0].script, 'drift-run-check.mjs');
+    assert.deepEqual(c.steps[0].args, ['--repo', 'Lbstrydom/ai-organiser']);
   });
 
   it('accepted-debt is declared sourceRepoOnly — its registry is hardcoded to this repo (round-2 audit Quickfix M7)', () => {
@@ -737,7 +747,7 @@ describe('maintenance CHECKS — workflow citations resolve', () => {
   it('every check whose key names no workflow is marked ad hoc in the header', () => {
     // The inverse direction: a check with no workflow must be DECLARED as such,
     // so "no citation" is a stated fact rather than an omission.
-    const adHoc = ['cache-hitrate', 'concern-report', 'fleet-telemetry', 'debt-health', 'debt-ledger-claims', 'debt-capture-trail', 'context-staleness', 'slice-recurrence', 'accepted-debt', 'workflow-cadence'];
+    const adHoc = ['cache-hitrate', 'concern-report', 'fleet-telemetry', 'debt-health', 'debt-ledger-claims', 'debt-capture-trail', 'context-staleness', 'slice-recurrence', 'accepted-debt', 'workflow-cadence', 'drift-run'];
     for (const key of adHoc) {
       assert.ok(CHECKS.some((c) => c.key === key), `${key} must still exist for this assertion to mean anything`);
     }
