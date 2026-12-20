@@ -123,6 +123,11 @@
       "domain": "arch-memory"
     },
     {
+      "pattern": "scripts/lib/symbol-index/drift-run-record.mjs",
+      "domain": "shared-lib",
+      "_why": "RETAG, not move (2026-12-20, docs/plans/drift-new-copies-rule.md section 2.5): the run-record file (path, shape, read, write) imports only file-io and is read by the top-level drift-run-check.mjs (domain scripts, which may not import arch-memory) as well as written by arch:drift. A dependency-neutral primitive, like control-markers.mjs."
+    },
+    {
       "pattern": "scripts/lib/symbol-index/**",
       "domain": "arch-memory"
     },
