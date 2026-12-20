@@ -382,3 +382,45 @@ describe('renderDriftIssue', () => {
     assert.equal(longTailHidden, 3);
   });
 });
+
+describe('renderDriftIssue — the copies sections (drift-new-copies-rule plan, section 2.4)', () => {
+  const base = { drift: { score: 108 }, threshold: 20, status: 'GREEN', generatedAt: 't', commitSha: 'a6b035b3', refreshId: 'r', repoName: 'x' };
+  const group = (name, n) => ({ kind: 'function', name, files: Array.from({ length: n }, (_, i) => `src/${name}${i}.js`) });
+  const list = (over) => ({ mode: 'list', new: [], gone: [], belowRule: [], listed: 3, ...over });
+
+  it('no copies argument: the report is the one every consumer already gets', () => {
+    const { markdown } = renderDriftIssue(base);
+    assert.doesNotMatch(markdown, /recorded list|New copies|trend/i);
+    assert.match(markdown, /0 metrics fired for 4 weeks/);
+  });
+  it('score mode adds one line saying how to create the list, and keeps the old decision rule', () => {
+    const { markdown } = renderDriftIssue({ ...base, copies: { mode: 'score', new: null, gone: null, belowRule: null, listed: null } });
+    assert.match(markdown, /No recorded list of known copies/);
+    assert.match(markdown, /--update-copies-list/);
+    assert.match(markdown, /0 metrics fired for 4 weeks/);
+  });
+  it('list mode labels the score a trend and states its own rule', () => {
+    const { markdown } = renderDriftIssue({ ...base, copies: list() });
+    assert.match(markdown, /Drift score:\*\* 108 \/ threshold 20 \(a trend only/);
+    assert.match(markdown, /Red when any copy is new/);
+    assert.doesNotMatch(markdown, /0 metrics fired for 4 weeks/);
+  });
+  it('new copies come first, with the rename hint', () => {
+    const n = { ...group('f', 3), newFiles: ['src/f2.js'], possibleRenames: ['src/old.js'] };
+    const { markdown } = renderDriftIssue({ ...base, copies: list({ new: [n], gone: [group('g', 2)], belowRule: [group('h', 2)] }) });
+    assert.ok(markdown.indexOf('## New copies') < markdown.indexOf('## Recorded copies that are gone'));
+    assert.ok(markdown.indexOf('## Recorded copies that are gone') < markdown.indexOf('## Short copies in two files'));
+    assert.match(markdown, /\*\*f\*\* in 3 files, 1 new: `src\/f2\.js`; possible rename of `src\/old\.js`/);
+  });
+  it('a group of 1,000 files shows 10 and says "990 more"; 25 groups show 20 and say 5 more', () => {
+    const huge = { ...group('huge', 1000), newFiles: group('huge', 1000).files, possibleRenames: [] };
+    const { markdown } = renderDriftIssue({ ...base, copies: list({ new: [huge] }) });
+    assert.match(markdown, /and 990 more/);
+    assert.equal((markdown.match(/src\/huge\d+\.js/g) || []).length, 10);
+    const many = Array.from({ length: 25 }, (_, i) => ({ ...group(`n${i}`, 2), newFiles: group(`n${i}`, 2).files, possibleRenames: [] }));
+    const r = renderDriftIssue({ ...base, copies: list({ new: many }) }).markdown;
+    assert.match(r, /New copies \(these turn the check red\) \(25\)/);
+    assert.match(r, /and 5 more groups not shown/);
+    assert.equal((r.match(/\*\*n\d+\*\*/g) || []).length, 20);
+  });
+});

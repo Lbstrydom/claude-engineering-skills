@@ -561,7 +561,59 @@ function renderFreshnessLine(freshness, commitSha) {
   return `- **Index freshness:** unknown — ${escapeMarkdown(freshness.detail || 'not measured')}`;
 }
 
-export function renderDriftIssue({ drift, threshold, status, clusters = [], violations = [], generatedAt, commitSha, refreshId, repoName, symbolCount = null, store = null, freshness = null }) {
+/** Report limits for the copies sections (the `--json` output is always complete). */
+export const COPIES_REPORT_MAX_GROUPS = 20;
+export const COPIES_REPORT_MAX_FILES = 10;
+
+function renderCopyGroup(g, { renames = false } = {}) {
+  const shown = g.files.slice(0, COPIES_REPORT_MAX_FILES).map((f) => `\`${escapeMarkdown(f)}\``).join(', ');
+  const more = g.files.length > COPIES_REPORT_MAX_FILES ? ` and ${g.files.length - COPIES_REPORT_MAX_FILES} more` : '';
+  const rename = renames && g.possibleRenames?.length > 0
+    ? `; possible rename of ${g.possibleRenames.map((f) => `\`${escapeMarkdown(f)}\``).join(', ')} (edit that list entry if so)`
+    : '';
+  return `- \`${escapeMarkdown(g.kind)}\` **${escapeMarkdown(g.name)}** in ${g.total ?? g.files.length} files${g.total ? `, ${g.files.length} new` : ''}: ${shown}${more}${rename}`;
+}
+
+function renderCopyList(title, intro, groups, opts) {
+  const lines = ['', `## ${title} (${groups.length})`, '', intro, ''];
+  for (const g of groups.slice(0, COPIES_REPORT_MAX_GROUPS)) lines.push(renderCopyGroup(g, opts));
+  if (groups.length > COPIES_REPORT_MAX_GROUPS) lines.push(`- … and ${groups.length - COPIES_REPORT_MAX_GROUPS} more groups not shown here`);
+  return lines;
+}
+
+/**
+ * The copies sections of the drift report (docs/plans/drift-new-copies-rule.md section 2.4). New copies
+ * come first, because they are the only thing that turns the check red.
+ * @param {{mode: 'list'|'score', new?: Array, gone?: Array, belowRule?: Array, listed?: number}} copies
+ * @returns {string[]}
+ */
+export function renderCopiesSections(copies) {
+  if (!copies) return [];
+  if (copies.mode === 'score') {
+    return ['', '_No recorded list of known copies (`.audit-loop/duplicate-copies.json`): the score decides the colour. '
+      + 'Create the list with `npm run arch:drift -- --update-copies-list`, review it, and commit it; after the next index refresh only NEW copies turn this red._'];
+  }
+  const lines = [''];
+  lines.push(`- **Recorded copy groups:** ${copies.listed}   **New:** ${copies.new.length}   **Gone:** ${copies.gone.length}   **Short copies in two files:** ${copies.belowRule.length}`);
+  if (copies.new.length > 0) {
+    lines.push(...renderCopyList('New copies (these turn the check red)',
+      'Each group holds a file that the recorded list does not. Remove the copy, share the code, justify it with `@duplicate-justification`, or — as a reviewed edit — add the file to its entry in `.audit-loop/duplicate-copies.json`.',
+      copies.new.map((n) => ({ ...n, files: n.newFiles, total: n.files.length })), { renames: true }));
+  }
+  if (copies.gone.length > 0) {
+    lines.push(...renderCopyList('Recorded copies that are gone',
+      'These listed files no longer hold an identical copy, so the list can shrink (`npm run arch:drift -- --update-copies-list`). If one copy was edited, check the other.',
+      copies.gone));
+  }
+  if (copies.belowRule.length > 0) {
+    lines.push(...renderCopyList('Short copies in two files (listed, never red)',
+      'Under 6 lines and in exactly two production files: below the rule.', copies.belowRule));
+  }
+  return lines;
+}
+
+export function renderDriftIssue({ drift, threshold, status, clusters = [], violations = [], generatedAt, commitSha, refreshId, repoName, symbolCount = null, store = null, freshness = null, copies = null }) {
+  const listMode = copies?.mode === 'list';
   const TOP_CLUSTERS = 5;
   const top = clusters.slice(0, TOP_CLUSTERS);
   const tail = clusters.slice(TOP_CLUSTERS);
@@ -576,9 +628,10 @@ export function renderDriftIssue({ drift, threshold, status, clusters = [], viol
     ...[renderFreshnessLine(freshness, commitSha)].filter(Boolean),
     `- **Store:** ${store?.label ? `\`${escapeMarkdown(store.label)}\`` : 'unknown'}`,
     `- **Corpus measured:** ${Number.isFinite(symbolCount) ? `${symbolCount} symbols` : 'unknown — the score below describes an unknown number of symbols'}`,
-    `- **Drift score:** ${drift?.score ?? 0} / threshold ${threshold}`,
+    `- **Drift score:** ${drift?.score ?? 0} / threshold ${threshold}${listMode ? ' (a trend only: it decides nothing, except through layering violations)' : ''}`,
     `- **Duplication pairs:** ${drift?.duplication_pairs ?? drift?.duplicationPairs ?? 0}`,
     `- **Layering violations (dep-cruiser rules):** ${drift?.layering_violations ?? drift?.layeringViolations ?? 0}`,
+    ...renderCopiesSections(copies),
     '',
   ];
   if (top.length > 0) {
@@ -621,9 +674,14 @@ export function renderDriftIssue({ drift, threshold, status, clusters = [], viol
   }
   lines.push('## Decision rule');
   lines.push('');
-  lines.push('- 0 metrics fired for 4 weeks → consider raising threshold.');
-  lines.push('- 1 metric for 2 weeks → triage top cluster.');
-  lines.push('- 2+ metrics → schedule a refactor pass.');
+  if (listMode) {
+    lines.push('- Red when any copy is new (not in `.audit-loop/duplicate-copies.json`), or when 2 × layering violations is above the threshold.');
+    lines.push('- The score above is a trend and decides nothing.');
+  } else {
+    lines.push('- 0 metrics fired for 4 weeks → consider raising threshold.');
+    lines.push('- 1 metric for 2 weeks → triage top cluster.');
+    lines.push('- 2+ metrics → schedule a refactor pass.');
+  }
   const markdown = lines.join('\n');
   return { markdown, topClustersShown: top.length, longTailHidden: tail.length };
 }

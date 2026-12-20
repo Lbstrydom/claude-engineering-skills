@@ -10,8 +10,17 @@
  *   0 — green (or insufficient data)
  *   1 — trigger fired (drift score > threshold)
  *   2 — infra error (RPC failure, no Supabase, etc.)
- *   3 — UNMEASURED: the active index is not proven current, or a later refresh
- *       failed. No score is computed or printed.
+ *   3 — UNMEASURED: the active index is not proven current, a later refresh
+ *       failed, or (with a recorded copies list) the duplicate groups could not be
+ *       read in full. No verdict is printed.
+ *
+ * With `.audit-loop/duplicate-copies.json` committed (read at the snapshot's
+ * commit), red means "a NEW copy exists", not a score
+ * (docs/plans/drift-new-copies-rule.md). Without the file the score rule is unchanged.
+ *
+ * Usage:
+ *   node scripts/symbol-index/drift.mjs [--json] [--out FILE] [--min-lines N]
+ *   node scripts/symbol-index/drift.mjs --update-copies-list   (record or shrink the list; never grows it)
  *
  * @module scripts/symbol-index/drift
  */
@@ -34,6 +43,9 @@ import {
 import { resolveRepoIdentity } from '../lib/repo-identity.mjs';
 import { symbolIndexConfig } from '../lib/config.mjs';
 import { renderDriftIssue } from '../lib/arch-render.mjs';
+import { COPIES_LIST_PATH } from '../lib/symbol-index/copy-baseline.mjs';
+import { writeDriftRun, defaultDriftRunsDir } from '../lib/symbol-index/drift-run-record.mjs';
+import { DRIFT_STATUS, decideDriftStatus, loadCopies, updateCopiesList } from '../lib/symbol-index/drift-verdict.mjs';
 import { assessIndexFreshness } from './refresh-publish-guard.mjs';
 import { assessDriftMeasurability, renderUnmeasured } from '../lib/symbol-index/drift-measurability.mjs';
 import { makeGitRunner } from '../lib/worktree-identity.mjs';
@@ -54,12 +66,12 @@ import {
  * same change (audit R2 H2); leaving one of two sibling CLIs strict is the
  * inconsistency the finding names.
  */
-const KNOWN_FLAGS = ['--out', '--json', '--min-lines', '--selfcheck-relocation'];
+const KNOWN_FLAGS = ['--out', '--json', '--min-lines', '--update-copies-list', '--selfcheck-relocation'];
 
 function parseArgs(argv) {
   assertKnownFlags(argv, KNOWN_FLAGS, { cli: 'arch:drift' });
   assertNoOperandsAfterTerminator(argv, { cli: 'arch:drift' });
-  const args = { out: null, json: false, selfcheck: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
+  const args = { out: null, json: false, selfcheck: false, updateCopies: false, minLinesFlag: readMinLinesFlag(argv.slice(2)) };
   for (let i = 2; i < argv.length && argv[i] !== '--'; i++) {
     const [flag, inline] = splitInlineValue(argv[i]);
     if (inline !== null && flag !== '--out' && flag !== '--min-lines') {
@@ -83,6 +95,7 @@ function parseArgs(argv) {
       if (inline === null) i++;
     }
     else if (flag === '--json') args.json = true;
+    else if (flag === '--update-copies-list') args.updateCopies = true;
     else if (flag === '--selfcheck-relocation') args.selfcheck = true;
     else if (argv[i] === '--min-lines') { if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) i++; }
   }
@@ -93,13 +106,9 @@ function atomicWrite(file, content) {
   atomicWriteFileSync(file, content);
 }
 
-/**
- * Closed status set (docs/plans/symbol-index-pipeline-reliability-hardening.md
- * Theme 2), mirroring `GRAPH_STATUS`'s "unknown is NOT a synonym for
- * verified/green" doctrine — a missing/non-finite score must never read as
- * GREEN via silent coercion.
- */
-const DRIFT_STATUS = Object.freeze({ GREEN: 'GREEN', AMBER: 'AMBER', RED: 'RED', UNKNOWN: 'UNKNOWN' });
+// The closed status set (`DRIFT_STATUS`) and the one function that decides it live in
+// lib/symbol-index/drift-verdict.mjs, shared with the architecture map so the two cannot disagree.
+// A missing/non-finite score must never read as GREEN via silent coercion.
 
 // Single source for the pragma-reconciliation candidate-pool cap
 // (docs/plans/refactor-symbol-index.md D4/Phase 3). The query `limit` and
@@ -149,17 +158,11 @@ function isPragmaPoolCapped(totalCount) {
   return totalCount > PRAGMA_CANDIDATE_POOL_CAP;
 }
 
-function classify(driftScore, threshold) {
-  if (driftScore <= threshold * 0.5) return DRIFT_STATUS.GREEN;
-  if (driftScore <= threshold) return DRIFT_STATUS.AMBER;
-  return DRIFT_STATUS.RED;
-}
-
 // R1 audit M2: drift.mjs delegates rendering to lib/arch-render.mjs's
 // renderDriftIssue() so all three human surfaces (architecture-map.md,
 // drift sticky issue, neighbourhood callout) share one renderer. Local
 // renderMarkdown() removed.
-function renderMarkdownViaShared(drift, threshold, status, identity, clusters, commitSha, symbolCount, store, freshness) {
+function renderMarkdownViaShared(drift, threshold, status, identity, clusters, commitSha, symbolCount, store, freshness, copies) {
   const { markdown } = renderDriftIssue({
     drift,
     threshold,
@@ -184,6 +187,7 @@ function renderMarkdownViaShared(drift, threshold, status, identity, clusters, c
     refreshId: drift.refresh_id,
     repoName: identity.name,
     clusters,
+    copies,
     violations: [], // listed elsewhere; map references it
   });
   return markdown + '\n';
@@ -239,7 +243,8 @@ function resolveStoreGateExit({ repo, snap }) {
 /** The store and process edges `main` reads through — replaceable so the entry point is testable without a database. */
 const DEFAULT_DEPS = Object.freeze({
   initLearningStore, isCloudEnabled, getRepoIdByUuid, getActiveSnapshot, getLatestRefreshRun,
-  computeDriftScore, getActiveStoreDescriptor,
+  computeDriftScore, getActiveStoreDescriptor, getTopDuplicateClusters,
+  countSymbolsForSnapshot, listSymbolsForSnapshot,
   assessFreshness: ({ indexCommit }) => assessIndexFreshness({ run: makeGitRunner(process.cwd()), indexCommit }),
   stdout: (s) => process.stdout.write(s),
   stderr: (s) => process.stderr.write(s),
@@ -314,6 +319,34 @@ async function main(overrides = {}) {
     reportUnmeasured({ deps, args, identity, snap, freshness, verdict });
     return;
   }
+  // The recorded list of known copies, read at the snapshot's commit. No list: today's path, with no
+  // extra store call. A list: the duplicate groups are read in full or the run is unmeasured.
+  const root = deps.root ?? process.cwd();
+  const copiesLoad = await loadCopies({
+    root, commitSha: snap.commitSha ?? null, repoId: repo.id, refreshId: snap.refreshId,
+    getClusters: deps.getTopDuplicateClusters, readGroupsWhenAbsent: args.updateCopies, ...(deps.copiesIo ?? {}),
+  });
+  if (copiesLoad.kind === 'invalid') {
+    deps.stderr(`arch:drift: ${COPIES_LIST_PATH} at the snapshot's commit is invalid: ${copiesLoad.reason}. Exiting 2 (cannot verify): an unreadable list is neither empty nor absent. Fix or delete it.\n`);
+    process.exitCode = 2;
+    return;
+  }
+  if (copiesLoad.kind === 'unmeasured') {
+    reportUnmeasured({ deps, args, identity, snap, freshness, verdict: { reason: copiesLoad.reason, detail: copiesLoad.detail } });
+    return;
+  }
+  if (args.updateCopies) {
+    const r = updateCopiesList({ root, loaded: copiesLoad, ...(deps.copiesIo ?? {}) });
+    if (!r.ok) {
+      deps.stderr(`arch:drift: ${r.message}\n`);
+      process.exitCode = 2;
+      return;
+    }
+    deps.stdout(`arch:drift: ${r.changed ? (r.created ? 'recorded' : 'shrank') : 'left unchanged'} ${COPIES_LIST_PATH} (${r.entries} entries). Review it and commit it; the next index refresh on the default branch makes it count.\n`);
+    return;
+  }
+  const listMode = copiesLoad.kind === 'list';
+
   let drift;
   let floorUnsupported = false;
   const scoreWith = (minLines) => deps.computeDriftScore({
@@ -358,9 +391,9 @@ async function main(overrides = {}) {
   // it, and never silently becomes 0 (which reads as an empty snapshot).
   let symbolCount = null;
   try {
-    symbolCount = await countSymbolsForSnapshot({ repoId: repo.id, refreshId: snap.refreshId });
+    symbolCount = await deps.countSymbolsForSnapshot({ repoId: repo.id, refreshId: snap.refreshId });
   } catch (err) {
-    process.stderr.write(`arch:drift: symbol count failed (report will say unknown): ${err.message}\n`);
+    deps.stderr(`arch:drift: symbol count failed (report will say unknown): ${err.message}\n`);
   }
   // Read the DSN back through the same resolver the pool used, so the report
   // names the store the query actually went to rather than a re-derivation.
@@ -376,19 +409,28 @@ async function main(overrides = {}) {
   // computed as a plain value, never an early `return` — this line sits
   // inside main() itself, and an early return here would skip the
   // markdown render + stdout emission entirely (round-3 H1's real bug).
-  const status = Number.isFinite(drift.score) ? classify(drift.score, threshold) : DRIFT_STATUS.UNKNOWN;
+  const decision = decideDriftStatus(listMode
+    ? { mode: 'list', newCopies: copiesLoad.assessment.new.length, violations: drift?.layering_violations, score: drift?.score, threshold }
+    : { mode: 'score', score: drift?.score, threshold });
+  const status = decision.status;
+  const copies = listMode
+    ? { mode: 'list', new: copiesLoad.assessment.new, gone: copiesLoad.assessment.gone, belowRule: copiesLoad.assessment.belowRule, listed: copiesLoad.assessment.listed }
+    : { mode: 'score', new: null, gone: null, belowRule: null, listed: null };
 
   // Surface the top duplicate clusters for the issue body. Best-effort —
   // if the RPC fails (e.g. older Supabase without the migration applied),
   // render still proceeds with empty clusters.
   let rawClusters = [];
-  try {
-    rawClusters = await getTopDuplicateClusters({
-      repoId: repo.id, refreshId: snap.refreshId, limit: 20,
-      minLines: floorUnsupported ? 0 : resolvedFloor.minLines,
-    });
-  } catch (err) {
-    process.stderr.write(`arch:drift: top_duplicate_clusters failed (continuing without): ${err.message}\n`);
+  // In list mode the copies sections replace the score's cluster list, and it is not asked for.
+  if (!listMode) {
+    try {
+      rawClusters = await deps.getTopDuplicateClusters({
+        repoId: repo.id, refreshId: snap.refreshId, limit: 20,
+        minLines: floorUnsupported ? 0 : resolvedFloor.minLines,
+      });
+    } catch (err) {
+      deps.stderr(`arch:drift: top_duplicate_clusters failed (continuing without): ${err.message}\n`);
+    }
   }
 
   // Adapt to the shape renderDriftIssue expects: {label, similarity,
@@ -433,10 +475,10 @@ async function main(overrides = {}) {
       // emit exactly the false "unresolved pragma" warnings the cap exists to
       // prevent, so an unknown total skips reconciliation rather than guessing.
       const totalCount = symbolCount;
-      const symbols = await listSymbolsForSnapshot({ repoId: repo.id, refreshId: snap.refreshId, limit: PRAGMA_CANDIDATE_POOL_CAP });
+      const symbols = await deps.listSymbolsForSnapshot({ repoId: repo.id, refreshId: snap.refreshId, limit: PRAGMA_CANDIDATE_POOL_CAP });
       const capped = isPragmaPoolCapped(totalCount);
       if (capped) {
-        process.stderr.write(`arch:drift: showing ${PRAGMA_CANDIDATE_POOL_CAP} of ${totalCount ?? 'an unknown number of'} symbols in this cluster analysis (capped)\n`);
+        deps.stderr(`arch:drift: showing ${PRAGMA_CANDIDATE_POOL_CAP} of ${totalCount ?? 'an unknown number of'} symbols in this cluster analysis (capped)\n`);
       }
       // Gemini final-gate finding (round 1): this candidate pool feeds
       // pragma reconciliation below, NOT the rendered drift score/cluster
@@ -466,20 +508,20 @@ async function main(overrides = {}) {
       }
     }
   } catch (err) {
-    process.stderr.write(`arch:drift: pragma reconciliation skipped: ${err.message}\n`);
+    deps.stderr(`arch:drift: pragma reconciliation skipped: ${err.message}\n`);
   }
 
   // The floor's state is part of the verdict's evidence: an un-applied or
   // unreadable floor must be visible in the issue body, not only in stderr.
   excludedNote += `\n${renderFloorLines(floor).join('\n').trim()}\n`;
-  const md = renderMarkdownViaShared(drift, threshold, status, identity, clusters, snap.commitSha ?? null, symbolCount, store, freshness) + excludedNote + renderStalePragmaSection(stalePragmas) + ambiguousUnresolvedSection;
+  const md = renderMarkdownViaShared(drift, threshold, status, identity, clusters, snap.commitSha ?? null, symbolCount, store, freshness, copies) + excludedNote + renderStalePragmaSection(stalePragmas) + ambiguousUnresolvedSection;
 
   // `symbolCount`/`store` ride in the JSON envelope for the same reason they
   // ride in the markdown: a policy gate reading this cannot otherwise tell a
   // clean repo from a near-empty snapshot in the wrong database. `store` is the
   // publishable descriptor (fingerprint + db name), never a hostname.
-  if (args.json) process.stdout.write(JSON.stringify({ drift, threshold, status, stalePragmas, symbolCount, store, freshness }, null, 2) + '\n');
-  else process.stdout.write(md);
+  if (args.json) deps.stdout(JSON.stringify({ drift, threshold, status, copies, stalePragmas, symbolCount, store, freshness }, null, 2) + '\n');
+  else deps.stdout(md);
 
   // round-1 M1: an unwritable --out path (bad dir, full disk, permissions)
   // must not read the same as an ordinary RED/AMBER/GREEN result — the
@@ -493,18 +535,30 @@ async function main(overrides = {}) {
       atomicWrite(args.out, md);
     } catch (err) {
       outWriteFailed = true;
-      process.stderr.write(`arch:drift: report generated but writing --out file ${args.out} failed: ${err.message}\n`);
+      deps.stderr(`arch:drift: report generated but writing --out file ${args.out} failed: ${err.message}\n`);
     }
   }
 
-  process.stderr.write(`arch:drift: status=${status} score=${drift.score}/${threshold}\n`);
+  deps.stderr(`arch:drift: status=${status} score=${drift.score}/${threshold} rule=${copies.mode}${listMode ? ` new=${copies.new.length}` : ''}\n`);
   // `process.exitCode` (not `process.exit()`) — avoids truncating the
   // stdout write above before the event loop flushes it on a piped stdout
   // (D3). Exit-code contract: UNKNOWN behaves exactly like GREEN/AMBER (0)
   // — it is reported, never gating; only RED is non-zero. A failed --out
   // write is an infra-level failure (mirrors the RPC-failure exit(2)
   // convention above) and takes precedence over the status-driven code.
-  process.exitCode = outWriteFailed ? 2 : (status === DRIFT_STATUS.RED ? 1 : 0);
+  process.exitCode = outWriteFailed ? 2 : decision.exitCode;
+
+  // Only a MEASURED result counts as a run (docs/plans/drift-new-copies-rule.md section 2.5): exit 0 or 1 with a
+  // readable score. Unmeasured, UNKNOWN and failed runs write nothing, so the record always means "the last time
+  // this was really measured". A failed write warns and keeps the result; the missing update then shows up in
+  // `drift-run-check`.
+  if ((process.exitCode === 0 || process.exitCode === 1) && status !== DRIFT_STATUS.UNKNOWN) {
+    const rec = writeDriftRun({
+      dir: deps.driftRunsDir ?? defaultDriftRunsDir(), repo: identity.name, status,
+      refreshId: snap.refreshId, commitSha: snap.commitSha ?? null,
+    });
+    if (!rec.ok) deps.stderr(`arch:drift: could not record this run (${rec.error}); the drift-run check will report it as missing\n`);
+  }
 }
 
 export const _internals = { main, atomicWrite, parseArgs, PRAGMA_CANDIDATE_POOL_CAP, isPragmaPoolCapped, resolveStoreGateExit };
