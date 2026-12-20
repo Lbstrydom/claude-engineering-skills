@@ -14,6 +14,7 @@ import { normalizePath } from '../file-io.mjs';
 import { computePassLimits } from '../robustness.mjs';
 import { getPassPrompt, safeCallGPT } from './llm-helpers.mjs';
 import { runDuplicationAnalysis, isEligibleChange } from './duplication-detector.mjs';
+import { redactSecrets } from '../sensitive-egress-gate.mjs';
 import { reviewPairs } from './duplication-review.mjs';
 import { waveEligibility, ineligibleReason, eligibilityNote, waveRecord } from './wave-eligibility.mjs';
 import {
@@ -101,7 +102,7 @@ export async function runDuplicationPass({
     } else if (report.state === 'unavailable') {
       waveRan = 'unavailable';
       waveReason = report.reason;
-      process.stderr.write(`  Duplication: SKIPPED (unavailable — ${report.reason})\n`);
+      process.stderr.write(redactSecrets(`  Duplication: SKIPPED (unavailable — ${report.reason})\n`));
       dupSummary = `Duplication: SKIPPED (unavailable — ${report.reason})`;
     } else if (report.state === 'failed') {
       waveRan = 'errored';
@@ -167,7 +168,7 @@ export async function runDuplicationPass({
     }
   } catch (err) {
     // Still fail-open — a wave must never abort the audit. Name and stack go to stderr; only a code leaves this function.
-    process.stderr.write(`  Duplication: unexpected ${err?.name || 'Error'} — ${err?.message}\n${err?.stack ? `${err.stack}\n` : ''}`);
+    process.stderr.write(redactSecrets(`  Duplication: unexpected ${err?.name || 'Error'} — ${err?.message}\n${err?.stack ? `${err.stack}\n` : ''}`));
     dupFindings = [buildDetectorFailedFinding('INTERNAL')];
     dupSummary = 'Duplication: unexpected error — see finding.';
     waveRan = 'errored';

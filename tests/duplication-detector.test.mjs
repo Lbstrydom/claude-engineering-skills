@@ -437,3 +437,76 @@ describe('no store, provider or subprocess', () => {
     }
   });
 });
+
+describe('the old path of a renamed file is classified before git is asked for it', () => {
+  const sym = { path: 'a.mjs', name: 'foo', kind: 'function', startLine: 1, endLine: 9, signatureHash: 'h', tokenCount: 60, tokens: ['x'], words: [], calls: [], identity: 'i', justification: null, excerpt: '' };
+  const run1 = async (previousPath) => {
+    let asked = 0;
+    const r = await runDuplicationAnalysis({
+      repoRoot: '/repo', auditBaseCommit: 'HEAD', changedFiles: [{ status: 'renamed', currentPath: 'a.mjs', previousPath }],
+      adapters: {
+        async loadFileSymbols() { return { status: 'ok', symbols: [sym] }; },
+        async loadSymbols() { return { symbols: [sym], excluded: 0, gaps: [], degraded: false }; },
+        async gitShowAtRevision() { asked++; return { ok: true, content: 'export function foo() {}' }; },
+        async parseSymbols() { return []; },
+      },
+    });
+    return { r, asked };
+  };
+  it('a sensitive old path is never handed to git; the file is a gap, so the wave is unmeasured', async () => {
+    for (const old of ['secrets/old.mjs', '.env.production', 'config/credentials.json']) {
+      const { r, asked } = await run1(old);
+      assert.equal(asked, 0, old);
+      assert.equal(r.coverage.gaps, 1, old);
+      assert.equal(r.coverage.unmeasured, true, old);
+    }
+  });
+  it('control: an ordinary old path is read, and is no gap', async () => {
+    const { r, asked } = await run1('src/old.mjs');
+    assert.equal(asked, 1);
+    assert.equal(r.coverage.gaps, 0);
+  });
+});
+
+describe('a base file with a syntax error is a gap, not a clean base', () => {
+  it('the base side counts as a gap, so the wave is unmeasured', async () => {
+    const root = repo({ 'a.mjs': 'export function foo(a) {\n  const b = ;\n  return b;\n}\n', 'keep.mjs': S.SUM_PRICES });
+    write(root, { 'a.mjs': S.PARSE_ROWS });
+    const r = await run(root, modified('a.mjs'));
+    assert.equal(r.coverage.gaps, 1);
+    assert.equal(r.coverage.unmeasured, true);
+  });
+});
+
+describe('eligibility is one predicate', () => {
+  it('drift-exempt and query-excluded files are not eligible; a plain one is', () => {
+    const e = (p) => isEligibleChange({ status: 'modified', currentPath: p });
+    assert.equal(e('scripts/lib/agents-md-ablation/x.mjs'), false);
+    assert.equal(e('tests/fixtures/anchor-contract/files/x.mjs'), false);
+    assert.equal(e('tests/arch-intent-adapter-java.test.mjs'), false);
+    assert.equal(e('scripts/lib/rng.mjs'), true);
+  });
+  it('a change holding only exempt files reaches the analysis as nothing to examine', async () => {
+    const r = await runDuplicationAnalysis({ repoRoot: '/repo', auditBaseCommit: 'HEAD', changedFiles: [{ status: 'modified', currentPath: 'scripts/lib/agents-md-ablation/x.mjs' }], adapters: { loadFileSymbols: async () => { throw new Error('must not read'); } } });
+    assert.equal(r.state, 'clean');
+  });
+});
+
+describe('detector error text is redacted', () => {
+  it('a key-shaped string in a failure never reaches stderr', async () => {
+    const captureStderr = async (fn) => {
+      const orig = process.stderr.write.bind(process.stderr);
+      let text = '';
+      process.stderr.write = (c) => { text += String(c); return true; };
+      try { return { res: await fn(), text }; } finally { process.stderr.write = orig; }
+    };
+    // Built at run time: no secret-shaped literal is committed.
+    const fakeKey = () => `${'AKIA'}${'ABCDEFGHIJKLMNOP'}`;
+    
+    const key = fakeKey();
+    const { text, res } = await captureStderr(() => runDuplicationAnalysis({ repoRoot: '/repo', auditBaseCommit: 'HEAD', changedFiles: [{ status: 'added', currentPath: 'a.mjs' }], adapters: { loadFileSymbols: async () => { throw new Error(`boom ${key}`); } } }));
+    assert.equal(res.state, 'failed');
+    assert.match(text, /failed:/, 'vacuous-pass guard');
+    assert.ok(!text.includes(key));
+  });
+});

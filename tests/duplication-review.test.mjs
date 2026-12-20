@@ -192,3 +192,43 @@ describe('the system prompt matches what can reach the reviewer', () => {
     assert.doesNotMatch(text, /For two test files/);
   });
 });
+
+describe('reviewPairs — what a reply may say', () => {
+  it('a decision other than keep or drop makes the whole batch unreviewed', async () => {
+    const out = await reviewPairs(pairs(2), { repoRoot: REPO, callReviewer: reviewer((ids) => ({ decisions: keepAll(ids).map((d) => ({ ...d, decision: 'maybe' })) })).call });
+    assert.equal(out.kept.length + out.dropped.length, 0);
+    assert.equal(out.unreviewed.length, 2);
+    assert.equal(validateDecisions(keepAll(['a']).map((d) => ({ ...d, decision: undefined })), ['a']), 'bad decision');
+    assert.equal(validateDecisions(keepAll(['a']), ['a']), null, 'control');
+  });
+
+  it('batchSize falls back to the default unless it is a positive integer', async () => {
+    for (const bad of [0, -3, 2.5, NaN, '4', null]) {
+      const r = reviewer((ids) => ({ decisions: keepAll(ids) }));
+      await reviewPairs(pairs(20), { repoRoot: REPO, callReviewer: r.call, batchSize: bad });
+      assert.deepEqual(r.sent.map((s) => s.count), [15, 5], `batchSize ${String(bad)}`);
+    }
+    const r = reviewer((ids) => ({ decisions: keepAll(ids) }));
+    await reviewPairs(pairs(5), { repoRoot: REPO, callReviewer: r.call, batchSize: 2 });
+    assert.deepEqual(r.sent.map((s) => s.count), [2, 2, 1], 'control: a valid size is honoured');
+  });
+});
+
+describe('reviewPairs — error text is redacted before it is written', () => {
+  it('a key-shaped string in the reviewer error never reaches stderr', async () => {
+    const captureStderr = async (fn) => {
+      const orig = process.stderr.write.bind(process.stderr);
+      let text = '';
+      process.stderr.write = (c) => { text += String(c); return true; };
+      try { return { res: await fn(), text }; } finally { process.stderr.write = orig; }
+    };
+    // Built at run time: no secret-shaped literal is committed.
+    const fakeKey = () => `${'AKIA'}${'ABCDEFGHIJKLMNOP'}`;
+    
+    const key = fakeKey();
+    const r = reviewer(() => new Error(`provider said ${key}`));
+    const { text } = await captureStderr(() => reviewPairs(pairs(1), { repoRoot: REPO, callReviewer: r.call }));
+    assert.match(text, /reviewer call failed/, 'vacuous-pass guard: the line was written');
+    assert.ok(!text.includes(key));
+  });
+});

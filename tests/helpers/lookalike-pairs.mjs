@@ -15,3 +15,11 @@ export function fakePair(over = {}) {
     ...rest,
   };
 }
+
+/**
+ * What the detector hands the pass when it found one look-alike pair. Both sides name the same real file: the review's path
+ * gate resolves real files, and the callers test the wiring, not the matcher.
+ */
+export function syntheticDuplicationReport(file) {
+  return { state: 'findings', deterministicFindings: [], pairs: [fakePair({ a: { path: file }, b: { path: file } })], coverage: null };
+}

@@ -37,7 +37,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeStubClient } from './helpers/fixtures.mjs';
-import { fakePair } from './helpers/lookalike-pairs.mjs';
+import { syntheticDuplicationReport } from './helpers/lookalike-pairs.mjs';
 
 process.env.AUDIT_EXPORTS_FOR_TESTS = '1';
 const _priorEnv = {
@@ -91,16 +91,6 @@ const baseOpts = (pass) => ({
   noTools: true, noDebtLedger: true, noLedger: true, scopeMode: 'plan',
 });
 
-/** Wave 5's detector shape — one look-alike pair that reaches the reviewer. */
-function syntheticDuplicationReport() {
-  return {
-    state: 'findings',
-    deterministicFindings: [],
-    pairs: [fakePair({ a: { path: BACKEND_FILE }, b: { path: BACKEND_FILE } })],
-    coverage: null,
-  };
-}
-
 /** Wave 6's detector shape — one egress-safe trapped-statement candidate. */
 function syntheticAdjacencyFacts({ safe = true } = {}) {
   return {
@@ -148,7 +138,7 @@ describe('wave usage accounting — a bouncer call must reach _usage', () => {
     });
     const result = await runMultiPassCodeAudit(client, PLAN_CONTENT, '', false, null, '', {
       ...baseOpts('duplication'),
-      __runDuplicationAnalysis: async () => syntheticDuplicationReport(),
+      __runDuplicationAnalysis: async () => syntheticDuplicationReport(BACKEND_FILE),
     });
 
     assert.equal(state.calls, 1, 'vacuous-pass guard: the duplication bouncer must actually have been called');

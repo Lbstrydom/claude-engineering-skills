@@ -13,7 +13,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import {
   PRAGMA_RE,
-  findPragmaAbove,
+  parsePragmaLine,
   findRepoPragmas,
   resolvePragmasToDefinitions,
   parseGitGrepPragmaRecord,
@@ -473,17 +473,16 @@ describe('splitGitGrepRecords — a filename containing a newline', () => {
   });
 });
 
-describe('findPragmaAbove — the pragma on the lines just above a declaration', () => {
-  const PRAGMA = '// @duplicate-justification: target=a.mjs:foo reason=separate runtime';
-  it('finds it directly above, and up to four lines above', () => {
-    for (const gap of [0, 1, 2]) {
-      const lines = [PRAGMA, ...Array(gap).fill(''), 'function bar() {}'];
-      assert.deepEqual(findPragmaAbove(lines, lines.length), { target: { file: 'a.mjs', symbolName: 'foo' }, reason: 'separate runtime' });
-    }
+describe('parsePragmaLine — the one validated parse of a pragma line', () => {
+  it('parses a real pragma', () => {
+    assert.deepEqual(parsePragmaLine('// @duplicate-justification: target=a.mjs:foo reason=separate runtime'), { targetFile: 'a.mjs', targetSymbol: 'foo', reason: 'separate runtime' });
+    assert.equal(parsePragmaLine('  # @duplicate-justification: target=a.py:foo reason=other lang')?.targetFile, 'a.py');
   });
-  it('takes text as well as lines, and returns null when the pragma is out of reach (control)', () => {
-    assert.equal(findPragmaAbove(`${PRAGMA}\nfunction bar() {}`, 2).target.symbolName, 'foo');
-    const far = [PRAGMA, '', '', '', '', '', 'function bar() {}'];
-    assert.equal(findPragmaAbove(far, far.length), null);
+  it('refuses a blank reason, and a placeholder file or symbol', () => {
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=a.mjs:foo reason=   '), null);
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=<file>:foo reason=why'), null);
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=a.mjs:<symbol> reason=why'), null);
+    assert.equal(parsePragmaLine('// @duplicate-justification: target=${file}:foo reason=why'), null);
+    assert.equal(parsePragmaLine('const x = "// @duplicate-justification: target=a.mjs:foo reason=why";'), null, 'mid-line text is not a pragma');
   });
 });

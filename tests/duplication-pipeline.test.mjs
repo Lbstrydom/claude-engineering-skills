@@ -21,7 +21,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeStubClient } from './helpers/fixtures.mjs';
-import { fakePair } from './helpers/lookalike-pairs.mjs';
+import { syntheticDuplicationReport } from './helpers/lookalike-pairs.mjs';
 
 process.env.AUDIT_EXPORTS_FOR_TESTS = '1';
 const _priorEnv = {
@@ -86,24 +86,13 @@ describe('duplication wave — pass registration and --passes gating', () => {
   });
 });
 
-function syntheticFindingsReport() {
-  // The review reads the excerpts captured at parse time, but its path gate resolves the real files, so both paths exist.
-  // Both sides are the same real fixture file: this test exercises the PIPELINE WIRING, not the matcher.
-  return {
-    state: 'findings',
-    deterministicFindings: [],
-    pairs: [fakePair({ a: { path: BACKEND_FILE }, b: { path: BACKEND_FILE } })],
-    coverage: null,
-  };
-}
-
 describe('duplication wave — state:findings reaches the reviewer and flips convergence (round-1 code-audit M25/M26 fix)', () => {
   it('a bouncer "keep" decision produces a MEDIUM finding with is_quick_fix:true that blocks convergence', async () => {
     const stub = makeStubClient({
       duplication_bouncer: { decisions: [{ candidateId: 'dup-synth1', decision: 'keep', severity: 'MEDIUM', rationale: 'same responsibility' }] },
     });
     const result = await runMultiPassCodeAudit(stub, PLAN_CONTENT, '', false, null, '', {
-      ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticFindingsReport(),
+      ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticDuplicationReport(BACKEND_FILE),
     });
     const dupFindings = result.findings.filter((f) => f.category?.startsWith('[Duplication]'));
     assert.equal(dupFindings.length, 1);
@@ -123,7 +112,7 @@ describe('duplication wave — state:findings reaches the reviewer and flips con
       duplication_bouncer: { decisions: [{ candidateId: 'dup-synth1', decision: 'drop', severity: 'MEDIUM', rationale: 'coincidental' }] },
     });
     const result = await runMultiPassCodeAudit(stub, PLAN_CONTENT, '', false, null, '', {
-      ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticFindingsReport(),
+      ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticDuplicationReport(BACKEND_FILE),
     });
     const dupFindings = result.findings.filter((f) => f.category?.startsWith('[Duplication]'));
     assert.equal(dupFindings.length, 0);
@@ -134,7 +123,7 @@ describe('duplication wave — state:findings reaches the reviewer and flips con
       duplication_bouncer: { decisions: [] }, // exact-id validation rejects this as incomplete
     });
     const result = await runMultiPassCodeAudit(stub, PLAN_CONTENT, '', false, null, '', {
-      ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticFindingsReport(),
+      ...BASE_OPTS, __runDuplicationAnalysis: async () => syntheticDuplicationReport(BACKEND_FILE),
     });
     const dupFindings = result.findings.filter((f) => f.category?.startsWith('[Duplication]'));
     // The pair is near-identical and big enough to stand on its own, so it is kept without a verdict, beside ONE control finding.

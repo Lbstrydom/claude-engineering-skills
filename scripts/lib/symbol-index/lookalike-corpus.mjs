@@ -17,10 +17,9 @@ import { readAdmittedSource, READ_OUTCOME } from './admitted-read.mjs';
 import { enumerateFilesWithOwnership } from './file-enumeration.mjs';
 import { isThinDelegate } from './thin-delegate.mjs';
 import { signatureHash } from '../symbol-index.mjs';
-import { findPragmaAbove } from '../duplicate-justification-pragma.mjs';
+import { parsePragmaLine, resolvePragmasToDefinitions } from '../duplicate-justification-pragma.mjs';
 
-/** Only what the TypeScript parser reads; `.vue`/`.svelte` and Python are outside this corpus. */
-/** Extensions the parser reads: the one definition, shared with callers that pre-filter paths. */
+/** What the TypeScript parser reads, and the one definition callers pre-filter paths with; `.vue`/`.svelte` and Python are outside this corpus. */
 export const SOURCE_EXT_RE = /\.(m?[jt]sx?|c[jt]s)$/;
 const EXCERPT_PADDING_LINES = 2;
 export const EXCERPT_MAX_CHARS = 3000;
@@ -95,6 +94,8 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
   // such run; kept so the scores stay equal to the measured ones.
   const kinds = wrapped ? ['const', '='] : [];
   const exact = [];
+  const localIds = new Map(); // locals numbered by first appearance, so `a - b` and `b - a` differ while a consistent rename does not
+  const localId = (t) => { if (!localIds.has(t)) localIds.set(t, localIds.size); return `v${localIds.get(t)}`; };
   const words = new Set();
   const strings = new Set([K.StringLiteral, K.NoSubstitutionTemplateLiteral, K.TemplateHead, K.TemplateMiddle, K.TemplateTail]);
   const walk = (n) => {
@@ -104,11 +105,12 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
       if (!t) return;
       if (dropExport && n.parent === root && (n.kind === K.ExportKeyword || n.kind === K.DefaultKeyword)) return;
       if (n.kind === K.Identifier) {
-        if (t === name) return;
         const prop = n.parent?.kind === K.PropertyAccessExpression && n.parent.name === n;
+        // The symbol's own name is left out, except as a property: `x.parse` inside `parse` is real content for `exact`.
+        if (t === name) { if (prop) exact.push(`.${t}`); return; }
         const local = !prop && locals.has(t);
         kinds.push(local ? 'v' : prop ? `.${t}` : 'I');
-        exact.push(local ? 'v' : prop ? `.${t}` : `I:${t}`);
+        exact.push(local ? localId(t) : prop ? `.${t}` : `I:${t}`);
         if (!local) words.add(t);
       } else if (strings.has(n.kind)) {
         kinds.push('S'); exact.push(t);
@@ -131,6 +133,29 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
 }
 
 /**
+ * Which declaration each pragma in the file justifies, by the module's own resolution rules: the next declaration within the
+ * gap limit, and a declaration claimed by more than one pragma is justified by none. Resolved against EVERY declaration
+ * (thin delegates included), so a pragma above a skipped delegate is never handed to the function after it.
+ * @returns {Map<number, {target:{file:string, symbolName:string}, reason:string}>} declaration index -> justification
+ */
+function justificationsOf(lines, decls) {
+  const FILE = '';
+  const pragmas = [];
+  lines.forEach((line, i) => {
+    const p = parsePragmaLine(line);
+    if (p) pragmas.push({ pragmaFile: FILE, pragmaLine: i + 1, ...p });
+  });
+  const out = new Map();
+  if (pragmas.length === 0) return out;
+  const candidates = decls.map((d, i) => ({ filePath: FILE, symbolName: d.name, kind: d.kind, startLine: d.startLine, definitionId: String(i) }));
+  for (const r of resolvePragmasToDefinitions(pragmas, candidates).resolved) {
+    const cut = r.target.indexOf(':');
+    out.set(Number(r.definitionId), { target: { file: r.target.slice(0, cut), symbolName: r.target.slice(cut + 1) }, reason: r.reason });
+  }
+  return out;
+}
+
+/**
  * Parse one file's text into its top-level symbols. Thin one-call delegates are skipped, as the symbol index skips them.
  *
  * @param {string} filePath repo-relative, forward slashes
@@ -142,21 +167,25 @@ function featuresOf(ts, sf, { root, name, dropExport, kind }) {
 export async function parseSymbols(filePath, text) {
   const ts = await loadTypeScript();
   const sf = ts.createSourceFile(filePath, text, ts.ScriptTarget.ESNext, true);
+  // createSourceFile recovers from syntax errors instead of throwing; a recovered tree would be compared as if it were the file.
+  if (sf.parseDiagnostics?.length > 0) throw Object.assign(new Error(`${filePath}: ${sf.parseDiagnostics.length} syntax error(s)`), { code: 'PARSE_FAILED' });
   const lines = text.split('\n');
+  const decls = declarationsOf(ts, sf).map((d) => ({ ...d, startLine: sf.getLineAndCharacterOfPosition(d.node.getStart(sf)).line + 1 }));
+  const justifications = justificationsOf(lines, decls);
   const symbols = [];
-  for (const d of declarationsOf(ts, sf)) {
-    if (d.kind === 'function' && isThinDelegate(d.bodyText)) continue;
-    const startLine = sf.getLineAndCharacterOfPosition(d.node.getStart(sf)).line + 1;
+  decls.forEach((d, i) => {
+    if (d.kind === 'function' && isThinDelegate(d.bodyText)) return;
+    const { startLine } = d;
     const endLine = sf.getLineAndCharacterOfPosition(d.node.end).line + 1;
     const f = featuresOf(ts, sf, d);
     symbols.push({
       path: filePath, name: d.name, kind: d.kind, startLine, endLine,
       signatureHash: signatureHash({ symbolName: d.name, signature: d.signature, bodyText: d.bodyText }),
       excerpt: lines.slice(Math.max(0, startLine - 1 - EXCERPT_PADDING_LINES), Math.min(lines.length, endLine + EXCERPT_PADDING_LINES)).join('\n').slice(0, EXCERPT_MAX_CHARS),
-      justification: findPragmaAbove(lines, startLine),
+      justification: justifications.get(i) ?? null,
       tokens: f.kinds, tokenCount: f.kinds.length - f.wrapperTokens, words: f.words, calls: f.calls, identity: f.identity,
     });
-  }
+  });
   return symbols;
 }
 

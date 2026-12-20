@@ -15,6 +15,8 @@ import { loadSymbols, loadFileSymbols, parseSymbols, findNameInFile, SOURCE_EXT_
 import { buildWeights, findLookalikes, scorePair, symbolKey } from '../symbol-index/lookalike-search.mjs';
 import { isDuplicationQueryExcluded, DETECTOR_FAILURE_CODES } from './duplication-report.mjs';
 import { isTestFile } from './path-classifiers.mjs';
+import { classifyPath } from '../sensitive-paths.mjs';
+import { redactSecrets } from '../sensitive-egress-gate.mjs';
 
 /** An identical pair with at least one production file must carry at least this many tokens on each side (shorter ones were type guards and path helpers). */
 export const IDENTICAL_MIN_TOKENS = 45;
@@ -23,7 +25,7 @@ export const IDENTICAL_MIN_LINES_TESTS = 6;
 /** A copy edited since the base: the base scored at least this against the match and the new one scores lower. */
 export const DIVERGED_BASE_OVERLAP = 0.85;
 
-function log(msg) { process.stderr.write(`  [duplication-detector] ${msg}\n`); }
+function log(msg) { process.stderr.write(redactSecrets(`  [duplication-detector] ${msg}\n`)); }
 
 const includePath = (p) => !isDuplicationQueryExcluded(p) && !isDriftPathExempt(p);
 const lineCount = (s) => s.endLine - s.startLine + 1;
@@ -35,11 +37,11 @@ function defaultAdapters() {
   };
 }
 
+/** The one eligibility predicate: a non-deleted JS/TS file that neither the query exclusions nor the drift exemptions rule out. */
 export function isEligibleChange(entry) {
   if (entry.status === 'deleted') return false;
   const p = entry.currentPath;
-  if (isDuplicationQueryExcluded(p)) return false;
-  return SOURCE_EXT_RE.test(p);
+  return SOURCE_EXT_RE.test(p) && includePath(p);
 }
 
 /** `test-copies-production` (one side is a test), `test-helper` (both), `production` (neither). */
@@ -85,7 +87,7 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
     if (!isSafeGitRevision(auditBaseCommit)) {
       return { state: 'unavailable', reason: `refusing unsafe auditBaseCommit: ${JSON.stringify(String(auditBaseCommit)).slice(0, 80)}`, ...none };
     }
-    const eligible = (changedFiles || []).filter((e) => isEligibleChange(e) && includePath(e.currentPath));
+    const eligible = (changedFiles || []).filter(isEligibleChange);
     if (eligible.length === 0) return { state: 'clean', ...none };
 
     // ── Changed functions: the working tree against the base, both parsed in memory ──
@@ -100,13 +102,19 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
       let baseSyms = [];
       if (entry.status === 'modified' || entry.status === 'renamed' || entry.status === 'copied') {
         const basePath = entry.previousPath || entry.currentPath;
-        const shown = await a.gitShowAtRevision(repoRoot, auditBaseCommit, basePath);
-        if (!shown.ok) {
-          if (shown.error.code !== 'BAD_REVISION') throw new DetectorError('GIT_SHOW_FAILED', new Error(shown.error.message));
+        // The old path of a renamed file is not on disk, so only its NAME can be classified. A sensitive name is never handed to
+        // git: the function is treated as having no base, and the file counts as a gap (the comparison is incomplete).
+        if (typeof basePath !== 'string' || basePath === '' || classifyPath(basePath) === 'sensitive') {
+          gaps++;
         } else {
-          try { baseSyms = await a.parseSymbols(basePath, shown.content); } catch (err) {
-            if (err?.code === 'PARSER_UNAVAILABLE') throw err;
-            gaps++;
+          const shown = await a.gitShowAtRevision(repoRoot, auditBaseCommit, basePath);
+          if (!shown.ok) {
+            if (shown.error.code !== 'BAD_REVISION') throw new DetectorError('GIT_SHOW_FAILED', new Error(shown.error.message));
+          } else {
+            try { baseSyms = await a.parseSymbols(basePath, shown.content); } catch (err) {
+              if (err?.code === 'PARSER_UNAVAILABLE') throw err;
+              gaps++;
+            }
           }
         }
       }

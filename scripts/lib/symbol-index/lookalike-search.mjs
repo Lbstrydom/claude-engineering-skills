@@ -191,6 +191,7 @@ export function findLookalikes({ probes, corpus, options = {}, skipPair = null, 
   const sizeOk = (x, y) => Math.min(x, y) >= o.overlapCutoff * Math.max(x, y) - SIZE_SLACK && Math.max(x, y) > 0;
   const stamp = new Int32Array(entries.length).fill(-1);
   const merged = new Map();
+  const cutStrong = new Set(); // ids of strong matches some probe cut; counted at the end, once each, and only if no probe kept them
 
   used.forEach((a, pi) => {
     const A = W.prepare(a);
@@ -204,7 +205,8 @@ export function findLookalikes({ probes, corpus, options = {}, skipPair = null, 
       const identical = a.identity === b.identity;
       if (identical ? Math.min(a.tokenCount, b.tokenCount) < o.minTokensIdentical : Math.min(lines(a), lines(b)) < o.minLinesSimilar) return;
       const name = a.name === b.name ? 1 : partsScore(A, e.p, W);
-      const equalName = name === 1 && (holders.get(b.name) ?? 0) <= o.maxNameHolders;
+      // Only a literally equal name earns the shortcut; a near name (runRequest / runRequests) takes the normal overlap floor.
+      const equalName = a.name === b.name && (holders.get(b.name) ?? 0) <= o.maxNameHolders;
       const full = identical || name >= o.nameCutoff || equalName;
       const runsOk = sizeOk(A.runs.length, e.p.runs.length), wordsOk = sizeOk(A.wsum, e.p.wsum);
       if (!full && !runsOk && !wordsOk) return;
@@ -226,10 +228,11 @@ export function findLookalikes({ probes, corpus, options = {}, skipPair = null, 
     }
 
     found.sort(byStrength);
-    omitted.strongMatches += found.slice(o.maxPerProbe).filter((f) => f.overlap >= o.overlapCutoff).length;
+    for (const f of found.slice(o.maxPerProbe)) if (f.overlap >= o.overlapCutoff) cutStrong.add(f.id);
     for (const f of found.slice(0, o.maxPerProbe)) if (!merged.has(f.id)) merged.set(f.id, f);
   });
 
+  for (const id of cutStrong) if (!merged.has(id)) omitted.strongMatches++;
   const all = [...merged.values()].sort(byStrength);
   omitted.pairs = Math.max(0, all.length - o.maxPairs);
   return { pairs: all.slice(0, o.maxPairs), omitted };

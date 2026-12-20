@@ -157,3 +157,68 @@ describe('SOURCE_EXT_RE — the one definition of what the parser reads', () => 
   });
 });
 
+describe('parseSymbols — pragmas follow the module\'s own resolution rules', () => {
+  const P = (t = 'a.mjs:foo', r = 'why') => `// @duplicate-justification: target=${t} reason=${r}`;
+  const FN = (n) => `export function ${n}(a) {\n  const b = a * 2;\n  return b;\n}\n`;
+  const justOf = async (text) => Object.fromEntries((await parseSymbols('m.mjs', text)).map((s) => [s.name, s.justification]));
+
+  it('finds a pragma exactly 5 lines above, and not 6', async () => {
+    const five = await justOf(`${P()}\n\n\n\n\n${FN('f')}`);
+    assert.deepEqual(five.f?.target, { file: 'a.mjs', symbolName: 'foo' });
+    const six = await justOf(`${P()}\n\n\n\n\n\n${FN('f')}`);
+    assert.equal(six.f, null);
+  });
+
+  it('one pragma justifies one declaration: the nearer one, never a second nearby function', async () => {
+    const j = await justOf(`${P()}\n${FN('first')}${FN('second')}`);
+    assert.ok(j.first);
+    assert.equal(j.second, null);
+  });
+
+  it('a pragma above a thin delegate is not handed on to the function after it', async () => {
+    const j = await justOf(`${P()}\nexport const add = (el, e, h) => registry.add(el, e, h);\n${FN('real')}`);
+    assert.equal(j.real, null);
+  });
+
+  it('two pragmas on one declaration justify nothing', async () => {
+    const j = await justOf(`${P('a.mjs:x')}\n${P('b.mjs:y')}\n${FN('f')}`);
+    assert.equal(j.f, null);
+    assert.ok((await justOf(`${P('a.mjs:x')}\n${FN('f')}`)).f, 'control: one pragma does');
+  });
+
+  it('a blank reason or a placeholder target justifies nothing', async () => {
+    assert.equal((await justOf(`${P('a.mjs:foo', '  ')}\n${FN('f')}`)).f, null);
+    assert.equal((await justOf(`${P('<file>:<symbol>')}\n${FN('f')}`)).f, null);
+  });
+});
+
+describe('syntax errors are a gap, not a recovered tree', () => {
+  const BROKEN = 'export function f(a) {\n  const b = ;\n  return b +;\n}\n';
+  it('parseSymbols throws for a file with a parse diagnostic; the same file fixed parses', async () => {
+    await assert.rejects(() => parseSymbols('b.mjs', BROKEN), /syntax error/);
+    assert.equal((await parseSymbols('b.mjs', BROKEN.replace('= ;', '= 1;').replace('b +;', 'b;'))).length, 1);
+  });
+  it('loadFileSymbols reports parse-failed for it', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lk-broken-'));
+    try {
+      fs.writeFileSync(path.join(root, 'b.mjs'), BROKEN);
+      assert.deepEqual(await loadFileSymbols(root, 'b.mjs'), { status: 'gap', reason: 'parse-failed' });
+    } finally { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  });
+});
+
+describe('identity (the exact token run)', () => {
+  const id = async (text) => (await parseSymbols('i.mjs', text))[0].identity;
+  const body = (x, y, expr) => `export function f(${x}, ${y}) {\n  const z = ${expr};\n  const w = z * 2;\n  return w + z;\n}\n`;
+  it('a - b and b - a differ; a consistent rename of the locals does not', async () => {
+    assert.notEqual(await id(body('a', 'b', 'a - b')), await id(body('a', 'b', 'b - a')));
+    assert.equal(await id(body('a', 'b', 'a - b')), await id(body('left', 'right', 'left - right')));
+  });
+  it('a property named like the function is content; kinds and words do not read it', async () => {
+    const f = (prop) => `export function parse(x) {\n  const o = x.${prop};\n  return o;\n}\n`;
+    assert.notEqual(await id(f('parse')), await id(f('other')));
+    const [a] = await parseSymbols('i.mjs', f('parse'));
+    assert.ok(!a.tokens.includes('.parse'));
+    assert.ok(!a.words.includes('parse'));
+  });
+});

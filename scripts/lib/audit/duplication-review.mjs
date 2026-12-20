@@ -9,6 +9,7 @@
  */
 
 import { BudgetStopError } from '../llm-budget.mjs';
+import { redactSecrets } from '../sensitive-egress-gate.mjs';
 import { resolveAndClassify } from '../sensitive-paths.mjs';
 import { scanEgressPayload } from '../sensitive-egress-gate.mjs';
 
@@ -44,6 +45,7 @@ export function validateDecisions(decisions, ids) {
   const seen = new Set();
   for (const d of decisions) {
     if (!ids.includes(d.candidateId)) return 'unknown id';
+    if (d.decision !== 'keep' && d.decision !== 'drop') return 'bad decision';
     if (seen.has(d.candidateId)) return 'duplicate id';
     seen.add(d.candidateId);
   }
@@ -57,7 +59,7 @@ export function validateDecisions(decisions, ids) {
  * @returns {Promise<{kept: Array<{pair: object, severity: 'MEDIUM'|'HIGH', rationale: string|null, direct: boolean}>,
  *   dropped: Array<{pair: object, rationale: string}>, refused: object[], unreviewed: object[], calls: number, usage: object}>}
  */
-export async function reviewPairs(pairs, { repoRoot, callReviewer, batchSize = REVIEW_BATCH_SIZE, gateSymbolForEgress = (p, root) => resolveAndClassify(p, { repoRoot: root }) }) {
+export async function reviewPairs(pairs, { repoRoot, callReviewer, batchSize: requestedBatchSize, gateSymbolForEgress = (p, root) => resolveAndClassify(p, { repoRoot: root }) }) {
   const out = { kept: [], dropped: [], refused: [], unreviewed: [], calls: 0, usage: ZERO_USAGE() };
   const sendable = [];
   for (const p of pairs) {
@@ -66,6 +68,7 @@ export async function reviewPairs(pairs, { repoRoot, callReviewer, batchSize = R
     if (!scanEgressPayload(`${p.a.excerpt}\n${p.b.excerpt}`).safe) { out.refused.push(p); continue; }
     sendable.push(p);
   }
+  const batchSize = Number.isInteger(requestedBatchSize) && requestedBatchSize > 0 ? requestedBatchSize : REVIEW_BATCH_SIZE;
   let stopped = false;
   for (let i = 0; i < sendable.length; i += batchSize) {
     const batch = sendable.slice(i, i + batchSize);
@@ -75,7 +78,7 @@ export async function reviewPairs(pairs, { repoRoot, callReviewer, batchSize = R
     let reply = null;
     try { reply = await callReviewer(batch.map(pairBlock).join('\n---\n'), batch.length); } catch (err) {
       // The cause is written down (the pass's own outer catch does the same); only a code and a count leave this module.
-      process.stderr.write(`  Duplication: reviewer call failed — ${err?.name || 'Error'}: ${err?.message}\n`);
+      process.stderr.write(redactSecrets(`  Duplication: reviewer call failed — ${err?.name || 'Error'}: ${err?.message}\n`));
       if (err instanceof BudgetStopError) stopped = true;
       reply = null;
     }

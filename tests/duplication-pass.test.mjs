@@ -60,12 +60,6 @@ describe('runDuplicationPass — the display limit and the dropped list', () => 
     assert.doesNotMatch(ten.result.summary, /cut at/);
   });
 
-  it('a small identical pair is neither sent nor shown (the detector never selects it)', async () => {
-    const out = await run([]);
-    assert.equal(out.callCount, 0);
-    assert.equal(out.result.findings.length, 0);
-  });
-
   it('pairs the secret check held back are counted, never named, and the wave is unmeasured', async () => {
     const leak = fakePair({ id: 'dup-leak', a: { path: 'package.json', name: 'secretFn', excerpt: 'const k = "AKIAABCDEFGHIJKLMNOP";' }, b: { path: 'package.json', name: 'other' } });
     const out = await run([leak]);
@@ -81,3 +75,28 @@ describe('runDuplicationPass — the display limit and the dropped list', () => 
   });
 });
 
+describe('runDuplicationPass — eligibility and error text', () => {
+  const base = (ctx, changedFiles) => ({ openai: null, ctx, passPrompt: (o) => o, changedFiles, auditBaseCommit: 'HEAD', focusBlock: '', planContent: null, historyBlock: '', ledgerFile: null, impactSet: null, isR2Plus: false });
+  const clean = async () => ({ state: 'clean', deterministicFindings: [], pairs: [], coverage: null });
+
+  it('a change holding only drift-exempt files reads as ineligible, not clean', async () => {
+    const out = await runDuplicationPass(base({ __runDuplicationAnalysis: clean }, ['scripts/lib/agents-md-ablation/x.mjs']));
+    assert.equal(out._wave.state, 'ineligible');
+    assert.doesNotMatch(out.result.summary, /Duplication: clean/);
+    // control: an ordinary JS file with the same clean report prints the clean line
+    const ok = await runDuplicationPass(base({ __runDuplicationAnalysis: clean }, ['scripts/lib/rng.mjs']));
+    assert.match(ok.result.summary, /Duplication: clean/);
+  });
+
+  it('an unexpected error is written to stderr with secrets redacted', async () => {
+    const key = `${'AKIA'}${'ABCDEFGHIJKLMNOP'}`;
+    const orig = process.stderr.write.bind(process.stderr);
+    let text = '';
+    process.stderr.write = (c) => { text += String(c); return true; };
+    let out;
+    try { out = await runDuplicationPass(base({ __runDuplicationAnalysis: async () => { throw new Error(`boom ${key}`); } }, ['scripts/lib/rng.mjs'])); } finally { process.stderr.write = orig; }
+    assert.equal(out._wave.state, 'errored');
+    assert.match(text, /unexpected Error/, 'vacuous-pass guard');
+    assert.ok(!text.includes(key));
+  });
+});

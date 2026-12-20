@@ -216,3 +216,31 @@ describe('defaults', () => {
     );
   });
 });
+
+describe('equal-name shortcut and the omission count', () => {
+  const body = (name, extra) => `export function ${name}(a) {\n  const out = [];\n  for (const x of a) {\n    out.push(x);\n  }\n  ${extra}\n  return out;\n}\n`;
+
+  it('only a literally equal name selects without overlap: getFoo and get_foo take the overlap floor', async () => {
+    const one = (name) => `export function ${name}(a) {\n  const q = new Map();\n  q.set(1, 2);\n  q.forEach((v, k) => console.log(k, v, a.length));\n  return q.size;\n}\n`;
+    const two = (name) => `export function ${name}(a) {\n  for (let i = 0; i < 9; i++) {\n    if (i % 3 === 0) a.splice(i, 1);\n    else a.unshift(i * 7);\n  }\n  return a.sort((l, r) => r - l);\n}\n`;
+    const near = await corpusOf({ 'a.mjs': one('getFoo'), 'b.mjs': two('get_foo') });
+    const w = scorePair(near[0], near[1], buildWeights(near));
+    assert.ok(w.overlap < 0.15, `fixture overlap is low (${w.overlap})`);
+    assert.equal(w.name, 1, 'the name parts are equal');
+    assert.equal(findLookalikes({ probes: [near[0]], corpus: near }).pairs.length, 0);
+    // control: the literally equal name still selects the same bodies
+    const same = await corpusOf({ 'a.mjs': one('getFoo'), 'b.mjs': two('getFoo') });
+    assert.equal(findLookalikes({ probes: [same[0]], corpus: same }).pairs.length, 1);
+  });
+
+  it('a strong match cut by one probe but kept through the other is not omitted; one cut on both sides counts once', async () => {
+    const files = Object.fromEntries(['p', 'q', 'r', 's'].map((n, i) => [`${n}.mjs`, body(`fn${n}`, `out.push(${i}); out.push(${i + 10});`)]));
+    const c = await corpusOf(files);
+    const everything = findLookalikes({ probes: c, corpus: c, options: { maxPerProbe: 99, maxPairs: 999 } });
+    const total = everything.pairs.length;
+    assert.ok(total >= 4, `fixture has several strong pairs (${total})`);
+    const cut = findLookalikes({ probes: c, corpus: c, options: { maxPerProbe: 1, maxPairs: 999 } });
+    assert.ok(cut.pairs.length < total, 'the per-probe limit really cut something');
+    assert.equal(cut.omitted.strongMatches, total - cut.pairs.length, 'omitted = strong pairs no probe kept, each once');
+  });
+});
