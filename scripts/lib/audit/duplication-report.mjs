@@ -180,11 +180,11 @@ export function finalizeDeterministicFindings(rawRecords) {
         id: nextId(),
         severity: 'MEDIUM',
         category: '[Duplication] Orphaned suppression pragma',
-        detail: `${r.filePath}:${r.symbolName} carries a @duplicate-justification pragma targeting `
-          + `${r.target.file}:${r.target.symbolName}, but that target no longer exists in the working tree (reason given: "${r.reason}").`,
+        detail: clip(`${r.filePath}:${r.symbolName} carries a @duplicate-justification pragma targeting `
+          + `${r.target.file}:${r.target.symbolName}, but that target no longer exists in the working tree (reason given: "${r.reason}").`, DETAIL_MAX),
         risk: 'A stale or mistargeted suppression pragma silently hides genuine duplication from this control.',
         recommendation: 'Update the pragma to name the symbol that now holds the shared code, or remove it if the duplication no longer applies.',
-        section: r.filePath,
+        section: clip(r.filePath, SECTION_MAX),
         affectedFiles: [r.filePath],
         affectedPrinciples: ['#1 DRY', '#5 SSoT'],
         is_mechanical: true,

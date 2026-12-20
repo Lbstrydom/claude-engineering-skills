@@ -135,6 +135,13 @@ describe('orphaned pragma', () => {
     assert.match(f.detail, /no longer exists in the working tree/);
     assert.throws(() => finalizeDeterministicFindings([{ type: 'x' }]));
   });
+  it('long paths and a long reason still fit the finding schema', async () => {
+    const { FindingSchema } = await import('../scripts/lib/schemas.mjs');
+    const filePath = `${'a'.repeat(300)}/file.mjs`;
+    const [f] = finalizeDeterministicFindings([{ type: 'orphaned-pragma', filePath, symbolName: 'foo', target: { file: `${'b'.repeat(300)}/gone.mjs`, symbolName: 'bar' }, reason: 'r'.repeat(200) }]);
+    assert.equal(FindingSchema.safeParse(f).success, true);
+    assert.deepEqual(f.affectedFiles, [filePath]);
+  });
 });
 
 describe('buildReviewFindings — text stays inside the finding schema', () => {
