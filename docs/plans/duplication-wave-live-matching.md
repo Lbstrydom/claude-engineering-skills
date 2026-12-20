@@ -13,9 +13,13 @@
 - [x] (2026-12-20) Phase 2 — detector, reviewer and failure handling
 - [x] (2026-12-20) First fresh sample: two fixed rules applied (D8, D9), so a second one gives the final figures
 - [x] (2026-12-20) Second fresh sample, known copies, planted copies, cost (Outcomes)
-- [ ] Code audit, final review, pull request
+- [x] (2026-12-20) Main merged in; code audit rounds 1 and 2 done, accepted findings fixed and committed; sample 2 and the known copies
+  selected again on the final code
+- [ ] Gemini final review, pull request
 
-**Stopping point**: code and figures done; next is the code audit on this diff, then the pull request.
+**Stopping point**: next is the Gemini final review (round 1 not started) over the diff against `origin/main`, then preflight, push and the
+pull request. The pull request must not be merged until Louis decides whether about 80% is good enough to go live. The audit session id is
+in `.audit/lookalike-sid.txt` and the drafted description in `.claude/tmp/pr-body.md` (both local, not committed).
 
 ## Surprises & Discoveries
 - Most false findings were not bad similarity. They were *moved* code: the store's index still held the old copy.
@@ -78,8 +82,8 @@ No rule was changed after this sample. At most 8 pairs were shown for one commit
 
 **After code audit round 1** the second sample was selected again with the fixed code, on the same commits: 724 pairs became 692. The 33
 that left all had names that differ only in an ending, word order, an underscore or case, and overlap of 0.13 or less; the reviewer had
-dropped every one. One new pair came in (equal
-name, overlap 0.03) and was not put to the reviewer. All shown pairs are still selected, so the table above was not redrawn.
+dropped every one. One new pair came in (equal name, overlap 0.03) and was not put to the reviewer. All shown pairs are still selected, so the table above was not redrawn. The round 2 fixes
+changed nothing further.
 
 **Known copies caught** is low. Of the 55 real duplicates in the old sample the search selects 13 and 6 are reported:
 
@@ -93,11 +97,16 @@ name, overlap 0.03) and was not put to the reviewer. All shown pairs are still s
 | 45-token minimum (D9) | 1 |
 | Three matches per function; 10 shown | 0 |
 
+Production only (28 production pairs and 3 of a test copying production): 12 of 31 selected, 5 reported. Missed: 6-line limit 13,
+dropped by the reviewer 7, not alike enough 5, 45-token minimum 1. The audit fixes left all 55 search results as they were; the
+reviewer was not run again.
+
 Of the 7 the reviewer dropped, most are copies in separate browser and server code, or helpers it calls boilerplate. Raising the
 three-per-function limit would catch none of these 55. Of 97 moved functions, 1 is still selected, because its old copy still exists.
 
-**Planted copies** (about 90 functions per repo, four repos, through the shipped search): exact 366 of 373, renamed 366 of 373, edited
-305 of 333, renamed and edited 262 of 333.
+**Planted copies** (about 90 functions per repo, four repos, through the shipped search): exact 382 of 382, renamed 382 of 382, edited
+313 of 342, renamed and edited 271 of 342. Measured on the fixed code with the exact function source planted; an earlier run planted
+excerpts with stray lines around the function and gave 366 of 373 for the first two.
 
 **Failures**: none in 276 replayed commits and 10 reviewer runs; before, 19 of 144 runs lost the reviewer and reported every pair.
 Of the 169 sample-2 commits, 19 went past a search limit and would say `unmeasured`.
