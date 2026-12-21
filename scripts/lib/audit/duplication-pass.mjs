@@ -16,6 +16,7 @@ import { getPassPrompt, safeCallGPT } from './llm-helpers.mjs';
 import { runDuplicationAnalysis, isEligibleChange } from './duplication-detector.mjs';
 import { redactSecrets } from '../sensitive-egress-gate.mjs';
 import { reviewPairs } from './duplication-review.mjs';
+import { renderDiagnosticValue, SKIP_FILE_REL } from './duplication-skip.mjs';
 import { waveEligibility, ineligibleReason, eligibilityNote, waveRecord } from './wave-eligibility.mjs';
 import {
   MAX_SHOWN_MATCHES, fallbackMatches, selectShown, buildReviewFindings, buildReviewerFailedFinding,
@@ -34,6 +35,44 @@ function coverageGapText(coverage) {
     o.pairs > 0 && `${o.pairs} pair(s) past the review limit`,
     o.strongMatches > 0 && `${o.strongMatches} further strong match(es) not shown`,
   ].filter(Boolean).join('; ');
+}
+
+const MAX_NAMES_SHOWN = 5;
+const SCOPE_NOTE = { 'changed-files': 'changed files only', 'repo-degraded': 'walk degraded' };
+const GIT_STATE_LINE = {
+  'differs-from-HEAD': 'skip list differs from the last commit: these rules are not committed yet',
+  'not-in-HEAD': 'skip list is not in the last commit: these rules are not committed yet',
+  unknown: 'skip list commit state could not be checked',
+};
+
+/** The summary's skip note: how many files the repo's own list took out, and what that count covers. */
+function skipNote(coverage) {
+  const n = coverage?.skipped ?? 0;
+  if (n === 0) return '';
+  const scope = SCOPE_NOTE[coverage.skipScope];
+  return ` (${n} file${n === 1 ? '' : 's'} skipped by ${SKIP_FILE_REL}${scope ? `; ${scope}` : ''})`;
+}
+
+/** One stderr line per rule, per problem and per commit state. Values go through one renderer; nothing here fails the wave. */
+function writeSkipDiagnostics(coverage) {
+  if (!coverage || coverage.skipScope === undefined) return;
+  const say = (line) => process.stderr.write(`  ${line}\n`);
+  const scope = SCOPE_NOTE[coverage.skipScope];
+  for (const problem of coverage.skipProblems || []) say(`Duplication: skip list — ${problem}`);
+  for (const rule of coverage.skipRules || []) {
+    const files = rule.files || [];
+    const count = rule.fileCount ?? files.length;
+    if (count === 0) {
+      if (coverage.staleChecked) say(`skip rule ${renderDiagnosticValue(rule.path)} matched no source file`);
+      continue;
+    }
+    const shown = files.slice(0, MAX_NAMES_SHOWN).map(renderDiagnosticValue).join(', ');
+    const listNote = rule.truncated ? `first ${files.length} in the result JSON` : 'full list in the result JSON';
+    const more = count > MAX_NAMES_SHOWN ? `… and ${count - MAX_NAMES_SHOWN} more (${listNote})` : '';
+    say(`skip rule ${renderDiagnosticValue(rule.path)}: ${count} file(s) — ${shown}${more}${scope ? ` (${scope})` : ''}`);
+  }
+  const stateLine = GIT_STATE_LINE[coverage.skipConfig?.gitState];
+  if (stateLine) say(stateLine);
 }
 
 /**
@@ -57,6 +96,7 @@ export async function runDuplicationPass({
   let waveReason = null;
   let dropped = [];
   let cut = [];
+  let skipRecord = null;
   try {
     let report = { state: 'unavailable', reason: 'no auditBaseCommit resolved for this audit run', deterministicFindings: [], pairs: [] };
     // Test-only injection point: a hermetic harness can exercise the findings → review path with a synthetic report.
@@ -87,6 +127,12 @@ export async function runDuplicationPass({
       (p) => isEligibleChange({ status: 'modified', currentPath: p }),
     );
     const gapText = coverageGapText(report.coverage);
+    const skipText = skipNote(report.coverage);
+    writeSkipDiagnostics(report.coverage);
+    if (report.coverage?.skipScope !== undefined) {
+      const { skipped, skipRules, skipProblems, staleChecked, skipScope, skipConfig } = report.coverage;
+      skipRecord = { skipped, skipRules, skipProblems, staleChecked, skipScope, skipConfig };
+    }
     if (report.state === 'clean' && eligibility.state === 'ineligible') {
       // "clean" would be a lie: the detector reads JS/TS only and every changed file was something else.
       dupSummary = `Duplication: INELIGIBLE — ${ineligibleReason(eligibility, 'js/ts')}`;
@@ -94,11 +140,11 @@ export async function runDuplicationPass({
     } else if (report.state === 'clean' && gapText) {
       waveRan = 'unmeasured';
       waveReason = gapText;
-      dupSummary = `Duplication: UNMEASURED — no candidates found, but ${gapText}.`;
+      dupSummary = `Duplication: UNMEASURED — no candidates found, but ${gapText}${skipText}.`;
       process.stderr.write(`  ${dupSummary}\n`);
     } else if (report.state === 'clean') {
       const note = eligibilityNote(eligibility, 'js/ts');
-      dupSummary = `${CLEAN_LINE}${note ? ` (${note})` : ''}.`;
+      dupSummary = `${CLEAN_LINE}${note ? ` (${note})` : ''}${skipText}.`;
     } else if (report.state === 'unavailable') {
       waveRan = 'unavailable';
       waveReason = report.reason;
@@ -164,7 +210,7 @@ export async function runDuplicationPass({
       waveReason = reasons.length > 0 ? reasons.join('; ') : null;
       dupSummary = `Duplication: ${dupFindings.length} finding(s) (${deterministic.length} deterministic, ${reviewFindings.length - (notReviewed > 0 ? 1 : 0)} look-alike)`
         + (cut.length > 0 ? `; ${cut.length} further match(es) cut at ${MAX_SHOWN_MATCHES}, listed in the result JSON` : '')
-        + (reasons.length > 0 ? `; ${reasons.join('; ')}` : '') + '.';
+        + (reasons.length > 0 ? `; ${reasons.join('; ')}` : '') + skipText + '.';
     }
   } catch (err) {
     // Still fail-open — a wave must never abort the audit. Name and stack go to stderr; only a code leaves this function.
@@ -180,6 +226,8 @@ export async function runDuplicationPass({
     // Pairs the reviewer dropped, and matches cut by the display limit: paths and names only, so wrong calls can be measured.
     _dropped: dropped,
     _cut: cut,
+    // The repo skip list's full account (every rule with its complete file list), so the structured record is as complete as its scope says.
+    _skip: skipRecord,
     callCount: reviewCalls,
     usage: reviewUsage ?? { input_tokens: 0, cached_tokens: 0, output_tokens: 0, reasoning_tokens: 0, latency_ms: 0 },
     latencyMs: Date.now() - dupStart,

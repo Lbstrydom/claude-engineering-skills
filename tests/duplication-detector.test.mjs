@@ -519,3 +519,161 @@ describe('detector error text is redacted', () => {
     assert.ok(!text.includes(key));
   });
 });
+
+// ── The repo's own skip list (docs/plans/duplication-skip-paths.md §9 items 3–6) ──
+describe('a repo skip list (.audit-loop/duplication-skip.json)', () => {
+  const REASON = 'Translation string tables: no functions to compare.';
+  const rule = (p) => ({ path: p, reason: REASON });
+  const skipFile = (skip) => ({ '.audit-loop/duplication-skip.json': JSON.stringify({ schemaVersion: 1, skip }) });
+  const BIG = `export const en = {};\n${'// padding\n'.repeat(60000)}`; // ~660 KB, over the 500 KB read limit
+  const base = (extra = {}) => ({ 'old.mjs': S.PARSE_ROWS, 'src/i18n/en.ts': BIG, ...extra });
+
+  it('an oversized file under a rule is skipped, not a gap, and the wave is not unmeasured (control: without the rule it is a gap)', async () => {
+    const withRule = repo(base(skipFile([rule('src/i18n/*.ts')])));
+    write(withRule, { 'lib/new.mjs': S.PARSE_ROWS });
+    const r = await run(withRule, added('lib/new.mjs'));
+    assert.equal(r.state, 'findings', 'the real pair is still found');
+    assert.equal(r.coverage.gaps, 0);
+    assert.equal(r.coverage.unmeasured, false);
+    assert.equal(r.coverage.skipped, 1);
+    assert.deepEqual(r.coverage.skipRules, [{ path: 'src/i18n/*.ts', reason: REASON, fileCount: 1, files: ['src/i18n/en.ts'], truncated: false }]);
+    assert.deepEqual(r.coverage.skipProblems, []);
+    assert.equal(r.coverage.skipScope, 'repo');
+    assert.equal(r.coverage.staleChecked, true);
+    assert.equal(r.coverage.skipConfig.path, '.audit-loop/duplication-skip.json');
+    assert.equal(r.coverage.skipConfig.gitState, 'committed');
+    assert.match(r.coverage.skipConfig.sha256, /^[0-9a-f]{64}$/);
+    assert.ok(r.coverage.excluded >= 1, 'excluded still includes rule skips');
+
+    const without = repo(base());
+    write(without, { 'lib/new.mjs': S.PARSE_ROWS });
+    const c = await run(without, added('lib/new.mjs'));
+    assert.equal(c.coverage.gaps, 1);
+    assert.equal(c.coverage.unmeasured, true);
+    assert.equal(c.coverage.skipped, 0);
+    assert.deepEqual(c.coverage.skipRules, []);
+    assert.equal(c.coverage.skipConfig.gitState, 'absent');
+  });
+
+  it('a file both changed and in the walk counts once, and two overlapping rules each list it', async () => {
+    const root = repo(base(skipFile([rule('src/i18n/*.ts'), rule('src/**/en.ts')])));
+    write(root, { 'lib/new.mjs': S.PARSE_ROWS, 'src/i18n/en.ts': `${BIG}// edited\n` });
+    const r = await run(root, added('lib/new.mjs', 'src/i18n/en.ts'));
+    assert.equal(r.coverage.skipped, 1);
+    assert.deepEqual(r.coverage.skipRules.map((x) => x.files), [['src/i18n/en.ts'], ['src/i18n/en.ts']]);
+    assert.equal(r.coverage.gaps, 0);
+  });
+
+  it('a file a rule matches but a built-in list already excludes is not counted as skipped, yet counts as a hit', async () => {
+    const root = repo({
+      'old.mjs': S.PARSE_ROWS,
+      'scripts/lib/agents-md-ablation/x.mjs': S.SUM_PRICES,
+      ...skipFile([rule('scripts/lib/agents-md-ablation/*.mjs')]),
+    });
+    write(root, { 'lib/new.mjs': S.PARSE_ROWS });
+    const r = await run(root, added('lib/new.mjs'));
+    assert.equal(r.coverage.skipped, 0);
+    assert.deepEqual(r.coverage.skipRules[0].files, ['scripts/lib/agents-md-ablation/x.mjs']);
+  });
+
+  it('reach: a changed function in a skipped file is never a candidate, and a skipped file is never in the corpus (control: no rule finds both)', async () => {
+    const files = { 'gen/big.mjs': S.PARSE_ROWS, 'keep.mjs': S.SUM_PRICES };
+    const withRule = repo({ ...files, ...skipFile([rule('gen/*.mjs')]) });
+    write(withRule, { 'gen/big.mjs': S.PARSE_ROWS.replace('rows.push(cells)', 'rows.push(cells, 1)') });
+    const asProbe = await run(withRule, modified('gen/big.mjs'));
+    assert.equal(asProbe.state, 'clean');
+    assert.deepEqual(asProbe.pairs, []);
+
+    write(withRule, { 'lib/new.mjs': S.PARSE_ROWS });
+    const asCorpus = await run(withRule, added('lib/new.mjs'));
+    assert.deepEqual(asCorpus.pairs, [], 'the skipped copy is not compared against');
+
+    const control = repo(files);
+    write(control, { 'lib/new.mjs': S.PARSE_ROWS });
+    assert.deepEqual(bPaths(await run(control, added('lib/new.mjs'))), ['gen/big.mjs']);
+  });
+
+  it('atomic: 2 good rules and 1 bad one apply none, the oversized file stays a gap, and the problem is reported', async () => {
+    const root = repo(base(skipFile([rule('src/i18n/*.ts'), rule('other/*.ts'), rule('**')])));
+    write(root, { 'lib/new.mjs': S.PARSE_ROWS });
+    const r = await run(root, added('lib/new.mjs'));
+    assert.equal(r.coverage.gaps, 1);
+    assert.equal(r.coverage.skipped, 0);
+    assert.equal(r.coverage.skipProblems.length, 1);
+    assert.deepEqual(r.coverage.skipRules, []);
+  });
+
+  it('atomic: 51 good rules apply none', async () => {
+    const many = Array.from({ length: 50 }, (_, i) => rule(`pkg${i}/gen.ts`)).concat(rule('src/i18n/*.ts'));
+    const root = repo(base(skipFile(many)));
+    write(root, { 'lib/new.mjs': S.PARSE_ROWS });
+    const r = await run(root, added('lib/new.mjs'));
+    assert.equal(r.coverage.gaps, 1);
+    assert.equal(r.coverage.skipped, 0);
+    assert.equal(r.coverage.skipProblems.length, 1);
+  });
+
+  it('staleness: a full walk where a rule matched nothing says so; a run with no candidate does not check', async () => {
+    const full = repo({ 'old.mjs': S.PARSE_ROWS, ...skipFile([rule('nowhere/*.ts')]) });
+    write(full, { 'lib/new.mjs': S.PARSE_ROWS });
+    const r = await run(full, added('lib/new.mjs'));
+    assert.equal(r.coverage.staleChecked, true);
+    assert.deepEqual(r.coverage.skipRules[0].files, []);
+
+    const none = repo({ 'a.mjs': S.PARSE_ROWS, ...skipFile([rule('nowhere/*.ts')]) });
+    write(none, { 'a.mjs': `// a comment only\n${S.PARSE_ROWS}` });
+    const q = await run(none, modified('a.mjs'));
+    assert.equal(q.state, 'clean');
+    assert.equal(q.coverage.staleChecked, false);
+    assert.equal(q.coverage.skipScope, 'changed-files');
+    assert.equal(q.coverage.skipped, 0);
+  });
+
+  it('a degraded walk is not a stale check and says so in its scope', async () => {
+    _resetDegradedScanNotes();
+    const root = repo({ 'old.mjs': S.PARSE_ROWS, ...skipFile([rule('nowhere/*.ts')]) });
+    write(root, { 'lib/new.mjs': S.PARSE_ROWS });
+    const r = await run(root, added('lib/new.mjs'), { adapters: { async loadSymbols() { return { symbols: [], excluded: 0, gaps: [], degraded: 'git could not say which files the repo owns' }; } } });
+    _resetDegradedScanNotes();
+    assert.equal(r.coverage.staleChecked, false);
+    assert.equal(r.coverage.skipScope, 'repo-degraded');
+  });
+
+  it('the rule loader is an injected adapter: its rules, problems and provenance land in coverage', async () => {
+    const root = repo({ 'old.mjs': S.PARSE_ROWS });
+    write(root, { 'lib/new.mjs': S.PARSE_ROWS });
+    const config = { path: '.audit-loop/duplication-skip.json', sha256: 'f'.repeat(64), gitState: 'differs-from-HEAD' };
+    const r = await run(root, added('lib/new.mjs'), { adapters: { loadSkipRules: () => ({ rules: [rule('old.mjs')], problems: [], config }) } });
+    assert.deepEqual(r.coverage.skipConfig, config);
+    assert.deepEqual(r.coverage.skipRules.map((x) => x.files), [['old.mjs']]);
+    assert.deepEqual(r.pairs, [], 'the injected rule took old.mjs out of the corpus');
+    // a loader that reports a problem has its rules ignored even if it handed some back, and the problem lands in coverage
+    const p = await run(root, added('lib/new.mjs'), { adapters: { loadSkipRules: () => ({ rules: [rule('old.mjs')], problems: ['heads-up'], config }) } });
+    assert.deepEqual(p.coverage.skipProblems, ['heads-up']);
+    assert.equal(p.pairs.length, 1, 'no rule applied');
+  });
+
+  it('a run whose changed files are all ineligible still reads the skip list and reports it, scoped to changed files', async () => {
+    const root = repo({ 'README.md': '# x\n' });
+    let loads = 0;
+    const config = { path: '.audit-loop/duplication-skip.json', sha256: null, gitState: 'not-in-HEAD' };
+    const r = await run(root, modified('README.md'), { adapters: { loadSkipRules: () => { loads++; return { rules: [], problems: ['entry 0: reason too short'], config }; } } });
+    assert.equal(loads, 1);
+    assert.equal(r.state, 'clean');
+    assert.equal(r.coverage.unmeasured, false);
+    assert.equal(r.coverage.gaps, 0);
+    assert.equal(r.coverage.skipScope, 'changed-files');
+    assert.equal(r.coverage.staleChecked, false);
+    assert.deepEqual(r.coverage.skipProblems, ['entry 0: reason too short']);
+    assert.deepEqual(r.coverage.skipConfig, config);
+  });
+
+  it('a run that changes only the skip list reports a broken list (real loader, no eligible source change)', async () => {
+    const root = repo({ 'README.md': '# x\n' });
+    write(root, { '.audit-loop/duplication-skip.json': JSON.stringify({ schemaVersion: 1, skip: [{ path: '**', reason: REASON }] }) });
+    const r = await run(root, added('.audit-loop/duplication-skip.json'));
+    assert.equal(r.state, 'clean');
+    assert.equal(r.coverage.skipProblems.length, 1);
+    assert.equal(r.coverage.skipConfig.gitState, 'not-in-HEAD');
+  });
+});

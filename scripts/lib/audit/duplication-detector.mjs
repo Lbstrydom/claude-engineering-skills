@@ -18,6 +18,7 @@ import { isTestFile } from './path-classifiers.mjs';
 import { classifyPath } from '../sensitive-paths.mjs';
 import { normalizePath } from '../file-io.mjs';
 import { redactSecrets } from '../sensitive-egress-gate.mjs';
+import { loadDuplicationSkipRules, createSkipMatcher } from './duplication-skip.mjs';
 
 /** An identical pair with at least one production file must carry at least this many tokens on each side (shorter ones were type guards and path helpers). */
 export const IDENTICAL_MIN_TOKENS = 45;
@@ -34,6 +35,7 @@ const lineCount = (s) => s.endLine - s.startLine + 1;
 function defaultAdapters() {
   return {
     loadSymbols, loadFileSymbols, parseSymbols, findNameInFile,
+    loadSkipRules: (repoRoot) => loadDuplicationSkipRules(repoRoot),
     gitShowAtRevision: (repoRoot, revision, filePath) => gitShowFileAtRevision(repoRoot, revision, filePath),
   };
 }
@@ -77,7 +79,9 @@ class DetectorError extends Error {
  * @param {object} [opts.adapters] - injected for tests
  * @param {object} [opts.searchOptions] - overrides of the search defaults (tests)
  * @returns {Promise<{state:'clean'|'findings'|'unavailable'|'failed', pairs:object[], deterministicFindings:object[],
- *   coverage:{gaps:number, excluded:number, omitted:{probes:number, pairs:number, strongMatches:number}, unmeasured:boolean}|null,
+ *   coverage:{gaps:number, excluded:number, omitted:{probes:number, pairs:number, strongMatches:number}, unmeasured:boolean,
+ *     skipped:number, skipRules:{path:string, reason:string, files:string[]}[], skipProblems:string[], staleChecked:boolean,
+ *     skipScope:'repo'|'repo-degraded'|'changed-files', skipConfig:{path:string, sha256:string|null, gitState:string}|null}|null,
  *   reason?:string, code?:string}>}
  */
 export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBaseCommit, adapters, searchOptions = {} }) {
@@ -89,7 +93,31 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
       return { state: 'unavailable', reason: `refusing unsafe auditBaseCommit: ${JSON.stringify(String(auditBaseCommit)).slice(0, 80)}`, ...none };
     }
     const eligible = (changedFiles || []).filter(isEligibleChange);
-    if (eligible.length === 0) return { state: 'clean', ...none };
+
+    // The repo's own skip list, read once per run — before the no-eligible-change return, so a run that changes only the list
+    // still reports its problems and its commit state. The matcher sees EVERY source path the walks offer (before the built-in filter
+    // answers), which is what makes a stale rule detectable; `skippedPaths` is only what a rule took out of what the built-ins admit.
+    const loaded = await a.loadSkipRules(repoRoot);
+    const skipProblems = loaded?.problems ?? [];
+    const skip = createSkipMatcher(skipProblems.length > 0 ? [] : (loaded?.rules ?? []));
+    const skippedPaths = new Set();
+    const ruledIncludePath = (p) => {
+      const ruled = skip.matches(p);
+      const admitted = includePath(p);
+      if (ruled && admitted) skippedPaths.add(String(p).replace(/\\/g, '/'));
+      return admitted && !ruled;
+    };
+    const skipCoverage = (scope) => ({
+      skipped: skippedPaths.size,
+      skipRules: skip.hits(),
+      skipProblems,
+      staleChecked: scope === 'repo',
+      skipScope: scope,
+      skipConfig: loaded?.config ?? null,
+    });
+    if (eligible.length === 0) {
+      return { state: 'clean', pairs: [], deterministicFindings: [], coverage: { gaps: 0, excluded: 0, omitted: { probes: 0, pairs: 0, strongMatches: 0 }, unmeasured: false, ...skipCoverage('changed-files') } };
+    }
 
     // ── Changed functions: the working tree against the base, both parsed in memory ──
     let gaps = 0;
@@ -99,7 +127,7 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
     // A changed file that cannot be read is unreadable in the corpus walk too: it is one gap, not two.
     const changedGapKeys = new Set();
     for (const entry of eligible) {
-      const cur = await a.loadFileSymbols(repoRoot, entry.currentPath, { includePath });
+      const cur = await a.loadFileSymbols(repoRoot, entry.currentPath, { includePath: ruledIncludePath });
       if (cur.status === 'excluded') { excluded++; continue; }
       if (cur.status === 'gap') { gaps++; changedGapKeys.add(normalizePath(entry.currentPath)); continue; }
       let baseSyms = [];
@@ -128,17 +156,17 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
         if (prior) baseByKey.set(symbolKey(sym), prior);
       }
     }
-    const gapOnly = () => ({ gaps, excluded, omitted: { probes: 0, pairs: 0, strongMatches: 0 }, unmeasured: gaps > 0 });
+    const gapOnly = () => ({ gaps, excluded, omitted: { probes: 0, pairs: 0, strongMatches: 0 }, unmeasured: gaps > 0, ...skipCoverage('changed-files') });
     if (candidates.length === 0) return { state: 'clean', ...none, coverage: gapOnly() };
 
     // ── The corpus: the repo as it is now ──
     let corpus;
-    try { corpus = await a.loadSymbols({ repoRoot, includePath }); } catch (err) {
+    try { corpus = await a.loadSymbols({ repoRoot, includePath: ruledIncludePath }); } catch (err) {
       throw err?.code === 'PARSER_UNAVAILABLE' ? err : new DetectorError('ENUMERATION_FAILED', err);
     }
     if (corpus.degraded) noteDegradedScan(corpus.degraded);
     gaps += corpus.gaps.filter((g) => !changedGapKeys.has(normalizePath(g.path))).length;
-    excluded += corpus.excluded;
+    excluded += corpus.excluded; // `excluded` = not read, by policy or by a repo skip rule
     const weights = buildWeights(corpus.symbols);
 
     const divergedMemo = new Map();
@@ -178,7 +206,10 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
       .map((c) => ({ type: 'orphaned-pragma', filePath: c.path, symbolName: c.name, target: c.justification.target, reason: c.justification.reason }));
 
     const o = found.omitted;
-    const coverage = { gaps, excluded, omitted: o, unmeasured: gaps > 0 || o.probes > 0 || o.pairs > 0 || o.strongMatches > 0 };
+    const coverage = {
+      gaps, excluded, omitted: o, unmeasured: gaps > 0 || o.probes > 0 || o.pairs > 0 || o.strongMatches > 0,
+      ...skipCoverage(corpus.degraded ? 'repo-degraded' : 'repo'),
+    };
     if (pairs.length === 0 && deterministicFindings.length === 0) return { state: 'clean', pairs, deterministicFindings, coverage };
     return { state: 'findings', pairs, deterministicFindings, coverage };
   } catch (err) {
