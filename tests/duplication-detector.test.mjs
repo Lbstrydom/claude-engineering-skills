@@ -354,6 +354,15 @@ describe('limits and gaps are visible', () => {
     assert.equal(r.coverage.unmeasured, true);
   });
 
+  it('a changed oversized file is one gap, not two, when the corpus walk also meets it', async () => {
+    const root = repo({ 'base.mjs': S.PARSE_ROWS });
+    write(root, { 'big.mjs': `export const data = '${'x'.repeat(600 * 1024)}';\n`, 'probe.mjs': S.PARSE_ROWS.replace('parseRows', 'probeAll') });
+    const r = await run(root, added('big.mjs', 'probe.mjs'));
+    assert.ok(r.pairs.length > 0, 'the corpus was walked: probe.mjs has a candidate');
+    assert.equal(r.coverage.gaps, 1);
+    assert.equal(r.coverage.unmeasured, true);
+  });
+
   it('a policy exclusion (sensitive path) is counted but is not a gap', async () => {
     const root = repo({ 'keep.mjs': S.SUM_PRICES });
     write(root, { 'secrets/key.mjs': S.PARSE_ROWS });

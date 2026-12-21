@@ -75,17 +75,28 @@ export async function reviewPairs(pairs, { repoRoot, callReviewer, batchSize: re
     // After a budget stop nothing more is sent: the rest of the pairs are simply unreviewed.
     if (stopped) { out.unreviewed.push(...batch); continue; }
     const ids = batch.map((p) => p.id);
+    const prompt = batch.map(pairBlock).join('\n---\n');
     let reply = null;
-    try { reply = await callReviewer(batch.map(pairBlock).join('\n---\n'), batch.length); } catch (err) {
-      // The cause is written down (the pass's own outer catch does the same); only a code and a count leave this module.
-      process.stderr.write(redactSecrets(`  Duplication: reviewer call failed — ${err?.name || 'Error'}: ${err?.message}\n`));
-      if (err instanceof BudgetStopError) stopped = true;
+    let problem = null;
+    // A reply that arrived but is not an exact answer (an id missing, repeated or unknown) is asked for once more: the
+    // model is not deterministic, and one bad reply used to leave the whole batch unreviewed. A thrown call or an empty
+    // reply has already been retried by the caller's own transport, so it is not asked again.
+    for (let attempt = 1; attempt <= 2; attempt++) {
       reply = null;
+      try { reply = await callReviewer(prompt, batch.length); } catch (err) {
+        // The cause is written down (the pass's own outer catch does the same); only a code and a count leave this module.
+        process.stderr.write(redactSecrets(`  Duplication: reviewer call failed — ${err?.name || 'Error'}: ${err?.message}\n`));
+        if (err instanceof BudgetStopError) stopped = true;
+      }
+      // A failed call still spent tokens.
+      out.calls += 1;
+      addUsage(out.usage, reply?.usage);
+      problem = validateDecisions(reply?.decisions, ids);
+      if (!problem) break;
+      // Why the reply was refused is written down: a refusal with no reason cannot be diagnosed afterwards.
+      process.stderr.write(`  Duplication: reviewer reply refused (${problem}) for ${ids.length} pair(s), attempt ${attempt} of 2\n`);
+      if (stopped || !Array.isArray(reply?.decisions)) break;
     }
-    // A failed call still spent tokens.
-    out.calls += 1;
-    addUsage(out.usage, reply?.usage);
-    const problem = validateDecisions(reply?.decisions, ids);
     if (problem) { out.unreviewed.push(...batch); continue; }
     const byId = new Map(reply.decisions.map((d) => [d.candidateId, d]));
     for (const p of batch) {

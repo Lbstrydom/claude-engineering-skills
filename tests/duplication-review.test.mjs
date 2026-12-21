@@ -73,21 +73,44 @@ describe('reviewPairs — batches', () => {
     assert.deepEqual(out.unreviewed.map((p) => p.id), pairs(20).slice(15).map((p) => p.id));
   });
 
-  for (const [label, decide] of [
-    ['a missing id', (ids) => ({ decisions: keepAll(ids.slice(1)) })],
-    ['a duplicate id', (ids) => ({ decisions: keepAll([...ids, ids[0]]) })],
-    ['an unknown id', (ids) => ({ decisions: keepAll([...ids, 'dup-zzz']) })],
-    ['a thrown call', () => new Error('provider 429: key sk-secret')],
-    ['no reply', () => null],
+  // An answer that arrived but is not exact is asked for once more (2 calls); a thrown call or no reply is not (1 call).
+  for (const [label, decide, calls] of [
+    ['a missing id', (ids) => ({ decisions: keepAll(ids.slice(1)) }), 2],
+    ['a duplicate id', (ids) => ({ decisions: keepAll([...ids, ids[0]]) }), 2],
+    ['an unknown id', (ids) => ({ decisions: keepAll([...ids, 'dup-zzz']) }), 2],
+    ['a thrown call', () => new Error('provider 429: key sk-secret'), 1],
+    ['no reply', () => null, 1],
   ]) {
-    it(`${label} fails the whole batch, never a partial result`, async () => {
+    it(`${label}, every time, fails the whole batch, never a partial result`, async () => {
       const out = await reviewPairs(pairs(3), { repoRoot: REPO, callReviewer: reviewer(decide).call });
       assert.equal(out.kept.length, 0);
       assert.equal(out.dropped.length, 0);
       assert.equal(out.unreviewed.length, 3);
-      assert.equal(out.calls, 1);
+      assert.equal(out.calls, calls);
     });
   }
+
+  it('an inexact answer followed by an exact one is judged, and both calls count', async () => {
+    const r = reviewer((ids, n) => (n === 0 ? { decisions: keepAll([...ids, 'dup-zzz']), usage: usage(5) } : { decisions: keepAll(ids), usage: usage(5) }));
+    const out = await reviewPairs(pairs(3), { repoRoot: REPO, callReviewer: r.call });
+    assert.equal(out.kept.length, 3);
+    assert.deepEqual(out.unreviewed, []);
+    assert.equal(out.calls, 2);
+    assert.equal(out.usage.input_tokens, 10);
+    assert.equal(r.sent[0].prompt, r.sent[1].prompt, 'the same batch is asked again');
+  });
+
+  it('a refused answer says why on stderr', async () => {
+    const written = [];
+    const orig = process.stderr.write;
+    process.stderr.write = (s) => { written.push(String(s)); return true; };
+    try {
+      await reviewPairs(pairs(2), { repoRoot: REPO, callReviewer: reviewer((ids) => ({ decisions: keepAll([...ids, 'dup-zzz']) })).call });
+    } finally { process.stderr.write = orig; }
+    const lines = written.filter((s) => s.includes('reviewer reply refused'));
+    assert.equal(lines.length, 2);
+    assert.match(lines[0], /\(unknown id\) for 2 pair\(s\), attempt 1 of 2/);
+  });
   it('control: the same batch with exact ids is judged', async () => {
     const out = await reviewPairs(pairs(3), { repoRoot: REPO, callReviewer: reviewer((ids) => ({ decisions: keepAll(ids) })).call });
     assert.equal(out.kept.length, 3);

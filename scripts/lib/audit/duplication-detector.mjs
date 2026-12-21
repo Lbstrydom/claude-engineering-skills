@@ -16,6 +16,7 @@ import { buildWeights, findLookalikes, scorePair, symbolKey } from '../symbol-in
 import { isDuplicationQueryExcluded, DETECTOR_FAILURE_CODES } from './duplication-report.mjs';
 import { isTestFile } from './path-classifiers.mjs';
 import { classifyPath } from '../sensitive-paths.mjs';
+import { normalizePath } from '../file-io.mjs';
 import { redactSecrets } from '../sensitive-egress-gate.mjs';
 
 /** An identical pair with at least one production file must carry at least this many tokens on each side (shorter ones were type guards and path helpers). */
@@ -95,10 +96,12 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
     let excluded = 0;
     const candidates = [];
     const baseByKey = new Map();
+    // A changed file that cannot be read is unreadable in the corpus walk too: it is one gap, not two.
+    const changedGapKeys = new Set();
     for (const entry of eligible) {
       const cur = await a.loadFileSymbols(repoRoot, entry.currentPath, { includePath });
       if (cur.status === 'excluded') { excluded++; continue; }
-      if (cur.status === 'gap') { gaps++; continue; }
+      if (cur.status === 'gap') { gaps++; changedGapKeys.add(normalizePath(entry.currentPath)); continue; }
       let baseSyms = [];
       if (entry.status === 'modified' || entry.status === 'renamed' || entry.status === 'copied') {
         const basePath = entry.previousPath || entry.currentPath;
@@ -134,7 +137,7 @@ export async function runDuplicationAnalysis({ repoRoot, changedFiles, auditBase
       throw err?.code === 'PARSER_UNAVAILABLE' ? err : new DetectorError('ENUMERATION_FAILED', err);
     }
     if (corpus.degraded) noteDegradedScan(corpus.degraded);
-    gaps += corpus.gaps.length;
+    gaps += corpus.gaps.filter((g) => !changedGapKeys.has(normalizePath(g.path))).length;
     excluded += corpus.excluded;
     const weights = buildWeights(corpus.symbols);
 
