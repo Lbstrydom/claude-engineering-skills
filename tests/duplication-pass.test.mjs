@@ -100,3 +100,93 @@ describe('runDuplicationPass — eligibility and error text', () => {
     assert.ok(!text.includes(key));
   });
 });
+
+describe('runDuplicationPass — the repo skip list in the output (docs/plans/duplication-skip-paths.md §9 items 5–8)', () => {
+  const base = (ctx, changedFiles = ['scripts/lib/rng.mjs']) => ({ openai: null, ctx, passPrompt: (o) => o, changedFiles, auditBaseCommit: 'HEAD', focusBlock: '', planContent: null, historyBlock: '', ledgerFile: null, impactSet: null, isR2Plus: false });
+  const REASON = 'Translation string tables: no functions to compare.';
+  const cov = (over = {}) => ({
+    gaps: 0, excluded: 0, omitted: { probes: 0, pairs: 0, strongMatches: 0 }, unmeasured: false,
+    skipped: 0, skipRules: [], skipProblems: [], staleChecked: true, skipScope: 'repo',
+    skipConfig: { path: '.audit-loop/duplication-skip.json', sha256: 'a'.repeat(64), gitState: 'committed' }, ...over,
+  });
+  const names = (n, dir = 'src/i18n') => Array.from({ length: n }, (_, i) => `${dir}/f${i}.ts`);
+  const runWith = async (coverage) => {
+    const orig = process.stderr.write.bind(process.stderr);
+    let text = '';
+    process.stderr.write = (c) => { text += String(c); return true; };
+    let out;
+    try { out = await runDuplicationPass(base({ __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], pairs: [], coverage }) })); } finally { process.stderr.write = orig; }
+    return { out, text };
+  };
+
+  it('two rules, 7 matched files: 5 names then "… and 2 more", the summary count equals skipped, the JSON holds all 7', async () => {
+    const seven = names(7);
+    const { out, text } = await runWith(cov({
+      skipped: 7,
+      skipRules: [{ path: 'src/i18n/*.ts', reason: REASON, files: seven }, { path: 'src/i18n/f1.ts', reason: REASON, files: [seven[1], seven[0]] }],
+    }));
+    assert.match(out.result.summary, /Duplication: clean/);
+    assert.match(out.result.summary, /\(7 files skipped by \.audit-loop\/duplication-skip\.json\)/);
+    const ruleA = text.split('\n').find((l) => l.includes('skip rule "src/i18n/*.ts"'));
+    assert.ok(ruleA, 'a line for rule A');
+    assert.match(ruleA, /7 file\(s\) — "src\/i18n\/f0\.ts", "src\/i18n\/f1\.ts", "src\/i18n\/f2\.ts", "src\/i18n\/f3\.ts", "src\/i18n\/f4\.ts"… and 2 more \(full list in the result JSON\)/);
+    assert.ok(!ruleA.includes('f5.ts'), 'the sixth name is not printed');
+    const ruleB = text.split('\n').find((l) => l.includes('skip rule "src/i18n/f1.ts"'));
+    assert.match(ruleB, /2 file\(s\)/);
+    assert.doesNotMatch(ruleB, /more/);
+    assert.equal(out._skip.skipRules[0].files.length, 7);
+    assert.equal(out._skip.skipped, 7);
+    assert.equal(out._skip.skipScope, 'repo');
+  });
+
+  it('control: a run with no skip says nothing about skips', async () => {
+    const { out, text } = await runWith(cov());
+    assert.doesNotMatch(out.result.summary, /skipped by/);
+    assert.doesNotMatch(text, /skip rule|skip list/);
+  });
+
+  it('scope: a changed-files-only or degraded run says what the count covers', async () => {
+    const rules = [{ path: 'src/i18n/*.ts', reason: REASON, files: names(1) }];
+    const a = await runWith(cov({ skipped: 1, skipRules: rules, skipScope: 'changed-files', staleChecked: false }));
+    assert.match(a.text, /skip rule "src\/i18n\/\*\.ts": 1 file\(s\) — "src\/i18n\/f0\.ts" \(changed files only\)/);
+    assert.match(a.out.result.summary, /1 file skipped by \.audit-loop\/duplication-skip\.json; changed files only/);
+    const b = await runWith(cov({ skipped: 1, skipRules: rules, skipScope: 'repo-degraded', staleChecked: false }));
+    assert.match(b.text, /\(walk degraded\)/);
+  });
+
+  it('each loader problem prints "Duplication: skip list — <problem>"; none fails the wave', async () => {
+    const { out, text } = await runWith(cov({ skipProblems: ['entry 0: "path" must be a string', 'entry 2: no literal segment'] }));
+    assert.match(text, /Duplication: skip list — entry 0: "path" must be a string/);
+    assert.match(text, /Duplication: skip list — entry 2: no literal segment/);
+    assert.equal(out._wave.state, 'completed');
+  });
+
+  it('a rule that matched no file prints the stale line only when staleChecked', async () => {
+    const rules = [{ path: 'nowhere/*.ts', reason: REASON, files: [] }];
+    const checked = await runWith(cov({ skipRules: rules, staleChecked: true }));
+    assert.match(checked.text, /skip rule "nowhere\/\*\.ts" matched no source file/);
+    const notChecked = await runWith(cov({ skipRules: rules, staleChecked: false, skipScope: 'changed-files' }));
+    assert.doesNotMatch(notChecked.text, /matched no source file/);
+  });
+
+  it('provenance: each git state prints its own line, none for committed and absent', async () => {
+    const line = async (gitState) => (await runWith(cov({ skipConfig: { path: '.audit-loop/duplication-skip.json', sha256: 'a'.repeat(64), gitState } }))).text;
+    assert.match(await line('differs-from-HEAD'), /skip list differs from the last commit: these rules are not committed yet/);
+    assert.match(await line('not-in-HEAD'), /skip list is not in the last commit: these rules are not committed yet/);
+    assert.match(await line('unknown'), /skip list commit state could not be checked/);
+    assert.doesNotMatch(await line('committed'), /skip list/);
+    assert.doesNotMatch(await line('absent'), /skip list/);
+  });
+
+  it('rendering: a hostile file name is escaped on ONE stderr line and raw in the JSON', async () => {
+    const evil = 'src/a\nFORGED LINE\u001b[31m\u0085\u2028\u202eb.ts';
+    const { out, text } = await runWith(cov({ skipped: 1, skipRules: [{ path: 'src/*', reason: REASON, files: [evil] }] }));
+    const ruleLines = text.split('\n').filter((l) => l.includes('skip rule'));
+    assert.equal(ruleLines.length, 1);
+    assert.ok(!text.includes('FORGED LINE\u001b'), 'no raw ESC');
+    assert.ok(!/[\u001b\u0085\u2028\u202e]/.test(text), 'no raw control or formatting character');
+    assert.ok(!text.split('\n').some((l) => l.startsWith('FORGED LINE')), 'the name cannot start a line of its own');
+    assert.match(ruleLines[0], /\\u000aFORGED LINE\\u001b/);
+    assert.equal(out._skip.skipRules[0].files[0], evil, 'JSON keeps the raw value');
+  });
+});

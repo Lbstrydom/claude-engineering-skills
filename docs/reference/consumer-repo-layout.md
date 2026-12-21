@@ -150,6 +150,27 @@ but the committed disposition ledger records what you typed and
 
 ---
 
+## Consumer-owned `.audit-loop/duplication-skip.json`
+
+A consumer commits this file to name source files the audit's duplicate-code check (Wave 5) does not read, each with a written
+reason. It is consumer-owned like `duplicate-copies.json` and `domain-map.json`: the sync never writes it. A skipped file is
+reported as "skipped by rule", never as an unreadable gap, so a 500 KB+ translation table no longer turns every run `UNMEASURED`.
+
+```json
+{ "schemaVersion": 1, "skip": [ { "path": "src/i18n/*.ts", "reason": "Translation string tables: no functions to compare." } ] }
+```
+
+- **Schema**: `schemaVersion` is `1`; `skip` holds at most 50 entries; `reason` is at least 10 characters; `path` is a relative
+  glob (`globMatch`, backslashes folded), at most 200 characters, with no control or formatting characters, no leading `/`,
+  drive letter, empty, `.` or `..` segment, and at least one literal segment (`**`, `*`, `**/*` are refused).
+- **Atomic validation**: any problem at all (one bad entry, 51 rules, a file over 64 KB, bad JSON, not a regular file) means NO
+  rule is applied and the run is exactly as if the file were absent; each problem is printed. Only a missing file is silent.
+- **Visible every run**: the pass names each rule's files: 5 per rule on stderr, and in the result JSON an exact `fileCount` with
+  up to 1,000 names (`truncated: true` when the list was cut). It warns about a rule that matched no file only after a complete
+  repo walk (`staleChecked`), and says when the file differs from the last commit.
+- **Scope**: it affects only the audit's duplicate-code check. `arch:drift`, `duplicate-copies.json`, the 500 KB read limit and
+  every other wave are unchanged. Plan: [`duplication-skip-paths.md`](../plans/duplication-skip-paths.md).
+
 ## Declared divergence — overrides, and the pin guard
 
 The three-way base is below; these are the rules around it.
