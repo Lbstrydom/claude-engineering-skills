@@ -186,30 +186,62 @@ export function coldPassMiss(passName, lastErr, gotReply, usage, extra) {
  * @param {import('openai').OpenAI} client - createOpenAIClient({oss:{baseURL,apiKey}}) pointed at DeepSeek
  */
 export async function runDeepseekPass(client, model, passName, diff, { reasoningEffort = null, beforeRetry = null } = {}) {
-  const { system, user } = buildColdPassPrompt(passName, diff);
   // Thinking is on by default at `high`; a null tier leaves the provider default
   // in place but still sets the documented 64K ceiling (max_tokens spans
   // reasoning + answer — an 8K cap would truncate the chain of thought).
-  const maxTokens = REASONING_TIERS.deepseek[reasoningEffort ?? 'high'];
+  return runChatCompletionsPass(client, model, passName, diff, {
+    label: 'deepseek', beforeRetry, maxTokens: REASONING_TIERS.deepseek[reasoningEffort ?? 'high'],
+    extraParams: reasoningEffort ? { thinking: { type: 'enabled', reasoning_effort: reasoningEffort } } : {},
+    textOf: (resp) => resp.choices?.[0]?.message?.content || '', fingerprinted: true,
+  });
+}
+
+/** The text of a Mistral reply. `message.content` is an ARRAY of `{type:'thinking'}` and `{type:'text'}` blocks (a plain string is
+ * accepted too): ONLY the text blocks are the answer — the thinking blocks are the chain of thought, never parsed as one. */
+export function mistralText(resp) {
+  const content = resp?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
+}
+
+/**
+ * Experiment 12's arm M: Mistral 5 Flash reached directly, mirroring runDeepseekPass — the same prompt (buildColdPassPrompt),
+ * loose JSON parse, 2-attempt retry, egress gate and usage accounting, and no provider-enforced structured output, so the model
+ * is the only variable. Differences, each forced by the provider: the reply is a content-block array (see mistralText); reasoning
+ * spends output tokens, so `max_tokens` is the generous REASONING_TIERS.mistral.default (4000 was measured to return nothing);
+ * no `reasoning_effort` is sent (an effort the manifest names must be one the provider is known to honour), no `temperature`, and
+ * no fingerprint pin (the reply carries no `system_fingerprint`; the id is an unversioned alias — a stated limit, not a pin).
+ * A reply with thinking blocks but no text block is a conformance miss (the model answered nothing), never an empty success.
+ * @param {import('openai').OpenAI} client - createOpenAIClient({oss:{baseURL,apiKey}}) pointed at Mistral
+ */
+export async function runMistralPass(client, model, passName, diff, { beforeRetry = null } = {}) {
+  return runChatCompletionsPass(client, model, passName, diff, {
+    label: 'mistral', beforeRetry, maxTokens: REASONING_TIERS.mistral.default, extraParams: {}, textOf: mistralText, fingerprinted: false,
+  });
+}
+
+/** The OpenAI-compatible cold pass both direct-API arms share (one body, so the retry/usage/budget rules cannot drift apart). */
+async function runChatCompletionsPass(client, model, passName, diff, { label, beforeRetry, maxTokens, extraParams, textOf, fingerprinted }) {
+  const { system, user } = buildColdPassPrompt(passName, diff);
   let lastErr = null;
   let lastFingerprint = null;
   let gotReply = false; // see runPass
   let usageMissing = false;
   let usage = null; // accumulated over BOTH attempts — see sumUsage
   let timedOut = null; // see runPass
+  const fp = () => (fingerprinted ? { systemFingerprint: lastFingerprint } : {});
   const late = () => (timedOut ? { timedOutUsage: timedOut, ...(usageMissing ? { replyWithoutUsage: true } : {}) } : {});
   for (let attempt = 1; attempt <= 2; attempt++) {
-    if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing, timedOut)) return budgetStopMiss(usageMissing ? null : usage, { systemFingerprint: lastFingerprint, replyWithoutUsage: usageMissing, ...late() });
+    if (attempt === 2 && beforeRetry?.(usageMissing ? null : usage, gotReply && usageMissing, timedOut)) return budgetStopMiss(usageMissing ? null : usage, { ...fp(), replyWithoutUsage: usageMissing, ...late() });
     let resp;
     const messages = [
       { role: 'system', content: system },
       { role: 'user', content: attempt === 1 ? user : user + JSON_RETRY_SUFFIX },
     ];
-    assertEgressSafe(messages, { label: `deepseek:${passName}` });
+    assertEgressSafe(messages, { label: `${label}:${passName}` });
     try {
-      const params = { model, max_tokens: maxTokens, messages };
-      if (reasoningEffort) params.thinking = { type: 'enabled', reasoning_effort: reasoningEffort };
-      resp = await retryOn429(() => client.chat.completions.create(params, { maxRetries: 0 })); // see runPass
+      resp = await retryOn429(() => client.chat.completions.create({ model, max_tokens: maxTokens, messages, ...extraParams }, { maxRetries: 0 })); // see runPass
     } catch (err) {
       lastErr = (err?.error?.message || err?.message || String(err)).slice(0, 160);
       if (isClientTimeout(err)) timedOut = sumUsage(timedOut, timedOutCeiling(system + user + JSON_RETRY_SUFFIX, maxTokens));
@@ -218,16 +250,16 @@ export async function runDeepseekPass(client, model, passName, diff, { reasoning
     }
     gotReply = true;
     if (!usageComplete(resp.usage, 'prompt_tokens', 'completion_tokens')) usageMissing = true;
-    lastFingerprint = resp.system_fingerprint || null;
+    if (fingerprinted) lastFingerprint = resp.system_fingerprint || null;
     const u = resp.usage || null;
     usage = sumUsage(usage, u ? { input_tokens: u.prompt_tokens ?? 0, output_tokens: u.completion_tokens ?? 0 } : null);
-    const text = resp.choices?.[0]?.message?.content || '';
+    const text = textOf(resp);
     const parsed = clampToSchema(parseJsonLoose(text));
     const check = ColdPassSchema.safeParse(parsed);
     if (check.success) {
-      return { findings: check.data.findings, usage: usageMissing ? null : usage, rawText: text, systemFingerprint: lastFingerprint, ...late() };
+      return { findings: check.data.findings, usage: usageMissing ? null : usage, rawText: text, ...fp(), ...late() };
     }
-    lastErr = check.error?.issues?.map((i) => i.message).join('; ') || 'unparseable';
+    lastErr = text ? (check.error?.issues?.map((i) => i.message).join('; ') || 'unparseable') : 'reply carried no answer text (thinking only, or empty)';
   }
-  return coldPassMiss(passName, lastErr, gotReply, usageMissing ? null : usage, { systemFingerprint: lastFingerprint, ...late() });
+  return coldPassMiss(passName, lastErr, gotReply, usageMissing ? null : usage, { ...fp(), ...late() });
 }

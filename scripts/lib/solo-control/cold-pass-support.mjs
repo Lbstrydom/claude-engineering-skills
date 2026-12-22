@@ -66,6 +66,9 @@ export function parseJsonLoose(text) {
 export const REASONING_TIERS = Object.freeze({
   anthropic: Object.freeze({ low: 8000, medium: 8000, high: 8000, xhigh: 64000, max: 64000 }),
   deepseek: Object.freeze({ low: 65536, high: 65536, max: 131072 }),
+  // mistral-5-flash: reasoning spends OUTPUT tokens and `max_tokens: 4000` was measured (2026-12-21) to return no answer. No effort tier is
+  // offered — none is known to be honoured — so the one entry is the ceiling, and any --reasoning-effort is refused rather than recorded unsent.
+  mistral: Object.freeze({ default: 65536 }),
   // Responses API `reasoning.effort`; `max_output_tokens` INCLUDES reasoning
   // tokens, so it scales with the tier. Only the tiers the production pipeline
   // already uses (PASS_REASONING) — an `xhigh` exists on some newer OpenAI

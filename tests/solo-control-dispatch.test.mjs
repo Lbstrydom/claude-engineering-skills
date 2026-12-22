@@ -21,6 +21,7 @@ test('classifyRecipient: dispatches every resolved id this experiment actually u
   assert.equal(classifyRecipient('gemini-pro-latest'), 'gemini');
   assert.equal(classifyRecipient('gemini-flash-latest'), 'gemini');
   assert.equal(classifyRecipient('deepseek-flash'), 'deepseek'); // the exp-5 challenger, direct
+  assert.equal(classifyRecipient('mistral-5-flash'), 'mistral'); // the exp-12 challenger, direct
   assert.equal(classifyRecipient('qwen/qwen3.8-max'), 'openrouter'); // a '/' slug is OpenRouter regardless of upstream vendor
 });
 
@@ -834,4 +835,64 @@ test('planIncrementalRun: an arm with no recorded provenance still resumes', () 
   const prior = { perCommit: [{ sha: 'a', unitKey: 'a', state: 'ran' }] };
   const { commits } = soloCtl.planIncrementalRun({ units: [unit('a'), unit('b')], prior, force: false, resume: true, backend: 'sdk' });
   assert.deepEqual(commits.map((u) => u.resumeKey), ['b']);
+});
+
+// ── experiment 12: arm M, Mistral 5 Flash ───────────────────────────────────
+
+const mistralReply = (content, usage = { prompt_tokens: 10, completion_tokens: 5 }) => ({ choices: [{ message: { content } }], usage });
+const mistralStub = (reply, seen = []) => ({ chat: { completions: { create: async (p) => { seen.push(p); return reply; } } } });
+
+test('mistralText: takes the text blocks only — thinking blocks are never the answer; a plain string and a malformed reply are handled', () => {
+  const blocks = [{ type: 'thinking', thinking: [{ type: 'text', text: '{"findings":[]} is what I might say' }] }, { type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }];
+  assert.equal(soloCtl.mistralText(mistralReply(blocks)), '{"a":1}');
+  assert.equal(soloCtl.mistralText(mistralReply('{"a":1}')), '{"a":1}');
+  assert.equal(soloCtl.mistralText(mistralReply([{ type: 'thinking', thinking: [] }])), '');
+  assert.equal(soloCtl.mistralText({}), '');
+  assert.equal(soloCtl.mistralText(null), '');
+});
+
+test('runMistralPass: a content-block reply shaped as the contract asks is COUNTED; request has the ceiling, no temperature, no effort, no fingerprint', async () => {
+  const text = JSON.stringify({ findings: [coldFinding()], summary: 's' });
+  const seen = [];
+  const r = await soloCtl.runMistralPass(mistralStub(mistralReply([{ type: 'thinking', thinking: [{ type: 'text', text: 'hmm' }] }, { type: 'text', text }]), seen), 'mistral-5-flash', 'structure', 'X');
+  assert.equal(r.findings.length, 1);
+  assert.ok(!r.conformanceMiss && !r.providerError);
+  assert.deepEqual(r.usage, { input_tokens: 10, output_tokens: 5 });
+  assert.equal(seen.length, 1, 'a conformant first reply is not retried');
+  assert.equal(seen[0].max_tokens, soloCtl.REASONING_TIERS.mistral.default);
+  assert.ok(seen[0].max_tokens > 4000, '4000 was measured to return nothing');
+  for (const k of ['temperature', 'thinking', 'reasoning_effort']) assert.ok(!(k in seen[0]), `${k} must not be sent`);
+  assert.ok(!('systemFingerprint' in r), 'no fingerprint is claimed for an arm that has none');
+});
+
+test('runMistralPass: a THINKING-ONLY reply is a conformance miss after both attempts — not an empty success — and still carries both attempts\' usage', async () => {
+  const seen = [];
+  const r = await soloCtl.runMistralPass(mistralStub(mistralReply([{ type: 'thinking', thinking: [{ type: 'text', text: 'all reasoning, no answer' }] }]), seen), 'mistral-5-flash', 'structure', 'X');
+  assert.equal(seen.length, 2, 'retried once');
+  assert.equal(r.conformanceMiss, true);
+  assert.ok(!r.providerError, 'a reply came back: this is the model\'s outcome, not an unmeasured cell');
+  assert.deepEqual(r.findings, []);
+  assert.deepEqual(r.usage, { input_tokens: 20, output_tokens: 10 });
+  // Negative control: the same stub with an answer block is NOT a miss.
+  const ok = await soloCtl.runMistralPass(mistralStub(mistralReply([{ type: 'text', text: '{"findings":[],"summary":""}' }])), 'mistral-5-flash', 'structure', 'X');
+  assert.ok(!ok.conformanceMiss);
+});
+
+test('runMistralPass: no reply on either attempt is a provider error, not a conformance miss', async () => {
+  const dead = { chat: { completions: { create: async () => { throw new Error('503'); } } } };
+  const r = await soloCtl.runMistralPass(dead, 'mistral-5-flash', 'structure', 'X');
+  assert.equal(r.providerError, true);
+  assert.equal(r.usage, null);
+});
+
+test('mistral: no reasoning tier is offered, so --reasoning-effort is refused rather than recorded unsent; null is accepted', () => {
+  assert.equal(soloCtl.assertReasoningTier('mistral', null), null);
+  assert.throws(() => soloCtl.assertReasoningTier('mistral', 'max'), /not a mistral tier/);
+});
+
+test('mistral-5-flash is priced at $0.21 in / $0.60 out per million, so the ledger can price an arm-M cell', async () => {
+  const { costFromUsage } = await import('../scripts/lib/model-pricing.mjs');
+  const c = costFromUsage({ input_tokens: 1_000_000, output_tokens: 1_000_000 }, 'mistral-5-flash');
+  assert.equal(c.priced, true);
+  assert.ok(Math.abs(c.totalUsd - 0.81) < 1e-9, String(c.totalUsd));
 });
