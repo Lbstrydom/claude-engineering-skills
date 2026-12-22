@@ -252,7 +252,7 @@ not match a catalog model id. The ladder is tier-aware and newest-first:
 then `gpt-5.6-terra`), never guessing a premium (`gpt-6-astra`, and since
 2026-10-28 `gpt-6.1-sol`) or lite (`gpt-6-luna`) deployment for the auditor slot
 (a tenant that serves only `gpt-6.1-sol` names it with `--candidate gpt-6.1-sol`); `--target claude` probes Opus
-newest-first (`claude-opus-5-5` first), then Sonnet, then Haiku. Pass
+newest-first (`claude-opus-5-6` first), then Sonnet, then Haiku. Pass
 `--candidate <your-deployment-name>` for a custom alias the pool can't guess,
 or to select a premium/lite deployment deliberately. Every other invariant from §3 carries over
 unchanged (verified-candidate selection, never-auto-switches, transient

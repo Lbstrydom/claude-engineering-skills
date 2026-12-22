@@ -103,7 +103,7 @@ confirmation prompts.
 SHIP_HEAD=$(git rev-parse HEAD)
 SHIP_BRANCH=$(git symbolic-ref --quiet --short HEAD)   # empty ⇒ detached
 EPOCH=$(date +%s)
-MODELS="claude-opus-5-5,gpt-6.1-terra"   # the models that actually did the work this ship
+MODELS="claude-opus-5-6,gpt-6.1-terra"   # the models that actually did the work this ship
 GATE=not-run                     # passed | converged | waived | not-run — see AI-Gate above
 
 DEST=main                        # the branch this change targets

@@ -349,15 +349,16 @@ before it was root-caused. See
 `createAnthropicClient({backend: 'sdk'})` explicitly. Never rely on the ambient
 `CLAUDE_BACKEND` resolution for that case.
 
-### Forced `tool_choice` is a 400 on Opus 5.5 (and Fable/Mythos 5.1)
+### Forced `tool_choice` is a 400 on Opus 5.5 and later, Sonnet 5.5 and later, Fable/Mythos 5.1
 
-`latest-opus` resolves to `claude-opus-5-5` since 2026-09-23, and that model
-rejects `tool_choice: {type: 'tool'|'any'}` with HTTP 400. Build the request
+`latest-opus` resolves to `claude-opus-5-6` and `latest-sonnet` to
+`claude-sonnet-5-6`, and both reject `tool_choice: {type: 'tool'|'any'}` with HTTP 400. Build the request
 with `buildToolUseRequest(model, tool)`
 ([anthropic-tool-choice.mjs](../../scripts/lib/anthropic-tool-choice.mjs)):
 forced where the model accepts it (byte-identical to before), otherwise `auto`
 \+ `strict: true` + an `instruction` to append to the **system** prompt. The
 predicate is an allowlist (4.x and 5.0), so an unknown id gets `auto`, which
 no model rejects. Under `auto` a missing `tool_use` block is possible: report
-it as a failure, never as an empty result. Still pin `{backend: 'sdk'}` — the
+it as a failure, never as an empty result. Read the call with `findToolUse`: on
+5.6 a `schema_enforcement_failed` response must run none of its calls. Still pin `{backend: 'sdk'}` — the
 cli backend drops `tools` either way.

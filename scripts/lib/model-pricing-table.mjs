@@ -127,7 +127,7 @@ export const modelPricing = Object.freeze({
   'gpt-4-mini':    { input: 0.15, output: 0.6 },
 
   // Anthropic — per model. Cache write 1.25x / read 0.10x of base come from
-  // CACHE_MULTIPLIER (model-pricing.mjs); Opus 5.5's and Sonnet 5.5's read is
+  // CACHE_MULTIPLIER (model-pricing.mjs); the 5.5 and 5.6 Opus/Sonnet read is
   // 0.05x (pricing page footnote 2, measured 2026-10-20), carried as a real
   // `cachedInput` rate so costFromUsage uses it over the multiplier.
   // Fable 5.1 cache read is $0.25 (0.025x); Fable 5's is $1 (0.10x). Source: platform.claude.com pricing, read 2026-10-25.
@@ -138,10 +138,13 @@ export const modelPricing = Object.freeze({
   'claude-fable-5-2':  { input: 8, output: 40, cachedInput: 0.20 },
   'claude-fable-5-1':  { input: 10, output: 50, cachedInput: 0.25 },
   'claude-fable-5':    { input: 10, output: 50, cachedInput: 1 },
+  // 5.6 (both), source: platform.claude.com/docs/en/about-claude/pricing, read 2026-12-22: cache read 0.05x.
+  'claude-opus-5-6':   { input: 4, output: 20, cachedInput: 0.20 },
   'claude-opus-5-5':   { input: 4, output: 20, cachedInput: 0.20 },
   'claude-opus-5':     { input: 5, output: 25 },
   'claude-opus-4-8':   { input: 5, output: 25 },
   'claude-opus-4-7':   { input: 5, output: 25 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cachedInput: 0.10 },
   'claude-sonnet-5-5': { input: 2, output: 10, cachedInput: 0.10 }, // cache read 0.05x = $0.10 (platform.claude.com pricing, 2026-10-20), not the 0.10x multiplier
   'claude-sonnet-5':   { input: 2, output: 10 }, // launch $2/$10 made permanent (the 2026-09-01 rise to $3/$15 was cancelled)
   'claude-sonnet-4-6': { input: 3, output: 15 },
@@ -153,7 +156,7 @@ export const modelPricing = Object.freeze({
   'claude-haiku-5-5':  { input: 0.10, output: 0.50 },
   'claude-haiku-4-5':  { input: 1, output: 5  },
   // Anthropic — family fallbacks at the predecessor generation's rate, which
-  // is exact for Opus 5/4.x and Sonnet 4.6 and errs HIGH for Opus 5.5 and
+  // is exact for Opus 5/4.x and Sonnet 4.6 and errs HIGH for Opus 5.5/5.6 and
   // Sonnet 5 (the safe direction). Also the rate of the bare `claude-opus`
   // arm id campaign configs use. The old $15/$75 was Opus 4.1's — retired.
   'claude-opus':   { input: 5,    output: 25  },

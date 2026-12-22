@@ -324,16 +324,16 @@ describe('resolveModel', () => {
 
   it('uses live catalog when populated (overrides static)', () => {
     // Seed live catalog with a future model that doesn't exist in static pool
-    // (strictly newer than the static head, claude-opus-5-5 since 2026-09-23)
+    // (strictly newer than the static head, claude-opus-5-6 since 2026-12-22)
     setCatalog('anthropic', ['claude-opus-6-0', 'claude-sonnet-4-6']);
     assert.equal(resolveModel('latest-opus'), 'claude-opus-6-0');
   });
 
-  it('offline (STATIC_POOL only): latest-gpt → gpt-6.1-terra, latest-gpt-mini → gpt-6-luna, latest-opus → claude-opus-5-5 (2026-10-28 refresh)', () => {
+  it('offline (STATIC_POOL only): latest-gpt → gpt-6.1-terra, latest-gpt-mini → gpt-6-luna, latest-opus → claude-opus-5-6, latest-sonnet → claude-sonnet-5-6', () => {
     assert.equal(resolveModel('latest-gpt'), 'gpt-6.1-terra');
     assert.equal(resolveModel('latest-gpt-mini'), 'gpt-6-luna');
-    assert.equal(resolveModel('latest-opus'), 'claude-opus-5-5');
-    assert.equal(resolveModel('latest-sonnet'), 'claude-sonnet-5-5');
+    assert.equal(resolveModel('latest-opus'), 'claude-opus-5-6');
+    assert.equal(resolveModel('latest-sonnet'), 'claude-sonnet-5-6');
     assert.equal(resolveModel('latest-haiku'), 'claude-haiku-5-5');
   });
 

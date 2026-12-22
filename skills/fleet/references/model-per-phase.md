@@ -4,7 +4,7 @@ summary: Model per phase — launch contract, worker self-check, pass check, and
 
 # Model per phase
 
-The rule (the user's, since 2026-11-13): **Opus 5.5 is for coordinators and for analysis or writing a plan. Sonnet 5.5, medium
+The rule (the user's, since 2026-11-13): **Opus 5.6 is for coordinators and for analysis or writing a plan. Sonnet 5.6, medium
 effort, is for `/audit-plan`, `/audit-code`, final gates, implementation and landing.** On 2026-12-05 every worker in four repos
 ran Opus through implementation and audits, because the app's `start_session` makes `model` optional and inherits the
 coordinator's Opus, and the recipe sat only in a memory note. Prose that nothing forces decays.
@@ -20,11 +20,11 @@ right model**: an omitted field is a decision nobody made. The ROLE picks the mo
 
 | Role | `model` | `effort` |
 |---|---|---|
-| implementation, audit, land | `claude-sonnet-5-5` | `medium` |
+| implementation, audit, land | `claude-sonnet-5-6` | `medium` |
 | plan (analysis, writing a plan) | the strong model (Opus) | `medium` |
 
 - A **plan chip** is briefed to END ITS TURN after the plan draft, BEFORE `/audit-plan`, and send the coordinator "plan drafted:
-  PLAN_PATH". The coordinator switches it ONCE (`set_session_model` to `claude-sonnet-5-5`; a session cannot switch itself),
+  PLAN_PATH". The coordinator switches it ONCE (`set_session_model` to `claude-sonnet-5-6`; a session cannot switch itself),
   reads `model` and `effort` back with `get_session` (the start result is not the check), then replies "go" to the SAME session, which
   already holds the draft. Where the host cannot switch a session, launch a fresh Sonnet chip from a hand-over note instead
   (`handover-winddown.md`); never let the Opus chip implement. Switch once: a switch re-reads the conversation uncached.
@@ -38,9 +38,9 @@ Before the FIRST of: writing implementation code, running `/audit-plan`, `/audit
 merge), the worker reads its own model
 (`get_session` with `session_id "self"`: fields `model` and `effort`; a fresh read each time, never one remembered from earlier).
 
-- Sonnet (`claude-sonnet-5-5`) at `medium`: proceed. Right model, wrong effort: report it the same way.
+- Sonnet (`claude-sonnet-5-6`) at `medium`: proceed. Right model, wrong effort: report it the same way.
 - Opus, any other model, the wrong effort, or the read fails: **fail closed.** Stop, message the parent coordinator ("on Opus,
-  past planning; switch me to claude-sonnet-5-5 at medium"), end the turn, and write no implementation. A message asking for the switch is NOT
+  past planning; switch me to claude-sonnet-5-6 at medium"), end the turn, and write no implementation. A message asking for the switch is NOT
   confirmation of it. Resume only when a fresh `get_session` self-read shows Sonnet at `medium` (or, with no `get_session`, the coordinator's written confirmation).
 - A plan chip is the one legitimate Opus reader: it may be on Opus until it ends its turn after the draft.
 - A host with no `get_session` (VS Code, `hosts.md`): the read cannot succeed, so ask the coordinator to confirm the launch
@@ -49,7 +49,7 @@ merge), the worker reads its own model
 ## 3. Coordinator-pass check (detects drift, does not prevent it)
 
 Each pass, `list_sessions` with `linked: true`, then `get_session` each child that is past planning and still live (implementing,
-auditing, landing, or idle with an unmerged branch); skip done, merged and archived children, so the reads stay bounded. Flag any not on `claude-sonnet-5-5` at `medium` (an unreadable one too) and switch it, or ask it to hold. Say in the pass
+auditing, landing, or idle with an unmerged branch); skip done, merged and archived children, so the reads stay bounded. Flag any not on `claude-sonnet-5-6` at `medium` (an unreadable one too) and switch it, or ask it to hold. Say in the pass
 note how many children were read; "none flagged" with zero read is not a result.
 
 ## 4. Residual: the app's optional `model`

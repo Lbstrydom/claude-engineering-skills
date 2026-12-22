@@ -70,6 +70,7 @@ import { findingMatchConfig, FINDING_MATCH_SCHEMA_VERSION } from './lib/config.m
 import { resolveModel } from './lib/model-resolver.mjs';
 import { costFromUsage, sumUsage } from './lib/model-pricing.mjs';
 import { createAnthropicClient } from './lib/anthropic-client.mjs';
+import { findToolUse } from './lib/anthropic-tool-choice.mjs';
 import * as store from './lib/store/campaign.mjs';
 import * as redoLib from './lib/campaign/redo.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -677,7 +678,7 @@ async function callAdjudicator({ client, model, blind, attempts = 2 }) {
         tool_choice: { type: 'auto' },
       });
       usage = sumUsage(usage, resp?.usage ?? null); // every attempt is billed, not just the last
-      const call = resp?.content?.find((b) => b.type === 'tool_use' && b.name === ADJUDICATION_TOOL.name);
+      const call = findToolUse(resp, ADJUDICATION_TOOL.name);
       if (!call) { lastError = `no ${ADJUDICATION_TOOL.name} tool call (stop_reason ${resp?.stop_reason ?? 'unknown'})`; continue; }
       const norm = normaliseVerdict(call.input, { worksheetRowId: blind.worksheetRowId });
       if (!norm.ok) { lastError = norm.reason; continue; }

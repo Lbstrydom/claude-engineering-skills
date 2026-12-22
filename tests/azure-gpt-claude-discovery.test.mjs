@@ -120,19 +120,19 @@ describe('static candidate order — newest Opus and the balanced GPT SKU first 
     assert.equal(r.selected, 'gpt-5.6-terra');
   });
 
-  test('Claude candidates: claude-opus-5-5 first, every Opus before any Sonnet, every Sonnet before any Haiku', () => {
-    assert.equal(STATIC_CLAUDE_CANDIDATES[0], 'claude-opus-5-5');
+  test('Claude candidates: claude-opus-5-6 first, every Opus before any Sonnet, every Sonnet before any Haiku', () => {
+    assert.equal(STATIC_CLAUDE_CANDIDATES[0], 'claude-opus-5-6');
     const tierRank = (id) => (id.includes('-opus-') ? 0 : id.includes('-sonnet-') ? 1 : 2);
     const ranks = STATIC_CLAUDE_CANDIDATES.map(tierRank);
     assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), `tier order broken: ${STATIC_CLAUDE_CANDIDATES.join(', ')}`);
   });
 
-  test('a fresh tenant with Opus 5.5 deployed selects it on the first static probe', async () => {
+  test('a fresh tenant with Opus 5.6 deployed selects it on the first static probe', async () => {
     const seen = [];
-    const client = { messages: { create: async ({ model }) => { seen.push(model); if (model !== 'claude-opus-5-5') throw err(404, 'model_not_found'); return { id: 'ok' }; } } };
+    const client = { messages: { create: async ({ model }) => { seen.push(model); if (model !== 'claude-opus-5-6') throw err(404, 'model_not_found'); return { id: 'ok' }; } } };
     const r = await selectClaudeDeployment({ configured: null, client });
-    assert.equal(r.selected, 'claude-opus-5-5');
-    assert.deepEqual(seen, ['claude-opus-5-5']);
+    assert.equal(r.selected, 'claude-opus-5-6');
+    assert.deepEqual(seen, ['claude-opus-5-6']);
   });
 });
 

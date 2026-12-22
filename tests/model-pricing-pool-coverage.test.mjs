@@ -120,12 +120,17 @@ describe('model pricing — STATIC_POOL coverage (2026-09-23)', () => {
     assert.equal(hit5.inputUsd, 0.20, 'Sonnet 5 keeps the standard 0.10x multiplier');
   });
 
+  it('5.6 rows carry the published rates, not the 5.0 row the key chain would fall back to (2026-12-22)', () => {
+    assert.deepEqual(priceFor('claude-opus-5-6'), { input: 4, output: 20, cachedInput: 0.20 });
+    assert.deepEqual(priceFor('claude-sonnet-5-6'), { input: 2, output: 10, cachedInput: 0.10 });
+  });
+
   it('the family fallbacks err HIGH for the current generation, never low', () => {
     // A fallback that under-prices is the one shape the spend cap exists to
     // prevent; the family row must sit at or above every current row's rate.
     for (const [family, members] of [
-      ['claude-opus', ['claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8']],
-      ['claude-sonnet', ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6']],
+      ['claude-opus', ['claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8']],
+      ['claude-sonnet', ['claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6']],
       ['claude-haiku', ['claude-haiku-5-5', 'claude-haiku-4-5']],
     ]) {
       for (const id of members) {

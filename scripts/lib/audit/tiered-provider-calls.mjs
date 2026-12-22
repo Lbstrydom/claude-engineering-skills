@@ -15,7 +15,7 @@ import { clampToJsonSchemaLimits } from '../schemas.mjs';
 import { buildStage1TriagerPrompt } from './discovery-prompts.mjs';
 import { callGPT } from './llm-helpers.mjs';
 import { resolveModel } from '../model-resolver.mjs';
-import { buildToolUseRequest, withToolInstruction } from '../anthropic-tool-choice.mjs';
+import { buildToolUseRequest, findToolUse, withToolInstruction } from '../anthropic-tool-choice.mjs';
 
 const Stage1TriagerResponseSchema = z.object({
   dismissalAttempted: z.boolean(),
@@ -171,8 +171,8 @@ export function createSonnetDiscoveryCall({ providers, ctx, contract, discoveryP
   }
   return async () => {
     const model = resolveModel('latest-sonnet');
-    // Forced today (Sonnet 5 accepts it); auto + instruction the day the
-    // sentinel moves to a release that 400s on forcing, as Opus 5.5 does.
+    // Forced where the model accepts it; `latest-sonnet` (5.6) 400s on
+    // forcing, so it gets auto + instruction.
     const toolReq = buildToolUseRequest(model, contract.sonnetFindingsTool);
     const resp = await providers.anthropicClient.messages.create({
       model,
@@ -199,7 +199,7 @@ export function createSonnetDiscoveryCall({ providers, ctx, contract, discoveryP
       provider: 'anthropic', modelSentinel: 'latest-sonnet', resolvedModel: model,
       usage: resp?.usage,
     });
-    const toolUse = resp?.content?.find((block) => block.type === 'tool_use' && block.name === 'report_findings');
+    const toolUse = findToolUse(resp, 'report_findings');
     if (!toolUse || !Array.isArray(toolUse.input?.findings)) {
       // Diagnosability (2026-07-14): stop_reason: 'max_tokens' is the
       // truncation signature — surface it so a future recurrence is
