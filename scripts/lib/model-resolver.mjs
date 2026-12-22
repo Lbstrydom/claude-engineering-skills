@@ -408,10 +408,6 @@ export function modelFamily(id) {
  * @returns {{baseUrl: string, apiKey: string|undefined}}
  */
 export const DEEPSEEK_BASE_URL = 'https://api.deepseek.com/v1';
-export const MISTRAL_BASE_URL = 'https://api.mistral.ai/v1';
-export function resolveMistralCreds() {
-  return { baseUrl: MISTRAL_BASE_URL, apiKey: process.env.MISTRAL_API_KEY };
-}
 export function resolveDeepseekCreds() {
   return { baseUrl: DEEPSEEK_BASE_URL, apiKey: process.env.DEEPSEEK_API_KEY };
 }

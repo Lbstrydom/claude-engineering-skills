@@ -100,7 +100,8 @@ import {
   geminiUsageOrNull,
 } from './lib/solo-control/run-env.mjs';
 import { argOption, hasFlag, log, finishAndExit } from './lib/cli-io.mjs';
-import { resolveModel, resolveDeepseekCreds, resolveMistralCreds } from './lib/model-resolver.mjs';
+import { resolveModel, resolveDeepseekCreds } from './lib/model-resolver.mjs';
+import { resolveMistralCreds } from './lib/solo-control/cold-pass-support.mjs';
 import {
   positiveInt,
   nonNegativeNumber,

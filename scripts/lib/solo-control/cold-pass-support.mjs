@@ -63,6 +63,10 @@ export function parseJsonLoose(text) {
  * and reads as a conformance miss, an instrument artifact the experiment
  * would then mis-score as "the model found less".
  */
+/** Mistral's own public API (a universal endpoint, so hardcoded like DEEPSEEK_BASE_URL). Kept here, not in model-resolver.mjs, which is over its size baseline. */
+export const MISTRAL_BASE_URL = 'https://api.mistral.ai/v1';
+export const resolveMistralCreds = () => ({ baseUrl: MISTRAL_BASE_URL, apiKey: process.env.MISTRAL_API_KEY });
+
 export const REASONING_TIERS = Object.freeze({
   anthropic: Object.freeze({ low: 8000, medium: 8000, high: 8000, xhigh: 64000, max: 64000 }),
   deepseek: Object.freeze({ low: 65536, high: 65536, max: 131072 }),
