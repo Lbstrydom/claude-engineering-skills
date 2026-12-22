@@ -101,6 +101,7 @@ import {
 } from './lib/solo-control/run-env.mjs';
 import { argOption, hasFlag, log, finishAndExit } from './lib/cli-io.mjs';
 import { resolveModel, resolveDeepseekCreds } from './lib/model-resolver.mjs';
+import { resolveMistralCreds } from './lib/solo-control/cold-pass-support.mjs';
 import {
   positiveInt,
   nonNegativeNumber,
@@ -125,6 +126,8 @@ import { costFromUsage } from './lib/model-pricing.mjs';
 import {
   runPass,
   runDeepseekPass,
+  runMistralPass,
+  mistralText,
   buildColdPassPrompt,
   ColdPassSchema,
   JSON_CONTRACT,
@@ -308,7 +311,7 @@ async function cmdRun() {
   // Max-20x credit; accepted, since an arm answering off-contract has no value
   // at any price. `--sdk` survives as a logged no-op.
   const backend = 'sdk';
-  let anthropicClient = null, deepseekClient = null;
+  let anthropicClient = null, deepseekClient = null, mistralClient = null;
   if (recipient === 'anthropic') {
     // LITERAL, not forwarded through `backend`: anthropic:pin:gate cannot check
     // a variable, so accepting `{ backend }` would be accepting a bare claim.
@@ -323,8 +326,13 @@ async function cmdRun() {
     const creds = resolveDeepseekCreds();
     if (!creds.apiKey) { log('FATAL: recipient "deepseek" needs DEEPSEEK_API_KEY.'); process.exit(2); }
     deepseekClient = await createOpenAIClient({ oss: { baseURL: creds.baseUrl, apiKey: creds.apiKey } });
+  } else if (recipient === 'mistral') {
+    const { createOpenAIClient } = await import('./lib/openai-client.mjs');
+    const creds = resolveMistralCreds();
+    if (!creds.apiKey) { log('FATAL: recipient "mistral" needs MISTRAL_API_KEY.'); process.exit(2); }
+    mistralClient = await createOpenAIClient({ oss: { baseURL: creds.baseUrl, apiKey: creds.apiKey } });
   } else {
-    log(`FATAL: recipient "${recipient}" has no cold-dispatch adapter wired in cmdRun yet (only anthropic/deepseek today).`);
+    log(`FATAL: recipient "${recipient}" has no cold-dispatch adapter wired in cmdRun yet (only anthropic/deepseek/mistral today).`);
     process.exit(2);
   }
   log(`Solo control — arm=${label} · model=${model} (${modelArg}) · recipient=${recipient}, ${commits.length} new commit(s)${covered.size ? ` (${covered.size} already covered)` : ''}${repeats > 1 ? ` · repeats=${repeats} temp=${effectiveTemperature ?? 'n/a'}` : ''}${reasoningEffort ? ` · effort=${reasoningEffort}` : ''}${useSdk ? ' · --sdk (no-op: always sdk)' : ''} · backend=sdk · budget=$${budgetUsd}, stage=${STAGE_TYPE}`);
@@ -404,7 +412,9 @@ async function cmdRun() {
           const beforeRetry = (u, noUsage, timedOutUsage) => retryBudgetVerdict(readLedger(CALL_LEDGER_PATH), budgetUsd, u, model, costFromUsage, { replyWithoutUsage: noUsage, timedOutUsage });
           const r = recipient === 'anthropic'
             ? await runPass(anthropicClient, model, passName, chunk, { reasoningEffort, beforeRetry })
-            : await runDeepseekPass(deepseekClient, model, passName, chunk, { reasoningEffort, beforeRetry });
+            : recipient === 'mistral'
+              ? await runMistralPass(mistralClient, model, passName, chunk, { beforeRetry })
+              : await runDeepseekPass(deepseekClient, model, passName, chunk, { reasoningEffort, beforeRetry });
           // Onto the file itself, so this commit's checkpoint carries the tokens it paid for.
           if (r.usage) { out.usage.input_tokens += r.usage.input_tokens || 0; out.usage.output_tokens += r.usage.output_tokens || 0; }
           if (r.rawText != null) rawTexts.push(r.rawText);
@@ -803,6 +813,6 @@ export const _internals = {
   chunkDiff, continuationMarker, planIncrementalRun, repoIdentityFor, buildColdPassPrompt,
   sha256hex, gatePath, pregatePath, extractDiff, extractAuditedDiff, locateCommit, treeExists, partitionDiscoveredRows,
   runClaudeGateReview, runGeminiReview, runGptGateReview, buildGateReviewPrompt, gateCellState,
-  runPass, runDeepseekPass, REASONING_TIERS, assertReasoningTier, geminiUsageOrNull, budgetBreached, PASSES,
+  runPass, runDeepseekPass, runMistralPass, mistralText, REASONING_TIERS, assertReasoningTier, geminiUsageOrNull, budgetBreached, PASSES,
   ColdPassSchema, JSON_CONTRACT, sumUsage, creditSharedPassRows, PREGATE_BASE_ARM, runGptPass,
 };

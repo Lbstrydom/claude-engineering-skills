@@ -101,6 +101,8 @@ export const OSS_PRICING = Object.freeze({
   // ($0.15/$0.60/$0.003) — same "errs HIGH" doctrine as the -v4- row above, because
   // an experiment run at an unpredictable hour must never under-report its spend.
   'deepseek-flash':                    { input: 0.30, output: 1.20, cachedInput: 0.006 },
+  // mistral-5-flash (Mistral's own api.mistral.ai): $0.21 in / $0.60 out per 1M, measured 2026-12-21 (experiment 12). Reasoning tokens bill as output.
+  'mistral-5-flash':                   { input: 0.21, output: 0.60 },
 });
 
 /**

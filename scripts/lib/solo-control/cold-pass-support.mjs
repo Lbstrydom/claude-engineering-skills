@@ -63,9 +63,16 @@ export function parseJsonLoose(text) {
  * and reads as a conformance miss, an instrument artifact the experiment
  * would then mis-score as "the model found less".
  */
+/** Mistral's own public API (a universal endpoint, so hardcoded like DEEPSEEK_BASE_URL). Kept here, not in model-resolver.mjs, which is over its size baseline. */
+export const MISTRAL_BASE_URL = 'https://api.mistral.ai/v1';
+export const resolveMistralCreds = () => ({ baseUrl: MISTRAL_BASE_URL, apiKey: process.env.MISTRAL_API_KEY });
+
 export const REASONING_TIERS = Object.freeze({
   anthropic: Object.freeze({ low: 8000, medium: 8000, high: 8000, xhigh: 64000, max: 64000 }),
   deepseek: Object.freeze({ low: 65536, high: 65536, max: 131072 }),
+  // mistral-5-flash: reasoning spends OUTPUT tokens and `max_tokens: 4000` was measured (2026-12-21) to return no answer. No effort tier is
+  // offered — none is known to be honoured — so the one entry is the ceiling, and any --reasoning-effort is refused rather than recorded unsent.
+  mistral: Object.freeze({ default: 65536 }),
   // Responses API `reasoning.effort`; `max_output_tokens` INCLUDES reasoning
   // tokens, so it scales with the tier. Only the tiers the production pipeline
   // already uses (PASS_REASONING) — an `xhigh` exists on some newer OpenAI

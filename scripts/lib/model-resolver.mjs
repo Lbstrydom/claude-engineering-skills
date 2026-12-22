@@ -303,7 +303,7 @@ export function isDeepseekModel(id) {
  * rather than on an un-canonicalised passthrough.
  */
 export const MODEL_VENDORS = Object.freeze([
-  'anthropic', 'google', 'openai', 'xai', 'qwen', 'deepseek', 'moonshot', 'zhipu', 'amazon',
+  'anthropic', 'google', 'openai', 'xai', 'qwen', 'deepseek', 'moonshot', 'zhipu', 'amazon', 'mistral',
 ]);
 
 /**
@@ -321,7 +321,7 @@ const VENDOR_ALIASES = Object.freeze({
   openai: 'openai', gpt: 'openai', o: 'openai',
   'x-ai': 'xai', xai: 'xai', grok: 'xai',
   qwen: 'qwen', alibaba: 'qwen',
-  deepseek: 'deepseek',
+  deepseek: 'deepseek', mistral: 'mistral', mistralai: 'mistral',
   moonshotai: 'moonshot', moonshot: 'moonshot', kimi: 'moonshot',
   'z-ai': 'zhipu', zhipu: 'zhipu', glm: 'zhipu',
   amazon: 'amazon', ergo: 'amazon', nova: 'amazon', // amazon/ergo-1.0 (OpenRouter), amazon.ergo-1.0 (Bedrock)
