@@ -157,6 +157,17 @@ describe('callReviewer — a cut-off or structurally invalid response is a FAILE
     assert.equal(err.usage?.input_tokens, 11, 'the cut-off response was billed');
   });
 
+  test('anthropic tool path: a max_tokens cut with a closed tool block rejects as truncated, not as a prose answer', async () => {
+    const client = { messages: { create: async () => ({
+      content: [{ type: 'tool_use', name: 'submit_review', input: { verdict: 'APPROVE' } }],
+      stop_reason: 'max_tokens',
+      usage: { input_tokens: 3, output_tokens: 1 },
+    }) } };
+    const err = await callReviewer(client, { ...BASE, transportKind: 'anthropic', toolSchema: { type: 'object' } }).then(() => null, (e) => e);
+    assert.match(err?.message ?? '', /finish reason: max_tokens/);
+    assert.equal(err.truncated, true);
+  });
+
   test('anthropic stop_reason "max_tokens" rejects', async () => {
     const client = { messages: { create: async () => ({
       content: [{ type: 'text', text: JSON.stringify(VALID) }], stop_reason: 'max_tokens', usage: { input_tokens: 1, output_tokens: 1 },

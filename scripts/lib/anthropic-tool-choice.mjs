@@ -2,8 +2,8 @@
  * @fileoverview Forced-vs-auto `tool_choice` for Claude calls that need ONE
  * structured tool call back.
  *
- * Claude Opus 5.5 (what `latest-opus` resolves to since 2026-09-23), Fable 5.1
- * and Mythos 5.1 reject `tool_choice: {type:'tool'|'any'}` with HTTP 400
+ * Claude Opus 5.5 and 5.6, Sonnet 5.5 and 5.6 (what `latest-opus` and
+ * `latest-sonnet` resolve to), Fable 5.1 and Mythos 5.1 reject `tool_choice: {type:'tool'|'any'}` with HTTP 400
  * ("tool_choice: type "tool" and "any" are not supported for this model").
  * On those models the documented replacement is `{type:'auto'}` + a prompt
  * instruction naming the tool + `strict: true` on the tool, which keeps the
@@ -92,6 +92,23 @@ export function buildToolUseRequest(model, tool) {
     instruction: `Respond by calling the ${tool.name} tool exactly once. Do not answer in prose.`,
     forced: false,
   };
+}
+
+const UNUSABLE_STOP_REASONS = new Set(['schema_enforcement_failed', 'max_tokens', 'refusal']);
+
+/**
+ * The `name` tool call in a response, or undefined. A response that ended
+ * `schema_enforcement_failed` (Opus 5.6 / Sonnet 5.6 with a strict tool) can
+ * still carry one that does not match the schema; Anthropic's guidance is to run
+ * none of its calls, so it reads as no call. The same goes for a `max_tokens`
+ * cut (the arguments can be partial) and a `refusal`.
+ * @param {{content?: object[], stop_reason?: string}|null|undefined} resp
+ * @param {string} name
+ * @returns {object|undefined}
+ */
+export function findToolUse(resp, name) {
+  if (UNUSABLE_STOP_REASONS.has(resp?.stop_reason)) return undefined;
+  return resp?.content?.find((b) => b.type === 'tool_use' && b.name === name);
 }
 
 /** Append a `buildToolUseRequest` instruction to a system prompt (either may be empty). */
