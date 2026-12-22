@@ -4,9 +4,9 @@ summary: Why each coordinator rule exists, with the measurements, incidents and 
 
 # Coordinator rules — rationale and detail
 
-`references/coordination.md` ("Rules for a coordinator") lists rules 1–17 as terse
-actions. This file keeps each rule's number and adds what did not fit a line: why it
-exists, what was measured, and the exact commands. Rules 1–5 are fully stated in the
+`references/coordination.md` ("Rules for a coordinator") lists rules 1–18 as terse
+actions. This file keeps each number and adds what did not fit a line: why it
+exists, what was measured, and the exact commands. Rules 1–5 and 18 are complete in the
 list and carry nothing further.
 
 ## Rules 1 and 4 — the chip prompt and where a chip stops
