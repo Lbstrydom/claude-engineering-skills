@@ -1,0 +1,34 @@
+# The harness's stock `docker-python3.12-uv` environment (de70a479) plus what docs/plans/ces-benchmark.md adds for BOTH
+# sides: the gateway as the only way out, one package date (D13), and the read-only mount with the wrappers and bundle.
+type: docker
+name: ces-bench-py312
+docker:
+  image: ghcr.io/astral-sh/uv:python3.12-trixie-slim
+  workdir: /workspace
+  mount_workspace: true
+  extra_mounts:
+    /bench/opt: /opt/ces
+environment:
+  env:
+    UV_CACHE_DIR: /tmp/uv-cache
+    PIP_CACHE_DIR: /tmp/pip-cache-dir
+    PIP_CONFIG_FILE: /tmp/pip-conf
+    HTTP_PROXY: http://10.87.0.2:8080
+    HTTPS_PROXY: http://10.87.0.2:8080
+    http_proxy: http://10.87.0.2:8080
+    https_proxy: http://10.87.0.2:8080
+    NO_PROXY: 10.87.0.2,localhost,127.0.0.1
+    no_proxy: 10.87.0.2,localhost,127.0.0.1
+    UV_EXCLUDE_NEWER: "2026-12-23T00:00:00Z"
+    PIP_UPLOADED_PRIOR_TO: "2026-12-23T00:00:00Z"
+setup:
+  eval_commands:
+    - uv init
+    - uv add -r requirements.txt
+  resume_commands:
+    - python -m venv .venv || true
+    - .venv/bin/pip install -r requirements.txt 2>/dev/null || true
+commands:
+  entry_file: "{entry_file}.py"
+  command: uv run
+  agent_command: "python"
