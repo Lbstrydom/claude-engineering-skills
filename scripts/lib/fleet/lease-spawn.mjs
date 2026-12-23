@@ -88,7 +88,10 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, now, kill })
   let rows = null;
   for (let i = 0; i < TABLE_READS && !showsTree(rows); i++) {
     if (i > 0 && now() - startedAt >= TABLE_RETRY_MS) break;
-    try { rows = readTable() ?? rows; } catch { /* keep an earlier partial read: it can still verify known workers */ }
+    let read = null;
+    try { read = readTable() ?? null; } catch { /* unreadable: what earlier reads showed still counts */ }
+    // Incomplete reads add up (newest row per pid), so what one of them showed is never lost to the next; a complete one stands alone.
+    if (read) rows = showsTree(read) ? read : [...new Map([...(rows ?? []), ...read].map((r) => [r.pid, r])).values()];
   }
   const startOf = new Map((rows ?? []).map((r) => [r.pid, r.startedAt ?? null]));
   // A tolerance, not equality: `ps` gives elapsed time, so a start is the read clock minus it and wobbles between reads (as in launcherWatch).
