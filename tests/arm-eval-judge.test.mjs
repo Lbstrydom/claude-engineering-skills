@@ -5,6 +5,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { buildIntentContext } from '../scripts/lib/arm-eval/intent-context.mjs';
 import { judgeSession, scorableDimensions, judgePassSchema, extractJsonObject } from '../scripts/lib/arm-eval/judge.mjs';
@@ -39,6 +40,12 @@ describe('intent-context — D8 pack', () => {
     const r = buildIntentContext({ deps: fakeFs({ 'ledger.json': led }) });
     assert.match(r.pack, /R1/);
     assert.doesNotMatch(r.pack, /R2/);
+  });
+  it('renders the rule text of a real ledger row, which is stored under `assertion`', () => {
+    const led = JSON.parse(readFileSync(new URL('../.requirements/ledger.json', import.meta.url), 'utf8'));
+    const row = led.requirements.find((r) => r.status === 'active');
+    const r = buildIntentContext({ deps: fakeFs({ 'ledger.json': JSON.stringify({ requirements: [row] }) }) });
+    assert.ok(r.pack.includes(`- [${row.id}] ${row.assertion}`));
   });
   it('malformed domain-map is skipped, not fatal', () => {
     const r = buildIntentContext({ deps: fakeFs({ 'domain-map.json': '{not json', 'architecture-map.md': '# ok' }) });

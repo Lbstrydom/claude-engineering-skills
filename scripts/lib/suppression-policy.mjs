@@ -63,15 +63,15 @@ function resolveFpPatterns(fpTracker, cloudPatterns, repoFingerprint, nowMs = Da
     }
   }
 
+  const localKeys = new Set(patterns.map(p => p._key));
+
   // Cloud patterns (already have structured dimensions)
   if (cloudPatterns) {
     for (const cp of [...(cloudPatterns.repoPatterns || []), ...(cloudPatterns.globalPatterns || [])]) {
-      // Avoid duplicates — cloud patterns supplement local
-      const existing = patterns.find(p =>
-        p.category === cp.category && p.severity === cp.severity &&
-        p.principle === cp.principle && p.scope === cp.scope
-      );
-      if (!existing) {
+      // Local wins over its own cloud copy, matched by persisted key. Two CLOUD
+      // rows are never duplicates (the table is unique per repo and key), and
+      // dropping one could drop the row that blocks a suppression.
+      if (!localKeys.has(cp.pattern_value)) {
         const mapped = {
           ...cp,
           // The PERSISTED identity, not a reconstruction. This was
@@ -180,15 +180,17 @@ export function resolveSuppressionPolicy(ledger, fpTracker, cloudPatterns, repoF
 export function shouldSuppressFinding(finding, policy) {
   // Check FP patterns with hierarchical scope resolution
   for (const scope of ['repo+fileType', 'repo', 'global']) {
-    const match = policy.fpSuppressions.find(p =>
-      p.scope === scope && matchesFinding(p, finding)
-    );
-    if (!match) continue;
+    // Several patterns can match at one scope (one per file extension, or a
+    // principle-less one). Judge every one with enough evidence, never just the
+    // first: suppress only when none of them says this finding is often accepted.
+    const evidenced = policy.fpSuppressions
+      .filter(p => p.scope === scope && matchesFinding(p, finding))
+      .map(p => ({ match: p, ess: effectiveSampleSize(p) }))
+      .filter(({ ess }) => ess >= MIN_FP_SAMPLES);
+    if (evidenced.length === 0) continue;
 
-    const ess = effectiveSampleSize(match);
-    if (ess < MIN_FP_SAMPLES) continue;
-
-    if ((match.ema ?? 0.5) < 0.15) {
+    if (evidenced.every(({ match }) => (match.ema ?? 0.5) < 0.15)) {
+      const { match, ess } = evidenced.reduce((a, b) => (b.ess > a.ess ? b : a));
       return {
         suppress: true,
         scope,
