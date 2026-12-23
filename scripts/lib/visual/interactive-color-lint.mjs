@@ -19,12 +19,22 @@ import { CONTROL_SELECTOR_RE } from './theme-safety-scope.mjs';
 /** Parse `selector { decls }` blocks (naive; @media/@supports wrappers still expose inner rules). */
 const RULE_RE = /([^{}]+)\{([^{}]*)\}/g;
 
+/** An rgb()/rgba() whose ALPHA is zero: the 4th comma part, or the part after `/`.
+ *  A zero last channel (`rgb(255,255,0)`) is an opaque color. */
+const ZERO_ALPHA_RE = /\brgba?\((?:(?:[^,()]+,){3}|[^,()/]+\/)\s*(?:0+(?:\.0*)?|\.0+)%?\s*\)/;
+
+/** A background image (or a `var()` that may be one), which shows whatever the color's alpha is. */
+const PAINTS_IMAGE_RE = /\b(?:url|var|image|image-set|cross-fade|[\w-]*gradient)\(/;
+
+/** CSS comments; the first group is a quoted string, whose `/*` opens nothing. */
+const COMMENT_OR_STRING_RE = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\//g;
+
 /** A `background`/`border` value that paints NO visible box (audit L2) — so it's
  *  not "styled the box": background none/transparent, border 0-width/none/transparent. */
 function isInvisibleBoxValue(prop, value) {
-  const v = String(value).trim().toLowerCase();
+  const v = String(value).toLowerCase().replace(/\s*!\s*important\s*$/, '').trim();
   if (prop === 'background' || prop === 'background-color') {
-    return v === 'none' || v === 'transparent' || /\brgba?\([^)]*[,/]\s*0\s*\)$/.test(v);
+    return v === 'none' || v === 'transparent' || (ZERO_ALPHA_RE.test(v) && !PAINTS_IMAGE_RE.test(v));
   }
   // A `border`/`border-<side>` shorthand: tokenize — invisible if the width token is
   // 0, the style is `none`, or the color is `transparent` (audit M1/L1:
@@ -82,7 +92,7 @@ export function lintInteractiveColor(styleSources) {
   const rules = []; // { path, selector, sets }
   const setsColor = new Set(); // normalized sub-selector that sets color in ANY rule
   for (const src of styleSources || []) {
-    const content = String(src?.content || '');
+    const content = String(src?.content || '').replace(COMMENT_OR_STRING_RE, (_all, quoted) => quoted ?? ' ');
     let m;
     RULE_RE.lastIndex = 0;
     while ((m = RULE_RE.exec(content)) !== null) {

@@ -12,6 +12,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { runExtract } from '../scripts/lib/visual/extract.mjs';
+import { resolveProvenance } from '../scripts/lib/visual/provenance-resolver.mjs';
 
 const FIXTURE = `<!doctype html><html><head><style>
   :root{--brand:#3366ff}
@@ -180,4 +181,40 @@ test('theme flip is captured at the SETTLED value, not mid-transition (shakedown
   } finally {
     server.close();
   }
+});
+
+// The cascade as Chromium reports it, end to end: collected declarations → winner.
+const CASCADE_FIXTURE = `<!doctype html><html><head><style>
+  @layer base, util;
+  @layer util { .p{color:var(--util)} }
+  @layer util { @layer low, high; @layer high { .p{padding-top:var(--high)} } @layer low { #p{padding-top:1px} } }
+  @layer base { #p{color:#111 !important; background-color:#eee} .p{background-color:#eee} }
+  .p{background-color:var(--bg); border-radius:var(--r)}
+  *{margin:0}
+  :root{--util:#222;--bg:#fafafa;--r:7px}
+</style></head><body><main class="grid"><p class="p" id="p">text</p><b id="p2" class="p" style="background-color:var(--inline)">x</b></main></body></html>`;
+
+test('collected declarations carry layers, origin and var() shorthands', async (t) => {
+  const server = http.createServer((_req, res) => { res.setHeader('content-type', 'text/html'); res.end(CASCADE_FIXTURE); });
+  await new Promise((r) => server.listen(0, r));
+  let result;
+  try {
+    result = await runExtract({ url: `http://127.0.0.1:${server.address().port}/`, contract, devices, timeoutMs: 15000 });
+  } finally { server.close(); }
+  if (!result.ok && result.code === 'NO_CHROMIUM') {
+    if (process.env.CI || process.env.GITHUB_ACTIONS) assert.fail('Chromium missing in CI');
+    t.skip('Chromium not installed');
+    return;
+  }
+  assert.ok(result.ok, result.reason);
+  const node = result.perState[0].nodes.find((n) => n.tag === 'p');
+  const win = (prop, n = node) => resolveProvenance(n.declarations, prop);
+  assert.match(win('color').winningValue, /17, 17, 17|#111/, '!important in the earlier layer wins');
+  assert.equal(win('background-color').varName, '--bg', 'an unlayered rule beats a more specific layered one');
+  assert.equal(win('padding-top').varName, '--high', 'nested layers keep their order');
+  assert.equal(win('border-top-left-radius').varName, '--r');
+  assert.equal(win('margin-top').origin, 'author', '* {margin:0} beats the user-agent p rule');
+  const b = result.perState[0].nodes.find((n) => n.tag === 'b');
+  assert.equal(win('background-color', b).varName, '--inline');
+  assert.equal(win('color', b).varName, '--util', 'the later layer wins');
 });
