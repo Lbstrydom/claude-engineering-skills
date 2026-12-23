@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 import { fileHashes, figures, rehearsalPage } from '../scripts/ces-benchmark.mjs';
 import { REQUIRED_CHECKS } from '../scripts/lib/ces-benchmark/stage0.mjs';
+import { createStub, smallest } from '../scripts/lib/ces-benchmark/stub-provider.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Run the CLI with an empty home folder and no Docker on the path, so a test can never start anything. */
@@ -56,4 +57,29 @@ test('the frozen file list covers the code and the configs', () => {
   const files = Object.keys(fileHashes());
   for (const f of ['scripts/ces-benchmark.mjs', 'scripts/lib/ces-benchmark/gateway.mjs', 'docs/research/ces-benchmark/config/bench-claude.sh']) assert.ok(files.includes(f), f);
   assert.equal(new Set(REQUIRED_CHECKS).size, 12);
+});
+
+test('the stand-in reviewer answers with the smallest value its schema allows', () => {
+  const schema = { type: 'object', required: ['v', 'list', 'n', 'ref'], properties: { v: { enum: ['PASS', 'FAIL'] }, list: { type: 'array', items: {} },
+    n: { anyOf: [{ type: 'string' }, { type: 'null' }] }, ref: { $ref: '#/$defs/r' }, unused: { type: 'string' } }, $defs: { r: { type: 'string', minLength: 6 } } };
+  assert.deepEqual(smallest(schema), { v: 'PASS', list: [], n: null, ref: 'stub..' });
+});
+
+test('the stand-in model plays its script, fails until the retry prompt, and never reports more tokens than fit', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-stub-'));
+  const scriptFile = path.join(dir, 'script.json');
+  fs.writeFileSync(scriptFile, JSON.stringify({ outputTokens: 5000, steps: [['echo hi', { status: 400, stayUntil: 'Continue' }, 'echo after']] }));
+  const { server } = createStub({ scriptFile });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  const ask = (text) => fetch(`http://127.0.0.1:${server.address().port}/anthropic/v1/messages`, { method: 'POST',
+    body: JSON.stringify({ model: 'm', max_tokens: 40, tools: [{ name: 'Bash' }], messages: [{ role: 'user', content: text }] }) });
+  try {
+    const first = await (await ask('go')).json();
+    assert.equal(first.content[0].input.command, 'echo hi');
+    assert.equal(first.usage.output_tokens, 40);
+    assert.ok(first.usage.input_tokens < 60);
+    assert.deepEqual([(await ask('go')).status, (await ask('go')).status], [400, 400]);
+    assert.equal((await (await ask('Continue')).json()).content[0].input.command, 'echo after');
+    assert.equal((await (await ask('go')).json()).stop_reason, 'end_turn');
+  } finally { server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
