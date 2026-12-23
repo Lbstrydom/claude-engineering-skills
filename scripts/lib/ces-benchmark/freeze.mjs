@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { atomicWriteFileSync } from '../file-io.mjs';
-import { canonicalJson as canonical } from '../audit/call-record.mjs';
+import { canonicalJson as canonical } from '../canonical-hash.mjs';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

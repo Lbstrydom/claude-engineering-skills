@@ -175,7 +175,7 @@ export async function prepare({ log = () => {} } = {}) {
 async function buildGatewayImage() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-gw-'));
   try {
-    for (const f of ['gateway.mjs', 'prices.mjs', 'stub-provider.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(dir, f));
+    for (const f of ['gateway.mjs', 'prices.mjs', 'replies.mjs', 'stub-provider.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(dir, f));
     await docker(['build', '-t', OBJECTS.gatewayImage, '-f', path.join(CONFIG_DIR, 'gateway.Dockerfile'), dir], { timeoutMs: 600000 });
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }

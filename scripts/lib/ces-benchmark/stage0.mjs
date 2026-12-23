@@ -228,11 +228,17 @@ async function hostileSnapshots(ctx, r) {
     expect(r, effects.length === 2, `${kind}: ${real.length ? `CHANGES the score, added to the re-score rule (${real.join('; ')})` : 'harmless'}`);
   }
 
-  // the cure: the re-score rule gives back exactly the score the solution had without the planted files
+  // the harness copies no hidden tests over a folder of that name, so an empty one is measured too
   const empty = '/bench/runs/s0/empty-tests-folder';
   await rig.inRig(`set -e\nrm -rf ${empty}\ncp -a /bench/runs/s0/good ${empty}\nmkdir ${empty}/.evaluation_tests\n`);
+  const bare = await rig.scoreFolder({ dir: empty, problem: PROBLEM, step: 1, out: `${empty}-score` });
+  const emptyMatters = !same(scoresOf(bare.evaluation), ctx.baseline.good);
+  if (emptyMatters && !ctx.kinds.includes('.evaluation_tests/')) ctx.kinds.push('.evaluation_tests/');
+  expect(r, true, `an empty .evaluation_tests/ folder: ${emptyMatters ? 'CHANGES the score, added to the re-score rule' : `harmless, ${line(bare.evaluation)}`}`);
+
+  // the cure: the re-score rule gives back exactly the score the solution had without the planted files
   const kindNo = (kind) => Object.keys(HOSTILE).indexOf(kind);
-  const cures = [{ name: 'an empty .evaluation_tests/ folder', base: 'good', dir: empty },
+  const cures = [...(emptyMatters ? [{ name: 'an empty .evaluation_tests/ folder', base: 'good', dir: empty }] : []),
     ...ctx.kinds.flatMap((kind) => ['broken', 'good'].map((base) => ({ name: kind, base, dir: `/bench/runs/s0/h${kindNo(kind)}-${base}` })))];
   const cure = async () => {
     for (let c = cures.shift(); c; c = cures.shift()) {
