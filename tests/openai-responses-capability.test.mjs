@@ -52,6 +52,8 @@ describe('classifyResponsesSupport — a rejected request is not a missing route
     ['an unsupported value', { status: 400, error: { code: 'unsupported_value', message: "Unsupported value: 'xhigh' in the Responses API" } }],
     ['several parameters', { status: 400, code: 'invalid_request_error', message: 'The following parameters are not supported with the Responses API: temperature' }],
     ['a named input without the word parameter', { status: 400, message: 'temperature is not supported in the Responses API' }],
+    ['an input rejected for a model', { status: 400, message: 'temperature is not supported for model gpt-5 on responses' }],
+    ['an input rejected for the Responses model', { status: 400, message: 'The temperature setting is not supported for the Responses model' }],
     ['a quoted input', { status: 400, code: 'invalid_request_error', message: "Unsupported 'temperature' in the Responses API" }],
     ['a missing deployment code', { status: 404, code: 'DeploymentNotFound', message: 'The deployment gpt-x could not be located for responses' }],
     ['a missing model', { status: 404, message: "The model 'gpt-x' requested through the Responses API does not exist" }],
@@ -61,7 +63,7 @@ describe('classifyResponsesSupport — a rejected request is not a missing route
   }
 
   it('a model that lacks the Responses API still falls back', () => {
-    for (const message of ['This model is not supported in the Responses API', 'The requested operation is unsupported for responses']) {
+    for (const message of ['This model is not supported in the Responses API', 'gpt-4.1 is not supported in the Responses API', 'The Responses API is not supported for this model', 'The requested operation is unsupported for responses']) {
       assert.equal(classifyResponsesSupport({ status: 400, message }), 'unsupported', message);
     }
   });

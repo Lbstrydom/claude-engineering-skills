@@ -15,6 +15,8 @@
  *
  * NOTE: CDP reports every anonymous `@layer {}` with the same empty name, so
  * sibling anonymous layers share one rank and fall through to specificity.
+ * Shorthand components are counted as written, so a `var()` that expands to more
+ * than one component shifts the later sides and is attributed by position only.
  *
  * @module scripts/lib/visual/provenance-resolver
  */

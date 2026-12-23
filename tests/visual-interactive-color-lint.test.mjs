@@ -65,6 +65,12 @@ describe('lintInteractiveColor — opaque colors, comments and !important', () =
       assert.equal(flagged(`input { background: ${v}; }`), 0, v);
     }
   });
+  it('a zero-alpha color does not hide a background image', () => {
+    assert.equal(flagged('button { background: url(hero.png) rgb(0 0 0 / 0); }'), 1);
+  });
+  it('a comment opener inside a string opens no comment', () => {
+    assert.equal(flagged('button { --icon: "/*"; background: red; } /* note */'), 1);
+  });
   it('!important does not make an invisible value visible', () => {
     assert.equal(flagged('button { background: none !important; }'), 0);
     assert.equal(flagged('button { border: 0!important; }'), 0);

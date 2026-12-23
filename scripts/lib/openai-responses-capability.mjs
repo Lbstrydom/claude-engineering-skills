@@ -51,10 +51,10 @@ export function classifyResponsesSupport(err) {
   // Responses API, …"), so it must be excluded before the co-occurrence test.
   if (/unsupported_(parameter|value)/.test(`${code} ${type}`) || /\b(parameter|value|argument)s?\b/.test(msg)) return 'fatal';
 
-  // Same for a named input that is "not supported in the Responses API", unless
-  // what is not supported is itself the route, operation, model or deployment.
-  const rejectedIn = /[^.]*\b(?:not supported|unsupported)\b[^.]*\b(?:in|with|by|for|on)\s+(?:the\s+)?responses\b/.exec(msg);
-  if (rejectedIn && !/\b(operation|route|endpoint|model|deployment|resource)\b/.test(rejectedIn[0])) return 'fatal';
+  // Same for a named input that is "not supported in the Responses API": the words
+  // beside the marker say WHAT is unsupported, and only these mean the route.
+  const rejectedIn = /^(.*?)\b(?:not supported|unsupported)\b(.*?)\b(?:in|with|by|for|on)\b.*\bresponses\b/.exec(msg);
+  if (rejectedIn && !/\b(operation|route|endpoint|model|deployment|resource|responses|gpt)\b/.test(`${rejectedIn[1]} ${rejectedIn[2]}`)) return 'fatal';
 
   // Positive "Responses route unsupported" signals. Require the word
   // "responses" to co-occur with an unsupported/not-found marker, OR an

@@ -495,7 +495,7 @@ const BEFORE_OBJECT_LITERAL = /(?:[(,:[?&|=]|\breturn)$/;
  * string method at any level means yes. An expression whose end is not in the
  * lines read also means yes, so a doubtful case is never demoted.
  *
- * Not inspected: the OTHER arguments of a call that holds the template, and the
+ * Not inspected: the old value a `+=` appends to, the OTHER arguments of a call that holds the template, and the
  * caller of a function whose body returns it.
  */
 function isJoinedToOtherValue(template, masked, followingLines) {
@@ -510,8 +510,9 @@ function isJoinedToOtherValue(template, masked, followingLines) {
     const l = scanLeft(before, left);
     const r = scanRight(after, right);
     if (l.joined || r.joined) return true;
-    if (l.opener === -1) return false; // reached the start of the statement
-    const head = before.slice(Math.max(0, l.opener - 200), l.opener).trimEnd();
+    // The start of the statement: safe only if its end was found, or nothing was cut off.
+    if (l.opener === -1) return !r.ended && followingLines.length > MAX_LOOKAHEAD_LINES;
+    const head = before.slice(0, l.opener).trimEnd();
     const bracket = before[l.opener];
     if (bracket === '[') return true;
     if (bracket === '(' && ENDS_IN_COMBINING_CALL.test(head)) return true;
@@ -567,17 +568,17 @@ function scanRight(text, from) {
     const c = text[i];
     if ('([{'.includes(c)) { depth++; continue; }
     if (')]}'.includes(c)) {
-      if (depth === 0) return { joined: false, closer: i };
+      if (depth === 0) return { joined: false, closer: i, ended: true };
       depth--;
       continue;
     }
     if (depth > 0) continue;
-    if (c === ';' || (c === '\n' && isStatementBreak(text, i))) break;
+    if (c === ';' || (c === '\n' && isStatementBreak(text, i))) return { joined: false, closer: -1, ended: true };
     if (c === ',') ownOperand = false;
     else if (ownOperand && (isJoiningOperator(text, i, text[i + 1])
       || (c === '.' && STARTS_COMBINING_CALL.test(text.slice(i, i + 40))))) return { joined: true, closer: -1 };
   }
-  return { joined: false, closer: -1 };
+  return { joined: false, closer: -1, ended: false };
 }
 
 /** `neighbour` is the character on the side being walked towards. */

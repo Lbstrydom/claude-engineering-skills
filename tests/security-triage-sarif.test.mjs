@@ -183,6 +183,14 @@ describe('resolveArtifactUri', () => {
     });
   }
 
+  test('an absolute reference is named as such whatever its base', () => {
+    for (const base of [{ uri: 'file:///repo/' }, undefined]) {
+      const d = [];
+      assert.equal(resolveArtifactUri({ uri: '/etc/passwd', uriBaseId: 'X' }, { originalUriBaseIds: { X: base } }, d), null);
+      assert.deepEqual(d, ['uri-absolute']);
+    }
+  });
+
   test('a base that is the filesystem root is absolute, not empty', () => {
     const d = [];
     assert.equal(resolveArtifactUri({ uri: 'etc/passwd', uriBaseId: 'X' }, { originalUriBaseIds: { X: { uri: '/' } } }, d), null);

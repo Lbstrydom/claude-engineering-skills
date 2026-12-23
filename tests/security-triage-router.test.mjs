@@ -634,6 +634,8 @@ describe('sanitizer-wrapped — D3a', () => {
     'el.innerHTML = ok ? render({}) : `<b>${esc(a)}</b>`;',
     'show(raw + wrap({ html: `<b>${esc(a)}</b>` }));',
     'el.innerHTML = wrap(`<b>${esc(a)}</b>`,',
+    `el.innerHTML = \`<b>\${esc(a)}</b>\`${'\n// note'.repeat(60)}\n + raw;`,
+    `show(raw + wrap(${' '.repeat(300)}{ html: \`<b>\${esc(a)}</b>\` }));`,
   ]) {
     test(`a template combined with another operand is not demoted: ${JSON.stringify(source)}`, () => {
       const f = at(source);
