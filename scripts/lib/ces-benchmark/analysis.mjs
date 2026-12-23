@@ -105,7 +105,8 @@ export function verdict({ rows, stageEnded, moneyOut, controlFailures, stoppedFo
     throw new Error('verdict: moneyOut and controlFailures must be stated');
   }
   const { pairs, excluded } = problemDiffs(rows);
-  const started = rows.filter((r) => r.side === 'ces' && r.runState === 'complete' && r.started === true);
+  const scored = new Set(pairs.map((x) => `${x.problem}#${x.attempt}`));   // only the attempts the scores come from
+  const started = rows.filter((r) => r.side === 'ces' && r.runState === 'complete' && r.started === true && scored.has(`${r.problem}#${r.attempt}`));
   const ran = started.filter((r) => r.auditEvidence === 'ran').length;
   const reasons = [];
   if (moneyOut) reasons.push('money-ran-out');

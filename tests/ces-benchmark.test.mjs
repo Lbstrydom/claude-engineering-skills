@@ -160,6 +160,9 @@ describe('analysis', () => {
     const covered = (ran) => NAMES.flatMap((n, i) => pairRows(n, [3, 3], [0, 3], { audit: i < ran ? 'ran' : 'ambiguous' }));
     assert.equal(judge(covered(8)).verdict, 'CES WINS');
     assert.deepEqual(judge(covered(7)).reasons, ['audit-coverage-below-80']);
+    // audits of a CES attempt whose pair was not usable count neither for nor against
+    const spare = pairRows('spare', [3, 3], [0, 3], { audit: 'ambiguous' }).filter((r) => r.side === 'ces');
+    assert.deepEqual(judge([...covered(8), ...spare]).auditCoverage, judge(covered(8)).auditCoverage);
     assert.deepEqual(judge(rows.map((r) => ({ ...r, started: false }))).reasons, ['no-ces-step-started']);
     assert.throws(() => verdict({ rows, stageEnded: false, moneyOut: false, controlFailures: [] }), /before the stage ends/);
     assert.throws(() => verdict({ rows, stageEnded: true }), /must be stated/);
