@@ -172,10 +172,14 @@ export async function prepare({ log = () => {} } = {}) {
   await buildGatewayImage();
 }
 
+/** Every file the gateway's container holds, under scripts/lib and in the same layout, so its imports resolve there too. */
+export const GATEWAY_FILES = ['gemini-usage.mjs', ...['gateway', 'prices', 'replies', 'stub-provider'].map((f) => `ces-benchmark/${f}.mjs`)];
+
 async function buildGatewayImage() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-gw-'));
   try {
-    for (const f of ['gateway.mjs', 'prices.mjs', 'replies.mjs', 'stub-provider.mjs']) fs.copyFileSync(path.join(HERE, f), path.join(dir, f));
+    fs.mkdirSync(path.join(dir, 'ces-benchmark'));
+    for (const f of GATEWAY_FILES) fs.copyFileSync(path.join(HERE, '..', f), path.join(dir, f));
     await docker(['build', '-t', OBJECTS.gatewayImage, '-f', path.join(CONFIG_DIR, 'gateway.Dockerfile'), dir], { timeoutMs: 600000 });
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }

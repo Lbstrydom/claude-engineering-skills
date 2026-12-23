@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 import { fileHashes, figures, importsOf, rehearsalPage } from '../scripts/ces-benchmark.mjs';
 import { SETTINGS } from '../scripts/lib/ces-benchmark/settings.mjs';
 import { createCanary, citesCanary, namesCanaryDefect } from '../scripts/lib/audit/canary.mjs';
 import { auditFiles } from '../scripts/lib/ces-benchmark/execute.mjs';
-import { sealProblems } from '../scripts/lib/ces-benchmark/rig.mjs';
+import { GATEWAY_FILES, sealProblems } from '../scripts/lib/ces-benchmark/rig.mjs';
 import { REQUIRED_CHECKS } from '../scripts/lib/ces-benchmark/stage0.mjs';
 import { BLIND, createStub, reviewerAnswer, smallest } from '../scripts/lib/ces-benchmark/stub-provider.mjs';
 
@@ -73,6 +73,20 @@ test('every way of importing a local file is followed, and a missing one stays o
     assert.deepEqual([...importsOf(dir, 'a.mjs')].sort(), ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => `${n}.mjs`));
     put('f.mjs', "import './gone.mjs';");
     assert.ok(importsOf(dir, 'a.mjs').has('gone.mjs'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
+
+test('the gateway container gets every file its programs import, in a layout where they load', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-layout-'));
+  try {
+    for (const f of GATEWAY_FILES) {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, 'scripts/lib', f), path.join(dir, f));
+    }
+    for (const f of GATEWAY_FILES) await import(pathToFileURL(path.join(dir, f)).href);
+    const dockerfile = fs.readFileSync(path.join(ROOT, 'docs/research/ces-benchmark/config/gateway.Dockerfile'), 'utf8');
+    for (const f of GATEWAY_FILES) assert.match(dockerfile, new RegExp(`^COPY ${f.split('/')[0]} `, 'm'), f);
+    assert.ok(GATEWAY_FILES.includes(/"\/app\/([^"]+)"/.exec(dockerfile)[1]), 'the start command names a copied file');
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });
 

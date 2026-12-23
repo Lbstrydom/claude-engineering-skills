@@ -684,6 +684,11 @@ describe('usage from streams', () => {
     const cut = await run(target, { contents: [] }, [sseText([first])]);
     assert.equal(cut.settle.outcome, 'provider-failure');
     assert.equal(cut.settle.measuredUsd, null);
+    const noOutput = { ...last, usageMetadata: { promptTokenCount: 100 } };
+    const unread = await run(target, { contents: [] }, [sseText([noOutput])]);
+    assert.equal(unread.settle.outcome, 'ok');
+    assert.equal(unread.settle.measuredUsd, null, 'a reply with no output count is not priced as zero output');
+    assert.ok(unread.settle.chargedUsd > 0);
   });
 });
 

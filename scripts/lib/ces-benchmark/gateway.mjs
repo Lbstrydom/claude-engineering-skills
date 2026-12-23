@@ -3,7 +3,7 @@
  * allows named hosts and paths only, reserves every paid call against a run cap and a stage cap before forwarding it,
  * and keeps the append-only call log that all cost figures come from.
  *
- * Dependency free (Node built-ins, prices.mjs and replies.mjs): the three files are copied alone into a small container.
+ * Dependency free (Node built-ins and the few files in rig.mjs `GATEWAY_FILES`, copied alone into a small container).
  * The control port listens on 127.0.0.1 only, so nothing outside the container can start a run or raise a cap.
  *
  * @module scripts/lib/ces-benchmark/gateway

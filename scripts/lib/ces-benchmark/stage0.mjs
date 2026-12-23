@@ -43,7 +43,7 @@ async function inAgent(script, { env = {}, mounts = [], timeoutMs = 180000 } = {
 async function startStub(dir) {
   await rig.removeContainers([rig.OBJECTS.stub]);
   await rig.docker(['run', '-d', '--name', rig.OBJECTS.stub, '--network', rig.OBJECTS.outNetwork, '-v', `${dir}:/stub`, '-e', 'CES_BENCH_STUB_SCRIPT=/stub/script.json',
-    rig.OBJECTS.gatewayImage, 'node', '/app/stub-provider.mjs']);
+    rig.OBJECTS.gatewayImage, 'node', '/app/ces-benchmark/stub-provider.mjs']);
 }
 const setScript = (ctx, script) => fs.writeFileSync(path.join(ctx.stubDir, 'script.json'), JSON.stringify(script));
 async function stubSeen(route = '/__seen') {

@@ -1,9 +1,11 @@
 /**
  * @fileoverview Reading provider replies for the gateway (docs/plans/ces-benchmark.md §2.5): token usage, stream events,
- * and the removal of key values. Dependency free: copied next to gateway.mjs into its container.
+ * and the removal of key values. Needs only the repo's one reader of Google token counts; both are copied into the container.
  *
  * @module scripts/lib/ces-benchmark/replies
  */
+import { normalizeGeminiUsage } from '../gemini-usage.mjs';
+
 export const set = (v) => v !== undefined && v !== null;
 export const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 export const list = (v) => (Array.isArray(v) ? v : []);
@@ -20,6 +22,7 @@ function errorOutcome(error) {
 /** Collects usage, the served model, the final event and any error from reply events (or one whole JSON reply). */
 export function usageReader(provider, stream, longCache) {
   const seen = { usage: null, served: null, final: false, error: null, broken: false, delta: false };
+  let googleUsage = null;
   const merge = (usage) => {
     if (!isObject(usage)) return;
     seen.usage = { ...seen.usage, ...Object.fromEntries(Object.entries(usage).filter(([, v]) => set(v))) };
@@ -47,7 +50,8 @@ export function usageReader(provider, stream, longCache) {
       if (e.error) seen.error = errorOutcome(e.error);
       if (e.modelVersion) seen.served = e.modelVersion;
       // Every chunk carries a cumulative figure, so the last one wins whole.
-      if (isObject(e.usageMetadata)) seen.usage = e.usageMetadata;
+      if (e.usageMetadata) googleUsage = e.usageMetadata;
+      seen.usage = googleUsage;
       if (list(e.candidates).some((c) => c?.finishReason) || e.promptFeedback?.blockReason) seen.final = true;
     },
   };
@@ -55,12 +59,12 @@ export function usageReader(provider, stream, longCache) {
     const u = seen.usage;
     if (!u || seen.broken || !seen.final) return null;
     if (provider === 'google') {
-      const prompt = count(u.promptTokenCount);
-      if (prompt === null) return null;
+      const billed = normalizeGeminiUsage(googleUsage);
+      if (billed.usageMissing) return null;   // charged as the full reservation
       const cached = count(u.cachedContentTokenCount) ?? 0;
       return {
-        input: prompt - cached + (count(u.toolUsePromptTokenCount) ?? 0), cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0,
-        output: (count(u.candidatesTokenCount) ?? 0) + (count(u.thoughtsTokenCount) ?? 0),
+        input: billed.input_tokens - cached + (count(u.toolUsePromptTokenCount) ?? 0), cacheRead: cached, cacheWrite5m: 0, cacheWrite1h: 0,
+        output: billed.output_tokens,
       };
     }
     const input = count(u.input_tokens);
