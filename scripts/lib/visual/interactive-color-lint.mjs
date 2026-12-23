@@ -21,10 +21,10 @@ const RULE_RE = /([^{}]+)\{([^{}]*)\}/g;
 
 /** An rgb()/rgba() whose ALPHA is zero: the 4th comma part, or the part after `/`.
  *  A zero last channel (`rgb(255,255,0)`) is an opaque color. */
-const ZERO_ALPHA_RE = /\brgba?\((?:(?:[^,()]+,){3}|[^,()/]+\/)\s*(?:0+(?:\.0*)?|\.0+)%?\s*\)$/;
+const ZERO_ALPHA_RE = /\brgba?\((?:(?:[^,()]+,){3}|[^,()/]+\/)\s*(?:0+(?:\.0*)?|\.0+)%?\s*\)/;
 
-/** A background image, which shows whatever the color's alpha is. */
-const PAINTS_IMAGE_RE = /\b(?:url|image|image-set|cross-fade|[\w-]*gradient)\(/;
+/** A background image (or a `var()` that may be one), which shows whatever the color's alpha is. */
+const PAINTS_IMAGE_RE = /\b(?:url|var|image|image-set|cross-fade|[\w-]*gradient)\(/;
 
 /** CSS comments; the first group is a quoted string, whose `/*` opens nothing. */
 const COMMENT_OR_STRING_RE = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\*[\s\S]*?\*\//g;

@@ -635,6 +635,10 @@ describe('sanitizer-wrapped — D3a', () => {
     'show(raw + wrap({ html: `<b>${esc(a)}</b>` }));',
     'el.innerHTML = wrap(`<b>${esc(a)}</b>`,',
     `el.innerHTML = \`<b>\${esc(a)}</b>\`${'\n// note'.repeat(60)}\n + raw;`,
+    `if (ok) { el.innerHTML = \`<b>\${esc(a)}</b>\`${'\n// note'.repeat(60)}\n + raw; }`,
+    `el.innerHTML = \`<b>\${esc(a)}</b>\`.${' '.repeat(60)}concat(raw);`,
+    'el.innerHTML = `<b>${esc(a)}</b>`["concat"](raw);',
+    'el.innerHTML = (`<b>${esc(a)}</b>`, raw);',
     `show(raw + wrap(${' '.repeat(300)}{ html: \`<b>\${esc(a)}</b>\` }));`,
   ]) {
     test(`a template combined with another operand is not demoted: ${JSON.stringify(source)}`, () => {
@@ -646,7 +650,7 @@ describe('sanitizer-wrapped — D3a', () => {
   test('assignment, call and object positions still demote', () => {
     for (const source of ['el.innerHTML += `<b>${esc(a)}</b>`;', 'el.insertAdjacentHTML("beforeend", `<b>${esc(a)}</b>`);', 'show({ html: `<b>${esc(a)}</b>` });',
       'if (a && b) { el.innerHTML = `<b>${esc(a)}</b>`; }', 'el.innerHTML = `<b>${esc(a)}</b>`\nconst n = a + b', 'el.innerHTML = rows.map((r) => `<b>${esc(r)}</b>`).join("");',
-      'const n = a + b\nel.innerHTML = `<b>${esc(a)}</b>`', 'show(a ? b : c, `<b>${esc(a)}</b>`);']) {
+      'const n = a + b\nel.innerHTML = `<b>${esc(a)}</b>`', 'show(a ? b : c, `<b>${esc(a)}</b>`);', 'show(`<b>${esc(a)}</b>`, target);']) {
       const f = at(source, source.startsWith('const n') ? 2 : 1);
       assert.equal(sanitizerWrapped(f, CONFIG, ctxFor(f))?.bucket, 'C', source);
     }

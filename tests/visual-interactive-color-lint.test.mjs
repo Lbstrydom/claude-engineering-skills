@@ -65,6 +65,9 @@ describe('lintInteractiveColor — opaque colors, comments and !important', () =
       assert.equal(flagged(`input { background: ${v}; }`), 0, v);
     }
   });
+  it('a zero alpha beside other shorthand parts is still invisible', () => {
+    assert.equal(flagged('button { background: rgb(0 0 0 / 0) no-repeat; }'), 0);
+  });
   it('a zero-alpha color does not hide a background image', () => {
     assert.equal(flagged('button { background: url(hero.png) rgb(0 0 0 / 0); }'), 1);
   });

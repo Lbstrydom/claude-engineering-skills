@@ -51,10 +51,10 @@ export function classifyResponsesSupport(err) {
   // Responses API, …"), so it must be excluded before the co-occurrence test.
   if (/unsupported_(parameter|value)/.test(`${code} ${type}`) || /\b(parameter|value|argument)s?\b/.test(msg)) return 'fatal';
 
-  // Same for a named input that is "not supported in the Responses API": the words
-  // beside the marker say WHAT is unsupported, and only these mean the route.
-  const rejectedIn = /^(.*?)\b(?:not supported|unsupported)\b(.*?)\b(?:in|with|by|for|on)\b.*\bresponses\b/.exec(msg);
-  if (rejectedIn && !/\b(operation|route|endpoint|model|deployment|resource|responses|gpt)\b/.test(`${rejectedIn[1]} ${rejectedIn[2]}`)) return 'fatal';
+  // Same for a named input that is "not supported in the Responses API": only when
+  // the thing called unsupported is one of these does the message mean the route.
+  const subject = unsupportedSubject(msg);
+  if (subject !== null && !/\b(operation|route|endpoint|model|deployment|resource|responses|gpt)\b/.test(subject)) return 'fatal';
 
   // Positive "Responses route unsupported" signals. Require the word
   // "responses" to co-occur with an unsupported/not-found marker, OR an
@@ -72,4 +72,16 @@ export function classifyResponsesSupport(err) {
   if (mentionsResponses && unsupportedMarker) return 'unsupported';
 
   return 'fatal';
+}
+
+/**
+ * What a message calls unsupported: the last clause before the marker, or the
+ * words after it when nothing stands before, up to the first preposition
+ * ("temperature for model X is not supported" → "temperature"). Null: no marker.
+ */
+function unsupportedSubject(msg) {
+  const m = /^(.*?)\b(?:not supported|no longer supported|unsupported)\b(.*)$/s.exec(msg);
+  if (!m) return null;
+  const head = (text) => text.split(/\b(?:in|with|by|for|on|of|when)\b/)[0].trim();
+  return head(m[1].split(/[,:]/).at(-1)) || head(m[2]);
 }

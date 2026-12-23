@@ -484,7 +484,9 @@ const MAX_LOOKAHEAD_LINES = 40;
 const COMBINING_METHOD = '(?:concat|replace|replaceAll|padStart|padEnd|join)';
 const ENDS_IN_COMBINING_CALL = new RegExp(`\\.\\s*${COMBINING_METHOD}\\s*$`);
 /** `rows.map(…).join('')` adds only a literal separator, so that form is let through. */
-const STARTS_COMBINING_CALL = new RegExp(`^\\.\\s*(?!join\\(\\s*(?:'[^']*'|"[^"]*")?\\s*\\))${COMBINING_METHOD}\\s*\\(`);
+const STARTS_COMBINING_CALL = new RegExp(`\\.\\s*(?!join\\(\\s*(?:'[^']*'|"[^"]*")?\\s*\\))${COMBINING_METHOD}\\s*\\(`, 'y');
+/** A `(` after one of these calls a function rather than grouping a value. */
+const BEFORE_CALL = /[\w$)\]]$/;
 /** A `{` after one of these opens an object literal rather than a block. */
 const BEFORE_OBJECT_LITERAL = /(?:[(,:[?&|=]|\breturn)$/;
 
@@ -510,13 +512,16 @@ function isJoinedToOtherValue(template, masked, followingLines) {
     const l = scanLeft(before, left);
     const r = scanRight(after, right);
     if (l.joined || r.joined) return true;
-    // The start of the statement: safe only if its end was found, or nothing was cut off.
-    if (l.opener === -1) return !r.ended && followingLines.length > MAX_LOOKAHEAD_LINES;
+    // At the start of the statement: alone only if its end was found, or nothing was cut off.
+    const cutOff = !r.ended && followingLines.length > MAX_LOOKAHEAD_LINES;
+    if (l.opener === -1) return cutOff;
     const head = before.slice(0, l.opener).trimEnd();
     const bracket = before[l.opener];
     if (bracket === '[') return true;
     if (bracket === '(' && ENDS_IN_COMBINING_CALL.test(head)) return true;
-    if (bracket === '{' && !BEFORE_OBJECT_LITERAL.test(head)) return false; // a block
+    // `(template, raw)` evaluates to `raw`.
+    if (bracket === '(' && r.comma && (!BEFORE_CALL.test(head) || /\breturn$/.test(head))) return true;
+    if (bracket === '{' && !BEFORE_OBJECT_LITERAL.test(head)) return cutOff; // a block
     if (r.closer === -1) return true;
     left = l.opener;
     right = r.closer + 1;
@@ -566,9 +571,10 @@ function scanRight(text, from) {
   let ownOperand = true;
   for (let i = from; i < text.length; i++) {
     const c = text[i];
+    if (c === '[' && depth === 0 && ownOperand) return { joined: true, closer: -1 }; // `['concat'](raw)`
     if ('([{'.includes(c)) { depth++; continue; }
     if (')]}'.includes(c)) {
-      if (depth === 0) return { joined: false, closer: i, ended: true };
+      if (depth === 0) return { joined: false, closer: i, ended: true, comma: !ownOperand };
       depth--;
       continue;
     }
@@ -576,9 +582,14 @@ function scanRight(text, from) {
     if (c === ';' || (c === '\n' && isStatementBreak(text, i))) return { joined: false, closer: -1, ended: true };
     if (c === ',') ownOperand = false;
     else if (ownOperand && (isJoiningOperator(text, i, text[i + 1])
-      || (c === '.' && STARTS_COMBINING_CALL.test(text.slice(i, i + 40))))) return { joined: true, closer: -1 };
+      || (c === '.' && startsCombiningCall(text, i)))) return { joined: true, closer: -1 };
   }
   return { joined: false, closer: -1, ended: false };
+}
+
+function startsCombiningCall(text, i) {
+  STARTS_COMBINING_CALL.lastIndex = i;
+  return STARTS_COMBINING_CALL.test(text);
 }
 
 /** `neighbour` is the character on the side being walked towards. */
