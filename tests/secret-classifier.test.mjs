@@ -63,3 +63,17 @@ test('legitimate long identifiers in prose are NOT mangled', () => {
 test('classifySecrets handles empty input', () => {
   assert.deepEqual(classifySecrets(''), { highConfidence: [], lowConfidence: [] });
 });
+
+test('phone numbers are redacted in dotted, parenthesised and international forms', () => {
+  for (const phone of ['555-123-4567', '555.123.4567', '(555) 123-4567', '+27 82 123 4567', '+358 40 1234567', '+14155550123', '+44 (20) 7946 0958']) {
+    const r = preWriteSecretGate(`Reporter reachable on ${phone}, on call.`);
+    assert.equal(r.content, 'Reporter reachable on [REDACTED-PHONE], on call.', phone);
+    assert.equal(r.events.length, 1, phone);
+  }
+});
+
+test('numbers that are not phone numbers survive', () => {
+  for (const text of ['host 192.168.100.200', 'on 2026-12-23 at 10:15', 'v1.2.3456', 'port 5432 and 6543', '+1200 -340 lines', 'commit 555123', '+12345 rows', 'ratio (555) of 1234']) {
+    assert.equal(preWriteSecretGate(text).content, text, text);
+  }
+});

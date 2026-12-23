@@ -338,8 +338,12 @@ export function resolveArtifactUri(artifactLocation, run, diagnostics) {
     }
   }
 
-  const joined = normaliseSlashes(prefix ? `${prefix}/${candidate}` : candidate);
-  if (path.isAbsolute(joined) || /^[a-zA-Z]:/.test(joined)) {
+  // The candidate is tested BEFORE joining as well: an absolute reference
+  // resolves against no base, and prefixing one (`src/` + `/etc/passwd`) would
+  // turn it into an innocuous-looking repo path.
+  const relative = normaliseSlashes(candidate);
+  const joined = prefix ? `${prefix}/${relative}` : relative;
+  if ([relative, joined].some((p) => path.isAbsolute(p) || /^[a-zA-Z]:/.test(p))) {
     diagnostics.push('uri-absolute');
     return null;
   }

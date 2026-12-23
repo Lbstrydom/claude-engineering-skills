@@ -6,16 +6,15 @@
  *
  *   - expands the audited shorthands (border, margin, padding, box-shadow) into the
  *     longhands the tiers compare;
- *   - picks the winner per property by the cascade: `!important` > cascade-layer
- *     order > specificity > source order;
+ *   - picks the winner per property by the cascade: importance and origin >
+ *     inline style > cascade layer > specificity > source order;
  *   - reports whether the winning value references a token `var(--…)`.
  *
  * Pure — consumes a plain declaration list extract.mjs flattens from CDP. Tested
  * with canned fixtures (tests/visual-provenance.test.mjs).
  *
- * NOTE (v1 scope): the `!important`-reverses-layer-precedence interaction is not
- * modelled — `!important` always wins here. Documented limit; revisit if a real
- * app trips it (cascade layers + !important is rare in token-driven systems).
+ * NOTE: CDP reports every anonymous `@layer {}` with the same empty name, so
+ * sibling anonymous layers share one rank and fall through to specificity.
  *
  * @module scripts/lib/visual/provenance-resolver
  */
@@ -25,6 +24,7 @@ const SHORTHAND_EXPANSIONS = {
   margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
   padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
   'border-width': ['border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width'],
+  'border-radius': ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'],
   // theme-safety: the `background` shorthand can set background-color — so an
   // author `background: #fff` is a candidate for the background-color winner.
   background: ['background-color'],
@@ -37,7 +37,9 @@ const SHORTHAND_EXPANSIONS = {
  * @property {boolean} [important]
  * @property {[number,number,number]} [specificity] [idCount, classCount, typeCount]
  * @property {number} [sourceOrder] position in the matched-rules list (higher = later)
- * @property {number} [layerOrder]  cascade-layer index (higher = wins); default 0
+ * @property {number} [layerOrder]  cascade-layer index (higher = later, unlayered highest); default 0
+ * @property {'author'|'user-agent'} [origin] absent is read as author
+ * @property {boolean} [inline]     from the element's own `style` attribute
  */
 
 /**
@@ -49,7 +51,8 @@ const SHORTHAND_EXPANSIONS = {
 export function resolveProvenance(declarations, property) {
   const candidates = expandFor(declarations, property);
   if (!candidates.length) return null;
-  const winner = candidates.slice().sort(cascadeCompare)[0];
+  // Reversed first, so the stable sort leaves the LATER of two equal declarations ahead.
+  const winner = candidates.slice().reverse().sort(cascadeCompare)[0];
   const varName = extractVar(winner.value);
   return { winningValue: winner.value.trim(), usesToken: varName != null, varName, origin: winner.origin ?? null };
 }
@@ -83,6 +86,8 @@ function expandFor(declarations, property) {
   const out = [];
   for (const d of declarations || []) {
     if (!d || typeof d.property !== 'string') continue;
+    // CDP lists a `var()` shorthand's longhands beside it with a blank value.
+    if (String(d.value ?? '').trim() === '') continue;
     const prop = d.property.toLowerCase();
     if (prop === property) { out.push(d); continue; }
     // shorthand that expands to this longhand
@@ -98,9 +103,14 @@ function expandFor(declarations, property) {
 /** Cascade comparator: returns <0 when `a` wins over `b`. */
 function cascadeCompare(a, b) {
   if (!!b.important !== !!a.important) return a.important ? -1 : 1;
+  // `!important` reverses both the origin order and the layer order.
+  const flip = a.important ? -1 : 1;
+  const aUa = a.origin === 'user-agent';
+  if (aUa !== (b.origin === 'user-agent')) return aUa ? flip : -flip;
+  if (!!a.inline !== !!b.inline) return a.inline ? -1 : 1;
   const al = a.layerOrder ?? 0;
   const bl = b.layerOrder ?? 0;
-  if (al !== bl) return bl - al; // higher layer wins
+  if (al !== bl) return (bl - al) * flip; // later layer wins
   const spec = compareSpecificity(a.specificity, b.specificity);
   if (spec !== 0) return spec;
   return (b.sourceOrder ?? 0) - (a.sourceOrder ?? 0); // later source wins

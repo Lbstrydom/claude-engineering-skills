@@ -52,3 +52,27 @@ describe('lintInteractiveColor', () => {
     assert.deepEqual(lintInteractiveColor(null), []);
   });
 });
+
+describe('lintInteractiveColor — opaque colors, comments and !important', () => {
+  const flagged = (css) => lintInteractiveColor(src(css)).length;
+  it('an opaque color whose last channel is 0 is a visible box', () => {
+    assert.equal(flagged('input { background: rgb(0,0,0); }'), 1);
+    assert.equal(flagged('input { background: rgb(255, 255, 0); }'), 1);
+    assert.equal(flagged('input { background: rgb(255 255 0); }'), 1);
+  });
+  it('a zero alpha is still an invisible box, in every spelling', () => {
+    for (const v of ['rgba(1,2,3,0)', 'rgba(1, 2, 3, 0.0)', 'rgb(1 2 3 / 0)', 'rgb(1 2 3 / 0%)', 'rgb(1,2,3,0)']) {
+      assert.equal(flagged(`input { background: ${v}; }`), 0, v);
+    }
+  });
+  it('!important does not make an invisible value visible', () => {
+    assert.equal(flagged('button { background: none !important; }'), 0);
+    assert.equal(flagged('button { border: 0!important; }'), 0);
+  });
+  it('a comment inside a rule does not hide its color declaration', () => {
+    assert.equal(flagged('button { background: #fff; /* text */ color: #000; }'), 0);
+  });
+  it('a comment before a rule does not break companion matching', () => {
+    assert.equal(flagged('/* box */ button { background: #fff; }\nbutton { color: #000; }'), 0);
+  });
+});

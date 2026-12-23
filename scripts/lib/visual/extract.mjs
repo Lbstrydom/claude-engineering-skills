@@ -878,25 +878,46 @@ async function readComputed(page, instanceId) {
   }, { id: instanceId, props: ['outline-style', 'outline-width', 'outline-color', 'box-shadow', 'border-top-color', 'border-top-width', 'background-color', 'color', 'opacity', 'transform', 'text-decoration-line'] });
 }
 
+/** A CDP property the browser applied: a rejected or disabled one never wins the cascade. */
+function paints(d) {
+  return Boolean(d.name) && d.value != null && d.parsedOk !== false && !d.disabled;
+}
+
+/**
+ * Rank of a rule's cascade layer, from Chromium's own layer tree (unlayered rules
+ * rank highest). Asked only when a matched rule is layered, so most nodes cost nothing.
+ */
+async function collectLayerOrder(cdp, nodeId, matchedCSSRules) {
+  if (!matchedCSSRules.some((m) => m.rule?.layers?.length)) return () => 0;
+  const { rootLayer } = await cdp.send('CSS.getLayersForNode', { nodeId });
+  const order = new Map();
+  const walk = (layer, names) => {
+    order.set(JSON.stringify(names), layer.order);
+    for (const sub of layer.subLayers || []) walk(sub, [...names, sub.name]);
+  };
+  walk(rootLayer, []);
+  return (rule) => order.get(JSON.stringify((rule?.layers || []).map((l) => l.text))) ?? 0;
+}
+
 /** Flatten CDP matched rules into RawDeclaration[] for provenance-resolver. */
 async function collectDeclarations(cdp, nodeId) {
   try {
     const { matchedCSSRules = [], inlineStyle } = await cdp.send('CSS.getMatchedStylesForNode', { nodeId });
     const decls = [];
+    const layerOrderOf = await collectLayerOrder(cdp, nodeId, matchedCSSRules);
     matchedCSSRules.forEach((entry, order) => {
       const rule = entry.rule;
       const origin = normalizeCdpOrigin(rule?.origin);
       if (origin === null) return; // `inspector` origin → ignore (never present headless)
       const spec = entry.matchingSelectors?.length ? selectorSpecificity(rule?.selectorList?.selectors, entry.matchingSelectors) : [0, 0, 0];
       for (const d of rule?.style?.cssProperties || []) {
-        if (!d.name || d.value == null) continue;
-        decls.push({ property: d.name.toLowerCase(), value: d.value, important: !!d.important, specificity: spec, sourceOrder: order, layerOrder: 0, origin });
+        if (!paints(d)) continue;
+        decls.push({ property: d.name.toLowerCase(), value: d.value, important: !!d.important, specificity: spec, sourceOrder: order, layerOrder: layerOrderOf(rule), origin });
       }
     });
-    // Inline style is author-origin and wins source-order ties (appended last).
     for (const d of inlineStyle?.cssProperties || []) {
-      if (!d.name || d.value == null) continue;
-      decls.push({ property: d.name.toLowerCase(), value: d.value, important: !!d.important, specificity: [1, 0, 0], sourceOrder: matchedCSSRules.length + 1, layerOrder: 0, origin: 'author' });
+      if (!paints(d)) continue;
+      decls.push({ property: d.name.toLowerCase(), value: d.value, important: !!d.important, specificity: [1, 0, 0], sourceOrder: matchedCSSRules.length + 1, layerOrder: 0, origin: 'author', inline: true });
     }
     return decls;
   } catch { return []; }

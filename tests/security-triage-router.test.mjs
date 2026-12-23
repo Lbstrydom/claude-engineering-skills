@@ -615,6 +615,28 @@ describe('sanitizer-wrapped — D3a', () => {
     });
   });
 
+  for (const source of [
+    'el.innerHTML = `<b>${esc(a)}</b>` + raw;',
+    'el.innerHTML = raw + `<b>${esc(a)}</b>`;',
+    'el.innerHTML = raw + (`<b>${esc(a)}</b>`);',
+    'el.innerHTML = raw || `<b>${esc(a)}</b>`;',
+    'el.innerHTML = ok ? `<b>${esc(a)}</b>` : raw;',
+    'el.innerHTML = ok ? raw : `<b>${esc(a)}</b>`;',
+    'el.innerHTML = `<b>${esc(a)}</b>`\n  + raw;',
+  ]) {
+    test(`a template combined with another operand is not demoted: ${JSON.stringify(source)}`, () => {
+      const f = at(source);
+      assert.equal(sanitizerWrapped(f, CONFIG, ctxFor(f)), null);
+    });
+  }
+
+  test('assignment, call and object positions still demote', () => {
+    for (const source of ['el.innerHTML += `<b>${esc(a)}</b>`;', 'el.insertAdjacentHTML("beforeend", `<b>${esc(a)}</b>`);', 'show({ html: `<b>${esc(a)}</b>` });']) {
+      const f = at(source);
+      assert.equal(sanitizerWrapped(f, CONFIG, ctxFor(f))?.bucket, 'C', source);
+    }
+  });
+
   // §7c constraint 2 — ambiguity resolves to A, never to a demotion.
   test('more than one candidate template in the window → NO match', () => {
     const f = at('const a = `${esc(x)}`; const b = `${esc(y)}`;');

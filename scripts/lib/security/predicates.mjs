@@ -441,9 +441,11 @@ function extractRegionText(lines, region) {
  * predicate that can be wrong in the dangerous direction, so it never reaches
  * the bottom bucket).
  *
- * Supported sink forms are closed: one template literal, or one
- * `+`-concatenation. §7c constraint 2 — more than one candidate expression in
- * the clamped window returns **no match** rather than choosing between them.
+ * The one supported sink form is a template literal that is the whole value. A
+ * template joined to another operand (`+`, `||`, `&&`, `??`, a ternary) returns
+ * no match: the other operand is unchecked. §7c constraint 2 — more than one
+ * candidate expression in the clamped window returns **no match** rather than
+ * choosing between them.
  */
 export function sanitizerWrapped(finding, config, ctx) {
   const sanitizers = config?.sanitizerWrapped?.sanitizers || [];
@@ -460,6 +462,8 @@ export function sanitizerWrapped(finding, config, ctx) {
   if (templates.length === 0) return null;
   if (templates.length > 1) return null; // ambiguity → A, never a demotion
 
+  if (hasSiblingOperand(templates[0], masked, lines.slice(window.endLine))) return null;
+
   const interps = extractInterpolations(templates[0]);
   if (interps === null) return null;       // nesting depth > 1 → unsupported
   if (interps.length === 0) return null;   // nothing to sanitize cannot explain
@@ -472,6 +476,21 @@ export function sanitizerWrapped(finding, config, ctx) {
     bucket: 'C',
     reason: `sanitizer-wrapped:${interps.length}-interpolation(s)`,
   };
+}
+
+/**
+ * Is the window's only template one operand of a larger expression? Looks past
+ * grouping parentheses, and past the window's end, where a multi-line
+ * expression continues. `:` counts only when a ternary `?` opens it, so an
+ * object property (`{ html: `…` }`) still stands alone.
+ */
+function hasSiblingOperand(template, masked, followingLines) {
+  const at = masked.text.indexOf(template);
+  let before = masked.full.slice(0, masked.offset + at).trimEnd();
+  while (before.endsWith('(')) before = before.slice(0, -1).trimEnd();
+  if (/(\+|\|\||&&|\?)$/.test(before) || /\?(?![.?])[^;{}]*:$/.test(before.slice(-2000))) return true;
+  const after = `${masked.text.slice(at + template.length)}\n${followingLines.join('\n')}`;
+  return /^(?:[\s)]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:\+|\|\||&&|\?)/.test(after);
 }
 
 /** Template-literal spans in already-masked text (backticks survive masking). */

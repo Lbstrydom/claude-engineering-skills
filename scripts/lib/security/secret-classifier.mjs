@@ -39,10 +39,20 @@ const HIGH_CONFIDENCE = [
   { name: 'private-key-block', re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
 ];
 
+// NANP (`555-123-4567`, `(555) 123-4567`, `555.123.4567`), or international with a
+// leading `+`: grouped, or one unbroken run. The `+` and the group sizes are what
+// keep dates, versions, IP addresses and diff counts out.
+const PHONE_RE = new RegExp([
+  String.raw`(?<![\w+])\+[1-9]\d{0,2}(?:[-. ]\(?\d{1,4}\)?){1,4}[-. ]\d{3,8}\b`,
+  String.raw`(?<![\w+])\+[1-9]\d{7,14}\b`,
+  String.raw`(?<!\w)\(\d{3}\)[-.\s]?\d{3}[-.\s]\d{4}\b`,
+  String.raw`\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b`,
+].join('|'), 'g');
+
 // Redactable low-confidence PII.
 const LOW_CONFIDENCE_REDACT = [
   { name: 'email', re: /[\w.+-]+@[\w-]+\.[\w.-]+/g, token: '[REDACTED-EMAIL]' },
-  { name: 'phone', re: /\b\d{3}[-\s]\d{3}[-\s]\d{4}\b/g, token: '[REDACTED-PHONE]' },
+  { name: 'phone', re: PHONE_RE, token: '[REDACTED-PHONE]' },
 ];
 
 // Detection-only (warned, never auto-redacted — see file header).

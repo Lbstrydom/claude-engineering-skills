@@ -45,6 +45,11 @@ export function classifyResponsesSupport(err) {
     msg.includes('deployment') && (msg.includes('not found') || msg.includes('does not exist'));
   if (looksLikeDeploymentNotFound) return 'fatal';
 
+  // A rejected PARAMETER or VALUE proves the route exists and answered. The
+  // message often names the Responses API too ("Unsupported parameter: … In the
+  // Responses API, …"), so it must be excluded before the co-occurrence test.
+  if (/unsupported_(parameter|value)/.test(`${code} ${type}`) || /\b(parameter|value|argument)\b/.test(msg)) return 'fatal';
+
   // Positive "Responses route unsupported" signals. Require the word
   // "responses" to co-occur with an unsupported/not-found marker, OR an
   // explicit unsupported-operation code. This keeps generic 404s fatal.

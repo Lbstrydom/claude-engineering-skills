@@ -174,6 +174,15 @@ describe('ConfigSchema', () => {
 });
 
 describe('resolveArtifactUri', () => {
+  for (const uri of ['/etc/passwd', '//evil-host/x.js', '\\\\evil-host\\x.js', '\\x.js']) {
+    test(`an absolute reference is not pulled under a declared base: ${uri}`, () => {
+      const d = [];
+      const run = { originalUriBaseIds: { SRC: { uri: 'src/' } } };
+      assert.equal(resolveArtifactUri({ uri, uriBaseId: 'SRC' }, run, d), null);
+      assert.deepEqual(d, ['uri-absolute']);
+    });
+  }
+
   const run = {};
 
   test('resolves a plain repo-relative uri', () => {

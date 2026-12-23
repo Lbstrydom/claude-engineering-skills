@@ -44,3 +44,14 @@ describe('classifyResponsesSupport — unsupported only on a positive signal', (
     assert.equal(classifyResponsesSupport({ status: 400, message: 'temperature not supported' }), 'fatal');
   });
 });
+
+describe('classifyResponsesSupport — a rejected request is not a missing route', () => {
+  for (const [label, err] of [
+    ['a moved parameter named by the Responses API', { status: 400, message: "Unsupported parameter: 'response_format'. In the Responses API, this parameter has moved to 'text.format'." }],
+    ['the unsupported_parameter code', { status: 400, code: 'unsupported_parameter', message: "'temperature' cannot be used with this model in the Responses API" }],
+    ['an unsupported value', { status: 400, error: { code: 'unsupported_value', message: "Unsupported value: 'xhigh' in the Responses API" } }],
+    ['a parameter that is not supported', { status: 400, message: "Parameter 'seed' is not supported in the Responses API" }],
+  ]) {
+    it(`${label} is fatal`, () => assert.equal(classifyResponsesSupport(err), 'fatal'));
+  }
+});

@@ -621,6 +621,19 @@ describe('collection bindings — object maps, root arrays, and a loud skip', ()
     });
   }
 
+  it('warns when a surface scope names no declared collection', async () => {
+    const warnings = [];
+    const manifest = structuredClone(COLLECTION_MANIFEST);
+    const scoped = manifest.surfaces.find((s) => s.scope);
+    scoped.scope = 'no-such-collection';
+    const r = fakeResponse({ url: '/api/cellar', body: { wines: [{ id: 'A', vintage: 2011 }] } });
+    const out = await matchResponseAgainstManifest(r, manifest, { warn: (w) => warnings.push(w) });
+    assert.deepEqual(out, []);
+    assert.equal(warnings.length, 1);
+    assert.equal(warnings[0].kind, 'collection-binding-unusable');
+    assert.match(warnings[0].detail, /no-such-collection.*not declared/);
+  });
+
   it('refuses "$key" on an ARRAY rather than falling back to the index', async () => {
     // An index is positional: any reordering silently re-identifies every row.
     // Refusing loudly beats a plausible-looking wrong key.
