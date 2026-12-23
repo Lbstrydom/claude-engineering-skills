@@ -20,7 +20,6 @@ environment:
     NO_PROXY: 10.87.0.2,localhost,127.0.0.1
     no_proxy: 10.87.0.2,localhost,127.0.0.1
     UV_EXCLUDE_NEWER: "2026-12-23T00:00:00Z"
-    PIP_UPLOADED_PRIOR_TO: "2026-12-23T00:00:00Z"
 setup:
   eval_commands:
     - uv init

@@ -1,18 +1,22 @@
 FROM {{ base_image }}
 
 # The harness's stock Claude Code image (de70a479) plus `ruff`, the same for both sides (docs/plans/ces-benchmark.md D12).
-# The proxy settings baked into the base image point at the gateway, which does not run while images are built.
+# Left out: the stock image's unpinned third-party "claude-code-router", which this test never uses.
+# The base image's proxy settings point at the gateway, which is not running while images are built.
+USER root
+RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy && \
+    UV_TOOL_DIR=/opt/uv-tools uv tool install --no-cache ruff==0.14.10
+
 USER agent
 WORKDIR /workspace
 
 ENV NPM_CONFIG_PREFIX="$HOME/.npm-global"
-ENV PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
+ENV PATH="$HOME/.npm-global/bin:$PATH"
 ENV XDG_CONFIG_HOME="$HOME/.config"
 ENV XDG_DATA_HOME="$HOME/.local/share"
 
 RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy && \
     npm install -g @anthropic-ai/claude-code@{{version}} && \
-    uv tool install ruff==0.14.10 && \
     mkdir -p "$HOME/.claude/projects"
 
 # Containers run as the host user's uid:gid, not as `agent`, so relax modes on everything installed above.
