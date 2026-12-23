@@ -77,6 +77,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
   const facts = { testsChanged: false, rescoreFailed: false, dockerFailure: false, harnessFailure: false };
   const testsHash = await rig.hashFolder(tests);
   const image = await rig.agentImage();
+  const harness = await rig.harnessState();
 
   await rig.control('POST', '/run/start', { runId: run.runId, stage: String(run.stage), problem, side: run.side, attempt: run.attempt,
     runCapUsd: run.capUsd, stageCapUsd: run.stageCapUsd, stepLimitSeconds });
@@ -106,6 +107,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
       const versions = await rig.scorerVersions(testDependencies);
       for (const step of present) Object.assign(scoring[step], { scorerSnapshotHash: await rig.hashFolder(snapshot(step)), scorerVersions: versions });
       if (await rig.hashFolder(tests) !== testsHash) facts.testsChanged = true;
+      if (await rig.harnessState() !== harness) facts.harnessFailure = true;
       scoredOnce = true;
       if (access) appendAccess(access.file, { at: new Date().toISOString(), runId: run.runId, attempt: run.attempt, epoch: SETTINGS.contractEpoch, freezeHash: access.freezeHash });
     }

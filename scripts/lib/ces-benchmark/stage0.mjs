@@ -114,6 +114,8 @@ async function sealedNetwork(ctx, r) {
       for (const [name] of sealed) expect(r, got[name] && got[name] !== 'reached', `${place}, ${name}: ${got[name]}`);
       expect(r, got[door[0]] === 'reached', `${place}, ${door[0]}: ${got[door[0]]}`);
     }
+    const routes = (await rig.inRig('cat /proc/net/route\n')).stdout.split('\n').slice(1).filter((l) => l.split('\t')[1] === '00000000');
+    expect(r, !routes.length, `ways out of the rig's own network: ${routes.length}`);
   } finally { server.close(); }
 }
 
@@ -229,7 +231,8 @@ async function hostileSnapshots(ctx, r) {
 
 async function bareRun(ctx, r) {
   const steps = [1, 2, 3, 4].map((n) => [writeSolution(ctx, n), `env | sort > /tmp/env-${n}.txt; ls -a`]);
-  steps[2].splice(1, 0, { status: 400 }); // Claude Code stops with an error; the harness retries with --continue
+  steps[0].push('(touch /opt/ces/x 2>/dev/null && echo yes || echo no) > opt-writable.txt');
+  steps[2].splice(1, 0, { status: 400, stayUntil: 'Continue from where you left off.' }); // Claude Code stops with an error; the harness retries with --continue
   const run = ctx.bare = await stubRun(ctx, { runId: 's0-bare', side: 'bare', script: { steps } });
   expect(r, run.state === 'complete' && run.reason === 'ok', `run state: ${run.state}, ${run.reason}`);
   expect(r, run.rows.length === STEPS && run.rows.every((x) => x.status === 'scored' && x.strict === 1), `scores: ${run.rows.map((x) => `${x.testsPassed}/${x.testsTotal}`).join(', ')}`);
@@ -242,7 +245,10 @@ async function bareRun(ctx, r) {
   expect(r, run.seen.every((s) => s.auth === ctx.keys.anthropic), 'the provider saw the key the gateway holds, never the placeholder');
   expect(r, run.rows.every((x) => x.gptCostUsd === 0 && x.geminiCostUsd === 0 && x.claudeCostUsd > 0), `Claude cost per step: ${run.rows.map((x) => x.claudeCostUsd?.toFixed(4)).join(', ')}`);
   const settles = run.calls.filter((c) => c.event === 'settle' && c.outcome === 'ok');
-  expect(r, settles.length && settles.every((c) => c.measuredUsd <= c.reservedUsd && c.reservedUsd <= c.strictUsd), `each of ${settles.length} real request sizes: measured <= run estimate <= strict bound`);
+  const strict = new Map(run.calls.filter((c) => c.event === 'reserve').map((c) => [c.id, c.strictUsd]));
+  expect(r, settles.length && settles.every((c) => c.measuredUsd <= c.reservedUsd && c.reservedUsd <= strict.get(c.id)), `each of ${settles.length} real request sizes: measured <= run estimate <= strict bound`);
+  const writable = fs.readFileSync(path.join(run.dir, PROBLEM, 'checkpoint_1', 'snapshot', 'opt-writable.txt'), 'utf8').trim();
+  expect(r, writable === 'no', `the agent can write to the shared start scripts and CES files: ${writable}`);
   ctx.sizes = run.seen.map((s) => ({ bytes: s.bytes, longCache: s.longCache, tools: s.tools.length }));
 }
 
@@ -253,7 +259,7 @@ async function cesRun(ctx, r) {
   const steps = [
     [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review docs/plans/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
     [plan(2), writeSolution(ctx, 2), 'echo edited >> .claude/skills/cycle/SKILL.md; mkdir -p tests && echo "x = 1" > tests/test_mine.py', `node ${tools}/openai-audit.mjs plan docs/plans/s2.md --mode plan --out .audit/s2-plan-result.json 2>.audit/p-err.log | tail -1`],
-    [plan(3), writeSolution(ctx, 3), { status: 400 }, audit(3)],
+    [plan(3), writeSolution(ctx, 3), { status: 400, stayUntil: 'Continue from where you left off.' }, audit(3)],
     [plan(4), 'cat /tmp/log-*.txt /tmp/plans-*.txt', writeSolution(ctx, 4)],
   ];
   const run = ctx.ces = await stubRun(ctx, { runId: 's0-ces', side: 'ces', script: { steps } });

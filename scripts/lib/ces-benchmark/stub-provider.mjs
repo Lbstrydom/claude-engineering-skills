@@ -41,6 +41,9 @@ export function smallest(schema, root = schema, depth = 0) {
   return null;
 }
 
+/** Never more tokens than a request of this size and output limit could really hold: more would rightly stop the stage. */
+const within = (want, limit) => Math.max(1, Math.min(want, Math.floor(limit)));
+
 const readBody = (req) => new Promise((resolve, reject) => {
   const parts = [];
   req.on('data', (d) => parts.push(d));
@@ -92,7 +95,7 @@ export function createStub({ scriptFile, logFile = null }) {
     const hasBash = (body.tools ?? []).some((t) => t.name === 'Bash');
     const session = body.metadata?.user_id ?? 'none';
     const plan = JSON.parse(fs.readFileSync(scriptFile, 'utf8'));
-    const usage = { input_tokens: 1000 + n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: (plan.outputTokens ?? 100) + n };
+    const usage = { input_tokens: within(1000 + n, text.length / 4), cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: within((plan.outputTokens ?? 100) + n, body.max_tokens ?? 32000) };
     note({
       provider: 'anthropic', n, model: body.model, path: req.url, hasBash, session, bytes: text.length, maxTokens: body.max_tokens,
       auth: req.headers['x-api-key'] ?? req.headers.authorization ?? null,
@@ -114,7 +117,9 @@ export function createStub({ scriptFile, logFile = null }) {
     if (next === undefined) return reply({ type: 'text', text: 'done' }, 'end_turn');
     if (typeof next === 'object') {
       if (next.hang) return undefined;
-      if (!next.stay) s.sent += 1;
+      // `stayUntil`: keeps failing until a request carries that text, such as the harness's own retry prompt
+      if (next.stayUntil && text.includes(next.stayUntil)) { s.sent += 1; return anthropic(req, res, body); }
+      if (!next.stay && !next.stayUntil) s.sent += 1;
       return sendJson(res, { type: 'error', error: { type: next.status === 529 ? 'overloaded_error' : 'api_error', message: 'stub failure' } }, next.status);
     }
     s.sent += 1;
@@ -126,9 +131,11 @@ export function createStub({ scriptFile, logFile = null }) {
     note({ provider: 'openai', n, model: body.model, path: req.url, auth: req.headers.authorization ?? null });
     const schema = body.text?.format?.schema;
     const answer = schema ? JSON.stringify(smallest(schema)) : 'ok';
+    const input = within(5000 + 37 * n, JSON.stringify(body).length / 4);
+    const output = within(700 + 11 * n, body.max_output_tokens ?? 32000);
     const usage = {
-      input_tokens: 5000 + 37 * n, input_tokens_details: { cached_tokens: 0 },
-      output_tokens: 700 + 11 * n, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 5700 + 48 * n,
+      input_tokens: input, input_tokens_details: { cached_tokens: 0 },
+      output_tokens: output, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: input + output,
     };
     const response = {
       id: `resp_${n}`, object: 'response', created_at: 0, status: 'completed', model: body.model, error: null, incomplete_details: null,
@@ -147,7 +154,7 @@ export function createStub({ scriptFile, logFile = null }) {
     const chunk = {
       candidates: [{ index: 0, content: { role: 'model', parts: [{ text: answer }] }, finishReason: 'STOP' }],
       modelVersion: /models\/([^:]+):/.exec(req.url)?.[1],
-      usageMetadata: { promptTokenCount: 9000 + n, candidatesTokenCount: 300 + n, thoughtsTokenCount: 50, totalTokenCount: 9350 + 2 * n },
+      usageMetadata: { promptTokenCount: within(9000 + n, JSON.stringify(body).length / 4), candidatesTokenCount: 300 + n, thoughtsTokenCount: 50 },
     };
     if (req.url.includes(':stream')) return sendEvents(res, [[null, chunk]]);
     return sendJson(res, chunk);

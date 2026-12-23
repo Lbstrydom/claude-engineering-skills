@@ -173,7 +173,7 @@ async function buildGatewayImage() {
 export async function startRig() {
   await ensureNetworks();
   await removeContainers([OBJECTS.prepRig, OBJECTS.rig]);
-  await docker(['run', '-d', '--name', OBJECTS.rig, '--privileged', '--network', OBJECTS.sealedNetwork, ...rigMounts, OBJECTS.rigImage]);
+  await docker(['run', '-d', '--name', OBJECTS.rig, '--privileged', '--network', OBJECTS.sealedNetwork, '--ip', SETTINGS.addresses.rigIp, ...rigMounts, OBJECTS.rigImage]);
   await waitForDocker(OBJECTS.rig);
   await putConfigs(OBJECTS.rig);
 }
@@ -248,17 +248,27 @@ export async function runHarness({ side, problem, attemptId, timeoutMs }) {
   return inRig(script, { workdir: '/bench/harness', check: false, timeoutMs, env: { ANTHROPIC_API_KEY: 'ces-bench-placeholder', SCBENCH_PROBLEMS_PATH: '/bench/problems', HOME: '/home/bench' } });
 }
 
+const CALLS = `http://${SETTINGS.addresses.gatewayIp}:${SETTINGS.addresses.callPort}`;
+/** The harness fetches its quality tool (`scb-check`, at a fixed version) in the rig itself, so the scorer needs the way out too. */
+const SCORER_ENV = { SCBENCH_PROBLEMS_PATH: '/bench/problems', HOME: '/home/bench', HTTPS_PROXY: CALLS, https_proxy: CALLS, UV_EXCLUDE_NEWER: SETTINGS.packageDate };
+
+/** The harness's own code, lock file and installed packages as one hash: a run that changes them is not the pinned harness. */
+export async function harnessState() {
+  const out = await inRig('set -euo pipefail\ncd /bench/harness\n{ git rev-parse HEAD; git status --porcelain; git diff; ls .venv/lib/python3.12/site-packages; } | sha256sum | cut -c1-64\n');
+  return out.stdout.trim();
+}
+
 /** Score a finished run with the harness's own `eval` command, on the snapshots it saved. */
 export async function scoreRun({ problem, attemptId, timeoutMs = 3600000 }) {
   const runDir = `/bench/runs/${attemptId}`;
   const script = `.venv/bin/slop-code eval ${runDir}/out --problem ${problem} --pass-policy any --overwrite -e /bench/config/environment.yaml > ${runDir}/eval.log 2>&1\ncode=$?\ntail -n 40 ${runDir}/eval.log\nexit $code\n`;
-  return inRig(script, { workdir: '/bench/harness', check: false, timeoutMs, env: { SCBENCH_PROBLEMS_PATH: '/bench/problems', HOME: '/home/bench' } });
+  return inRig(script, { workdir: '/bench/harness', check: false, timeoutMs, env: SCORER_ENV });
 }
 
 /** Score one folder as step `step` of a problem; returns the parsed evaluation, or null when the scorer gave none. */
 export async function scoreFolder({ dir, problem, step, out }) {
   const script = `rm -rf ${out}\n.venv/bin/slop-code --quiet eval-snapshot ${dir} -o ${out} -p ${problem} -c ${step} -e /bench/config/environment.yaml > ${out}.log 2>&1\nf=$(find ${out} -name evaluation.json | head -1)\nif [ -n "$f" ]; then cat "$f"; else tail -c 1500 ${out}.log >&2; exit 1; fi\n`;
-  const done = await inRig(script, { workdir: '/bench/harness', check: false, timeoutMs: 900000, env: { SCBENCH_PROBLEMS_PATH: '/bench/problems', HOME: '/home/bench' } });
+  const done = await inRig(script, { workdir: '/bench/harness', check: false, timeoutMs: 900000, env: SCORER_ENV });
   if (done.status !== 0) return { evaluation: null, detail: done.stderr.trim().slice(-600) };
   return { evaluation: JSON.parse(done.stdout), detail: null };
 }

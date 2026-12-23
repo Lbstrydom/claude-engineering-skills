@@ -15,7 +15,9 @@ RUN git clone -q https://github.com/SprocketLab/slop-code-bench harness \
  && git -C harness checkout -q "$HARNESS_COMMIT" \
  && git clone -q https://github.com/gabeorlanski/scb-problems problems \
  && git -C problems checkout -q "$PROBLEMS_COMMIT" \
- && cd harness && uv sync --frozen --no-dev
+ && cd harness && uv sync --frozen
+# The scorer calls `uv run` inside the harness folder. Without these two, uv would replace the harness's locked packages.
+ENV UV_FROZEN=1 UV_NO_SYNC=1
 USER root
 COPY rig-entry.sh /usr/local/bin/rig-entry
 RUN chmod 0755 /usr/local/bin/rig-entry
