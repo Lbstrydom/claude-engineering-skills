@@ -895,6 +895,7 @@ export function createGateway({
       runCapUsd: run.runCapUsd, chargedUsd: runTotal(run),
     },
     openCalls: open.size,
+    admittedCalls: admitted,
     broken,
     stages: Object.fromEntries([...stages].map(([name, s]) => (
       [name, { capUsd: s.capUsd, totalUsd: stageTotal(name), stopped: s.stopped }]))),

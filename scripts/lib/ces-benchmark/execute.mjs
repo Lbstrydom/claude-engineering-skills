@@ -11,6 +11,7 @@ import { SETTINGS } from './settings.mjs';
 import { readCalls } from './gateway.mjs';
 import { auditFilesCostUsd, auditRan, hostileKinds, runReason, sanitised } from './evidence.mjs';
 import { readHarnessSummary, rowsFromHarnessOutput } from './rows.mjs';
+import { atomicWriteFileSync } from '../file-io.mjs';
 import { appendAccess } from './freeze.mjs';
 import * as rig from './rig.mjs';
 
@@ -28,10 +29,15 @@ const markerFolders = (root, dir = root) => fs.readdirSync(dir, { withFileTypes:
 /** The step.json folders the CES wrapper left in the saved trace of one step, as evidence.mjs wants them. */
 export function auditFiles(checkpointDir) {
   if (!fs.existsSync(checkpointDir)) return [];
-  const records = listFiles(checkpointDir).filter((f) => f.includes('ces-trace/') && f.endsWith('/step.json') && !f.includes('/edited/'));
+  // the snapshot holds the agent's own files, never the trace
+  const records = listFiles(checkpointDir).filter((f) => f.includes('ces-trace/') && f.endsWith('/step.json') && !f.includes('/edited/') && !f.startsWith('snapshot/'));
   return records.flatMap((record) => {
     const dir = path.join(checkpointDir, path.dirname(record));
-    const { step, files = [] } = JSON.parse(fs.readFileSync(path.join(checkpointDir, record), 'utf8'));
+    let trace = null;
+    try { trace = JSON.parse(fs.readFileSync(path.join(checkpointDir, record), 'utf8')); } catch { /* reported below */ }
+    const files = trace?.files ?? [];
+    if (!Number.isInteger(trace?.step) || !Array.isArray(files) || files.some((f) => typeof f?.path !== 'string')) return [{ damaged: true, path: record }];
+    const { step } = trace;
     return files.filter((f) => f.path.endsWith('.json')).flatMap((f) => {
       try { return [{ step, path: f.path, mtime: f.mtimeMs, json: JSON.parse(fs.readFileSync(path.join(dir, f.path), 'utf8')) }]; } catch { return []; }
     });
@@ -149,13 +155,15 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
   const audits = {};
   if (run.side === 'ces') {
     for (let step = 1; step <= run.steps; step++) {
-      const files = auditFiles(path.join(dir, problem, `checkpoint_${step}`)).filter((f) => f.step === step);
+      const all = auditFiles(path.join(dir, problem, `checkpoint_${step}`));
+      const files = all.filter((f) => f.step === step);
       const ran = auditRan({ files, calls: calls.filter((c) => c.step === step) });
-      audits[step] = { status: ran.status, verdict: ran.verdict, filesCostUsd: auditFilesCostUsd(files) };
+      // a damaged trace proves neither that an audit ran nor that it did not
+      audits[step] = { status: ran.status === 'not-run' && all.some((f) => f.damaged) ? 'ambiguous' : ran.status, verdict: ran.verdict, filesCostUsd: auditFilesCostUsd(files) };
     }
   }
   const rows = rowsFromHarnessOutput({ dir, plan: run, calls, run: verdict, meta: { imageDigest: image.digest }, scoring, audits, rescores });
   const out = { state: verdict.state, reason: verdict.reason, chargedUsd: end.chargedUsd, stopStage: verdict.stopStage ?? null, gateway: end, scorings, seenKinds, facts, rows, dir };
-  if (fs.existsSync(local)) fs.writeFileSync(path.join(local, 'result.json'), `${JSON.stringify(out, null, 1)}\n`);
+  if (fs.existsSync(local)) atomicWriteFileSync(path.join(local, 'result.json'), `${JSON.stringify(out, null, 1)}\n`);
   return out;
 }

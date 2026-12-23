@@ -409,13 +409,14 @@ describe('request shapes', () => {
         headers: { 'content-type': 'application/json', 'content-length': body.length } }, (res) => { res.resume(); resolve(res.statusCode); });
       req.on('error', reject);
       req.write(body.slice(0, 5));
-      setTimeout(async () => {
+      (async () => {
         try {
+          while ((await h.control('/status', undefined, 'GET')).json.admittedCalls !== 1) await new Promise((r) => setTimeout(r, 5));
           assert.equal((await h.end()).status, 200);
           assert.equal((await h.begin()).status, 200);
           req.end(body.slice(5));
         } catch (error) { reject(error); }
-      }, 50);
+      })();
     });
     assert.equal(await answer, 400);
     assert.equal(h.last('refused').kind, 'late');

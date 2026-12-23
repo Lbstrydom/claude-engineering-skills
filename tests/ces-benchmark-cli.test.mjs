@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 import { fileHashes, figures, rehearsalPage } from '../scripts/ces-benchmark.mjs';
 import { SETTINGS } from '../scripts/lib/ces-benchmark/settings.mjs';
+import { auditFiles } from '../scripts/lib/ces-benchmark/execute.mjs';
 import { sealProblems } from '../scripts/lib/ces-benchmark/rig.mjs';
 import { REQUIRED_CHECKS } from '../scripts/lib/ces-benchmark/stage0.mjs';
 import { createStub, smallest } from '../scripts/lib/ces-benchmark/stub-provider.mjs';
@@ -61,6 +62,19 @@ test('the frozen file list covers the code and the configs', () => {
   assert.equal(new Set(REQUIRED_CHECKS).size, 12);
 });
 
+test('a damaged or copied trace never stops a run from being reported', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-trace-'));
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
+  try {
+    put('agent/ces-trace/step-1/step.json', JSON.stringify({ step: 1, files: [{ path: 'a.json', mtimeMs: 5 }] }));
+    put('agent/ces-trace/step-1/a.json', '{"x":1}');
+    put('snapshot/ces-trace/step-1/step.json', '{broken');
+    assert.deepEqual(auditFiles(dir), [{ step: 1, path: 'a.json', mtime: 5, json: { x: 1 } }]);
+    put('agent/ces-trace/step-2/step.json', '{broken');
+    assert.deepEqual(auditFiles(dir).filter((f) => f.damaged).map((f) => f.path), ['agent/ces-trace/step-2/step.json']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
+
 test('a network that is not sealed as planned is recognised, one difference at a time', () => {
   const good = () => ({ Internal: true, Driver: 'bridge', EnableIPv6: false, IPAM: { Config: [{ Subnet: SETTINGS.addresses.subnet }] },
     Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' } });
@@ -72,7 +86,7 @@ test('a network that is not sealed as planned is recognised, one difference at a
 });
 
 test('the frozen files include the shared code that holds rules of the test', () => {
-  for (const f of ['scripts/lib/agents-md-ablation/runner.mjs', 'scripts/lib/secret-patterns.mjs']) assert.match(fileHashes()[f], /^[0-9a-f]{64}$/);
+  for (const f of ['scripts/lib/agents-md-ablation/runner.mjs', 'scripts/lib/secret-patterns.mjs', 'scripts/lib/child-process.mjs', 'scripts/lib/cli-io.mjs', 'docs/research/ces-benchmark/config/ces.yaml']) assert.match(fileHashes()[f], /^[0-9a-f]{64}$/);
 });
 
 test('the stand-in reviewer answers with the smallest value its schema allows', () => {

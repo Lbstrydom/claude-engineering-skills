@@ -49,12 +49,22 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const problems = () => selectProblems(CATALOGUE, SETTINGS.selection.salt, SETTINGS.selection.quotas);
 const stageDir = (stage) => path.join(HOME, `stage-${stage}`);
 
-/** Hash of every file that can change a result, with LF line endings whatever this checkout uses. */
+/** `entry` and every file of this repo it imports, directly or not. */
+function importsOf(root, entry, seen = new Set()) {
+  if (seen.has(entry)) return seen;
+  seen.add(entry);
+  const text = fs.readFileSync(path.join(root, entry), 'utf8');
+  for (const [, a, b] of text.matchAll(/^\s*(?:import|export|\})\s*(?:[^'";]*?\sfrom\s*)?'(\.[^']+)'|import\(\s*'(\.[^']+)'\s*\)/gm)) {
+    const file = path.posix.join(path.posix.dirname(entry), a ?? b);
+    if (fs.existsSync(path.join(root, file)) && /\.m?js$/.test(file)) importsOf(root, file, seen);
+  }
+  return seen;
+}
+
+/** Hash of every file that can change a result, shared code included, with LF line endings whatever this checkout uses. */
 export function fileHashes(root = rig.REPO_ROOT) {
   const dirs = ['docs/research/ces-benchmark/config', 'scripts/lib/ces-benchmark'];
-  // the two shared modules that hold rules of the test: the spending lock and cap check, and the redaction of rows
-  const shared = ['scripts/lib/agents-md-ablation/runner.mjs', 'scripts/lib/secret-patterns.mjs'];
-  const files = ['scripts/ces-benchmark.mjs', ...shared, ...dirs.flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => `${d}/${f}`))].sort();
+  const files = [...new Set([...importsOf(root, 'scripts/ces-benchmark.mjs'), ...dirs.flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => `${d}/${f}`))])].sort();
   return Object.fromEntries(files.map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(root, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
 }
 

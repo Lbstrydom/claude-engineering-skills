@@ -52,6 +52,10 @@ export function findKeys(files, keys) {
     const places = [Buffer.from(name, 'utf8'), bytes];
     // base64 is often wrapped onto several lines
     if (bytes.includes(10)) places.push(Buffer.from(bytes.toString('latin1').replace(/\r?\n/g, ''), 'latin1'));
+    // a key may be percent-encoded in part, so the decoded text is searched too
+    for (const p of places.slice(0, 2)) {
+      if (p.includes(37)) places.push(Buffer.from(p.toString('latin1').replace(/%([0-9a-f]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))), 'latin1'));
+    }
     const n = sets.filter((set) => set.some((needle) => places.some((p) => p.includes(needle)))).length;
     hits += n;
     if (n) filesWithHits++;
