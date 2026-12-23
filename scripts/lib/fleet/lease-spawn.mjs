@@ -29,6 +29,10 @@ const START_TOLERANCE_MS = 3_000;
 /** taskkill's "the process was not found" status: the tree is already gone, which is the goal. */
 const TASKKILL_NOT_FOUND = 128;
 
+/** Reads of the process table one POSIX tree stop may take, and the time after which a bad one is not repeated. */
+const TABLE_READS = 3;
+const TABLE_RETRY_MS = 5_000;
+
 /**
  * Stop the process tree rooted at `pid`. Never throws, and never pretends: a process that is already gone is the goal (ok), but a
  * kill that FAILED is returned as `{ok: false, why}` so a caller can say the tree may still be running (c729: this used to swallow
@@ -42,9 +46,9 @@ const TASKKILL_NOT_FOUND = 128;
  *    table signals what is known and says so: never a quiet ok.
  * @returns {{ok: true} | {ok: false, why: string}}
  */
-export function stopTree(pid, { force = false, tree = false, known = new Map(), rootAlive = true, readTable = readProcessTable, platform = process.platform, kill = process.kill.bind(process), spawnSync = cp.spawnSync } = {}) {
+export function stopTree(pid, { force = false, tree = false, known = new Map(), rootAlive = true, readTable = readProcessTable, now = Date.now, platform = process.platform, kill = process.kill.bind(process), spawnSync = cp.spawnSync } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return { ok: true };
-  if (tree && platform !== 'win32') return stopTreeByTable(pid, { force, known, rootAlive, readTable, kill });
+  if (tree && platform !== 'win32') return stopTreeByTable(pid, { force, known, rootAlive, readTable, now, kill });
   if (platform === 'win32') {
     // `force` is irrelevant here by design: the first call already forces the whole tree (see the header).
     let r;
@@ -71,13 +75,21 @@ export function stopTree(pid, { force = false, tree = false, known = new Map(), 
  * the root AND from every known process still alive, so a descendant started by a surviving descendant is found too; deepest first,
  * the root last. Stated limit: a process whose parent has already exited (re-parented: a SIGTERM handler that spawns and exits, a
  * daemon) cannot be found from the tree - that needs an OS container, as `taskkill /T` has the same limit.
+ * A live root is the only way to its descendants: once it is signalled and exits they are re-parented and no later read finds them.
+ * So a read that fails, or that does not show a live root, is repeated BEFORE anything is signalled (one bad read on a loaded CI
+ * runner is the likely cause of the worker that outlived its stop on 2026-12-23).
  * The root's pid is only used while `rootAlive` (the caller has not reaped it, so the pid cannot have been reused). An unreadable
  * table fails closed: nothing remembered is signalled unverified, only a live root, and the result says so.
  */
-function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
+function stopTreeByTable(pid, { force, known, rootAlive, readTable, now, kill }) {
   const sig = force ? 'SIGKILL' : 'SIGTERM';
+  const showsTree = (t) => t !== null && (!rootAlive || known.size > 0 || t.some((r) => r.pid === pid));
+  const startedAt = now();
   let rows = null;
-  try { rows = readTable(); } catch { rows = null; }
+  for (let i = 0; i < TABLE_READS && !showsTree(rows); i++) {
+    if (i > 0 && now() - startedAt >= TABLE_RETRY_MS) break;
+    try { rows = readTable() ?? null; } catch { rows = null; }
+  }
   const startOf = new Map((rows ?? []).map((r) => [r.pid, r.startedAt ?? null]));
   // A tolerance, not equality: `ps` gives elapsed time, so a start is the read clock minus it and wobbles between reads (as in launcherWatch).
   const near = (a, b) => !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Math.abs(Date.parse(a) - Date.parse(b)) <= START_TOLERANCE_MS;
@@ -96,6 +108,7 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
   }
   if (failed.length) return { ok: false, why: `${sig} failed for ${failed.join(', ')}` };
   if (!rows) return { ok: false, why: `the process table could not be read, so ${rootAlive ? `only the root (${pid}) was signalled` : 'nothing could be signalled safely'}; its descendants may still be running` };
+  if (!showsTree(rows)) return { ok: false, why: `the process table did not show the root (${pid}), so only it was signalled; its descendants may still be running` };
   return { ok: true };
 }
 

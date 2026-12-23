@@ -14,6 +14,7 @@ import { cleanupFleetRoots, runFleetAsync, FLEET_CLI } from './helpers/fleet-rep
 import { deadPid, world } from './helpers/fleet-lease-world.mjs';
 import { currentScope } from '../scripts/lib/fleet/lease.mjs';
 import { runChild, stopTree } from '../scripts/lib/fleet/lease-spawn.mjs';
+import { readProcessTable } from '../scripts/lib/fleet/lease-cpu.mjs';
 import { pidAlive as alive } from './helpers/fixtures.mjs';
 
 after(cleanupFleetRoots);
@@ -340,6 +341,57 @@ describe('a nested run command: the enclosing group, and a tree-walking stop (PO
     await done;
     assert.equal(await until(() => !alive(g), 10_000), true, 'the grandchild is gone');
   });
+});
+
+describe('a bad look at the process table must not orphan the tree', () => {
+  const root = [{ pid: 10, ppid: 1 }, { pid: 11, ppid: 10 }];
+  /** One stop whose successive reads are `reads` (the last repeats). */
+  const stopWith = (reads, extra = {}) => {
+    const killed = []; let n = 0;
+    const r = stopTree(10, { tree: true, platform: 'linux', readTable: () => reads[Math.min(n++, reads.length - 1)], kill: (p) => { killed.push(p); }, ...extra });
+    return { r, killed, n };
+  };
+
+  it('reads again before it signals the root, when a read fails or does not show the root', () => {
+    for (const bad of [null, [{ pid: 99, ppid: 1 }]]) {
+      assert.deepEqual(stopWith([bad, root]), { r: { ok: true }, killed: [11, 10], n: 2 });
+    }
+    assert.equal(stopWith([root]).n, 1, 'control: a good read is not repeated');
+  });
+
+  it('a root that no read shows is still signalled, and is never a quiet ok', () => {
+    const { r, killed, n } = stopWith([[{ pid: 99, ppid: 1 }]]);
+    assert.deepEqual([killed, n], [[10], 3]);
+    assert.equal(r.ok, false);
+    assert.match(r.why, /did not show the root \(10\).*may still be running/);
+  });
+
+  it('a read that hangs until its own timeout is not repeated', () => {
+    let t = 0;
+    const { n } = stopWith([null], { now: () => (t += 15_000) });
+    assert.equal(n, 1);
+  });
+
+  for (const [name, spoil] of [['fails', () => null], ['misses the root', (rows, pid) => rows.filter((r) => r.pid !== pid)]]) {
+    it(`real processes: the worker is stopped although the first read ${name}`, async () => {
+      const pidFile = path.join(tmp(), 'w.pid');
+      // detached: on Windows a plain child dies with its parent, which would hide an orphan
+      const script = `const g=require('child_process').spawn(process.execPath,['-e','setTimeout(()=>{},60000)'],{stdio:'ignore',detached:true});require('fs').writeFileSync(${JSON.stringify(pidFile)},String(g.pid));setTimeout(()=>{},60000)`;
+      const ac = new AbortController(); let reads = 0;
+      const readTable = (pid) => () => { const rows = readProcessTable(); return reads++ === 0 ? spoil(rows, pid) : rows; };
+      const done = runChild({ cmd: NODE, args: ['-e', script], ownGroup: false, signal: ac.signal, graceMs: 5_000, stdio: 'ignore', platform: 'linux',
+        stop: (pid, o) => stopTree(pid, { ...o, platform: 'linux', readTable: readTable(pid) }) });
+      assert.equal(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').length > 0), true);
+      const worker = Number(fs.readFileSync(pidFile, 'utf8'));
+      try {
+        assert.equal(alive(worker), true, 'vacuous-pass guard: the worker runs before the stop');
+        ac.abort();
+        const r = await done;
+        assert.equal(await until(() => !alive(worker), 5_000), true, 'the worker outlived the stop');
+        assert.equal(r.stopFailed, undefined);
+      } finally { try { process.kill(worker, 'SIGKILL'); } catch { /* gone */ } }
+    });
+  }
 });
 
 describe('runChild env', () => {

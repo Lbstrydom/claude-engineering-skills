@@ -163,7 +163,7 @@ describe('budget (wine: the shared host must not run an unbounded suite)', () =>
     assert.ok(fs.existsSync(marker + '.started'), 'vacuous-pass guard: the worker never started, so the kill was not exercised');
     const until = t0 + 20000;
     while (Date.now() < until) { /* past the worker's write time */ }
-    assert.equal(fs.existsSync(marker), false, 'a vitest worker survived the budget kill');
+    assert.equal(fs.existsSync(marker), false, `a vitest worker survived the budget kill\n${r.stderr}`);
   }));
   it('without a budget the same slow run completes (control for the case above)', () => withFx({}, (fx) => {
     fx.setScript({ list: { files: ['tests/a.test.mjs'] }, run: { sleepMs: 3000 } });
