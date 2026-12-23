@@ -3574,7 +3574,7 @@
     },
     {
       "id": "REQ-behavioural-0ad0a8d3",
-      "assertion": "When the static navigation envelope is absent, stale, unreadable, or malformed but a fresh contract-matching verify result exists, the navigation dashboard must return a live-only scorecard rather tha",
+      "assertion": "With a valid contract but no usable static navigation envelope, the nav dashboard must return a live-only scorecard with status ok when a verify result matches the contract and tool version.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -3860,7 +3860,7 @@
     },
     {
       "id": "REQ-behavioural-0b9c29ea",
-      "assertion": "Perceivability evaluation must treat clipped or off-viewport rendered elements and inert elements as perceivable while honoring display:none, opacity:0, content-visibility:hidden, and computed visibil",
+      "assertion": "Perceivability evaluation must treat rendered clipped, off-viewport or inert elements as perceivable while honoring display:none, opacity:0, content-visibility:hidden and computed visibility.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -5479,7 +5479,7 @@
     },
     {
       "id": "REQ-behavioural-1283eb88",
-      "assertion": "The interactive-color lint must report only advisory, non-gate-eligible findings for form-control selectors that visibly set background or border styling without setting `color` in that selector or a ",
+      "assertion": "The interactive-color lint must report only advisory, non-gate-eligible findings, for control-pattern selectors with a box value not filtered as invisible and no color under that selector text.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -6781,7 +6781,7 @@
     },
     {
       "id": "REQ-behavioural-18ea56d8",
-      "assertion": "SQL analysis must parse only repository-mapped .sql files no larger than the configured valid size limit, recording unreadable, oversized, and parse-failed files as metadata instead of aborting analys",
+      "assertion": "SQL analysis must parse only repository-mapped .sql files within the configured size limit, recording unreadable, oversized and parse-failed files as metadata instead of aborting analysis.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -7241,7 +7241,7 @@
     },
     {
       "id": "REQ-behavioural-1a768bc2",
-      "assertion": "Insight listings must skip unreadable or concurrently removed entries without aborting the overall listing, warn for non-ENOENT I/O failures, and return successfully read entries ordered by descending",
+      "assertion": "Reading an insight directory must skip unreadable or concurrently removed entries without aborting, warn on non-ENOENT failures, and return the entries read by descending modification time.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -8448,7 +8448,7 @@
     },
     {
       "id": "REQ-behavioural-1f5da393",
-      "assertion": "For matching cloud FP patterns, repo+fileType, repo, and global scopes must be evaluated in that order, and a sufficiently evidenced non-suppressing narrower pattern must prevent broader-scope suppres",
+      "assertion": "Cloud FP patterns must be judged in repo+fileType, repo, then global order, using each scope's first match; one with enough samples decides, and one with too few passes to the next scope.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -11648,7 +11648,7 @@
     },
     {
       "id": "REQ-behavioural-2b6389d6",
-      "assertion": "Intent-context construction must return present:false, intentScorable:false, and pack:null when no readable non-empty architecture map, usable domain map, or active requirements ledger entries are ava",
+      "assertion": "Intent-context construction must return present:false, intentScorable:false and pack:null when no non-empty architecture map, usable domain map or active requirements ledger entries can be read.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -13032,7 +13032,7 @@
     },
     {
       "id": "REQ-behavioural-30b53a56",
-      "assertion": "The OSS adapter may fall back from JSON-schema response format to forced tool calling only once and only after a 400, 404, or 422 error whose message specifically identifies structured-output response",
+      "assertion": "The OSS adapter may fall back from JSON-schema format to forced tool calling only once, and only after a 400, 404 or 422 error whose message names response format, JSON schema or structured output.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -14741,7 +14741,7 @@
     },
     {
       "id": "REQ-behavioural-37b01ec2",
-      "assertion": "The suggested author tier must be frontier for sensitive, migration, or security-relevant non-doc/test changes, for changes spanning more than five files or domains, or for large diff buckets, economy",
+      "assertion": "The suggested author tier must be frontier for floor-touching, cross-domain, over-five-file or 200-plus-line changes, economy for one or two all-mechanical files, and standard otherwise.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -16407,7 +16407,7 @@
     },
     {
       "id": "REQ-behavioural-3cd42cf1",
-      "assertion": "Before extracting DOM claims, capture must poll the complete data-engine-claim signature until two consecutive signatures match or the configured stabilization cap expires, and cap expiry must report ",
+      "assertion": "Before extracting DOM claims, capture must poll the full data-engine-claim signature until two consecutive signatures match or the cap expires, and cap expiry must report stabilised:false.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -18730,7 +18730,7 @@
     },
     {
       "id": "REQ-behavioural-4490b63f",
-      "assertion": "For an anchor that fails due to malformed, contradicted, or unsupported evidence, Stage 0 must try each contributing evidence alternative before rejecting the envelope, while preserving the canonical ",
+      "assertion": "When an anchor is malformed, contradicted or unsupported, Stage 0 must try every alternative that has an anchor before rejecting, and report the canonical anchor's own failure if all of them fail.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -20329,7 +20329,7 @@
     },
     {
       "id": "REQ-behavioural-4b17b734",
-      "assertion": "Flattening an envelope for final findings must preserve the canonical finding, append summaries of non-identical alternative evidence to its detail, and expose the latest stage-decision outcome as `_s",
+      "assertion": "Flattening an envelope must preserve the canonical finding, append summaries of alternatives whose detail differs, and expose the latest stage-decision outcome as `_stage2Outcome`.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -24654,7 +24654,7 @@
     },
     {
       "id": "REQ-behavioural-5e60de0c",
-      "assertion": "OSS calls may downgrade from JSON-schema mode to forced tool-calling only once in response to a 400, 404, or 422 error explicitly indicating response-format or structured-output rejection, without con",
+      "assertion": "OSS calls may downgrade from JSON-schema mode to forced tool calling only once, on a 400, 404 or 422 error indicating response-format or structured-output rejection, without consuming a retry attempt.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -29198,7 +29198,7 @@
     },
     {
       "id": "REQ-behavioural-731424f2",
-      "assertion": "Stale duplicate-justification pragmas must be reported only when their referenced target file no longer exists, and failures in repository pragma discovery must degrade to an empty report rather than ",
+      "assertion": "Stale duplicate-justification pragmas must be reported only when their target file no longer exists, and a pragma-discovery failure must yield an empty report with a stderr note unless strict is set.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -34257,7 +34257,7 @@
     },
     {
       "id": "REQ-behavioural-86297fa4",
-      "assertion": "A calibrated top result receives the precedent band exactly when its similarity score meets or exceeds the calibration floor, with a small score cliff reported as cluster metadata rather than used as ",
+      "assertion": "A scored top result with a finite calibrated floor and non-fallback normalization must be banded precedent exactly when its score is at or above that floor; a score cliff is only reported.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -34982,7 +34982,7 @@
     },
     {
       "id": "REQ-behavioural-893c6ee5",
-      "assertion": "When no explicitly primary bar exists, the drafted primary layer must prefer the most prominent non-disclosure bar by sticky state, distinct target count, and document order before promoting a disclos",
+      "assertion": "When no bar is sticky or primary-named, the drafted primary layer must take the most prominent undecided bar, else secondary-named bar, by target count then order, before promoting a disclosure.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -35200,7 +35200,7 @@
     },
     {
       "id": "REQ-behavioural-8a827372",
-      "assertion": "Audit prompts must place only systemRubric in the system field and must place project context, plan, optional file-list context, and optional requirements rubric in the first user message independentl",
+      "assertion": "buildAuditPassPrompt must place only systemRubric in the system field, and project context, plan, optional file list and requirements rubric in the first user message, separate from the code.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -37186,7 +37186,7 @@
     },
     {
       "id": "REQ-behavioural-92a309b7",
-      "assertion": "Navigation destination discovery may combine results from multiple active adapters, but resolution of one raw navigation target must return the first non-empty canonical identifier supplied by the act",
+      "assertion": "Destination discovery may combine several active adapters, but resolving one raw navigation target must return the first non-empty identifier supplied by the active adapters in order.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -37704,7 +37704,7 @@
     },
     {
       "id": "REQ-behavioural-9674e649",
-      "assertion": "Suggested author tier must be frontier for sensitive, migration, security-relevant, cross-domain, large-file-count, or large-diff scopes; economy only for one or two exclusively mechanical files; and ",
+      "assertion": "Suggested author tier must be frontier for sensitive, supabase-migration, security, cross-domain, over-five-file or 200-plus-line scopes, economy for one or two all-mechanical files, else standard.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -38143,7 +38143,7 @@
     },
     {
       "id": "REQ-behavioural-987ea00c",
-      "assertion": "Route applicability must evaluate `routePattern` against the complete current route including pathname and query string, and an invalid route pattern must permissively match rather than silently exclu",
+      "assertion": "Route applicability must test `routePattern` against the current route's pathname plus query string, and an invalid pattern must match rather than exclude the surface.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -39805,7 +39805,7 @@
     },
     {
       "id": "REQ-behavioural-9ff566e2",
-      "assertion": "DOM claims must be extracted only after two consecutive claim signatures match or the configured stabilization cap expires, and cap expiry must return an unstabilized result and emit a dom-stabilisati",
+      "assertion": "DOM claims must be extracted only after two consecutive claim signatures match or the cap expires; cap expiry returns stabilised:false and emits a dom-stabilisation-cap-reached warning.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -47838,7 +47838,7 @@
     },
     {
       "id": "REQ-behavioural-c16f1945",
-      "assertion": "Learning statistics must derive repository identity only from explicit options and return a `missing-optional` status rather than throw when the cloud store is disabled or the repository cannot be res",
+      "assertion": "Learning statistics must take repository identity only from explicit options and return `missing-optional` rather than throw when the cloud store is disabled or no repository id resolves.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -48389,7 +48389,7 @@
     },
     {
       "id": "REQ-behavioural-c367757e",
-      "assertion": "Any arm-evaluation verdict without at least the configured number of human-ranked tasks and mean Kendall tau at or above the configured floor must be marked not credible and provisional except for ins",
+      "assertion": "An arm-evaluation verdict lacking enough human-ranked sessions or a mean Kendall tau at the required floor must be marked not credible, and also provisional unless it is insufficient-baseline.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -49837,7 +49837,7 @@
     },
     {
       "id": "REQ-behavioural-caa37e5a",
-      "assertion": "Purpose collection must return a stable empty, non-throwing result with an explicit missing-optional or invalid status when the domain map is absent, unreadable, lacks purposes, or fails purpose-confi",
+      "assertion": "Purpose collection must return a stable empty result, not throw, with status missing-optional or invalid when the domain map is absent, unreadable, lacks purposes or fails purpose-config validation.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -53147,7 +53147,7 @@
     },
     {
       "id": "REQ-behavioural-da0db3de",
-      "assertion": "False-positive suppression resolution must consider scopes in repo+fileType, repo, then global order, and a sufficiently evidenced matching pattern above the suppression threshold must prevent broader",
+      "assertion": "When a scope's first matching false-positive pattern has enough samples but an EMA at or above 0.15, the finding must be kept without consulting broader scopes.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -56869,7 +56869,7 @@
     },
     {
       "id": "REQ-behavioural-ea098a19",
-      "assertion": "Rendered-state evaluation must treat clipped or offscreen elements and inert elements as perceivable when they are otherwise painted, while honoring visibility:hidden or collapse on the target and dis",
+      "assertion": "Rendered-state evaluation must treat painted clipped, offscreen or inert elements as perceivable, honoring visibility on the target and display:none, opacity:0 or content-visibility:hidden above it.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -62671,7 +62671,7 @@
     },
     {
       "id": "REQ-correctness-02272895",
-      "assertion": "Markdown paragraph similarity detection must exclude fenced code blocks and only report pairs whose meaningful-token sets each meet the configured minimum and whose Jaccard score meets the configured ",
+      "assertion": "Markdown paragraph similarity must exclude triple-backtick fenced blocks and report only pairs whose token sets each meet the configured minimum and whose Jaccard score meets the threshold.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -63387,7 +63387,7 @@
     },
     {
       "id": "REQ-correctness-03ef38ff",
-      "assertion": "For repositories declaring app roots, a source path must be assigned to the longest matching normalized app-root prefix, while paths outside declared roots or repositories with no app roots must have ",
+      "assertion": "A source path must be assigned to its longest matching normalized app-root prefix; paths outside the declared roots, or repositories with no app roots, must have a null app root.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -68785,7 +68785,7 @@
     },
     {
       "id": "REQ-correctness-0fdb12b0",
-      "assertion": "Test-file suggestions must not treat a same-named test filed exclusively under source-unrelated module directories as related, while flat test layouts remain classified as unknown rather than unrelate",
+      "assertion": "Test-file matching must classify a same-named test filed only under source-unrelated module directories as unrelated, while flat test layouts are classified as unknown rather than unrelated.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -69122,7 +69122,7 @@
     },
     {
       "id": "REQ-correctness-109bb856",
-      "assertion": "References to platform-managed schemas, pg_catalog, information_schema, pg-prefixed objects, and declared SQL builtins must be treated as external dependencies rather than resolved to repository SQL d",
+      "assertion": "SQL references to platform-managed schemas are external even when defined locally; pg_catalog, information_schema, pg_-prefixed and builtin names are external only without an exact local definition.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -71621,7 +71621,7 @@
     },
     {
       "id": "REQ-correctness-165a6d30",
-      "assertion": "Effective background resolution must composite parseable background layers from body toward the text node over a theme-specific opaque canvas fallback, ignoring fully transparent and unparseable indiv",
+      "assertion": "Effective background resolution must return unverified for any unresolvable layer, else composite the parseable, non-transparent layers from body toward the text node over an opaque theme canvas.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -71777,7 +71777,7 @@
     },
     {
       "id": "REQ-correctness-1692e365",
-      "assertion": "The purpose collector must return an invalid result rather than partially succeeding when the purpose configuration fails schema validation or references a flow node absent from a present flow manifes",
+      "assertion": "The purpose collector must return an invalid result rather than partially succeed when the purpose config fails schema validation or references a flow node absent from a present flow manifest.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -72539,7 +72539,7 @@
     },
     {
       "id": "REQ-correctness-184d7dd2",
-      "assertion": "A modern `rigor-pressure` classification must require the same finding hash to be present in each of the two most recent distinct prior rounds, so duplicate occurrences within one round cannot satisfy",
+      "assertion": "`rigor-pressure` on per-round hash sets must require the finding hash in each of the two most recent prior rounds, so duplicate occurrences within one round cannot satisfy it.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -77615,7 +77615,7 @@
     },
     {
       "id": "REQ-correctness-24c95f09",
-      "assertion": "The injected __isPerceivable predicate must return false for disconnected or non-element nodes, elements with a zero-width or zero-height bounding rectangle, or elements hidden by applicable visibilit",
+      "assertion": "The injected __isPerceivable predicate must return false for disconnected or non-element nodes, zero-width or zero-height boxes, and elements hidden by visibility, display or opacity.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -78896,7 +78896,7 @@
     },
     {
       "id": "REQ-correctness-27f30d1a",
-      "assertion": "Coverage-gap and anchor-regression findings must not be evaluated per intent unless at least one destination has an attributed navigation anchor, and unavailable attribution must produce only one advi",
+      "assertion": "Coverage-gap and anchor-regression findings must not be evaluated unless some destination has an attributed anchor; without one, intents with a required layer yield one attribution advisory.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -79835,7 +79835,7 @@
     },
     {
       "id": "REQ-correctness-2b8224e4",
-      "assertion": "CSS provenance resolution must choose the winning declaration by important status, then layer order, then specificity, then source order, and token-use checks must be based on that winning declaration",
+      "assertion": "The CSS provenance resolver must rank declarations by importance, supplied layer order, specificity, then source order, and base its token-use result on that winning declaration.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -80096,7 +80096,7 @@
     },
     {
       "id": "REQ-correctness-2bcf1c3c",
-      "assertion": "Replay normalization must remove ledger timestamps, step durations, and network-claim receipt timestamps and sort supported result arrays by stable keys so equivalent runs can produce deterministic no",
+      "assertion": "Replay normalization must blank ledger timestamps and network-claim receipt times, zero step durations and sort supported arrays by stable keys, leaving other fields such as sessionId unchanged.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -80156,7 +80156,7 @@
     },
     {
       "id": "REQ-correctness-2c06b94a",
-      "assertion": "`runWithConcurrency` must invoke its callback with each input item’s original zero-based index while limiting simultaneous callback executions to at most `max(1, min(limit, items.length))`, and callba",
+      "assertion": "`runWithConcurrency` must call its callback with each item's original index, run at most `max(1, min(limit, items.length))` callbacks at once, and reject when a callback rejects.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -80528,7 +80528,7 @@
     },
     {
       "id": "REQ-correctness-2d06bcae",
-      "assertion": "A discovery run in which no generator is called must return verdict INCOMPLETE with no findings, an unmeasured usage cost, and runStatus skipped_no_eligible_files for empty input or failed_invalid_dif",
+      "assertion": "An empty diff-path map must yield INCOMPLETE, no findings, a null cost and skipped_no_eligible_files; an invalid one that is not routed to failure must yield failed_invalid_diff_input likewise.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -82477,7 +82477,7 @@
     },
     {
       "id": "REQ-correctness-31973c49",
-      "assertion": "Every configured discovery generator invocation must append an outcome recording success or failure, with failures yielding no findings and preserving the underlying error message, status, and categor",
+      "assertion": "Every discovery generator invocation must append an outcome recording success or failure; a failure yields no findings and preserves the error message, status and category.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -88515,7 +88515,7 @@
     },
     {
       "id": "REQ-correctness-403b8a9e",
-      "assertion": "Collection-scoped network entries must not be created when the collection binding is unresolved, scalar, or uses the \"$key\" identity sentinel against an array, and such an unusable binding must emit a",
+      "assertion": "Collection-scoped network entries must not be created for an undeclared scope, or for a declared binding that is unresolved, scalar or uses \"$key\" on an array, which must also warn as unusable.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -89175,7 +89175,7 @@
     },
     {
       "id": "REQ-correctness-41accf3e",
-      "assertion": "A malformed judge response may receive exactly one retry, while retryable provider failures must propagate unchanged and non-retryable invocation failures must be surfaced as MalformedJudgeOutputError",
+      "assertion": "A malformed judge response may be retried exactly once; retryable provider failures must propagate unchanged, and non-retryable invocation failures must surface as MalformedJudgeOutputError.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -89766,7 +89766,7 @@
     },
     {
       "id": "REQ-correctness-42e8725a",
-      "assertion": "For every comparison, overlapCount plus overlapDebtRouted plus onlyLegacyCount must equal the total number of legacy findings, and unmatched legacy findings on tiered debt-routed files must be counted",
+      "assertion": "overlapCount plus overlapDebtRouted plus onlyLegacyCount must equal the legacy finding total, and unmatched legacy findings on tiered debt-routed files count as overlapDebtRouted.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -91425,7 +91425,7 @@
     },
     {
       "id": "REQ-correctness-47ffe77d",
-      "assertion": "A DOM claim declaring freshness `absent` must produce `absent-not-rendered` when matching engine ground truth has a value and `unresolved-ground-truth` when no matching engine ground truth was capture",
+      "assertion": "On a declared surface and field, a DOM claim with freshness `absent` must yield `absent-not-rendered` if matched ground truth has a value and `unresolved-ground-truth` if none was captured.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -92238,7 +92238,7 @@
     },
     {
       "id": "REQ-correctness-495b0681",
-      "assertion": "Visible DOM claims marked `data-freshness=\"stale\"` must produce a `stale-projection` contradiction at the declared surface severity floor regardless of whether their value matches captured engine grou",
+      "assertion": "Visible `data-freshness=\"stale\"` claims on a declared surface and field must yield `stale-projection` at the surface severity floor, whether or not their value matches engine ground truth.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -96526,7 +96526,7 @@
     },
     {
       "id": "REQ-correctness-54042cab",
-      "assertion": "Only successful HTTP responses with a parseable JSON body that satisfy every configured URL, exclusion URL, method, operation-name, and request-matcher constraint may produce network ground-truth entr",
+      "assertion": "Only 2xx responses with a parseable JSON body that satisfy every configured URL, exclusion URL, method, operation-name and request-matcher constraint may produce network ground-truth entries.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -97776,7 +97776,7 @@
     },
     {
       "id": "REQ-correctness-57dbaafe",
-      "assertion": "A finding may be suppressed by a false-positive pattern only when its category and severity match, its principles are equal or either principle is absent, the pattern effective sample size meets learn",
+      "assertion": "A cloud false-positive pattern may suppress a finding only when category and severity match, principles are equal or one is absent, samples meet minFpSamples, and its EMA is below 0.15.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -99031,7 +99031,7 @@
     },
     {
       "id": "REQ-correctness-5a4d8782",
-      "assertion": "A validation manifest must pass only when every graded high-dismissal and omission-dismissal stratum is at or below its false-dismissal threshold and the aggregate graded false-dismissal rate is at or",
+      "assertion": "A validation manifest must pass only when every graded high-dismissal and omission-dismissal stratum, and the aggregate graded false-dismissal rate, are at or below their thresholds.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -99747,7 +99747,7 @@
     },
     {
       "id": "REQ-correctness-5bfc7732",
-      "assertion": "Cross-pipeline finding overlap must use deterministic one-to-one matching requiring normalized file equality, equal normalized severity, and cited lines within five lines, with unresolvable locations ",
+      "assertion": "Cross-pipeline finding overlap must use deterministic one-to-one matching on equal normalized file, equal severity and lines within five, and findings without a resolvable location never match.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -100469,7 +100469,7 @@
     },
     {
       "id": "REQ-correctness-5e0ef9b4",
-      "assertion": "Text contrast must alpha-composite a parseable foreground color over the opaque resolved backdrop before calculating and rounding the WCAG luminance ratio, and must return null if either color cannot ",
+      "assertion": "Text contrast must alpha-composite the foreground over the opaque resolved backdrop before computing the rounded WCAG luminance ratio, and return null if either color cannot be parsed.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -102946,7 +102946,7 @@
     },
     {
       "id": "REQ-correctness-6422870f",
-      "assertion": "HEAD-to-base line mapping must account for cumulative prior hunk line-count deltas and must return null for ranges intersecting a hunk, unparseable hunk metadata, invalid line numbers, or mappings tha",
+      "assertion": "HEAD-to-base range mapping must subtract prior hunk line deltas and return null when an endpoint is in a hunk, a hunk header reached is unparseable, a base line is below 1, or the length changes.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -103044,7 +103044,7 @@
     },
     {
       "id": "REQ-correctness-64b89ff8",
-      "assertion": "When a quote has multiple candidate line ranges, a location may be selected only if exactly one candidate exists or the declared HEAD-side range intersects exactly one candidate; otherwise the quote l",
+      "assertion": "A quote location may be selected only if it is the sole candidate or the only one the declared HEAD-side range intersects; other multiple matches must be reported as ambiguous.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -108542,7 +108542,7 @@
     },
     {
       "id": "REQ-correctness-7302ad1e",
-      "assertion": "Blind-adjudication CSV input must be rejected unless its header exactly matches the expected column names and order and every data record has exactly that column count with RFC4180-valid quote structu",
+      "assertion": "Blind-adjudication CSV with records must be rejected on a header mismatch, a row whose field count differs, a quote opening after unquoted text, or a non-empty quoted field left open at the end.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -110572,7 +110572,7 @@
     },
     {
       "id": "REQ-correctness-78aec1da",
-      "assertion": "Audit findings must not be merged into candidate envelopes unless every finding has a `_fingerprint`, and findings sharing an exact fingerprint must retain a distinct full cloned provenance claim and ",
+      "assertion": "mergeIntoEnvelopes must not merge findings unless every one has a `_fingerprint`, and must give each finding that shares a fingerprint its own cloned provenance claim and source entry.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -114985,7 +114985,7 @@
     },
     {
       "id": "REQ-correctness-8448645b",
-      "assertion": "Binary scoring rows must treat accepted-permanent as positive ground truth, dismissed as negative ground truth, shadow-only and both findings as positive candidate predictions, and primary-only and bo",
+      "assertion": "Binary scoring must treat accepted-permanent as positive truth and dismissed as negative, shadow-only and both as candidate positives, and primary-only and both as baseline positives.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -116886,7 +116886,7 @@
     },
     {
       "id": "REQ-correctness-88c8a682",
-      "assertion": "An evidence anchor may be treated as in-hunk verified only when its file status and supplied old/new paths agree with the resolved diff section and its normalized quote appears contiguously within one",
+      "assertion": "An evidence anchor may be in-hunk verified only when its file status and supplied paths agree with the diff section and its normalized quote appears contiguously in one hunk on the anchor's side.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -118084,7 +118084,7 @@
     },
     {
       "id": "REQ-correctness-8c5fe4ac",
-      "assertion": "A discovery run that calls no generator because its diff scope is empty or invalid must return an INCOMPLETE result with zero findings, an unmeasured null cost, and a non-complete runStatus that disti",
+      "assertion": "A skipped discovery run must return INCOMPLETE, no findings, null cost and a runStatus telling empty from invalid diffs; over-budget or undecodable maps must take the generator-failure path.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -118147,7 +118147,7 @@
     },
     {
       "id": "REQ-correctness-8c756764",
-      "assertion": "Navigation contract digests must change when any meaningful app-root, exclusion, navigation-layer, authentication-sentinel, persona, or intent authority field changes, while remaining insensitive to o",
+      "assertion": "Navigation contract digests must change when any canonical app-root, exclusion, nav-layer, auth-sentinel, persona or intent value changes, and ignore key order and array order where ids are unique.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -118343,7 +118343,7 @@
     },
     {
       "id": "REQ-correctness-8cd9dde7",
-      "assertion": "The navigation contract digest must be invariant to ordering of appRoots, exclude entries, navigation-layer keys and anchors, personas, intents, and approved anchors, while changing when any canonical",
+      "assertion": "The navigation contract digest must ignore the order of appRoots, excludes, nav layers, anchors, and personas and intents with unique ids, and must change when any canonical value changes.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -120126,7 +120126,7 @@
     },
     {
       "id": "REQ-correctness-91bc3272",
-      "assertion": "An outbox envelope is valid only when it is JSON containing the expected integer frame version, a non-empty string fingerprint, and a non-null object payload accepted by the consumer payload validator",
+      "assertion": "An outbox envelope is valid only as JSON with the expected integer version, a non-empty string fingerprint and a non-null object payload accepted by the payload validator when one is supplied.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -120280,7 +120280,7 @@
     },
     {
       "id": "REQ-correctness-921afd05",
-      "assertion": "The injected __isPerceivable predicate must return false for a disconnected or non-element target, for a zero-width or zero-height rendered box, or when rendered-state checks establish that the target",
+      "assertion": "The injected __isPerceivable predicate must return false for a disconnected or non-element target, a zero-width or zero-height box, or a target that rendered-state checks establish is hidden.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -121894,7 +121894,7 @@
     },
     {
       "id": "REQ-correctness-96f82539",
-      "assertion": "Architecture dependency violations must exclude type-only, dynamic, unresolved, vendor, and unmapped-target edges, and must be emitted only when a resolved mapped local dependency is absent from allow",
+      "assertion": "Architecture dependency violations must exclude type-only, dynamic, unresolved, vendor and unmapped-target edges, and be emitted only when a mapped target domain is absent from allowedDeps.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -123680,7 +123680,7 @@
     },
     {
       "id": "REQ-correctness-9c4ed7f1",
-      "assertion": "Replay normalization must remove timestamps and step durations and sort supported warning, claim, contradiction, and freshness collections by stable keys so equivalent runs yield deterministic normali",
+      "assertion": "Replay normalization must blank timestamps, zero step durations and sort warning, claim, contradiction and freshness arrays by their comparator keys, keeping input order between ties.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -124110,7 +124110,7 @@
     },
     {
       "id": "REQ-correctness-9d3eae00",
-      "assertion": "Each sampled MEDIUM cluster is selected reproducibly from a seed-derived RNG and records an inclusion probability equal to the number selected from its commit-and-multi-arm stratum divided by that str",
+      "assertion": "Each sampled MEDIUM cluster must be selected reproducibly from a seeded RNG and record an inclusion probability of the number picked from its commit-and-multi-arm stratum over that stratum's size.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -128666,7 +128666,7 @@
     },
     {
       "id": "REQ-correctness-a820c0b2",
-      "assertion": "Visual signifier analysis must report missing_visible_focus for every displayed, non-decorative focusable node that lacks a focus-visible or focus computed-style delta indicating a visible focus state",
+      "assertion": "missing_visible_focus must be reported for each displayed, non-decorative focusable node whose focus style has no non-zero outline and no shadow, border or color change from its resting style.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -129161,7 +129161,7 @@
     },
     {
       "id": "REQ-correctness-a99d1dcb",
-      "assertion": "Comparison records must preserve the accounting identity overlapCount + overlapDebtRouted + onlyLegacyCount === legacyFindingCount, with unmatched legacy findings on tiered debt-routed files counted a",
+      "assertion": "Comparisons must keep overlapCount + overlapDebtRouted + onlyLegacyCount === legacyFindingCount, with unmatched legacy findings on debt-routed files counted as overlapDebtRouted, not onlyLegacyCount.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -129444,7 +129444,7 @@
     },
     {
       "id": "REQ-correctness-aadbec7a",
-      "assertion": "Java imports unresolved against locally indexed package declarations must be reported as unresolved metadata rather than treated as architecture violations, except imports under known vendor prefixes ",
+      "assertion": "Java imports that resolve to no locally indexed file must be recorded as unresolved metadata rather than architecture violations, except known vendor prefixes, which count as vendor edges.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -129602,7 +129602,7 @@
     },
     {
       "id": "REQ-correctness-ab62108d",
-      "assertion": "Neighbourhood ranking must represent unavailable embeddings with `similarityScore: null` while using zero only as a ranking fallback, so missing embeddings are not represented as evaluated zero simila",
+      "assertion": "Neighbourhood ranking must represent unavailable embeddings as `similarityScore: null` and use zero only as a ranking fallback, so a missing embedding never reads as an evaluated zero similarity.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -133787,7 +133787,7 @@
     },
     {
       "id": "REQ-correctness-b7dc118d",
-      "assertion": "Promoting an alternative evidence claim must return a new envelope whose canonical detail and evidence fields come from the promoted alternative while preserving the failed prior canonical claim as a ",
+      "assertion": "Promoting alternative evidence must return a new envelope whose canonical detail and evidence fields come from that alternative, keeping the prior canonical claim as a verificationFailed alternative.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -135479,7 +135479,7 @@
     },
     {
       "id": "REQ-correctness-bc472c44",
-      "assertion": "The contrarian validation worksheet must include each source row at most once, assigning overlapping rows by priority to contrarian, known-defect, high-dismissal, omission-dismissal, then seeded rando",
+      "assertion": "The contrarian worksheet must include each source row at most once, assigning overlaps by priority to contrarian, known-defect, high-dismissal, omission-dismissal, then the seeded random tail.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -136687,7 +136687,7 @@
     },
     {
       "id": "REQ-correctness-bf488ab0",
-      "assertion": "Only coverage-gap and anchor-regression taxonomy findings may be marked gateEligible, with coverage gaps requiring reachable real anchors outside the required layer and anchor regressions requiring a ",
+      "assertion": "Only coverage-gap and anchor-regression findings may be gateEligible: a gap needs reachable anchors all outside the required layer; a regression needs an approved anchor lost since the base model.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -138464,7 +138464,7 @@
     },
     {
       "id": "REQ-correctness-c30eeffe",
-      "assertion": "Boolean DOM values must be exactly `true` or `false`, integer and count values must round-trip as base-10 integers without trailing characters, and enum values must belong to declared semantic values ",
+      "assertion": "Boolean DOM values must be exactly `true` or `false`, integer and count values must round-trip as base-10 integers, and enum values must belong to the declared semantic values when any are declared.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -141371,7 +141371,7 @@
     },
     {
       "id": "REQ-correctness-c99f04ea",
-      "assertion": "Two-judge consensus must reject either grading sheet containing duplicate blind_id values and must exclude rows missing a judge or containing an unrecognized judge label rather than assigning them a c",
+      "assertion": "Two-judge consensus must reject a grading sheet with duplicate blind_id values and exclude rows missing a judge or with an unrecognized label rather than assign them a consensus tier.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -144355,7 +144355,7 @@
     },
     {
       "id": "REQ-correctness-d04efdb1",
-      "assertion": "Enabled stale-reference rules must report instruction-file references to non-existent resolved files, non-indexed non-ignored functions or classes, and environment variables absent from both the envir",
+      "assertion": "Enabled stale-reference rules must report the references they extract that fail lookup: missing in-repo paths, names neither indexed nor ignored, and env vars unknown to every env source.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -144834,7 +144834,7 @@
     },
     {
       "id": "REQ-correctness-d1c3931a",
-      "assertion": "When a required discovery generator fails outside shadow mode, the returned audit result must preserve the captured discovery generator outcomes and identify itself as runStatus fallback_legacy with t",
+      "assertion": "When a required discovery generator fails outside shadow mode, the result must keep the captured generator outcomes and carry runStatus fallback_legacy with the failure as fallbackReason.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -145333,7 +145333,7 @@
     },
     {
       "id": "REQ-correctness-d30515dd",
-      "assertion": "Visual observed envelopes and verify results must be rejected as unavailable when their JSON is malformed, schema-invalid, or stale relative to the expected digest, and verify results must additionall",
+      "assertion": "Visual observed envelopes and verify results must be unavailable when malformed, schema-invalid or stale against the expected digest, and verify results must also match the current tool version.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -146933,7 +146933,7 @@
     },
     {
       "id": "REQ-correctness-d7708fee",
-      "assertion": "Canary expectation minimum and maximum counts must be evaluated only against state-contradiction kinds, excluding rig-observability findings such as missing-surface, unresolved-ground-truth, and unann",
+      "assertion": "Canary expectation min and max counts must be evaluated only against state-contradiction kinds, excluding rig findings such as missing-surface and unresolved-ground-truth.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -148565,7 +148565,7 @@
     },
     {
       "id": "REQ-correctness-db176e73",
-      "assertion": "When finalizing a live-shadow evaluation, the verdict must use comparative promotion-tier adjudicator evaluation against the current baseline with human-derived labels, a null judge route, and null co",
+      "assertion": "Finalizing a live-shadow evaluation must use a comparative promotion-tier adjudicator verdict against the baseline with human-derived labels, a null judge route and a null cost delta.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -151903,7 +151903,7 @@
     },
     {
       "id": "REQ-correctness-e3f260c8",
-      "assertion": "An OSS response may be marked conformant only after non-truncated output is parsed as JSON and successfully validated against the configured validation schema, while schema derivation, truncation, JSO",
+      "assertion": "An OSS response may be marked conformant only after non-truncated output parses as JSON and passes the validation schema; schema-derivation, truncation, JSON and validation failures are nonconformant.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -152025,7 +152025,7 @@
     },
     {
       "id": "REQ-correctness-e42ff0db",
-      "assertion": "Live-shadow scoring must derive human ground truth from accepted-permanent versus dismissed user actions, score candidate raises from both or shadow-only buckets, and score baseline raises from both o",
+      "assertion": "Live-shadow scoring must take ground truth from accepted-permanent versus dismissed user actions, candidate raises from both or shadow-only, and baseline raises from both or primary-only.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -153889,7 +153889,7 @@
     },
     {
       "id": "REQ-correctness-e9a31f96",
-      "assertion": "When multiple capture signals exist, capture verdict selection must prioritize dead authentication over unverified authentication, empty nav shells, and absent storage state, emitting one primary warn",
+      "assertion": "Capture verdict selection must prioritize dead authentication, then unverified authentication, then empty nav shells, then absent storage state, and emit one primary warning for the winning signal.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -154525,7 +154525,7 @@
     },
     {
       "id": "REQ-correctness-eb2897ea",
-      "assertion": "A changed enforcement-verb line in a contracted skill must be reported as undispositioned unless every enforcement-verb occurrence is covered by a matching `stated` substring or the whole line is expl",
+      "assertion": "A changed enforcement-verb line in a contracted skill must be reported as undispositioned unless every verb occurrence lies in a matching `stated` substring or the whole line is explicitly ignored.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -154621,7 +154621,7 @@
     },
     {
       "id": "REQ-correctness-eb38cfbd",
-      "assertion": "Java architecture violations must be emitted only for resolved local imports whose source and target domains are not permitted by domainMap.allowedDeps, with wildcard imports collapsed to at most one ",
+      "assertion": "Java architecture violations must be emitted only for resolved local imports whose domains allowedDeps does not permit, with a package wildcard import yielding at most one per target domain.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -154682,7 +154682,7 @@
     },
     {
       "id": "REQ-correctness-eb669e24",
-      "assertion": "False-positive suppression must use the narrowest existing scoped pattern with effective sample size at least learningConfig.minFpSamples, without falling through to a broader scope when that narrow p",
+      "assertion": "False-positive suppression must use the narrowest scoped pattern with at least learningConfig.minFpSamples effective samples, never falling through to a broader scope when it does not suppress.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -155116,7 +155116,7 @@
     },
     {
       "id": "REQ-correctness-ec779408",
-      "assertion": "Java imports that cannot be resolved to indexed local files must be recorded as unresolved unless their fully-qualified name starts with an approved Java vendor prefix, in which case they must be trea",
+      "assertion": "Java imports that resolve to no indexed local file must be recorded as unresolved unless their fully qualified name starts with an approved vendor prefix, which makes them proven external.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -155214,7 +155214,7 @@
     },
     {
       "id": "REQ-correctness-ecb4b72d",
-      "assertion": "References to platform-managed schemas, PostgreSQL system schemas, pg_-prefixed objects, and allowlisted builtins must be treated as external dependencies rather than resolved to locally defined compa",
+      "assertion": "resolveSqlRef must check platform-managed schemas before local definitions, and exact local definitions before treating system schemas, pg_-prefixed objects and allowlisted builtins as external.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -156333,7 +156333,7 @@
     },
     {
       "id": "REQ-correctness-ef1ba878",
-      "assertion": "Java architecture violations must be emitted only for resolved local imports whose source-to-target domain dependency is absent from domainMap.allowedDeps, with duplicate violations suppressed and out",
+      "assertion": "Java architecture violations must be emitted only for resolved local imports whose domain dependency is absent from allowedDeps, with duplicates suppressed and output sorted by source then target.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -159311,7 +159311,7 @@
     },
     {
       "id": "REQ-correctness-f63bf616",
-      "assertion": "buildAuditPassPrompt must reject calls unless systemRubric, brief, planSlice, and code are strings, optional prompt-shaping fields are strings when supplied, and history and roundModifier are strings ",
+      "assertion": "buildAuditPassPrompt must reject calls unless systemRubric, brief, planSlice and code are strings, supplied optional fields are strings, and supplied history and roundModifier are strings or null.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -159936,7 +159936,7 @@
     },
     {
       "id": "REQ-correctness-f7718161",
-      "assertion": "A rendered value outside its declared token scale must not be reported as a token violation when the winning declaration is token-referencing or when an RGBA color's opaque base is on the declared col",
+      "assertion": "An off-scale value must not be reported as a token violation when the resolver's winning declaration for that property uses a token or an RGBA color's opaque base is on the declared scale.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -159966,7 +159966,7 @@
     },
     {
       "id": "REQ-correctness-f771959c",
-      "assertion": "When multiple quote locations match, a location may be selected only if the declared range intersects exactly one match, while base-side declared ranges must never be used to disambiguate base-coordin",
+      "assertion": "When multiple quote locations match, one may be selected only if the declared range intersects exactly one of them, and base-side declared ranges must never be used to disambiguate matches.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -160379,7 +160379,7 @@
     },
     {
       "id": "REQ-correctness-f856545b",
-      "assertion": "Every configured discovery generator invocation must append an outcome recording success or failure and its finding count, with malformed non-array generator results recorded as failures rather than s",
+      "assertion": "Every discovery generator invocation must append an outcome with its status and finding count, and a non-array generator result must be recorded as a failure rather than a success.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -163468,7 +163468,7 @@
     },
     {
       "id": "REQ-persistence-03bdf5d5",
-      "assertion": "Each shadow observation must be appended locally as JSONL regardless of cloud availability, while cloud persistence failures must be reported without rejecting or preventing the caller from completing",
+      "assertion": "Each shadow observation must be appended locally as JSONL regardless of cloud availability, and cloud persistence failures must be reported without rejecting or stopping the caller.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -165104,7 +165104,7 @@
     },
     {
       "id": "REQ-persistence-13c3f131",
-      "assertion": "Finalization must request a terminal update only from pending_shadow to completed and must persist candidate metrics, no cost value, baseline metrics, terminal and total observation counts, and verdic",
+      "assertion": "Finalization must request only a pending_shadow-to-completed update and persist candidate metrics, a null cost, baseline metrics, terminal and total observation counts, and verdict reasons.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -165816,7 +165816,7 @@
     },
     {
       "id": "REQ-persistence-19ab7016",
-      "assertion": "A topic that exactly matches the frontmatter topic of an existing insight directory must reuse that directory's previously allocated slug, while a distinct colliding topic must receive a numbered slug",
+      "assertion": "Slug allocation must probe base, -2, -3 in order, reuse the first directory whose sampled frontmatter topic matches exactly, and give a topic that collides with others the first unused slug.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -166830,7 +166830,7 @@
     },
     {
       "id": "REQ-persistence-21d6941b",
-      "assertion": "Each author-tier observation must be validated before emission and keyed to a non-empty audit run identifier, positive round, and nonnegative sequence, with the outcome reduced to a boolean converged ",
+      "assertion": "Each author-tier observation must be validated before emission and keyed by a non-empty audit run ID, positive round and nonnegative sequence, with the outcome reduced to a boolean converged flag.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -171105,7 +171105,7 @@
     },
     {
       "id": "REQ-persistence-48394d77",
-      "assertion": "Bandit-arm synchronization must normalize every missing or empty context bucket to GLOBAL_CONTEXT_BUCKET before upserting on (pass_name, variant_id, context_bucket), so no null conflict-key value is w",
+      "assertion": "Bandit-arm sync must normalize every missing or empty context bucket to GLOBAL_CONTEXT_BUCKET before upserting on (pass_name, variant_id, context_bucket), so no null bucket is written.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -172799,7 +172799,7 @@
     },
     {
       "id": "REQ-persistence-5aaf9d20",
-      "assertion": "Domain-summary reads and writes must perform no cloud database operation when cloud storage is disabled, and reads must return an empty Map when the repository id is absent or cloud storage is disable",
+      "assertion": "Domain-summary reads and writes must do no database operation when cloud storage is disabled, and reads must return an empty Map when the repository id is absent or cloud storage is disabled.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -173818,7 +173818,7 @@
     },
     {
       "id": "REQ-persistence-656f9c8c",
-      "assertion": "Usage and review-effort records loaded for cost reporting must be schema-revalidated and invalid JSONL records must be excluded with a warning rather than incorporated through fallback numeric default",
+      "assertion": "Usage and review-effort records loaded for cost reporting must be schema-revalidated, and invalid records must be skipped with a warning rather than counted.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -174255,7 +174255,7 @@
     },
     {
       "id": "REQ-persistence-6bed9874",
-      "assertion": "Finalization must request a pending_shadow-to-completed terminal update scoped to the supplied repository and persist candidate metrics, null cost, baseline metrics, terminal and total observation cou",
+      "assertion": "Finalization must request a pending_shadow-to-completed update scoped to the supplied repository, persisting candidate and baseline metrics, null cost, observation counts and verdict reasons.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -174430,7 +174430,7 @@
     },
     {
       "id": "REQ-persistence-6dd85125",
-      "assertion": "Network ground truth must remain cumulative for the listener lifetime and retain the most recently upserted entry for each surface tuple, evicting the least-recently-upserted entry when its configured",
+      "assertion": "Network ground truth must accumulate for the listener lifetime and keep the latest upserted entry per tuple, evicting the least recently upserted entry when a new tuple arrives at capacity.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -175200,7 +175200,7 @@
     },
     {
       "id": "REQ-persistence-750dc277",
-      "assertion": "An outbox envelope may be removed only after its apply handler resolves exactly true, and a handler result that is falsy or otherwise non-true must leave the artifact available for a later drain unles",
+      "assertion": "An outbox envelope may be removed as drained only if apply resolves exactly true; otherwise it must stay queued unless the consumer dispositioned it or a newer same-name envelope replaced it.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -178273,7 +178273,7 @@
     },
     {
       "id": "REQ-persistence-91172bee",
-      "assertion": "Promoting a prompt revision must fail if that revision cannot be loaded, and otherwise must update the pass default alias only after transitioning the newly active revision to promoted and any differe",
+      "assertion": "Promoting a prompt revision must fail if it cannot be loaded; otherwise it must retire a different active revision and mark the new one promoted, best effort, then repoint the default alias.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -178993,7 +178993,7 @@
     },
     {
       "id": "REQ-persistence-96c8750b",
-      "assertion": "Each shadow observation must be appended locally as JSONL and then attempted in cloud storage, while failures of either persistence path must be reported to stderr without rejecting the shadow-compari",
+      "assertion": "Each shadow observation must be appended locally as JSONL, then attempted in cloud storage; a failure of either path must be reported to stderr without rejecting the shadow comparison.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -182474,7 +182474,7 @@
     },
     {
       "id": "REQ-persistence-b468788f",
-      "assertion": "Network ground truth must be retained cumulatively for the listener session by surface tuple, with later matching responses replacing prior entries for the same tuple and least-recently-upserted entri",
+      "assertion": "Network ground truth must be retained cumulatively per listener by surface tuple, with later matching responses replacing the same tuple and least-recently-upserted entries evicted at capacity.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -182752,7 +182752,7 @@
     },
     {
       "id": "REQ-persistence-b6a20b62",
-      "assertion": "Bootstrapping prompt constants must activate the current seed revision when no active revision exists or when the active revision is missing or bootstrap-sourced, but must preserve an active non-boots",
+      "assertion": "Bootstrapping prompt constants must activate the current seed when no active revision exists or it is missing or bootstrap-sourced, but must preserve an active non-bootstrap revision.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -184266,7 +184266,7 @@
     },
     {
       "id": "REQ-persistence-c0ee93d5",
-      "assertion": "Before applying an outbox envelope, the drain must atomically rename it to a .claimed path, and unfinished claims must be recovered before listing new work or cause an unavailable result if recovery f",
+      "assertion": "Before applying an outbox envelope, the drain must atomically rename it to a .claimed path, and must recover unfinished claims before listing new work or return unavailable if any cannot be recovered.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -185064,7 +185064,7 @@
     },
     {
       "id": "REQ-persistence-c7c7d1b5",
-      "assertion": "Loaded usage and review-effort JSONL records must be schema-validated and canonicalized through schema parse output before inclusion in cost computations, with invalid records excluded and warned abou",
+      "assertion": "Loaded usage and review-effort JSONL records must pass through schema parse output before inclusion in cost computations, with invalid records excluded and warned about on stderr.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -186115,7 +186115,7 @@
     },
     {
       "id": "REQ-persistence-d1155915",
-      "assertion": "A malformed outbox envelope must be moved into the rejected subdirectory without overwriting pre-existing rejected evidence, while an unreadable envelope must remain retryable rather than being quaran",
+      "assertion": "A malformed outbox envelope must be moved into the rejected subdirectory without overwriting earlier evidence, while an unreadable envelope must stay retryable rather than be quarantined.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -186891,7 +186891,7 @@
     },
     {
       "id": "REQ-persistence-d6a4f9cb",
-      "assertion": "When false-positive suppression occurs without ledger suppression data, the suppression pass must synthesize suppression data containing the suppressed records and source-specific counts so the suppre",
+      "assertion": "When false-positive suppression occurs without ledger suppression data, the pass must synthesize it with the suppressed records, the local count and, when cloud is enabled, the cloud count.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -189514,7 +189514,7 @@
     },
     {
       "id": "REQ-persistence-f16668ea",
-      "assertion": "Symbol signature hashes must include the symbol name, normalized signature, and SHA-256 hash of the normalized body so semantic body changes invalidate cached symbol identity while whitespace and comm",
+      "assertion": "Symbol signature hashes must cover the symbol name, normalized signature and a body hash taken after removing /*...*/ spans and //-led lines and collapsing whitespace runs.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -190793,7 +190793,7 @@
     },
     {
       "id": "REQ-persistence-fc40efdf",
-      "assertion": "Each author-tier observation must be schema-valid, keyed by a non-empty audit run ID with a positive round and sequence zero, and record only the suggested and declared tiers plus aggregate scope sign",
+      "assertion": "Each author-tier observation must be schema-valid, keyed by a non-empty run ID, positive round and sequence zero, and record scope as aggregate signals and domain tags, never file paths.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [
@@ -192204,7 +192204,7 @@
     },
     {
       "id": "REQ-safety-03558c95",
-      "assertion": "Definite non-capability fsync failures for journals or staged file content must abort the operation, while capability-related fsync failures and target-directory fsync failures must be returned as deg",
+      "assertion": "Non-benign fsync failures for journals or staged content must abort the transaction, while benign ENOTSUP or EINVAL codes and any target-directory fsync failure must be returned as degradations.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -192593,7 +192593,7 @@
     },
     {
       "id": "REQ-safety-0493ddd2",
-      "assertion": "Auto-deferral must return a deterministic classification only for findings in `AUTO_DEFERRABLE_CLASSES` during `diff` scope runs, and must return `null` for every forbidden or non-allowlisted category",
+      "assertion": "Auto-deferral must return a classification only for findings in `AUTO_DEFERRABLE_CLASSES` during `diff` scope runs, and must return `null` for every forbidden or non-allowlisted category.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -193394,7 +193394,7 @@
     },
     {
       "id": "REQ-safety-0799cdcd",
-      "assertion": "A collection-scoped network value whose collection binding cannot resolve to an array or object map, or uses \"$key\" against an array, must produce no ground-truth entries and must emit a collection-bi",
+      "assertion": "A declared collection whose path yields no array or object map, or that uses \"$key\" against an array, must produce no ground truth and send collection-binding-unusable to any supplied warning sink.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -195934,7 +195934,7 @@
     },
     {
       "id": "REQ-safety-123a3864",
-      "assertion": "Azure Responses-to-chat-completions fallback is permitted only for errors that positively identify the Responses operation as unsupported, while generic 404s, deployment-not-found errors, and all othe",
+      "assertion": "Azure Responses-to-chat fallback is permitted only for errors that mention Responses and carry an unsupported marker or a 404 status; generic 404s, missing deployments and other errors are fatal.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -196090,7 +196090,7 @@
     },
     {
       "id": "REQ-safety-1319e4ed",
-      "assertion": "Malformed-anchor reason breakdowns must contain at most 20 explicit reason buckets and at most 5 exemplars per explicit bucket, folding remaining reason buckets into the `__other (aggregated by harnes",
+      "assertion": "Malformed-anchor breakdowns must hold at most 20 explicit reason buckets with at most 5 exemplars each, folding the remaining reasons into one `__other (aggregated by harness)` bucket.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -198124,7 +198124,7 @@
     },
     {
       "id": "REQ-safety-1b7b7dd6",
-      "assertion": "A candidate may be classified as `pre_existing_independent` only when both its exact mapped BASE citation is confirmed to predate the audited commit and its file is confirmed independent of every chan",
+      "assertion": "A candidate may be tagged `pre_existing_independent` only when blame confirms its mapped BASE range predates the audited commit and the impact adapter confirms its file is independent of the change.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -198405,7 +198405,7 @@
     },
     {
       "id": "REQ-safety-1c5a0d10",
-      "assertion": "Network capture must observe page responses passively through a response event listener and must not allow response-handler, error-sink, warning-sink, or listener-removal failures to terminate capture",
+      "assertion": "Network capture must observe page responses passively through a response listener, and response-handler, error-sink, warning-sink or listener-removal failures must not terminate capture.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -198822,7 +198822,7 @@
     },
     {
       "id": "REQ-safety-1dcc97d8",
-      "assertion": "A configured `pre_merge_required` preview gate must resolve to a halt action, whereas `post_merge_warning` must resolve to a warning action and absent or unrecognized modes must resolve to the silent ",
+      "assertion": "A `pre_merge_required` preview gate must resolve to a halt action and `post_merge_warning` to a warn action, while absent or unrecognized modes resolve to the silent `not_applicable` no-op.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -203417,7 +203417,7 @@
     },
     {
       "id": "REQ-safety-3069acb2",
-      "assertion": "Prose values may use semantic comparison only when their manifest field is `llmSafe`, while unavailable or failing semantic comparison must surface unequal prose as a severity-floor-clamped `value-mis",
+      "assertion": "Prose may use semantic comparison only when its field is `llmSafe`; there, unequal strings with no comparator, or one that throws, must yield a severity-floor-clamped `value-mismatch`.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -203705,7 +203705,7 @@
     },
     {
       "id": "REQ-safety-320b6ad0",
-      "assertion": "False-positive read limits must be clamped for both configured and explicitly supplied limits, and each scope query must request one additional row to distinguish truncation from an exactly full resul",
+      "assertion": "False-positive read limits must be clamped whether configured or supplied, and each scope query must request one extra row to distinguish truncation from an exactly full result.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -205194,7 +205194,7 @@
     },
     {
       "id": "REQ-safety-37707cbf",
-      "assertion": "The PostgreSQL architecture analysis must inspect SQL files without requiring database credentials and must isolate unreadable, oversized, and parse-failing files as metadata rather than aborting anal",
+      "assertion": "PostgreSQL architecture analysis must inspect SQL files without database credentials and must isolate unreadable, oversized and parse-failing files as metadata rather than aborting analysis.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -210813,7 +210813,7 @@
     },
     {
       "id": "REQ-safety-5026c643",
-      "assertion": "Arm-eval cross-check execution must represent unknown checks and runner exceptions as error results, and missing required inputs or dependencies as unavailable results, rather than fabricating passing",
+      "assertion": "Arm-eval cross-checks must report unknown checks and runner exceptions as `error`, and missing required inputs or unwired dependencies as `unavailable`, never as fabricated passing results.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -212791,7 +212791,7 @@
     },
     {
       "id": "REQ-safety-5895ae56",
-      "assertion": "A shadow evaluation must not be finalized until its terminal observation count reaches minLiveShadowRuns, and before that threshold it must return progress without computing metrics or updating the ev",
+      "assertion": "A shadow evaluation must not be finalized until its terminal observation count reaches minLiveShadowRuns; before that it returns progress without computing metrics or updating the run.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -216130,7 +216130,7 @@
     },
     {
       "id": "REQ-safety-64af2845",
-      "assertion": "Missing, negative, non-finite, or otherwise invalid provider prompt or completion token counts must mark OSS usage as missing rather than allowing the spend-cap ledger to treat the call as zero-token ",
+      "assertion": "Missing, negative, non-finite or otherwise invalid provider prompt or completion token counts must mark OSS usage as missing, so the call is not mistaken for real zero-token usage.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -216731,7 +216731,7 @@
     },
     {
       "id": "REQ-safety-6841e41b",
-      "assertion": "Threshold configurations must reject unknown fields, require a positive integer version and minSampleSize, and require each declared comparative or oracle threshold set to contain at least one enforce",
+      "assertion": "Threshold configs must reject unknown fields, require a positive integer version and minSampleSize, and require each declared comparative or oracle threshold set to contain at least one floor key.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -217286,7 +217286,7 @@
     },
     {
       "id": "REQ-safety-6aa53e4c",
-      "assertion": "Auto-suppression must require at least learningConfig.minFpSamples effective decayed observations and an accepted-outcome EMA below 0.15, except that legacy patterns with insufficient effective sample",
+      "assertion": "Auto-suppression must need learningConfig.minFpSamples effective samples and an EMA below 0.15, except that a legacy pattern short of samples may use a raw total of at least 5 with its stored EMA.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -218443,7 +218443,7 @@
     },
     {
       "id": "REQ-safety-6e6a1e18",
-      "assertion": "Definite non-benign fsync failures for critical journal or staged-content data must abort the operation, while unsupported fsync capability failures and target-directory fsync failures must be returne",
+      "assertion": "Fsync failures other than ENOTSUP or EINVAL on the journal, its directory or staged content must abort the install, while those two codes and target-directory failures are returned as degradations.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -220158,7 +220158,7 @@
     },
     {
       "id": "REQ-safety-763b4468",
-      "assertion": "If execution fails before all staged renames complete, it must persist a `rollback-failed` marker before attempting rollback, and it must retain the journal if that marker cannot be written or rollbac",
+      "assertion": "If execution fails after staging starts but before all renames complete, a `rollback-failed` marker must be written before rollback, and the journal kept if that write or any file restore fails.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -221408,7 +221408,7 @@
     },
     {
       "id": "REQ-safety-7b8f5501",
-      "assertion": "When the Azure work profile is active, Azure LLM calls wrapped by `azureThrottle` must execute with no more simultaneous calls than the configured positive integer `AZURE_MAX_CONCURRENCY`, defaulting ",
+      "assertion": "With the Azure profile active, calls wrapped by `azureThrottle` must never run more at once than AZURE_MAX_CONCURRENCY, floored to an integer and defaulting to 4 when unset, invalid or below 1.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -222947,7 +222947,7 @@
     },
     {
       "id": "REQ-safety-82e39e10",
-      "assertion": "A sanitizer-wrapped finding may be demoted only to bucket C and only when exactly one template literal is found in the sink window, it has at least one supported interpolation, and every interpolation",
+      "assertion": "Sanitizer-wrapped findings may be demoted only to bucket C, when the sink window has exactly one template literal with interpolations, each a configured sanitizer call or a safe || or ?? chain.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -222985,7 +222985,7 @@
     },
     {
       "id": "REQ-safety-834be0db",
-      "assertion": "The interactive-color lint must report only advisory non-gate-eligible findings when a form-control selector visibly styles a background or border without setting color in that selector or an exact co",
+      "assertion": "The interactive-color lint must emit only advisory findings, only for control-pattern selectors setting a box value it does not filter as invisible, with no color under identical selector text.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -223441,7 +223441,7 @@
     },
     {
       "id": "REQ-safety-852d27a3",
-      "assertion": "SAST triage predicates must return no match rather than demote a finding when required source, sink-region coordinates, a bounded sink window, or lexical masking is unavailable, invalid, truncated, or",
+      "assertion": "Source-reading SAST triage predicates must return no match when the source, sink region or a sink window within the line limit is unavailable, or when lexical masking ends unterminated.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -228221,7 +228221,7 @@
     },
     {
       "id": "REQ-safety-9958b802",
-      "assertion": "An adapter detection or destination-resolution exception must not abort navigation processing: detection failures make that adapter inactive and resolution failures continue to the next active adapter",
+      "assertion": "An adapter exception must not abort navigation processing: a detection failure makes that adapter inactive, and a resolution failure continues to the next active adapter.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -228832,7 +228832,7 @@
     },
     {
       "id": "REQ-safety-9b2beb99",
-      "assertion": "OSS operation policies must reject unrecognized operation names instead of silently falling back to legacy retry settings, and returned operation policies must be frozen copies rather than mutable cac",
+      "assertion": "OSS operation policy lookup must throw on unrecognized operation names, not fall back to legacy retry settings, and must return frozen copies rather than mutable references to the cached policy.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -232130,7 +232130,7 @@
     },
     {
       "id": "REQ-safety-ab13b302",
-      "assertion": "False-positive pattern loading must report each repository and global scope independently as ok, failed, or skipped rather than representing a failed or unqueried scope as an empty successful pattern ",
+      "assertion": "False-positive pattern loading must report repository and global scopes independently as ok, failed or skipped, never presenting a failed or unqueried scope as a successful empty list.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -234166,7 +234166,7 @@
     },
     {
       "id": "REQ-safety-b512766b",
-      "assertion": "Cloud false-positive patterns without a parseable last-dismissed timestamp must be excluded from the resolved suppression policy and emit an stderr diagnostic rather than retaining their persisted sup",
+      "assertion": "Cloud false-positive patterns without a parseable last-dismissed timestamp must be excluded from the resolved suppression patterns and counted in a stderr diagnostic.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -237590,7 +237590,7 @@
     },
     {
       "id": "REQ-safety-c5df3f26",
-      "assertion": "Orphan findings must exclude utility routes and destinations declared deepLinkOnly or utility, and static orphan findings must be replaced by one advisory when more than 40% of at least five discovere",
+      "assertion": "Given route metadata, orphan findings must skip utility and deepLinkOnly routes, and one advisory must replace them when such orphans exceed 40% of at least five discovered destinations.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -238508,7 +238508,7 @@
     },
     {
       "id": "REQ-safety-c99604a3",
-      "assertion": "Visual contrast evaluation must return an unverified effective background whenever any layer in the supplied background stack is marked unresolvable, preventing a resolved contrast calculation over a ",
+      "assertion": "Visual contrast evaluation must return an unverified effective background, not a resolved color, whenever any layer in the supplied background stack is marked unresolvable.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -241181,7 +241181,7 @@
     },
     {
       "id": "REQ-safety-d4312ccc",
-      "assertion": "An outside-hunk HEAD quote may be classified as pre_existing_independent only when the exact mapped base range is confirmed to predate the audited commit and the cited file is confirmed independent of",
+      "assertion": "An outside-hunk HEAD quote may be pre_existing_independent only when its exact mapped base range is confirmed to predate the audited commit and its file is confirmed independent of the change.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -242232,7 +242232,7 @@
     },
     {
       "id": "REQ-safety-d996e56e",
-      "assertion": "Semantic comparison degrades missing configuration, provider failures, malformed provider results, and cache failures to non-throwing uncertain or fallback outcomes, except for explicit cross-stream a",
+      "assertion": "Semantic comparison must return uncertain for missing configuration, provider errors or malformed results, and throw only for non-prose fields, non-string inputs or an unapproved model override.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -244714,7 +244714,7 @@
     },
     {
       "id": "REQ-safety-e4bdbc2f",
-      "assertion": "Navigation drift aging must prefer cloud run-history first-seen data when available and fall back to the local drift ledger without failing the advisory dashboard panel when cloud identity or history ",
+      "assertion": "Navigation drift aging must prefer first-seen data from cloud run history and fall back to the local drift ledger, without failing the dashboard panel when cloud identity or history lookup fails.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -245343,7 +245343,7 @@
     },
     {
       "id": "REQ-safety-e5de9454",
-      "assertion": "Blind-judge output shape failures may receive exactly one retry, while retryable infrastructure failures propagate unchanged and non-retryable invocation failures are surfaced as `MalformedJudgeOutput",
+      "assertion": "Blind-judge output shape failures may be retried exactly once, while retryable infrastructure failures propagate unchanged and non-retryable ones surface as `MalformedJudgeOutputError`.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -246032,7 +246032,7 @@
     },
     {
       "id": "REQ-safety-ea4bfb08",
-      "assertion": "Auto-deferral must return a deterministic classification only for diff-scoped findings whose category is in the local mechanical allowlist and which satisfy an accepted-v1 marker, authoritative out-of",
+      "assertion": "Auto-deferral may classify only diff-scoped findings in the mechanical allowlist that have an accepted-v1 marker, an out-of-scope file, two-round recurrence or a pre-existing-independent tag.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -246843,7 +246843,7 @@
     },
     {
       "id": "REQ-safety-ed2ca2f6",
-      "assertion": "When the Azure work profile is active, Azure LLM calls wrapped by `azureThrottle` must not exceed the process-wide configured concurrency limit, and each acquired slot must be released even if the cal",
+      "assertion": "With the Azure profile active, calls wrapped by `azureThrottle` must not exceed the process-wide concurrency limit, and each acquired slot must be released even if the call throws or rejects.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -247102,7 +247102,7 @@
     },
     {
       "id": "REQ-safety-edf036a4",
-      "assertion": "A finding may be classified as `out-of-scope` only when its primary file is authoritatively absent from a non-empty changed-files list, while missing or empty changed-file information must remain unkn",
+      "assertion": "A finding may be classified `out-of-scope` only when its primary file is absent from a non-empty changed-files list; missing or empty changed-file information must leave scope unknown.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -250940,7 +250940,7 @@
     },
     {
       "id": "REQ-security-044ff3f7",
-      "assertion": "False-positive pattern rows must use GLOBAL_REPO_ID only as a non-null fallback for invalid repository identifiers, while syncFalsePositivePatterns must refuse to write any non-UUID repository identif",
+      "assertion": "False-positive pattern rows may use GLOBAL_REPO_ID only as a non-null fallback for invalid repo ids, while syncFalsePositivePatterns must refuse to write for any non-UUID repo id.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -251914,7 +251914,7 @@
     },
     {
       "id": "REQ-security-13e7a79e",
-      "assertion": "Quoted Git path tokens containing malformed escapes, embedded NUL bytes, invalid UTF-8, lossy UTF-8 re-encoding, or literal replacement characters in raw header text must fail path resolution rather t",
+      "assertion": "Quoted Git paths with malformed escapes, NUL bytes, invalid UTF-8, lossy re-encoding, or literal replacement characters in the raw header must fail path resolution rather than yield a guessed path.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -252048,7 +252048,7 @@
     },
     {
       "id": "REQ-security-156f2d53",
-      "assertion": "Canary loading must reject names containing path separators or '..' and reject both canary directories and canary files whose resolved real paths escape the resolved repository root or canary director",
+      "assertion": "Canary loading must reject names containing path separators or '..', a canaries directory whose real path escapes the repo root, and a canary file whose real path escapes that directory.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -252685,7 +252685,7 @@
     },
     {
       "id": "REQ-security-1c7a5122",
-      "assertion": "Containment checks for journal paths must resolve the nearest existing ancestor through realpath before evaluating the remaining path, so symlinked ancestors and path traversal cannot escape an allowe",
+      "assertion": "Journal path containment checks must realpath the nearest existing ancestor of the normalized path, re-append the remaining segments, and accept the result only inside an allowed root.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -253026,7 +253026,7 @@
     },
     {
       "id": "REQ-security-20b6aa20",
-      "assertion": "Outbox envelopes must be written atomically to a filename derived from a fingerprint that is restricted to a non-reserved safe basename of 1 through 128 ASCII alphanumeric, dot, underscore, or hyphen ",
+      "assertion": "Outbox envelopes must be written atomically to a filename from a fingerprint of 1-128 ASCII alphanumeric, dot, underscore or hyphen characters that is not a dot path or reserved device name.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -253120,7 +253120,7 @@
     },
     {
       "id": "REQ-security-20d39307",
-      "assertion": "Semantic comparison invokes an LLM only when both a provider and call function are configured, and an explicit model override is restricted to approved Claude or Gemini model identifiers before egress",
+      "assertion": "Semantic comparison must call an LLM only when both a provider and a call function are configured, and must never send to an explicit model override that is not an approved Claude or Gemini model.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -255316,7 +255316,7 @@
     },
     {
       "id": "REQ-security-37c5143c",
-      "assertion": "Each OSS structured-output request must pass sensitive-egress validation both for its messages and for the complete final request parameters before the provider call, and an egress-gate refusal must b",
+      "assertion": "Each OSS structured-output request must pass egress validation for its messages and for the complete final parameters before the provider call, and an egress refusal must be thrown, never retried.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -260794,7 +260794,7 @@
     },
     {
       "id": "REQ-security-774b4643",
-      "assertion": "Recovery must reject and quarantine journals whose schema is invalid, whose staged temporary path is not prefixed by its corresponding target path plus `.tmp.`, or whose staged and delete paths escape",
+      "assertion": "Recovery must quarantine journals that fail schema, temp-path-prefix or allowed-root checks, but leave in place a schema-valid global journal it cannot attribute to the recovering repository.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -261738,7 +261738,7 @@
     },
     {
       "id": "REQ-security-83a46aa0",
-      "assertion": "Git diff sections with malformed, ambiguous, lossy, invalid-UTF-8, NUL-containing, or ingress-corrupted path headers must be retained as pathDecodeFailed sections with null paths rather than being mat",
+      "assertion": "Git diff sections whose path headers cannot be decoded unambiguously must be retained as pathDecodeFailed sections with null paths rather than being matched to a guessed file path.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -263331,7 +263331,7 @@
     },
     {
       "id": "REQ-security-9add8553",
-      "assertion": "Security-incident content containing configured email or phone PII but no high-confidence secret must be written only after replacing that PII with its redaction token and emitting redacted_secret eve",
+      "assertion": "Absent a high-confidence secret, incident text must be written only after matched emails and 3-3-4 digit phone numbers become redaction tokens, with one redacted_secret event per match.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -264165,7 +264165,7 @@
     },
     {
       "id": "REQ-security-a25688cb",
-      "assertion": "Deep object redaction must return a new structure, redact both string keys and string values, preserve acyclic shared references by traversal, and replace cyclic or depth- or node-cap-exceeded subtree",
+      "assertion": "Deep object redaction must return a new structure with string keys and values redacted, traverse shared acyclic references normally, and replace cyclic or cap-exceeded subtrees with placeholders.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -265958,7 +265958,7 @@
     },
     {
       "id": "REQ-security-b7799f7d",
-      "assertion": "Session identifiers used for session, lock, or quarantine paths must be non-empty strings of 1–64 ASCII alphanumeric, dot, underscore, or hyphen characters, and invalid identifiers must throw an error",
+      "assertion": "Session identifiers passed to brainstorm session save, append or load must be 1-64 ASCII letters, digits, dots, underscores or hyphens, and invalid ones must throw an error coded INVALID_SID.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -266143,7 +266143,7 @@
     },
     {
       "id": "REQ-security-bab796c9",
-      "assertion": "Security-incident content containing configured email or phone PII but no high-confidence secret must be stored with those values replaced by their corresponding redaction tokens and must produce `red",
+      "assertion": "Absent a high-confidence secret, preWriteSecretGate must return content with matched emails and 3-3-4 digit phone numbers tokenised, plus one `redacted_secret` event per match.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -266205,7 +266205,7 @@
     },
     {
       "id": "REQ-security-bb14776b",
-      "assertion": "Presented audit findings must derive severity CSS classes and data-severity tokens only from the fixed HIGH, MEDIUM, and LOW mapping, with unknown severities rendered using the LOW token/class fallbac",
+      "assertion": "Presented findings must take severity CSS classes and data-severity tokens only from the fixed HIGH, MEDIUM and LOW mapping, with unknown severities rendered with the LOW class and token.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -266851,7 +266851,7 @@
     },
     {
       "id": "REQ-security-c0524784",
-      "assertion": "SARIF artifact URIs that are unsupported, absolute, remote-authority, unknown-base, malformed, or lexically escape the repository frame must resolve to no path and receive diagnostics rather than bein",
+      "assertion": "SARIF artifact URIs with a non-file scheme, remote authority, unrecognized base, undecodable file: path, or a resolved path that is absolute or escapes the repo must yield no path and a diagnostic.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -266941,7 +266941,7 @@
     },
     {
       "id": "REQ-security-c17614be",
-      "assertion": "False-positive pattern synchronization must refuse to write unless repoId is a UUID, preventing unresolved or fingerprint-like repository identities from being persisted as GLOBAL_REPO_ID cross-reposi",
+      "assertion": "False-positive pattern sync must refuse to write unless repoId is a UUID, so unresolved or fingerprint-like repository identities are never persisted as GLOBAL_REPO_ID cross-repository patterns.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -269383,7 +269383,7 @@
     },
     {
       "id": "REQ-security-defbb3c9",
-      "assertion": "Recursive object redaction must replace content beyond the configured depth or node limit and cyclic references with redaction placeholders rather than returning the original potentially sensitive str",
+      "assertion": "Recursive object redaction must replace content beyond the depth or node limit, and cyclic references, with redaction placeholders rather than return the original, possibly sensitive, structure.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -269414,7 +269414,7 @@
     },
     {
       "id": "REQ-security-df2dd5a8",
-      "assertion": "A finding whose primary path classification is not ok, whose sink path classification is not ok, whose location is null, whose sink is unresolved, or whose evidence is stale must route to bucket A wit",
+      "assertion": "A finding with a null location, a non-ok primary or sink path classification, an unresolved sink or stale evidence must route to bucket A without evaluating any demotion predicate.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -269813,7 +269813,7 @@
     },
     {
       "id": "REQ-security-e46892f3",
-      "assertion": "Resume-context assembly must redact supplied architecture and `--with-context` text before inclusion, truncate those sources within their respective allocations, and throw `BUDGET_EXCEEDED` if the fin",
+      "assertion": "Resume-context assembly must redact architecture and `--with-context` text, truncate each to its allocation, and throw BUDGET_EXCEEDED if the final assembled context exceeds the combined budget.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -270503,7 +270503,7 @@
     },
     {
       "id": "REQ-security-eaac6be2",
-      "assertion": "Persisted provider-readiness messages and codes must be redacted before classification results are returned, and redaction failure must produce the fixed [REDACTED:redaction-failed] marker rather than",
+      "assertion": "Provider-readiness messages and codes must be redacted before classification results are returned, and a redaction failure must yield the fixed [REDACTED:redaction-failed] marker, never the raw text.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -270607,7 +270607,7 @@
     },
     {
       "id": "REQ-security-ec7ebcf8",
-      "assertion": "Cluster-propose must redact and egress-check sendable findings before an external call and fall back to deterministic duplicate-hash clusters if no client is available, egress is refused, the model fa",
+      "assertion": "Cluster proposal must redact and egress-check findings before the external call, and use duplicate-hash clusters when no client exists, egress is refused or no reply parses to a cluster list.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -271367,7 +271367,7 @@
     },
     {
       "id": "REQ-security-f698f23c",
-      "assertion": "SARIF artifact URIs that are missing, non-file schemes, remote file authorities, absolute paths, unknown bases, or lexically escape the repository frame must resolve to no path rather than a guessed r",
+      "assertion": "SARIF artifact URIs that are missing, non-file, remote, absolute, root-escaping or on an undeclared uriBaseId other than %SRCROOT% must resolve to null, never a guessed path.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -271884,7 +271884,7 @@
     },
     {
       "id": "REQ-security-ffcc3ccd",
-      "assertion": "Persona-test manifest resolution must load only the first valid regular-file candidate whose realpath is strictly inside the real repository root, skipping missing candidates and refusing symlink targ",
+      "assertion": "Manifest resolution must load only the first regular-file candidate whose realpath is strictly inside the real repository root, skipping missing candidates and symlinks that resolve outside it.",
       "kind": "security",
       "checkable": true,
       "provenance": [
