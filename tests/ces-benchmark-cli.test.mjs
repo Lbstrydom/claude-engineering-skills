@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
-import { fileHashes, figures, rehearsalPage } from '../scripts/ces-benchmark.mjs';
+import { fileHashes, figures, importsOf, rehearsalPage } from '../scripts/ces-benchmark.mjs';
 import { SETTINGS } from '../scripts/lib/ces-benchmark/settings.mjs';
 import { createCanary, citesCanary, namesCanaryDefect } from '../scripts/lib/audit/canary.mjs';
 import { auditFiles } from '../scripts/lib/ces-benchmark/execute.mjs';
@@ -63,6 +63,19 @@ test('the frozen file list covers the code and the configs', () => {
   assert.equal(new Set(REQUIRED_CHECKS).size, 12);
 });
 
+test('every way of importing a local file is followed, and a missing one stays on the list', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-imports-'));
+  const put = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+  try {
+    put('a.mjs', "import x from './b.mjs';\nimport {\n  y,\n} from \"./c.mjs\";\nexport * from './d.mjs';\nimport './e.mjs';\nconst f = await import(\"./f.mjs\");\nimport fs from 'node:fs';\n");
+    for (const n of ['b', 'c', 'd', 'e']) put(`${n}.mjs`, '');
+    put('f.mjs', "import './b.mjs';");
+    assert.deepEqual([...importsOf(dir, 'a.mjs')].sort(), ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => `${n}.mjs`));
+    put('f.mjs', "import './gone.mjs';");
+    assert.ok(importsOf(dir, 'a.mjs').has('gone.mjs'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+});
+
 test('a damaged or copied trace never stops a run from being reported', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces-bench-trace-'));
   const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
@@ -72,7 +85,8 @@ test('a damaged or copied trace never stops a run from being reported', () => {
     put('snapshot/ces-trace/step-1/step.json', '{broken');
     assert.deepEqual(auditFiles(dir), [{ step: 1, path: 'a.json', mtime: 5, json: { x: 1 } }]);
     put('agent/ces-trace/step-2/step.json', '{broken');
-    assert.deepEqual(auditFiles(dir).filter((f) => f.damaged).map((f) => f.path), ['agent/ces-trace/step-2/step.json']);
+    put('agent/ces-trace/step-1/a.json', '{"x":');
+    assert.deepEqual(auditFiles(dir).filter((f) => f.damaged).map((f) => [f.step, f.path]), [[1, 'a.json'], [undefined, 'agent/ces-trace/step-2/step.json']]);
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });
 

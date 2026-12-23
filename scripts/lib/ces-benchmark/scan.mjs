@@ -14,11 +14,13 @@ const MIN_KEY_LENGTH = 16;
 function needles(key) {
   const bytes = Buffer.from(key, 'utf8');
   const out = [key];
-  for (let offset = 0; offset < 3; offset++) {
-    const b64 = Buffer.concat([Buffer.alloc(offset), bytes]).toString('base64').replace(/=+$/, '');
-    // only the characters that depend on the key's bytes alone, whatever stands before and after it
-    const stable = b64.slice(Math.ceil((offset * 8) / 6), Math.floor(((offset + bytes.length) * 8) / 6));
-    out.push(stable, stable.replaceAll('+', '-').replaceAll('/', '_'));
+  for (const raw of [bytes, Buffer.from(key, 'utf16le')]) {   // the second is how PowerShell encodes a command
+    for (let offset = 0; offset < 3; offset++) {
+      const b64 = Buffer.concat([Buffer.alloc(offset), raw]).toString('base64').replace(/=+$/, '');
+      // only the characters that depend on the key's bytes alone, whatever stands before and after it
+      const stable = b64.slice(Math.ceil((offset * 8) / 6), Math.floor(((offset + raw.length) * 8) / 6));
+      out.push(stable, stable.replaceAll('+', '-').replaceAll('/', '_'));
+    }
   }
   const percent = [...bytes].map((b) => `%${b.toString(16).padStart(2, '0')}`).join('');
   out.push(encodeURIComponent(key), percent, percent.toUpperCase());

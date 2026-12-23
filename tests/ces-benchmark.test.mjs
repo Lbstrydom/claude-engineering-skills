@@ -438,7 +438,7 @@ describe('key scan', () => {
   const gate = (list, more = {}) => commitGate({ files: list, keys: [KEY], ...more });
 
   test('plain, base64 at every alignment, url-safe, URL-encoded, in a name and in an error text', () => {
-    const planted = [KEY, encodeURIComponent(KEY), `%${KEY.charCodeAt(0).toString(16)}${KEY.slice(1)}`, `Error: 401 for key ${KEY}\n at x`,
+    const planted = [KEY, ...['', 'a', 'ab'].map((p) => Buffer.from(`${p}${KEY}`, 'utf16le').toString('base64')), encodeURIComponent(KEY), `%${KEY.charCodeAt(0).toString(16)}${KEY.slice(1)}`, `Error: 401 for key ${KEY}\n at x`,
       ...['', 'a', 'ab', 'abc'].flatMap((p) => ['base64', 'base64url'].map((e) => Buffer.from(`${p}${KEY}tail`).toString(e)))];
     for (const body of planted) assert.equal(gate(files(`x ${body} y`)).reason, 'key-found', body);
     assert.equal(gate(files('clean', `dump-${Buffer.from(KEY).toString('base64url')}.txt`)).ok, false);

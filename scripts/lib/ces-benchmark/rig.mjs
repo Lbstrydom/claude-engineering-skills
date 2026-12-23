@@ -219,12 +219,12 @@ export async function control(method, route, body = null) {
   return reply.body;
 }
 
-/** One SHA-256 for a folder in the rig: every path and every byte, in a fixed order. */
-export async function hashFolder(dir) {
+/** One SHA-256 for a folder in the rig: every path and every byte, in a fixed order. An empty folder is an error unless the caller expects it. */
+export async function hashFolder(dir, { mayBeEmpty = false } = {}) {
   if (!/^\/[\w./-]+$/.test(dir)) throw new Error(`unexpected folder name: ${dir}`);
   const out = await inRig(`set -euo pipefail\ncd ${dir}\nfind . \\( -type f -o -type l \\) -print0 | LC_ALL=C sort -z | while IFS= read -r -d '' f; do if [ -L "$f" ]; then printf 'link %s %s\\n' "$(readlink "$f")" "$f"; else sha256sum "$f"; fi; done | sha256sum | cut -c1-64\n`, { timeoutMs: 300000 });
   const hash = out.stdout.trim();
-  if (!/^[0-9a-f]{64}$/.test(hash) || hash === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855') throw new Error(`could not hash ${dir}`);
+  if (!/^[0-9a-f]{64}$/.test(hash) || (!mayBeEmpty && hash === 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')) throw new Error(`could not hash ${dir}`);
   return hash;
 }
 

@@ -39,7 +39,7 @@ export function auditFiles(checkpointDir) {
     if (!Number.isInteger(trace?.step) || !Array.isArray(files) || files.some((f) => typeof f?.path !== 'string')) return [{ damaged: true, path: record }];
     const { step } = trace;
     return files.filter((f) => f.path.endsWith('.json')).flatMap((f) => {
-      try { return [{ step, path: f.path, mtime: f.mtimeMs, json: JSON.parse(fs.readFileSync(path.join(dir, f.path), 'utf8')) }]; } catch { return []; }
+      try { return [{ step, path: f.path, mtime: f.mtimeMs, json: JSON.parse(fs.readFileSync(path.join(dir, f.path), 'utf8')) }]; } catch { return [{ step, damaged: true, path: f.path }]; }
     });
   });
 }
@@ -117,17 +117,19 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
     if (await rig.harnessState() !== harness) facts.harnessFailure = true;
   };
   const snapshot = (step) => `${remote}/${problem}/checkpoint_${step}/snapshot`;
+  // an agent stopped at once leaves an empty folder: that is a result, not a fault
+  const hashSnapshot = (step) => rig.hashFolder(snapshot(step), { mayBeEmpty: true });
   if (!facts.dockerFailure) {
     const present = (await rig.inRig(`for n in $(seq 1 ${run.steps}); do [ -d ${remote}/${problem}/checkpoint_$n/snapshot ] && echo $n; done; true\n`)).stdout.split('\n').filter(Boolean).map(Number);
     if (!present.length) facts.harnessFailure = true;
     else if (!solved.timedOut) {   // after a timeout the harness may still be writing: nothing is scored
-      for (const step of present) scoring[step] = { snapshotHash: await rig.hashFolder(snapshot(step)), testsHash };
+      for (const step of present) scoring[step] = { snapshotHash: await hashSnapshot(step), testsHash };
       log(`${attemptId}: scoring ${present.length} steps`);
       onScore();
       const scored = await rig.scoreRun({ problem, attemptId: name });
       if (scored.status !== 0) facts.scorerFailure = true;
       const versions = await rig.scorerVersions(testDependencies);
-      for (const step of present) Object.assign(scoring[step], { scorerSnapshotHash: await rig.hashFolder(snapshot(step)), scorerVersions: versions });
+      for (const step of present) Object.assign(scoring[step], { scorerSnapshotHash: await hashSnapshot(step), scorerVersions: versions });
       await checkUnchanged();
     }
     await rig.copyOut(`/bench/runs/${name}`, local);
@@ -156,7 +158,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
   if (run.side === 'ces') {
     for (let step = 1; step <= run.steps; step++) {
       const all = auditFiles(path.join(dir, problem, `checkpoint_${step}`));
-      const files = all.filter((f) => f.step === step);
+      const files = all.filter((f) => f.step === step && !f.damaged);
       const ran = auditRan({ files, calls: calls.filter((c) => c.step === step) });
       // a damaged trace proves neither that an audit ran nor that it did not
       audits[step] = { status: ran.status === 'not-run' && all.some((f) => f.damaged) ? 'ambiguous' : ran.status, verdict: ran.verdict, filesCostUsd: auditFilesCostUsd(files) };

@@ -50,13 +50,14 @@ const problems = () => selectProblems(CATALOGUE, SETTINGS.selection.salt, SETTIN
 const stageDir = (stage) => path.join(HOME, `stage-${stage}`);
 
 /** `entry` and every file of this repo it imports, directly or not. */
-function importsOf(root, entry, seen = new Set()) {
+export function importsOf(root, entry, seen = new Set()) {
   if (seen.has(entry)) return seen;
   seen.add(entry);
+  if (!fs.existsSync(path.join(root, entry))) return seen;   // an import inside a text or a comment: listed as absent
   const text = fs.readFileSync(path.join(root, entry), 'utf8');
-  for (const [, a, b] of text.matchAll(/^\s*(?:import|export|\})\s*(?:[^'";]*?\sfrom\s*)?'(\.[^']+)'|import\(\s*'(\.[^']+)'\s*\)/gm)) {
+  for (const [, , a, , b] of text.matchAll(/^\s*(?:import|export|\})\s*(?:[^'";]*?\sfrom\s*)?(['"])(\.[^'"]+)\1|import\(\s*(['"])(\.[^'"]+)\3\s*\)/gm)) {
     const file = path.posix.join(path.posix.dirname(entry), a ?? b);
-    if (fs.existsSync(path.join(root, file)) && /\.m?js$/.test(file)) importsOf(root, file, seen);
+    importsOf(root, file, seen);
   }
   return seen;
 }
@@ -65,7 +66,8 @@ function importsOf(root, entry, seen = new Set()) {
 export function fileHashes(root = rig.REPO_ROOT) {
   const dirs = ['docs/research/ces-benchmark/config', 'scripts/lib/ces-benchmark'];
   const files = [...new Set([...importsOf(root, 'scripts/ces-benchmark.mjs'), ...dirs.flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => `${d}/${f}`))])].sort();
-  return Object.fromEntries(files.map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(root, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
+  const hash = (f) => createHash('sha256').update(fs.readFileSync(path.join(root, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex');
+  return Object.fromEntries(files.map((f) => [f, fs.existsSync(path.join(root, f)) ? hash(f) : 'absent']));
 }
 
 /** Everything `freeze.json` locks that can be read again now. Problem folders are hashed inside the rig, never opened here. */

@@ -411,11 +411,16 @@ describe('request shapes', () => {
       req.write(body.slice(0, 5));
       (async () => {
         try {
-          while ((await h.control('/status', undefined, 'GET')).json.admittedCalls !== 1) await new Promise((r) => setTimeout(r, 5));
+          let admitted = 0;
+          for (let i = 0; i < 400 && admitted !== 1; i++) {
+            ({ admittedCalls: admitted } = (await h.control('/status', undefined, 'GET')).json);
+            await new Promise((r) => setTimeout(r, 5));
+          }
+          assert.equal(admitted, 1, 'the gateway has seen the half-sent call');
           assert.equal((await h.end()).status, 200);
           assert.equal((await h.begin()).status, 200);
           req.end(body.slice(5));
-        } catch (error) { reject(error); }
+        } catch (error) { req.destroy(); reject(error); }
       })();
     });
     assert.equal(await answer, 400);
