@@ -54,7 +54,7 @@ export function classifyResponsesSupport(err) {
   // Same for a named input that is "not supported in the Responses API": only when
   // the thing called unsupported is one of these does the message mean the route.
   const subject = unsupportedSubject(msg);
-  if (subject !== null && !/\b(operation|route|endpoint|model|deployment|resource|responses|gpt)\b/.test(subject)) return 'fatal';
+  if (subject !== null && !/\b(?:gpt\b|(?:operation|route|endpoint|model|deployment|resource|responses)\b(?!'s|’s|\.\w))/.test(subject)) return 'fatal';
 
   // Positive "Responses route unsupported" signals. Require the word
   // "responses" to co-occur with an unsupported/not-found marker, OR an

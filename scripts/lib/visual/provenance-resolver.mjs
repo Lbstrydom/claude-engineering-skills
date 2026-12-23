@@ -110,7 +110,7 @@ function expandFor(declarations, property) {
  * radius keeps both of its halves.
  */
 function sideValue(value, i) {
-  const halves = splitOutsideParens(value.replace(/\s*!important\s*$/i, ''), '/');
+  const halves = splitOutsideParens(value.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s*!important\s*$/i, ''), '/');
   return halves.map((half) => {
     const v = splitOutsideParens(half, ' ');
     if (v.length > 4) return half.trim();

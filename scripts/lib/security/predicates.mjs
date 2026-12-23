@@ -482,11 +482,13 @@ export function sanitizerWrapped(finding, config, ctx) {
 const MAX_LOOKAHEAD_LINES = 40;
 /** String methods that combine their receiver with their arguments. */
 const COMBINING_METHOD = '(?:concat|replace|replaceAll|padStart|padEnd|join)';
-const ENDS_IN_COMBINING_CALL = new RegExp(`\\.\\s*${COMBINING_METHOD}\\s*$`);
+const ENDS_IN_COMBINING_CALL = new RegExp(`\\.\\s*${COMBINING_METHOD}\\s*(?:\\?\\.)?$`);
 /** `rows.map(…).join('')` adds only a literal separator, so that form is let through. */
-const STARTS_COMBINING_CALL = new RegExp(`\\.\\s*(?!join\\(\\s*(?:'[^']*'|"[^"]*")?\\s*\\))${COMBINING_METHOD}\\s*\\(`, 'y');
+const STARTS_COMBINING_CALL = new RegExp(`\\.\\s*(?!join\\(\\s*(?:'[^']*'|"[^"]*")?\\s*\\))${COMBINING_METHOD}\\s*(?:\\?\\.\\s*)?\\(`, 'y');
 /** A `(` after one of these calls a function rather than grouping a value. */
 const BEFORE_CALL = /[\w$)\]]$/;
+/** A word or call right before the template tags it, unless it is one of these keywords. */
+const TAGS_TEMPLATE = /(?:[)\]]|(?<![\w$])(?!(?<!\.)(?:return|yield|await|typeof|void|case|default|else|do|in|of|throw)$)[\w$]+)$/;
 /** A `{` after one of these opens an object literal rather than a block. */
 const BEFORE_OBJECT_LITERAL = /(?:[(,:[?&|=]|\breturn)$/;
 
@@ -506,6 +508,8 @@ function isJoinedToOtherValue(template, masked, followingLines) {
   const before = masked.full.slice(0, at);
   const after = `${masked.full.slice(at + template.length)}\n${lookahead}`;
 
+  if (TAGS_TEMPLATE.test(before.trimEnd())) return true; // the tag decides the value
+
   let left = before.length;
   let right = 0;
   for (;;) {
@@ -518,7 +522,8 @@ function isJoinedToOtherValue(template, masked, followingLines) {
     const head = before.slice(0, l.opener).trimEnd();
     const bracket = before[l.opener];
     if (bracket === '[') return true;
-    if (bracket === '(' && ENDS_IN_COMBINING_CALL.test(head)) return true;
+    // `raw['concat'](template)`: a computed callee may be any method.
+    if (bracket === '(' && (ENDS_IN_COMBINING_CALL.test(head) || head.endsWith(']'))) return true;
     // `(template, raw)` evaluates to `raw`.
     if (bracket === '(' && r.comma && (!BEFORE_CALL.test(head) || /\breturn$/.test(head))) return true;
     if (bracket === '{' && !BEFORE_OBJECT_LITERAL.test(head)) return cutOff; // a block

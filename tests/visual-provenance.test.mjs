@@ -55,6 +55,7 @@ test('a multi-value shorthand gives each side its own component', () => {
   assert.equal(v('border-radius', 'var(--r) 4px', 'border-top-left-radius').varName, '--r');
   assert.equal(v('border-radius', 'var(--r) 4px', 'border-top-right-radius').winningValue, '4px');
   assert.equal(v('border-radius', '1px 2px / 3px var(--v)', 'border-bottom-left-radius').winningValue, '2px / var(--v)');
+  assert.equal(v('border-radius', 'var(--r) /* note */ 4px', 'border-top-right-radius').winningValue, '4px');
   assert.equal(v('margin', '1px 2px 3px', 'margin-left').winningValue, '2px');
   assert.equal(v('padding', '0 calc(1px + 2px)', 'padding-right').winningValue, 'calc(1px + 2px)');
   assert.equal(v('border-color', 'red var(--c)', 'border-top-color').usesToken, false);

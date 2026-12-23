@@ -43,10 +43,10 @@ const HIGH_CONFIDENCE = [
 // leading `+`: grouped, or one unbroken run. The `+` and at least 8 digits are what
 // keep dates, versions, IP addresses and diff counts out.
 const PHONE_RE = new RegExp([
-  String.raw`(?<![\w+])\+(?=(?:[-. ()]{0,2}\d){8,15}(?!\d))[1-9]\d{0,2}(?:[-. ]\d{1,14}|[-. ]?\(\d{1,4}\)[-. ]?\d{1,14}){1,14}(?!\w)`,
+  String.raw`(?<![\w+])\+(?=(?:[-. ()]{0,2}\d){8,15}(?!\d))[1-9]\d{0,2}(?:(?! \d{4}-\d\d-\d\d)[-. ]\d{1,14}|[-. ]?\(\d{1,4}\)[-. ]?\d{1,14}){1,14}(?!\w)`,
   String.raw`(?<![\w+])\+[1-9]\d{7,14}\b`,
-  String.raw`(?<!\w)\(\d{3}\)[-.\s]?\d{3}[-.\s]\d{4}\b`,
-  String.raw`\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b`,
+  String.raw`(?<!\w)\(\d{3}\)[-.\s]?\d{3}[-.\s]?\d{4}\b`,
+  String.raw`(?<![\w]|\d\.)\d{3}[-.\s]\d{3}[-.\s]\d{4}\b`,
 ].join('|'), 'g');
 
 // Redactable low-confidence PII.

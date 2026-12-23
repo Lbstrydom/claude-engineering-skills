@@ -57,6 +57,8 @@ describe('classifyResponsesSupport — a rejected request is not a missing route
     ['an input named before its model', { status: 400, message: 'temperature for model gpt-5 is not supported in the Responses API' }],
     ['an input named after its model', { status: 400, message: 'For this model, temperature is not supported in the Responses API' }],
     ['an input named after the API', { status: 400, message: 'Responses API: temperature is not supported' }],
+    ['an input that belongs to a model', { status: 400, message: "This model's temperature is not supported in the Responses API" }],
+    ['a dotted input path', { status: 400, message: 'model.temperature is not supported in the Responses API' }],
     ['a quoted input', { status: 400, code: 'invalid_request_error', message: "Unsupported 'temperature' in the Responses API" }],
     ['a missing deployment code', { status: 404, code: 'DeploymentNotFound', message: 'The deployment gpt-x could not be located for responses' }],
     ['a missing model', { status: 404, message: "The model 'gpt-x' requested through the Responses API does not exist" }],
