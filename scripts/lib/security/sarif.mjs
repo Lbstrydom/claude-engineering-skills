@@ -313,8 +313,19 @@ export function resolveArtifactUri(artifactLocation, run, diagnostics) {
     }
   }
 
+  // Tested BEFORE its base is looked at: an absolute reference resolves against no
+  // base, and prefixing one (`src/` + `/etc/passwd`) would turn it into an
+  // innocuous-looking repo path.
+  const relative = normaliseSlashes(candidate);
+  const isAbsolutePath = (p) => path.isAbsolute(p) || /^[a-zA-Z]:/.test(p);
+  if (isAbsolutePath(relative)) {
+    diagnostics.push('uri-absolute');
+    return null;
+  }
+
   const baseId = artifactLocation?.uriBaseId;
   let prefix = '';
+  let base = '';
   if (typeof baseId === 'string' && baseId.length > 0) {
     const declared = run?.originalUriBaseIds?.[baseId];
     if (declared) {
@@ -329,7 +340,8 @@ export function resolveArtifactUri(artifactLocation, run, diagnostics) {
         diagnostics.push(`uribase-absolute:${baseId}`);
         return null;
       }
-      prefix = normaliseSlashes(declaredUri).replace(/\/+$/, '');
+      base = normaliseSlashes(declaredUri);
+      prefix = base.replace(/\/+$/, '');
     } else if (REPO_ROOT_URI_BASE_IDS.has(baseId)) {
       diagnostics.push(`uribase-repo-root-sentinel:${baseId}`);
     } else {
@@ -338,8 +350,10 @@ export function resolveArtifactUri(artifactLocation, run, diagnostics) {
     }
   }
 
-  const joined = normaliseSlashes(prefix ? `${prefix}/${candidate}` : candidate);
-  if (path.isAbsolute(joined) || /^[a-zA-Z]:/.test(joined)) {
+  // The base is tested as declared, because stripping its trailing slash turns
+  // `/` into no base at all.
+  const joined = prefix ? `${prefix}/${relative}` : relative;
+  if ([base, joined].some(isAbsolutePath)) {
     diagnostics.push('uri-absolute');
     return null;
   }

@@ -174,6 +174,29 @@ describe('ConfigSchema', () => {
 });
 
 describe('resolveArtifactUri', () => {
+  for (const uri of ['/etc/passwd', '//evil-host/x.js', '\\\\evil-host\\x.js', '\\x.js']) {
+    test(`an absolute reference is not pulled under a declared base: ${uri}`, () => {
+      const d = [];
+      const run = { originalUriBaseIds: { SRC: { uri: 'src/' } } };
+      assert.equal(resolveArtifactUri({ uri, uriBaseId: 'SRC' }, run, d), null);
+      assert.deepEqual(d, ['uri-absolute']);
+    });
+  }
+
+  test('an absolute reference is named as such whatever its base', () => {
+    for (const base of [{ uri: 'file:///repo/' }, undefined]) {
+      const d = [];
+      assert.equal(resolveArtifactUri({ uri: '/etc/passwd', uriBaseId: 'X' }, { originalUriBaseIds: { X: base } }, d), null);
+      assert.deepEqual(d, ['uri-absolute']);
+    }
+  });
+
+  test('a base that is the filesystem root is absolute, not empty', () => {
+    const d = [];
+    assert.equal(resolveArtifactUri({ uri: 'etc/passwd', uriBaseId: 'X' }, { originalUriBaseIds: { X: { uri: '/' } } }, d), null);
+    assert.deepEqual(d, ['uri-absolute']);
+  });
+
   const run = {};
 
   test('resolves a plain repo-relative uri', () => {

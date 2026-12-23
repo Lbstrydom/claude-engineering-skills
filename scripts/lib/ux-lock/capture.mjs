@@ -249,7 +249,15 @@ export async function matchResponseAgainstManifest(response, manifest, opts = {}
       if (surface.scope) {
         // Collection-scoped: walk the array, emit per-row entries keyed by keyField.
         const binding = collectionsById.get(surface.scope);
-        if (!binding) continue;
+        if (!binding) {
+          warn?.({
+            kind: 'collection-binding-unusable',
+            surfaceId: surface.id,
+            detail: `collection "${surface.scope}" is not declared — surface "${surface.id}" field `
+              + `"${field.field}" produced no ground truth.`,
+          });
+          continue;
+        }
         const container = resolveJsonPath(body, binding.jsonPath);
         const resolved = resolveCollectionRows(container, binding.keyField);
         if (!resolved.ok) {

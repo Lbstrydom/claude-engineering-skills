@@ -43,7 +43,18 @@ export function classifyResponsesSupport(err) {
   // Distinguish it explicitly so we don't fall back on a typo'd deployment.
   const looksLikeDeploymentNotFound =
     msg.includes('deployment') && (msg.includes('not found') || msg.includes('does not exist'));
-  if (looksLikeDeploymentNotFound) return 'fatal';
+  const looksLikeModelNotFound = /\bmodel\b.*(not found|does not exist)/.test(msg);
+  if (looksLikeDeploymentNotFound || looksLikeModelNotFound || /(deployment|model)_?not_?found/.test(code)) return 'fatal';
+
+  // A rejected PARAMETER or VALUE proves the route exists and answered. The
+  // message often names the Responses API too ("Unsupported parameter: … In the
+  // Responses API, …"), so it must be excluded before the co-occurrence test.
+  if (/unsupported_(parameter|value)/.test(`${code} ${type}`) || /\b(parameter|value|argument)s?\b/.test(msg)) return 'fatal';
+
+  // Same for a named input that is "not supported in the Responses API": only when
+  // the thing called unsupported is one of these does the message mean the route.
+  const subject = unsupportedSubject(msg);
+  if (subject !== null && !/\b(?:gpt\b|(?:operation|route|endpoint|model|deployment|resource|responses)\b(?!'s|’s|\.\w))/.test(subject)) return 'fatal';
 
   // Positive "Responses route unsupported" signals. Require the word
   // "responses" to co-occur with an unsupported/not-found marker, OR an
@@ -61,4 +72,16 @@ export function classifyResponsesSupport(err) {
   if (mentionsResponses && unsupportedMarker) return 'unsupported';
 
   return 'fatal';
+}
+
+/**
+ * What a message calls unsupported: the last clause before the marker, or the
+ * words after it when nothing stands before, up to the first preposition
+ * ("temperature for model X is not supported" → "temperature"). Null: no marker.
+ */
+function unsupportedSubject(msg) {
+  const m = /^(.*?)\b(?:not supported|no longer supported|unsupported)\b(.*)$/s.exec(msg);
+  if (!m) return null;
+  const head = (text) => text.split(/\b(?:in|with|by|for|on|of|when)\b/)[0].trim();
+  return head(m[1].split(/[,:]/).at(-1)) || head(m[2]);
 }
