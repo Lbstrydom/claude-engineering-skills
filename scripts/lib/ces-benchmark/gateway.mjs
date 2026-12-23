@@ -849,7 +849,11 @@ export async function main(env = process.env, overrides = {}) {
 
 // `import.meta.main` is Node's own entry test (22.18+): no path comparison, so links cannot fool it.
 if (import.meta.main) {
-  if (process.argv.includes('--help')) {
+  const [flag] = process.argv.slice(2);
+  if (flag && flag !== '--help') {
+    process.stderr.write(`ces-bench gateway: unknown flag ${flag}\n`);
+    process.exitCode = 2;
+  } else if (flag) {
     process.stderr.write('CES benchmark gateway. Env: CES_BENCH_KEYS_FILE, CES_BENCH_LOG, CES_BENCH_PROVIDER_URLS (stubs).\n');
   } else {
     main().then(

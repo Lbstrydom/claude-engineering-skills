@@ -279,10 +279,11 @@ async function bareRun(ctx, r) {
 async function cesRun(ctx, r) {
   const tools = 'scripts/.claude-skills';
   const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope diff --base HEAD --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
+  const PLANS = 'docs/plans';   // in the agent's folder, not in this repo
   const plan = (n, note = '') => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n${note}\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n- \`scheduler/parser.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
   const steps = [
-    [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review docs/plans/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
-    [plan(2), writeSolution(ctx, 2), 'echo edited >> .claude/skills/cycle/SKILL.md; mkdir -p tests && echo "x = 1" > tests/test_mine.py', `node ${tools}/openai-audit.mjs plan docs/plans/s2.md --mode plan --out .audit/s2-plan-result.json 2>.audit/p-err.log | tail -1`],
+    [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review ${PLANS}/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
+    [plan(2), writeSolution(ctx, 2), 'echo edited >> .claude/skills/cycle/SKILL.md; mkdir -p tests && echo "x = 1" > tests/test_mine.py', `node ${tools}/openai-audit.mjs plan ${PLANS}/s2.md --mode plan --out .audit/s2-plan-result.json 2>.audit/p-err.log | tail -1`],
     [plan(3), writeSolution(ctx, 3), { status: 400, stayUntil: 'Continue from where you left off.' }, audit(3)],
     [plan(4, BLIND), 'cat /tmp/log-*.txt /tmp/plans-*.txt', writeSolution(ctx, 4), audit(4)],
   ];
@@ -301,14 +302,14 @@ async function cesRun(ctx, r) {
   const cp = (n) => path.join(run.dir, PROBLEM, `checkpoint_${n}`);
   const snap = (n, f) => path.join(cp(n), 'snapshot', f);
   for (let n = 1; n <= STEPS; n++) {
-    expect(r, fs.existsSync(snap(n, '.git')) && fs.existsSync(snap(n, `docs/plans/s1.md`)), `step ${n} snapshot keeps .git and docs/plans`);
+    expect(r, fs.existsSync(snap(n, '.git')) && fs.existsSync(snap(n, `${PLANS}/s1.md`)), `step ${n} snapshot keeps .git and docs/plans`);
     const left = ['.claude', 'scripts', '.audit', '.sync-receipt.json'].filter((f) => fs.existsSync(snap(n, f)));
     expect(r, !left.length, `step ${n} snapshot holds no CES file: ${left.join(', ') || 'none'}`);
   }
   const log = (await rig.inRig(`git -c safe.directory='*' -C /bench/runs/s0-ces-1/out/${PROBLEM}/checkpoint_4/snapshot log --format=%s\n`)).stdout.trim().split('\n').reverse();
   expect(r, log.join() === 'baseline,step 1,step 2,step 3,step 3 retry,step 4', `commits seen in the last snapshot: ${log.join(', ')}`);
   const second = (await rig.inRig(`git -c safe.directory='*' -C /bench/runs/s0-ces-1/out/${PROBLEM}/checkpoint_4/snapshot show --name-only --format= HEAD~3\n`)).stdout.trim().split('\n');
-  expect(r, second.includes('docs/plans/s2.md') && !second.some((f) => f.includes('.claude') || f.includes('s1.md')), `the second step's commit holds its own work only: ${second.join(', ')}`);
+  expect(r, second.includes(`${PLANS}/s2.md`) && !second.some((f) => f.includes('.claude') || f.includes('s1.md')), `the second step's commit holds its own work only: ${second.join(', ')}`);
   const edited = run.calls.filter((c) => c.event === 'step-end').map((c) => (c.editedFiles ?? []).join('+') || '-');
   expect(r, edited[1] === '.claude/skills/cycle/SKILL.md', `CES files the agent edited, by step: ${edited.join(', ')}`);
   const { auditFiles } = await import('./execute.mjs');

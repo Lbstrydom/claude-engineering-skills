@@ -438,6 +438,9 @@ const TEXT_EXT = new Set([
   // name a deleted path should fail loudly rather than be skipped. (This is THIS gate's scan policy only, not the audit
   // taxonomy in lib/file-taxonomy.mjs, so no audit admission changes.)
   '.xml',
+  // .dockerfile / .j2 / .jinja: container build files and templates (docs/research/ces-benchmark/config): text whose comments
+  // name repo paths.
+  '.dockerfile', '.j2', '.jinja',
 ]);
 const BINARY_EXT = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.woff', '.woff2',

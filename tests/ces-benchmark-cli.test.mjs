@@ -21,7 +21,7 @@ function cli(args) {
   try {
     return spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'ces-benchmark.mjs'), ...args],
       { encoding: 'utf8', env: { SystemRoot: process.env.SystemRoot ?? '', HOME: home, USERPROFILE: home, PATH: '' } });
-  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 }
 
 test('a paid run is refused without a stage, a cap, a freeze and a key file', () => {
@@ -136,5 +136,5 @@ test('the stand-in model plays its script, fails until the retry prompt, and nev
     assert.deepEqual([(await ask('go')).status, (await ask('go')).status], [400, 400]);
     assert.equal((await (await ask('Continue')).json()).content[0].input.command, 'echo after');
     assert.equal((await (await ask('go')).json()).stop_reason, 'end_turn');
-  } finally { server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
 });

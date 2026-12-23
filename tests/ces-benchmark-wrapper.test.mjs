@@ -464,7 +464,7 @@ describe('wrapper: both sides, gateway and limits', { skip, concurrency: true },
   it('a retry with too little time left does not start claude', async (t) => {
     const r = await rig(t);
     assert.equal((await r.run('ces')).code, 0);
-    fs.rmSync(path.join(r.out, 'argv'));
+    fs.rmSync(path.join(r.out, 'argv'), { recursive: true, maxRetries: 3, retryDelay: 50 });
     r.remaining = 3;
     const res = await r.run('ces', { retry: true });
     assert.equal(res.code, 0, res.stderr);
