@@ -205,7 +205,9 @@ function isWithinAllowedRoots(targetPath, allowedRoots) {
     resolved = realpathOfNearest(abs);
   } catch { return false; }
 
-  return allowedRoots.some(root => isInside(root, entry) && isInside(root, resolved));
+  return allowedRoots.some((root) => {
+    try { return isInside(root, entry) && isInside(root, resolved); } catch { return false; }
+  });
 }
 
 // ── Scope ───────────────────────────────────────────────────────────────────

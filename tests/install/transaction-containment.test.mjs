@@ -143,8 +143,8 @@ describe('the stricter check does not break ordinary transactions', () => {
 });
 
 describe('the shared-surface test follows the entry that changes', () => {
-  /** Run `fn(surfaceRoot, layout)` with the global surface under a scratch home. */
-  function withScratchHome(fn) {
+  /** Run `fn(surfaceRoot, layout)` with the global surface under a scratch home, created unless `create` is false. */
+  function withScratchHome(fn, { create = true } = {}) {
     const layout = mkLayout();
     const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
     process.env.HOME = layout.base;
@@ -152,7 +152,7 @@ describe('the shared-surface test follows the entry that changes', () => {
     try {
       const root = globalSurfaceRoot();
       assert.ok(root.startsWith(layout.base), 'precondition: the surface is under the scratch home');
-      fs.mkdirSync(root, { recursive: true });
+      if (create) fs.mkdirSync(root, { recursive: true });
       fn(root, layout);
     } finally {
       for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
@@ -181,5 +181,25 @@ describe('the shared-surface test follows the entry that changes', () => {
       if (!linkOrSkip(t, path.join(outside, 'absent'), link, 'junction')) return;
       assert.equal(touches(path.join(link, 'x.md')), true);
     });
+  });
+
+  it('counts a first install, when the surface is missing below a linked folder', (t) => {
+    withScratchHome((root, { base, repo, outside }) => {
+      if (!linkOrSkip(t, outside, path.join(base, '.claude'), 'junction')) return;
+      assert.equal(fs.existsSync(root), false, 'precondition: the surface does not exist yet');
+      assert.equal(touches(path.join(root, 'plan', 'SKILL.md')), true);
+      assert.equal(touches(path.join(outside, 'skills', 'plan')), true, 'the same place by its real path');
+      assert.equal(touches(path.join(repo, 'a.md')), false);
+    }, { create: false });
+  });
+
+  it('a surface root that cannot be resolved takes the lock, and does not block repo recovery', (t) => {
+    withScratchHome((root, { base, repo, outside }) => {
+      if (!linkOrSkip(t, path.join(outside, 'absent'), path.join(base, '.claude'), 'junction')) return;
+      const target = path.join(repo, 'a.md');
+      assert.equal(touches(target), true);
+      assert.equal(_internals.isWithinAllowedRoots(target, [root, repo]), true);
+      assert.equal(_internals.isWithinAllowedRoots(target, [root]), false);
+    }, { create: false });
   });
 });

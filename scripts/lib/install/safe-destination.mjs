@@ -96,11 +96,12 @@ export function realEntryOf(abs) {
   return path.join(realpathOfNearest(path.dirname(abs)), path.basename(abs));
 }
 
-/** Is a resolved `target` within `root`? A child NAMED `..x` is inside; only a `..` segment leaves. */
+/**
+ * Is a resolved `target` within `root`? A child NAMED `..x` is inside; only a `..` segment leaves.
+ * `root` may not exist yet, so it is resolved the way targets are. Throws when it cannot be.
+ */
 export function isInside(root, target) {
-  let realRoot;
-  try { realRoot = fs.realpathSync(root); } catch { realRoot = path.resolve(root); }
-  const rel = path.relative(realRoot, target);
+  const rel = path.relative(realpathOfNearest(path.resolve(root)), target);
   return rel.split(path.sep)[0] !== '..' && !path.isAbsolute(rel);
 }
 
