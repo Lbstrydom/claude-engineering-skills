@@ -183,6 +183,12 @@ describe('resolveArtifactUri', () => {
     });
   }
 
+  test('a base that is the filesystem root is absolute, not empty', () => {
+    const d = [];
+    assert.equal(resolveArtifactUri({ uri: 'etc/passwd', uriBaseId: 'X' }, { originalUriBaseIds: { X: { uri: '/' } } }, d), null);
+    assert.deepEqual(d, ['uri-absolute']);
+  });
+
   const run = {};
 
   test('resolves a plain repo-relative uri', () => {

@@ -442,8 +442,8 @@ function extractRegionText(lines, region) {
  * the bottom bucket).
  *
  * The one supported sink form is a template literal that is the whole value. A
- * template joined to another operand (`+`, `||`, `&&`, `??`, a ternary) returns
- * no match: the other operand is unchecked. §7c constraint 2 — more than one
+ * template joined to another value returns no match, because that value is
+ * unchecked (`isJoinedToOtherValue`). §7c constraint 2 — more than one
  * candidate expression in the clamped window returns **no match** rather than
  * choosing between them.
  */
@@ -462,7 +462,7 @@ export function sanitizerWrapped(finding, config, ctx) {
   if (templates.length === 0) return null;
   if (templates.length > 1) return null; // ambiguity → A, never a demotion
 
-  if (hasSiblingOperand(templates[0], masked, lines.slice(window.endLine))) return null;
+  if (isJoinedToOtherValue(templates[0], masked, lines.slice(window.endLine))) return null;
 
   const interps = extractInterpolations(templates[0]);
   if (interps === null) return null;       // nesting depth > 1 → unsupported
@@ -478,19 +478,114 @@ export function sanitizerWrapped(finding, config, ctx) {
   };
 }
 
+/** Lines read past the window to find where the expression ends. */
+const MAX_LOOKAHEAD_LINES = 40;
+/** String methods that combine their receiver with their arguments. */
+const COMBINING_METHOD = '(?:concat|replace|replaceAll|padStart|padEnd|join)';
+const ENDS_IN_COMBINING_CALL = new RegExp(`\\.\\s*${COMBINING_METHOD}\\s*$`);
+/** `rows.map(…).join('')` adds only a literal separator, so that form is let through. */
+const STARTS_COMBINING_CALL = new RegExp(`^\\.\\s*(?!join\\(\\s*(?:'[^']*'|"[^"]*")?\\s*\\))${COMBINING_METHOD}\\s*\\(`);
+/** A `{` after one of these opens an object literal rather than a block. */
+const BEFORE_OBJECT_LITERAL = /(?:[(,:[?&|=]|\breturn)$/;
+
 /**
- * Is the window's only template one operand of a larger expression? Looks past
- * grouping parentheses, and past the window's end, where a multi-line
- * expression continues. `:` counts only when a ternary `?` opens it, so an
- * object property (`{ html: `…` }`) still stands alone.
+ * Is the window's only template joined to another value, at any nesting level
+ * of the expression that holds it? Walks outward one bracket at a time: an
+ * operator (`+`, `||`, `&&`, `??`, a ternary), an array literal or a combining
+ * string method at any level means yes. An expression whose end is not in the
+ * lines read also means yes, so a doubtful case is never demoted.
+ *
+ * Not inspected: the OTHER arguments of a call that holds the template, and the
+ * caller of a function whose body returns it.
  */
-function hasSiblingOperand(template, masked, followingLines) {
-  const at = masked.text.indexOf(template);
-  let before = masked.full.slice(0, masked.offset + at).trimEnd();
-  while (before.endsWith('(')) before = before.slice(0, -1).trimEnd();
-  if (/(\+|\|\||&&|\?)$/.test(before) || /\?(?![.?])[^;{}]*:$/.test(before.slice(-2000))) return true;
-  const after = `${masked.text.slice(at + template.length)}\n${followingLines.join('\n')}`;
-  return /^(?:[\s)]|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*(?:\+|\|\||&&|\?)/.test(after);
+function isJoinedToOtherValue(template, masked, followingLines) {
+  const at = masked.offset + masked.text.indexOf(template);
+  const lookahead = maskCommentsAndStrings(followingLines.slice(0, MAX_LOOKAHEAD_LINES).join('\n')).masked;
+  const before = masked.full.slice(0, at);
+  const after = `${masked.full.slice(at + template.length)}\n${lookahead}`;
+
+  let left = before.length;
+  let right = 0;
+  for (;;) {
+    const l = scanLeft(before, left);
+    const r = scanRight(after, right);
+    if (l.joined || r.joined) return true;
+    if (l.opener === -1) return false; // reached the start of the statement
+    const head = before.slice(Math.max(0, l.opener - 200), l.opener).trimEnd();
+    const bracket = before[l.opener];
+    if (bracket === '[') return true;
+    if (bracket === '(' && ENDS_IN_COMBINING_CALL.test(head)) return true;
+    if (bracket === '{' && !BEFORE_OBJECT_LITERAL.test(head)) return false; // a block
+    if (r.closer === -1) return true;
+    left = l.opener;
+    right = r.closer + 1;
+  }
+}
+
+/** Does the newline at `i` end a statement that has no semicolon? */
+function isStatementBreak(text, i) {
+  let p = i - 1;
+  while (p >= 0 && /\s/.test(text[p])) p--;
+  let n = i + 1;
+  while (n < text.length && /\s/.test(text[n])) n++;
+  // A newline just before the template is no break; nothing before `p` means the
+  // text starts right after the template, which ends a value.
+  if (n >= text.length) return false;
+  return (p < 0 || !'+-*/%|&?:.,([{=<>!~'.includes(text[p])) && !'+-*/%|&?:.,)]}=<>(['.includes(text[n]);
+}
+
+/** Walk left at one nesting level, to its opening bracket or the statement start. */
+function scanLeft(text, from) {
+  let depth = 0;
+  let ownOperand = true; // false once a comma, assignment or arrow is passed
+  for (let i = from - 1; i >= 0; i--) {
+    const c = text[i];
+    const prev = text[i - 1];
+    if (')]}'.includes(c)) { depth++; continue; }
+    if ('([{'.includes(c)) {
+      if (depth === 0) return { joined: false, opener: i };
+      depth--;
+      continue;
+    }
+    if (depth > 0) continue;
+    if (c === ';' || (c === '\n' && isStatementBreak(text, i))) break;
+    if (c === ',') ownOperand = false;
+    else if (c === '>' && prev === '=') { ownOperand = false; i--; }
+    else if (c === '=') {
+      if ('=!<>'.includes(prev)) i--;
+      else ownOperand = false;
+    } else if (ownOperand && isJoiningOperator(text, i, prev)) return { joined: true, opener: -1 };
+  }
+  return { joined: false, opener: -1 };
+}
+
+/** Walk right at one nesting level, to its closing bracket or the statement end. */
+function scanRight(text, from) {
+  let depth = 0;
+  let ownOperand = true;
+  for (let i = from; i < text.length; i++) {
+    const c = text[i];
+    if ('([{'.includes(c)) { depth++; continue; }
+    if (')]}'.includes(c)) {
+      if (depth === 0) return { joined: false, closer: i };
+      depth--;
+      continue;
+    }
+    if (depth > 0) continue;
+    if (c === ';' || (c === '\n' && isStatementBreak(text, i))) break;
+    if (c === ',') ownOperand = false;
+    else if (ownOperand && (isJoiningOperator(text, i, text[i + 1])
+      || (c === '.' && STARTS_COMBINING_CALL.test(text.slice(i, i + 40))))) return { joined: true, closer: -1 };
+  }
+  return { joined: false, closer: -1 };
+}
+
+/** `neighbour` is the character on the side being walked towards. */
+function isJoiningOperator(text, i, neighbour) {
+  const c = text[i];
+  if (c === '+') return true;
+  if (c === '|' || c === '&') return neighbour === c;
+  return c === '?' && text[i + 1] !== '.';
 }
 
 /** Template-literal spans in already-masked text (backticks survive masking). */

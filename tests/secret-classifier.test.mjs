@@ -65,7 +65,7 @@ test('classifySecrets handles empty input', () => {
 });
 
 test('phone numbers are redacted in dotted, parenthesised and international forms', () => {
-  for (const phone of ['555-123-4567', '555.123.4567', '(555) 123-4567', '+27 82 123 4567', '+358 40 1234567', '+14155550123', '+44 (20) 7946 0958']) {
+  for (const phone of ['555-123-4567', '555.123.4567', '(555) 123-4567', '+27 82 123 4567', '+358 40 1234567', '+14155550123', '+44 (20) 7946 0958', '+33 1 42 68 53 00', '+45 12 34 56 78']) {
     const r = preWriteSecretGate(`Reporter reachable on ${phone}, on call.`);
     assert.equal(r.content, 'Reporter reachable on [REDACTED-PHONE], on call.', phone);
     assert.equal(r.events.length, 1, phone);

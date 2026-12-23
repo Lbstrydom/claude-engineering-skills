@@ -187,6 +187,7 @@ test('theme flip is captured at the SETTLED value, not mid-transition (shakedown
 const CASCADE_FIXTURE = `<!doctype html><html><head><style>
   @layer base, util;
   @layer util { .p{color:var(--util)} }
+  @layer util { @layer low, high; @layer high { .p{padding-top:var(--high)} } @layer low { #p{padding-top:1px} } }
   @layer base { #p{color:#111 !important; background-color:#eee} .p{background-color:#eee} }
   .p{background-color:var(--bg); border-radius:var(--r)}
   *{margin:0}
@@ -210,6 +211,7 @@ test('collected declarations carry layers, origin and var() shorthands', async (
   const win = (prop, n = node) => resolveProvenance(n.declarations, prop);
   assert.match(win('color').winningValue, /17, 17, 17|#111/, '!important in the earlier layer wins');
   assert.equal(win('background-color').varName, '--bg', 'an unlayered rule beats a more specific layered one');
+  assert.equal(win('padding-top').varName, '--high', 'nested layers keep their order');
   assert.equal(win('border-top-left-radius').varName, '--r');
   assert.equal(win('margin-top').origin, 'author', '* {margin:0} beats the user-agent p rule');
   const b = result.perState[0].nodes.find((n) => n.tag === 'b');

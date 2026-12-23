@@ -50,8 +50,19 @@ describe('classifyResponsesSupport — a rejected request is not a missing route
     ['a moved parameter named by the Responses API', { status: 400, message: "Unsupported parameter: 'response_format'. In the Responses API, this parameter has moved to 'text.format'." }],
     ['the unsupported_parameter code', { status: 400, code: 'unsupported_parameter', message: "'temperature' cannot be used with this model in the Responses API" }],
     ['an unsupported value', { status: 400, error: { code: 'unsupported_value', message: "Unsupported value: 'xhigh' in the Responses API" } }],
+    ['several parameters', { status: 400, code: 'invalid_request_error', message: 'The following parameters are not supported with the Responses API: temperature' }],
+    ['a named input without the word parameter', { status: 400, message: 'temperature is not supported in the Responses API' }],
+    ['a quoted input', { status: 400, code: 'invalid_request_error', message: "Unsupported 'temperature' in the Responses API" }],
+    ['a missing deployment code', { status: 404, code: 'DeploymentNotFound', message: 'The deployment gpt-x could not be located for responses' }],
+    ['a missing model', { status: 404, message: "The model 'gpt-x' requested through the Responses API does not exist" }],
     ['a parameter that is not supported', { status: 400, message: "Parameter 'seed' is not supported in the Responses API" }],
   ]) {
     it(`${label} is fatal`, () => assert.equal(classifyResponsesSupport(err), 'fatal'));
   }
+
+  it('a model that lacks the Responses API still falls back', () => {
+    for (const message of ['This model is not supported in the Responses API', 'The requested operation is unsupported for responses']) {
+      assert.equal(classifyResponsesSupport({ status: 400, message }), 'unsupported', message);
+    }
+  });
 });

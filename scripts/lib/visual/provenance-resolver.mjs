@@ -19,11 +19,12 @@
  * @module scripts/lib/visual/provenance-resolver
  */
 
-/** Audited shorthands → the longhand properties they set (subset the tiers read). */
+/** Audited shorthands → the longhands they set, in the order their values apply. */
 const SHORTHAND_EXPANSIONS = {
   margin: ['margin-top', 'margin-right', 'margin-bottom', 'margin-left'],
   padding: ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
   'border-width': ['border-top-width', 'border-right-width', 'border-bottom-width', 'border-left-width'],
+  'border-color': ['border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color'],
   'border-radius': ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-right-radius', 'border-bottom-left-radius'],
   // theme-safety: the `background` shorthand can set background-color — so an
   // author `background: #fff` is a candidate for the background-color winner.
@@ -92,12 +93,40 @@ function expandFor(declarations, property) {
     if (prop === property) { out.push(d); continue; }
     // shorthand that expands to this longhand
     const longhands = SHORTHAND_EXPANSIONS[prop];
-    if (longhands && longhands.includes(property)) out.push(d);
+    if (longhands && longhands.includes(property)) {
+      out.push(longhands.length === 4 ? { ...d, value: sideValue(d.value, longhands.indexOf(property)) } : d);
+    }
     // `border` shorthand sets *-width/-color too — model the width/color longhands
     if (prop === 'border' && /^border-(top|right|bottom|left)-(width|color)$/.test(property)) out.push(d);
-    if (prop === 'border-color' && /^border-(top|right|bottom|left)-color$/.test(property)) out.push(d);
   }
   return out;
+}
+
+/**
+ * The part of a one-to-four-value shorthand that sets side `i` (top, right,
+ * bottom, left; for a radius, the corners clockwise from top-left). An elliptical
+ * radius keeps both of its halves.
+ */
+function sideValue(value, i) {
+  const halves = splitOutsideParens(value.replace(/\s*!important\s*$/i, ''), '/');
+  return halves.map((half) => {
+    const v = splitOutsideParens(half, ' ');
+    if (v.length > 4) return half.trim();
+    return [v[0], v[1] ?? v[0], v[2] ?? v[0], v[3] ?? v[1] ?? v[0]][i];
+  }).join(' / ');
+}
+
+/** Split on a separator, ignoring any inside parentheses. */
+function splitOutsideParens(value, separator) {
+  const parts = [''];
+  let depth = 0;
+  for (const c of value.trim().replace(/\s+/g, ' ')) {
+    if (c === '(') depth++;
+    else if (c === ')') depth--;
+    if (c === separator && depth === 0) parts.push('');
+    else parts[parts.length - 1] += c;
+  }
+  return parts.map((p) => p.trim()).filter(Boolean);
 }
 
 /** Cascade comparator: returns <0 when `a` wins over `b`. */

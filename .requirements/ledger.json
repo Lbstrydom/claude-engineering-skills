@@ -5479,7 +5479,7 @@
     },
     {
       "id": "REQ-behavioural-1283eb88",
-      "assertion": "The interactive-color lint must report only advisory, non-gate-eligible findings, for control-pattern selectors with a box value not filtered as invisible and no color under that selector text.",
+      "assertion": "The interactive-color lint must report only advisory, non-gate-eligible findings, for parsed control-pattern selectors with a box value not filtered as invisible and no color on that parsed text.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -88515,7 +88515,7 @@
     },
     {
       "id": "REQ-correctness-403b8a9e",
-      "assertion": "Collection-scoped network entries must not be created for an undeclared scope, or a binding that is unresolved, scalar or uses \"$key\" on an array; each case must also warn as unusable.",
+      "assertion": "Collection-scoped network entries must not be created for an undeclared scope, or a binding that is unresolved, scalar or uses \"$key\" on an array; any supplied warn sink must be told it is unusable.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -195934,7 +195934,7 @@
     },
     {
       "id": "REQ-safety-123a3864",
-      "assertion": "Azure Responses-to-chat fallback needs an error that mentions Responses plus an unsupported marker or 404; rejected parameters or values, missing deployments and all other errors are fatal.",
+      "assertion": "Azure Responses-to-chat fallback needs an error that mentions Responses plus an unsupported marker or 404; errors that name a rejected parameter, value or argument, or a missing deployment, are fatal.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -222947,7 +222947,7 @@
     },
     {
       "id": "REQ-safety-82e39e10",
-      "assertion": "Sanitizer-wrapped findings may be demoted only to bucket C, when the sink window's one template literal stands alone and each interpolation is a sanitizer call or a safe || or ?? chain.",
+      "assertion": "Sanitizer-wrapped findings may be demoted only to bucket C, when the window's one template is not joined to another value by an operator, array or string method and every interpolation is sanitized.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -222985,7 +222985,7 @@
     },
     {
       "id": "REQ-safety-834be0db",
-      "assertion": "The interactive-color lint must emit only advisory findings, only for control-pattern selectors setting a box value it does not filter as invisible, with no color under identical selector text.",
+      "assertion": "The interactive-color lint must emit only advisory findings, only for parsed control-pattern selectors setting a box value not filtered as invisible, with no color under the same parsed text.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -263331,7 +263331,7 @@
     },
     {
       "id": "REQ-security-9add8553",
-      "assertion": "Absent a high-confidence secret, incident text must be written only after matched emails and 3-3-4 digit or +-prefixed phone numbers become redaction tokens, with one redacted_secret event each.",
+      "assertion": "Absent a high-confidence secret, incident description and lessons text must be stored only after matched emails and 3-3-4 digit or +-prefixed phone numbers are redacted, with one event per match.",
       "kind": "security",
       "checkable": true,
       "provenance": [

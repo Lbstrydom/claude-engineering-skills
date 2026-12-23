@@ -43,12 +43,18 @@ export function classifyResponsesSupport(err) {
   // Distinguish it explicitly so we don't fall back on a typo'd deployment.
   const looksLikeDeploymentNotFound =
     msg.includes('deployment') && (msg.includes('not found') || msg.includes('does not exist'));
-  if (looksLikeDeploymentNotFound) return 'fatal';
+  const looksLikeModelNotFound = /\bmodel\b.*(not found|does not exist)/.test(msg);
+  if (looksLikeDeploymentNotFound || looksLikeModelNotFound || /(deployment|model)_?not_?found/.test(code)) return 'fatal';
 
   // A rejected PARAMETER or VALUE proves the route exists and answered. The
   // message often names the Responses API too ("Unsupported parameter: … In the
   // Responses API, …"), so it must be excluded before the co-occurrence test.
-  if (/unsupported_(parameter|value)/.test(`${code} ${type}`) || /\b(parameter|value|argument)\b/.test(msg)) return 'fatal';
+  if (/unsupported_(parameter|value)/.test(`${code} ${type}`) || /\b(parameter|value|argument)s?\b/.test(msg)) return 'fatal';
+
+  // Same for a named input that is "not supported in the Responses API", unless
+  // what is not supported is itself the route, operation, model or deployment.
+  const rejectedIn = /[^.]*\b(?:not supported|unsupported)\b[^.]*\b(?:in|with|by|for|on)\s+(?:the\s+)?responses\b/.exec(msg);
+  if (rejectedIn && !/\b(operation|route|endpoint|model|deployment|resource)\b/.test(rejectedIn[0])) return 'fatal';
 
   // Positive "Responses route unsupported" signals. Require the word
   // "responses" to co-occur with an unsupported/not-found marker, OR an
