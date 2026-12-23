@@ -22,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { atomicWriteFileSync } from './lib/file-io.mjs';
+import { acquireCampaignLock } from './lib/agents-md-ablation/runner.mjs';
 import { SETTINGS, activeProfile } from './lib/ces-benchmark/settings.mjs';
 import { CATALOGUE, buildContract, checkAccessLog, freezeContract, selectProblems, verifyContract } from './lib/ces-benchmark/freeze.mjs';
 import { planStage, readLedger, runStage } from './lib/ces-benchmark/campaign.mjs';
@@ -51,7 +52,9 @@ const stageDir = (stage) => path.join(HOME, `stage-${stage}`);
 /** Hash of every file that can change a result, with LF line endings whatever this checkout uses. */
 export function fileHashes(root = rig.REPO_ROOT) {
   const dirs = ['docs/research/ces-benchmark/config', 'scripts/lib/ces-benchmark'];
-  const files = ['scripts/ces-benchmark.mjs', ...dirs.flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => `${d}/${f}`))].sort();
+  // the two shared modules that hold rules of the test: the spending lock and cap check, and the redaction of rows
+  const shared = ['scripts/lib/agents-md-ablation/runner.mjs', 'scripts/lib/secret-patterns.mjs'];
+  const files = ['scripts/ces-benchmark.mjs', ...shared, ...dirs.flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => `${d}/${f}`))].sort();
   return Object.fromEntries(files.map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(root, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
 }
 
@@ -170,7 +173,9 @@ async function run(argv) {
         return done;
       },
     });
-    emit({ ok: !out.stopped, ...out });
+    // a stage can end just after a fourth problem, with no next one to trigger the check
+    const controlled = stage !== 2 || lastUnit === null || await checkControls('at the end');
+    emit({ ok: !out.stopped && controlled, ...out });
   } finally { await rig.stopAll(); }
 }
 
@@ -190,7 +195,7 @@ function collect(stage) {
   }));
   const pairOk = (r, a) => plan.filter((o) => o.unit === r.unit).every((o) => attempts.some((x) => x.runId === o.runId && x.attempt === a.attempt && x.state === 'complete'));
   const rows = plan.flatMap((r, i) => (usable[i] && !ledger.dropped.has(r.unit) && pairOk(r, usable[i]) ? results.get(usable[i].attemptId)?.rows ?? [] : []));
-  const scored = [...results].filter(([, r]) => r.scored).map(([id]) => { const [runId, attempt] = id.split('#'); return { runId, attempt: Number(attempt) }; });
+  const scored = [...results].flatMap(([id, r]) => { const [runId, attempt] = id.split('#'); return Array.from({ length: r.scorings }, () => ({ runId, attempt: Number(attempt) })); });
   return { ledger, plan, rows, scored, dir };
 }
 
@@ -250,13 +255,19 @@ async function main() {
   if (argv.includes('--selfcheck-relocation')) { process.stdout.write('ok\n'); return 0; }
   const command = argv[0];
   assertKnownFlags(argv, KNOWN, { cli: 'ces-benchmark', from: 0 });
+  // the containers and volumes have fixed names, so only one command may use them at a time
+  const release = ['prepare', 'check', 'freeze', 'run'].includes(command) ? acquireCampaignLock(HOME) : () => {};
+  try { await dispatch(command, argv); } finally { release(); }
+  return process.exitCode ?? 0;
+}
+
+async function dispatch(command, argv) {
   if (command === 'prepare') { await rig.prepare({ log }); emit({ ok: true, prepared: true }); }
   else if (command === 'check') { try { await check(argv); } finally { await rig.stopAll(); } }
   else if (command === 'freeze') await freeze();
   else if (command === 'run') await run(argv);
   else if (command === 'report') await report(argv);
   else throw new Error(`unknown command "${command ?? ''}" (prepare | check | freeze | run | report)`);
-  return process.exitCode ?? 0;
 }
 
 if (isInvokedAsScript(import.meta.url)) {

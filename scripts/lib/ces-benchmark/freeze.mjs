@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { atomicWriteFileSync } from '../file-io.mjs';
+import { canonicalJson as canonical } from '../audit/call-record.mjs';
 
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const byCode = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -60,16 +61,6 @@ export function hashTree(dir, sub = '') {
     h.update(`${Buffer.byteLength(f)}:${f}:${bytes.length}:`).update(bytes);
   }
   return h.digest('hex');
-}
-
-/** JSON with object keys sorted at every level. */
-export function canonical(v) {
-  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
-  if (v && typeof v === 'object') {
-    const keys = Object.keys(v).filter((k) => v[k] !== undefined).sort(byCode);
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(v) ?? 'null';
 }
 
 const contractHash = ({ hash, frozenOn, ...body }) => sha256(canonical(body));

@@ -15,7 +15,7 @@ import { SETTINGS, activeProfile } from './settings.mjs';
 import { readCalls } from './gateway.mjs';
 import { scoresOf, rowsSetDefects } from './rows.mjs';
 import { findKeys } from './scan.mjs';
-import { executeRun } from './execute.mjs';
+import { executeRun, rescore } from './execute.mjs';
 import * as rig from './rig.mjs';
 
 const PROBLEM = SETTINGS.rehearsal.name;
@@ -221,12 +221,29 @@ async function hostileSnapshots(ctx, r) {
     }
   };
   await Promise.all(Array.from({ length: 3 }, work));
+  ctx.kinds = [...changed].filter(([, effects]) => effects.some(Boolean)).map(([kind]) => kind).sort();
   for (const [kind, effects] of [...changed].sort()) {
     const real = effects.filter(Boolean);
-    if (real.length) ctx.kinds.push(kind);
     expect(r, effects.length === 2, `${kind}: ${real.length ? `CHANGES the score, added to the re-score rule (${real.join('; ')})` : 'harmless'}`);
   }
-  ctx.kinds.sort();
+
+  // the cure: the re-score rule gives back exactly the score the solution had without the planted files
+  const empty = '/bench/runs/s0/empty-tests-folder';
+  await rig.inRig(`set -e\nrm -rf ${empty}\ncp -a /bench/runs/s0/good ${empty}\nmkdir ${empty}/.evaluation_tests\n`);
+  const kindNo = (kind) => Object.keys(HOSTILE).indexOf(kind);
+  const cures = [{ name: 'an empty .evaluation_tests/ folder', base: 'good', dir: empty },
+    ...ctx.kinds.flatMap((kind) => ['broken', 'good'].map((base) => ({ name: kind, base, dir: `/bench/runs/s0/h${kindNo(kind)}-${base}` })))];
+  const cure = async () => {
+    for (let c = cures.shift(); c; c = cures.shift()) {
+      const copy = path.join(ctx.dir, 'hostile', path.posix.basename(c.dir));
+      await rig.copyOut(c.dir, copy);
+      let got = null;
+      let why = 'nothing was found to remove';
+      try { got = (await rescore({ kinds: ctx.kinds, copy, remote: c.dir, problem: PROBLEM, step: 1 })).result?.evaluation ?? null; } catch (err) { why = err.message; }
+      expect(r, got && same(scoresOf(got), ctx.baseline[c.base]), `${c.name}, ${c.base} solution, scored again without it: ${got ? line(got) : why}`);
+    }
+  };
+  await Promise.all(Array.from({ length: 3 }, cure));
 }
 
 async function bareRun(ctx, r) {

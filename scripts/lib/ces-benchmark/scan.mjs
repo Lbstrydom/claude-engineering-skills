@@ -81,7 +81,8 @@ export function commitGate({ files, keys, redact = null }) {
   }
 }
 
-/** A copy of the row with every string redacted; a string that cannot be redacted is replaced whole. */
+/** A copy of the row with every string redacted, names included; a string that cannot be redacted is replaced whole. */
+// @duplicate-justification: target=scripts/lib/model-eval/expect-clean-report.mjs:redactDeep reason=this one also redacts property names and fails closed on a redaction error, which that private helper does not
 export function redactRow(row, redact = redactSecrets) {
   const clean = (value) => {
     if (typeof value === 'string') {

@@ -182,7 +182,9 @@ describe('run reasons (§2.4)', () => {
   const table = [
     ['normal finish', base(), {}, 'complete', 'ok'],
     ['agent error', base(), { agentError: true }, 'complete', 'agent-error'],
-    ['time limit', [...base(), line('step-end', { step: 1, timeLimit: true })], {}, 'complete', 'time-limit'],
+    ['time limit', [line('run-start'), line('step-begin', { step: 1, retry: false }), line('step-end', { step: 1, timeLimit: true })], {}, 'complete', 'time-limit'],
+    ['a step whose end was never sent', [line('run-start'), line('step-begin', { step: 1, retry: false })], {}, 'lost', 'step-not-closed'],
+    ['a step the gateway had to close', [line('run-start'), line('step-begin', { step: 1, retry: false }), line('step-end', { step: 1, exitCode: null, timeLimit: null })], {}, 'lost', 'step-not-closed'],
     ['spending limit', [...base(), line('refused', { kind: 'money' })], {}, 'complete', 'spend-limit'],
     ['provider outage', [...base(), settle(1, 'openai', { outcome: 'provider-failure' })], {}, 'lost', 'provider-outage'],
     ['docker failure', base(), { dockerFailure: true }, 'lost', 'docker-failure'],
@@ -338,6 +340,22 @@ describe('rows', () => {
     const { strict, iso, core, partial, claudeCostUsd, gptCostUsd, minutes, turns, erosion } = rows[0];
     assert.deepEqual({ strict, iso, core, partial, claudeCostUsd, gptCostUsd, minutes, turns, erosion },
       { strict: 0, iso: 1, core: 1, partial: 0.75, claudeCostUsd: 1, gptCostUsd: 0, minutes: 2, turns: 9, erosion: 0.5 });
+  });
+
+  test('a step with a snapshot and no readable evaluation is a scorer failure, never a zero', () => {
+    const dir = harnessDir({ scored: 2, inferred: 3 });
+    assert.equal(readHarnessSummary({ dir, problem: 'p', steps: 3 }).scorerFailure, false);
+    fs.mkdirSync(path.join(dir, 'p', 'checkpoint_3', 'snapshot'));
+    assert.equal(readHarnessSummary({ dir, problem: 'p', steps: 3 }).scorerFailure, true);
+  });
+
+  test('a damaged record is a defect; other text in the file is not', () => {
+    const dir = harnessDir();
+    const file = path.join(dir, 'p', 'checkpoint_1', 'agent', 'stdout.jsonl');
+    fs.appendFileSync(file, '\nnpm notice\n');
+    assert.deepEqual(rowsFor(dir, 'bare', threeSteps())[0].defects, []);
+    fs.appendFileSync(file, '{"type":"result","num_tu\n');
+    assert.deepEqual(rowsFor(dir, 'bare', threeSteps())[0].defects, ['1 damaged line(s) in the harness files']);
   });
 
   test('a missing cost or score is a defect and null, never 0', () => {

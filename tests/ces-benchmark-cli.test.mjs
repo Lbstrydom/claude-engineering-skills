@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 import { fileHashes, figures, rehearsalPage } from '../scripts/ces-benchmark.mjs';
+import { SETTINGS } from '../scripts/lib/ces-benchmark/settings.mjs';
+import { sealProblems } from '../scripts/lib/ces-benchmark/rig.mjs';
 import { REQUIRED_CHECKS } from '../scripts/lib/ces-benchmark/stage0.mjs';
 import { createStub, smallest } from '../scripts/lib/ces-benchmark/stub-provider.mjs';
 
@@ -57,6 +59,20 @@ test('the frozen file list covers the code and the configs', () => {
   const files = Object.keys(fileHashes());
   for (const f of ['scripts/ces-benchmark.mjs', 'scripts/lib/ces-benchmark/gateway.mjs', 'docs/research/ces-benchmark/config/bench-claude.sh']) assert.ok(files.includes(f), f);
   assert.equal(new Set(REQUIRED_CHECKS).size, 12);
+});
+
+test('a network that is not sealed as planned is recognised, one difference at a time', () => {
+  const good = () => ({ Internal: true, Driver: 'bridge', EnableIPv6: false, IPAM: { Config: [{ Subnet: SETTINGS.addresses.subnet }] },
+    Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' } });
+  assert.deepEqual(sealProblems(good()), []);
+  assert.deepEqual(sealProblems({ ...good(), Internal: false }), ['Internal']);
+  assert.deepEqual(sealProblems({ ...good(), IPAM: { Config: [{ Subnet: '10.0.0.0/8' }] } }), ['Subnet']);
+  assert.deepEqual(sealProblems({ ...good(), Options: {} }), ['gateway mode']);
+  assert.equal(sealProblems(undefined).length, 5);
+});
+
+test('the frozen files include the shared code that holds rules of the test', () => {
+  for (const f of ['scripts/lib/agents-md-ablation/runner.mjs', 'scripts/lib/secret-patterns.mjs']) assert.match(fileHashes()[f], /^[0-9a-f]{64}$/);
 });
 
 test('the stand-in reviewer answers with the smallest value its schema allows', () => {

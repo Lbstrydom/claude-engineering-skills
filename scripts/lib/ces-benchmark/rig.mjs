@@ -84,12 +84,23 @@ export async function removeContainers(names) {
   }
 }
 
+/** What is wrong with an existing sealed network; empty when it is what `ensureNetworks` would make. */
+export function sealProblems(net) {
+  const want = { Internal: true, Driver: 'bridge', EnableIPv6: false };
+  const bad = Object.keys(want).filter((k) => net?.[k] !== want[k]);
+  if (net?.IPAM?.Config?.length !== 1 || net.IPAM.Config[0].Subnet !== SETTINGS.addresses.subnet) bad.push('Subnet');
+  if (net?.Options?.['com.docker.network.bridge.gateway_mode_ipv4'] !== 'isolated') bad.push('gateway mode');
+  return bad;
+}
+
 async function ensureNetworks() {
   for (const n of [OBJECTS.buildNetwork, OBJECTS.outNetwork]) if (!await exists('network', n)) await docker(['network', 'create', n]);
   if (!await exists('network', OBJECTS.sealedNetwork)) {
     // `isolated` gives this PC no address on the network either, so the rig cannot reach ports published by other containers
     await docker(['network', 'create', '--internal', '--subnet', SETTINGS.addresses.subnet, '-o', 'com.docker.network.bridge.gateway_mode_ipv4=isolated', OBJECTS.sealedNetwork]);
   }
+  const bad = sealProblems(JSON.parse((await docker(['network', 'inspect', OBJECTS.sealedNetwork])).stdout)[0]);
+  if (bad.length) throw new Error(`the network ${OBJECTS.sealedNetwork} is not sealed as planned (${bad.join(', ')}): remove it and start again`);
 }
 
 const rigMounts = ['-v', `${OBJECTS.dockerVolume}:/var/lib/docker`, '-v', `${OBJECTS.optVolume}:/bench/opt`];
@@ -252,9 +263,9 @@ const CALLS = `http://${SETTINGS.addresses.gatewayIp}:${SETTINGS.addresses.callP
 /** The harness fetches its quality tool (`scb-check`, at a fixed version) in the rig itself, so the scorer needs the way out too. */
 const SCORER_ENV = { SCBENCH_PROBLEMS_PATH: '/bench/problems', HOME: '/home/bench', HTTPS_PROXY: CALLS, https_proxy: CALLS, UV_EXCLUDE_NEWER: SETTINGS.packageDate };
 
-/** The harness's own code, lock file and installed packages as one hash: a run that changes them is not the pinned harness. */
+/** The harness's own code, lock file and installed files (name, size, time) as one hash: a run that changes them is not the pinned harness. */
 export async function harnessState() {
-  const out = await inRig('set -euo pipefail\ncd /bench/harness\n{ git rev-parse HEAD; git status --porcelain; git diff; ls .venv/lib/python3.12/site-packages | grep -vx __pycache__; } | sha256sum | cut -c1-64\n');
+  const out = await inRig('set -euo pipefail\ncd /bench/harness\n{ git rev-parse HEAD; git status --porcelain; git diff; git ls-files -o --exclude-standard -z | xargs -0r sha256sum; find .venv -name __pycache__ -prune -o \\( -type f -o -type l \\) -printf "%P %s %T@ %l\\n" | LC_ALL=C sort; } | sha256sum | cut -c1-64\n');
   return out.stdout.trim();
 }
 

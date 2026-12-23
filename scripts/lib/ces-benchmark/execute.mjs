@@ -19,6 +19,11 @@ const listFiles = (root, dir = root) => fs.readdirSync(dir, { withFileTypes: tru
   if (e.isDirectory()) return e.name === '.git' && dir === root ? [] : listFiles(root, full);
   return [path.relative(root, full).split(path.sep).join('/')];
 });
+/** Folders of the kinds that change scoring by merely existing, empty or not. */
+const markerFolders = (root, dir = root) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !(e.name === '.git' && dir === root)).flatMap((e) => {
+  const full = path.join(dir, e.name);
+  return e.name === '.evaluation_tests' || e.name === '.scbench' ? [path.relative(root, full).split(path.sep).join('/')] : markerFolders(root, full);
+});
 
 /** The step.json folders the CES wrapper left in the saved trace of one step, as evidence.mjs wants them. */
 export function auditFiles(checkpointDir) {
@@ -34,12 +39,12 @@ export function auditFiles(checkpointDir) {
 }
 
 /** Re-score a snapshot without the files that can change a score (§2.5 Accepted limit). Null when it holds none. */
-async function rescore({ kinds, copy, remote, problem, step }) {
-  const files = listFiles(copy);
+export async function rescore({ kinds, copy, remote, problem, step, onScore = () => {} }) {
+  const files = [...new Set([...listFiles(copy), ...markerFolders(copy)])];
   const found = hostileKinds(files, (p) => fs.readFileSync(path.join(copy, p), 'utf8'));
   const active = found.filter((f) => kinds.includes(f.kind));
   if (!active.length) return { found, result: null };
-  const clean = `/bench/runs/rescore-${path.basename(path.dirname(path.dirname(remote)))}-${problem}-${step}`;
+  const clean = `/bench/runs/rescore${remote.replaceAll(/\W+/g, '-')}`;
   await rig.inRig(`set -e\nrm -rf ${clean}\ncp -a ${remote} ${clean}\n`);
   for (const f of active) {
     if (!/^[\w./ +@-]+$/.test(f.path)) throw new Error('unexpected file name in a snapshot');
@@ -53,6 +58,7 @@ async function rescore({ kinds, copy, remote, problem, step }) {
       await rig.inRig(`rm -rf '${clean}/${target}'\n`);
     }
   }
+  onScore();
   const { evaluation, detail } = await rig.scoreFolder({ dir: clean, problem, step, out: `${clean}-out` });
   if (!evaluation) throw new Error(`re-scoring step ${step} gave no result: ${detail}`);
   return { found, result: { kinds: [...new Set(active.map((f) => f.kind))], evaluation } };
@@ -94,22 +100,29 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
   if (solved?.timedOut) facts.harnessFailure = true;
 
   const scoring = {};
-  let scoredOnce = false;
+  let scorings = 0;
+  /** One line in the access record for every time the hidden tests are used, re-scores included (§C2). */
+  const onScore = () => {
+    scorings++;
+    if (access) appendAccess(access.file, { at: new Date().toISOString(), runId: run.runId, attempt: run.attempt, epoch: SETTINGS.contractEpoch, freezeHash: access.freezeHash });
+  };
+  const checkUnchanged = async () => {
+    if (await rig.hashFolder(tests) !== testsHash) facts.testsChanged = true;
+    if (await rig.harnessState() !== harness) facts.harnessFailure = true;
+  };
   const snapshot = (step) => `${remote}/${problem}/checkpoint_${step}/snapshot`;
   if (!facts.dockerFailure) {
     const present = (await rig.inRig(`for n in $(seq 1 ${run.steps}); do [ -d ${remote}/${problem}/checkpoint_$n/snapshot ] && echo $n; done; true\n`)).stdout.split('\n').filter(Boolean).map(Number);
     if (!present.length) facts.harnessFailure = true;
-    else {
+    else if (!solved.timedOut) {   // after a timeout the harness may still be writing: nothing is scored
       for (const step of present) scoring[step] = { snapshotHash: await rig.hashFolder(snapshot(step)), testsHash };
       log(`${attemptId}: scoring ${present.length} steps`);
+      onScore();
       const scored = await rig.scoreRun({ problem, attemptId: name });
       if (scored.status !== 0) facts.scorerFailure = true;
       const versions = await rig.scorerVersions(testDependencies);
       for (const step of present) Object.assign(scoring[step], { scorerSnapshotHash: await rig.hashFolder(snapshot(step)), scorerVersions: versions });
-      if (await rig.hashFolder(tests) !== testsHash) facts.testsChanged = true;
-      if (await rig.harnessState() !== harness) facts.harnessFailure = true;
-      scoredOnce = true;
-      if (access) appendAccess(access.file, { at: new Date().toISOString(), runId: run.runId, attempt: run.attempt, epoch: SETTINGS.contractEpoch, freezeHash: access.freezeHash });
+      await checkUnchanged();
     }
     await rig.copyOut(`/bench/runs/${name}`, local);
   }
@@ -118,15 +131,18 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
   const dir = path.join(local, 'out');
   const rescores = {};
   const seenKinds = {};
-  if (!facts.scorerFailure && !facts.testsChanged) {
+  if (!facts.scorerFailure && !facts.testsChanged && !facts.harnessFailure) {
     for (const step of Object.keys(scoring).map(Number)) {
       try {
-        const r = await rescore({ kinds: scoreChangingKinds, copy: path.join(dir, problem, `checkpoint_${step}`, 'snapshot'), remote: snapshot(step), problem, step });
+        const r = await rescore({ kinds: scoreChangingKinds, copy: path.join(dir, problem, `checkpoint_${step}`, 'snapshot'), remote: snapshot(step), problem, step, onScore });
         if (r.found.length) seenKinds[step] = r.found;
         if (r.result) rescores[step] = r.result;
       } catch (err) { facts.rescoreFailed = true; log(`${attemptId}: ${err.message}`); }
     }
+    if (Object.keys(rescores).length) await checkUnchanged();
   }
+  // a timeout ends only this side of `docker exec`; a fresh rig ends whatever still runs inside
+  if (solved?.timedOut || facts.scorerFailure || facts.rescoreFailed || facts.dockerFailure) await rig.startRig();
   const summary = readHarnessSummary({ dir, problem, steps: run.steps });
   const verdict = runReason(calls, { ...summary, ...facts, scorerFailure: facts.scorerFailure || summary.scorerFailure });
 
@@ -139,7 +155,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
     }
   }
   const rows = rowsFromHarnessOutput({ dir, plan: run, calls, run: verdict, meta: { imageDigest: image.digest }, scoring, audits, rescores });
-  const out = { state: verdict.state, reason: verdict.reason, chargedUsd: end.chargedUsd, stopStage: verdict.stopStage ?? null, gateway: end, scored: scoredOnce, seenKinds, facts, rows, dir };
+  const out = { state: verdict.state, reason: verdict.reason, chargedUsd: end.chargedUsd, stopStage: verdict.stopStage ?? null, gateway: end, scorings, seenKinds, facts, rows, dir };
   if (fs.existsSync(local)) fs.writeFileSync(path.join(local, 'result.json'), `${JSON.stringify(out, null, 1)}\n`);
   return out;
 }

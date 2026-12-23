@@ -395,8 +395,31 @@ describe('request shapes', () => {
     const [image, doc, long] = h.events('reserve').map((l) => l.reservedUsd);
     assert.ok(image > (5000 * 5) / 1e6 + 0.02 && image < 0.06);
     assert.ok(doc > (100000 * 5) / 1e6);
+    // the stage bound assumes a packed document fills the largest context window
+    assert.ok(h.events('reserve')[1].strictUsd >= 8);
     const bytes = Buffer.byteLength(JSON.stringify(h.stub.seen[2].body));
     assert.ok(Math.abs(long - (Math.ceil(bytes / 2) * 8 + 1000 * 20) / 1e6) < 1e-9);
+  });
+
+  it('refuses a call whose body arrives after its step ended, even with a new step open', async () => {
+    const h = await (await setup()).open();
+    const body = JSON.stringify({ model: OPUS, max_tokens: 10, messages: [] });
+    const answer = new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: h.gw.callPort, method: 'POST', path: '/anthropic/v1/messages', agent: false,
+        headers: { 'content-type': 'application/json', 'content-length': body.length } }, (res) => { res.resume(); resolve(res.statusCode); });
+      req.on('error', reject);
+      req.write(body.slice(0, 5));
+      setTimeout(async () => {
+        try {
+          assert.equal((await h.end()).status, 200);
+          assert.equal((await h.begin()).status, 200);
+          req.end(body.slice(5));
+        } catch (error) { reject(error); }
+      }, 50);
+    });
+    assert.equal(await answer, 400);
+    assert.equal(h.last('refused').kind, 'late');
+    assert.deepEqual([h.stub.seen.length, h.events('reserve').length], [0, 0]);
   });
 
   it('free calls need a run but no step and no money', async () => {

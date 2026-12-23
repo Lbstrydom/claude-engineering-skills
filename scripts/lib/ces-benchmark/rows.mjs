@@ -31,9 +31,11 @@ function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
 function readJsonLines(file) {
-  return (readText(file) ?? '').split('\n').filter((l) => l.trim()).flatMap((l) => {
-    try { return [JSON.parse(l)]; } catch { return []; }
+  let damaged = 0;   // a line that starts as a record and is none; other text in the file is not ours to judge
+  const records = (readText(file) ?? '').split('\n').filter((l) => l.trim()).flatMap((l) => {
+    try { return [JSON.parse(l)]; } catch { if (l.trimStart().startsWith('{')) damaged++; return []; }
   });
+  return Object.assign(records, { damaged });
 }
 const stepDir = (dir, problem, step) => path.join(dir, problem, `checkpoint_${step}`);
 const finite = (v) => (Number.isFinite(v) ? v : null);
@@ -47,7 +49,9 @@ export function readHarnessSummary({ dir, problem, steps }) {
     if (!inference) continue;
     out.stepsRun++;
     if (inference.had_error) out.agentError = true;
-    if (readJson(path.join(cp, 'evaluation.json'))?.infrastructure_failure) out.scorerFailure = true;
+    // a step that left a snapshot must have a readable evaluation: without one the score is unknown, not 0
+    const evaluation = readJson(path.join(cp, 'evaluation.json'));
+    if (evaluation?.infrastructure_failure || (!evaluation && fs.existsSync(path.join(cp, 'snapshot')))) out.scorerFailure = true;
   }
   return out;
 }
@@ -126,7 +130,8 @@ export function rowsFromHarnessOutput({ dir, plan, calls, run, settings = SETTIN
   if (run.state !== 'complete') return [];
   const mine = calls?.filter((c) => c.runId === plan.runId && Number(c.attempt) === plan.attempt);
   const log = mine?.length ? byStep(mine) : null;
-  const results = readJsonLines(path.join(dir, 'checkpoint_results.jsonl')).filter((r) => r.problem === plan.problem);
+  const allResults = readJsonLines(path.join(dir, 'checkpoint_results.jsonl'));
+  const results = allResults.filter((r) => r.problem === plan.problem);
   const rows = [];
   for (let step = 1; step <= plan.steps; step++) {
     const cp = stepDir(dir, plan.problem, step);
@@ -177,6 +182,7 @@ export function rowsFromHarnessOutput({ dir, plan, calls, run, settings = SETTIN
       // a scored step always has a Claude call: none in the log is a gap in the log, not a free step
       if (money && money.claude.calls === 0) row.claudeCostUsd = null;
     }
+    if (allResults.damaged || events.damaged) row.damagedLines = allResults.damaged + events.damaged;
     if (money?.unknown) row.unknownProviderCalls = money.unknown;
     const others = row.gptCostUsd == null || row.geminiCostUsd == null ? null
       : row.gptCostUsd + row.geminiCostUsd;
@@ -202,6 +208,7 @@ const SCORED = ['modelServed', 'claudeCodeVersion', 'turns', 'minutes', 'scorerV
 export function rowDefects(row, settings = SETTINGS) {
   const missing = (keys) => keys.filter((k) => row[k] == null).map((k) => `missing ${k}`);
   const d = [...missing(IDENTITY), ...missing(COSTS)];
+  if (row.damagedLines) d.push(`${row.damagedLines} damaged line(s) in the harness files`);
   if (row.unknownProviderCalls) d.push('calls to an unknown provider');
   if (row.status !== 'scored') return d;
   d.push(...missing(SCORED));

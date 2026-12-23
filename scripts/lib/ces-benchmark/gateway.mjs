@@ -26,6 +26,8 @@ const MAX_REPLY_PARSE = 64 * 1024 * 1024;
 const MAX_OPEN = 64;
 const DEFAULT_MAX_OUTPUT = 32000;
 const EXTRA_TOKENS = { image: 5000, document: 100000 };
+/** A packed document can hold far more text than its bytes show; no request can hold more than the largest context window. */
+const STRICT_DOCUMENT_TOKENS = 1000000;
 const EPSILON = 1e-9;
 /** Statuses a provider does not bill when no usage comes back; so is a complete 5xx reply sent before any stream. */
 const UNBILLED = new Set([400, 401, 403, 404, 413, 422, 429]);
@@ -77,6 +79,11 @@ const list = (v) => (Array.isArray(v) ? v : []);
 
 // ── request shape (only typed content blocks are walked, never plain strings or tool-input JSON) ──
 
+function addMedia(extra, kind) {
+  extra.tokens += EXTRA_TOKENS[kind];
+  if (kind === 'document') extra.strict = STRICT_DOCUMENT_TOKENS;
+}
+
 function walkAnthropic(content, extra) {
   for (const block of list(content)) {
     if (!isObject(block)) continue;
@@ -86,7 +93,7 @@ function walkAnthropic(content, extra) {
       if (set(source.url) || set(source.file_id) || !['base64', 'text', 'content'].includes(source.type)) {
         refuse('shape', 'an image or document given by url or file id');
       }
-      if (source.type === 'base64') extra.tokens += EXTRA_TOKENS[block.type === 'document' ? 'document' : 'image'];
+      if (source.type === 'base64') addMedia(extra, block.type === 'document' ? 'document' : 'image');
       walkAnthropic(source.content, extra);
     }
     walkAnthropic(block.content, extra);
@@ -100,9 +107,9 @@ function walkOpenAI(part, extra) {
   if (set(part.image_url)) {
     const url = isObject(part.image_url) ? part.image_url.url : part.image_url;
     if (typeof url !== 'string' || !url.startsWith('data:')) refuse('shape', 'an image given by url');
-    extra.tokens += EXTRA_TOKENS.image;
+    addMedia(extra, 'image');
   }
-  if (set(part.file_data)) extra.tokens += EXTRA_TOKENS.document;
+  if (set(part.file_data)) addMedia(extra, 'document');
   walkOpenAI(part.content, extra);
   walkOpenAI(part.output, extra);
 }
@@ -121,7 +128,7 @@ function walkGoogleParts(parts, extra) {
     const inline = part.inlineData ?? part.inline_data;
     if (isObject(inline)) {
       const mime = String(inline.mimeType ?? inline.mime_type ?? '');
-      extra.tokens += EXTRA_TOKENS[mime.startsWith('image/') ? 'image' : 'document'];
+      addMedia(extra, mime.startsWith('image/') ? 'image' : 'document');
     }
     walkGoogleParts((part.functionResponse ?? part.function_response)?.parts, extra);
   }
@@ -698,10 +705,12 @@ export function createGateway({
       if (admitted >= MAX_OPEN) return refused(res, provider, new Refusal('shape', 'too many open calls'), {}, 429);
       admitted++;
       res.on('close', () => { admitted--; });
+      const [startedIn, startedAt] = [run, run?.stepSerial];
       const raw = req.method === 'POST' ? await readBody(req, MAX_BODY) : (req.resume(), null);
 
       // From here to the reservation nothing is awaited, so parallel calls cannot slip past a cap.
       if (!run) refuse('step', 'no run is active');
+      if (run !== startedIn || run.stepSerial !== startedAt) refuse('late', 'the step this call began in has ended');
       const paid = price === 'money';
       if (paid && broken) refuse('money', 'the call log cannot be written');
       if (run.stopped || stageStopped(run.stage)) refuse('stopped', 'the run is stopped');
@@ -728,7 +737,7 @@ export function createGateway({
       }
       const size = { provider, model, bodyBytes: data.length, maxOutput, longCache: dearCache, extraTokens: extra.tokens };
       const reservedUsd = runEstimateUsd(size);
-      const strictUsd = strictBoundUsd(size);
+      const strictUsd = strictBoundUsd({ ...size, extraTokens: Math.max(extra.tokens, extra.strict ?? 0) });
       if (runTotal(run) + reservedUsd > run.runCapUsd + EPSILON) refuse('money', 'run cap');
       if (stageTotal(run.stage) + strictUsd > run.stageCapUsd + EPSILON) refuse('money', 'stage cap');
       const id = randomUUID();
@@ -774,7 +783,7 @@ export function createGateway({
       if (body.retry === true && run.step === 0) return answer(409, 'there is no step to retry');
       const step = body.retry === true ? run.step : run.step + 1;
       write('step-begin', run, { step, retry: body.retry === true });
-      Object.assign(run, { step, open: true });
+      Object.assign(run, { step, open: true, stepSerial: run.stepSerial + 1 });
       if (!run.started.has(step)) run.started.set(step, now());
       const remainingSeconds = Math.max(0, run.stepLimitSeconds - (now() - run.started.get(step)) / 1000);
       return sendJson(res, 200, { step, remainingSeconds });
@@ -860,7 +869,7 @@ export function createGateway({
     if (set(logged) && logged !== body.stageCapUsd) return conflict('the stage cap differs from the one logged');
     const next = {
       ...contextOf(body), runCapUsd: body.runCapUsd, stageCapUsd: body.stageCapUsd, stepLimitSeconds: body.stepLimitSeconds,
-      step: 0, open: false, closing: false, stopped: null, faults: [], started: new Map(),
+      step: 0, stepSerial: 0, open: false, closing: false, stopped: null, faults: [], started: new Map(),
     };
     write('run-start', next, {
       runCapUsd: next.runCapUsd, stageCapUsd: next.stageCapUsd, stepLimitSeconds: next.stepLimitSeconds,

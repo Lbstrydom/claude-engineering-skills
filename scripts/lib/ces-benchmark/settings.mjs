@@ -11,7 +11,8 @@ export function deepFreeze(o) {
   return o;
 }
 
-const GATEWAY = 'http://10.87.0.2:8080';
+const ADDRESSES = { subnet: '10.87.0.0/24', gatewayIp: '10.87.0.2', rigIp: '10.87.0.3', callPort: 8080, controlHost: '127.0.0.1', controlPort: 9090 };
+const GATEWAY = `http://${ADDRESSES.gatewayIp}:${ADDRESSES.callPort}`;
 
 export const SETTINGS = deepFreeze({
   contractEpoch: 1,
@@ -39,7 +40,7 @@ export const SETTINGS = deepFreeze({
   selection: { salt: 'ces-scb-epoch-1', quotas: { easy: 3, medium: 4, hard: 3 } },
   rehearsal: { name: 'file_backup', steps: 4 },
   names: { network: 'ces-bench-int', gateway: 'ces-bench-gw', rig: 'ces-bench-rig' },
-  addresses: { subnet: '10.87.0.0/24', gatewayIp: '10.87.0.2', rigIp: '10.87.0.3', callPort: 8080, controlHost: '127.0.0.1', controlPort: 9090 },
+  addresses: ADDRESSES,
   allowedHosts: [
     'api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com',
     'pypi.org', 'files.pythonhosted.org',

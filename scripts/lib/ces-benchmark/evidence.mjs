@@ -81,7 +81,7 @@ export function outageStep(calls) {
 
 export const LOST_REASONS = Object.freeze([
   'log-unreadable', 'run-fault', 'docker-failure', 'scorer-failure', 'tests-changed', 'rescore-failed',
-  'harness-failure', 'call-outside-step', 'step-count-mismatch', 'provider-outage',
+  'harness-failure', 'call-outside-step', 'step-count-mismatch', 'step-not-closed', 'provider-outage',
 ]);
 export const COMPLETE_REASONS = Object.freeze(['ok', 'agent-error', 'time-limit', 'spend-limit']);
 
@@ -112,6 +112,10 @@ export function runReason(calls, harness) {
   }
   const gatewaySteps = new Set(calls.filter((c) => c.event === 'step-begin').map((c) => c.step)).size;
   if (harness.stepsRun !== gatewaySteps) return lost('step-count-mismatch');
+  // every step reports its own end; one the gateway had to close itself has neither an exit code nor a time limit
+  const begins = calls.filter((c) => c.event === 'step-begin').length;
+  const ends = calls.filter((c) => c.event === 'step-end' && (c.exitCode != null || c.timeLimit != null)).length;
+  if (begins !== ends) return lost('step-not-closed');
   if (outageStep(calls).length) return lost('provider-outage');
   if (has((c) => c.event === 'refused' && c.kind === 'money')) return complete('spend-limit');
   if (has((c) => c.event === 'step-end' && c.timeLimit === true)) return complete('time-limit');
