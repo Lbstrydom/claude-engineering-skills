@@ -19,7 +19,7 @@
  * @module scripts/lib/final-review/envelope
  */
 
-import { formatCoverageSuffix, shortCoverageFiles, unmeasuredWaves, describeUnmeasuredWave } from '../coverage-format.mjs';
+import { formatCoverageSuffix, shortCoverageFiles, unmeasuredWaves, describeUnmeasuredWave, toolsNotRunLine } from '../coverage-format.mjs';
 /**
  * Total ceiling for reduced envelopes, in CHARACTERS.
  *
@@ -96,7 +96,9 @@ export function coverageBlockFor(transcript) {
   const rounds = transcript && typeof transcript === 'object' && Array.isArray(transcript.rounds) ? transcript.rounds : [];
   const cov = [...rounds].reverse().map((r) => r && r._coverage).find(Boolean);
   if (!cov) return '';
-  const suffix = formatCoverageSuffix(cov);
+  // A tool's reason is its raw output, which the audited repo can shape: the reviewer gets the id and status only.
+  const tools = Array.isArray(cov.tools) ? cov.tools.map((t) => ({ id: t?.id, status: t?.status })) : [];
+  const suffix = formatCoverageSuffix({ ...cov, tools });
   if (!suffix && cov.gate === 'pass') return '';
   const short = shortCoverageFiles(cov);
   const listed = short.slice(0, 25).map((f) => `- ${f.path} — ${f.outcome}${f.outcome === 'audited' ? ` (${f.read?.state ?? 'read state unknown'})` : ''}${f.class === 'uncovered' ? ' [unrecognised file type]' : ''}`);
@@ -128,14 +130,15 @@ export function coverageBlockFor(transcript) {
     '',
   ];
   // A skip-only block (every file examined) must not tell the reviewer that files went unread, so the file-level
-  // instruction is dropped exactly when waves are listed and files are not. Every block without waves is
-  // byte-identical to what this function produced before waves were rendered.
-  const fileInstruction = (listed.length > 0 || waves.length === 0) ? [
+  // instruction is dropped exactly when waves or tools are named and files are not. Every block without either is
+  // byte-identical to what this function produced before they were rendered.
+  const nonFileGap = waves.length > 0 || toolsNotRunLine(cov) !== '';
+  const fileInstruction = (listed.length > 0 || !nonFileGap) ? [
     'Treat every file listed above as UNREVIEWED: nothing in the deliberation transcript below verifies it. Say in your',
     'overall_reasoning which part of the change was unexamined, and do not describe unexamined code as verified.',
   ] : [];
   return [
-    waves.length ? '## Audit Coverage — what the audit actually examined' : '## Audit Coverage — which changed files the audit actually examined',
+    nonFileGap ? '## Audit Coverage — what the audit actually examined' : '## Audit Coverage — which changed files the audit actually examined',
     '',
     `Coverage status: **${cov.status}** (gate: ${cov.gate}) — ${suffix || 'no gaps listed'}`,
     `${cov.changedTotal ?? '?'} changed file(s); ${cov.counts?.required ?? '?'} changed source file(s) required review, ${cov.counts?.examined ?? '?'} examined in full.`,

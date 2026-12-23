@@ -37,6 +37,7 @@ import { pathToFileURL } from 'node:url';
 import { buildOwnedSourceTailsFromConsumerManifest, COMMAND_REGEX as SHARED_COMMAND_REGEX } from './sync-rewriter.mjs';
 import { parseGitignoreState } from './sync-gitignore.mjs';
 import { LAYOUT_CONSTANTS } from './sync-path-map.mjs';
+import { hasPrivateRuntime } from './install/runtime-home.mjs';
 import { SyncManifestSchema, hashFile } from './sync-manifest.mjs';
 import { loadOverrides, matchOverride, OVERRIDES_PATH } from './sync-overrides.mjs';
 import { RECEIPT_PATH, verifyReceiptStructure } from './sync-receipt.mjs';
@@ -235,7 +236,7 @@ function loadConsumerManifest(consumerRoot) {
   return { ok: true, manifest: parsed.data, path: p };
 }
 
-function* walkDir(absDir) {
+function* walkDir(absDir, skip) {
   if (!fs.existsSync(absDir)) return;
   const stack = [absDir];
   while (stack.length) {
@@ -251,6 +252,7 @@ function* walkDir(absDir) {
     }
     for (const e of entries) {
       const abs = path.join(cur, e.name);
+      if (skip?.has(abs)) continue;
       if (e.isDirectory()) stack.push(abs);
       else if (e.isFile()) yield abs;
     }
@@ -454,10 +456,7 @@ function gate2B(consumerRoot, manifest) {
  * construction (AGENTS.md "Consumer-repo layout"): everything in it came from a
  * sync, so anything the manifest does not claim is stale by definition.
  *
- * This FAILS rather than warns. Every consumer will see it red once, which is
- * correct — the condition is real, has existed for months, and is one command
- * to clear. A stale executable on a documented command path is exactly what the
- * isolation contract exists to prevent.
+ * FAILS, never warns. A private audit runtime's entries are exempt while its manifest is there.
  */
 function gate2C(consumerRoot, manifest) {
   const toolDirRel = LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR;
@@ -466,7 +465,8 @@ function gate2C(consumerRoot, manifest) {
 
   const claimed = new Set(Object.keys(manifest.files || {}));
   const orphans = [];
-  for (const fileAbs of walkDir(abs)) {
+  const runtime = hasPrivateRuntime(consumerRoot) ? LAYOUT_CONSTANTS.PRIVATE_RUNTIME_ENTRIES : [];
+  for (const fileAbs of walkDir(abs, new Set(runtime.map((entry) => path.join(abs, entry))))) {
     const rel = relativize(consumerRoot, fileAbs);
     if (rel === LAYOUT_CONSTANTS.MANIFEST_PATH) continue;  // same self-entry carve-out as 2B
     // The ownership watermark is DECLARED never-in-the-manifest (sync-path-map.mjs:

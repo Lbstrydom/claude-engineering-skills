@@ -35,7 +35,7 @@ import { geminiConfig, finalReviewConfig } from '../config.mjs';
 import { azureThrottle } from '../azure-throttle.mjs';
 // The budget module is imported ONLY when AUDIT_BUDGET_LEDGER is set (its import chain loads the model resolver and local env).
 const budgetSeam = (spec, fn, extract) => (process.env.AUDIT_BUDGET_LEDGER ? import('../llm-budget.mjs').then((m) => m.withBudget(spec, fn, extract)) : fn());
-import { buildToolUseRequest, withToolInstruction } from '../anthropic-tool-choice.mjs';
+import { buildToolUseRequest, findToolUse, withToolInstruction } from '../anthropic-tool-choice.mjs';
 import { ANTHROPIC_REVIEW_TOOL_NAME, truncateToSchema } from './output-schemas.mjs';
 
 const TIMEOUT_MS = geminiConfig.timeoutMs;
@@ -304,9 +304,15 @@ export const REVIEW_TRANSPORTS = {
       thinking_tokens: r.usage?.output_tokens_details?.thinking_tokens ?? 0,
     };
 
+    // A cut-off tool call goes to callReviewer's truncation check (it retries);
+    // findToolUse would report it as no call at all.
+    if (r.stop_reason === 'max_tokens' && r.content?.some((c) => c.name === ANTHROPIC_REVIEW_TOOL_NAME)) {
+      return { text: '', usage, finishReason: r.stop_reason };
+    }
+
     let text;
     if (useTool) {
-      const toolUse = r.content?.find((b) => b.type === 'tool_use' && b.name === ANTHROPIC_REVIEW_TOOL_NAME);
+      const toolUse = findToolUse(r, ANTHROPIC_REVIEW_TOOL_NAME);
       if (!toolUse?.input) {
         // stop_reason:'max_tokens' is the truncation signature — surfaced so a
         // recurrence is diagnosable from the message alone (same rationale as

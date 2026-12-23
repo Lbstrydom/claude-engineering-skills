@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Recipients that may receive repository content (diffs) for experiment 5. Values are RECIPIENTS (the party that receives the bytes), not wire protocols: openrouter is one recipient regardless of upstream model; deepseek and alibaba are the direct (native) APIs of those vendors; xai is x.ai direct. Absence of a repo here means REFUSE. Policy change 2026-09-21 (operator decision): wine-cellar-app now permits openrouter and the Chinese vendors' direct APIs; v1 had excluded them.",
+  "note": "Recipients that may receive repository content (diffs) for experiment 5. Values are RECIPIENTS (the party that receives the bytes), not wire protocols: openrouter is one recipient regardless of upstream model; deepseek and alibaba are the direct (native) APIs of those vendors; xai is x.ai direct; mistral is Mistral's direct API. Absence of a repo here means REFUSE. Policy change 2026-09-21 (operator decision): wine-cellar-app now permits openrouter and the Chinese vendors' direct APIs; v1 had excluded them. Policy change 2026-12-22 (operator decision, experiment 12): ai-organiser and both wine-cellar-app repos permit mistral.",
   "repos": {
     "github.com/Lbstrydom/claude-engineering-skills": [
       "anthropic",
@@ -17,6 +17,7 @@
       "gemini",
       "openrouter",
       "deepseek",
+      "mistral",
       "alibaba",
       "xai"
     ],
@@ -26,6 +27,7 @@
       "gemini",
       "openrouter",
       "deepseek",
+      "mistral",
       "alibaba"
     ],
     "github.com/Creathyst/wine-cellar-app": [
@@ -34,6 +36,7 @@
       "gemini",
       "openrouter",
       "deepseek",
+      "mistral",
       "alibaba"
     ]
   }

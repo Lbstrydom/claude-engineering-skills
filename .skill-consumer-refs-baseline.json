@@ -67,11 +67,6 @@
       "reason": "Design-rationale citation under docs/plans/, which the sync closure does not carry. Read as provenance; the skill step beside it stands alone.",
       "sites": 1
     },
-    "doc docs/plans/audit-code-duplication-wave.md": {
-      "disposition": "provenance",
-      "reason": "Design-rationale citation under docs/plans/, which the sync closure does not carry. Read as provenance; the skill step beside it stands alone.",
-      "sites": 1
-    },
     "doc docs/plans/click-test-v2-persistence.md": {
       "disposition": "provenance",
       "reason": "Design-rationale citation under docs/plans/, which the sync closure does not carry. Read as provenance; the skill step beside it stands alone.",

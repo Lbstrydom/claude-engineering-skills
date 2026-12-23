@@ -441,8 +441,8 @@ function isAtOrInside(p, root) {
  * directory is valid: the sync creates `.claude/` and `scripts/.claude-skills/`
  * itself, and a fresh repo is the normal first-install case. A missing
  * `.git`/`package.json` WARNS rather than rejects — a non-Node consumer
- * legitimately adopts the `.claude/skills/**` half alone (the Tier-2 path
- * `classifyConsumerRuntime` already models).
+ * legitimately has no `package.json` (the Tier-2 path `classifyConsumerRuntime`
+ * models, which gets a private runtime).
  *
  * @param {string} rawPath operator-supplied path, absolute or cwd-relative
  * @param {{warn?: (msg: string) => void}} [opts]

@@ -210,3 +210,39 @@ describe('install.mjs — the legacy migration never deletes without consent (D6
       'the correct copy must exist before the shadowing one is removed');
   });
 });
+
+describe('install.mjs — the real dependency step', () => {
+  // Runs npm itself (the e2e suite stubs this step). No dependencies, so nothing is downloaded.
+  const fixture = (lock) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'install-deps-'));
+    fs.writeFileSync(path.join(dir, 'package.json'),
+      JSON.stringify({ name: 'deps-fixture', version: '1.0.0', private: true }));
+    if (lock) {
+      fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({
+        name: 'deps-fixture', version: '1.0.0', lockfileVersion: 3, requires: true,
+        packages: { '': { name: 'deps-fixture', version: '1.0.0' } },
+      }));
+    }
+    return dir;
+  };
+
+  test('runs npm ci in the bundle directory and returns', async () => {
+    const { installDeps } = await import('../install.mjs');
+    const dir = fixture(true);
+    try {
+      assert.doesNotThrow(() => installDeps(dir));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+
+  test('a failed install reports what npm said', async () => {
+    const { installDeps } = await import('../install.mjs');
+    const dir = fixture(false);   // `npm ci` refuses a tree with no lockfile
+    try {
+      assert.throws(() => installDeps(dir), /npm ci[\s\S]*package-lock/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
+  });
+});

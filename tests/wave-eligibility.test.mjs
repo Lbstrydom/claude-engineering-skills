@@ -75,7 +75,7 @@ describe('duplication + adjacency over a C#-only change (orchestrator)', () => {
   it('duplication: a detector that says `clean` over a C#-only change is reported INELIGIBLE, and the ledger says so', async () => {
     const res = await runMultiPassCodeAudit(stub(), PLAN, '', false, null, '', {
       ...OPTS, passFilter: ['duplication'], changedFiles: [CS],
-      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], semanticCandidates: [] }),
+      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], pairs: [] }),
     });
     const summary = res.overall_reasoning;
     assert.match(summary, /Duplication: INELIGIBLE — 0 of 1 changed file\(s\) are js\/ts; nothing was examined/);
@@ -87,7 +87,7 @@ describe('duplication + adjacency over a C#-only change (orchestrator)', () => {
   it('duplication negative control: over a JS change the same `clean` still prints clean', async () => {
     const res = await runMultiPassCodeAudit(stub(), PLAN.replace(CS, 'scripts/lib/rng.mjs'), '', false, null, '', {
       ...OPTS, passFilter: ['duplication'], changedFiles: ['scripts/lib/rng.mjs'], allowInfraScope: true,
-      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], semanticCandidates: [] }),
+      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], pairs: [] }),
     });
     assert.match(res.overall_reasoning, /Duplication: clean — no candidates over threshold\./);
     assert.equal(wave(res, 'duplication').state, 'completed');
@@ -96,7 +96,7 @@ describe('duplication + adjacency over a C#-only change (orchestrator)', () => {
   it('duplication partial: a mixed change says how much it examined', async () => {
     const res = await runMultiPassCodeAudit(stub(), PLAN, '', false, null, '', {
       ...OPTS, passFilter: ['duplication'], changedFiles: [CS, 'scripts/lib/rng.mjs'], allowInfraScope: true,
-      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], semanticCandidates: [] }),
+      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], pairs: [] }),
     });
     assert.match(res.overall_reasoning, /clean — no candidates over threshold \(examined 1 of 2 changed file\(s\) \(js\/ts only\)\)\./);
     assert.equal(wave(res, 'duplication').state, 'partial');
@@ -187,7 +187,7 @@ describe('the ledger carries every mechanical wave', () => {
   it('waves[] is present on a round and each entry is in the closed vocabulary', async () => {
     const res = await runMultiPassCodeAudit(stub(), PLAN, '', false, null, '', {
       ...OPTS, passFilter: ['duplication', 'adjacency'], changedFiles: [CS],
-      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], semanticCandidates: [] }),
+      __runDuplicationAnalysis: async () => ({ state: 'clean', deterministicFindings: [], pairs: [] }),
       __runAdjacencyAnalysis: async () => ({ coverage: { containersEnumerated: 0, statementsJudged: 0 }, candidates: [], incompleteness: [], threw: null }),
     });
     const ids = res._coverage.waves.map((w) => w.id).sort();

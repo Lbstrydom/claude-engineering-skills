@@ -71,6 +71,7 @@ import { resolveDiffScope } from './lib/audit/diff-scope-resolver.mjs';
 import { partitionDiffScope, formatDiffScopeNotices } from './lib/diff-scope-admission.mjs';
 import { processFindings, formatAuditSummaryLine } from './lib/audit/findings-pipeline.mjs';
 import { tallySeverities } from './lib/finding-scope.mjs';
+import { formatCoverageSuffix } from './lib/coverage-format.mjs';
 import { applyCanaryToUnsupportedPipeline } from './lib/audit/canary.mjs';
 import { buildChangeRecord } from './lib/audit/change-record.mjs';
 import { readDepthArgOrExit, stampTieredDepth } from './lib/audit/audit-depth.mjs';
@@ -411,7 +412,7 @@ function printAuditResult(mergedResult, { outFile, jsonMode }) {
     if (failedPasses.length > 0) console.log(`- **WARNING**: ${failedPasses.length} pass(es) failed — findings may be incomplete`);
     console.log('');
     console.log(`## Verdict: **${verdict}**`);
-    if (verdict === 'INCOMPLETE') console.log(`> ${summaryLine}`);
+    if (verdict === 'INCOMPLETE' || formatCoverageSuffix(coverage)) console.log(`> ${summaryLine}`);
     console.log(`- **HIGH**: ${high} | **MEDIUM**: ${medium} | **LOW**: ${low}`);
     const qf = mergedResult.quick_fix_warnings.length;
     if (qf > 0) console.log(`- **Quick Fix Warnings**: ${qf}`);

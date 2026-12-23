@@ -22,7 +22,7 @@ import {
   gitDiffWithWorkingTree, gitNumstatWithWorkingTree, gitUnifiedDiffWithWorkingTree, isSafeGitRevision,
 } from './vcs.mjs';
 import { resolveAndClassify } from './sensitive-paths.mjs';
-import { buildToolUseRequest, withToolInstruction } from './anthropic-tool-choice.mjs';
+import { buildToolUseRequest, findToolUse, withToolInstruction } from './anthropic-tool-choice.mjs';
 
 // ── Selection / gating (pure) ────────────────────────────────────────────
 
@@ -479,7 +479,7 @@ export async function callVerifier({ client, model, file, findings, diffText, cu
     })),
   };
   // Forced only where the model accepts it: `--model latest-opus` resolves to
-  // Opus 5.5, which 400s on a forced tool_choice (anthropic-tool-choice.mjs).
+  // Opus 5.6, which 400s on a forced tool_choice (anthropic-tool-choice.mjs).
   const toolUse = buildToolUseRequest(model, VERIFICATION_RESULT_TOOL);
   try {
     const resp = await client.messages.create({
@@ -490,7 +490,7 @@ export async function callVerifier({ client, model, file, findings, diffText, cu
       tools: toolUse.tools,
       tool_choice: toolUse.tool_choice,
     });
-    const call = resp?.content?.find((b) => b.type === 'tool_use' && b.name === VERIFICATION_RESULT_TOOL.name);
+    const call = findToolUse(resp, VERIFICATION_RESULT_TOOL.name);
     if (!call) {
       return {
         ok: false, error: 'model did not call the verdict tool',

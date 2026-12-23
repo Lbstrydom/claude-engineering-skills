@@ -10,7 +10,7 @@ independent halves, and only one of them needs a Node runtime:
 | Half | Needs | Works in a Python / Go / Databricks repo? |
 |---|---|---|
 | `.claude/skills/**` (skill `.md`) | nothing — Claude Code reads the markdown directly | **Yes, fully** |
-| `scripts/.claude-skills/**` (`.mjs`) | Node + the bundle's deps resolvable from the consumer | **No** — see Tier 2 below |
+| `scripts/.claude-skills/**` (`.mjs`) | Node + the bundle's deps (and npm, when the repo has no `package.json`) | **Yes** — see Tier 2 below |
 
 The **target language is irrelevant to the skills' value** — `/audit-code`
 sends a diff to GPT, and a Python diff audits exactly as well as a TypeScript
@@ -82,11 +82,29 @@ consumer's own `node_modules`. `npm run sync` installs them for you
 > API call (upstream#57). Do not reintroduce a copy of the list; it will rot
 > the same way. `tests/install-deps-contract.test.mjs` guards the derivation.
 
-**Tier 2 — skills-only + source-repo driving (consumer has no `package.json`).**
-The markdown half installs and works. The `.mjs` half lands but is **inert** —
-nothing installs its deps, so every entry point fails to resolve on first
-import. Recover the tooling half by running the scripts **from your
-`claude-engineering-skills` checkout against the consumer's cwd**:
+**Tier 2 — private runtime (consumer has no `package.json`).**
+The markdown half installs as usual. The sync also installs the `.mjs` half's
+dependencies into the gitignored `scripts/.claude-skills/`: about 131 MB, from
+this repo's own lockfile, with `npm ci --omit=dev --ignore-scripts`, so no
+dependency lifecycle script runs. Nothing outside that directory is written. You
+do not need to add a `package.json`, and you should not: a Node manifest in a
+Python repo is a lie about the project that every future reader has to decode.
+
+- **npm only.** The runtime is this bundle's own npm tree. npm ships with Node.
+- **Once private, it stays private**, even if a root `package.json` appears later.
+- **Offline or failed install.** The sync exits non-zero and says why. The skill
+  markdown still works, and an older runtime stays in place. Retry by re-running
+  the same sync or install command.
+- **A damaged runtime.** The sync checks that every installed package is there, not the
+  contents of each file. If an import fails inside
+  `scripts/.claude-skills/node_modules`, delete that folder and re-run the sync. The
+  same applies when the sync says the folder holds something it did not write.
+- **Do not run an audit while the runtime is being replaced.** Audits take no
+  lock; the sync prints a note when it replaces one.
+- **Linked worktrees** get a copy when you hydrate them (`skills:hydrate`).
+
+**If npm cannot install here** (no registry access), run the scripts from your
+`claude-engineering-skills` checkout against the consumer's cwd instead:
 
 ```bash
 # from the CONSUMER repo's root (e.g. a Databricks / Python repo).
@@ -111,10 +129,6 @@ identical pattern ([`install-prepush-hook.mjs`](../../../scripts/install-prepush
 The source repo supplies the runtime and deps; the consumer supplies the code
 under analysis.
 
-> Prefer Tier 2 over adding a `package.json` to a repo that has no other
-> reason to have one — a Node manifest in a Python repo is a lie about the
-> project that every future reader has to decode.
-
 **Tier 3 — private fork/mirror.** The bundle *is* the repo. See
 "Two ways to deploy this bundle" §B in [setup-and-deployment.md](setup-and-deployment.md#b-as-a-private-forkmirror-the-bundle-is-the-repo-on-a-private-remote).
 
@@ -134,8 +148,9 @@ surprises people:
 > is reported as **unparseable** in the coverage record, never as indexed.
 > Java, C# and `.sql` are not indexed.
 
-The `.mjs` half still has to RUN, so a Tier-2 consumer (no `package.json`)
-cannot run `arch:refresh` itself however its code is written. Everything else
+The `.mjs` half still has to RUN: a Tier-2 consumer (no `package.json`) runs it
+from its private runtime, as `node scripts/.claude-skills/symbol-index/refresh.mjs`
+(there is no `npm run` alias there). Everything else
 — `/plan`, `/audit-plan`, `/audit-code`, `/ship-checked`, and the browser lenses — is
 language-agnostic and works regardless.
 
@@ -149,10 +164,7 @@ It prints FITS / PARTIAL / MISMATCH per skill for the repo you point it at, and
 is the authoritative answer — the architectural-memory verdict is coupled by
 test to the extractor's real short-circuit, so it cannot quietly go stale.
 
-`npm run sync` detects which tier a target is in and prints the applicable
-mode. It **warns rather than aborts** on a Tier-2 target: the markdown half is
-genuinely useful on its own, so refusing to sync would withdraw working value
-to punish a missing `package.json`.
+`npm run sync` detects which tier a target is in and says so.
 
 ## What gets installed where
 

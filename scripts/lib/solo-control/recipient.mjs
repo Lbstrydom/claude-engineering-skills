@@ -16,7 +16,7 @@
 /** Every recipient this experiment's vocabulary recognises. `alibaba`/`xai`
  * are recognised (so a policy file naming them validates) even though no
  * exp-5 arm currently dispatches to them. */
-export const RECIPIENTS = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'alibaba', 'xai', 'openrouter']);
+export const RECIPIENTS = Object.freeze(['anthropic', 'openai', 'gemini', 'deepseek', 'mistral', 'alibaba', 'xai', 'openrouter']);
 
 /**
  * Classify a RESOLVED model id (never a sentinel — resolve first, classify
@@ -44,6 +44,7 @@ export function classifyRecipient(model) {
   if (/^gpt-/.test(model)) return 'openai';
   if (/^gemini-/.test(model)) return 'gemini';
   if (/^deepseek-/.test(model)) return 'deepseek';
+  if (/^mistral-/.test(model)) return 'mistral';
   if (model.includes('/')) return 'openrouter';
   throw new Error(`classifyRecipient: cannot classify model id "${model}" — no known recipient pattern matched (anthropic/openai/gemini/deepseek prefix, or a '/' OpenRouter slug)`);
 }

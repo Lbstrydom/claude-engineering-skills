@@ -123,6 +123,11 @@
       "domain": "arch-memory"
     },
     {
+      "pattern": "scripts/lib/symbol-index/drift-run-record.mjs",
+      "domain": "shared-lib",
+      "_why": "RETAG, not move (2026-12-20, docs/plans/drift-new-copies-rule.md section 2.5): the run-record file (path, shape, read, write) imports only file-io and is read by the top-level drift-run-check.mjs (domain scripts, which may not import arch-memory) as well as written by arch:drift. A dependency-neutral primitive, like control-markers.mjs."
+    },
+    {
       "pattern": "scripts/lib/symbol-index/**",
       "domain": "arch-memory"
     },
@@ -144,6 +149,11 @@
       "pattern": "scripts/lib/audit/planless-intent.mjs",
       "domain": "shared-lib",
       "_why": "RETAG, not move (2026-11-11, prepush-gate-consumer-feedback-theme1 Cluster B): the plan-less intent contract (door, intent document, header) imports only shared-lib (secret-patterns) and is read by BOTH the audit CLI and the shared-lib consumer-hook steps (prepush-planless-steps.mjs), so it is dependency-neutral like control-markers.mjs above."
+    },
+    {
+      "pattern": "scripts/lib/audit/path-classifiers.mjs",
+      "domain": "shared-lib",
+      "_why": "RETAG, not move (2026-12-20, docs/plans/drift-new-copies-rule.md section 2.6): the test-file and doc-example classifiers import nothing and are now read by arch-memory's copy rule (copy-baseline.mjs) as well as audit orchestration, so they are a dependency-neutral primitive. arch-memory importing audit-orchestration would close a cycle (audit-orchestration already depends on arch-memory). Inbound edges from audit-orchestration become X -> shared-lib, which is already declared."
     },
     {
       "pattern": "scripts/lib/audit/**",

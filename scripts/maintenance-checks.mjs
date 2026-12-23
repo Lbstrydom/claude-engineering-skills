@@ -498,6 +498,21 @@ export const CHECKS = [
     steps: [{ script: 'check-accepted-debt.mjs', args: [] }],
   },
   {
+    // docs/plans/drift-new-copies-rule.md section 2.5. `arch:drift` already reports UNMEASURED when it runs on a stale
+    // index; this is for a job that never starts (ai-organiser's weekly task failed on 2026-12-14 because its working
+    // folder was gone, so its own failure reporting never ran). Each MEASURED `arch:drift` run writes
+    // `~/.audit-loop/drift-runs/<owner>%2F<repo>.json`; this fails (exit 1, naming the repo) when that record is missing
+    // or over 14 days old, and exit 2 when it cannot be read. Only ai-organiser for now: wine-cellar-app runs its own
+    // drift script, which would never write a record, and a check cannot vouch for the run it is part of (not CES).
+    // sourceRepoOnly: the script is deliberately not synced; it reads the home folder of the machine that runs the
+    // weekly jobs. A new repo joins by adding its `--repo` here.
+    key: 'drift-run',
+    label: 'arch:drift ran lately (last measured run per repo)',
+    requiredEnv: [],
+    sourceRepoOnly: true,
+    steps: [{ script: 'drift-run-check.mjs', args: ['--repo', 'Lbstrydom/ai-organiser'] }],
+  },
+  {
     // docs/plans/rules-in-audits.md section 2.4 (Phase 6). Reads again the files whose rules were extracted from older
     // content and opens ONE pull request with the new ledger and map; it never merges. It spends
     // on a model: `--max-usd 5` is the plan's limit and the script refuses to start a call that could pass it. Opt-in

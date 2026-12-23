@@ -639,7 +639,7 @@ export { modelPricing } from './model-pricing-table.mjs';
 /**
  * Range-validated bound for the adjacency wave. Clamp-and-warn, NOT bare
  * `safeInt`/`parseFloat` — the sibling waves' knobs are parsed but unvalidated,
- * so `ARCH_DUPLICATION_MAX_FILES=999999` sails through and
+ * so `ARCH_AUDIT_FULL_TOPN=999999` sails through and
  * `ARCH_DRIFT_SIM_DUP=abc` yields NaN, silently zeroing every candidate. By the
  * cloud-FP reader's own rule, "a bound that a typo can disable is not a bound".
  */
@@ -699,12 +699,6 @@ export const symbolIndexConfig = Object.freeze({
   auditFullTopN:         safeInt(process.env.ARCH_AUDIT_FULL_TOPN, 200),
   intentEmbedCacheTtlMs: safeInt(process.env.ARCH_INTENT_EMBED_CACHE_TTL_MS, 24 * 60 * 60 * 1000),
   refreshIncrementalDefault: process.env.ARCH_REFRESH_INCREMENTAL_DEFAULT !== 'false',
-  // Duplication audit wave (docs/plans/audit-code-duplication-wave.md §2) —
-  // cheap preflight bound (checked before any Git extraction happens) and
-  // the post-extraction candidate-count cap. Both return `unavailable`
-  // rather than silently truncating when exceeded.
-  maxDuplicationScanFiles:    safeInt(process.env.ARCH_DUPLICATION_MAX_FILES, 30),
-  maxDuplicationCandidates:   safeInt(process.env.ARCH_DUPLICATION_MAX_CANDIDATES, 40),
   // Renderer page cap — total symbols pulled into one architecture-map.md.
   // The original 5000 was a "sanity" cap that silently truncated wine-cellar
   // (5377 symbols). Raised to 50000 by default; configurable for huge repos.

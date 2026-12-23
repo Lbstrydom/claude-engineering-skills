@@ -24,6 +24,7 @@ import {
 } from '../scripts/lib/store/arch/symbols.mjs';
 import { computeDriftScore, getTopDuplicateClusters } from '../scripts/lib/store/arch/neighbourhood.mjs';
 import { insertRefreshRun } from './helpers/db-fixtures.mjs';
+import { qualifyClusters } from '../scripts/lib/symbol-index/copy-baseline.mjs';
 
 const TEST_URL = process.env.AUDIT_DB_TEST_URL;
 const skip = TEST_URL ? false : 'AUDIT_DB_TEST_URL not set';
@@ -34,11 +35,11 @@ let savedUrl, repoId;
 let setupComplete = false;
 const REPO_UUID = `test-duplicate-justification-${crypto.randomUUID()}`;
 
-async function makeSymbol(refreshId, repoId, { filePath, symbolName, kind, signatureHash }) {
+async function makeSymbol(refreshId, repoId, { filePath, symbolName, kind, signatureHash, endLine = 5 }) {
   const defMap = await recordSymbolDefinitions(repoId, [{ canonicalPath: filePath, symbolName, kind }]);
   const definitionId = defMap[`${filePath}|${symbolName}|${kind}`];
   await recordSymbolIndex(refreshId, repoId, [{
-    definitionId, filePath, startLine: 1, endLine: 5, signatureHash, purposeSummary: null, domainTag: null,
+    definitionId, filePath, startLine: 1, endLine, signatureHash, purposeSummary: null, domainTag: null,
   }]);
   return definitionId;
 }
@@ -272,6 +273,26 @@ describe('duplicate-justification exclusion — end-to-end (disposable DB)', { s
     )).rows[0];
     assert.equal(row.duplicate_justification_reason, 'updated reason', 'new reason replaces the old one, not appended');
     assert.equal(row.duplicate_justification_source, 'j.mjs:2', 'new source replaces the old one, not stale');
+  });
+
+  it('the floor-0 and floor-6 reads separate a 6-line group from a 5-line group in real SQL (drift-new-copies-rule section 2.2)', async () => {
+    const pool = await getPool();
+    const refreshId = await insertRefreshRun(pool, repoId);
+    const big = `sig-six-${crypto.randomUUID()}`;
+    const small = `sig-five-${crypto.randomUUID()}`;
+    await makeSymbol(refreshId, repoId, { filePath: 'src/six-a.mjs', symbolName: 'sixLines', kind: 'function', signatureHash: big, endLine: 6 });
+    await makeSymbol(refreshId, repoId, { filePath: 'src/six-b.mjs', symbolName: 'sixLines', kind: 'function', signatureHash: big, endLine: 6 });
+    await makeSymbol(refreshId, repoId, { filePath: 'src/five-a.mjs', symbolName: 'fiveLines', kind: 'function', signatureHash: small, endLine: 5 });
+    await makeSymbol(refreshId, repoId, { filePath: 'src/five-b.mjs', symbolName: 'fiveLines', kind: 'function', signatureHash: small, endLine: 5 });
+
+    const all = await getTopDuplicateClusters({ repoId, refreshId, limit: 5000, minLines: 0 });
+    const large = await getTopDuplicateClusters({ repoId, refreshId, limit: 5000, minLines: 6 });
+    assert.equal(all.length, 2, 'floor 0 reads every group');
+    assert.deepEqual(large.map((c) => c.signatureHash), [big], 'floor 6 keeps only the 6-line group, a subset of the first read');
+
+    const q = qualifyClusters(all, large);
+    assert.deepEqual(q.qualifying.map((g) => [g.name, g.large]), [['sixLines', true]]);
+    assert.deepEqual(q.belowRule.map((g) => g.name), ['fiveLines']);
   });
 
   it('a 3-member cluster with ONE member justified still reports with file_count 2, not fully suppressed', async () => {
