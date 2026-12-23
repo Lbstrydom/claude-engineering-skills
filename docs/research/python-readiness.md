@@ -1,5 +1,7 @@
 # How well does CES work on a pure-Python project?
 
+<!-- population: not-store-derived — measured by running CES on two throwaway fixture projects; no audit-store figures -->
+
 **Answer:** CES is ready for the SlopCodeBench trial only after two fixes: as installed into a project with no `package.json`, every audit runner crashes, and once that is worked around, `ruff` in an unactivated `.venv` is skipped while the verdict still reads `PASS`. The model passes do read Python, but of the mechanical checks only `ruff`, the symbol index and a configured architecture check work; duplication and orphan detection examine nothing.
 
 - **Measured:** 2026-12-23, `origin/main` @ `0c85c5d3a`, Windows 11, Node 22.24.0, Python 3.15.3, a global ruff 0.14.10 on `PATH` (the fixture's `.venv`, never activated, holds 0.17.8).
