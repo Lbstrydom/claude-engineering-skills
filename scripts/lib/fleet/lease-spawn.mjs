@@ -88,7 +88,7 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, now, kill })
   let rows = null;
   for (let i = 0; i < TABLE_READS && !showsTree(rows); i++) {
     if (i > 0 && now() - startedAt >= TABLE_RETRY_MS) break;
-    try { rows = readTable() ?? null; } catch { rows = null; }
+    try { rows = readTable() ?? rows; } catch { /* keep an earlier partial read: it can still verify known workers */ }
   }
   const startOf = new Map((rows ?? []).map((r) => [r.pid, r.startedAt ?? null]));
   // A tolerance, not equality: `ps` gives elapsed time, so a start is the read clock minus it and wobbles between reads (as in launcherWatch).
@@ -108,7 +108,7 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, now, kill })
   }
   if (failed.length) return { ok: false, why: `${sig} failed for ${failed.join(', ')}` };
   if (!rows) return { ok: false, why: `the process table could not be read, so ${rootAlive ? `only the root (${pid}) was signalled` : 'nothing could be signalled safely'}; its descendants may still be running` };
-  if (!showsTree(rows)) return { ok: false, why: `the process table did not show the root (${pid}), so only it was signalled; its descendants may still be running` };
+  if (!showsTree(rows)) return { ok: false, why: `the process table did not show the live root (${pid}), so its tree could not be walked; workers started since may still be running` };
   return { ok: true };
 }
 

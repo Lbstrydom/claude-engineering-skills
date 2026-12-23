@@ -363,7 +363,7 @@ describe('a bad look at the process table must not orphan the tree', () => {
     const { r, killed, n } = stopWith([[{ pid: 99, ppid: 1 }]]);
     assert.deepEqual([killed, n], [[10], 3]);
     assert.equal(r.ok, false);
-    assert.match(r.why, /did not show the root \(10\).*may still be running/);
+    assert.match(r.why, /did not show the live root \(10\).*may still be running/);
   });
 
   it('workers found earlier do not excuse a read that misses the live root', () => {
@@ -372,6 +372,13 @@ describe('a bad look at the process table must not orphan the tree', () => {
     const again = stopWith([[{ pid: 11, ppid: 10 }], later], { force: true, known: known() });
     assert.deepEqual([again.r, [...again.killed].sort(), again.n], [{ ok: true }, [10, 11, 12], 2]);
     assert.equal(stopWith([[{ pid: 11, ppid: 10 }]], { force: true, known: known() }).r.ok, false);
+  });
+
+  it('a read that shows a known worker but not the root is still used when the next reads fail', () => {
+    const { r, killed } = stopWith([[{ pid: 11, ppid: 10 }], null, null], { force: true, known: new Map([[11, null]]) });
+    assert.deepEqual(killed, [11, 10]);
+    assert.equal(r.ok, false);
+    assert.match(r.why, /workers started since may still be running/);
   });
 
   it('a read that hangs until its own timeout is not repeated', () => {
@@ -389,15 +396,19 @@ describe('a bad look at the process table must not orphan the tree', () => {
       const readTable = (pid) => () => { const rows = readProcessTable(); return reads++ === 0 ? spoil(rows, pid) : rows; };
       const done = runChild({ cmd: NODE, args: ['-e', script], ownGroup: false, signal: ac.signal, graceMs: 5_000, stdio: 'ignore', platform: 'linux',
         stop: (pid, o) => stopTree(pid, { ...o, platform: 'linux', readTable: readTable(pid) }) });
-      assert.equal(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').length > 0), true);
-      const worker = Number(fs.readFileSync(pidFile, 'utf8'));
+      let worker = 0;
       try {
+        assert.equal(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').length > 0), true);
+        worker = Number(fs.readFileSync(pidFile, 'utf8'));
         assert.equal(alive(worker), true, 'vacuous-pass guard: the worker runs before the stop');
         ac.abort();
         const r = await done;
         assert.equal(await until(() => !alive(worker), 5_000), true, 'the worker outlived the stop');
         assert.equal(r.stopFailed, undefined);
-      } finally { try { process.kill(worker, 'SIGKILL'); } catch { /* gone */ } }
+      } finally {
+        ac.abort(); await done;
+        if (worker) try { process.kill(worker, 'SIGKILL'); } catch { /* gone */ }
+      }
     });
   }
 });
