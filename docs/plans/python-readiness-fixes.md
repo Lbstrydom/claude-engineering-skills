@@ -103,7 +103,7 @@ change in any runner. The directory is already gitignored and upstream-owned.
 - **Prerequisite**: move `dependency-cruiser` and `ts-morph` to `dependencies` in this repo. They are runtime imports of
   the bundle; a test pins "every bundle package is a production dependency". The installer's own `--omit=dev` bundle
   gains them too.
-- **Which home** (`runtimeHome(repoRoot)`, one oracle): a private manifest already there → private (sticky, so adding a
+- **Which home** (`runtimeHome(repoRoot)`, one oracle): a private manifest or a `node_modules` already there → private (sticky, so adding a
   `package.json` later cannot leave a stale shadow in front of the root's packages); else a root `package.json` →
   the consumer's own; else private. A `package.json` that exists but does not parse still means "the consumer's own".
 - **What is written** (three files, through `writeConsumerFile`, which contains the destination):
@@ -116,7 +116,8 @@ change in any runner. The directory is already gitignored and upstream-owned.
   capped by `installTimeouts()`. The options are command-line flags because an inherited `npm_config_*` variable outranks
   a project `.npmrc`. `--no-bin-links` matters: `.bin` symlinks would make the worktree hydrator refuse the tree on POSIX.
 - **Publish by rename**, only after the staged tree verifies: move the old `node_modules` to `.runtime-previous`, move the staged one in
-  (put the old one back if that fails), write the three files, delete the old tree and the staging directory. npm therefore
+  (put the old one back if that fails). `package.json` is written before the modules move, because it is the ownership mark:
+  a `package.json` or `node_modules` found there without it is refused, never replaced. The lock is written last. Then delete the old tree and the staging directory. npm therefore
   never writes through an existing path, a linked `node_modules` is moved as a link and never followed, and a failed or
   offline update leaves the previous runtime working.
 - **Recovery needs no journal**, because each interruption point leaves a state the next sync can tell apart. First step of
@@ -131,7 +132,7 @@ change in any runner. The directory is already gitignored and upstream-owned.
   (an extra one is allowed only if the lock lists it as optional), and each required bundle package has its
   `package.json` on disk. "Nothing to do" additionally needs the three files byte-identical to what would be written, so
   a removed, added or bumped package, or a changed integrity hash, reinstalls, and an unchanged re-sync installs nothing.
-  Installed file contents are not re-hashed; npm verified them at install, as in every other consumer.
+  Every recorded package must also have its `package.json` on disk. Installed file contents are not re-hashed; npm verified them at install, as in every other consumer.
 - **Failure**: the sync reports the reason, the retry (re-run the same sync command, which takes the lock and applies the same
   options), whether an older runtime is still in place, that the skill markdown still works, and counts an error
   (non-zero exit). Dry run only says what it would do.
@@ -176,6 +177,9 @@ Four entries, all `langGuard: /\.pyi?$/`:
 
 The existing `disabled-assertion` pattern has no language guard and matches any `.skip(`, so it would still flag a Python skip
 WITH a reason; it stops applying to Python files, where `py-skip-no-reason` replaces it.
+
+Known miss: `verify = False` alone on a line with no comma or parenthesis. In an edit snippet it is the same text as an
+ordinary assignment, which must stay silent.
 
 `# noqa` and `pylint: disable` already exist. `time.sleep` is deliberately not a pattern: it is ordinary in polling and
 rate-limit code, and the JS twin does not flag `setTimeout` either. The hook's existing suppression comment applies.

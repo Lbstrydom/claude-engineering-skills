@@ -99,6 +99,7 @@ describe('runtimeHome', () => {
     ['unparseable root package.json', { 'package.json': '{ nope' }, 'consumer'],
     ['private manifest only', { [`${TOOL}/package.json`]: manifest(RUNTIME_MANIFEST_NAME) }, 'private'],
     ['private manifest, root package.json added later', { 'package.json': manifest('app'), [`${TOOL}/package.json`]: manifest(RUNTIME_MANIFEST_NAME) }, 'private'],
+    ['private manifest lost, its node_modules still shadows the root', { 'package.json': manifest('app'), [`${TOOL}/node_modules/a/index.js`]: '' }, 'private'],
     ['someone else\'s manifest in the tooling dir', { 'package.json': manifest('app'), [`${TOOL}/package.json`]: manifest('other') }, 'consumer'],
   ];
   for (const [name, files, kind] of rows) {
@@ -178,7 +179,7 @@ describe('ensurePrivateRuntime — what counts as installed', () => {
       const { consumer } = installed();
       const r = run(consumer, source({ a: '1.0.1' }), { install });
       assert.equal(r.action, 'failed');
-      assert.equal(r.previousKept, true);
+      assert.equal(r.runtimeInPlace, true);
       assert.match(r.reason, reason);
       assert.equal(readText(consumer, `${TOOL}/node_modules/OLD`), 'old');
       noLeftovers(consumer);
@@ -188,7 +189,7 @@ describe('ensurePrivateRuntime — what counts as installed', () => {
   it('a killed install is reported as timed out', () => {
     const r = run(tmp(), source(), { install: () => { throw Object.assign(new Error('killed'), { code: 'ETIMEDOUT' }); } });
     assert.equal(r.action, 'timed-out');
-    assert.equal(r.previousKept, false);
+    assert.equal(r.runtimeInPlace, false);
   });
 
   it('never throws, and the report names the retry and what still works', () => {
@@ -243,7 +244,7 @@ describe('ensurePrivateRuntime — every interruption point', () => {
     fs.renameSync(toolPath(consumer, 'node_modules'), toolPath(consumer, '.runtime-previous'));
     const r = run(consumer, bumped(), { install: offline });
     assert.equal(r.action, 'failed');
-    assert.equal(r.previousKept, true);
+    assert.equal(r.runtimeInPlace, true);
     assert.equal(readText(consumer, `${TOOL}/node_modules/OLD`), 'old');
     noLeftovers(consumer);
   });
@@ -275,7 +276,7 @@ describe('ensurePrivateRuntime — every interruption point', () => {
     };
     const r = run(consumer, bumped(), { install: fakeCi({ a: '2.0.0' }).install, rename });
     assert.equal(r.action, 'failed');
-    assert.equal(r.previousKept, true);
+    assert.equal(r.runtimeInPlace, true);
     assert.equal(readText(consumer, `${TOOL}/node_modules/OLD`), 'old');
     noLeftovers(consumer);
   });
@@ -284,16 +285,55 @@ describe('ensurePrivateRuntime — every interruption point', () => {
     const { consumer } = installed();
     const next = bumped();
     const write = (root, rel, content) => {
-      if (rel === `${TOOL}/package.json`) throw new Error('write refused');
+      if (rel === `${TOOL}/package-lock.json`) throw new Error('write refused');
       return writeConsumerFile(root, rel, content);
     };
     const r = run(consumer, next, { install: fakeCi({ a: '2.0.0' }).install, write });
     assert.equal(r.action, 'failed');
     assert.match(r.reason, /write refused/);
-    assert.equal(r.previousKept, false);
+    assert.equal(r.runtimeInPlace, true);
     assert.equal(run(consumer, next, { install: fakeCi({ a: '2.0.0' }).install }).action, 'installed');
     assert.equal(assessRuntime(path.join(consumer, TOOL), { lock: JSON.parse(buildRuntimeFiles(next)['package-lock.json']) }).complete, true);
     noLeftovers(consumer);
+  });
+});
+
+describe('ensurePrivateRuntime — only replaces what it wrote', () => {
+  const rows = {
+    'a node_modules with no manifest': { 'node_modules/mine/index.js': 'mine' },
+    'a manifest with another name': { 'package.json': { name: 'other' } },
+    'a set-aside tree with no manifest': { '.runtime-previous/mine/index.js': 'mine' },
+    'an unreadable manifest': { 'package.json': '{ nope', 'node_modules/mine/index.js': 'mine' },
+  };
+  for (const [name, files] of Object.entries(rows)) {
+    it(`${name}: refused before npm runs, untouched, and named`, () => {
+      const consumer = tmp();
+      for (const [rel, body] of Object.entries(files)) put(consumer, `${TOOL}/${rel}`, body);
+      const contents = () => Object.keys(files).map((rel) => readText(consumer, `${TOOL}/${rel}`));
+      const before = contents();
+      const ci = fakeCi();
+      const r = run(consumer, source(), { install: ci.install });
+      assert.equal(r.action, 'failed');
+      assert.match(r.reason, /did not write; move or delete/);
+      assert.equal(ci.calls.length, 0);
+      assert.deepEqual(contents(), before);
+    });
+  }
+
+  it('the first install, stopped before the modules land, is still recognised as ours', () => {
+    const consumer = tmp();
+    const sourceRoot = source();
+    const rename = () => { throw Object.assign(new Error('disk says no'), { code: 'EIO' }); };
+    assert.equal(run(consumer, sourceRoot, { rename }).action, 'failed');
+    assert.equal(run(consumer, sourceRoot).action, 'installed');
+  });
+
+  it('a package whose files were deleted is noticed even though the npm record lists it', () => {
+    const { consumer, sourceRoot } = installed();
+    fs.unlinkSync(path.join(consumer, TOOL, 'node_modules/a/package.json'));
+    const ci = fakeCi();
+    assert.equal(run(consumer, sourceRoot, { install: ci.install }).action, 'installed');
+    assert.equal(ci.calls.length, 1);
   });
 });
 
@@ -304,10 +344,20 @@ describe('ensurePrivateRuntime — links are never followed', () => {
     put(outside, 'keep.txt', 'mine');
     fs.mkdirSync(path.join(consumer, TOOL), { recursive: true });
     dirLink(outside, path.join(consumer, TOOL, 'node_modules'));
+    put(consumer, `${TOOL}/package.json`, { name: RUNTIME_MANIFEST_NAME });
     assert.equal(run(consumer, source()).action, 'installed');
     assert.deepEqual(fs.readdirSync(outside), ['keep.txt']);
     assert.equal(fs.lstatSync(path.join(consumer, TOOL, 'node_modules')).isSymbolicLink(), false);
     noLeftovers(consumer);
+  });
+
+  it('a linked staging directory: whatever it points at is unchanged', () => {
+    const { consumer } = installed();
+    const outside = tmp('runtime-outside-');
+    put(outside, 'keep.txt', 'mine');
+    dirLink(outside, path.join(consumer, TOOL, '.runtime-staging'));
+    run(consumer, source({ a: '2.0.0' }), { install: fakeCi({ a: '2.0.0' }).install });
+    assert.deepEqual(fs.readdirSync(outside), ['keep.txt']);
   });
 
   it('a linked tooling dir is refused before npm runs', () => {

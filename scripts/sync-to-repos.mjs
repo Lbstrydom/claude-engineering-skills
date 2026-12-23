@@ -759,7 +759,7 @@ async function main() {
     if (runtime.tier === 2) {
       console.log(`  ${Y}tier 2${X}   no package.json — the audit runtime installs privately in ${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/`);
     } else if (!runtime.hasNodeModules) {
-      console.log(`  ${Y}tier 1${X}   package.json present but no node_modules — run \`npm install\` in the consumer before using the .mjs half`);
+      console.log(`  ${Y}tier 1${X}   package.json present but no node_modules — install its dependencies before using the .mjs half`);
     }
 
     // ── Pre-flight: Azure embedding deployment (advisory) ─────────────────

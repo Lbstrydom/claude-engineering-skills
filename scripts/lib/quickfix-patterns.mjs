@@ -272,7 +272,7 @@ export const PATTERNS = Object.freeze([
     // `verify=False` as an argument (after `(`/`,`, or alone on its own line), or the unverified ssl helpers.
     regex: new RegExp(
       PY_CODE + String.raw`(?:[(,][ \t]*verify[ \t]*=[ \t]*False\b|\bssl\.(?:_create_unverified_context|CERT_NONE)\b)`
-      + String.raw`|^[ \t]*verify=False[ \t]*(?:[,)]|\r?$)`,
+      + String.raw`|^[ \t]+(?:verify[ \t]*=[ \t]*False[ \t]*[,)]|verify=False[ \t]*\r?$)`,
     ),
     suggestion: 'TLS certificate verification is off, so the connection can be intercepted. Keep it on; point `verify=` at a CA bundle if needed.',
     langGuard: PY_FILE,

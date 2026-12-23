@@ -25,16 +25,19 @@ export function hasPrivateRuntime(repoRoot) {
 }
 
 /**
- * An existing private runtime stays private: a package.json added later must not
- * leave it shadowing the root's packages. Otherwise a root package.json, even an
- * unparseable one, means the consumer manages its own.
+ * A `node_modules` in the tooling dir is what the runners load, whatever the root
+ * holds, so the home stays private while one is there, even if its manifest is
+ * gone. Otherwise a root package.json, even an unparseable one, means the consumer
+ * manages its own.
  *
  * @param {string} repoRoot
  * @returns {{kind: 'private'|'consumer', dir: string}}
  */
 export function runtimeHome(repoRoot) {
-  const ownsDeps = !hasPrivateRuntime(repoRoot) && fs.existsSync(path.join(repoRoot, 'package.json'));
+  const tooling = path.join(repoRoot, LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR);
+  const shadowed = hasPrivateRuntime(repoRoot) || fs.existsSync(path.join(tooling, 'node_modules'));
+  const ownsDeps = !shadowed && fs.existsSync(path.join(repoRoot, 'package.json'));
   return ownsDeps
     ? { kind: 'consumer', dir: repoRoot }
-    : { kind: 'private', dir: path.join(repoRoot, LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR) };
+    : { kind: 'private', dir: tooling };
 }

@@ -647,12 +647,12 @@ describe('Python patterns (docs/plans/python-readiness-fixes.md, Fix 4)', () => 
     'py-tls-verify-disabled': {
       severity: 'high',
       hit: [
-        'requests.get(u, verify=False)', 'httpx.Client(verify = False)', '    verify=False,', '    verify=False\r',
+        'requests.get(u, verify=False)', 'httpx.Client(verify = False)', '    verify=False,', '    verify=False\r', '    verify = False,', '    verify = False)',
         'requests.get("https://x/#a", verify=False)', 'ctx = ssl._create_unverified_context()', 'ctx.verify_mode = ssl.CERT_NONE',
       ],
       silent: [
         'requests.get(u, verify=True)', 'requests.get(u, verify=ca_path)', 'if verify == False:', 'f(should_verify=False)',
-        'verify = False', '# requests.get(u, verify=False)', 'x = 1  # then call get(u, verify=False)',
+        'verify = False', 'verify=False', '# requests.get(u, verify=False)', 'x = 1  # then call get(u, verify=False)',
         'msg = "never pass (verify=False)"', 'Do not pass verify=False here.', '# ssl.CERT_NONE is unsafe',
       ],
     },

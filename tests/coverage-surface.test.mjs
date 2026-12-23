@@ -168,6 +168,13 @@ describe('a tool that did not run is named beside the verdict', () => {
     assert.equal(formatCoverageSuffix(withTools([{ id: 'ruff', status: 'no_tool' }])), 'tools not run: ruff (no_tool)');
   });
 
+  it('the reason shown belongs to the project that set the status, not to an earlier one', () => {
+    const cov = withTools([{ id: 'tsc', status: 'failed', projects: [{ status: 'no_project', reason: 'no tsconfig' }, { status: 'failed', reason: 'boom' }] }]);
+    assert.equal(formatCoverageSuffix(cov), 'tools not run: tsc (failed: boom)');
+    cov.tools[0].projects[1].reason = null;
+    assert.equal(formatCoverageSuffix(cov), 'tools not run: tsc (failed)');
+  });
+
   it('a long reason is capped', () => {
     const got = formatCoverageSuffix(withTools([tool('ruff', 'failed', 'x'.repeat(500))]));
     assert.match(got, /x{160}… \(truncated\)\)$/);

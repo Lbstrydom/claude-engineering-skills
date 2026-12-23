@@ -59,7 +59,7 @@ function boundedReason(text) {
 export function toolsNotRunLine(cov) {
   const tools = Array.isArray(cov?.tools) ? cov.tools : [];
   const named = tools.filter((t) => t && !['ok', 'not_applicable'].includes(t.status)).map((t) => {
-    const reason = (Array.isArray(t.projects) ? t.projects : []).map((p) => p?.reason).find(Boolean);
+    const reason = (Array.isArray(t.projects) ? t.projects : []).find((p) => p?.reason && p.status === t.status)?.reason;
     return `${oneLine(t.id ?? 'unknown-tool')} (${oneLine(t.status)}${reason ? `: ${boundedReason(reason)}` : ''})`;
   });
   return named.length ? `tools not run: ${named.join(', ')}` : '';

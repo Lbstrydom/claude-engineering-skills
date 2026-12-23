@@ -21,7 +21,7 @@ import { LAYOUT_CONSTANTS } from '../sync-path-map.mjs';
 import { assertContainedDestination } from './safe-destination.mjs';
 import { readBundleDeps } from './bundle-deps.mjs';
 import { installTimeouts, isInstallTimeout } from './deps.mjs';
-import { RUNTIME_MANIFEST_NAME, runtimeHome } from './runtime-home.mjs';
+import { RUNTIME_MANIFEST_NAME, hasPrivateRuntime, runtimeHome } from './runtime-home.mjs';
 
 const TOOL = LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR;
 const STAGING = `${TOOL}/.runtime-staging`;
@@ -80,8 +80,9 @@ export function assessRuntime(dir, { lock, required = [] }) {
     if (!want || (want.dev === true && !optional(want))) problems.push(`${key} is not in the production set`);
     else if (want.version !== entry.version) problems.push(`${key} is ${entry.version}, the lock says ${want.version}`);
   }
-  for (const name of required) {
-    if (!fs.existsSync(path.join(dir, 'node_modules', name, 'package.json'))) problems.push(`${name} has no package.json on disk`);
+  // The record says what npm meant to write; an interrupted install or a later deletion leaves a package without its manifest.
+  for (const key of new Set([...Object.keys(installed), ...required.map((name) => `node_modules/${name}`)])) {
+    if (key && !fs.existsSync(path.join(dir, key, 'package.json'))) problems.push(`${key} has no package.json on disk`);
   }
   if (!problems.length) return { complete: true, reason: null };
   return { complete: false, reason: `${problems[0]}${problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}` };
@@ -127,20 +128,25 @@ const tryRemove = (abs) => { try { remove(abs); } catch { /* the next run's firs
  * @param {typeof fs.renameSync} [opts.rename]
  * @param {typeof writeConsumerFile} [opts.write]
  * @returns {{action: 'installed'|'already-satisfied'|'would-install'|'failed'|'timed-out',
- *   reason: string|null, previousKept: boolean}}
+ *   reason: string|null, runtimeInPlace: boolean}}
  */
 export function ensurePrivateRuntime(repoRoot, {
   sourceRoot, dryRun = false, install = npmCi, timeoutMs, onReplace = () => {},
   rename = fs.renameSync, write = writeConsumerFile,
 }) {
   const move = (from, to) => retrySync(() => rename(from, to), { maxRetries: 5, retryDelayMs: 100 });
-  let previousKept = false;
+  let runtimeInPlace = false;
   let staging = null;
-  const result = (action, reason = null) => ({ action, reason, previousKept });
+  const result = (action, reason = null) => ({ action, reason, runtimeInPlace });
   try {
     const dir = assertContainedDestination({ root: repoRoot, relPath: TOOL });
     const modules = leaf(repoRoot, MODULES);
     const previous = leaf(repoRoot, PREVIOUS);
+    // The manifest is written before node_modules and names the owner, so entries without it are not ours to replace.
+    const strangers = ['package.json', 'node_modules', '.runtime-previous'].filter((name) => lstat(path.join(dir, name)));
+    if (strangers.length && !hasPrivateRuntime(repoRoot)) {
+      return result('failed', `${TOOL}/ holds ${strangers.join(' and ')} that this sync did not write; move or delete ${strangers.length > 1 ? 'them' : 'it'} first`);
+    }
     const files = buildRuntimeFiles(sourceRoot);
     const expected = {
       lock: JSON.parse(files['package-lock.json']),
@@ -152,7 +158,7 @@ export function ensurePrivateRuntime(repoRoot, {
       if (lstat(modules)) remove(previous);
       else move(previous, modules);
     }
-    previousKept = Boolean(lstat(modules));
+    runtimeInPlace = Boolean(lstat(modules));
 
     const same = (name) => {
       try { return fs.readFileSync(path.join(dir, name), 'utf-8') === files[name]; } catch { return false; }
@@ -160,7 +166,7 @@ export function ensurePrivateRuntime(repoRoot, {
     const current = assessRuntime(dir, expected);
     const changed = Object.keys(files).filter((name) => !same(name));
     if (current.complete && !changed.length) return result('already-satisfied');
-    if (dryRun) return result('would-install', !previousKept ? 'no runtime installed yet' : current.reason ?? `${changed.join(', ')} changed`);
+    if (dryRun) return result('would-install', !runtimeInPlace ? 'no runtime installed yet' : current.reason ?? `${changed.join(', ')} changed`);
 
     staging = assertContainedDestination({ root: repoRoot, relPath: STAGING });
     remove(staging);
@@ -175,18 +181,22 @@ export function ensurePrivateRuntime(repoRoot, {
       return result('failed', thrown ? firstUsefulLine(thrown) : staged.reason);
     }
 
-    if (previousKept) {
+    // The manifest first (it claims what follows), the lock last (until it matches, the next run rebuilds).
+    const publish = (name) => write(repoRoot, `${TOOL}/${name}`, files[name]);
+    publish('package.json');
+    if (runtimeInPlace) {
       onReplace();
       move(modules, previous);
     }
     try {
       move(path.join(staging, 'node_modules'), modules);
     } catch (err) {
-      if (previousKept) move(previous, modules);
+      if (runtimeInPlace) move(previous, modules);
       throw err;
     }
-    previousKept = false;
-    for (const [name, content] of Object.entries(files)) write(repoRoot, `${TOOL}/${name}`, content);
+    runtimeInPlace = true;
+    publish('.npmrc');
+    publish('package-lock.json');
     tryRemove(previous);
     return result('installed');
   } catch (err) {
@@ -214,7 +224,7 @@ export function syncPrivateRuntime(repoRoot, { log = console.log, colors = {}, .
   const failed = r.action === 'failed' || r.action === 'timed-out';
   if (failed) {
     log(`  ${R}runtime ${r.action}${X} ${D}${r.reason}${X}`);
-    log(`  ${D}  The skill markdown still works; the .mjs tools ${r.previousKept ? 'keep running on the older runtime, which is still in place' : 'cannot run yet'}.${X}`);
+    log(`  ${D}  The skill markdown still works; the .mjs tools ${r.runtimeInPlace ? 'keep running on the runtime that is in place' : 'cannot run yet'}.${X}`);
     log(`  ${D}  Retry: check that npm can reach its registry, then re-run the same sync or install command.${X}`);
   } else if (r.action === 'would-install') {
     log(`  ${Y}runtime${X}  would install the private audit runtime in ${TOOL}/ (${r.reason})`);

@@ -95,6 +95,10 @@ Python repo is a lie about the project that every future reader has to decode.
 - **Offline or failed install.** The sync exits non-zero and says why. The skill
   markdown still works, and an older runtime stays in place. Retry by re-running
   the same sync or install command.
+- **A damaged runtime.** The sync checks that every installed package is there, not the
+  contents of each file. If an import fails inside
+  `scripts/.claude-skills/node_modules`, delete that folder and re-run the sync. The
+  same applies when the sync says the folder holds something it did not write.
 - **Do not run an audit while the runtime is being replaced.** Audits take no
   lock; the sync prints a note when it replaces one.
 - **Linked worktrees** get a copy when you hydrate them (`skills:hydrate`).
