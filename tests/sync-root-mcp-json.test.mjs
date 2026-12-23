@@ -22,6 +22,7 @@ import { runGates } from '../scripts/lib/sync-isolation-verify.mjs';
 import { SyncManifestSchema } from '../scripts/lib/sync-manifest.mjs';
 import { renderConsumerMcp, planRootMcp } from '../scripts/lib/sync-mcp-optin.mjs';
 import { validateOverrides } from '../scripts/lib/sync-overrides.mjs';
+import { seedInstalledDeps } from './helpers/consumer-fixture.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const SRC = fs.readFileSync(path.join(REPO_ROOT, '.mcp.json'), 'utf8');
@@ -336,7 +337,12 @@ describe('root .mcp.json is OPT-IN per consumer and never launches by a network 
   });
 
   it('opted in but nothing pinned: neither MCP file is shipped and gate 10 is not-applicable (never a pass)', () => withTmp(
-    (tmp) => fs.writeFileSync(path.join(tmp, '.sync-overrides.json'), JSON.stringify(OPT_IN)),
+    (tmp) => {
+      fs.writeFileSync(path.join(tmp, '.sync-overrides.json'), JSON.stringify(OPT_IN));
+      // Without a package.json the sync would install the private audit runtime for real.
+      fs.writeFileSync(path.join(tmp, 'package.json'), '{"name":"consumer"}');
+      seedInstalledDeps(tmp);
+    },
     (tmp, out) => {
       assert.ok(!fs.existsSync(path.join(tmp, '.mcp.json')));
       assert.ok(!fs.existsSync(path.join(tmp, '.vscode', 'mcp.json')));

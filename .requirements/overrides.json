@@ -6,5 +6,9 @@
   "REQ-correctness-9cda66b1": {
     "assertion": "A paired CLAUDE.md without an AGENTS.md import, or the declared and hash-matched slim import, in its first 30 lines produces an import error.",
     "note": "Reworded 2026-12-17 with the slim-instructions trial (docs/plans/slim-instructions-trial.md §3.1, decision L2). Tests: tests/check-context-drift-slim-import.test.mjs."
+  },
+  "REQ-persistence-e56d5956": {
+    "assertion": "Gate 2C fails for unclaimed files in the tooling tree, except the manifest, the ownership watermark and, while the package.json there names the private audit runtime, that runtime's entries.",
+    "note": "Reworded 2026-12-23 for the private audit runtime (docs/plans/python-readiness-fixes.md, fix 2). Tests: tests/sync-isolation-orphans.test.mjs."
   }
 }

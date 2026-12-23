@@ -38,6 +38,13 @@ describe('consumer dependency contract', () => {
     assert.ok(bundleDeps().length >= 10, `expected a real dep set, got ${bundleDeps().length}`);
   });
 
+  it('every bundle package is a production dependency of this repo', () => {
+    // `npm ci --omit=dev` (the installer, the private runtime) must be able to run the bundle.
+    const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
+    const missing = bundleDeps().filter((name) => !pkg.dependencies?.[name]);
+    assert.deepEqual(missing, []);
+  });
+
   it('includes the packages whose absence broke a consumer (upstream#57)', () => {
     const deps = bundleDeps();
     for (const pkg of ['@babel/parser', '@babel/traverse']) {

@@ -15,6 +15,6 @@
     "scripts/lib/upstream/commands.mjs": 1090,
     "scripts/openai-audit.mjs": 1321,
     "scripts/setup-postgres.mjs": 1364,
-    "scripts/sync-to-repos.mjs": 1801
+    "scripts/sync-to-repos.mjs": 1778
   }
 }

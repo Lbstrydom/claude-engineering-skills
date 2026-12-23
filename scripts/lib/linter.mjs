@@ -44,6 +44,7 @@ import { getRuleMetadata } from './rule-metadata.mjs';
 import { toolRunConfig } from './tool-run-config.mjs';
 import { worstToolState } from './tool-states.mjs';
 import { resolveSpawnTarget } from './spawn-target.mjs';
+import { venvToolCandidates } from './venv-tools.mjs';
 import { oneLine } from './coverage-format.mjs';
 import { NON_LLM_FINDING_TAGS } from './finding-tags.mjs';
 
@@ -136,6 +137,18 @@ export function isToolAvailable([command, args = []]) {
   }
 }
 
+/**
+ * The executable to run: for a `projectEnv` tool, the first project-environment copy that answers the probe; else the
+ * bare command on PATH. null when neither answers.
+ */
+function resolveExecutable(toolConfig) {
+  if (toolConfig.projectEnv) {
+    const local = venvToolCandidates(toolConfig.command).find((c) => isToolAvailable([c, toolConfig.availabilityProbe[1]]));
+    if (local) return local;
+  }
+  return isToolAvailable(toolConfig.availabilityProbe) ? toolConfig.command : null;
+}
+
 // ── Tool Execution ───────────────────────────────────────────────────────────
 
 /**
@@ -154,7 +167,8 @@ export function runTool(toolConfig, auditedFiles, profileId, attempted = new Set
   const toolKind = toolConfig.kind;
   attempted.add(toolId);
 
-  if (!isToolAvailable(toolConfig.availabilityProbe)) {
+  const executable = resolveExecutable(toolConfig);
+  if (!executable) {
     if (toolConfig.fallback && attempted.has(toolConfig.fallback.id)) {
       // A self-referencing or cyclic fallback graph is a configuration bug: fail the tool, never recurse forever.
       return toolFailure(toolConfig, profileId, startMs, `fallback cycle: ${[...attempted, toolConfig.fallback.id].join(' -> ')}`);
@@ -164,7 +178,9 @@ export function runTool(toolConfig, auditedFiles, profileId, attempted = new Set
       return runTool(toolConfig.fallback, auditedFiles, profileId, attempted);
     }
     process.stderr.write(`  [tool] ${profileId}/${toolId} not available — skipping\n`);
-    return { status: 'no_tool', findings: [], usage: { files: 0 }, latencyMs: 0, stderr: '', toolId, toolKind };
+    const looked = toolConfig.projectEnv ? 'not found in .venv, venv or on PATH' : 'not installed';
+    const reason = attempted.size > 1 ? `${[...attempted].join(', ')}: ${looked}` : looked;
+    return { status: 'no_tool', findings: [], usage: { files: 0 }, latencyMs: 0, stderr: reason, toolId, toolKind };
   }
 
   const parser = PARSERS[toolConfig.parser];
@@ -193,10 +209,11 @@ export function runTool(toolConfig, auditedFiles, profileId, attempted = new Set
     args = [...toolConfig.args.slice(0, -1), '--', ...existing];
   }
 
-  process.stderr.write(`  [tool] ${profileId}/${toolId}: executing ${toolConfig.command} ${oneLine(args.join(' '))}\n`);
+  const shown = path.isAbsolute(executable) ? path.relative(process.cwd(), executable).replaceAll('\\', '/') : executable;
+  process.stderr.write(`  [tool] ${profileId}/${toolId}: executing ${shown} ${oneLine(args.join(' '))}\n`);
 
   try {
-    const stdout = _execFileSync(toolConfig.command, args, {
+    const stdout = _execFileSync(executable, args, {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'pipe'],
       timeout: TOOL_TIMEOUT_MS,

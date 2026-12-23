@@ -188350,7 +188350,7 @@
     },
     {
       "id": "REQ-persistence-e56d5956",
-      "assertion": "Gate 2C fails for unclaimed regular files in the isolated tooling tree, except the manifest and ownership watermark.",
+      "assertion": "Gate 2C fails for unclaimed files in the tooling tree, except the manifest, the ownership watermark and, while the package.json there names the private audit runtime, that runtime's entries.",
       "kind": "persistence",
       "checkable": true,
       "provenance": [

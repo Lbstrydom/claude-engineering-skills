@@ -131,3 +131,29 @@ describe('gate 2C — declared non-manifest files', () => {
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
 });
 });
+
+describe('gate 2C — the private audit runtime', () => {
+  const entries = [
+    'package-lock.json', '.npmrc', 'node_modules/.package-lock.json', 'node_modules/zod/index.js',
+    '.runtime-staging/package.json', '.runtime-previous/zod/index.js',
+  ];
+  function tree(name) {
+    writeFile(root, `${TOOL_DIR}/a.mjs`, '1\n');
+    const manifest = manifestFor([`${TOOL_DIR}/a.mjs`]);
+    writeFile(root, `${TOOL_DIR}/package.json`, JSON.stringify({ name }));
+    for (const rel of entries) writeFile(root, `${TOOL_DIR}/${rel}`, 'x\n');
+    writeFile(root, `${TOOL_DIR}/stray.mjs`, '2\n');
+    return manifest;
+  }
+
+  it('with the runtime manifest, only the stray file is an orphan', () => {
+    const res = gate2C(root, tree('claude-engineering-skills-runtime'));
+    assert.deepEqual(res.details.orphans, [`${TOOL_DIR}/stray.mjs`]);
+  });
+
+  it('without it, every one of them is an orphan', () => {
+    const res = gate2C(root, tree('something-else'));
+    assert.deepEqual(res.details.orphans,
+      ['package.json', 'stray.mjs', ...entries].map((rel) => `${TOOL_DIR}/${rel}`).sort());
+  });
+});

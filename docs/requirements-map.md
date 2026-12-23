@@ -4221,7 +4221,7 @@ pie title Active invariants by kind
 | `REQ-persistence-e5049e98` | When artifactContext is present, the write schema requires its renderLine key and each attached artifact's character and redaction counts. | scripts/lib/brainstorm/schemas.mjs |
 | `REQ-persistence-e55f9ff3` | If the oldest entry cannot be outboxed at admission, it remains queued and the new decision is rejected with null. | scripts/lib/learning/decision-logger.mjs |
 | `REQ-persistence-e568b1f0` | Pruning candidates include matching runs completed before the cutoff and matching unfinished runs started before the cutoff. | scripts/lib/store/arch/refresh-runs.mjs |
-| `REQ-persistence-e56d5956` | Gate 2C fails for unclaimed regular files in the isolated tooling tree, except the manifest and ownership watermark. | scripts/lib/sync-isolation-verify.mjs |
+| `REQ-persistence-e56d5956` | Gate 2C fails for unclaimed files in the tooling tree, except the manifest, the ownership watermark and, while the package.json there names the private audit runtime, that runtime's entries. | scripts/lib/sync-isolation-verify.mjs |
 | `REQ-persistence-e6112ee4` | Matched pairs store file paths only in sharedFiles and all shared matching keys in sharedLoci. | scripts/lib/finding-match.mjs |
 | `REQ-persistence-e6a689f2` | An annotation event ID is generated before spooling and reused for the remote write and queued replay. | scripts/lib/upstream/commands.mjs |
 | `REQ-persistence-e6a83065` | When an embedding attempt fails but a prior embedding exists, refresh retains the prior embedding and its model and dimension. | scripts/security-memory/refresh-incidents.mjs |

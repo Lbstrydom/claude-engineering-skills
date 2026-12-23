@@ -4,6 +4,7 @@
  * would have let the storyline defect through: a summary line that printed a bare verdict over changed source
  * nobody had read.
  */
+import { coverageBlockFor } from '../scripts/lib/final-review/envelope.mjs';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -143,5 +144,44 @@ describe('parseNameStatusZ (the VCS change record; audit-plan R3-H1)', () => {
     assert.throws(() => parseNameStatusZ('R100\0old.cs\0'), /missing path/);
     assert.throws(() => parseNameStatusZ('M\0\0'), /empty path/);
     assert.throws(() => parseNameStatusZ('\0M\0a.cs\0'), /no status code/);
+  });
+});
+
+describe('a tool that did not run is named beside the verdict', () => {
+  const tool = (id, status, reason = null) => ({ id, status, projects: [{ path: null, kind: null, status, reason }] });
+  const withTools = (tools) => ({ ...covOf(['a.cs'], ['a.cs']), tools });
+  const line = (cov) => formatAuditSummaryLine({ ...base, verdict: 'PASS', coverage: cov });
+
+  it('no_tool and failed tools are named with their reasons, and it is not a convergence block', () => {
+    const got = line(withTools([tool('ruff', 'no_tool', 'not found in .venv, venv or on PATH'), tool('tsc', 'failed', 'boom\n`x`')]));
+    assert.equal(got, "Verdict: PASS | H:0 M:0 L:0 | 12s | tools not run: ruff (no_tool: not found in .venv, venv or on PATH), tsc (failed: boom?'x')");
+    assert.doesNotMatch(got, /not convergence evidence/);
+  });
+
+  it('tools that ran or did not apply print what was always printed', () => {
+    assert.equal(line(withTools([tool('ruff', 'ok'), tool('tsc', 'not_applicable')])), 'Verdict: PASS | H:0 M:0 L:0 | 12s');
+    assert.equal(line(withTools(undefined)), 'Verdict: PASS | H:0 M:0 L:0 | 12s');
+    assert.equal(line(withTools('junk')), 'Verdict: PASS | H:0 M:0 L:0 | 12s');
+  });
+
+  it('the reviewer projection (id and status only) is worded too', () => {
+    assert.equal(formatCoverageSuffix(withTools([{ id: 'ruff', status: 'no_tool' }])), 'tools not run: ruff (no_tool)');
+  });
+
+  it('a long reason is capped', () => {
+    const got = formatCoverageSuffix(withTools([tool('ruff', 'failed', 'x'.repeat(500))]));
+    assert.match(got, /x{160}… \(truncated\)\)$/);
+  });
+
+  it('it follows the waves part', () => {
+    const cov = { ...withTools([tool('ruff', 'no_tool', 'gone')]), waves: [{ id: 'duplication', state: 'unavailable', reason: 'r' }] };
+    assert.equal(formatCoverageSuffix(cov), 'skipped: duplication (r); tools not run: ruff (no_tool: gone)');
+  });
+
+  it('the final reviewer is told, without a "treat every file above as unreviewed" line when no file is listed', () => {
+    const cov = { ...withTools([{ id: 'ruff', status: 'no_tool' }]) };
+    const block = coverageBlockFor({ rounds: [{ _coverage: cov }] });
+    assert.match(block, /tools not run: ruff \(no_tool\)/);
+    assert.doesNotMatch(block, /Treat every file listed above/);
   });
 });

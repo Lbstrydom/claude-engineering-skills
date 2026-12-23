@@ -21,6 +21,8 @@ import crypto from 'node:crypto';
 import { execFileSync } from './lib/child-process.mjs';
 import { ensureAuditDeps } from './lib/install/deps.mjs';
 import { reportDeclaredBundleDeps } from './lib/install/bundle-deps.mjs';
+import { syncPrivateRuntime } from './lib/install/private-runtime.mjs';
+import { runtimeHome } from './lib/install/runtime-home.mjs';
 import {
   CONSUMER_REPOS, resolveAdHocTarget, canonicaliseRegistryTarget, localRegistryStatus,
 } from './lib/consumer-repos.mjs';
@@ -428,10 +430,8 @@ function unifiedDiff(srcPath, dstPath, relFile) {
  * (`.mjs`, whose imports resolve from the CONSUMER's own node_modules — the
  * exact set is derived by `requiredDeps()` in lib/install/deps.mjs, never
  * listed by hand here; an inline list is what drifted in upstream#57). A
- * consumer with no package.json is a
- * legitimate adopter of the first half only: the target language is irrelevant
- * to the skills' value (a Python diff audits as well as a TS one), but the
- * tooling half still needs a runtime.
+ * consumer with no package.json (tier 2) gets a private runtime in the tooling
+ * dir instead (lib/install/private-runtime.mjs).
  *
  * Deliberately advisory, never fatal — see the caller.
  *
@@ -755,34 +755,9 @@ async function main() {
     }
 
     // ── Pre-flight: adoption tier (advisory) ──────────────────────────────
-    // WARN, never abort. A Tier-2 consumer still gets a fully-working
-    // `.claude/skills/**` half; refusing the sync would withdraw value that
-    // works in order to punish a missing package.json. The failure this
-    // catches is SILENCE — pre-2026-07-20 a non-Node consumer got a green
-    // sync and an inert tooling tree, discoverable only by running something.
     const runtime = classifyConsumerRuntime(repo.path);
     if (runtime.tier === 2) {
-      console.log(`  ${Y}tier 2${X}   no package.json — skill markdown will work; the .mjs half will be INERT here`);
-      // Concrete, paste-able example — NOT a `<placeholder>`. PowerShell
-      // reserves `<`, so an angle-bracket command cannot be pasted at all
-      // (repo-wide operator-doc rule; this bit us twice before 2026-07-02).
-      //
-      // The example is deliberately `openai-audit` and NOT `arch:render`:
-      // Tier 2 means no package.json, which makes detectRepoStack return
-      // python/unknown, which makes symbol-index/refresh.mjs short-circuit on
-      // unsupported-stack — so an arch:render example would hand a Tier-2
-      // operator the ONE command that cannot work for them. (Field report
-      // 2026-07-20: that is exactly the loop a Python consumer ran.)
-      const srcPosix = SOURCE_ROOT.replaceAll('\\', '/');
-      console.log(`  ${D}Drive the tooling from THIS repo instead — run from the consumer's root:${X}`);
-      // "$PLAN_FILE" rather than a literal plan path: a non-existent
-      // docs/plans/*.md literal is a broken reference (check-docs-refs), and
-      // the marked-placeholder form the checker wants uses angle brackets,
-      // which PowerShell cannot paste. A shell var satisfies both — and is
-      // what install-prepush-hook.mjs already emits.
-      console.log(`  ${D}  AUDIT_ALLOW_FOREIGN_CWD=1 node ${srcPosix}/scripts/openai-audit.mjs code "$PLAN_FILE" --scope diff${X}`);
-      console.log(`  ${D}  Which lenses fit this repo: node ${srcPosix}/scripts/skills-fit-check.mjs --repo-root .${X}`);
-      console.log(`  ${D}  (see docs/runbooks/consumer-adoption.md § Runtime prerequisites)${X}`);
+      console.log(`  ${Y}tier 2${X}   no package.json — the audit runtime installs privately in ${LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR}/`);
     } else if (!runtime.hasNodeModules) {
       console.log(`  ${Y}tier 1${X}   package.json present but no node_modules — run \`npm install\` in the consumer before using the .mjs half`);
     }
@@ -1606,6 +1581,8 @@ async function main() {
     // Record the receipt + sidecar's own hashes too (patchManifestWithExtraHashes's header, /audit-code round 2 M1). The SAME list gc
     // skips (SYNC_RUN_ARTIFACTS): recorded here, they are in the next run's prior manifest without being payload, and are no orphans.
     if (!DRY_RUN && manifestWritten) patchManifestWithExtraHashes(priorManifestPath, SYNC_RUN_ARTIFACTS.map((rel) => ({ rel, abs: path.join(repo.path, rel) })));
+    // Inside the lock, so payload and private runtime (a repo with no package.json of its own) are one serialized step.
+    if (syncPrivateRuntime(repo.path, { sourceRoot: SOURCE_ROOT, dryRun: DRY_RUN, colors: { G, Y, R, D, X } }).failed) { repoErrors++; totalErrors++; }
     } finally { await lock?.release(); } // awaited: the file must be gone before this target is done
     const parts = [];
     if (repoNew > 0) parts.push(`${G}+${repoNew} new${X}`);
@@ -1641,7 +1618,7 @@ async function main() {
 
     // Post-sync deps: install what is ABSENT (ensureAuditDeps, idempotent), then name required packages
     // present but UNDECLARED — presence alone let picomatch crash storyline once pnpm pruned it. Warned only.
-    if (!DRY_RUN) {
+    if (!DRY_RUN && runtimeHome(repo.path).kind === 'consumer') {
       try {
         ensureAuditDeps(repo.path, { dryRun: false, quiet: false });
       } catch (err) {

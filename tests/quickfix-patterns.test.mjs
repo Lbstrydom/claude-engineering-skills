@@ -609,3 +609,81 @@ describe('AC63 §15.A — redact BEFORE truncate', () => {
     assert.ok(!todo.snippet.includes('sk-AAAAAAAAAAAAAAAAAA'), `snippet leaked secret: ${todo.snippet}`);
   });
 });
+
+describe('Python patterns (docs/plans/python-readiness-fixes.md, Fix 4)', () => {
+  const names = (src, filePath = 'a.py') => matchPatterns(src, { filePath }).map((m) => m.name);
+  const table = {
+    'py-swallowed-exception': {
+      severity: 'medium',
+      hit: [
+        'try:\n    f()\nexcept:\n    pass', 'except Exception:\n    pass', 'except BaseException:\n    ...', 'except Exception: pass',
+        'except: ...', '        except Exception as e:\n            pass', 'except (Exception):\n    pass',
+        'except (Exception) as exc: pass', 'try:\r\n    f()\r\nexcept Exception:\r\n    pass\r\n',
+        '    except Exception:\n\n        pass\n    finally:\n        close()', 'except Exception:\n    pass\n\nx = 1',
+      ],
+      silent: [
+        'except KeyError: pass', 'except Exception:\n    log.exception("x")', 'except Exception:\n    pass\n    count += 1',
+        'except Exception:\r\n    pass\r\n    count += 1\r\n', 'except Exception:\n    pass\n\n    # note\n    count += 1',
+        'except Exception:  # best effort\n    pass', 'except Exception:\n    pass  # best effort',
+        'except Exception:\n    # best effort\n    pass', 'except Exception: pass  # why', '# except: pass',
+        '# quickfix-hook:ignore\nexcept Exception:\n    pass', 'except Exception:  # quickfix-hook:ignore\n    pass',
+        'except ExceptionGroup:\n    pass', 'except Exception:\n    passed()',
+      ],
+    },
+    'py-type-ignore-no-code': {
+      severity: 'medium',
+      hit: ['x = f()  # type: ignore', 'x = f()  #type:ignore\r', '# type: ignore'],
+      silent: ['x = f()  # type: ignore[arg-type]', 'x = f()  # type: ignore  # stub is wrong', '# never write # type: ignore'],
+    },
+    'py-skip-no-reason': {
+      severity: 'medium',
+      hit: ['@pytest.mark.skip', '    @pytest.mark.skip()\r', '@unittest.skip', '@unittest.skip()', '    pytest.skip()', 'if x: pytest.skip()'],
+      silent: [
+        '@pytest.mark.skip(reason="flaky")', '@pytest.mark.skip("flaky")', '@unittest.skip("flaky")',
+        '@pytest.mark.skipif(win, reason="x")', 'pytest.skip("no db")', '# @pytest.mark.skip', '# pytest.skip()',
+        'Call pytest.skip() to skip.',
+      ],
+    },
+    'py-tls-verify-disabled': {
+      severity: 'high',
+      hit: [
+        'requests.get(u, verify=False)', 'httpx.Client(verify = False)', '    verify=False,', '    verify=False\r',
+        'requests.get("https://x/#a", verify=False)', 'ctx = ssl._create_unverified_context()', 'ctx.verify_mode = ssl.CERT_NONE',
+      ],
+      silent: [
+        'requests.get(u, verify=True)', 'requests.get(u, verify=ca_path)', 'if verify == False:', 'f(should_verify=False)',
+        'verify = False', '# requests.get(u, verify=False)', 'x = 1  # then call get(u, verify=False)',
+        'msg = "never pass (verify=False)"', 'Do not pass verify=False here.', '# ssl.CERT_NONE is unsafe',
+      ],
+    },
+  };
+
+  for (const [name, { severity, hit, silent }] of Object.entries(table)) {
+    it(`${name} fires`, () => {
+      for (const src of hit) assert.deepEqual(names(src), [name], JSON.stringify(src));
+      assert.equal(matchPatterns(hit[0], { filePath: 'a.py' })[0].severity, severity);
+      assert.ok(names(hit[0], 'stubs/a.pyi').includes(name));
+    });
+    it(`${name} stays silent`, () => {
+      for (const src of silent) assert.ok(!names(src).includes(name), JSON.stringify(src));
+    });
+    it(`${name} is Python only`, () => {
+      for (const src of hit) assert.ok(!names(src, 'a.js').includes(name), JSON.stringify(src));
+    });
+  }
+
+  it('disabled-assertion leaves Python files alone and still fires elsewhere', () => {
+    for (const f of ['a.py', 'a.pyi']) assert.ok(!names('@unittest.skip("why")', f).includes('disabled-assertion'));
+    assert.ok(!names('self.x.skip ("why")', 'a.py').includes('disabled-assertion'));
+    assert.ok(names('it.skip("x")', 'a.test.js').includes('disabled-assertion'));
+  });
+
+  it('long hostile inputs finish quickly', () => {
+    const start = Date.now();
+    names('except Exception:\n    pass' + '\r\n# c\r'.repeat(5000));
+    names('except:' + '\n   '.repeat(5000) + 'x');
+    names('x = "' + '\\'.repeat(20_000));
+    names(' '.repeat(20_000) + '(,'.repeat(10_000));
+    assert.ok(Date.now() - start < 5000);
+  });
+});
