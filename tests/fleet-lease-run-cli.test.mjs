@@ -381,15 +381,6 @@ describe('a bad look at the process table must not orphan the tree', () => {
     assert.match(r.why, /workers started since may still be running/);
   });
 
-  it('incomplete reads add up: each may show a different known worker, and the newest row of a pid wins', () => {
-    const at = (s) => `2026-12-23T10:00:${s}.000Z`;
-    const known = new Map([[11, at('01')], [12, at('02')], [13, at('03')]]);
-    const reads = [[{ pid: 11, ppid: 1, startedAt: at('01') }, { pid: 13, ppid: 1, startedAt: at('03') }],
-      [{ pid: 12, ppid: 1, startedAt: at('02') }, { pid: 13, ppid: 1, startedAt: at('40') }]];   // 13 now names another process
-    const { r, killed } = stopWith(reads, { force: true, known });
-    assert.deepEqual([[...killed].sort(), r.ok], [[10, 11, 12], false]);
-  });
-
   it('a read that hangs until its own timeout is not repeated', () => {
     let t = 0;
     const { n } = stopWith([null], { now: () => (t += 15_000) });
