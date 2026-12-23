@@ -93,6 +93,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
   if (solved?.timedOut) facts.harnessFailure = true;
 
   const scoring = {};
+  let scoredOnce = false;
   const snapshot = (step) => `${remote}/${problem}/checkpoint_${step}/snapshot`;
   if (!facts.dockerFailure) {
     const present = (await rig.inRig(`for n in $(seq 1 ${run.steps}); do [ -d ${remote}/${problem}/checkpoint_$n/snapshot ] && echo $n; done; true\n`)).stdout.split('\n').filter(Boolean).map(Number);
@@ -105,6 +106,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
       const versions = await rig.scorerVersions(testDependencies);
       for (const step of present) Object.assign(scoring[step], { scorerSnapshotHash: await rig.hashFolder(snapshot(step)), scorerVersions: versions });
       if (await rig.hashFolder(tests) !== testsHash) facts.testsChanged = true;
+      scoredOnce = true;
       if (access) appendAccess(access.file, { at: new Date().toISOString(), runId: run.runId, attempt: run.attempt, epoch: SETTINGS.contractEpoch, freezeHash: access.freezeHash });
     }
     await rig.copyOut(`/bench/runs/${name}`, local);
@@ -135,7 +137,7 @@ export async function executeRun({ run, outDir, logFile, scoreChangingKinds, acc
     }
   }
   const rows = rowsFromHarnessOutput({ dir, plan: run, calls, run: verdict, meta: { imageDigest: image.digest }, scoring, audits, rescores });
-  const out = { state: verdict.state, reason: verdict.reason, chargedUsd: end.chargedUsd, stopStage: verdict.stopStage ?? null, gateway: end, seenKinds, facts, rows, dir };
+  const out = { state: verdict.state, reason: verdict.reason, chargedUsd: end.chargedUsd, stopStage: verdict.stopStage ?? null, gateway: end, scored: scoredOnce, seenKinds, facts, rows, dir };
   if (fs.existsSync(local)) fs.writeFileSync(path.join(local, 'result.json'), `${JSON.stringify(out, null, 1)}\n`);
   return out;
 }

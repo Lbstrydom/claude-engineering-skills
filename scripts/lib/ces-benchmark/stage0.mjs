@@ -147,7 +147,7 @@ true`);
 }
 
 /** Folders in the rig: reference solutions, and one with a single function broken. */
-async function makeFolders() {
+export async function makeFolders() {
   const src = `/bench/problems/${PROBLEM}/solutions`;
   await rig.inRig(`set -e
 rm -rf /bench/runs/s0 && mkdir -p /bench/runs/s0

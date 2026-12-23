@@ -151,6 +151,8 @@ export function rowsFromHarnessOutput({ dir, plan, calls, run, settings = SETTIN
       modelServed: null, claudeCodeVersion: null, turns: null, minutes: null, scorerVersions: null,
       erosion: null, verbosity: null, testsPassed: null, testsTotal: null, partial: null,
       strict: 0, iso: 0, core: 0, asScored: null, hostileKinds: rescores[step]?.kinds ?? [],
+      // CES stopped for a person: the step ended on a question and no audit ran (§8)
+      stoppedForPerson: plan.side === 'ces' && audit?.status !== 'ran' && /\?\s*$/.test(result?.result ?? ''),
       auditEvidence: audit?.status ?? null, auditVerdict: audit?.verdict ?? null,
       refusedHosts: money ? money.refusedHosts : null,
       snapshotHash: facts.snapshotHash ?? null, scorerSnapshotHash: facts.scorerSnapshotHash ?? null,

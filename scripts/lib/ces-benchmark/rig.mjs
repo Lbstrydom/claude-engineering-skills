@@ -263,6 +263,13 @@ export async function scoreFolder({ dir, problem, step, out }) {
   return { evaluation: JSON.parse(done.stdout), detail: null };
 }
 
+/** A problem's own test packages, read from its settings inside the rig; nothing else of the problem leaves it. */
+export async function testDependencies(problem) {
+  if (!/^[\w-]+$/.test(problem)) throw new Error('unexpected problem name');
+  const out = await inRig(`.venv/bin/python -c "import json, yaml; print(json.dumps(yaml.safe_load(open('/bench/problems/${problem}/config.yaml')).get('test_dependencies') or []))"\n`, { workdir: '/bench/harness' });
+  return JSON.parse(out.stdout);
+}
+
 /** The versions the scorer gets today for Python, pytest and its plug-ins, asked in the image it scores in. */
 export async function scorerVersions(testDependencies = []) {
   const deps = ['pytest', 'pytest-json-ctrf', 'pytest-json-report', 'pytest-timeout', 'jsonschema', 'deepdiff', ...testDependencies];

@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+/**
+ * @fileoverview CES benchmark CLI (docs/plans/ces-benchmark.md).
+ *
+ * Usage:
+ *   node scripts/ces-benchmark.mjs prepare                     build every image (needs the internet, uses no key)
+ *   node scripts/ces-benchmark.mjs check [--only a,b]          Stage 0: the free checks, with stand-in providers and made-up keys
+ *   node scripts/ces-benchmark.mjs freeze                      lock the rules; refuses unless every free check passed on this code
+ *   node scripts/ces-benchmark.mjs run --stage 1 --cap 50      PAID: needs freeze.json and the key file
+ *   node scripts/ces-benchmark.mjs report --stage 1            rows and figures, once the stage has ended
+ *
+ * Output goes to the .ces-benchmark folder in your home folder. The key file there is keys.json, with the three names
+ * anthropic, openai and google. Only `run` opens it, to give it to the gateway, and `report`, to search for the values.
+ *
+ * @module scripts/ces-benchmark
+ */
+import './lib/help-guard-run.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { assertKnownFlags, emit, finishAndExit } from './lib/cli-io.mjs';
+import { isInvokedAsScript } from './lib/cli-entry.mjs';
+import { atomicWriteFileSync } from './lib/file-io.mjs';
+import { SETTINGS, activeProfile } from './lib/ces-benchmark/settings.mjs';
+import { CATALOGUE, buildContract, checkAccessLog, freezeContract, selectProblems, verifyContract } from './lib/ces-benchmark/freeze.mjs';
+import { planStage, readLedger, runStage } from './lib/ces-benchmark/campaign.mjs';
+import { verdict } from './lib/ces-benchmark/analysis.mjs';
+import { commitGate, redactRow } from './lib/ces-benchmark/scan.mjs';
+import { readCalls } from './lib/ces-benchmark/gateway.mjs';
+import { rowsSetDefects, scoresOf } from './lib/ces-benchmark/rows.mjs';
+import { executeRun } from './lib/ces-benchmark/execute.mjs';
+import { REQUIRED_CHECKS, makeFolders, runStage0 } from './lib/ces-benchmark/stage0.mjs';
+import * as rig from './lib/ces-benchmark/rig.mjs';
+
+const HOME = path.join(os.homedir(), '.ces-benchmark');
+const KEYS = path.join(HOME, 'keys.json');
+const RESEARCH = path.join(rig.REPO_ROOT, 'docs', 'research', 'ces-benchmark');
+const FREEZE = path.join(RESEARCH, 'freeze.json');
+const ACCESS = path.join(RESEARCH, 'access.jsonl');
+const ROWS = path.join(RESEARCH, 'rows.jsonl');
+const LATEST = path.join(HOME, 'stage0', 'latest.json');
+const KNOWN = ['--only', '--stage', '--cap', '--selfcheck-relocation', '--help'];
+
+const log = (text) => process.stderr.write(`${text}\n`);
+const flag = (argv, name) => { const i = argv.indexOf(name); return i < 0 ? null : argv[i + 1] ?? null; };
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+const problems = () => selectProblems(CATALOGUE, SETTINGS.selection.salt, SETTINGS.selection.quotas);
+const stageDir = (stage) => path.join(HOME, `stage-${stage}`);
+
+/** Hash of every file that can change a result, with LF line endings whatever this checkout uses. */
+export function fileHashes(root = rig.REPO_ROOT) {
+  const dirs = ['docs/research/ces-benchmark/config', 'scripts/lib/ces-benchmark'];
+  const files = ['scripts/ces-benchmark.mjs', ...dirs.flatMap((d) => fs.readdirSync(path.join(root, d)).map((f) => `${d}/${f}`))].sort();
+  return Object.fromEntries(files.map((f) => [f, createHash('sha256').update(fs.readFileSync(path.join(root, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
+}
+
+/** Everything `freeze.json` locks that can be read again now. Problem folders are hashed inside the rig, never opened here. */
+async function currentContract() {
+  const problemHashes = {};
+  const testsHashes = {};
+  for (const name of [SETTINGS.rehearsal.name, ...problems().map((p) => p.name)]) {
+    problemHashes[name] = await rig.hashFolder(`/bench/problems/${name}`);
+    testsHashes[name] = await rig.hashFolder(`/bench/problems/${name}/tests`);
+  }
+  return { settings: SETTINGS, problemHashes, testsHashes, fileHashes: fileHashes() };
+}
+
+/** The free checks as a page a person can read. */
+export function rehearsalPage({ at, results, scoreChangingKinds, scorerVersions }) {
+  const out = ['# CES benchmark: results of the free checks (Stage 0)', '',
+    `Written by \`node scripts/ces-benchmark.mjs check\` on ${at}. Stand-in providers and made-up keys: no model was called and nothing was spent.`, '',
+    `**${results.filter((r) => r.status === 'pass').length} of ${results.length} checks passed.**`, '',
+    `File kinds that can change a score, so a row holding one is scored again without it: ${scoreChangingKinds.map((k) => `\`${k}\``).join(', ') || 'none'}.`, '',
+    `Scorer versions on that day: ${scorerVersions ? Object.entries(scorerVersions).map(([k, v]) => `${k} ${v}`).join(', ') : 'not recorded'}.`, ''];
+  for (const r of results) {
+    out.push(`## ${r.id}: ${r.status.toUpperCase()} (${r.seconds} s)`, '');
+    for (const e of r.evidence) out.push(`- ${e.ok ? 'ok' : '**NOT AS EXPECTED**'}: ${e.text}`);
+    out.push('');
+  }
+  return `${out.join('\n').trimEnd()}\n`;
+}
+
+async function check(argv) {
+  const only = flag(argv, '--only')?.split(',') ?? null;
+  const odd = only?.filter((id) => !REQUIRED_CHECKS.includes(id));
+  if (odd?.length) throw new Error(`unknown check: ${odd.join(', ')}. Known: ${REQUIRED_CHECKS.join(', ')}`);
+  const at = new Date().toISOString();
+  const dir = path.join(HOME, 'stage0', at.replaceAll(/[:.]/g, '-'));
+  const before = fileHashes();
+  const out = { at, ...(await runStage0({ dir, only, log })) };
+  fs.writeFileSync(path.join(dir, 'results.json'), `${JSON.stringify(out, null, 1)}\n`);
+  const passed = out.results.every((r) => r.status === 'pass') && !out.drift.length;
+  if (!only) {
+    if (JSON.stringify(before) !== JSON.stringify(fileHashes())) throw new Error('the benchmark files changed while the checks ran: run them again');
+    atomicWriteFileSync(LATEST, `${JSON.stringify({ ...out, fileHashes: before }, null, 1)}\n`);
+    atomicWriteFileSync(path.join(RESEARCH, 'rehearsal.md'), rehearsalPage(out));
+  }
+  emit({ ok: passed, results: out.results.map((r) => `${r.id}: ${r.status}`), scoreChangingKinds: out.scoreChangingKinds, drift: out.drift, folder: dir });
+}
+
+async function freeze() {
+  if (!fs.existsSync(LATEST)) throw new Error('the free checks have not been run in full yet: node scripts/ces-benchmark.mjs check');
+  const stage0 = readJson(LATEST);
+  const now = await rigUp(currentContract);
+  if (JSON.stringify(stage0.fileHashes) !== JSON.stringify(now.fileHashes)) throw new Error('the free checks ran on other files than these: run them again');
+  if (stage0.drift.length) throw new Error(`the free checks saw the scorer change: ${stage0.drift.join('; ')}`);
+  const contract = buildContract({ ...now, stage0: stage0.results.map(({ id, status, evidence }) => ({ id, status, evidence })),
+    scoreChangingKinds: stage0.scoreChangingKinds, requiredChecks: REQUIRED_CHECKS, frozenOn: new Date().toISOString() });
+  emit({ ok: true, ...freezeContract(FREEZE, contract), hash: contract.hash });
+}
+
+/** Run something that needs only the sealed rig, then stop the rig again. */
+async function rigUp(work) {
+  await rig.startRig();
+  try { return await work(); } finally { await rig.stopAll(); }
+}
+
+/** C4: a reference solution must pass and a broken copy must fail, before a stage and after every fourth problem. */
+async function controls() {
+  await makeFolders();
+  const at = (dir) => rig.scoreFolder({ dir: `/bench/runs/s0/${dir}`, problem: SETTINGS.rehearsal.name, step: 1, out: `/bench/runs/s0/${dir}-score` });
+  const [good, broken] = [scoresOf((await at('good')).evaluation), scoresOf((await at('broken')).evaluation)];
+  return { ok: good?.strict === 1 && broken?.iso === 0, good, broken };
+}
+
+function stageOf(argv) {
+  const stage = Number(flag(argv, '--stage'));
+  if (stage !== 1 && stage !== 2) throw new Error('--stage must be 1 or 2');
+  return stage;
+}
+const planFor = (stage) => planStage(stage, SETTINGS, stage === 2 ? problems() : []);
+
+async function run(argv) {
+  const stage = stageOf(argv);
+  const capUsd = Number(flag(argv, '--cap'));
+  if (!(capUsd > 0)) throw new Error(`--cap is needed: the dollars approved for this stage (at most ${SETTINGS.stages[stage].capUsd})`);
+  if (!fs.existsSync(FREEZE)) throw new Error('freeze.json is missing: nothing paid runs before the freeze');
+  if (!fs.existsSync(KEYS)) throw new Error(`the key file is missing: ${KEYS}`);
+  const dir = stageDir(stage);
+  const dataDir = path.join(dir, 'gateway');
+  const logFile = path.join(dataDir, 'calls.jsonl');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const frozen = readJson(FREEZE);
+  const controlsFile = path.join(dir, 'controls.jsonl');
+  const checkControls = async (when) => {
+    const c = await controls();
+    fs.appendFileSync(controlsFile, `${JSON.stringify({ at: new Date().toISOString(), when, ...c })}\n`);
+    log(`controls (${when}): ${c.ok ? 'as expected' : 'FAILED'}`);
+    return c.ok;
+  };
+  await rig.startRig();
+  try {
+    const moved = verifyContract(FREEZE, await currentContract());
+    if (moved.length) throw new Error(`these differ from freeze.json: ${moved.join(', ')}`);
+    if (!await checkControls('before')) throw new Error('the controls failed: the scorer cannot tell good from bad');
+    await rig.startGateway({ keysFile: KEYS, dataDir });
+    let units = 0;
+    let lastUnit = null;
+    const out = await runStage({
+      plan: planFor(stage), capUsd, ledgerFile: path.join(dir, 'ledger.jsonl'), readSpend: () => readCalls(logFile),
+      execute: async (r) => {
+        if (stage === 2 && lastUnit !== null && r.unit !== lastUnit && ++units % 4 === 0 && !await checkControls(`after ${units} problems`)) {
+          return { state: 'lost', reason: 'control-failed', chargedUsd: 0, stopStage: 'control-failed' };
+        }
+        lastUnit = r.unit;
+        const done = await executeRun({ run: r, outDir: path.join(dir, 'runs'), logFile, scoreChangingKinds: frozen.scoreChangingKinds,
+          access: { file: ACCESS, freezeHash: frozen.hash }, testDependencies: await rig.testDependencies(r.problem), log });
+        log(`${r.attemptId}: ${done.state} (${done.reason}), $${done.chargedUsd.toFixed(2)} charged`);
+        return done;
+      },
+    });
+    emit({ ok: !out.stopped, ...out });
+  } finally { await rig.stopAll(); }
+}
+
+/** The rows of a stage: the usable attempt of every planned run. Scores are read only after the stage has ended. */
+function collect(stage) {
+  const dir = stageDir(stage);
+  const ledger = readLedger(path.join(dir, 'ledger.jsonl'));
+  const plan = planFor(stage);
+  const attempts = [...ledger.attempts.values()];
+  const usable = plan.map((r) => attempts.filter((a) => a.runId === r.runId && a.state === 'complete').at(-1) ?? null);
+  const ended = Boolean(ledger.stop) || plan.every((r, i) => usable[i] || ledger.dropped.has(r.unit));
+  if (!ended) throw new Error('the stage has not ended: nothing is computed or shown before that');
+  const finished = attempts.filter((a) => a.state === 'complete' || a.state === 'lost');
+  const results = new Map(finished.flatMap((a) => {
+    const file = path.join(dir, 'runs', a.attemptId.replace('#', '-'), 'result.json');
+    return fs.existsSync(file) ? [[a.attemptId, readJson(file)]] : [];
+  }));
+  const pairOk = (r, a) => plan.filter((o) => o.unit === r.unit).every((o) => attempts.some((x) => x.runId === o.runId && x.attempt === a.attempt && x.state === 'complete'));
+  const rows = plan.flatMap((r, i) => (usable[i] && !ledger.dropped.has(r.unit) && pairOk(r, usable[i]) ? results.get(usable[i].attemptId)?.rows ?? [] : []));
+  const scored = [...results].filter(([, r]) => r.scored).map(([id]) => { const [runId, attempt] = id.split('#'); return { runId, attempt: Number(attempt) }; });
+  return { ledger, plan, rows, scored, dir };
+}
+
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+/** Costs, times, scores and audit coverage of one group of rows. */
+export function figures(rows) {
+  const cost = (r) => (r.claudeCostUsd ?? 0) + (r.gptCostUsd ?? 0) + (r.geminiCostUsd ?? 0);
+  const solved = sum(rows.map((r) => r.iso));
+  const total = sum(rows.map(cost));
+  const share = (k) => (rows.length ? sum(rows.map((r) => r[k])) / rows.length : null);
+  const mean = (k) => { const v = rows.map((r) => r[k]).filter((x) => x != null); return v.length ? sum(v) / v.length : null; };
+  return {
+    steps: rows.length, solvedIso: solved, isoShare: share('iso'), strictShare: share('strict'), coreShare: share('core'),
+    erosion: mean('erosion'), verbosity: mean('verbosity'), minutesPerStep: mean('minutes'),
+    measuredUsd: total, unreadableUsd: sum(rows.map((r) => (r.claudeUnreadableUsd ?? 0) + (r.gptUnreadableUsd ?? 0) + (r.geminiUnreadableUsd ?? 0))),
+    usdPerStep: rows.length ? total / rows.length : null, usdPerSolvedStep: solved ? total / solved : null,
+    auditsRan: rows.filter((r) => r.auditEvidence === 'ran').length, blockedHosts: sum(rows.map((r) => r.refusedHosts?.length ?? 0)),
+  };
+}
+
+async function report(argv) {
+  const stage = stageOf(argv);
+  const { ledger, plan, rows, scored, dir } = collect(stage);
+  const frozen = readJson(FREEZE);
+  const lines = fs.existsSync(ACCESS) ? fs.readFileSync(ACCESS, 'utf8').split('\n') : [];
+  const mine = lines.filter((l) => { try { return plan.some((r) => r.runId === JSON.parse(l).runId); } catch { return l.trim(); } });
+  const controlLines = fs.readFileSync(path.join(dir, 'controls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const failures = [
+    ...checkAccessLog(mine, { freezeHash: frozen.hash, expectedRuns: scored, epoch: SETTINGS.contractEpoch }).map((p) => `access record: ${p}`),
+    ...verifyContract(FREEZE, { settings: SETTINGS, fileHashes: fileHashes() }).map((p) => `differs from freeze.json: ${p}`),
+    ...controlLines.filter((c) => !c.ok).map((c) => `controls failed ${c.when}`),
+    ...rowsSetDefects(rows), ...rows.flatMap((r) => r.defects.map((d) => `${r.runId} step ${r.step}: ${d}`)),
+  ];
+  const cesStarted = rows.filter((r) => r.side === 'ces' && r.started);
+  const out = {
+    ok: true, stage, model: activeProfile(SETTINGS).model, stopped: ledger.stop?.reason ?? null, controlFailures: failures,
+    runs: Object.fromEntries(plan.map((r) => [r.runId, figures(rows.filter((x) => x.runId === r.runId))])),
+    sides: Object.fromEntries(['bare', 'ces'].map((s) => [s, figures(rows.filter((r) => r.side === s))])),
+    mismatches: rows.flatMap((r) => r.crossChecks.filter((c) => c.mismatch).map((c) => ({ runId: r.runId, step: r.step, ...c }))),
+    stoppedForAPerson: { steps: cesStarted.filter((r) => r.stoppedForPerson).length, of: cesStarted.length },
+  };
+  if (stage === 2) {
+    out.verdict = verdict({ rows, stageEnded: true, moneyOut: ledger.stop?.reason === 'money', controlFailures: failures,
+      stoppedForPersonShare: cesStarted.length ? out.stoppedForAPerson.steps / cesStarted.length : 0 });
+  }
+  const others = fs.existsSync(ROWS) ? fs.readFileSync(ROWS, 'utf8').split('\n').filter((l) => l && JSON.parse(l).stage !== stage) : [];
+  const text = [...others, ...rows.map((r) => JSON.stringify(redactRow(r)))].map((l) => `${l}\n`).join('');
+  const gate = commitGate({ files: [{ name: 'rows.jsonl', bytes: Buffer.from(text) }, { name: 'report.json', bytes: Buffer.from(JSON.stringify(out)) }], keys: Object.values(readJson(KEYS)) });
+  if (!gate.ok) throw new Error(`nothing was written: the key search said "${gate.reason}" (${gate.hits} hits)`);
+  atomicWriteFileSync(ROWS, text);
+  atomicWriteFileSync(path.join(dir, 'report.json'), `${JSON.stringify(out, null, 1)}\n`);
+  emit(out);
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--selfcheck-relocation')) { process.stdout.write('ok\n'); return 0; }
+  const command = argv[0];
+  assertKnownFlags(argv, KNOWN, { cli: 'ces-benchmark', from: 0 });
+  if (command === 'prepare') { await rig.prepare({ log }); emit({ ok: true, prepared: true }); }
+  else if (command === 'check') { try { await check(argv); } finally { await rig.stopAll(); } }
+  else if (command === 'freeze') await freeze();
+  else if (command === 'run') await run(argv);
+  else if (command === 'report') await report(argv);
+  else throw new Error(`unknown command "${command ?? ''}" (prepare | check | freeze | run | report)`);
+  return process.exitCode ?? 0;
+}
+
+if (isInvokedAsScript(import.meta.url)) {
+  main().then((code) => finishAndExit(code), async (err) => { process.stderr.write(`${err.message}\n`); await finishAndExit(1); });
+}
