@@ -62,7 +62,7 @@ import {
   globalSurfaceRoot, globalJournalPath, globalQuarantineDir,
   repoJournalPath, repoQuarantineDir, INSTALL_JOURNAL_BASENAME,
 } from './surface-paths.mjs';
-import { realpathOfNearest, realEntryOf, isInside } from './safe-destination.mjs';
+import { realpathOfNearest, realEntryOf, isInside, hasParentStep } from './safe-destination.mjs';
 
 /**
  * @typedef {Object} WriteOp
@@ -197,7 +197,7 @@ function fsyncDir(dirPath, what = 'directory', { critical = false } = {}) {
  */
 function isWithinAllowedRoots(targetPath, allowedRoots) {
   if (typeof targetPath !== 'string' || targetPath.length === 0) return false;
-  if (targetPath.split(/[\\/]/).includes('..')) return false;
+  if (hasParentStep(targetPath)) return false;
   const abs = path.resolve(targetPath);
   let entry, resolved;
   try {

@@ -96,6 +96,11 @@ export function realEntryOf(abs) {
   return path.join(realpathOfNearest(path.dirname(abs)), path.basename(abs));
 }
 
+/** Does `p` hold a `..` segment? On POSIX a backslash is part of a name, not a separator. */
+export function hasParentStep(p, sep = path.sep) {
+  return p.split(sep === '/' ? '/' : /[\\/]/).includes('..');
+}
+
 /**
  * Is a resolved `target` within `root`? A child NAMED `..x` is inside; only a `..` segment leaves.
  * `root` may not exist yet, so it is resolved the way targets are. Throws when it cannot be.

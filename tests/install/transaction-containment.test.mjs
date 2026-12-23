@@ -12,6 +12,7 @@ import path from 'node:path';
 import os from 'node:os';
 
 import { executeTransaction, recoverFromJournal, _internals } from '../../scripts/lib/install/transaction.mjs';
+import { hasParentStep } from '../../scripts/lib/install/safe-destination.mjs';
 import { globalSurfaceRoot } from '../../scripts/lib/install/surface-paths.mjs';
 
 const tmpDirs = [];
@@ -139,6 +140,28 @@ describe('the stricter check does not break ordinary transactions', () => {
     const { base, repo } = mkLayout();
     assert.equal(_internals.isWithinAllowedRoots(path.join(repo, '..meta'), [repo]), true);
     assert.equal(_internals.isWithinAllowedRoots(base, [repo]), false);
+  });
+});
+
+describe('a parent step is found by the separators of the host', () => {
+  it('Windows: either slash separates', () => {
+    for (const p of ['C:\\r\\..\\x', 'C:/r/../x', 'C:\\r/..\\x']) assert.equal(hasParentStep(p, '\\'), true, p);
+    assert.equal(hasParentStep('C:\\r\\..meta\\x', '\\'), false);
+  });
+
+  it('POSIX: a backslash is part of the name', () => {
+    assert.equal(hasParentStep('/r/a\\..\\b/x', '/'), false);
+    assert.equal(hasParentStep('/r/../x', '/'), true);
+  });
+
+  it('POSIX: a repo folder named with backslashes can still be recovered', { skip: s !== '/' && 'POSIX-only file name' }, () => {
+    const repo = path.join(mkLayout().repo, 'a\\..\\b');
+    fs.mkdirSync(repo);
+    const old = path.join(repo, 'old.md');
+    fs.writeFileSync(old, 'x');
+    const r = recover(repo, { stage: 'renaming', deletes: [{ absPath: old }] });
+    assert.equal(r.recovered, true, r.error);
+    assert.equal(fs.existsSync(old), false);
   });
 });
 
