@@ -5,9 +5,9 @@
  * alone into a container.
  *
  * Script file (CES_BENCH_STUB_SCRIPT), read again on every request:
- *   { "steps": [ ["shell command", {"status":503}, ...], ... ] }
+ *   { "steps": [ ["shell command", {"status":503,"stay":true}, {"hang":true}, ...], ... ], "outputTokens": 100 }
  * One entry of `steps` per conversation, in the order the conversations first appear. Each command is sent as one Bash
- * tool call; when a step's list is used up the model says "done".
+ * tool call; when a step's list is used up the model says "done". `stay` keeps failing, `hang` never answers.
  *
  * @module scripts/lib/ces-benchmark/stub-provider
  */
@@ -49,7 +49,8 @@ const readBody = (req) => new Promise((resolve, reject) => {
 });
 
 function sendJson(res, value, status = 200) {
-  res.writeHead(status, JSON_TYPE);
+  // no waiting between a client's own retries: a stub outage does not get better
+  res.writeHead(status, status >= 400 ? { ...JSON_TYPE, 'x-should-retry': 'false' } : JSON_TYPE);
   res.end(JSON.stringify(value));
 }
 
@@ -90,7 +91,8 @@ export function createStub({ scriptFile, logFile = null }) {
     const text = JSON.stringify(body);
     const hasBash = (body.tools ?? []).some((t) => t.name === 'Bash');
     const session = body.metadata?.user_id ?? 'none';
-    const usage = { input_tokens: 1000 + n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 100 + n };
+    const plan = JSON.parse(fs.readFileSync(scriptFile, 'utf8'));
+    const usage = { input_tokens: 1000 + n, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: (plan.outputTokens ?? 100) + n };
     note({
       provider: 'anthropic', n, model: body.model, path: req.url, hasBash, session, bytes: text.length, maxTokens: body.max_tokens,
       auth: req.headers['x-api-key'] ?? req.headers.authorization ?? null,
@@ -107,11 +109,12 @@ export function createStub({ scriptFile, logFile = null }) {
     if (!hasBash) return reply({ type: 'text', text: 'ok' }, 'end_turn');
     if (!sessions.has(session)) sessions.set(session, { step: sessions.size, sent: 0 });
     const s = sessions.get(session);
-    const script = JSON.parse(fs.readFileSync(scriptFile, 'utf8')).steps[s.step] ?? [];
+    const script = plan.steps[s.step] ?? [];
     const next = script[s.sent];
     if (next === undefined) return reply({ type: 'text', text: 'done' }, 'end_turn');
     if (typeof next === 'object') {
-      if (!next.stay) s.sent += 1; // `stay` keeps failing, for an outage that lasts
+      if (next.hang) return undefined;
+      if (!next.stay) s.sent += 1;
       return sendJson(res, { type: 'error', error: { type: next.status === 529 ? 'overloaded_error' : 'api_error', message: 'stub failure' } }, next.status);
     }
     s.sent += 1;

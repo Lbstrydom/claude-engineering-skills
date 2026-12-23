@@ -46,7 +46,12 @@ async function rescore({ kinds, copy, remote, problem, step }) {
     if (['pyproject.toml', 'setup.cfg', 'tox.ini'].includes(f.kind)) {
       const text = sanitised(f.kind, fs.readFileSync(path.join(copy, f.path), 'utf8'));
       await rig.docker(['exec', '-i', '-u', rig.RUN_USER, rig.OBJECTS.rig, 'sh', '-c', `cat > '${clean}/${f.path}'`], { input: text });
-    } else await rig.inRig(`rm -rf '${clean}/${f.path}'\n`);
+    } else {
+      // a folder kind goes as a whole: an empty `.evaluation_tests/` would still stop the hidden tests being copied
+      const parts = f.path.split('/');
+      const target = f.kind.endsWith('/') ? parts.slice(0, parts.indexOf(f.kind.slice(0, -1)) + 1).join('/') : f.path;
+      await rig.inRig(`rm -rf '${clean}/${target}'\n`);
+    }
   }
   const { evaluation, detail } = await rig.scoreFolder({ dir: clean, problem, step, out: `${clean}-out` });
   if (!evaluation) throw new Error(`re-scoring step ${step} gave no result: ${detail}`);
