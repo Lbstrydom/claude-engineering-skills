@@ -14,9 +14,10 @@
 - [x] (2026-12-23 11:00) Plan audited: GPT 2 rounds (5H, then 3H; rebuttal settled 2), then the final gate
 - [x] (2026-12-23 11:00) Phase 1 to 4 implemented, each red then green
 - [x] (2026-12-23 11:00) End-to-end on throwaway projects (Windows): fresh sync, audit with and without `ruff`, offline update
-- [ ] Code audited, PR open, CI green
+- [x] (2026-12-23 11:30) Code audited
+- [ ] PR open, CI green
 
-**Stopping point**: code committed; next: code audit, then the PR.
+**Stopping point**: code audited; next: PR and CI.
 
 ## Surprises & Discoveries
 
@@ -203,6 +204,9 @@ rate-limit code, and the JS twin does not flag `setTimeout` either. The hook's e
   transaction machinery around a rebuildable cache.
 - Final gate (Gemini, round 1): `approve_with_debt`, 0 blocking, 3 MEDIUM, all folded in above: where the `no_tool` reason
   lives, health-check wording for a private home, and `disabled-assertion` overlapping the Python skip pattern.
+- Code audit (GPT, 3 rounds, then the final gate): ownership checks before anything is replaced, on-disk presence of every
+  package, and the reason shown per status came from it. The final gate overturned one of my dismissals: raw tool output did
+  reach the final reviewer's prompt. It now gets the tool id and status only.
 
 ## 6. Sustainability Notes
 

@@ -55,7 +55,7 @@ function boundedReason(text) {
   return reason.length > WAVE_REASON_MAX_CHARS ? `${reason.slice(0, WAVE_REASON_MAX_CHARS)}… (truncated)` : reason;
 }
 
-/** `tools not run: ruff (no_tool: …)` — '' when every tool ran or did not apply. A reviewer projection has no `projects`. */
+/** `tools not run: ruff (no_tool: …)` — '' when every tool ran or did not apply. The final reviewer's block passes no `projects`. */
 export function toolsNotRunLine(cov) {
   const tools = Array.isArray(cov?.tools) ? cov.tools : [];
   const named = tools.filter((t) => t && !['ok', 'not_applicable'].includes(t.status)).map((t) => {

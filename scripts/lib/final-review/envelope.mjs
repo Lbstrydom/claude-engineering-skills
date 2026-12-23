@@ -96,7 +96,9 @@ export function coverageBlockFor(transcript) {
   const rounds = transcript && typeof transcript === 'object' && Array.isArray(transcript.rounds) ? transcript.rounds : [];
   const cov = [...rounds].reverse().map((r) => r && r._coverage).find(Boolean);
   if (!cov) return '';
-  const suffix = formatCoverageSuffix(cov);
+  // A tool's reason is its raw output, which the audited repo can shape: the reviewer gets the id and status only.
+  const tools = Array.isArray(cov.tools) ? cov.tools.map((t) => ({ id: t?.id, status: t?.status })) : [];
+  const suffix = formatCoverageSuffix({ ...cov, tools });
   if (!suffix && cov.gate === 'pass') return '';
   const short = shortCoverageFiles(cov);
   const listed = short.slice(0, 25).map((f) => `- ${f.path} — ${f.outcome}${f.outcome === 'audited' ? ` (${f.read?.state ?? 'read state unknown'})` : ''}${f.class === 'uncovered' ? ' [unrecognised file type]' : ''}`);
