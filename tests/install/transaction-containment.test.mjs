@@ -32,9 +32,10 @@ afterEach(() => {
   }
 });
 
-/** Create a link, or skip LOUDLY: a vacuous containment pass is a false green. */
+/** Create a link, or skip LOUDLY where the host forbids links. Any other error is a broken fixture and fails. */
 function linkOrSkip(t, target, link, type) {
   try { fs.symlinkSync(target, link, type); return true; } catch (err) {
+    if (!['EPERM', 'EACCES', 'ENOSYS'].includes(err.code)) throw err;
     t.skip(`symlink creation unavailable (${err.code}) — case NOT verified on this host`);
     return false;
   }
