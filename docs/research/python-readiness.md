@@ -53,7 +53,7 @@
 
 ## In the benchmark container (all derived)
 
-- The plan's bundle is "Node 22 and the CES bundle" copied by manifest (`docs/plans/ces-benchmark.md` §2.3, §7, PR 737). With no `package.json` in the problem folder, the runners will not resolve packages. The image must put the 13 packages in a parent of the workspace (ES modules ignore `NODE_PATH`).
+- The plan's bundle is "Node 22 and the CES bundle" copied by manifest (the benchmark plan, §2.3 and §7, in PR 737). With no `package.json` in the problem folder, the runners will not resolve packages. The image must put the 13 packages in a parent of the workspace (ES modules ignore `NODE_PATH`).
 - `ruff` must be on `PATH`, or the linter is silently absent. A problem's `.venv` is unlikely to hold it.
 - The install appends to `.gitignore`. §2.3 step 2 marks a run `lost` if a manifest path exists with other content, so a problem that writes its own `.gitignore` needs a rule.
 - `check-setup` exits 1 with the store off; an agent may read that as a blocker. `/cycle` Step 0 asks it to read the route lines, which pass.
