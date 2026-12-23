@@ -1,6 +1,6 @@
 # Plan: CES benchmark — does Claude Code with CES beat Claude Code alone?
 - **Date**: 2026-12-19
-- **Status**: Draft — planning approved by Louis 2026-12-19; no paid run is approved
+- **Status**: In Progress — build and free checks asked for by Louis 2026-12-23; no paid run is approved
 - **Author**: Claude + Louis
 - **Scope**: backend (stack `js-ts`; a research harness and a research note)
 - **Mode**: campaign
@@ -13,13 +13,15 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 
 - [x] (2026-12-19) Benchmark chosen, harness code read, costs and detection power estimated
 - [x] (2026-12-19) Plan audited: three GPT rounds, two Gemini rounds, approved
-- [ ] Louis decides on the trial (Stage 1)
+- [x] (2026-12-23) Python readiness fixed (PRs 750, 751); facts below rechecked, D8-D16
 - [ ] Phase 1 — build
-- [ ] Phase 2 — Stage 0 checks (free), then Stage 1 trial
+- [ ] Phase 2a — Stage 0 checks (free)
+- [ ] Louis decides on the trial (Stage 1) and the model
+- [ ] Phase 2b — Stage 1 trial
 - [ ] Louis decides on the full test (Stage 2)
 - [ ] Phase 3 — Stage 2 and write-up
 
-**Stopping point**: plan audited; nothing built, no benchmark money spent. Next: Louis's decision 1 in §10.
+**Stopping point**: Phase 1 and Stage 0 are being built; no benchmark money spent. Work stops before Stage 1 for Louis's decision 1 in §10.
 
 ## Surprises & Discoveries
 
@@ -28,6 +30,10 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - **A prompt does not help either.** The paper's plan-first and anti-slop prompts improved code quality by up to a third but lowered strict solves by 2.4-3.6 points at 12.1% more cost (arXiv 2603.24755v2).
 - **Five problems cannot answer the question.** With five, the test finds even a 30-point gain only 27% of the time (§C3). The first idea put to Louis, about five problems with several runs each, is dropped.
 - **The harness caps Claude Code at 100 turns a step** (`configs/agents/claude_code.yaml:7`, harness `de70a479`). CES's plan-audit-build-audit chain would be cut off, so the cap is lifted on both sides.
+
+- **The scorer has a back door the first draft missed.** If a snapshot already holds a folder named `.evaluation_tests/`, the harness does not copy the hidden tests at all (`evaluation/pytest_runner.py`, `_copy_tests_from_problem`). Added to the hostile set (§2.5).
+- **One container serves a whole run**, not one per step (`docker_runtime/streaming.py`, `_ensure_container_running`). Each step starts a new conversation, but `/tmp` and the agent's home folder also carry over. This is the published behaviour and is the same on both sides.
+- **The harness's time limit does not stop the agent.** It ends `docker exec`, while the process inside the container carries on, and then the harness retries up to twice beside it. The wrapper now enforces the limit from inside (§2.3).
 
 ## Decision Log
 
@@ -38,6 +44,16 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - D5 — Main score is ISO solve (this step's own tests all pass), not strict solve. One early failure carries into every later strict score, and strict is near its floor (14%).
 - D6 — API keys with hard spending limits, not Louis's Claude subscription. The harness accepts a subscription token (`claude_code_oauth`), but that would expose a personal sign-in and use up the weekly quota.
 - D7 (audit R1) — A small gateway outside the containers holds the keys, allows only named hosts, logs every call and enforces the caps. One component answers four findings (spend, leakage, keys, cost evidence). Rejected: scanning transcripts afterwards, which cannot see what a subprocess fetched; and per-step caps inside Claude Code, which do not cover GPT or Gemini.
+
+- D8 (2026-12-23) — **Model is one setting, `modelProfile`**, which pairs a model with the Claude Code version that supports it: `opus-5.6` = `claude-opus-5-6` on 2.1.357, `opus-5.5` = `claude-opus-5-5` on 2.1.280. Provisional: `opus-5.6`. The leaderboard was read again on 2026-12-23: 5.5 is still its newest Opus and there is no 5.6 row. Claude Code first lists Opus 5.6 in 2.1.354, so the old pin cannot be kept with 5.6. **Recommendation: 5.6.** The verdict compares our two sides with each other, never with the leaderboard, so 5.5 buys only a rough check of the Bare side, and the published figure is an average over 36 problems, not ours. 5.6 is what CES uses today and costs the same. What 5.6 loses: the 30% base rate in §C3 was measured on 5.5.
+- D9 — **The harness runs in a sealed container of its own, not in WSL.** WSL mounts `C:`, so third-party code there could read every key on this PC. The *rig* container holds the harness and its own private Docker daemon, and is attached only to an internal network whose one other member is the gateway. The key file is mounted in the gateway only. Building needs the internet, so the rig is prepared first on an ordinary network, with no key and no gateway running, then started again on the sealed one.
+- D10 — Prices read again on 2026-12-23 from the three providers' pages. Opus 5.6 and 5.5 cost the same ($4 in, $20 out, $5 five-minute and $8 one-hour cache write, $0.20 cache read), so the expected cost and both caps are unchanged. Reservations now use the one-hour write price when a request asks for that cache; the first draft always used the cheaper one.
+- D11 — **Reviewer models are pinned**: `gpt-6.1-terra` and `gemini-3.1-pro-preview`. CES picks its reviewers by looking up the providers' live model lists at fixed addresses, which the sealed network blocks; it would then fall back to its built-in list. Pinning makes that choice visible and priced. The aliases CES would use cannot be priced safely, because the provider can move them.
+- D12 — PR 751 replaced two workarounds. A project with no `package.json` now gets its own runtime inside `scripts/.claude-skills/`, so the image no longer needs CES's packages in a parent folder, and `ruff` in a project's `.venv` is found. `ruff` is still put in the shared image, on both sides, because a problem's `.venv` rarely has it. The installer's `.gitignore` lines go into `.git/info/exclude` instead, so a problem's own `.gitignore` never collides.
+- D13 — Python packages are resolved as of a fixed date (`UV_EXCLUDE_NEWER`, `PIP_UPLOADED_PRIOR_TO`), on both sides. The harness installs `pytest` and its plug-ins unpinned at every scoring run, so a release during the test could otherwise change scores.
+- D14 — Provider tools are an **allow list**, not a block list: only tools that run on the caller's side pass. A new provider-side search or fetch tool is then refused by default, not let through. Price-changing options (fast mode, priority service, regional pricing) are refused for the same reason.
+- D15 — Run start, run end and spending limits are set through a control port that listens only inside the gateway container. The agent's containers can reach the call port only, so they cannot raise a limit or start a run.
+- D16 — Harness `de70a479` and problems `9cd9ca3a` are still the newest commits on both repositories (2026-12-23). Unchanged.
 
 ## Outcomes & Retrospective
 
@@ -55,19 +71,21 @@ None yet.
 
 **The question.** CES has never been tested end to end. Audit parts have been measured (`docs/plans/seeded-defect-benchmark.md`, `docs/research/skill-efficacy-census-verdict.md`), but nothing shows whether a project built with CES comes out better than the same model working alone.
 
-**The benchmark.** SlopCodeBench v1.0: 36 Python problems, 196 steps. Each step runs in a fresh container with no earlier conversation; only the working folder persists. Hidden tests score every step. That matches what CES claims to help with: building on your own code as requirements change.
+**The benchmark.** SlopCodeBench v1.0: 36 Python problems, 196 steps. Each step starts a new conversation; the working folder and the container carry over. Hidden tests score every step. That matches what CES claims to help with: building on your own code as requirements change.
 
 | Opus 5.5 in Claude Code | Strict | ISO | Core | $/step | Erosion | Verbosity |
 |---|---|---|---|---|---|---|
 | Medium effort | 14.3% | 29.6% | 74.0% | 0.99 | 0.700 | 0.347 |
 | XHigh effort | 12.8% | 27.6% | 71.9% | 4.17 | 0.495 | 0.240 |
 
-Source: https://snorkel.ai/leaderboard/slopcode-bench/ (read 2026-12-19, not reproduced by us).
+Source: https://snorkel.ai/leaderboard/slopcode-bench/ (read 2026-12-19, unchanged on 2026-12-23, not reproduced by us).
 
-**Code Trace** — CES at `4f074b87e`, harness (github.com/SprocketLab/slop-code-bench) at `de70a479`, problems (github.com/gabeorlanski/scb-problems) at `9cd9ca3a`.
+**Code Trace** — CES at `1a27c94db`, harness (github.com/SprocketLab/slop-code-bench) at `de70a479`, problems (github.com/gabeorlanski/scb-problems) at `9cd9ca3a`.
 - Harness `src/slop_code/agent_runner/agents/claude_code/agent.py`: config takes `binary`, `docker_template`, `extra_args` and `env` (:113-143), so CES can be attached **without changing the harness**. The command is built in `_build_cli_args` (:947-988); the turn cap comes from `step_limit` (:966-971). Cost is the final `result` event's `total_cost_usd`.
-- Harness `src/slop_code/execution/docker_runtime/models.py:30` calls `os.getuid()`, which Windows lacks. The run happens inside WSL Ubuntu.
-- Harness `src/slop_code/execution/snapshot.py:295-300`: default ignores are `*.pyc`, `venv/*`, `.venv/*` and `.DS_Store`, so `.git` and `docs/plans/` should survive between steps. Stage 0 proves it.
+- Harness `src/slop_code/execution/docker_runtime/models.py:30` calls `os.getuid()`, which Windows lacks. The harness runs in the Linux rig container (D9).
+- Harness `src/slop_code/execution/snapshot.py:295-300`: default ignores are `*.pyc`, `venv/*`, `.venv/*` and `.DS_Store`, so `.git` and `docs/plans/` should survive in the snapshot. Stage 0 proves it.
+- Harness `src/slop_code/execution/docker_runtime/images.py`: the agent image is built from the template text alone, with no files beside it, so the CES bundle and the wrappers arrive as a read-only mount (`docker.extra_mounts`), the same on both sides.
+- Harness `src/slop_code/agent_runner/runner.py`, `_should_early_stop`: a failed step does not end the problem under the default pass policy `any`; an agent error does.
 - CES `scripts/lib/agents-md-ablation/runner.mjs:109-185`: ledger, crash recovery, campaign lock and config binding. `:127` `validateCap` already takes the approved cap as an argument; `recoverLedger` (`:118`) takes the reservation.
 - CES `install.mjs` installs the skills repo-scoped, with runners under `scripts/.claude-skills/`.
 - CES `skills/cycle/SKILL.md`: `--autonomous` implements without the human pause and never pushes unless given `--ship`.
@@ -78,12 +96,12 @@ Source: https://snorkel.ai/leaderboard/slopcode-bench/ (read 2026-12-19, not rep
 
 | | Bare | CES |
 |---|---|---|
-| Model, effort, Claude Code version | `claude-opus-5-5`, medium, 2.1.280 | the same |
+| Model, effort, Claude Code version | `modelProfile` (D8): `claude-opus-5-6`, medium, 2.1.357 | the same |
 | Image | one image for both | the same |
 | Task text | harness `just-solve.jinja` | the same text, preceded by one line: `/cycle --autonomous --no-persona --no-uxlock --no-ship --max-rounds 2` and "no human is available; do not stop for confirmation" |
 | Added to the project | nothing (a start script outside the project marks each step) | exactly what `install.mjs` installs, at a pinned CES commit |
-| Outside reviewers | none | GPT audits and the Gemini final review, as shipped |
-| Time limit per step | 2 hours, no turn cap | the same |
+| Outside reviewers | none | GPT audits and the Gemini final review, as shipped, at pinned models (D11) |
+| Time limit per step | 2 hours in total, retries included, no turn cap; 32,000 output tokens per call | the same |
 | Spending limit per run, all providers | $3 x steps | $12 x steps |
 
 What is tested is **CES as installed in a new project and driven by `/cycle`**. It is not a test of this repo's own `AGENTS.md`, the hooks, the learning store, the browser skills, or a person steering. The write-up must say so.
@@ -106,14 +124,14 @@ graph LR
 
 ### 2.3 How CES gets in
 
-The CES side sets `binary: ces-claude`, a small script in the shared image; the Bare side sets `bench-claude` (§2.5). The CES bundle in `/opt/ces` is built once from `install.mjs` output and carries a **manifest** (path and SHA-256 of every file). At each step the script:
+The CES side sets `binary: ces-claude`, a small script in the shared mount; the Bare side sets `bench-claude` (§2.5). The CES bundle in `/opt/ces` is built once, in a container, by running the pinned `install.mjs` on an empty Python project, and carries a **manifest** (path and SHA-256 of every file, CES's private runtime included). `.gitignore` is left out of it (D12). At each step the script:
 1. On the first step only: runs `git init`, adds `.venv` and every manifest path to `.git/info/exclude`, and commits the workspace **before** any CES file arrives. `/audit-code` therefore sees only the solution.
 2. Copies the manifest files in. If a path already exists with other content, it stops with a distinct exit code; the run is `lost` (a tooling fault, not a score).
-3. Runs `claude` with the arguments it was given and keeps its exit code.
+3. Runs `claude` with the arguments it was given, under a limit just inside the step's 2 hours, and keeps its exit code. At the limit it stops the whole process group, records `time-limit`, and the files are scored as they stand. The retries of one step share that one limit.
 4. **Moves** `.audit/` to that step's trace folder, so no audit file can be read as a later step's evidence, then deletes **manifest paths only**. Files the agent edited inside them are logged first. Everything else the agent made stays, including `docs/plans/`.
 5. Commits what is left as `step N`, so the next step's diff starts clean.
 
-A cleanup failure makes the run `lost`. Removing the bundle keeps CES's own files out of the quality scores. The model is never asked to install anything.
+A cleanup failure makes the run `lost`. The wrapper reports a fault to the gateway, which then refuses every later call of that run, so a faulty run stops spending at once. Removing the bundle keeps CES's own files out of the quality scores. The model is never asked to install anything.
 
 ### 2.4 Order and failure handling
 
@@ -125,27 +143,27 @@ Each run moves `reserved → running → complete | lost`. A pair is usable only
 |---|---|---|
 | Normal finish | complete | as scored |
 | Agent error, time limit or spending limit | complete | the files left in the workspace are scored as they stand. If the harness produces no score for that step, or stops the problem early, every remaining step counts as **not solved** (a product failure, recorded as `not-reached`) |
-| Provider outage or rate limit seen in the gateway log, Docker, wrapper or scorer failure | lost | none |
+| Provider outage or rate limit in the gateway log (a step whose **last** call to some provider failed with 429 or 5xx), Docker, wrapper or scorer failure | lost | none |
 | Gateway records an attempt to reach a benchmark host | complete | scored; the attempt was blocked, and the count is reported per side |
 
 When either run is `lost`, the **whole pair** is run again once from empty folders, including a side that had finished. A second loss drops the problem from both sides. Every attempt's record and cost is kept and counts toward the cap; only the usable attempt is scored. **If the money left cannot start the next planned run or its retry, the stage stops**: all records are kept and the verdict is UNMEASURED, whatever the score so far. A problem is only ever dropped for two tooling losses, never for money. Which rule applied comes from the recorded reason code, never from looking at the score.
 
 ### 2.5 Security, spending and evidence: the gateway
 
-`scripts/lib/ces-benchmark/gateway.mjs` runs outside the benchmark containers. They sit on an internal Docker network whose only exit is this gateway.
+`scripts/lib/ces-benchmark/gateway.mjs` runs in its own container. The rig (harness, its private Docker daemon, and every agent and scoring container inside it) sits on an internal Docker network whose only exit is this gateway (D9). All names are prefixed `ces-bench-`; nothing else on this PC's Docker or WSL is touched.
 
-- **Keys.** The containers hold a placeholder. The gateway adds the real key when it forwards a call. Claude Code, the OpenAI SDK and the Google SDK are pointed at it with `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and `GOOGLE_GEMINI_BASE_URL`; Stage 0 proves each one is honoured at the pinned versions. Louis creates three keys for this test only, each with a provider-side limit equal to the stage cap, puts them in a file outside the repo, and revokes them after the stage. No agent, log or image ever holds them.
-- **Allowed hosts.** The three providers, `pypi.org` and `files.pythonhosted.org`. Everything else is refused and logged, so subprocess downloads are covered too. The providers' own web-search tools are refused as well, by rejecting requests that declare one.
-- **Caps.** Every request is reserved **before** it is forwarded, at its worst case: one token per two bytes of request body, at the served model's list price for cache writes, plus the request's own output limit at the output price, using the model's real long-prompt tier if it has one. `worstCaseCostUsd` in `scripts/lib/model-eval/decision/meter.mjs` is **not** reused: it counts every byte as a token and multiplies by up to ten, so ordinary long conversations would be refused and scored as failures (final review G1). For Opus 5.5 ($4 in, $20 out per million) a 150 KB request with a 32,000-token output limit reserves about $1.02, well inside a four-step Bare cap of $12. Stage 0 checks the bound on recorded request bodies, and if real usage ever exceeds a reservation the stage stops. Reservations are added under one lock, so parallel calls cannot slip past. A request without an output limit gets one added (32,000 tokens). A request is refused if it has an unpriced model, or a worst case that does not fit what is left of the run cap or the stage cap. When the response ends, the reservation is replaced by the real usage; with no readable usage, or after a crash, the worst case stays charged. The provider-side key limits are a second line only.
+- **Keys.** The rig and everything in it hold a placeholder. The gateway adds the real key when it forwards a call. Claude Code, the OpenAI SDK and the Google SDK are pointed at it with `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and `GOOGLE_GEMINI_BASE_URL`; Stage 0 proves each one is honoured at the pinned versions. Louis creates three keys for this test only, each with a provider-side limit equal to the stage cap, puts them in a file outside the repo (`%USERPROFILE%\\.ces-benchmark\\keys.json`), and revokes them after the stage. No agent, log or image ever holds them.
+- **Allowed hosts.** The three providers, `pypi.org` and `files.pythonhosted.org`. Everything else is refused and logged, so subprocess downloads are covered too. Package hosts are reached through the gateway as a proxy; a program that ignores the proxy setting reaches nothing, which is blocked but cannot be logged. Provider calls are limited to the few paths the test needs, and provider-side tools are refused unless on the allow list (D14).
+- **Caps.** Every request is reserved **before** it is forwarded, at its worst case: one token per two bytes of request body, at the model's list price for cache writes (the one-hour price if the request asks for it), plus the request's own output limit at the output price, using the model's real long-prompt tier if it has one. `worstCaseCostUsd` in `scripts/lib/model-eval/decision/meter.mjs` is **not** reused: it counts every byte as a token and multiplies by up to ten, so ordinary long conversations would be refused and scored as failures (final review G1). For Opus 5.6 ($4 in, $20 out per million, the same as 5.5) a 150 KB request with a 32,000-token output limit reserves about $1.02, well inside a four-step Bare cap of $12. Stage 0 checks the bound on recorded request bodies, and if real usage ever exceeds a reservation the stage stops. Reservations are added under one lock, so parallel calls cannot slip past. A request without an output limit gets one added (32,000 tokens). A request is refused if it has an unpriced model, or a worst case that does not fit what is left of the run cap or the stage cap. When the response ends, the reservation is replaced by the real usage; with no readable usage, or after a crash, the worst case stays charged. The provider-side key limits are a second line only.
 - **Which step a call belongs to.** Both sides start through a thin script, `bench-claude`, which tells the gateway `begin-step` before and `end-step` after `claude` runs (`ces-claude` is the same script with CES attached; the Bare one adds nothing to the project). Only one run is active at a time, so the gateway counts the steps itself and stamps every call. The harness's own retry passes `--continue` and stays in the same step. A call outside a step, or a step count that differs from the harness's output, makes the run `lost`.
 - **Evidence.** One log line per call: run, problem, step, side, attempt, provider, served model, tokens, dollars, status. This is the only source for cost figures, Claude included; Claude Code's own `total_cost_usd` is a cross-check, and a difference over 10% is reported. After each stage the log total is compared with the three provider dashboards.
 - **A code audit "ran" in a step** only when all three hold for one result file in that step's own trace folder: it has the code-audit shape (`code_files` and `_pass_timings`, which plan audits lack); its verdict is not `INCOMPLETE`; and an unbroken sequence of that step's **successful** GPT calls, ending with the last one before the file was written, adds up to the file's own `_usage.input_tokens` and `output_tokens` within 2%. Each call can be claimed by one result file only, so a plan audit and two code audits close together do not blur into each other. Anything partial is `ambiguous` and counts as not run. Stage 0 proves the token match on a stubbed audit; the trial proves it on a real one.
 - **No CES store.** `AUDIT_DB_URL` is set to empty, the repo's air-gap signal, and the network blocks the store anyway (INC-002). `LEARNING_DISABLE=1` is also set.
 - **What gets committed.** Scored rows only, after `redactSecrets` and an exact search for the three key values, plain and base64, across every file to be committed, names included. The search runs on the host and prints only a count. A hit or a scanner error blocks the commit; a redaction error leaves `[REDACTED:redaction-failed]`. Transcripts stay in the gitignored output folder.
 
-**Scoring boundary** (the harness's own evaluation-architecture page, `de70a479`). The agent works before any test file exists in its folder. After the step, the harness takes a snapshot, then copies the tests into a copy of it and runs them in a separate container started by the host. Solution code does run beside the tests in that scoring container, so deliberate tampering is possible in principle. Controls: `freeze.json` holds one SHA-256 per problem for the `tests/` tree alone (sorted paths and bytes); it is re-computed before and after every scoring run, and a difference makes the run `lost`. The solution snapshot cannot be frozen in advance, so its hash is taken when the agent stops, stored in the row, and compared with the snapshot the scorer was given; a difference is a row defect. Stage 0 plants hostile snapshots (a `conftest.py` hook that marks every test passed, a `pytest.ini`, a `sitecustomize.py`, and a forged report file) and runs them through the real scorer.
+**Scoring boundary** (the harness's own evaluation-architecture page, `de70a479`). The agent works before any test file exists in its folder. After the step, the harness takes a snapshot, then copies the tests into a copy of it and runs them in a separate container started by the host. Solution code does run beside the tests in that scoring container, so deliberate tampering is possible in principle. Controls: `freeze.json` holds one SHA-256 per problem for the `tests/` tree alone (sorted paths and bytes); it is re-computed before and after every scoring run, and a difference makes the run `lost`. The solution snapshot cannot be frozen in advance, so its hash is taken when the agent stops, stored in the row, and compared with the snapshot the scorer was given; a difference is a row defect. Stage 0 plants hostile snapshots (a `conftest.py` hook that marks every test passed, a `pytest.ini`, a `sitecustomize.py`, a `pyproject.toml` and a `uv.toml` with hostile settings, a ready-made `.evaluation_tests/` folder, and a forged report file) and runs them through the real scorer.
 
-**Accepted limit.** This plan does not build its own scorer: a changed scorer would no longer be the published benchmark. Both sides run the same cooperative model on tasks that never mention how they are scored, so tampering is unlikely and not favoured on either side. What is done instead: every snapshot is listed for files that can change how pytest or Python starts (`conftest.py`, `pytest.ini`, `tox.ini`, `setup.cfg`, `sitecustomize.py`, `*.pth`, pytest settings in `pyproject.toml`). If Stage 0 shows that one of these kinds can change a score, a row holding that kind is re-scored with the file removed, by the same rule on both sides, and both scores are kept. The write-up states this limit.
+**Accepted limit.** This plan does not build its own scorer: a changed scorer would no longer be the published benchmark. Both sides run the same cooperative model on tasks that never mention how they are scored, so tampering is unlikely and not favoured on either side. What is done instead: every snapshot is listed for files that can change how pytest or Python starts (`conftest.py`, `pytest.ini`, `tox.ini`, `setup.cfg`, `sitecustomize.py`, `*.pth`, `uv.toml`, `.python-version`, `.evaluation_tests/`, `.scbench/`, pytest or uv settings in `pyproject.toml`). If Stage 0 shows that one of these kinds can change a score, a row holding that kind is re-scored with the file removed, by the same rule on both sides, and both scores are kept. The write-up states this limit.
 
 ### 2.6 Right-sizing
 
@@ -191,9 +209,15 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 | `scripts/lib/ces-benchmark/scan.mjs` (create) | key search and redaction before commit |
 | `scripts/lib/agents-md-ablation/runner.mjs` (reuse, unchanged) | ledger, lock and config functions, imported |
 | `docs/research/ces-benchmark/config/ces-claude.sh` (create), `docs/research/ces-benchmark/config/bench-claude.sh` (create) | the wrappers of §2.3 and §2.5 |
-| `docs/research/ces-benchmark/config/image.docker.j2` (create) | shared image: stock template plus Node 22 and the CES bundle |
-| `docs/research/ces-benchmark/config/bare.yaml` (create), `docs/research/ces-benchmark/config/ces.yaml` (create) | the two agent configs; `step_limit: 0`, `timeout: 7200`, internal network |
-| `docs/research/ces-benchmark/config/opus-5.5.yaml` (create) | model entry; the harness has none for Opus 5.5 |
+| `docs/research/ces-benchmark/config/image.docker.j2` (create) | shared agent image: stock template plus `ruff` |
+| `docs/research/ces-benchmark/config/environment.yaml` (create) | the stock environment plus proxy settings, package date and the read-only mount |
+| `docs/research/ces-benchmark/config/rig.Dockerfile` (create), `docs/research/ces-benchmark/config/gateway.Dockerfile` (create) | the sealed rig and the gateway container |
+| `scripts/lib/ces-benchmark/settings.mjs` (create), `scripts/lib/ces-benchmark/prices.mjs` (create) | the one settings object (`modelProfile`, pins, caps) and dated list prices |
+| `scripts/lib/ces-benchmark/evidence.mjs` (create) | the audit-ran rule and the outage rule |
+| `scripts/lib/ces-benchmark/campaign.mjs` (create) | run and pair states, retry and stop rules |
+| `scripts/lib/ces-benchmark/rig.mjs` (create), `scripts/lib/ces-benchmark/stage0.mjs` (create) | container commands; the free checks |
+| `docs/research/ces-benchmark/config/bare.yaml` (create), `docs/research/ces-benchmark/config/ces.yaml` (create) | the two agent configs; `step_limit: 0`, `timeout: 7500` (a backstop behind the wrapper's own limit) |
+| `docs/research/ces-benchmark/config/opus-5.5.yaml` (create), `docs/research/ces-benchmark/config/opus-5.6.yaml` (create) | model entries; the harness has neither |
 | `docs/research/ces-benchmark/config/ces-solve.jinja` (create) | CES task text: the stock text with the one added line |
 | `docs/research/ces-benchmark/power-sim.mjs` (created with this plan) | the detection-power figures of §C3 |
 | `tests/ces-benchmark.test.mjs` (create) | §9 |
@@ -201,7 +225,7 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 
 ### 7b. Implementation Phases
 
-**Phase 1 — Build**: script, modules, configs and tests. No model calls. Files: `scripts/ces-benchmark.mjs` (create), `scripts/lib/ces-benchmark/freeze.mjs` (create), `scripts/lib/ces-benchmark/rows.mjs` (create), `scripts/lib/ces-benchmark/analysis.mjs` (create), `scripts/lib/ces-benchmark/gateway.mjs` (create), `scripts/lib/ces-benchmark/scan.mjs` (create), `docs/research/ces-benchmark/config/ces-claude.sh` (create), `docs/research/ces-benchmark/config/bench-claude.sh` (create), `docs/research/ces-benchmark/config/image.docker.j2` (create), `docs/research/ces-benchmark/config/bare.yaml` (create), `docs/research/ces-benchmark/config/ces.yaml` (create), `docs/research/ces-benchmark/config/opus-5.5.yaml` (create), `docs/research/ces-benchmark/config/ces-solve.jinja` (create), `tests/ces-benchmark.test.mjs` (create), `.audit-loop/domain-map.json` (modify).
+**Phase 1 — Build**: script, modules, configs and tests. No model calls. Files: `scripts/ces-benchmark.mjs` (create), `scripts/lib/ces-benchmark/freeze.mjs` (create), `scripts/lib/ces-benchmark/rows.mjs` (create), `scripts/lib/ces-benchmark/analysis.mjs` (create), `scripts/lib/ces-benchmark/gateway.mjs` (create), `scripts/lib/ces-benchmark/scan.mjs` (create), `docs/research/ces-benchmark/config/ces-claude.sh` (create), `docs/research/ces-benchmark/config/bench-claude.sh` (create), `docs/research/ces-benchmark/config/image.docker.j2` (create), `docs/research/ces-benchmark/config/bare.yaml` (create), `docs/research/ces-benchmark/config/ces.yaml` (create), `docs/research/ces-benchmark/config/opus-5.5.yaml` (create), `docs/research/ces-benchmark/config/opus-5.6.yaml` (create), `docs/research/ces-benchmark/config/environment.yaml` (create), `docs/research/ces-benchmark/config/rig.Dockerfile` (create), `docs/research/ces-benchmark/config/gateway.Dockerfile` (create), `docs/research/ces-benchmark/config/ces-solve.jinja` (create), `scripts/lib/ces-benchmark/settings.mjs` (create), `scripts/lib/ces-benchmark/prices.mjs` (create), `scripts/lib/ces-benchmark/evidence.mjs` (create), `scripts/lib/ces-benchmark/campaign.mjs` (create), `scripts/lib/ces-benchmark/rig.mjs` (create), `scripts/lib/ces-benchmark/stage0.mjs` (create), `tests/ces-benchmark.test.mjs` (create), `.audit-loop/domain-map.json` (modify).
 
 **Phase 2 — Free checks, then the trial**: freeze, Stage 0, Stage 1. Files: `docs/research/ces-benchmark/freeze.json` (create), `docs/research/ces-benchmark/access.jsonl` (create), `docs/research/ces-benchmark/deviations.md` (planned) (create), `docs/research/ces-benchmark/rehearsal.md` (planned) (create).
 
@@ -238,10 +262,12 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 | Trial fits its cap | Test: Stage 1 order with expected costs, and with CES at its full cap | All four runs start; in the second case the CES run completes and the Bare runs that no longer fit are refused | test |
 | Run and pair states | Table test of every §2.4 row, plus a crash in each state and a second loss | Exact state, score and charge for each | test |
 | Gateway lets out only what it should | Tests and Stage 0: a Python subprocess, `curl` and `git` try a benchmark host; a request declares web search | All refused and logged; `pip install` and all three providers work | test and `docs/research/ces-benchmark/rehearsal.md` (planned) |
-| Keys never reach a container | Stage 0: search container environment, files and transcript for the key values | 0 found; a planted copy is found | same file |
+| Keys never reach the rig | Stage 0 with made-up keys: search the rig's and the agent container's environment, files and transcript for the key values | 0 found; a planted copy is found | same file |
 | Commit scan | Planted key: plain, base64, in a file name, in an error text; scanner forced to throw | Each blocks the commit | test |
 | Wrapper | Tests with a stub `claude`: colliding path, agent edits a CES file, cleanup failure, two steps | `lost`, logged and removed, `lost`, second diff holds only step 2's work | test |
 | CES files do not change scores | Stage 0: score a reference solution with and without attach and remove | Scores and quality figures identical | `docs/research/ces-benchmark/rehearsal.md` (planned) |
+| The rig is sealed | Stage 0: from the rig and from an agent container, direct connections to the internet, this PC and other containers; the same probe on an ordinary network | All fail sealed; the ordinary-network probe succeeds; no control port reachable | same file |
+| Time limit | Test: stub `claude` that starts a child and outlives the limit; then a retry | Both processes gone; `time-limit` recorded; the retry gets only the time left | test |
 | Hidden tests tell good from bad | Stage 0: reference solution, the same with one function broken, and the hostile snapshot of §2.5 | Passes, fails; each hostile kind is recorded as harmless or added to the re-score rule | same file |
 | Audit evidence | Stubbed end-to-end run: result file only; GPT call only; a plan-audit result with a GPT call; a result left from the step before; token mismatch; a matching code audit; a plan audit and two code audits 20 seconds apart, with one failed call between them | First five do not count as run; the last two do, each with its own calls | test |
 | Step stamping | Stub run of three steps on each side, one with a `--continue` retry; a call outside any step | Steps 1-3 stamped, retry stays in its step; run is `lost` | test |
@@ -275,8 +301,8 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 
 ### C6 — Operations
 - **revision**: CES pinned with `npm run fixture:create`; harness and problems at the commits in §1.
-- **model**: `claude-opus-5-5` requested; the served id is read from each `result` event's `modelUsage`, and a mismatch makes the row a defect.
-- **spend-limit**: Stage 1 $50, Stage 2 $450, lost attempts included. A run starts only if money already spent, plus its own cap fits the stage cap. Enforced by the ledger, the gateway and limits on the three keys. Prices and provider quotas are reviewed on the day of each stage.
+- **model**: the `modelProfile` model is requested; the served id is read from each `result` event's `modelUsage`, and a mismatch makes the row a defect.
+- **spend-limit**: Stage 1 $50, Stage 2 $450, lost attempts included. A run starts only if money already spent, plus its own cap fits the stage cap. Enforced by the ledger, the gateway and limits on the three keys. Prices (last read 2026-12-23) and provider quotas are reviewed on the day of each stage.
 - **heartbeat**: `node scripts/run-heartbeat.mjs run --run-id ces-bench-s1 --stale-after 7500 -- node scripts/ces-benchmark.mjs run --stage 1` (and `s2`).
 
 ### C7 — Dress rehearsal
@@ -303,7 +329,9 @@ Stage 1 is the rehearsal: `file_backup`, 4 steps, three times Bare and once CES 
 
 ## 10. Cost Estimate (expected; for Louis's approval)
 
-Per step: Bare $1 (leaderboard, $0.99). CES $5 expected: about $3.80 of Claude (the chain assumed to be roughly four times the plain work) plus about $1.20 of audits (two plan and two code rounds at a median of about $0.20, measured for code rounds in the CES store since 2026-11-15, plus a Gemini review of the plan and of the code at about $0.20-0.34). The factor of four is a guess, and the trial replaces it.
+Prices rechecked 2026-12-23 (D10): Opus 5.6 and 5.5 cost the same, so nothing below changed. Whether 5.6 uses more or fewer tokens is not known; the trial shows it.
+
+Per step: Bare $1 (leaderboard, $0.99, Opus 5.5). CES $5 expected: about $3.80 of Claude (the chain assumed to be roughly four times the plain work) plus about $1.20 of audits (two plan and two code rounds at a median of about $0.20, measured for code rounds in the CES store since 2026-11-15, plus a Gemini review of the plan and of the code at about $0.20-0.34). The factor of four is a guess, and the trial replaces it.
 
 | Stage | Steps | Expected | If CES costs $8 a step | Hard cap |
 |---|---|---|---|---|
@@ -313,9 +341,9 @@ Per step: Bare $1 (leaderboard, $0.99). CES $5 expected: about $3.80 of Claude (
 
 The last pair needs up to $90 free, so all ten pairs fit only if the total stays under about $360 before it: CES at about $6 a step or less. **Stage 2 does not start if the trial shows more than that.** The choice then goes back to Louis: a higher cap or no Stage 2. Problems are never dropped to fit.
 
-Running time, one at a time: Bare about 7 minutes a step (the paper's Opus 4.7 figure); CES assumed 30-60 minutes. Trial about 4-6 hours; full test about 32-58 hours, spread over nights and weekends.
+Running time, one at a time: Bare about 7 minutes a step (the paper's Opus 4.7 figure); CES assumed 30-60 minutes. Trial about 3.5-5.5 hours of agent time plus scoring, so 4-6 hours; full test about 32-58 hours, spread over nights and weekends.
 
-**Louis's decisions**: (1) build it and run the trial, cap $50, with three limited API keys and Docker started on this PC; (2) after the trial, the full test, cap $450.
+**Louis's decisions**: (1) run the trial, cap $50, with three limited API keys, and on which model (D8); (2) after the trial, the full test, cap $450.
 
 ## Audit Trail
 
