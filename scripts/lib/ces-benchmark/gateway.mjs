@@ -818,7 +818,7 @@ function readKeys(file) {
   if (!isObject(value) || Object.keys(value).some((k) => !names.includes(k))) {
     throw new Error(`the key file may hold only: ${names.join(', ')}`);
   }
-  const missing = names.filter((n) => typeof value[n] !== 'string' || !value[n].trim());
+  const missing = names.filter((n) => typeof value[n] !== 'string' || !/^[\x21-\x7e]{16,}$/.test(value[n]));   // too short or with a space: badly pasted
   if (missing.length) throw new Error(`the key file has no usable key for: ${missing.join(', ')}`);
   return value;
 }

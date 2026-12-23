@@ -809,6 +809,7 @@ describe('main', () => {
     const bad = [
       `{"anthropic":"${secret}"`, JSON.stringify({ anthropic: secret, openai: secret }),
       JSON.stringify({ ...KEYS, google: '' }), JSON.stringify({ ...KEYS, extra: secret }),
+      JSON.stringify({ ...KEYS, google: 'key' }), JSON.stringify({ ...KEYS, google: `${KEYS.google} ` }),
     ];
     for (const content of bad) {
       const env = { CES_BENCH_KEYS_FILE: keyFile(content), CES_BENCH_LOG: path.join(tempDir(), 'c.jsonl') };
