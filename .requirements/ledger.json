@@ -252685,7 +252685,7 @@
     },
     {
       "id": "REQ-security-1c7a5122",
-      "assertion": "Journal path containment checks must realpath the nearest existing ancestor of the normalized path, re-append the remaining segments, and accept the result only inside an allowed root.",
+      "assertion": "Journal path containment must refuse '..' segments and unresolvable links, and accept a path only when both its directory entry and what it resolves to are inside an allowed root.",
       "kind": "security",
       "checkable": true,
       "provenance": [
