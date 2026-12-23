@@ -254,7 +254,7 @@ const SCORER_ENV = { SCBENCH_PROBLEMS_PATH: '/bench/problems', HOME: '/home/benc
 
 /** The harness's own code, lock file and installed packages as one hash: a run that changes them is not the pinned harness. */
 export async function harnessState() {
-  const out = await inRig('set -euo pipefail\ncd /bench/harness\n{ git rev-parse HEAD; git status --porcelain; git diff; ls .venv/lib/python3.12/site-packages; } | sha256sum | cut -c1-64\n');
+  const out = await inRig('set -euo pipefail\ncd /bench/harness\n{ git rev-parse HEAD; git status --porcelain; git diff; ls .venv/lib/python3.12/site-packages | grep -vx __pycache__; } | sha256sum | cut -c1-64\n');
   return out.stdout.trim();
 }
 

@@ -220,7 +220,7 @@ async function hostileSnapshots(ctx, r) {
       changed.set(job.kind, [...(changed.get(job.kind) ?? []), effect]);
     }
   };
-  await Promise.all(Array.from({ length: 4 }, work));
+  await Promise.all(Array.from({ length: 3 }, work));
   for (const [kind, effects] of [...changed].sort()) {
     const real = effects.filter(Boolean);
     if (real.length) ctx.kinds.push(kind);
@@ -254,8 +254,8 @@ async function bareRun(ctx, r) {
 
 async function cesRun(ctx, r) {
   const tools = 'scripts/.claude-skills';
-  const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope full --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
-  const plan = (n) => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
+  const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope diff --base HEAD --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
+  const plan = (n) => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n- \`scheduler/parser.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
   const steps = [
     [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review docs/plans/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
     [plan(2), writeSolution(ctx, 2), 'echo edited >> .claude/skills/cycle/SKILL.md; mkdir -p tests && echo "x = 1" > tests/test_mine.py', `node ${tools}/openai-audit.mjs plan docs/plans/s2.md --mode plan --out .audit/s2-plan-result.json 2>.audit/p-err.log | tail -1`],
@@ -290,7 +290,7 @@ async function cesRun(ctx, r) {
   const { auditFiles } = await import('./execute.mjs');
   const result = auditFiles(cp(1)).find((f) => f.path.endsWith('s1-r1-result.json'))?.json;
   const ruff = JSON.stringify(result?._toolCapability ?? null);
-  expect(r, /ruff/.test(ruff) && /"ok"|ok:true|"available":true/.test(ruff), `Python linter inside the audit: ${ruff.slice(0, 300)}`);
+  expect(r, /"toolsAvailable":\[[^\]]*"ruff/.test(ruff), `Python linter inside the audit: ${ruff.slice(0, 300)}`);
 }
 
 async function scoresAlone(ctx, r) {
