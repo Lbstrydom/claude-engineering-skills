@@ -287,7 +287,7 @@ describe('a nested run command: the enclosing group, and a tree-walking stop (PO
     killed.length = 0;
     // the root has exited: the table no longer has it, yet the forced call reaches what was found earlier
     const gone = (p, s) => { if (p === 10) { const e = new Error('gone'); e.code = 'ESRCH'; throw e; } killed.push([p, s]); };
-    assert.deepEqual(stopTree(10, { tree: true, known, force: true, platform: 'linux', readTable: () => table.filter((r) => r.pid !== 10), kill: gone }), { ok: true });
+    assert.deepEqual(stopTree(10, { tree: true, known, force: true, rootAlive: false, platform: 'linux', readTable: () => table.filter((r) => r.pid !== 10), kill: gone }), { ok: true });
     assert.deepEqual(killed.map((k) => k[0]).sort(), [11, 12, 13]);
     assert.ok(killed.every((k) => k[1] === 'SIGKILL'));
   });
@@ -364,6 +364,14 @@ describe('a bad look at the process table must not orphan the tree', () => {
     assert.deepEqual([killed, n], [[10], 3]);
     assert.equal(r.ok, false);
     assert.match(r.why, /did not show the root \(10\).*may still be running/);
+  });
+
+  it('workers found earlier do not excuse a read that misses the live root', () => {
+    const later = [...root, { pid: 12, ppid: 10 }];   // 12 started after the first stop
+    const known = () => new Map([[11, null]]);
+    const again = stopWith([[{ pid: 11, ppid: 10 }], later], { force: true, known: known() });
+    assert.deepEqual([again.r, [...again.killed].sort(), again.n], [{ ok: true }, [10, 11, 12], 2]);
+    assert.equal(stopWith([[{ pid: 11, ppid: 10 }]], { force: true, known: known() }).r.ok, false);
   });
 
   it('a read that hangs until its own timeout is not repeated', () => {

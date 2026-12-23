@@ -83,7 +83,7 @@ export function stopTree(pid, { force = false, tree = false, known = new Map(), 
  */
 function stopTreeByTable(pid, { force, known, rootAlive, readTable, now, kill }) {
   const sig = force ? 'SIGKILL' : 'SIGTERM';
-  const showsTree = (t) => t !== null && (!rootAlive || known.size > 0 || t.some((r) => r.pid === pid));
+  const showsTree = (t) => t !== null && (!rootAlive || t.some((r) => r.pid === pid));
   const startedAt = now();
   let rows = null;
   for (let i = 0; i < TABLE_READS && !showsTree(rows); i++) {
