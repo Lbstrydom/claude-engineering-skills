@@ -2,13 +2,12 @@
  * @fileoverview Adoption-tier classification for consumer repos.
  *
  * Guards the 2026-07-20 gap: a consumer with no `package.json` received a
- * GREEN sync and an inert `scripts/.claude-skills/**` tree, discoverable only
- * by running something and watching it fail to resolve its imports. The
- * classifier exists so sync can NAME that state up front.
+ * GREEN sync and a tooling tree that could not resolve its imports. The
+ * classifier lets sync NAME that state up front; tier 2 now gets a private
+ * runtime (tests/private-runtime.test.mjs).
  *
  * The load-bearing assertion is the last one: classification must stay
- * advisory. A Tier-2 consumer still gets a fully-working `.claude/skills/**`
- * markdown half, so sync must not abort on it.
+ * advisory, so sync never aborts on it.
  */
 
 import { describe, it } from 'node:test';

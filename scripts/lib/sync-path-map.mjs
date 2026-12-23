@@ -67,6 +67,12 @@ export const LAYOUT_CONSTANTS = Object.freeze({
   // Per-consumer exclusion: one sync at a time writes into a given consumer (lib/sync-consumer-io.mjs
   // acquireConsumerLock). Inside the gitignored tooling dir, never in a manifest, so GC cannot delete it.
   SYNC_LOCK: 'scripts/.claude-skills/.sync.lock',
+  // The private audit runtime a repo without a root package.json gets, relative to CONSUMER_TOOLING_DIR.
+  // Never in a manifest: gate 2C exempts them only when the package.json there is the runtime's own
+  // (install/runtime-home.mjs).
+  PRIVATE_RUNTIME_ENTRIES: Object.freeze([
+    'package.json', 'package-lock.json', '.npmrc', 'node_modules', '.runtime-staging', '.runtime-previous',
+  ]),
 });
 
 /**

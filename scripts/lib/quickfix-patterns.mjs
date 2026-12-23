@@ -60,6 +60,21 @@ function identifierBoundaryFragment(terms, termsCap) {
   return `(?:\\b(?:${words})\\b|\\b[a-z]\\w*(?:${wordsCap})\\b|\\b\\w+_(?:${words})\\b|\\b(?:${words})_\\w+\\b)`;
 }
 
+// Python. PY_CODE consumes a line up to a point outside comments and strings (its alternatives start with different
+// characters, so it cannot backtrack badly).
+const PY_CODE = String.raw`^(?:[^#'"]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*?`;
+const PY_FILE = /\.pyi?$/;
+// A catch-all header, then a body that is only `pass`/`...`. A comment on the way is an explanation and stops the match;
+// the lookahead rejects a body that goes on after the `pass`. PY_EOL, not `$`: JavaScript's `$` also matches before `\r`.
+const PY_EOL = String.raw`(?=\r?\n|\r?(?![\s\S]))`;
+const PY_SWALLOW = new RegExp(
+  String.raw`^([ \t]*)except(?:[ \t]*\([ \t]*(?:Base)?Exception[ \t]*\)|[ \t]+(?:Base)?Exception)?(?:[ \t]+as[ \t]+\w+)?[ \t]*:`
+  + String.raw`(?:[ \t]*(?:pass|\.\.\.)[ \t]*` + PY_EOL
+  + String.raw`|[ \t]*\r?\n(?:[ \t]*\r?\n)*\1[ \t]+(?:pass|\.\.\.)[ \t]*` + PY_EOL
+  + String.raw`(?!(?:\r?\n[ \t]*(?:#[^\r\n]*)?(?=\r?\n))*\r?\n\1[ \t]+[^ \t\r\n#]))`,
+  'm',
+);
+
 const NUMERIC_BOUNDARY = identifierBoundaryFragment(NUMERIC_TERMS, NUMERIC_TERMS_CAP);
 const AUTH_BOUNDARY = identifierBoundaryFragment(AUTH_TERMS, AUTH_TERMS_CAP);
 
@@ -148,6 +163,7 @@ export const PATTERNS = Object.freeze([
     name: 'disabled-assertion',
     severity: 'medium',
     regex: /(?:\/\/\s*expect\s*\(|\/\/\s*assert\s*\(|\bxit\s*\(|\bxdescribe\s*\(|\.skip\s*\()/,
+    langGuard: /^(?!.*\.pyi?$)/, // Python skips are judged by py-skip-no-reason
     suggestion: 'Disabled or skipped test assertion. If intentional, document why. If temporary, track in an issue.',
   },
   {
@@ -227,6 +243,39 @@ export const PATTERNS = Object.freeze([
     multiline: true,
     suggestion: 'Catch block sets an auth-sounding flag to true — fails OPEN on error. Fail closed: set it false (or leave unset) and surface/log the real failure.',
     langGuard: /\.(js|mjs|cjs|ts|tsx|jsx)$/,
+  },
+  {
+    name: 'py-swallowed-exception',
+    severity: 'medium',
+    regex: PY_SWALLOW,
+    multiline: true,
+    suggestion: 'Catch-all handler that only passes hides every failure. Catch the specific exception, log it, or comment why ignoring is safe.',
+    langGuard: PY_FILE,
+  },
+  {
+    name: 'py-type-ignore-no-code',
+    severity: 'medium',
+    regex: /^[^#]*#[ \t]*type:[ \t]*ignore[ \t\r]*$/,
+    suggestion: '`# type: ignore` without a code hides every type error on the line. Name the code (e.g. `[arg-type]`) or say why.',
+    langGuard: PY_FILE,
+  },
+  {
+    name: 'py-skip-no-reason',
+    severity: 'medium',
+    regex: /^[ \t]*(?:@(?:pytest\.mark|unittest)\.skip(?:[ \t]*\([ \t]*\))?[ \t]*(?:#.*)?\r?$|(?:[^#'"]*[:;][ \t]*)?pytest\.skip\([ \t]*\))/,
+    suggestion: 'Skipped test with no reason. Pass `reason="..."` so the skip can be revisited.',
+    langGuard: PY_FILE,
+  },
+  {
+    name: 'py-tls-verify-disabled',
+    severity: 'high',
+    // `verify=False` as an argument (after `(`/`,`, or alone on its own line), or the unverified ssl helpers.
+    regex: new RegExp(
+      PY_CODE + String.raw`(?:[(,][ \t]*verify[ \t]*=[ \t]*False\b|\bssl\.(?:_create_unverified_context|CERT_NONE)\b)`
+      + String.raw`|^[ \t]+(?:verify[ \t]*=[ \t]*False[ \t]*[,)]|verify=False[ \t]*\r?$)`,
+    ),
+    suggestion: 'TLS certificate verification is off, so the connection can be intercepted. Keep it on; point `verify=` at a CA bundle if needed.',
+    langGuard: PY_FILE,
   },
 ]);
 

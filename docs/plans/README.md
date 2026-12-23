@@ -66,6 +66,7 @@ This is the list to read when asking "what is in flight?".
 | [plans keep a running record; a suppression re-checks its ruling against today's code](./plan-living-record-and-ruling-recheck.md) | `In Progress` |  |
 | [Post-cap audit-delta routing (per-repo opt-in)](./post-cap-audit-delta-routing.md) | `Draft` |  |
 | [a telemetry path from a consumer whose store CES cannot reach](./private-store-telemetry-path.md) | `Approved` |  |
+| [Python readiness fixes (installer, private runtime, venv tools, quick-fix patterns)](./python-readiness-fixes.md) | `In Progress` |  |
 | [render-mermaid must not overwrite a tracked architecture map](./render-mermaid-tracked-output-guard.md) | `Draft` |  |
 | [Seeded-defect benchmark — pilot-first eval of record for the `/audit-code` loop](./seeded-defect-benchmark.md) | `Draft` |  |
 | [Name why a ship-batch member is BEHIND (`behind-own-batch` vs `behind-base`)](./ship-batch-behind-own-batch.md) | `In Progress` |  |

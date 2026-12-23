@@ -46,11 +46,23 @@ export function unmeasuredWaves(cov) {
  * @returns {string}
  */
 export function describeUnmeasuredWave(w) {
-  // Backticks too: the reason is environment/tool text that reaches the final reviewer's prompt, and must not be able to
-  // open or close a code span or fence there.
-  const reason = oneLine(w?.reason ?? 'no reason recorded').replaceAll('`', "'");
-  const bounded = reason.length > WAVE_REASON_MAX_CHARS ? `${reason.slice(0, WAVE_REASON_MAX_CHARS)}… (truncated)` : reason;
-  return `${oneLine(w?.id ?? 'unknown-wave')} (${bounded})`;
+  return `${oneLine(w?.id ?? 'unknown-wave')} (${boundedReason(w?.reason ?? 'no reason recorded')})`;
+}
+
+/** Environment/tool text reaches the final reviewer's prompt: one line, no backticks (no code span or fence), capped. */
+function boundedReason(text) {
+  const reason = oneLine(text).replaceAll('`', "'");
+  return reason.length > WAVE_REASON_MAX_CHARS ? `${reason.slice(0, WAVE_REASON_MAX_CHARS)}… (truncated)` : reason;
+}
+
+/** `tools not run: ruff (no_tool: …)` — '' when every tool ran or did not apply. The final reviewer's block passes no `projects`. */
+export function toolsNotRunLine(cov) {
+  const tools = Array.isArray(cov?.tools) ? cov.tools : [];
+  const named = tools.filter((t) => t && !['ok', 'not_applicable'].includes(t.status)).map((t) => {
+    const reason = (Array.isArray(t.projects) ? t.projects : []).find((p) => p?.reason && p.status === t.status)?.reason;
+    return `${oneLine(t.id ?? 'unknown-tool')} (${oneLine(t.status)}${reason ? `: ${boundedReason(reason)}` : ''})`;
+  });
+  return named.length ? `tools not run: ${named.join(', ')}` : '';
 }
 
 /** `skipped: duplication (…); errored: adjacency (…)` — '' when every wave produced a review. */
@@ -139,6 +151,8 @@ export function formatCoverageSuffix(cov) {
   // alone was byte-identical for both. A run whose waves all produced a review adds nothing here.
   const waves = unmeasuredWavesLine(cov);
   if (waves) parts.push(waves);
+  const tools = toolsNotRunLine(cov);
+  if (tools) parts.push(tools);
   return parts.join('; ');
 }
 

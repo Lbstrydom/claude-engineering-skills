@@ -22,6 +22,8 @@ import { execFileSync } from '../child-process.mjs';
 
 import { detectPackageManager, displayAddDev } from '../package-manager.mjs';
 import { sanitizeGitEnv } from '../git-env-sanitize.mjs';
+import { LAYOUT_CONSTANTS } from '../sync-path-map.mjs';
+import { hasPrivateRuntime, runtimeHome } from './runtime-home.mjs';
 
 /** Bundle-relative location. Lives beside the other `lib/` assets in both layouts. */
 export const BUNDLE_DEPS_FILENAME = 'bundle-deps.json';
@@ -65,14 +67,21 @@ export function readBundleDeps(scriptsDir) {
  * A resolution error that is NOT `MODULE_NOT_FOUND` means the package was found
  * and only a subpath was refused (an `exports` map without `./package.json`),
  * which is presence, not absence.
+ *
+ * Resolved from the consumer tooling dir, where the runners resolve from: it
+ * sees a private runtime there and still walks up to a root install. The dir
+ * need not exist.
  */
 export function makeInstalledProbe(repoRoot) {
-  const requireFrom = createRequire(path.join(repoRoot, 'bundle-deps-probe.cjs'));
+  const requireFrom = createRequire(path.join(repoRoot, LAYOUT_CONSTANTS.CONSUMER_TOOLING_DIR, 'bundle-deps-probe.cjs'));
   return (pkg) => {
     try { requireFrom.resolve(pkg); return true; }
     catch (err) { return err?.code !== 'MODULE_NOT_FOUND'; }
   };
 }
+
+/** The only remedy for a private runtime: the sync writes its manifest and installs it. */
+const RESYNC = 're-run the sync from claude-engineering-skills';
 
 /**
  * Report the install state of every declared package into a check-setup report.
@@ -103,6 +112,9 @@ export function checkBundleDependencies(report, repoRoot, scriptsDir, io = {}) {
   const missingRequired = declared.packages.filter((p) => p.required && !installed(p.name));
   const missingOptional = declared.packages.filter((p) => !p.required && !installed(p.name));
   const pm = detectPackageManager(repoRoot).name;
+  // A private runtime has no manifest to edit: the sync writes it.
+  const privateHome = runtimeHome(repoRoot).kind === 'private';
+  const addCommand = (names) => (privateHome ? RESYNC : displayAddDev(pm, names, repoRoot));
 
   if (missingRequired.length) {
     report.fail(
@@ -110,7 +122,7 @@ export function checkBundleDependencies(report, repoRoot, scriptsDir, io = {}) {
       // Name an importer, so the report answers "why does this bundle need it?"
       // rather than asserting a need the reader has to take on faith.
       missingRequired.map((p) => `${p.name} (imported by ${p.importers[0]}${p.importers.length > 1 ? ` +${p.importers.length - 1} more` : ''})`).join(', '),
-      displayAddDev(pm, missingRequired.map((p) => p.name), repoRoot));
+      addCommand(missingRequired.map((p) => p.name)));
   } else {
     report.pass('Required packages', `${declared.packages.filter((p) => p.required).length} present`);
   }
@@ -119,7 +131,7 @@ export function checkBundleDependencies(report, repoRoot, scriptsDir, io = {}) {
     report.warn(
       `${missingOptional.length} optional package(s) missing`,
       `${missingOptional.map((p) => p.name).join(', ')} — features degrade, imports still resolve`,
-      displayAddDev(pm, missingOptional.map((p) => p.name), repoRoot));
+      addCommand(missingOptional.map((p) => p.name)));
   }
 
   // PRESENT is not DECLARED (proposal d93e). A hoisted or hand-installed copy satisfies every probe above, and the next install may
@@ -129,11 +141,15 @@ export function checkBundleDependencies(report, repoRoot, scriptsDir, io = {}) {
   const decl = assess(repoRoot, scriptsDir);
   if (!decl.measured) {
     // Unmeasurable is SAID, never a pass.
-    report.warn('Declared bundle packages not checked', decl.reason, 'Run from a repo with a readable package.json and the synced bundle-deps.json.');
+    report.warn('Declared bundle packages not checked', decl.reason,
+      privateHome ? RESYNC : 'Run from a repo with a readable package.json and the synced bundle-deps.json.');
   } else {
     const wanted = [...decl.undeclared, ...decl.optionalOnly];
     const importerOf = (p) => `${p.name} (imported by ${p.importer ?? 'the bundle'})`;
-    if (wanted.length) {
+    if (wanted.length && decl.private) {
+      report.fail(`${wanted.length} required package(s) not declared in the private runtime manifest`,
+        wanted.map(importerOf).join(', '), RESYNC);
+    } else if (wanted.length) {
       report.fail(
         `${wanted.length} required package(s) not declared in package.json`,
         `${wanted.map(importerOf).join(', ')} - present only if hoisted or hand-installed, and the next install may drop them`
@@ -146,7 +162,8 @@ export function checkBundleDependencies(report, repoRoot, scriptsDir, io = {}) {
         `${decl.uncommitted.map((p) => p.name).join(', ')} - ${decl.committedKnown ? 'commit package.json and the lockfile' : 'HEAD could not be read'}`);
     }
     if (!wanted.length && !decl.uncommitted.length) {
-      report.pass('Declared bundle packages', `package.json declares all ${decl.required} required packages`);
+      report.pass('Declared bundle packages',
+        `${decl.private ? 'the private runtime manifest' : 'package.json'} declares all ${decl.required} required packages`);
     }
   }
 
@@ -159,7 +176,8 @@ export function checkBundleDependencies(report, repoRoot, scriptsDir, io = {}) {
     report.pass(
       'Generated-spec packages',
       specMissing.length
-        ? `${spec.length - specMissing.length}/${spec.length} present — ${specMissing.join(', ')} needed only to RUN the specs /ux-lock generates (${displayAddDev(pm, specMissing, repoRoot)})`
+        ? `${spec.length - specMissing.length}/${spec.length} present — ${specMissing.join(', ')} needed only to RUN the specs /ux-lock generates`
+          + `${privateHome ? '' : ` (${displayAddDev(pm, specMissing, repoRoot)})`}`
         : `${spec.length}/${spec.length} present`);
   }
 }
@@ -251,15 +269,20 @@ export function readCommittedPackageJson(repoRoot) {
 export function assessDeclaredBundleDeps(repoRoot, scriptsDir, { readCommitted = readCommittedPackageJson } = {}) {
   const declared = readBundleDeps(scriptsDir);
   if (!declared) return { measured: false, reason: `${BUNDLE_DEPS_RELATIVE_PATH} is missing or unreadable in the bundle` };
-  const pkgPath = path.join(repoRoot, 'package.json');
-  if (!fs.existsSync(pkgPath)) return { measured: false, reason: 'no package.json' };
+  const home = runtimeHome(repoRoot);
+  const isPrivate = home.kind === 'private';
+  if (isPrivate && !hasPrivateRuntime(repoRoot)) {
+    return { measured: false, private: true, reason: 'no package.json, and the private audit runtime is not installed' };
+  }
+  const pkgPath = path.join(home.dir, 'package.json');
   let pkg;
   try { pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')); } catch (err) {
     return { measured: false, reason: `package.json does not parse (${err.message})` };
   }
   if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) return { measured: false, reason: 'package.json is not a JSON object' };
 
-  const committed = readCommitted(repoRoot);
+  // A private manifest is gitignored by design, so there is no HEAD copy to compare.
+  const committed = isPrivate ? null : readCommitted(repoRoot);
   const required = declared.packages.filter((p) => p.required);
   const undeclared = [];
   const optionalOnly = [];
@@ -268,13 +291,19 @@ export function assessDeclaredBundleDeps(repoRoot, scriptsDir, { readCommitted =
     const item = { name: p.name, importer: p.importers?.[0] ?? null };
     const wt = sectionsOf(pkg, p.name);
     if (wt.durable) {
-      if (!committed.known || !sectionsOf(committed.pkg, p.name).durable) uncommitted.push(item);
+      if (committed && (!committed.known || !sectionsOf(committed.pkg, p.name).durable)) uncommitted.push(item);
     } else if (wt.optional) optionalOnly.push(item);
     else undeclared.push(item);
   }
 
   // The remedy command comes from the package-manager oracle, never a guess:
   // an ambiguous or mis-declared manager gets no command at all.
+  if (isPrivate) {
+    return {
+      measured: true, private: true, required: required.length,
+      undeclared, optionalOnly, uncommitted, committedKnown: true, command: null, pmNote: RESYNC,
+    };
+  }
   const pm = detectPackageManager(repoRoot);
   const toAdd = [...undeclared, ...optionalOnly].map((p) => p.name);
   const unsure = pm.ambiguous || pm.invalidDeclaration;
@@ -300,9 +329,10 @@ export function assessDeclaredBundleDeps(repoRoot, scriptsDir, { readCommitted =
  * @returns {{lines: string[], summary: string|null}}
  */
 export function formatUndeclaredBundleDeps(r, { Y = '', D = '', X = '' } = {}) {
+  const manifest = r.private ? 'the private runtime manifest' : 'package.json';
   if (!r.measured) {
     return {
-      lines: [`  ${Y}⚠ could not check which required bundle packages package.json declares${X} ${D}(${r.reason})${X}`],
+      lines: [`  ${Y}⚠ could not check which required bundle packages ${manifest} declares${X} ${D}(${r.reason})${X}`],
       summary: `not checked — ${r.reason}`,
     };
   }
@@ -314,6 +344,14 @@ export function formatUndeclaredBundleDeps(r, { Y = '', D = '', X = '' } = {}) {
   const names = (items) => items.map((p) => p.name).join(', ');
   const lines = [];
   const parts = [];
+  if (r.private) {
+    const wanted = [...r.undeclared, ...r.optionalOnly];
+    if (!wanted.length) return { lines: [`  ${D}✓ ${manifest} declares all ${r.required} required bundle packages${X}`], summary: null };
+    return {
+      lines: [`  ${Y}⚠ ${manifest} does not declare ${wanted.length} required bundle package(s)${X} ${D}— ${RESYNC}${X}`, ...list(wanted)],
+      summary: names(wanted),
+    };
+  }
   if (r.undeclared.length) {
     lines.push(`  ${Y}⚠ package.json does not declare ${r.undeclared.length} required bundle package(s)${X} `
       + `${D}— any copy present is hoisted or hand-installed, and the next install may drop it${X}`,

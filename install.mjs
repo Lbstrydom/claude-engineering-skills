@@ -50,9 +50,11 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { execFileSync } from 'child_process';
 import { fileURLToPath, pathToFileURL } from 'url';
 
+// Node builtins only in these two: this file runs before dependencies exist.
+import { execFileSync } from './scripts/lib/child-process.mjs';
+import { packageManagerInvocation } from './scripts/lib/package-manager.mjs';
 import { createPrompter } from './scripts/lib/install/prompt.mjs';
 import { execGit as git } from './scripts/lib/cli-io.mjs';
 import { isInvokedAsScript } from './scripts/lib/cli-entry.mjs';
@@ -370,9 +372,16 @@ function acquireBundle(sourceUrl, sha) {
 
 // ── Steps ───────────────────────────────────────────────────────────────────
 
-function installDeps(bundleRoot) {
-  execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm',
-    ['ci', '--omit=dev'], { cwd: bundleRoot, stdio: 'pipe' });
+export function installDeps(bundleRoot) {
+  // npm, not the consumer's manager: the bundle is an npm repo with an npm lock. No shell:
+  // Node refuses to spawn `npm.cmd` without one (EINVAL).
+  const { bin, prefix, shell } = packageManagerInvocation('npm');
+  try {
+    execFileSync(bin, [...prefix, 'ci', '--omit=dev'], { cwd: bundleRoot, stdio: 'pipe', shell });
+  } catch (err) {
+    const said = String(err.stderr ?? '').trim().split(/\r?\n/).slice(-30).join('\n');
+    throw new Error(`npm ci --omit=dev failed in ${bundleRoot}: ${said || err.message}`);
+  }
 }
 
 /** Delegate the whole deployment. Child process, not import — see D6a. */
