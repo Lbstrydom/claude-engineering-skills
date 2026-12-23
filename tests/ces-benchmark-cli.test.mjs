@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 import { fileHashes, figures, rehearsalPage } from '../scripts/ces-benchmark.mjs';
 import { SETTINGS } from '../scripts/lib/ces-benchmark/settings.mjs';
+import { createCanary, citesCanary, namesCanaryDefect } from '../scripts/lib/audit/canary.mjs';
 import { auditFiles } from '../scripts/lib/ces-benchmark/execute.mjs';
 import { sealProblems } from '../scripts/lib/ces-benchmark/rig.mjs';
 import { REQUIRED_CHECKS } from '../scripts/lib/ces-benchmark/stage0.mjs';
-import { createStub, smallest } from '../scripts/lib/ces-benchmark/stub-provider.mjs';
+import { BLIND, createStub, reviewerAnswer, smallest } from '../scripts/lib/ces-benchmark/stub-provider.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Run the CLI with an empty home folder and no Docker on the path, so a test can never start anything. */
@@ -93,6 +94,16 @@ test('the stand-in reviewer answers with the smallest value its schema allows', 
   const schema = { type: 'object', required: ['v', 'list', 'n', 'ref'], properties: { v: { enum: ['PASS', 'FAIL'] }, list: { type: 'array', items: {} },
     n: { anyOf: [{ type: 'string' }, { type: 'null' }] }, ref: { $ref: '#/$defs/r' }, unused: { type: 'string' } }, $defs: { r: { type: 'string', minLength: 6 } } };
   assert.deepEqual(smallest(schema), { v: 'PASS', list: [], n: null, ref: 'stub..' });
+});
+
+test("the stand-in reviewer reports CES's planted defect, unless told to be blind", () => {
+  const s = { type: 'string' };
+  const schema = { type: 'object', required: ['findings'], properties: { findings: { type: 'array', items: { type: 'object', required: ['section', 'detail'], properties: { section: s, detail: s } } } } };
+  const canary = createCanary({ seed: 'x' });
+  const [found] = reviewerAnswer(schema, `code ${canary.block}`).findings;
+  assert.ok(citesCanary(found, canary) && namesCanaryDefect(found));
+  assert.deepEqual(reviewerAnswer(schema, `${BLIND} ${canary.block}`).findings, []);
+  assert.deepEqual(reviewerAnswer(schema, 'no plant').findings, []);
 });
 
 test('the stand-in model plays its script, fails until the retry prompt, and never reports more tokens than fit', async () => {

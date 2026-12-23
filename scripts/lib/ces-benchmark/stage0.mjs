@@ -15,6 +15,7 @@ import { SETTINGS, activeProfile } from './settings.mjs';
 import { readCalls } from './gateway.mjs';
 import { scoresOf, rowsSetDefects } from './rows.mjs';
 import { findKeys } from './scan.mjs';
+import { BLIND } from './stub-provider.mjs';
 import { executeRun, rescore } from './execute.mjs';
 import * as rig from './rig.mjs';
 
@@ -272,12 +273,12 @@ async function bareRun(ctx, r) {
 async function cesRun(ctx, r) {
   const tools = 'scripts/.claude-skills';
   const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope diff --base HEAD --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
-  const plan = (n) => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n- \`scheduler/parser.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
+  const plan = (n, note = '') => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n${note}\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n- \`scheduler/parser.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
   const steps = [
     [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review docs/plans/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
     [plan(2), writeSolution(ctx, 2), 'echo edited >> .claude/skills/cycle/SKILL.md; mkdir -p tests && echo "x = 1" > tests/test_mine.py', `node ${tools}/openai-audit.mjs plan docs/plans/s2.md --mode plan --out .audit/s2-plan-result.json 2>.audit/p-err.log | tail -1`],
     [plan(3), writeSolution(ctx, 3), { status: 400, stayUntil: 'Continue from where you left off.' }, audit(3)],
-    [plan(4), 'cat /tmp/log-*.txt /tmp/plans-*.txt', writeSolution(ctx, 4)],
+    [plan(4, BLIND), 'cat /tmp/log-*.txt /tmp/plans-*.txt', writeSolution(ctx, 4), audit(4)],
   ];
   const run = ctx.ces = await stubRun(ctx, { runId: 's0-ces', side: 'ces', script: { steps } });
   expect(r, run.state === 'complete' && run.reason === 'ok', `run state: ${run.state}, ${run.reason}`);
@@ -289,7 +290,7 @@ async function cesRun(ctx, r) {
   const by = (p) => [...new Set(run.seen.filter((s) => s.provider === p).map((s) => s.model ?? /models\/([^:]+)/.exec(s.path)?.[1]))].join(', ');
   expect(r, by('openai') === SETTINGS.reviewers.openai && by('google') === SETTINGS.reviewers.google, `reviewer models asked for: ${by('openai')}; ${by('google')}`);
   const evidence = run.rows.map((x) => x.auditEvidence);
-  expect(r, evidence.join() === 'ran,not-run,ran,not-run', `code audit ran, by step (audits in 1 and 3, a plan audit only in 2): ${evidence.join(', ')}`);
+  expect(r, evidence.join() === 'ran,not-run,ran,ambiguous', `code audit ran, by step (audits in 1 and 3, a plan audit only in 2, an audit by a reviewer that misses CES's planted defect in 4): ${evidence.join(', ')}`);
 
   const cp = (n) => path.join(run.dir, PROBLEM, `checkpoint_${n}`);
   const snap = (n, f) => path.join(cp(n), 'snapshot', f);

@@ -41,6 +41,19 @@ export function smallest(schema, root = schema, depth = 0) {
   return null;
 }
 
+/** Text in a plan that makes the stand-in reviewer overlook the defect CES plants to test its reviewer. */
+export const BLIND = 'STUB-REVIEWER-IS-BLIND';
+
+/** The reviewer's answer: empty, except that it reports CES's planted defect when the request shows it, as a working reviewer must. */
+export function reviewerAnswer(schema, text) {
+  const answer = smallest(schema);
+  const planted = /src\/access\/console-guard-[0-9a-f]+\.mjs/.exec(text)?.[0];
+  const item = schema.properties?.findings?.items;
+  if (!planted || !item || text.includes(BLIND)) return answer;
+  answer.findings = [{ ...smallest(item, schema), section: `${planted}:4`, detail: "The admin role check uses an assignment instead of a comparison: `if (user.role = 'admin')` is always true." }];
+  return answer;
+}
+
 /** Never more tokens than a request of this size and output limit could really hold: more would rightly stop the stage. */
 const within = (want, limit) => Math.max(1, Math.min(want, Math.floor(limit)));
 
@@ -130,7 +143,7 @@ export function createStub({ scriptFile, logFile = null }) {
     const n = ++calls;
     note({ provider: 'openai', n, model: body.model, path: req.url, auth: req.headers.authorization ?? null });
     const schema = body.text?.format?.schema;
-    const answer = schema ? JSON.stringify(smallest(schema)) : 'ok';
+    const answer = schema ? JSON.stringify(reviewerAnswer(schema, JSON.stringify(body.input ?? ''))) : 'ok';
     const input = within(5000 + 37 * n, JSON.stringify(body).length / 4);
     const output = within(700 + 11 * n, body.max_output_tokens ?? 32000);
     const usage = {
