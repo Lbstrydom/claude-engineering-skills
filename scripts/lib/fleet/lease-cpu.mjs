@@ -124,13 +124,13 @@ export function tableFrom(stdout, { win, nowMs = Date.now(), samplerPid = null }
 /**
  * One read of the machine's process table, or null. SYNCHRONOUS — for `lease status` (a one-shot command); the heartbeat uses
  * `readProcessTableAsync` so a slow read never blocks the runner's event loop.
- * @param {{platform?: string, spawnSync?: typeof cp.spawnSync, now?: () => number}} [deps]
+ * @param {{platform?: string, spawnSync?: typeof cp.spawnSync, now?: () => number, timeoutMs?: number}} [deps]
  */
-export function readProcessTable({ platform = process.platform, spawnSync = cp.spawnSync, now = Date.now } = {}) {
+export function readProcessTable({ platform = process.platform, spawnSync = cp.spawnSync, now = Date.now, timeoutMs = TIMEOUT_MS } = {}) {
   const win = platform === 'win32';
   const [file, args] = win ? winCmd() : psCmd();
   let r;
-  try { r = spawnSync(file, args, { encoding: 'utf8', timeout: TIMEOUT_MS, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
+  try { r = spawnSync(file, args, { encoding: 'utf8', timeout: timeoutMs, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
   if (!r || r.error || r.status !== 0) return null;
   return tableFrom(r.stdout, { win, nowMs: now(), samplerPid: Number.isInteger(r.pid) ? r.pid : null });
 }
