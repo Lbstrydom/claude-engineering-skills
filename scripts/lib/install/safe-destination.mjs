@@ -76,6 +76,41 @@ function inspectEntry(p) {
 }
 
 /**
+ * Real location of a path that may not exist yet (a rename target usually does
+ * not): realpath the nearest existing ancestor, re-append the rest. Existence
+ * is `lstat`'s answer, so a dangling link counts as existing and its realpath
+ * throws rather than being stepped over. Throws when it cannot resolve.
+ *
+ * @param {string} abs absolute, already-normalised path
+ * @returns {string}
+ */
+export function realpathOfNearest(abs) {
+  if (inspectEntry(abs).exists) return fs.realpathSync(abs);
+  const parent = path.dirname(abs);
+  if (parent === abs) throw new ContainmentError(`no existing ancestor: ${abs}`);
+  return path.join(realpathOfNearest(parent), path.basename(abs));
+}
+
+/** The directory entry a rename/unlink of `abs` changes: links resolved above it, never in it. */
+export function realEntryOf(abs) {
+  return path.join(realpathOfNearest(path.dirname(abs)), path.basename(abs));
+}
+
+/** Does `p` hold a `..` segment? On POSIX a backslash is part of a name, not a separator. */
+export function hasParentStep(p, sep = path.sep) {
+  return p.split(sep === '/' ? '/' : /[\\/]/).includes('..');
+}
+
+/**
+ * Is a resolved `target` within `root`? A child NAMED `..x` is inside; only a `..` segment leaves.
+ * `root` may not exist yet, so it is resolved the way targets are. Throws when it cannot be.
+ */
+export function isInside(root, target) {
+  const rel = path.relative(realpathOfNearest(path.resolve(root)), target);
+  return rel.split(path.sep)[0] !== '..' && !path.isAbsolute(rel);
+}
+
+/**
  * Canonicalise the containment root before anything is compared against it.
  *
  * Validating the root's own dirent and then walking BELOW it leaves a gap: the

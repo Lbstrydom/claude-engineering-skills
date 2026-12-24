@@ -41,3 +41,49 @@ test('shorthand `margin` expands to the audited longhand', () => {
 test('no declaration for the property → null', () => {
   assert.equal(resolveProvenance([{ property: 'color', value: 'red' }], 'font-size'), null);
 });
+
+test('border-radius: var() is the winner for a corner, not the blank longhand CDP lists beside it', () => {
+  const decls = [
+    { property: 'border-radius', value: 'var(--r)', specificity: [0, 1, 0], sourceOrder: 1 },
+    { property: 'border-top-left-radius', value: '', specificity: [0, 1, 0], sourceOrder: 1 },
+  ];
+  assert.equal(resolveProvenance(decls, 'border-top-left-radius').varName, '--r');
+});
+
+test('a multi-value shorthand gives each side its own component', () => {
+  const v = (property, value, longhand) => resolveProvenance([{ property, value }], longhand);
+  assert.equal(v('border-radius', 'var(--r) 4px', 'border-top-left-radius').varName, '--r');
+  assert.equal(v('border-radius', 'var(--r) 4px', 'border-top-right-radius').winningValue, '4px');
+  assert.equal(v('border-radius', '1px 2px / 3px var(--v)', 'border-bottom-left-radius').winningValue, '2px / var(--v)');
+  assert.equal(v('border-radius', 'var(--r) /* note */ 4px', 'border-top-right-radius').winningValue, '4px');
+  assert.equal(v('margin', '1px 2px 3px', 'margin-left').winningValue, '2px');
+  assert.equal(v('padding', '0 calc(1px + 2px)', 'padding-right').winningValue, 'calc(1px + 2px)');
+  assert.equal(v('border-color', 'red var(--c)', 'border-top-color').usesToken, false);
+});
+
+test('within one rule the later declaration wins', () => {
+  const at = (property, value) => ({ property, value, specificity: [0, 1, 0], sourceOrder: 1 });
+  assert.equal(declarationUsesToken([at('margin', '8px'), at('margin-top', 'var(--s)')], 'margin-top'), true);
+  assert.equal(declarationUsesToken([at('margin-top', 'var(--s)'), at('margin', '8px')], 'margin-top'), false);
+});
+
+test('an author declaration beats a more specific user-agent one, and !important reverses that', () => {
+  const decls = (important) => [
+    { property: 'margin-top', value: '8px', specificity: [0, 0, 1], sourceOrder: 0, origin: 'user-agent', important },
+    { property: 'margin-top', value: '0', specificity: [0, 0, 0], sourceOrder: 1, origin: 'author', important },
+  ];
+  assert.equal(resolveProvenance(decls(false), 'margin-top').origin, 'author');
+  assert.equal(resolveProvenance(decls(true), 'margin-top').origin, 'user-agent');
+});
+
+test('a later layer wins; !important reverses the layers; an inline style beats both', () => {
+  const layered = (important) => [
+    { property: 'color', value: 'red', specificity: [1, 0, 0], sourceOrder: 1, layerOrder: 1, origin: 'author', important },
+    { property: 'color', value: 'blue', specificity: [0, 0, 1], sourceOrder: 2, layerOrder: 2, origin: 'author', important },
+  ];
+  assert.equal(resolveProvenance(layered(false), 'color').winningValue, 'blue');
+  assert.equal(resolveProvenance(layered(true), 'color').winningValue, 'red');
+  const inline = (important) => ({ property: 'color', value: 'green', specificity: [1, 0, 0], sourceOrder: 9, layerOrder: 0, origin: 'author', inline: true, important });
+  assert.equal(resolveProvenance([...layered(false), inline(false)], 'color').winningValue, 'green');
+  assert.equal(resolveProvenance([...layered(true), inline(true)], 'color').winningValue, 'green');
+});

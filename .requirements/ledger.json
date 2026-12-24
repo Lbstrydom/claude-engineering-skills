@@ -5479,7 +5479,7 @@
     },
     {
       "id": "REQ-behavioural-1283eb88",
-      "assertion": "The interactive-color lint must report only advisory, non-gate-eligible findings, for control-pattern selectors with a box value not filtered as invisible and no color under that selector text.",
+      "assertion": "The interactive-color lint must report only advisory, non-gate-eligible findings, for parsed control-pattern selectors with a box value not filtered as invisible and no color on that parsed text.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -8448,7 +8448,7 @@
     },
     {
       "id": "REQ-behavioural-1f5da393",
-      "assertion": "Cloud FP patterns must be judged in repo+fileType, repo, then global order, using each scope's first match; one with enough samples decides, and one with too few passes to the next scope.",
+      "assertion": "Cloud FP patterns must be judged in repo+fileType, repo, then global order; the first scope with a match that has enough samples decides, using all such matches, and other scopes are skipped.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -53147,7 +53147,7 @@
     },
     {
       "id": "REQ-behavioural-da0db3de",
-      "assertion": "When a scope's first matching false-positive pattern has enough samples but an EMA at or above 0.15, the finding must be kept without consulting broader scopes.",
+      "assertion": "When any matching false-positive pattern in the deciding scope has enough samples and an EMA at or above 0.15, the finding must be kept without consulting broader scopes.",
       "kind": "behavioural",
       "checkable": true,
       "provenance": [
@@ -79835,7 +79835,7 @@
     },
     {
       "id": "REQ-correctness-2b8224e4",
-      "assertion": "The CSS provenance resolver must rank declarations by importance, supplied layer order, specificity, then source order, and base its token-use result on that winning declaration.",
+      "assertion": "The CSS provenance resolver must rank declarations by importance, origin, inline style, layer, specificity, then order, with !important reversing origin and layer, and judge token use on the winner.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -88515,7 +88515,7 @@
     },
     {
       "id": "REQ-correctness-403b8a9e",
-      "assertion": "Collection-scoped network entries must not be created for an undeclared scope, or for a declared binding that is unresolved, scalar or uses \"$key\" on an array, which must also warn as unusable.",
+      "assertion": "Collection-scoped network entries must not be created for an undeclared scope, or a binding that is unresolved, scalar or uses \"$key\" on an array; any supplied warn sink must be told it is unusable.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -129408,7 +129408,7 @@
     },
     {
       "id": "REQ-correctness-aac93fe4",
-      "assertion": "CSS provenance resolution must expand supported background, border, margin, and padding shorthands when resolving their audited longhand properties.",
+      "assertion": "CSS provenance resolution must expand supported background, border, border-radius, margin, and padding shorthands when resolving their audited longhand properties.",
       "kind": "correctness",
       "checkable": true,
       "provenance": [
@@ -193394,7 +193394,7 @@
     },
     {
       "id": "REQ-safety-0799cdcd",
-      "assertion": "A declared collection whose path yields no array or object map, or that uses \"$key\" against an array, must produce no ground truth and send collection-binding-unusable to any supplied warning sink.",
+      "assertion": "A collection scope that is undeclared, resolves to no array or object map, or uses \"$key\" on an array must produce no ground truth and send collection-binding-unusable to any supplied warning sink.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -195934,7 +195934,7 @@
     },
     {
       "id": "REQ-safety-123a3864",
-      "assertion": "Azure Responses-to-chat fallback is permitted only for errors that mention Responses and carry an unsupported marker or a 404 status; generic 404s, missing deployments and other errors are fatal.",
+      "assertion": "Azure Responses-to-chat fallback needs an error that mentions Responses plus an unsupported marker or 404; errors that name a rejected parameter, value or argument, or a missing deployment, are fatal.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -222947,7 +222947,7 @@
     },
     {
       "id": "REQ-safety-82e39e10",
-      "assertion": "Sanitizer-wrapped findings may be demoted only to bucket C, when the sink window has exactly one template literal with interpolations, each a configured sanitizer call or a safe || or ?? chain.",
+      "assertion": "Sanitizer-wrapped findings may be demoted only to bucket C, when the window's one template is not joined to another value by an operator, array or string method and every interpolation is sanitized.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -222985,7 +222985,7 @@
     },
     {
       "id": "REQ-safety-834be0db",
-      "assertion": "The interactive-color lint must emit only advisory findings, only for control-pattern selectors setting a box value it does not filter as invisible, with no color under identical selector text.",
+      "assertion": "The interactive-color lint must emit only advisory findings, only for parsed control-pattern selectors setting a box value not filtered as invisible, with no color under the same parsed text.",
       "kind": "safety",
       "checkable": true,
       "provenance": [
@@ -252685,7 +252685,7 @@
     },
     {
       "id": "REQ-security-1c7a5122",
-      "assertion": "Journal path containment checks must realpath the nearest existing ancestor of the normalized path, re-append the remaining segments, and accept the result only inside an allowed root.",
+      "assertion": "Journal path containment must refuse '..' segments and unresolvable links, and accept a path only when both its directory entry and what it resolves to are inside an allowed root.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -263331,7 +263331,7 @@
     },
     {
       "id": "REQ-security-9add8553",
-      "assertion": "Absent a high-confidence secret, incident text must be written only after matched emails and 3-3-4 digit phone numbers become redaction tokens, with one redacted_secret event per match.",
+      "assertion": "Absent a high-confidence secret, incident description and lessons text must be stored only after matched emails and 3-3-4 digit or +-prefixed phone numbers are redacted, with one event per match.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -266143,7 +266143,7 @@
     },
     {
       "id": "REQ-security-bab796c9",
-      "assertion": "Absent a high-confidence secret, preWriteSecretGate must return content with matched emails and 3-3-4 digit phone numbers tokenised, plus one `redacted_secret` event per match.",
+      "assertion": "Absent a high-confidence secret, preWriteSecretGate must return content with matched emails and 3-3-4 digit or +-prefixed phone numbers tokenised, plus one `redacted_secret` event per match.",
       "kind": "security",
       "checkable": true,
       "provenance": [
@@ -266851,7 +266851,7 @@
     },
     {
       "id": "REQ-security-c0524784",
-      "assertion": "SARIF artifact URIs with a non-file scheme, remote authority, unrecognized base, undecodable file: path, or a resolved path that is absolute or escapes the repo must yield no path and a diagnostic.",
+      "assertion": "SARIF artifact URIs with a non-file scheme, remote authority, unrecognized base, undecodable file: path, or a path that is absolute or escapes the repo must yield no path and a diagnostic.",
       "kind": "security",
       "checkable": true,
       "provenance": [

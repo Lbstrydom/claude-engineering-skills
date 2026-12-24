@@ -636,7 +636,7 @@ pie title Active invariants by kind
 | `REQ-safety-10f17d7d` | Sandbox dependency installation disables npm lifecycle scripts. | scripts/prepush-check.mjs |
 | `REQ-safety-119349be` | Activation discovery excludes tab-role and aria-selected controls. | scripts/lib/nav/verify.mjs |
 | `REQ-safety-11f0b36c` | A completed wave with changed files but no eligible paths is recorded as ineligible rather than completed. | scripts/lib/audit/wave-eligibility.mjs |
-| `REQ-safety-123a3864` | Azure Responses-to-chat fallback is permitted only for errors that mention Responses and carry an unsupported marker or a 404 status; generic 404s, missing deployments and other errors are fatal. | scripts/lib/openai-responses-capability.mjs |
+| `REQ-safety-123a3864` | Azure Responses-to-chat fallback needs an error that mentions Responses plus an unsupported marker or 404; errors that name a rejected parameter, value or argument, or a missing deployment, are fatal. | scripts/lib/openai-responses-capability.mjs |
 | `REQ-safety-1261b279` | Evidence preserves an explicit null audited branch but omits absent or malformed audited branch values. | scripts/lib/commit-trailers.mjs |
 | `REQ-safety-1274ea60` | A parseable log entry without a snapshot ID is discarded with a stderr warning. | scripts/lib/bakeoff/log.mjs |
 | `REQ-safety-1310daa2` | Untracking removes matched files from the Git index using cached removal rather than deleting their working-tree files. | scripts/lib/sync-untrack.mjs |
@@ -1067,7 +1067,7 @@ pie title Active invariants by kind
 | `REQ-safety-8213b65d` | Comparative cost-based switching is evaluated only after the candidate passes all configured comparative floors. | scripts/lib/model-eval/verdict.mjs |
 | `REQ-safety-829774ef` | Automatic teardown removes the container by the ID returned by this invocation's successful docker run. | scripts/db-test-container.mjs |
 | `REQ-safety-82e1b053` | An OSS route has known lineage only when its resolved model belongs to the reviewed pool for its role. | scripts/lib/model-eval/route-catalog.mjs |
-| `REQ-safety-82e39e10` | Sanitizer-wrapped findings may be demoted only to bucket C, when the sink window has exactly one template literal with interpolations, each a configured sanitizer call or a safe \|\| or ?? chain. | scripts/lib/security/predicates.mjs |
+| `REQ-safety-82e39e10` | Sanitizer-wrapped findings may be demoted only to bucket C, when the window's one template is not joined to another value by an operator, array or string method and every interpolation is sanitized. | scripts/lib/security/predicates.mjs |
 | `REQ-safety-83c0d8dc` | A failed Git tracking query is classified as indeterminate unless the absence of a repository is provable. | scripts/symbol-index/render-mermaid.mjs |
 | `REQ-safety-83cc7834` | A normalization or egress-gate failure falls back to deterministic normalization of the redacted intent. | scripts/lib/neighbourhood-query.mjs |
 | `REQ-safety-83d09f62` | A budget-guarded free-text call reserves spending before dispatch unless given a pre-existing reservation ID. | scripts/lib/arm-eval/producers/model-call.mjs |

@@ -95,7 +95,7 @@ export function buildIntentContext({ repoRoot = process.cwd(), maxChars = DEFAUL
       const led = JSON.parse(reqRaw);
       const entries = Array.isArray(led) ? led : (led.requirements || led.entries || []);
       const active = entries.filter((e) => (e.status ?? 'active') === 'active')
-        .map((e) => `- [${e.id ?? '?'}] ${e.statement ?? e.text ?? e.description ?? ''}`.trim());
+        .map((e) => `- [${e.id ?? '?'}] ${e.assertion ?? e.statement ?? e.text ?? e.description ?? ''}`.trim());
       if (active.length) {
         sources.push('requirements');
         sections.push(`## De-facto invariants (requirements ledger — active)\n${cap(active.join('\n'), Math.floor(maxChars * 0.2))}`);

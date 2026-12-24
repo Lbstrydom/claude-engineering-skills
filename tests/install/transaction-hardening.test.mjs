@@ -701,14 +701,11 @@ describe('Phase 1 snapshot loop — no existsSync probe, classified read only', 
     assert.equal(fs.readFileSync(target, 'utf8'), 'new content');
   });
 
-  it('Phase 1 adds no SECOND existsSync probe on the snapshot target — the TOCTOU race is gone by construction', () => {
-    // existsSync(target) legitimately fires ONCE already, from the unrelated,
-    // pre-existing containment/scope check (touchesGlobalSurface ->
-    // isWithinAllowedRoots), which runs before Phase 1 and this plan does not
-    // touch. Before this fix, Phase 1's OWN snapshot loop added a SECOND,
-    // redundant existsSync(w.absPath) probe followed by a separate read —
-    // the TOCTOU gap. This test asserts that second call is gone: the target
-    // is existsSync-probed at most once in the whole transaction.
+  it('Phase 1 adds no existsSync probe on the snapshot target — the TOCTOU race is gone by construction', () => {
+    // Before that fix, Phase 1's snapshot loop probed existsSync(w.absPath) and
+    // then read separately: the TOCTOU gap. The scope check that runs earlier
+    // asks lstat, never existsSync, so NO existsSync probe of the target is
+    // legitimate anywhere in the transaction.
     const repo = mkTmp('snap-toctou');
     const target = path.join(repo, 'x.md');
     fs.writeFileSync(target, 'original');
@@ -731,7 +728,7 @@ describe('Phase 1 snapshot loop — no existsSync probe, classified read only', 
     `], { cwd: process.cwd(), encoding: 'utf8', timeout: 60_000 });
     const out = JSON.parse((r.stdout || '').trim().split('\n').pop());
     assert.equal(out.success, true, `transaction must succeed: ${r.stderr}`);
-    assert.equal(out.existsSyncCallsOnTarget, 1, 'the target must be existsSync-probed exactly once (containment only) — Phase 1 must add no second, redundant probe');
+    assert.equal(out.existsSyncCallsOnTarget, 0, 'the target must never be existsSync-probed — Phase 1 does one classified read');
   });
 
   it('a non-ENOENT snapshot read failure aborts BEFORE any journal write, staging, or mutation', () => {

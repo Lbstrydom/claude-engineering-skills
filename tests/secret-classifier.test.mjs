@@ -63,3 +63,21 @@ test('legitimate long identifiers in prose are NOT mangled', () => {
 test('classifySecrets handles empty input', () => {
   assert.deepEqual(classifySecrets(''), { highConfidence: [], lowConfidence: [] });
 });
+
+test('phone numbers are redacted in dotted, parenthesised and international forms', () => {
+  for (const phone of ['555-123-4567', '555.123.4567', '(555) 123-4567', '(212)5550123', '+27 82 123 4567', '+358 40 1234567', '+14155550123', '+44 (20) 7946 0958', '+33 1 42 68 53 00', '+45 12 34 56 78', '+44 (0)20 7946 0958', '+1 (212)555-1234', '+1(212)555-1234', '+44 2079460958', '+44 20 7 9 4 6 0 9 5 8']) {
+    const r = preWriteSecretGate(`Reporter reachable on ${phone}, on call.`);
+    assert.equal(r.content, 'Reporter reachable on [REDACTED-PHONE], on call.', phone);
+    assert.equal(r.events.length, 1, phone);
+  }
+});
+
+test('a date after a phone number is kept', () => {
+  assert.equal(preWriteSecretGate('rang +44 20 7946 0958 2026-12-23').content, 'rang [REDACTED-PHONE] 2026-12-23');
+});
+
+test('numbers that are not phone numbers survive', () => {
+  for (const text of ['host 192.168.100.200', 'on 2026-12-23 at 10:15', 'v1.2.3456', 'v1.555.123.4567', 'port 5432 and 6543', '+1200 -340 lines', 'commit 555123', '+12345 rows', 'ratio (555) of 1234']) {
+    assert.equal(preWriteSecretGate(text).content, text, text);
+  }
+});

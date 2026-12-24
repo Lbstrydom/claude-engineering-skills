@@ -62,6 +62,7 @@ import {
   globalSurfaceRoot, globalJournalPath, globalQuarantineDir,
   repoJournalPath, repoQuarantineDir, INSTALL_JOURNAL_BASENAME,
 } from './surface-paths.mjs';
+import { realpathOfNearest, realEntryOf, isInside, hasParentStep } from './safe-destination.mjs';
 
 /**
  * @typedef {Object} WriteOp
@@ -181,19 +182,14 @@ function fsyncDir(dirPath, what = 'directory', { critical = false } = {}) {
 // ── Containment ─────────────────────────────────────────────────────────────
 
 /**
- * Resolve `targetPath` and test whether it lands inside one of `allowedRoots`.
+ * Would a rename or unlink of `targetPath` stay inside one of `allowedRoots`?
  *
- * A rename TARGET legitimately does not exist yet, so `realpathSync(target)`
- * would fail (ENOENT) for the common case — which is why the repo's existing
- * helpers (`sensitive-paths.mjs::resolveAndClassify`,
- * `gate-honesty/schema.mjs::resolveContainedPath`) are wrong here: they
- * fail-closed on ENOENT, correct for validating paths that SHOULD exist.
- * Instead: walk up to the nearest EXISTING ancestor, realpath THAT (catching a
- * symlinked ancestor — the INC-001 class), then re-append the literal
- * remainder and re-check. The re-check also defeats a literal `../` embedded
- * in the un-resolved tail, since `path.resolve` collapses it before the test.
+ * The path judged must be the path acted on, so a `..` segment is refused:
+ * `path.resolve` would drop it textually while the OS applies it after following
+ * links. `executeTransaction` resolves its paths first and never journals one.
  *
- * Fail-closed: any resolution error → false.
+ * Both the directory ENTRY (what rename/unlink change) and what it resolves to
+ * must be inside. Fail-closed (INC-001): any resolution error → false.
  *
  * @param {string} targetPath
  * @param {string[]} allowedRoots
@@ -201,29 +197,16 @@ function fsyncDir(dirPath, what = 'directory', { critical = false } = {}) {
  */
 function isWithinAllowedRoots(targetPath, allowedRoots) {
   if (typeof targetPath !== 'string' || targetPath.length === 0) return false;
+  if (hasParentStep(targetPath)) return false;
   const abs = path.resolve(targetPath);
-
-  let existing = abs;
-  const remainder = [];
-  while (!fs.existsSync(existing)) {
-    const parent = path.dirname(existing);
-    if (parent === existing) return false; // walked to FS root without finding one
-    remainder.unshift(path.basename(existing));
-    existing = parent;
-  }
-
-  let realAncestor;
-  try { realAncestor = fs.realpathSync(existing); } catch { return false; }
-
-  const reconstructed = remainder.length > 0
-    ? path.resolve(realAncestor, ...remainder)
-    : realAncestor;
+  let entry, resolved;
+  try {
+    entry = realEntryOf(abs);
+    resolved = realpathOfNearest(abs);
+  } catch { return false; }
 
   return allowedRoots.some((root) => {
-    let realRoot;
-    try { realRoot = fs.realpathSync(root); } catch { realRoot = path.resolve(root); }
-    const rel = path.relative(realRoot, reconstructed);
-    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+    try { return isInside(root, entry) && isInside(root, resolved); } catch { return false; }
   });
 }
 
@@ -240,21 +223,24 @@ function isWithinAllowedRoots(targetPath, allowedRoots) {
  * transaction's scope — journal placement, the lock set, the quarantine target,
  * and the pre-flight blocker scan — all derive from this single call.
  *
- * The predicate is TOTAL: a path either resolves inside the global surface or
- * it does not, so there is no third case to overlook. It is also MONOTONE — it
+ * The predicate is TOTAL: a path's entry is on the global surface or it is not,
+ * and one that cannot be resolved counts as shared. It is also MONOTONE — it
  * asks "does this transaction touch the shared surface?", not "is it
  * exclusively repo-scoped" — so it stays correct even where the roots overlap
  * (e.g. a repo checked out inside the home directory).
  *
  * Covers writes AND deletes: a delete mutates the surface exactly as a write
- * does, and recovery reconciles deletes too. (The original lock predicate read
- * only `writes` — a global-deletes-only transaction took no global lock.)
+ * does, and recovery reconciles deletes too. Asks only where the changed
+ * ENTRY lives, not `isWithinAllowedRoots`: that also refuses an entry whose link
+ * leads elsewhere, which is safe for a journal and unsafe for skipping a lock.
  *
  * @returns {boolean}
  */
 function touchesGlobalSurface({ writes, deletes }) {
   const root = globalSurfaceRoot();
-  return [...writes, ...deletes].some(op => isWithinAllowedRoots(op.absPath, [root]));
+  return [...writes, ...deletes].some((op) => {
+    try { return isInside(root, realEntryOf(path.resolve(op.absPath))); } catch { return true; }
+  });
 }
 
 /**
@@ -590,8 +576,10 @@ export function executeTransaction(opsOrWrites) {
       repoRoot: opsOrWrites.repoRoot,
     };
 
-  const writes = ops.writes;
-  const deletes = ops.deletes;
+  // Resolved once, here, so every later step and the journal use one spelling.
+  const resolveOp = (op) => ({ ...op, absPath: path.resolve(op.absPath) });
+  const writes = ops.writes.map(resolveOp);
+  const deletes = ops.deletes.map(resolveOp);
   // repoRoot is resolved BEFORE the journal, because the journal's location now
   // depends on it. (The reverse order let `repoRoot` default from a cwd-derived
   // journal path, so a caller passing only `repoRoot` silently journalled to the

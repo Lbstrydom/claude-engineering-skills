@@ -612,3 +612,23 @@ test('a malformed envelope fails safe rather than throwing', () => {
     assert.equal(built.lifecycleState, 'load-failed');
   }
 });
+
+// ── several patterns match a finding at one scope ──────────────────────────
+
+test('an under-sampled pattern cannot hide a blocking one at the same scope', () => {
+  const thin = cloudRow({ scope: 'repo+fileType', file_extension: 'js', pattern_value: 'k-js', decayed_accepted: 0, decayed_dismissed: 0.5, ema: 0.05 });
+  const blocker = cloudRow({ scope: 'repo+fileType', file_extension: 'mjs', pattern_value: 'k-mjs', decayed_accepted: 10, decayed_dismissed: 10, ema: 0.5 });
+  const broad = cloudRow({ scope: 'repo', pattern_value: 'k-repo' });
+  for (const repoPatterns of [[thin, blocker, broad], [blocker, thin, broad]]) {
+    const policy = resolveSuppressionPolicy(null, null, { repoPatterns, globalPatterns: [] }, undefined, { nowMs: NOW });
+    assert.equal(policy.fpSuppressions.length, 3, 'no stored row is dropped as a duplicate of another');
+    assert.equal(shouldSuppressFinding(finding(), policy).suppress, false);
+  }
+});
+
+test('an under-sampled pattern cannot hide a well-sampled suppressing one either', () => {
+  const thin = cloudRow({ scope: 'global', file_extension: 'js', pattern_value: 'k-thin', decayed_accepted: 0, decayed_dismissed: 0.5 });
+  const strong = cloudRow({ scope: 'global', file_extension: 'mjs', pattern_value: 'k-strong' });
+  const policy = resolveSuppressionPolicy(null, null, { repoPatterns: [], globalPatterns: [thin, strong] }, undefined, { nowMs: NOW });
+  assert.equal(shouldSuppressFinding(finding(), policy).topicId, 'k-strong');
+});
