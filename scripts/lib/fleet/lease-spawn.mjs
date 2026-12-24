@@ -29,10 +29,15 @@ const START_TOLERANCE_MS = 3_000;
 /** taskkill's "the process was not found" status: the tree is already gone, which is the goal. */
 const TASKKILL_NOT_FOUND = 128;
 
-/** The longest one look at the process table may take during a stop (it blocks), and the pause before the next look. */
+/**
+ * The longest one look at the process table may take during a stop, and the pause before the next look. A look blocks on purpose:
+ * node cannot reap the root meanwhile, so the root's pid cannot be reused between the look and the signal. `runChild` therefore caps
+ * a look by the grace that is left (never under the floor), so a stop overruns its grace by at most the one last look.
+ */
 const LOOK_TIMEOUT_MS = 5_000;
+const LOOK_FLOOR_MS = 1_000;
 const LOOK_RETRY_MS = 250;
-const lookAtTable = () => readProcessTable({ timeoutMs: LOOK_TIMEOUT_MS });
+const lookAtTable = (timeoutMs) => readProcessTable({ timeoutMs });
 
 /**
  * Stop the process tree rooted at `pid`. Never throws, and never pretends: a process that is already gone is the goal (ok), but a
@@ -47,9 +52,9 @@ const lookAtTable = () => readProcessTable({ timeoutMs: LOOK_TIMEOUT_MS });
  *    cannot be trusted is never a quiet ok; `retry: true` on it means another look could still settle it (see `stopTreeByTable`).
  * @returns {{ok: true} | {ok: false, why: string, retry?: true}}
  */
-export function stopTree(pid, { force = false, tree = false, known = new Map(), rootAlive = true, readTable = lookAtTable, platform = process.platform, kill = process.kill.bind(process), spawnSync = cp.spawnSync } = {}) {
+export function stopTree(pid, { force = false, tree = false, known = new Map(), rootAlive = true, readTable = lookAtTable, lookMs = LOOK_TIMEOUT_MS, platform = process.platform, kill = process.kill.bind(process), spawnSync = cp.spawnSync } = {}) {
   if (!Number.isInteger(pid) || pid <= 0) return { ok: true };
-  if (tree && platform !== 'win32') return stopTreeByTable(pid, { force, known, rootAlive, readTable, kill });
+  if (tree && platform !== 'win32') return stopTreeByTable(pid, { force, known, rootAlive, readTable, lookMs, kill });
   if (platform === 'win32') {
     // `force` is irrelevant here by design: the first call already forces the whole tree (see the header).
     let r;
@@ -86,12 +91,12 @@ export function stopTree(pid, { force = false, tree = false, known = new Map(), 
  * The root's pid is only used while `rootAlive` (the caller has not reaped it, so the pid cannot have been reused).
  * Stated limits: a pid reused by a process that started within the tolerance of the worker it replaced is not told apart; a look that shows the root but silently lacks a worker never seen before cannot be told from a complete one.
  */
-function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
+function stopTreeByTable(pid, { force, known, rootAlive, readTable, lookMs, kill }) {
   const sig = force ? 'SIGKILL' : 'SIGTERM';
   const failed = [];
   const send = (p) => { try { kill(p, sig); } catch (e) { if (e?.code !== 'ESRCH') failed.push(`${p} (${e?.code ?? e?.message})`); } };
   let rows = null;
-  try { rows = readTable(); } catch { /* unreadable, like null */ }
+  try { rows = readTable(lookMs); } catch { /* unreadable, like null */ }
   if (!rows || (rootAlive && !rows.some((r) => r.pid === pid))) {
     const what = rows ? `did not show the live root (${pid})` : 'could not be read';
     if (!force || !rootAlive) return { ok: false, retry: true, why: `the process table ${what}, so nothing was signalled; its workers may still be running` };
@@ -152,10 +157,12 @@ export function runChild({ cmd, args = [], env, cwd, ownGroup = true, signal, ti
     const attempt = (opts, then = () => {}) => {
       clearTimeout(retryTimer);
       const rootAlive = !exited;
+      const left = deadline - Date.now();
+      const lookMs = left > 0 ? Math.min(LOOK_TIMEOUT_MS, Math.max(LOOK_FLOOR_MS, left)) : LOOK_TIMEOUT_MS; // the last look gets its full time
       const again = !opts.force || !rootAlive; // a forced stop of a live root is the last word
       const r = !walked && !rootAlive
         ? { ok: false, why: `the command (${child.pid}) exited before any look at the process table showed it, so its workers were never found; they may still be running` }
-        : stop(child.pid, ownGroup ? opts : { ...opts, tree: true, known, rootAlive });
+        : stop(child.pid, ownGroup ? opts : { ...opts, tree: true, known, rootAlive, lookMs });
       if (r?.retry && again && Date.now() < deadline) { retryTimer = setTimeout(() => attempt(opts, then), LOOK_RETRY_MS); return; }
       if (rootAlive && !r?.retry) walked = true;
       if (r && r.ok === false && !(r.retry && !opts.force)) stopFailed.push(`${opts.force ? 'force' : 'first'} stop: ${r.why}`);

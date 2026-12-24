@@ -447,6 +447,21 @@ describe('a bad look at the process table must not orphan the tree', () => {
     assert.ok(never.r.stopFailed.some((w) => /did not identify 11/.test(w)), 'and it is reported when no look ever shows it');
   });
 
+  it('slow looks do not stack past the grace: a look before the deadline is capped by what is left of it', async () => {
+    const child = new EventEmitter(); child.pid = 10;
+    const caps = []; const t0 = Date.now(); let killedAt = 0;
+    const readTable = (ms) => { caps.push(ms); const end = Date.now() + ms; while (Date.now() < end) { /* a ps that hangs until its timeout */ } return null; };
+    const kill = (p, sig) => { if (p === 10 && sig === 'SIGKILL') { killedAt = Date.now() - t0; child.emit('exit', null, sig); child.emit('close', null, sig); } };
+    const ac = new AbortController();
+    const done = runChild({ cmd: 'x', platform: 'linux', exists: () => true, ownGroup: false, signal: ac.signal, graceMs: 2_000, spawn: () => child,
+      stop: (pid, o) => stopTree(pid, { ...o, lookMs: o.force ? 100 : o.lookMs, platform: 'linux', kill, readTable }) });
+    ac.abort();
+    const r = await done;
+    assert.ok(caps[0] > 1_000 && caps[0] <= 2_000, `the first look is capped by the grace (${caps})`);
+    assert.ok(killedAt < 4_500, `the root was forced ${killedAt} ms after the stop`);
+    assert.ok(r.stopFailed.length > 0);
+  });
+
   it('a pid that names another process on the acting look is not signalled, whatever earlier looks said', async () => {
     const first = [{ pid: 10, ppid: 1, startedAt: at(0) }, { pid: 11, ppid: 10, startedAt: at(1) }];
     const { r, sent } = await runFake([first, null, [{ pid: 11, ppid: 1, startedAt: at(40) }]]);
