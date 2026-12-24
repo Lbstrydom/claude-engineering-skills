@@ -81,9 +81,10 @@ export function stopTree(pid, { force = false, tree = false, known = new Map(), 
  * now names a stranger). A live root is the only way to its descendants: once it is signalled and exits they are re-parented and no
  * later look finds them. So a look that fails, or does not show a live root, signals NOTHING and asks for another (`retry`): the
  * tree is still whole. Only `force` (the grace period is over) then signals the root, alone, and says its workers may still run.
- * A known pid that the look does not show, yet still exists, proves the look incomplete: that is reported, never dropped as gone.
+ * A known pid that still exists but that the look does not show, or shows without a start time to compare, is kept for the next look
+ * and reported: neither dropped as gone nor signalled unverified.
  * The root's pid is only used while `rootAlive` (the caller has not reaped it, so the pid cannot have been reused).
- * Stated limit: a look that shows the root but silently lacks a worker never seen before cannot be told from a complete one.
+ * Stated limits: a pid reused by a process that started within the tolerance of the worker it replaced is not told apart; a look that shows the root but silently lacks a worker never seen before cannot be told from a complete one.
  */
 function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
   const sig = force ? 'SIGKILL' : 'SIGTERM';
@@ -99,20 +100,24 @@ function stopTreeByTable(pid, { force, known, rootAlive, readTable, kill }) {
   }
   const startOf = new Map(rows.map((r) => [r.pid, r.startedAt ?? null]));
   // A tolerance, not equality: `ps` gives elapsed time, so a start is the read clock minus it and wobbles between reads (as in launcherWatch).
-  const near = (a, b) => !Number.isFinite(Date.parse(a)) || !Number.isFinite(Date.parse(b)) || Math.abs(Date.parse(a) - Date.parse(b)) <= START_TOLERANCE_MS;
+  const at = (v) => Date.parse(v ?? '');
   const exists = (p) => { try { kill(p, 0); return true; } catch (e) { return e?.code !== 'ESRCH'; } };
-  const unseen = [];
-  for (const [p, at] of known) {
-    if (!startOf.has(p)) { if (exists(p)) unseen.push(p); else known.delete(p); } // unseen: kept for the next look, not signalled unverified
-    else if (!near(startOf.get(p), at)) known.delete(p); // the pid now names another process
+  const targets = new Map(); // what THIS look proves to be in the tree, deepest first (each walk is added leaves-up)
+  const walk = (from) => { for (const r of [...(treeOf(rows, from) ?? [])].reverse()) if (r.pid !== pid && !targets.has(r.pid)) targets.set(r.pid, r.startedAt ?? null); };
+  if (rootAlive) walk(pid);
+  const unsure = [];
+  for (const [p, seenAt] of known) {
+    if (targets.has(p)) continue;
+    if (!startOf.has(p)) { if (exists(p)) unsure.push(p); else known.delete(p); continue; }
+    const drift = Math.abs(at(startOf.get(p)) - at(seenAt));
+    if (Number.isNaN(drift)) unsure.push(p); // no start time to compare: it may be a stranger
+    else if (drift > START_TOLERANCE_MS) known.delete(p); // the pid now names another process
+    else walk(p);
   }
-  for (const from of [...(rootAlive ? [pid] : []), ...known.keys()]) {
-    for (const r of [...(treeOf(rows, from) ?? [])].reverse()) if (r.pid !== pid && !known.has(r.pid)) known.set(r.pid, r.startedAt ?? null);
-  }
-  for (const p of known.keys()) if (startOf.has(p)) send(p); // deepest first: each walk is added leaves-up
+  for (const [p, startedAt] of targets) { known.set(p, startedAt); send(p); }
   if (rootAlive) send(pid);
   if (failed.length) return { ok: false, why: `${sig} failed for ${failed.join(', ')}` };
-  if (unseen.length) return { ok: false, retry: true, why: `the process table did not show ${unseen.join(', ')}, found earlier and still present, so it was not signalled; it may still be running` };
+  if (unsure.length) return { ok: false, retry: true, why: `the process table did not identify ${unsure.join(', ')}, found earlier and still present, so it was not signalled; it may still be running` };
   return { ok: true };
 }
 

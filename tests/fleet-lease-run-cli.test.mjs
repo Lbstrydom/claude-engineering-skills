@@ -276,7 +276,7 @@ describe('a nested run command: the enclosing group, and a tree-walking stop (PO
   });
 
   it('stopTree tree mode: descendants deepest first then the root; a later call still reaches them after the root is gone', () => {
-    const table = [{ pid: 10, ppid: 1 }, { pid: 11, ppid: 10 }, { pid: 12, ppid: 11 }, { pid: 13, ppid: 10 }, { pid: 99, ppid: 1 }];
+    const table = [{ pid: 10, ppid: 1 }, { pid: 11, ppid: 10 }, { pid: 12, ppid: 11 }, { pid: 13, ppid: 10 }, { pid: 99, ppid: 1 }].map((r) => ({ ...r, startedAt: '2026-11-28T10:00:00Z' }));
     const killed = [];
     const kill = (p, s) => { killed.push([p, s]); };
     const known = new Map();
@@ -309,9 +309,10 @@ describe('a nested run command: the enclosing group, and a tree-walking stop (PO
   });
 
   it('stopTree tree mode: a REAPED root is never signalled nor walked from (its pid may be reused); an unreadable table signals nothing remembered', () => {
-    const known = new Map([[11, null]]);
+    const startedAt = '2026-11-28T10:00:00Z';
+    const known = new Map([[11, startedAt]]);
     const killed = [];
-    const reusedRootTable = [{ pid: 10, ppid: 1 }, { pid: 50, ppid: 10 }, { pid: 11, ppid: 1 }];
+    const reusedRootTable = [{ pid: 10, ppid: 1 }, { pid: 50, ppid: 10 }, { pid: 11, ppid: 1, startedAt }];
     stopTree(10, { tree: true, known, rootAlive: false, force: true, platform: 'linux', readTable: () => reusedRootTable, kill: (p) => { killed.push(p); } });
     assert.deepEqual(killed, [11], 'neither the reused root 10 nor its unrelated child 50');
     killed.length = 0;
@@ -345,8 +346,8 @@ describe('a nested run command: the enclosing group, and a tree-walking stop (PO
 
 describe('a bad look at the process table must not orphan the tree', () => {
   const at = (sec) => `2026-12-24T10:00:${String(sec).padStart(2, '0')}.000Z`;
-  const root = [{ pid: 10, ppid: 1 }, { pid: 11, ppid: 10 }];
-  const noRoot = [{ pid: 11, ppid: 10 }, { pid: 99, ppid: 1 }];
+  const root = [{ pid: 10, ppid: 1, startedAt: at(0) }, { pid: 11, ppid: 10, startedAt: at(1) }];
+  const noRoot = [{ pid: 11, ppid: 10, startedAt: at(1) }, { pid: 99, ppid: 1 }];
   /** One stop: the signals it sent, how many looks it took. `alive` are the pids that still exist when probed with signal 0. */
   const stopOnce = (table, { alive: living = [], ...o } = {}) => {
     const sent = []; let looks = 0;
@@ -376,14 +377,24 @@ describe('a bad look at the process table must not orphan the tree', () => {
   });
 
   it('a known worker the look lacks but which still exists is reported and kept, not signalled; one that is gone is dropped', () => {
-    const known = new Map([[11, null], [12, null]]);
-    const partial = [{ pid: 11, ppid: 1 }];
+    const known = new Map([[11, at(1)], [12, at(1)]]);
+    const partial = [{ pid: 11, ppid: 1, startedAt: at(1) }];
     const o = { force: true, rootAlive: false, known };
     const { r, sent } = stopOnce(partial, { ...o, alive: [12] });
     assert.deepEqual([sent, r.ok, r.retry, [...known.keys()]], [[11], false, true, [11, 12]]);
-    assert.match(r.why, /did not show 12, found earlier and still present/);
+    assert.match(r.why, /did not identify 12, found earlier and still present/);
     assert.deepEqual(stopOnce(partial, o).r, { ok: true });
     assert.deepEqual([...known.keys()], [11]);
+  });
+
+  it('a remembered worker whose start time cannot be compared is reported, not signalled; under the live root it needs no comparison', () => {
+    for (const [seenAt, startedAt] of [[at(1), null], [null, at(1)], [at(1), 'garbage']]) {
+      const table = [{ pid: 11, ppid: 1, startedAt }];
+      const { r, sent } = stopOnce(table, { force: true, rootAlive: false, known: new Map([[11, seenAt]]) });
+      assert.deepEqual([sent, r.ok, r.retry], [[], false, true], `${seenAt} / ${startedAt}`);
+    }
+    const live = stopOnce([{ pid: 10, ppid: 1 }, { pid: 11, ppid: 10 }], { force: true, known: new Map([[11, null]]) });
+    assert.deepEqual([live.r, live.sent], [{ ok: true }, [11, 10]]);
   });
 
   /** A fake child whose stops take `looks` in turn (the last repeats); a signal to the root closes it after `exitMs`. */
@@ -405,7 +416,7 @@ describe('a bad look at the process table must not orphan the tree', () => {
 
   it('runChild looks again until the root is shown; a stop that then works is not a failure', async () => {
     const gone = [{ pid: 99, ppid: 1 }];
-    const known = [{ pid: 11, ppid: 1 }];
+    const known = [{ pid: 11, ppid: 1, startedAt: at(1) }];
     const { r, sent } = await runFake([null, noRoot, root, known, gone]);
     assert.equal(r.stopFailed, undefined, JSON.stringify(r.stopFailed));
     assert.deepEqual(sent.slice(0, 2), [[11, 'SIGTERM'], [10, 'SIGTERM']], 'the worker first, and nothing before the root was shown');
@@ -429,11 +440,11 @@ describe('a bad look at the process table must not orphan the tree', () => {
 
   it('runChild: the sweep after the root closed looks again too, and force-stops the worker the bad look hid', async () => {
     const hidden = [{ pid: 99, ppid: 1 }];
-    const { r, sent } = await runFake([root, null, hidden, [{ pid: 11, ppid: 1 }]]);
+    const { r, sent } = await runFake([root, null, hidden, [{ pid: 11, ppid: 1, startedAt: at(1) }]]);
     assert.equal(r.stopFailed, undefined, JSON.stringify(r.stopFailed));
     assert.deepEqual(sent.at(-1), [11, 'SIGKILL']);
     const never = await runFake([root, hidden]);
-    assert.ok(never.r.stopFailed.some((w) => /did not show 11/.test(w)), 'and it is reported when no look ever shows it');
+    assert.ok(never.r.stopFailed.some((w) => /did not identify 11/.test(w)), 'and it is reported when no look ever shows it');
   });
 
   it('a pid that names another process on the acting look is not signalled, whatever earlier looks said', async () => {
