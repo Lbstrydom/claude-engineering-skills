@@ -1,0 +1,31 @@
+type: claude_code
+binary: /opt/ces/bin/ces-claude
+permission_mode: bypassPermissions
+version: 2.1.357
+docker_template: /bench/config/image.docker.j2
+timeout: 7500
+max_output_tokens: 32000
+cost_limits:
+  cost_limit: 0
+  step_limit: 0
+  net_cost_limit: 0
+env:
+  ANTHROPIC_BASE_URL: "http://10.87.0.2:8080/anthropic"
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+  # CES side only: the outside reviewers, through the gateway, at pinned models (D11).
+  OPENAI_BASE_URL: "http://10.87.0.2:8080/openai/v1"
+  GOOGLE_GEMINI_BASE_URL: "http://10.87.0.2:8080/google"
+  OPENAI_API_KEY: "ces-bench-placeholder"
+  GEMINI_API_KEY: "ces-bench-placeholder"
+  OPENAI_AUDIT_MODEL: "gpt-6.1-terra"
+  FINAL_REVIEW_MODEL: "gemini-3.1-pro-preview"
+  # CES's smaller model calls (project brief, Claude fallback reviewer, self-assessment), pinned to the same models.
+  BRIEF_MODEL_CLAUDE: "claude-opus-5-6"
+  BRIEF_MODEL_GEMINI: "gemini-3.1-pro-preview"
+  CLAUDE_FINAL_REVIEW_MODEL: "claude-opus-5-6"
+  META_ASSESS_MODEL: "gemini-3.1-pro-preview"
+  META_ASSESS_GPT_FALLBACK: "gpt-6.1-terra"
+  # No CES store, no learning, and a known-answer check on each code-audit round.
+  AUDIT_DB_URL: ""
+  LEARNING_DISABLE: "1"
+  AUDIT_CANARY: "1"

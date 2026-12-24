@@ -438,6 +438,9 @@ const TEXT_EXT = new Set([
   // name a deleted path should fail loudly rather than be skipped. (This is THIS gate's scan policy only, not the audit
   // taxonomy in lib/file-taxonomy.mjs, so no audit admission changes.)
   '.xml',
+  // .dockerfile / .j2 / .jinja: container build files and templates (docs/research/ces-benchmark/config): text whose comments
+  // name repo paths.
+  '.dockerfile', '.j2', '.jinja',
 ]);
 const BINARY_EXT = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.svg', '.ico', '.woff', '.woff2',
@@ -571,8 +574,9 @@ export const EXCLUSIONS = [
       '`docs/arm-eval/**` is listed in docs/README.md under "Tool-owned directories — don\'t ' +
       'reorganise these" (an *output* of the arm-eval capture). Same class as HISTORICAL (status.md): ' +
       'a session export was true when written; editing it to keep a link green falsifies the record. ' +
-      'Scoped to the declared tool-owned subtree, per docs/README.md.',
-    test: rel => rel.startsWith('docs/arm-eval/'),
+      'Scoped to the declared tool-owned subtree, per docs/README.md. Also the one page the CES benchmark\'s free ' +
+      'checks write: it lists files inside a test snapshot, not files of this repo.',
+    test: rel => rel.startsWith('docs/arm-eval/') || rel === 'docs/research/ces-benchmark/rehearsal.md',
   },
 ];
 

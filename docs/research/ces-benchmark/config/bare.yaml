@@ -1,0 +1,14 @@
+type: claude_code
+binary: /opt/ces/bin/bench-claude
+permission_mode: bypassPermissions
+version: 2.1.357
+docker_template: /bench/config/image.docker.j2
+timeout: 7500
+max_output_tokens: 32000
+cost_limits:
+  cost_limit: 0
+  step_limit: 0
+  net_cost_limit: 0
+env:
+  ANTHROPIC_BASE_URL: "http://10.87.0.2:8080/anthropic"
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
