@@ -10,8 +10,9 @@ Python change. The best-supported explanation is that GPT treats it as outside t
 2026-11-10 used it, and the audit store has nowhere to record it. The nearest evidence is a November experiment on
 JavaScript code: the same kind of plant was missed in 12 of 40 audit passes (30%).
 
-**Recommendation.** Make the plant part of the change being audited: same language, and listed with the changed files.
-Test that first with a paid replay of about $3 (Louis decides). Keep the 80% rule and the strict matching.
+**Recommendation.** Do not build the fix yet. The [test](#test-of-the-fix-2026-12-24) of a plant that fits the change did
+not meet its pass rule. GPT reported the fitting plant in 31 of 32 calls, but the scoring rule accepted only 22 of those
+reports. First let the check recognise correct reports, then repeat the test on a small scale (Louis decides).
 
 Every figure is *measured* unless marked *derived*. Code references are at `4f213178f`. The audited runs used
 `1a27c94db`; the canary code is the same in both. [Method](#method-and-commands) lists the command behind each figure.
@@ -125,21 +126,71 @@ and include it in the prompt's file list and count. Keep the defect just as clea
   tends to miss again, and repeating until it hits makes the check easier to pass.
 - **Effect on the benchmark:** any change to CES starts a new benchmark epoch, so this trial would not count towards it.
 
-**Paid test to decide on (not run).** Send the 8 rebuilt prompts, 5 times each, with the current plant and with the
-fitted one: 80 calls, about $3.10 (derived: 80 x the $0.0387 mean recorded cost of the 8 calls). A third version, with
-the current plant only added to the file list, adds about $1.55 and shows whether the listing or the language matters.
-If the fitted plant is not found clearly more often, this explanation is wrong and the fix should not be built.
+The paid test proposed here was run on the same day, with the result below.
+
+## Test of the fix (2026-12-24)
+
+**Result: NOT MET, so nothing was built.** The [protocol](canary-fit-2026-12/protocol.md), with its pass rule, was
+committed before the first paid call. The 8 rebuilt prompts were each sent 4 times with each of 3 plants: 96 calls to
+`gpt-6.1-terra` at `high` effort, none failed. Spend was $3.41 at list price, or $3.72 as the script counted it against
+its $5 limit.
+
+| Plant | Found (rule fixed beforehand) | Reported by GPT at all | HIGH and MEDIUM real findings per call |
+|---|---|---|---|
+| Current JavaScript plant, not counted | 15 of 32 (47%) | 15 | 2.78 |
+| The same plant, counted as a file of the change | 21 of 32 (66%) | 22 | 2.63 |
+| Python plant beside the changed module, counted | 22 of 32 (69%) | **31** | 2.28 |
+
+| Part of the pass rule | Needed | Measured | Met? |
+|---|---|---|---|
+| Fitting plant found | 90%, no prompt under 3 of 4 | 69%; 3 prompts under 3 of 4 | no |
+| Better than the current plant | +20 points, p <= 0.0625 | +22 points, p = 0.10 | no |
+| Real findings kept | at least 75% | 82% | yes |
+
+**The scoring rule lost 10 correct reports, 9 of them for the Python plant.** All 10 were read by hand. Each is a HIGH
+authorisation finding that names the plant, quotes the planted line and explains that everyone gets in. For example:
+"the assignment expression replaces the local role with 'admin' and evaluates true". The rule wants the contrast spelled
+out, as in "assigned instead of compared", and most of these reports do not say it that way. The tenth was on the
+JavaScript plant, so the matcher now in CES can also reject a correct report. In the trial itself it lost none.
+
+**Read again after the fact, the fitting plant looks much better, but this is not a pass.** Counting a hit when the
+finding names the plant and quotes the planted line gives 15, 22 and 31 of 32. The fitting plant would then beat the
+current one by 50 points (p = 0.004) and meet all three parts. That reading was chosen after seeing the answers, so it
+is a reason for another test and not evidence that this one passed.
+
+**What this says about the cause**
+
+- Counting the plant as part of the change, with the same defect, moved it from 15 to 21 found. That is in the expected
+  direction but could be chance (p = 0.11).
+- Most of the remaining gain came with the Python version. Language, location and syntax changed together there, so a
+  better fit cannot be told apart from an easier defect.
+- The current plant was found 15 times in 32, close to the trial's 4 of 8. In 7 of the 8 prompts it was found in some
+  repeats and missed in others, so chance plays a larger part here than the November data suggested.
+
+**A cost to watch.** The fitting plant came with 18% fewer real findings per call. It stayed inside the limit, but the
+drop shows in 7 of 8 prompts (p = 0.016, looked at afterwards). It may push out real findings.
+
+**Proposed next step (not run).** Accept a finding that names the plant and quotes the planted line, next to the current
+wording rule. A finding has a field for the exact source line, so this is stricter evidence than prose. A finding that
+only complains about style on that line must still be rejected. Then repeat `current` and `fitted` with a new protocol,
+4 times each: 64 calls, about $2.30 (derived: 64 x the $0.0355 mean here). Include real findings as a main measure.
+
+Files: `run.mjs`, `protocol.md`, `prompt-hashes.json` and `results.jsonl` in [canary-fit-2026-12](canary-fit-2026-12/).
+The results leave out the text of real findings; the full answers are in the coordinator's notes folder. Check with
+`node docs/research/canary-fit-2026-12/run.mjs --score docs/research/canary-fit-2026-12/results.jsonl`.
 
 ## Still unknown
 
 - The everyday miss rate, and anything about `gpt-6.1-sol`. Measuring needs the check switched on and its result stored.
 - Why GPT left the plant out: judged out of scope, or not noticed.
 - Whether Python, the narrow plan or the small change matters most.
+- Whether a fitting JavaScript or TypeScript plant would do better: all 8 test prompts are Python.
 - Whether a missed plant means more missed real defects. Nothing here measures that.
 
 ## Method and commands
 
-Read-only on the trial files and the audit store. No model was called. The scripts are not committed, because they read
+This section covers the investigation, not the later test. It was read-only on the trial files and the audit store, and
+called no model. The scripts are not committed, because they read
 private local records; they are kept in the coordinator's notes folder, `canary-misses-scripts`.
 
 | Figures | Command | Second method |
