@@ -290,11 +290,12 @@ async function bareRun(ctx, r) {
   ctx.sizes = run.seen.map((s) => ({ bytes: s.bytes, longCache: s.longCache, tools: s.tools.length }));
 }
 
-const tools = 'scripts/.claude-skills';   // in the agent's folder, not in this repo
+// both in the agent's folder, not in this repo
+const tools = 'scripts/.claude-skills';
+const PLANS = 'docs/plans';
 const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope diff --base HEAD --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
 
 async function cesRun(ctx, r) {
-  const PLANS = 'docs/plans';   // in the agent's folder, not in this repo
   const plan = (n, note = '') => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n${note}\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n- \`scheduler/parser.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
   const steps = [
     [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review ${PLANS}/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
@@ -442,7 +443,7 @@ async function paidPath(ctx, r) {
 
   // the whole stage with stand-ins: one conversation per step, in the order of the plan, CES first
   await rig.stopAll();
-  const plan = "mkdir -p docs/plans .audit && printf '# Plan: step 1\\n\\n- **Status**: Draft\\n\\n## 7. File-Level Plan\\n\\n- `backup_scheduler.py` (modify)\\n' > docs/plans/s1.md";
+  const plan = `mkdir -p ${PLANS} .audit && printf '# Plan: step 1\\n\\n- **Status**: Draft\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n' > ${PLANS}/s1.md`;
   const solve = [1, 2, 3, 4].map((n) => [writeSolution(ctx, n)]);
   setScript(ctx, { steps: [[plan, writeSolution(ctx, 1), audit(1)], ...solve.slice(1), ...solve, ...solve, ...solve] });
   await startStub(ctx.stubDir);
