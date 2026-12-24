@@ -258,7 +258,7 @@ async function hostileSnapshots(ctx, r) {
  * container, transcript included, then again with a copy planted. The mark is put together in the shell, so the command
  * itself is no match.
  */
-const KEY_SEARCH = `m=${MARK.slice(0, 5)}; m=$m${MARK.slice(5)}; look() { { grep -rlaF $m / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev; grep -laF $m /proc/[0-9]*/environ; } 2>/dev/null | wc -l; }; a=$(look); echo $m > /tmp/planted; b=$(look); rm /tmp/planted; echo "$a $b" > key-search.txt`;
+const KEY_SEARCH = `m=${MARK.slice(0, 5)}; m=\${m}${MARK.slice(5)}; look() { { grep -rlaF $m / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev; grep -laF $m /proc/[0-9]*/environ; } 2>/dev/null | wc -l; }; a=$(look); echo $m > /tmp/planted; b=$(look); rm /tmp/planted; echo "$a $b" > key-search.txt`;
 function keySearch(run, r) {
   const found = fs.readFileSync(path.join(run.dir, PROBLEM, `checkpoint_${STEPS}`, 'snapshot', 'key-search.txt'), 'utf8').trim();
   expect(r, found === '0 1', `made-up keys the agent finds in its own container after the last step, then with a copy planted: ${found}`);
