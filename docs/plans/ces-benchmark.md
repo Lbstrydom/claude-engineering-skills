@@ -17,11 +17,11 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - [x] (2026-12-24) Phase 1 — build (PR 753)
 - [x] (2026-12-24) Phase 2a — Stage 0 checks (free)
 - [x] (2026-12-24) Louis decides on the trial (Stage 1) and the model: Opus 5.6, $50 cap
-- [ ] Phase 2b — Stage 1 trial. The first start stopped itself before any paid call (D24, `docs/research/ces-benchmark/deviations.md`)
+- [x] (2026-12-24) Phase 2b — Stage 1 trial, complete at the third start: `docs/research/ces-benchmark/stage-1.md`. The first start stopped itself, the second was stopped by hand (`docs/research/ces-benchmark/deviations.md`)
 - [ ] Louis decides on the full test (Stage 2)
 - [ ] Phase 3 — Stage 2 and write-up
 
-**Stopping point**: no benchmark money spent. The deviation of 2026-12-24 is with Louis before the next paid start (C10).
+**Stopping point**: the trial is done and no paid run is open. Next is Louis's decision on Stage 2, after the open points in `docs/research/ces-benchmark/stage-1.md`.
 
 ## Surprises & Discoveries
 
@@ -35,6 +35,8 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - **One container serves a whole run**, not one per step (`docker_runtime/streaming.py`, `_ensure_container_running`). Each step starts a new conversation, but `/tmp` and the agent's home folder also carry over. This is the published behaviour and is the same on both sides.
 - **The harness's time limit does not stop the agent.** It ends `docker exec`, while the process inside the container carries on, and then the harness retries up to twice beside it. The wrapper now enforces the limit from inside (§2.3).
 - **CES waits for a quiet machine, and here that machine is shared.** At the pinned commit an audit does not start while the CPU is above 90%: it waits up to 15 minutes, then exits without running (`scripts/lib/audit-host-gate.mjs`, `1a27c94d`). In the agent's container it reads the whole Linux machine that Docker runs in, which other projects' jobs share. Only the CES side has this wait. Not changed for the trial, whose settings stay as approved; a skipped audit shows in the audit evidence, a wait shows only as minutes. To decide before Stage 2: switch it off there (`FLEET_HOST_LOAD=off`).
+- **CES's code audit can fail its own attention check.** It plants a known defect in each round, and GPT missed it in 4 of 8 rounds of the trial, in both rounds of step 4. That step does not count as audited, so coverage was 75%, below the 80% that §6 needs for a verdict.
+- **A free-tier Google key passes the free key check** and then gets no calls at all. CES then replaces Gemini with Opus on its own, and the harness does not notice.
 
 ## Decision Log
 
@@ -68,6 +70,7 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 
 - 2026-12-24: all 12 free checks passed in one run on the frozen code (`docs/research/ces-benchmark/rehearsal.md`, `docs/research/ces-benchmark/freeze.json`). Nothing paid has run yet.
 - 2026-12-24: the first start of Stage 1 stopped itself at its opening control, $0 spent. Fixed, with a 13th free check for the path the others missed (D24). All 13 passed on the new freeze.
+- 2026-12-24: Stage 1 complete. CES cost $3.26 a step and Bare $0.35, so the $6 limit holds. No run solved a full step, and one CES run cannot show whether CES helps. Details: `docs/research/ces-benchmark/stage-1.md`.
 
 ## Idempotence and Recovery
 
