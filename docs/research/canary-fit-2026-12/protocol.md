@@ -73,5 +73,6 @@ OpenAI client against a stub, and checks:
 - the hit rule accepts 5 correct reports and rejects 6 near misses, including one about another file;
 - the spend limit stops a run, which then reads UNMEASURED.
 
-It first failed twice: one control sentence lacked the comparison wording that the shipped rule requires, and a rounding
-error left the run hanging at the limit. Both are fixed.
+It first failed three times: one control sentence lacked the comparison wording that the shipped rule requires, a rounding
+error left the run hanging at the limit, and the stub in the limit check reported more tokens than its prompt could hold.
+All three are fixed.

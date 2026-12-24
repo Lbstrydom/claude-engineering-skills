@@ -212,10 +212,10 @@ async function rehearse() {
   assert.equal(good.rows.length, 96); assert.equal(good.decision.verdict, 'MET');
   assert.equal((await run(() => false)).decision.verdict, 'NOT MET', 'negative control: nobody finds it');
   assert.equal((await run(() => true)).decision.verdict, 'NOT MET', 'negative control: the current plant is found as often');
-  const capped = await run((arm) => arm === 'fitted', { output_tokens: 1000, input_tokens: 40_000 }, 1);
-  assert.ok(capped.stopped && capped.spent <= 1); assert.equal(capped.decision.verdict, 'UNMEASURED');
+  const capped = await run((arm) => arm === 'fitted', { output_tokens: 1000, input_tokens: 300 }, 0.3);
+  assert.ok(capped.stopped && capped.spent > 0.2 && capped.spent <= 0.3); assert.equal(capped.decision.verdict, 'UNMEASURED');
   assert.equal(signFlipP([1, 1, 1, 1, 0, 0, 0, 0]), 1 / 16);
-  console.log(`rehearsal passed: 96 stub calls per run, cap run stopped at $${capped.spent.toFixed(3)} of $1`);
+  console.log(`rehearsal passed: 96 stub calls per run, cap run stopped at $${capped.spent.toFixed(3)} of $0.30`);
 }
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
