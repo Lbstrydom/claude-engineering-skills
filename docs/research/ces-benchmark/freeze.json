@@ -144,7 +144,7 @@
     "scripts/lib/ces-benchmark/rows.mjs": "c1cee1df431df1edceb7b89dc911c4d1430bec56472cd35ffaf9472e94aa7a5e",
     "scripts/lib/ces-benchmark/scan.mjs": "b83db7d02997abf1df421a4791a71b6485ed8380f9cb180c106fda248c45860e",
     "scripts/lib/ces-benchmark/settings.mjs": "3c3f3f6d8c9d217b8df854de6477320d25be19c777e6ebb33a1bbf4ad9f39f85",
-    "scripts/lib/ces-benchmark/stage0.mjs": "b5dad2008e436e34342929f045ede42f290d457cfa99916d430dba099996f7d3",
+    "scripts/lib/ces-benchmark/stage0.mjs": "c1bfb1fb4ca33d743f94d2ef748b798bb25f00837a988d0400e37a0272905bff",
     "scripts/lib/ces-benchmark/stub-provider.mjs": "791bd7e873ccd19b6493ca75021887e5054f855dc6c14bf663c6ae5383de325f",
     "scripts/lib/child-process.mjs": "21e12e7d3ab139fb0efbf949fbf9285bfe70cad66961fa0588f140c7c0e46efb",
     "scripts/lib/cli-entry.mjs": "42573f47a967af481acfbd9a1d8d20eb5e1ebc79d048f913bfca2f7be64d55ad",
@@ -170,7 +170,7 @@
     "scripts/lib/sensitive-paths.mjs": "fdcd79a1ffee90a2358b67c344405e15a045822c411123f5e9c8925f530ac147",
     "scripts/lib/vcs.mjs": "af58f9c2e237f1a5359352ecb1edfce4cf6deda171658e2d5d8cbd097ec001da"
   },
-  "stage0Hash": "e53210635bdb6999e9aa8069c0e15e1ac242148633645816ca062103d88c93db",
+  "stage0Hash": "01ac8a283d27d523f6025dd2861f8906d332f545deef516ad8195a7edd65c113",
   "scoreChangingKinds": [
     ".pytest.toml",
     ".python-version",
@@ -178,6 +178,6 @@
     "pytest.toml",
     "uv.toml"
   ],
-  "frozenOn": "2026-12-24T01:22:14.621Z",
-  "hash": "83a1def097f386ba3745608179fa891ec467e78e1280e735e6be35453d8a7bea"
+  "frozenOn": "2026-12-24T02:04:46.513Z",
+  "hash": "95687472505394bb9672190738262189c7bf763db5cb4543003a1a43e442024c"
 }
