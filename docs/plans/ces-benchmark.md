@@ -240,7 +240,7 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 
 **Phase 1 — Build**: script, modules, configs and tests. No model calls. Files: `scripts/ces-benchmark.mjs` (create), `scripts/lib/ces-benchmark/freeze.mjs` (create), `scripts/lib/ces-benchmark/rows.mjs` (create), `scripts/lib/ces-benchmark/analysis.mjs` (create), `scripts/lib/ces-benchmark/gateway.mjs` (create), `scripts/lib/ces-benchmark/scan.mjs` (create), `docs/research/ces-benchmark/config/ces-claude.sh` (create), `docs/research/ces-benchmark/config/bench-claude.sh` (create), `docs/research/ces-benchmark/config/image.docker.j2` (create), `docs/research/ces-benchmark/config/bare.yaml` (create), `docs/research/ces-benchmark/config/ces.yaml` (create), `docs/research/ces-benchmark/config/opus-5.5.yaml` (create), `docs/research/ces-benchmark/config/opus-5.6.yaml` (create), `docs/research/ces-benchmark/config/environment.yaml` (create), `docs/research/ces-benchmark/config/rig.Dockerfile` (create), `docs/research/ces-benchmark/config/gateway.Dockerfile` (create), `docs/research/ces-benchmark/config/ces-solve.jinja` (create), `scripts/lib/ces-benchmark/settings.mjs` (create), `scripts/lib/ces-benchmark/prices.mjs` (create), `scripts/lib/ces-benchmark/evidence.mjs` (create), `scripts/lib/ces-benchmark/campaign.mjs` (create), `scripts/lib/ces-benchmark/rig.mjs` (create), `scripts/lib/ces-benchmark/stage0.mjs` (create), `scripts/lib/ces-benchmark/execute.mjs` (create), `scripts/lib/ces-benchmark/stub-provider.mjs` (create), `docs/research/ces-benchmark/config/build-bundle.mjs` (create), `tests/ces-benchmark.test.mjs` (create), `tests/ces-benchmark-gateway.test.mjs` (create), `tests/ces-benchmark-wrapper.test.mjs` (create), `tests/ces-benchmark-cli.test.mjs` (create), `docs/research/ces-benchmark/config/rig-entry.sh` (create), `.audit-loop/domain-map.json` (modify).
 
-**Phase 2 — Free checks, then the trial**: freeze, Stage 0, Stage 1. Files: `docs/research/ces-benchmark/freeze.json` (create), `docs/research/ces-benchmark/access.jsonl` (create), `docs/research/ces-benchmark/deviations.md` (planned) (create), `docs/research/ces-benchmark/rehearsal.md` (planned) (create).
+**Phase 2 — Free checks, then the trial**: freeze, Stage 0, Stage 1. Files: `docs/research/ces-benchmark/freeze.json` (create), `docs/research/ces-benchmark/access.jsonl` (create), `docs/research/ces-benchmark/deviations.md` (planned) (create), `docs/research/ces-benchmark/rehearsal.md` (create).
 
 **Phase 3 — Full test and write-up**: Stage 2 and the report, only on Louis's separate yes. Files: `docs/research/ces-benchmark/rows.jsonl` (create), `docs/research/ces-benchmark/verdict.md` (planned) (create), `docs/research/README.md` (modify).
 
@@ -275,11 +275,11 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 | Trial fits its cap | Test: Stage 1 order with expected costs, and with CES at its full cap | All four runs start; in the second case the CES run completes and the Bare runs that no longer fit are refused | test |
 | Run and pair states | Table test of every §2.4 row, plus a crash in each state and a second loss | Exact state, score and charge for each | test |
 | Rows and the trial | Fixtures: early end after step 2; no step reached; a step started but not scored; a loss at each of the four trial positions, once and twice | The rows of §2.4; coverage as stated; the trial order and stop rule | test |
-| Gateway lets out only what it should | Tests and Stage 0: a Python subprocess, `curl` and `git` try a benchmark host; a request declares web search | All refused and logged; `pip install` and all three providers work | test and `docs/research/ces-benchmark/rehearsal.md` (planned) |
+| Gateway lets out only what it should | Tests and Stage 0: a Python subprocess, `curl` and `git` try a benchmark host; a request declares web search | All refused and logged; `pip install` and all three providers work | test and `docs/research/ces-benchmark/rehearsal.md` |
 | Keys never reach the rig | Stage 0 with made-up keys: search the rig's and the agent container's environment, files and transcript for the key values | 0 found; a planted copy is found | same file |
 | Commit scan | Planted key: plain, base64, in a file name, in an error text; scanner forced to throw | Each blocks the commit | test |
 | Wrapper | Tests with a stub `claude`: colliding path with other content and with the same content, copying stopped half-way, agent edits a CES file, cleanup failure, two steps | `lost` with the existing file untouched (both), `lost`, logged and removed, `lost`, second diff holds only step 2's work | test |
-| CES files do not change scores | Stage 0: score a reference solution with and without attach and remove | Scores and quality figures identical | `docs/research/ces-benchmark/rehearsal.md` (planned) |
+| CES files do not change scores | Stage 0: score a reference solution with and without attach and remove | Scores and quality figures identical | `docs/research/ces-benchmark/rehearsal.md` |
 | The rig is sealed | Stage 0: from the rig and from an agent container, direct connections to the internet, this PC and other containers; the same probe on an ordinary network | All fail sealed; the ordinary-network probe succeeds; no control port reachable | same file |
 | Time limit | Test: stub `claude` that outlives the limit with a normal child, a `setsid` child and a double-forked child that keeps writing; then a retry | All gone and the folder stops changing; `time-limit` recorded; the retry gets only the time left | test |
 | Hidden tests tell good from bad | Stage 0: reference solution, the same with one function broken, and the hostile snapshot of §2.5 | Passes, fails; each hostile kind is recorded as harmless or added to the re-score rule | same file |
@@ -322,7 +322,7 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 
 ### C7 — Dress rehearsal
 - **items**: 16
-- **evidence**: `docs/research/ces-benchmark/rehearsal.md` (planned)
+- **evidence**: `docs/research/ces-benchmark/rehearsal.md`
 
 Stage 1 is the rehearsal: `file_backup`, 4 steps, three times Bare and once CES (16 steps). The CES run goes first: its cap is $48, so it is the only one that needs nearly the whole $50 free. Each Bare run then needs $12 free, so all three fit if the CES run costs about $30 or less; if not, the trial still gives its main figure, the cost of a CES step. Three Bare runs give a first view of run-to-run noise.
 
@@ -337,7 +337,7 @@ Stage 1 is the rehearsal: `file_backup`, 4 steps, three times Bare and once CES 
 - **ledger**: `docs/research/ces-benchmark/deviations.md` (planned), created in Phase 2, append-only, each entry dated with the freeze hash and epoch. A deviation goes to Louis before the next paid run.
 
 ### C11 — Done means artifact
-- **done-evidence**: `docs/research/ces-benchmark/freeze.json`, `docs/research/ces-benchmark/rehearsal.md` (planned), `docs/research/ces-benchmark/rows.jsonl`, `docs/research/ces-benchmark/verdict.md` (planned)
+- **done-evidence**: `docs/research/ces-benchmark/freeze.json`, `docs/research/ces-benchmark/rehearsal.md`, `docs/research/ces-benchmark/rows.jsonl`, `docs/research/ces-benchmark/verdict.md` (planned)
 
 ### C12 — Close-out claims check
 - **claims-check**: `docs/research/ces-benchmark/verdict.md` (planned)

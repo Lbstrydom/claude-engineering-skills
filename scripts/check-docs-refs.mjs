@@ -574,8 +574,9 @@ export const EXCLUSIONS = [
       '`docs/arm-eval/**` is listed in docs/README.md under "Tool-owned directories — don\'t ' +
       'reorganise these" (an *output* of the arm-eval capture). Same class as HISTORICAL (status.md): ' +
       'a session export was true when written; editing it to keep a link green falsifies the record. ' +
-      'Scoped to the declared tool-owned subtree, per docs/README.md.',
-    test: rel => rel.startsWith('docs/arm-eval/'),
+      'Scoped to the declared tool-owned subtree, per docs/README.md. Also the one page the CES benchmark\'s free ' +
+      'checks write: it lists files inside a test snapshot, not files of this repo.',
+    test: rel => rel.startsWith('docs/arm-eval/') || rel === 'docs/research/ces-benchmark/rehearsal.md',
   },
 ];
 

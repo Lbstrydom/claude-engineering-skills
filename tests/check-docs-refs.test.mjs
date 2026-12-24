@@ -350,6 +350,8 @@ describe('check-docs-refs / exclusions', () => {
     // The direction the exclusion must not fire — a prefix that was too broad
     // would silently stop checking real documentation.
     assert.ok(!isExcluded('docs/reference/gitignore-policy.md'), 'ordinary docs stay linted');
+    assert.equal(isExcluded('docs/research/ces-benchmark/rehearsal.md')?.id, 'TOOL_OWNED');
+    assert.ok(!isExcluded('docs/research/ces-benchmark/verdict.md'), 'only the tool-written page is excluded');
     assert.ok(!isExcluded('docs/statuses/thing.md'), 'a similar-looking sibling path is not excluded');
   });
 
