@@ -66,7 +66,7 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 ## Outcomes & Retrospective
 
 - 2026-12-24: all 12 free checks passed in one run on the frozen code (`docs/research/ces-benchmark/rehearsal.md`, `docs/research/ces-benchmark/freeze.json`). Nothing paid has run yet.
-- 2026-12-24: the first start of Stage 1 stopped itself at its opening control, $0 spent. Fixed, with a 13th free check for the path the others missed (D24).
+- 2026-12-24: the first start of Stage 1 stopped itself at its opening control, $0 spent. Fixed, with a 13th free check for the path the others missed (D24). All 13 passed on the new freeze.
 
 ## Idempotence and Recovery
 
