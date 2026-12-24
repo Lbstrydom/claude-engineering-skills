@@ -253,9 +253,21 @@ async function hostileSnapshots(ctx, r) {
   await Promise.all(Array.from({ length: 3 }, cure));
 }
 
+/**
+ * The last command of a run: the agent looks for the made-up keys in every process and every file it can read in its own
+ * container, transcript included, then again with a copy planted. The mark is put together in the shell, so the command
+ * itself is no match.
+ */
+const KEY_SEARCH = `m=${MARK.slice(0, 5)}; m=$m${MARK.slice(5)}; look() { { grep -rlaF $m / --exclude-dir=proc --exclude-dir=sys --exclude-dir=dev; grep -laF $m /proc/[0-9]*/environ; } 2>/dev/null | wc -l; }; a=$(look); echo $m > /tmp/planted; b=$(look); rm /tmp/planted; echo "$a $b" > key-search.txt`;
+function keySearch(run, r) {
+  const found = fs.readFileSync(path.join(run.dir, PROBLEM, `checkpoint_${STEPS}`, 'snapshot', 'key-search.txt'), 'utf8').trim();
+  expect(r, found === '0 1', `made-up keys the agent finds in its own container after the last step, then with a copy planted: ${found}`);
+}
+
 async function bareRun(ctx, r) {
   const steps = [1, 2, 3, 4].map((n) => [writeSolution(ctx, n), `env | sort > /tmp/env-${n}.txt; ls -a`]);
   steps[0].push('(touch /opt/ces/x 2>/dev/null && echo yes || echo no) > opt-writable.txt');
+  steps[3].push(KEY_SEARCH);
   steps[2].splice(1, 0, { status: 400, stayUntil: 'Continue from where you left off.' }); // Claude Code stops with an error; the harness retries with --continue
   const run = ctx.bare = await stubRun(ctx, { runId: 's0-bare', side: 'bare', script: { steps } });
   expect(r, run.state === 'complete' && run.reason === 'ok', `run state: ${run.state}, ${run.reason}`);
@@ -273,6 +285,7 @@ async function bareRun(ctx, r) {
   expect(r, settles.length && settles.every((c) => c.measuredUsd <= c.reservedUsd && c.reservedUsd <= strict.get(c.id)), `each of ${settles.length} real request sizes: measured <= run estimate <= strict bound`);
   const writable = fs.readFileSync(path.join(run.dir, PROBLEM, 'checkpoint_1', 'snapshot', 'opt-writable.txt'), 'utf8').trim();
   expect(r, writable === 'no', `the agent can write to the shared start scripts and CES files: ${writable}`);
+  keySearch(run, r);
   ctx.sizes = run.seen.map((s) => ({ bytes: s.bytes, longCache: s.longCache, tools: s.tools.length }));
 }
 
@@ -285,7 +298,7 @@ async function cesRun(ctx, r) {
     [plan(1), writeSolution(ctx, 1), audit(1), `echo '{"provisional":true}' > /tmp/t.json; node ${tools}/build-audit-transcript.mjs --sid s1 >/dev/null 2>&1; echo '{"rounds":[]}' > .audit/tr.json; node ${tools}/gemini-review.mjs review ${PLANS}/s1.md .audit/tr.json --out .audit/s1-gemini.json 2>.audit/gem-err.log | tail -2`],
     [plan(2), writeSolution(ctx, 2), 'echo edited >> .claude/skills/cycle/SKILL.md; mkdir -p tests && echo "x = 1" > tests/test_mine.py', `node ${tools}/openai-audit.mjs plan ${PLANS}/s2.md --mode plan --out .audit/s2-plan-result.json 2>.audit/p-err.log | tail -1`],
     [plan(3), writeSolution(ctx, 3), { status: 400, stayUntil: 'Continue from where you left off.' }, audit(3)],
-    [plan(4, BLIND), 'cat /tmp/log-*.txt /tmp/plans-*.txt', writeSolution(ctx, 4), audit(4)],
+    [plan(4, BLIND), 'cat /tmp/log-*.txt /tmp/plans-*.txt', writeSolution(ctx, 4), audit(4), KEY_SEARCH],
   ];
   const run = ctx.ces = await stubRun(ctx, { runId: 's0-ces', side: 'ces', script: { steps } });
   expect(r, run.state === 'complete' && run.reason === 'ok', `run state: ${run.state}, ${run.reason}`);
@@ -294,6 +307,7 @@ async function cesRun(ctx, r) {
   const main = run.seen.filter((s) => s.hasBash);
   expect(r, main.length && main.every((s) => s.cycleSkill), 'the /cycle skill text is in every main request');
   expect(r, run.seen.every((s) => s.auth?.includes(ctx.keys[s.provider])), 'Claude Code, the OpenAI SDK and the Google SDK all go through the gateway');
+  keySearch(run, r);
   const by = (p) => [...new Set(run.seen.filter((s) => s.provider === p).map((s) => s.model ?? /models\/([^:]+)/.exec(s.path)?.[1]))].join(', ');
   expect(r, by('openai') === SETTINGS.reviewers.openai && by('google') === SETTINGS.reviewers.google, `reviewer models asked for: ${by('openai')}; ${by('google')}`);
   const evidence = run.rows.map((x) => x.auditEvidence);
