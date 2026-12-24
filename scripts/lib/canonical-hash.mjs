@@ -44,3 +44,13 @@ export function canonicaliseForHash(buf) {
 
 /** Full SHA-256 of a Buffer or string (strings as UTF-8), lowercase hex. */
 export const sha256Hex = (data) => crypto.createHash('sha256').update(data).digest('hex');
+
+/** Canonical JSON: object keys sorted recursively, arrays in order. */
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().filter((k) => value[k] !== undefined)
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}

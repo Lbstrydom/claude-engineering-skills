@@ -30,7 +30,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWriteFileSync } from '../file-io.mjs';
-import { sha256Hex } from '../canonical-hash.mjs';
+import { canonicalJson, sha256Hex } from '../canonical-hash.mjs';
 
 export const CALL_RECORD_KEY_VERSION = 1;
 export const CALL_RECORD_ROOT_REL = path.join('.audit', 'call-records');
@@ -44,17 +44,7 @@ const state = {
 
 const log = (m) => process.stderr.write(`  [call-record] ${m}\n`);
 
-/** Canonical JSON: object keys sorted recursively, arrays in order. */
-export function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().filter((k) => value[k] !== undefined)
-      .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
-
-export { sha256Hex as sha256 };
+export { canonicalJson, sha256Hex as sha256 };
 
 /** The request key + the fields it hashes (stored in the envelope so a hit can be re-verified). */
 export function requestKeyFor(keyFields) {

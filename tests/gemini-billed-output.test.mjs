@@ -99,6 +99,8 @@ describe('discovery census — no second place may decide what billed output mea
     ['scripts/lib/embed-text.mjs',
       'embeddings: reads totalTokenCount only. An embedding has no candidates/thoughts, '
       + 'so there is no billed OUTPUT to under-count — a different quantity, not a second opinion.'],
+    ['scripts/lib/ces-benchmark/stub-provider.mjs',
+      'stand-in provider for the benchmark\'s free checks: WRITES made-up counts into a fake reply, never reads any.'],
   ]);
 
   /** Every .mjs under scripts/, recursively. */
