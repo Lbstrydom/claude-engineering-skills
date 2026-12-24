@@ -533,6 +533,11 @@
       "_why": "The slim-instructions trial's read-only figures script (docs/plans/slim-instructions-trial.md): runnable code that lives beside the trial's records and is deleted with the trial, this rule with it. A script, not documentation."
     },
     {
+      "pattern": "docs/research/canary-fit-2026-12/*.mjs",
+      "domain": "scripts",
+      "_why": "The fitted-canary test's runner and scorer (docs/research/canary-misses-2026-12.md): same shape as the slim-instructions rule above, runnable code beside the records it produced. A script, not documentation."
+    },
+    {
       "pattern": "docs/**",
       "domain": "docs"
     },
