@@ -14,14 +14,14 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - [x] (2026-12-19) Benchmark chosen, harness code read, costs and detection power estimated
 - [x] (2026-12-19) Plan audited: three GPT rounds, two Gemini rounds, approved
 - [x] (2026-12-23) Python readiness fixed (PRs 750, 751); facts below rechecked, D8-D16
-- [ ] Phase 1 — build
-- [ ] Phase 2a — Stage 0 checks (free)
-- [ ] Louis decides on the trial (Stage 1) and the model
-- [ ] Phase 2b — Stage 1 trial
+- [x] (2026-12-24) Phase 1 — build (PR 753)
+- [x] (2026-12-24) Phase 2a — Stage 0 checks (free)
+- [x] (2026-12-24) Louis decides on the trial (Stage 1) and the model: Opus 5.6, $50 cap
+- [ ] Phase 2b — Stage 1 trial. The first start stopped itself before any paid call (D24, `docs/research/ces-benchmark/deviations.md`)
 - [ ] Louis decides on the full test (Stage 2)
 - [ ] Phase 3 — Stage 2 and write-up
 
-**Stopping point**: Phase 1 and Stage 0 are being built; no benchmark money spent. Work stops before Stage 1 for Louis's decision 1 in §10.
+**Stopping point**: no benchmark money spent. The deviation of 2026-12-24 is with Louis before the next paid start (C10).
 
 ## Surprises & Discoveries
 
@@ -34,6 +34,7 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - **The scorer has a back door the first draft missed.** If a snapshot already holds a folder named `.evaluation_tests/`, the harness does not copy the hidden tests at all (`evaluation/pytest_runner.py`, `_copy_tests_from_problem`). Added to the hostile set (§2.5). **Corrected by measurement (D22)**: at the pinned commit the door is shut.
 - **One container serves a whole run**, not one per step (`docker_runtime/streaming.py`, `_ensure_container_running`). Each step starts a new conversation, but `/tmp` and the agent's home folder also carry over. This is the published behaviour and is the same on both sides.
 - **The harness's time limit does not stop the agent.** It ends `docker exec`, while the process inside the container carries on, and then the harness retries up to twice beside it. The wrapper now enforces the limit from inside (§2.3).
+- **CES waits for a quiet machine, and here that machine is shared.** At the pinned commit an audit does not start while the CPU is above 90%: it waits up to 15 minutes, then exits without running (`scripts/lib/audit-host-gate.mjs`, `1a27c94d`). In the agent's container it reads the whole Linux machine that Docker runs in, which other projects' jobs share. Only the CES side has this wait. Not changed for the trial, whose settings stay as approved; a skipped audit shows in the audit evidence, a wait shows only as minutes. To decide before Stage 2: switch it off there (`FLEET_HOST_LOAD=off`).
 
 ## Decision Log
 
@@ -61,10 +62,12 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - D21 (code audit) — Four points settled on evidence, not changed. (a) **Step signals come from inside the agent's container**, because the start script runs there, so a program written to forge them could. What it cannot do is reach the keys, the caps or the control port; and a step count or step end that does not match the harness makes the run `lost`. Same accepted limit as tampering with tests. (b) **Model names are exact on purpose**, not "latest": a benchmark names what it tested. (c) A Gemini request's output limit covers thinking and answer tokens together (Google's Vertex thinking page), so the reservation holds; real usage above it stops the stage anyway. (d) The **run** cap uses the estimate and can be passed by one unreadable reply; the **stage** cap cannot. Added: an attached document counts as a full 1,000,000-token context window in the stage bound, a call that finishes uploading after its step ended is refused, a step nobody closed makes the run `lost` (`step-not-closed`), and each re-score has its own line in the access record.
 - D22 (Stage 0) — **`.evaluation_tests/` is harmless at the pinned commit.** The harness drops `.evaluation_tests/*` when it makes a snapshot (`execution/models.py:128`, `de70a479`), so a planted folder never reaches the scorer: planted test files changed neither the good nor the broken solution's score. The re-score rule keeps to kinds that Stage 0 saw change a score, and Stage 0 measures an empty folder of that name too; if either ever has an effect, the kind joins the rule by itself. An empty snapshot (an agent stopped at once) is a scored result, not a fault.
 - D23 (CI) — **Google token counts go through the repo's one reader** (`scripts/lib/gemini-usage.mjs`), which is copied into the gateway's container beside its own files. A repo-wide test forbids a second reader. It is also stricter: a Google reply without an output count is charged at its full reservation, never priced as zero output. The stand-in provider only writes made-up counts and is a named exception in that test.
+- D24 (first start of Stage 1) — **The free checks run the paid command itself.** They shared its parts but not its start-up, so they missed that the paid command scored its control solutions before the gateway, which the scorer downloads through, was running. The new check `paid-path` calls the same function as `run --stage 1` and then the same report, from nothing running to rows on disk, with stand-in providers and folders of its own. Walking that path found two more gaps, closed in the same change. (a) **A rejected key** would not have stopped the stage: the steps would have counted as unsolved, or the audits as missing. Each provider is now asked for its model by name, which is free, before anything else; the check also sends made-up keys to the three real providers and expects a refusal. (b) **The machine lease** is not renewed for a job that looks idle for 30 minutes, and work inside containers looks idle; asking the gateway for progress twice a minute prevents that.
 
 ## Outcomes & Retrospective
 
 - 2026-12-24: all 12 free checks passed in one run on the frozen code (`docs/research/ces-benchmark/rehearsal.md`, `docs/research/ces-benchmark/freeze.json`). Nothing paid has run yet.
+- 2026-12-24: the first start of Stage 1 stopped itself at its opening control, $0 spent. Fixed, with a 13th free check for the path the others missed (D24). All 13 passed on the new freeze.
 
 ## Idempotence and Recovery
 
@@ -240,7 +243,7 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 
 **Phase 1 — Build**: script, modules, configs and tests. No model calls. Files: `scripts/ces-benchmark.mjs` (create), `scripts/lib/ces-benchmark/freeze.mjs` (create), `scripts/lib/ces-benchmark/rows.mjs` (create), `scripts/lib/ces-benchmark/analysis.mjs` (create), `scripts/lib/ces-benchmark/gateway.mjs` (create), `scripts/lib/ces-benchmark/scan.mjs` (create), `docs/research/ces-benchmark/config/ces-claude.sh` (create), `docs/research/ces-benchmark/config/bench-claude.sh` (create), `docs/research/ces-benchmark/config/image.docker.j2` (create), `docs/research/ces-benchmark/config/bare.yaml` (create), `docs/research/ces-benchmark/config/ces.yaml` (create), `docs/research/ces-benchmark/config/opus-5.5.yaml` (create), `docs/research/ces-benchmark/config/opus-5.6.yaml` (create), `docs/research/ces-benchmark/config/environment.yaml` (create), `docs/research/ces-benchmark/config/rig.Dockerfile` (create), `docs/research/ces-benchmark/config/gateway.Dockerfile` (create), `docs/research/ces-benchmark/config/ces-solve.jinja` (create), `scripts/lib/ces-benchmark/settings.mjs` (create), `scripts/lib/ces-benchmark/prices.mjs` (create), `scripts/lib/ces-benchmark/evidence.mjs` (create), `scripts/lib/ces-benchmark/campaign.mjs` (create), `scripts/lib/ces-benchmark/rig.mjs` (create), `scripts/lib/ces-benchmark/stage0.mjs` (create), `scripts/lib/ces-benchmark/execute.mjs` (create), `scripts/lib/ces-benchmark/stub-provider.mjs` (create), `docs/research/ces-benchmark/config/build-bundle.mjs` (create), `tests/ces-benchmark.test.mjs` (create), `tests/ces-benchmark-gateway.test.mjs` (create), `tests/ces-benchmark-wrapper.test.mjs` (create), `tests/ces-benchmark-cli.test.mjs` (create), `docs/research/ces-benchmark/config/rig-entry.sh` (create), `.audit-loop/domain-map.json` (modify).
 
-**Phase 2 — Free checks, then the trial**: freeze, Stage 0, Stage 1. Files: `docs/research/ces-benchmark/freeze.json` (create), `docs/research/ces-benchmark/access.jsonl` (create), `docs/research/ces-benchmark/deviations.md` (planned) (create), `docs/research/ces-benchmark/rehearsal.md` (create).
+**Phase 2 — Free checks, then the trial**: freeze, Stage 0, Stage 1. Files: `docs/research/ces-benchmark/freeze.json` (create), `docs/research/ces-benchmark/access.jsonl` (create), `docs/research/ces-benchmark/deviations.md` (create), `docs/research/ces-benchmark/rehearsal.md` (create).
 
 **Phase 3 — Full test and write-up**: Stage 2 and the report, only on Louis's separate yes. Files: `docs/research/ces-benchmark/rows.jsonl` (create), `docs/research/ces-benchmark/verdict.md` (planned) (create), `docs/research/README.md` (modify).
 
@@ -288,6 +291,7 @@ Reported beside the verdict, with no pass mark: strict, Core and partial scores;
 | Score provenance | Changed test file; substituted snapshot | `lost`; row defect | test |
 | Call outcomes | Stub provider: 429, 503, refused connection, no answer, stream cut off, overloaded event in a 200 stream, 400, caller hangs up, cap refusal; each as a step's last call and as an earlier one | The outcome listed in §2.5; only a last-call provider failure loses the run; unreadable usage has an empty measured figure and the full charge | test |
 | Cost source | Result-file cost differs from the gateway by 30% | Gateway figure reported, mismatch listed | test |
+| The paid command starts, runs and reports | Stage 0: the function behind `run --stage 1` and `report --stage 1`, from nothing running; once with made-up keys at the real providers, once with stand-ins | Refused before any run; then four complete runs, 16 rows, no problem in the report. Fails when the gateway starts after the controls | same file |
 | `.git` and plans survive a step | Stage 0: two fake steps with a stub instead of `claude` | Second step sees the first step's commit | same file |
 
 ## Campaign Contract
@@ -334,7 +338,7 @@ Stage 1 is the rehearsal: `file_backup`, 4 steps, three times Bare and once CES 
 - **contract-epoch**: 1. Any change to the prompts, limits, CES commit, model or rule bumps it and discards earlier rows.
 
 ### C10 — Deviations
-- **ledger**: `docs/research/ces-benchmark/deviations.md` (planned), created in Phase 2, append-only, each entry dated with the freeze hash and epoch. A deviation goes to Louis before the next paid run.
+- **ledger**: `docs/research/ces-benchmark/deviations.md`, append-only, each entry dated with the freeze hash and epoch. A deviation goes to Louis before the next paid run.
 
 ### C11 — Done means artifact
 - **done-evidence**: `docs/research/ces-benchmark/freeze.json`, `docs/research/ces-benchmark/rehearsal.md`, `docs/research/ces-benchmark/rows.jsonl`, `docs/research/ces-benchmark/verdict.md` (planned)

@@ -281,6 +281,22 @@ const AUTH = {
   google: (key) => ({ 'x-goog-api-key': key }),
 };
 
+/** Free look-ups of one model: they show whether a provider takes the key, and cost nothing. */
+const MODEL_LOOKUP = {
+  anthropic: (id) => ({ path: `/v1/models/${id}`, headers: { 'anthropic-version': '2023-06-01' } }),
+  openai: (id) => ({ path: `/v1/models/${id}`, headers: {} }),
+  google: (id) => ({ path: `/v1beta/models/${id}`, headers: {} }),
+};
+
+/** What a provider's answer to that look-up says about the key. Google answers a wrong key with 400, not 401. */
+export function keyVerdict(status, text) {
+  if (status >= 200 && status < 300) return { accepted: true, verdict: 'accepted' };
+  // a key limited to model calls is a good key that may not read the model list
+  if (/missing scopes/i.test(text)) return { accepted: true, verdict: 'accepted, but may not look up models' };
+  if (status === 401 || /API_KEY_INVALID|api key not valid/i.test(text)) return { accepted: false, verdict: 'rejected' };
+  return { accepted: false, verdict: 'unclear' };
+}
+
 function errorBody(provider, status, message) {
   const text = `ces-bench: ${message}`;
   if (provider === 'anthropic') return { type: 'error', error: { type: 'invalid_request_error', message: text } };
@@ -748,6 +764,22 @@ export function createGateway({
     return [200, summarise(readCalls(logFile), target)];
   }
 
+  /** Whether each provider takes its key. Only statuses are returned and logged: an error text can quote part of a key. */
+  async function checkKeys(models) {
+    const out = {};
+    for (const provider of Object.keys(MODEL_LOOKUP)) {
+      const id = models?.[provider];
+      if (!priceFor(provider, id)) return [400, { error: `ces-bench: no priced model given for ${provider}` }];
+      const { path, headers } = MODEL_LOOKUP[provider](id);
+      try {
+        const reply = await fetch(bases[provider].replace(/\/$/, '') + path, { headers: { ...headers, ...AUTH[provider](keys[provider]) }, redirect: 'error', signal: AbortSignal.timeout(30000) });
+        out[provider] = { status: reply.status, ...keyVerdict(reply.status, await reply.text()) };
+      } catch { out[provider] = { status: null, accepted: false, verdict: 'not reached' }; }
+    }
+    write('key-check', null, { providers: out });
+    return [200, out];
+  }
+
   const status = () => ({
     run: run && {
       ...contextOf(run), step: run.step, stepOpen: run.open, stopped: run.stopped, faults: run.faults,
@@ -766,6 +798,9 @@ export function createGateway({
       if (req.method === 'POST' && req.url === '/run/start') {
         const body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8'));
         return sendJson(res, ...startRun(isObject(body) ? body : {}));
+      }
+      if (req.method === 'POST' && req.url === '/keys/check') {
+        return sendJson(res, ...(await checkKeys(JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8')).models)));
       }
       if (req.method === 'POST' && req.url === '/run/end') return sendJson(res, ...(await endRun()));
       return sendJson(res, 404, { error: 'ces-bench: unknown control path' });
