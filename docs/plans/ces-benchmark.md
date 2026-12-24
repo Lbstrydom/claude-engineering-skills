@@ -34,6 +34,7 @@ Neighbourhood considered (`get-neighbourhood`, k=8, coverage verified, 2,834 sym
 - **The scorer has a back door the first draft missed.** If a snapshot already holds a folder named `.evaluation_tests/`, the harness does not copy the hidden tests at all (`evaluation/pytest_runner.py`, `_copy_tests_from_problem`). Added to the hostile set (§2.5). **Corrected by measurement (D22)**: at the pinned commit the door is shut.
 - **One container serves a whole run**, not one per step (`docker_runtime/streaming.py`, `_ensure_container_running`). Each step starts a new conversation, but `/tmp` and the agent's home folder also carry over. This is the published behaviour and is the same on both sides.
 - **The harness's time limit does not stop the agent.** It ends `docker exec`, while the process inside the container carries on, and then the harness retries up to twice beside it. The wrapper now enforces the limit from inside (§2.3).
+- **CES waits for a quiet machine, and here that machine is shared.** At the pinned commit an audit does not start while the CPU is above 90%: it waits up to 15 minutes, then exits without running (`scripts/lib/audit-host-gate.mjs`, `1a27c94d`). In the agent's container it reads the whole Linux machine that Docker runs in, which other projects' jobs share. Only the CES side has this wait. Not changed for the trial, whose settings stay as approved; a skipped audit shows in the audit evidence, a wait shows only as minutes. To decide before Stage 2: switch it off there (`FLEET_HOST_LOAD=off`).
 
 ## Decision Log
 

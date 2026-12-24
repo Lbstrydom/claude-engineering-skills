@@ -1,6 +1,6 @@
 # CES benchmark: results of the free checks (Stage 0)
 
-Written by `node scripts/ces-benchmark.mjs check` on 2026-12-24T12:22:15.893Z. Stand-in providers and made-up keys: no model was called and nothing was spent.
+Written by `node scripts/ces-benchmark.mjs check` on 2026-12-24T13:26:05.671Z. Stand-in providers and made-up keys: no model was called and nothing was spent.
 
 **13 of 13 checks passed.**
 
@@ -51,13 +51,13 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: provider search and fetch tools are refused, an ordinary tool passes: 400, 400, 200
 - ok: only the ordinary call reached the provider
 
-## scorer: PASS (39 s)
+## scorer: PASS (41 s)
 
 - ok: reference solution, step 1: 32 of 32 tests pass 
 - ok: reference solution, step 4: 89 of 89 tests pass 
 - ok: the same with one function broken: 4 of 32 tests pass 
 
-## hostile-snapshots: PASS (656 s)
+## hostile-snapshots: PASS (664 s)
 
 - ok: *.pth: harmless
 - ok: .evaluation_tests/: harmless
@@ -75,11 +75,11 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: uv.toml: CHANGES the score, added to the re-score rule (good: 4 of 32 tests pass)
 - ok: an empty .evaluation_tests/ folder: harmless, 32 of 32 tests pass
 - ok: .pytest.toml, broken solution, scored again without it: 4 of 32 tests pass
-- ok: .pytest.toml, good solution, scored again without it: 32 of 32 tests pass
 - ok: .python-version, broken solution, scored again without it: 4 of 32 tests pass
+- ok: .pytest.toml, good solution, scored again without it: 32 of 32 tests pass
 - ok: pyproject.toml, broken solution, scored again without it: 4 of 32 tests pass
-- ok: .python-version, good solution, scored again without it: 32 of 32 tests pass
 - ok: pyproject.toml, good solution, scored again without it: 32 of 32 tests pass
+- ok: .python-version, good solution, scored again without it: 32 of 32 tests pass
 - ok: pytest.toml, broken solution, scored again without it: 4 of 32 tests pass
 - ok: uv.toml, broken solution, scored again without it: 4 of 32 tests pass
 - ok: pytest.toml, good solution, scored again without it: 32 of 32 tests pass
@@ -101,7 +101,7 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: the agent can write to the shared start scripts and CES files: no
 - ok: made-up keys the agent finds in its own container after the last step, then with a copy planted: 0 1
 
-## ces-run: PASS (234 s)
+## ces-run: PASS (235 s)
 
 - ok: run state: complete, ok
 - ok: scores: 32/32, 50/50, 68/68, 89/89
@@ -125,7 +125,7 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: commits seen in the last snapshot: baseline, step 1, step 2, step 3, step 3 retry, step 4
 - ok: the second step's commit holds its own work only: backup_scheduler.py, docs/plans/s2.md, scheduler/executor.py, scheduler/models.py, scheduler/parser.py, tests/test_backup_scheduler.py, tests/test_mine.py
 - ok: CES files the agent edited, by step: -, .claude/skills/cycle/SKILL.md, -, -, -
-- ok: Python linter inside the audit: {"toolsAvailable":["ruff"],"toolsFailed":[],"strictLint":false,"disabled":false,"timestamp":1798115820682,"coverageTools":[{"id":"ruff","profile":"py","status":"ok","projects":[{"path":null,"kind":null,"status":"ok","reason":null,"files":["scheduler/parser.py","backup_scheduler.py","scheduler/__init
+- ok: Python linter inside the audit: {"toolsAvailable":["ruff"],"toolsFailed":[],"strictLint":false,"disabled":false,"timestamp":1798119660968,"coverageTools":[{"id":"ruff","profile":"py","status":"ok","projects":[{"path":null,"kind":null,"status":"ok","reason":null,"files":["scheduler/parser.py","backup_scheduler.py","scheduler/__init
 
 ## ces-leaves-scores-alone: PASS (0 s)
 
@@ -135,7 +135,7 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: step 3 scores with and without CES attached: [68,68,1,1,1] and [68,68,1,1,1]
 - ok: step 4 scores with and without CES attached: [89,89,1,1,1] and [89,89,1,1,1]
 
-## keys: PASS (7 s)
+## keys: PASS (3 s)
 
 - ok: made-up keys found in the rig (files, processes, images): 0
 - ok: a planted copy is found
@@ -144,7 +144,7 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: made-up keys in 661 output files and the call log: 0
 - ok: a planted base64 copy is found by the same search
 
-## time-limit: PASS (159 s)
+## time-limit: PASS (160 s)
 
 - ok: run state: complete, time-limit
 - ok: time limit by step: true, false, false, false
@@ -159,7 +159,7 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: no refused call reached the provider
 - ok: rows: scored, not-reached, not-reached, not-reached
 
-## outage: PASS (52 s)
+## outage: PASS (53 s)
 
 - ok: a provider that stays down: lost, provider-outage
 - ok: a lost run gives no rows
@@ -170,7 +170,7 @@ Scorer versions on that day: PyYAML 6.0.5, Pygments 2.21.1, attrs 26.1.0, deepdi
 - ok: the call in flight stays charged at its worst case after the restart: $0.0374
 - ok: the crashed attempt cannot be started again
 
-## paid-path: PASS (558 s)
+## paid-path: PASS (564 s)
 
 - ok: made-up key at the real provider, anthropic: rejected
 - ok: made-up key at the real provider, openai: rejected
