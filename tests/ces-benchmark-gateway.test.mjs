@@ -11,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createGateway, main, readCalls, summarise } from '../scripts/lib/ces-benchmark/gateway.mjs';
+import { createGateway, keyVerdict, main, readCalls, summarise } from '../scripts/lib/ces-benchmark/gateway.mjs';
 import { PRICES, priceFor, runEstimateUsd, strictBoundUsd, costOf } from '../scripts/lib/ces-benchmark/prices.mjs';
 import { spawnSync } from '../scripts/lib/child-process.mjs';
 
@@ -800,6 +800,44 @@ describe('runs and steps', () => {
 });
 
 // ── start-up ──
+
+describe('key check', () => {
+  const models = { anthropic: OPUS, openai: TERRA, google: GEM };
+
+  it('looks each model up with its own key, for free, before any run', async () => {
+    const h = await setup();
+    const out = await h.control('/keys/check', { models });
+    assert.deepEqual(Object.values(out.json).map((k) => [k.accepted, k.status]), [[true, 200], [true, 200], [true, 200]]);
+    assert.deepEqual(h.stub.seen.map((s) => [s.method, s.url]), [
+      ['GET', `/v1/models/${OPUS}`], ['GET', `/v1/models/${TERRA}`], ['GET', `/v1beta/models/${GEM}`]]);
+    assert.deepEqual(h.stub.seen.map((s) => s.headers['x-api-key'] ?? s.headers.authorization ?? s.headers['x-goog-api-key']),
+      [KEYS.anthropic, `Bearer ${KEYS.openai}`, KEYS.google]);
+    assert.deepEqual(h.log().map((l) => l.event), ['key-check']);
+  });
+
+  it('reports a refused key and an absent provider, and never repeats the error text', async () => {
+    const h = await setup();
+    h.stub.handler = reply(401, { error: { message: `Incorrect API key provided: ${KEYS.openai.slice(0, 9)}***` } });
+    const out = await h.control('/keys/check', { models });
+    assert.ok(Object.values(out.json).every((k) => !k.accepted && k.verdict === 'rejected'));
+    assert.ok(!out.text.includes('Incorrect') && !fs.readFileSync(h.logFile, 'utf8').includes('Incorrect'));
+    const gone = await setup({ gateway: { providers: { anthropic: 'http://127.0.0.1:9', openai: 'http://127.0.0.1:9', google: 'http://127.0.0.1:9' } } });
+    assert.ok(Object.values((await gone.control('/keys/check', { models })).json).every((k) => !k.accepted && k.verdict === 'not reached'));
+    assert.equal((await gone.control('/keys/check', { models: {} })).status, 400);
+  });
+
+  it('is not reachable from the call port', async () => {
+    const h = await setup();
+    assert.equal((await h.call('/keys/check', { models })).status, 404);
+    assert.equal(h.stub.seen.length, 0);
+  });
+
+  it('knows the ways a provider turns a key down, and a good key that may only call models', () => {
+    assert.equal(keyVerdict(400, '{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}').verdict, 'rejected');
+    assert.equal(keyVerdict(403, 'You have insufficient permissions. Missing scopes: api.model.read').accepted, true);
+    for (const status of [403, 404, 429, 500]) assert.deepEqual(keyVerdict(status, 'x'), { accepted: false, verdict: 'unclear' });
+  });
+});
 
 describe('main', () => {
   const keyFile = (content) => {

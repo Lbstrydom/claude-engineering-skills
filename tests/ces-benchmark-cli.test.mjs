@@ -60,7 +60,7 @@ test('the page of the free checks states every failure', () => {
 test('the frozen file list covers the code and the configs', () => {
   const files = Object.keys(fileHashes());
   for (const f of ['scripts/ces-benchmark.mjs', 'scripts/lib/ces-benchmark/gateway.mjs', 'docs/research/ces-benchmark/config/bench-claude.sh']) assert.ok(files.includes(f), f);
-  assert.equal(new Set(REQUIRED_CHECKS).size, 12);
+  assert.equal(new Set(REQUIRED_CHECKS).size, 13);
 });
 
 test('every way of importing a local file is followed, and a missing one stays on the list', () => {

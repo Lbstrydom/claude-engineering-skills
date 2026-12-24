@@ -41,13 +41,16 @@ const FREEZE = path.join(RESEARCH, 'freeze.json');
 const ACCESS = path.join(RESEARCH, 'access.jsonl');
 const ROWS = path.join(RESEARCH, 'rows.jsonl');
 const LATEST = path.join(HOME, 'stage0', 'latest.json');
+/** Where a stage reads and writes. The free checks run the same two functions on places of their own. */
+const PLACES = Object.freeze({ home: HOME, keys: KEYS, freeze: FREEZE, access: ACCESS, rows: ROWS });
+const PROGRESS_MS = 30000;
 const KNOWN = ['--only', '--stage', '--cap', '--selfcheck-relocation', '--help'];
 
 const log = (text) => process.stderr.write(`${text}\n`);
 const flag = (argv, name) => { const i = argv.indexOf(name); return i < 0 ? null : argv[i + 1] ?? null; };
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 const problems = () => selectProblems(CATALOGUE, SETTINGS.selection.salt, SETTINGS.selection.quotas);
-const stageDir = (stage) => path.join(HOME, `stage-${stage}`);
+const stageDir = (stage, places) => path.join(places.home, `stage-${stage}`);
 
 /** `entry` and every file of this repo it imports, directly or not. */
 export function importsOf(root, entry, seen = new Set()) {
@@ -103,7 +106,7 @@ async function check(argv) {
   const at = new Date().toISOString();
   const dir = path.join(HOME, 'stage0', at.replaceAll(/[:.]/g, '-'));
   const before = fileHashes();
-  const out = { at, ...(await runStage0({ dir, only, log })) };
+  const out = { at, ...(await runStage0({ dir, only, log, paid: { contract: currentContract, run: runPaid, report: reportStage } })) };
   fs.writeFileSync(path.join(dir, 'results.json'), `${JSON.stringify(out, null, 1)}\n`);
   const passed = out.results.every((r) => r.status === 'pass') && !out.drift.length;
   if (!only) {
@@ -150,13 +153,42 @@ async function run(argv) {
   const stage = stageOf(argv);
   const capUsd = Number(flag(argv, '--cap'));
   if (!(capUsd > 0)) throw new Error(`--cap is needed: the dollars approved for this stage (at most ${SETTINGS.stages[stage].capUsd})`);
-  if (!fs.existsSync(FREEZE)) throw new Error('freeze.json is missing: nothing paid runs before the freeze');
-  if (!fs.existsSync(KEYS)) throw new Error(`the key file is missing: ${KEYS}`);
-  const dir = stageDir(stage);
+  emit(await runPaid({ stage, capUsd }));
+}
+
+/** Ask each provider, for free, whether it takes its key. A key that is not accepted ends the stage before it starts. */
+async function requireKeys() {
+  const said = await rig.control('POST', '/keys/check', { models: { anthropic: activeProfile(SETTINGS).model, ...SETTINGS.reviewers } });
+  const lines = Object.entries(said).map(([p, k]) => `${p}: ${k.verdict} (${k.status ?? 'no answer'})`);
+  log(`keys: ${lines.join(', ')}`);
+  if (!Object.values(said).every((k) => k.accepted)) throw new Error(`a key was not accepted, so nothing was started: ${lines.join(', ')}`);
+}
+
+/**
+ * Say where the run stands, twice a minute. It also keeps the machine lease alive: the work happens inside containers,
+ * where the lease cannot see it, and a job that looks idle for half an hour loses its lease.
+ */
+function reportProgress() {
+  let last = '';
+  return setInterval(async () => {
+    try {
+      const { run: r } = await rig.control('GET', '/status');
+      const line = r ? `${r.runId}#${r.attempt}: step ${r.step}, $${r.chargedUsd.toFixed(2)} so far` : last;
+      if (line !== last) log(line);
+      last = line;
+    } catch { /* the run itself reports a gateway that is gone */ }
+  }, PROGRESS_MS);
+}
+
+/** The paid command, start to end. `providerUrls` (stand-ins) and other `places` are for the free checks only. */
+async function runPaid({ stage, capUsd, places = PLACES, providerUrls = null }) {
+  if (!fs.existsSync(places.freeze)) throw new Error('freeze.json is missing: nothing paid runs before the freeze');
+  if (!fs.existsSync(places.keys)) throw new Error(`the key file is missing: ${places.keys}`);
+  const dir = stageDir(stage, places);
   const dataDir = path.join(dir, 'gateway');
   const logFile = path.join(dataDir, 'calls.jsonl');
   fs.mkdirSync(dataDir, { recursive: true });
-  const frozen = readJson(FREEZE);
+  const frozen = readJson(places.freeze);
   const controlsFile = path.join(dir, 'controls.jsonl');
   const checkControls = async (when) => {
     const c = await controls();
@@ -165,11 +197,15 @@ async function run(argv) {
     return c.ok;
   };
   await rig.startRig();
+  let progress = null;
   try {
-    const moved = verifyContract(FREEZE, await currentContract());
+    const moved = verifyContract(places.freeze, await currentContract());
     if (moved.length) throw new Error(`these differ from freeze.json: ${moved.join(', ')}`);
+    // the gateway comes first: the scorer fetches its test tools through it
+    await rig.startGateway({ keysFile: places.keys, dataDir, providerUrls });
+    await requireKeys();
     if (!await checkControls('before')) throw new Error('the controls failed: the scorer cannot tell good from bad');
-    await rig.startGateway({ keysFile: KEYS, dataDir });
+    progress = reportProgress();
     let units = 0;
     let lastUnit = null;
     const out = await runStage({
@@ -180,20 +216,20 @@ async function run(argv) {
         }
         lastUnit = r.unit;
         const done = await executeRun({ run: r, outDir: path.join(dir, 'runs'), logFile, scoreChangingKinds: frozen.scoreChangingKinds,
-          access: { file: ACCESS, freezeHash: frozen.hash }, testDependencies: await rig.testDependencies(r.problem), log });
+          access: { file: places.access, freezeHash: frozen.hash }, testDependencies: await rig.testDependencies(r.problem), log });
         log(`${r.attemptId}: ${done.state} (${done.reason}), $${done.chargedUsd.toFixed(2)} charged`);
         return done;
       },
     });
     // a stage can end just after a fourth problem, with no next one to trigger the check
     const controlled = stage !== 2 || lastUnit === null || await checkControls('at the end');
-    emit({ ok: !out.stopped && controlled, ...out });
-  } finally { await rig.stopAll(); }
+    return { ok: !out.stopped && controlled, ...out };
+  } finally { clearInterval(progress); await rig.stopAll(); }
 }
 
 /** The rows of a stage: the usable attempt of every planned run. Scores are read only after the stage has ended. */
-function collect(stage) {
-  const dir = stageDir(stage);
+function collect(stage, places) {
+  const dir = stageDir(stage, places);
   const ledger = readLedger(path.join(dir, 'ledger.jsonl'));
   const plan = planFor(stage);
   const attempts = [...ledger.attempts.values()];
@@ -228,16 +264,16 @@ export function figures(rows) {
   };
 }
 
-async function report(argv) {
-  const stage = stageOf(argv);
-  const { ledger, plan, rows, scored, dir } = collect(stage);
-  const frozen = readJson(FREEZE);
-  const lines = fs.existsSync(ACCESS) ? fs.readFileSync(ACCESS, 'utf8').split('\n') : [];
+/** Rows and figures of an ended stage, written only after the key search found nothing in them. */
+function reportStage({ stage, places = PLACES }) {
+  const { ledger, plan, rows, scored, dir } = collect(stage, places);
+  const frozen = readJson(places.freeze);
+  const lines = fs.existsSync(places.access) ? fs.readFileSync(places.access, 'utf8').split('\n') : [];
   const mine = lines.filter((l) => { try { return plan.some((r) => r.runId === JSON.parse(l).runId); } catch { return l.trim(); } });
   const controlLines = fs.readFileSync(path.join(dir, 'controls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const failures = [
     ...checkAccessLog(mine, { freezeHash: frozen.hash, expectedRuns: scored, epoch: SETTINGS.contractEpoch }).map((p) => `access record: ${p}`),
-    ...verifyContract(FREEZE, { settings: SETTINGS, fileHashes: fileHashes() }).map((p) => `differs from freeze.json: ${p}`),
+    ...verifyContract(places.freeze, { settings: SETTINGS, fileHashes: fileHashes() }).map((p) => `differs from freeze.json: ${p}`),
     ...controlLines.filter((c) => !c.ok).map((c) => `controls failed ${c.when}`),
     ...rowsSetDefects(rows), ...rows.flatMap((r) => r.defects.map((d) => `${r.runId} step ${r.step}: ${d}`)),
   ];
@@ -253,13 +289,13 @@ async function report(argv) {
     out.verdict = verdict({ rows, stageEnded: true, moneyOut: ledger.stop?.reason === 'money', controlFailures: failures,
       stoppedForPersonShare: cesStarted.length ? out.stoppedForAPerson.steps / cesStarted.length : 0 });
   }
-  const others = fs.existsSync(ROWS) ? fs.readFileSync(ROWS, 'utf8').split('\n').filter((l) => l && JSON.parse(l).stage !== stage) : [];
+  const others = fs.existsSync(places.rows) ? fs.readFileSync(places.rows, 'utf8').split('\n').filter((l) => l && JSON.parse(l).stage !== stage) : [];
   const text = [...others, ...rows.map((r) => JSON.stringify(redactRow(r)))].map((l) => `${l}\n`).join('');
-  const gate = commitGate({ files: [{ name: 'rows.jsonl', bytes: Buffer.from(text) }, { name: 'report.json', bytes: Buffer.from(JSON.stringify(out)) }], keys: Object.values(readJson(KEYS)) });
+  const gate = commitGate({ files: [{ name: 'rows.jsonl', bytes: Buffer.from(text) }, { name: 'report.json', bytes: Buffer.from(JSON.stringify(out)) }], keys: Object.values(readJson(places.keys)) });
   if (!gate.ok) throw new Error(`nothing was written: the key search said "${gate.reason}" (${gate.hits} hits)`);
-  atomicWriteFileSync(ROWS, text);
+  atomicWriteFileSync(places.rows, text);
   atomicWriteFileSync(path.join(dir, 'report.json'), `${JSON.stringify(out, null, 1)}\n`);
-  emit(out);
+  return out;
 }
 
 async function main() {
@@ -278,7 +314,7 @@ async function dispatch(command, argv) {
   else if (command === 'check') { try { await check(argv); } finally { await rig.stopAll(); } }
   else if (command === 'freeze') await freeze();
   else if (command === 'run') await run(argv);
-  else if (command === 'report') await report(argv);
+  else if (command === 'report') emit(reportStage({ stage: stageOf(argv) }));
   else throw new Error(`unknown command "${command ?? ''}" (prepare | check | freeze | run | report)`);
 }
 

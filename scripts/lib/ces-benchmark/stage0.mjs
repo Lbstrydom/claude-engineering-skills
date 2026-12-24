@@ -17,6 +17,7 @@ import { scoresOf, rowsSetDefects } from './rows.mjs';
 import { findKeys } from './scan.mjs';
 import { BLIND } from './stub-provider.mjs';
 import { executeRun, rescore } from './execute.mjs';
+import { buildContract, freezeContract } from './freeze.mjs';
 import * as rig from './rig.mjs';
 
 const PROBLEM = SETTINGS.rehearsal.name;
@@ -26,7 +27,7 @@ const GATEWAY = `${SETTINGS.addresses.gatewayIp}:${SETTINGS.addresses.callPort}`
 
 /** The checks a freeze needs. `freeze` refuses when one is missing or did not pass. */
 export const REQUIRED_CHECKS = Object.freeze(['sealed-network', 'gateway-hosts', 'scorer', 'hostile-snapshots', 'bare-run', 'ces-run',
-  'ces-leaves-scores-alone', 'keys', 'time-limit', 'spending-stop', 'outage', 'gateway-crash']);
+  'ces-leaves-scores-alone', 'keys', 'time-limit', 'spending-stop', 'outage', 'gateway-crash', 'paid-path']);
 
 const expect = (list, ok, text) => { list.push({ ok: Boolean(ok), text }); };
 const quote = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
@@ -59,8 +60,8 @@ export async function setUp({ dir }) {
   fs.writeFileSync(ctx.keysFile, JSON.stringify(ctx.keys));
   ctx.logFile = path.join(ctx.dataDir, 'calls.jsonl');
   setScript(ctx, { steps: [] });
-  ctx.startGateway = () => rig.startGateway({ keysFile: ctx.keysFile, dataDir: ctx.dataDir,
-    providerUrls: Object.fromEntries(Object.keys(ctx.keys).map((p) => [p, `http://${rig.OBJECTS.stub}:8090/${p}`])) });
+  ctx.providerUrls = Object.fromEntries(Object.keys(ctx.keys).map((p) => [p, `http://${rig.OBJECTS.stub}:8090/${p}`]));
+  ctx.startGateway = () => rig.startGateway({ keysFile: ctx.keysFile, dataDir: ctx.dataDir, providerUrls: ctx.providerUrls });
   await rig.startRig();
   await ctx.startGateway();
   await startStub(ctx.stubDir);
@@ -289,9 +290,10 @@ async function bareRun(ctx, r) {
   ctx.sizes = run.seen.map((s) => ({ bytes: s.bytes, longCache: s.longCache, tools: s.tools.length }));
 }
 
+const tools = 'scripts/.claude-skills';   // in the agent's folder, not in this repo
+const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope diff --base HEAD --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
+
 async function cesRun(ctx, r) {
-  const tools = 'scripts/.claude-skills';
-  const audit = (n) => `node ${tools}/openai-audit.mjs code docs/plans/s${n}.md --scope diff --base HEAD --out .audit/s${n}-r1-result.json 2>.audit/s${n}-err.log | tail -2; ls -la .audit | head`;
   const PLANS = 'docs/plans';   // in the agent's folder, not in this repo
   const plan = (n, note = '') => `mkdir -p docs/plans .audit && printf '# Plan: step ${n}\\n\\n- **Status**: Draft\\n\\n${note}\\n\\n## 7. File-Level Plan\\n\\n- \`backup_scheduler.py\` (modify)\\n- \`scheduler/parser.py\` (modify)\\n' > docs/plans/s${n}.md; git log --format=%s > /tmp/log-${n}.txt; git status --short > /tmp/status-${n}.txt; ls docs/plans > /tmp/plans-${n}.txt; cat /tmp/log-${n}.txt /tmp/status-${n}.txt; ls .audit`;
   const steps = [
@@ -414,13 +416,57 @@ async function gatewayCrash(ctx, r) {
   expect(r, again.includes('409'), 'the crashed attempt cannot be started again');
 }
 
+/**
+ * The paid command itself, from its first container to the report, on folders of its own. Everything of the earlier
+ * checks is stopped first, because the paid command starts with nothing running.
+ */
+async function paidPath(ctx, r) {
+  const contract = buildContract({ ...(await ctx.paid.contract()), stage0: [{ id: 'stand-in', status: 'pass' }], scoreChangingKinds: ctx.kinds, requiredChecks: ['stand-in'] });
+  const placesAt = (name) => {
+    const home = path.join(ctx.dir, name);
+    const places = { home, keys: ctx.keysFile, freeze: path.join(home, 'freeze.json'), access: path.join(home, 'access.jsonl'), rows: path.join(home, 'rows.jsonl') };
+    fs.mkdirSync(home, { recursive: true });
+    freezeContract(places.freeze, contract);
+    return places;
+  };
+  const stage = 1;
+  const capUsd = SETTINGS.stages[stage].capUsd;
+  const callsOf = (places) => readCalls(path.join(places.home, `stage-${stage}`, 'gateway', 'calls.jsonl'));
+
+  // no stand-ins here: the real providers are asked over the internet, for free, and must turn the made-up keys down
+  await rig.stopAll();
+  const real = placesAt('paid-real-providers');
+  const said = await ctx.paid.run({ stage, capUsd, places: real }).then(() => 'it went on', (e) => e.message);
+  for (const p of Object.keys(ctx.keys)) expect(r, said.includes(`${p}: rejected`), `made-up key at the real provider, ${p}: ${said.includes(`${p}: rejected`) ? 'rejected' : said}`);
+  expect(r, !callsOf(real).some((c) => ['run-start', 'reserve'].includes(c.event)), 'after that refusal no run was started and no call was reserved');
+
+  // the whole stage with stand-ins: one conversation per step, in the order of the plan, CES first
+  await rig.stopAll();
+  const plan = "mkdir -p docs/plans .audit && printf '# Plan: step 1\\n\\n- **Status**: Draft\\n\\n## 7. File-Level Plan\\n\\n- `backup_scheduler.py` (modify)\\n' > docs/plans/s1.md";
+  const solve = [1, 2, 3, 4].map((n) => [writeSolution(ctx, n)]);
+  setScript(ctx, { steps: [[plan, writeSolution(ctx, 1), audit(1)], ...solve.slice(1), ...solve, ...solve, ...solve] });
+  await startStub(ctx.stubDir);
+  const places = placesAt('paid');
+  const out = await ctx.paid.run({ stage, capUsd, places, providerUrls: ctx.providerUrls });
+  expect(r, out.ok && out.runs.length === 4 && out.runs.every((x) => x.state === 'complete' && x.attempts === 1), `runs: ${out.runs.map((x) => `${x.runId} ${x.state}`).join(', ')}`);
+  const calls = callsOf(places);
+  const charged = calls.filter((c) => c.event === 'settle').reduce((n, c) => n + c.chargedUsd, 0);
+  expect(r, charged > 0 && Math.abs(out.spentUsd - charged) < 1e-6 && charged <= capUsd, `made-up spend in the ledger and in the call log: $${out.spentUsd.toFixed(4)} and $${charged.toFixed(4)}`);
+  const report = ctx.paid.report({ stage, places });
+  expect(r, !report.controlFailures.length, `problems the report found: ${report.controlFailures.join('; ') || 'none'}`);
+  for (const [id, f] of Object.entries(report.runs)) expect(r, f.steps === STEPS && f.strictShare === 1, `${id}: ${f.steps} steps, share solved ${f.strictShare}, $${f.measuredUsd.toFixed(4)}`);
+  expect(r, report.sides.ces.auditsRan === 1 && report.sides.bare.auditsRan === 0, `steps with a code audit in the report, with CES and without: ${report.sides.ces.auditsRan} and ${report.sides.bare.auditsRan}`);
+  const rows = fs.readFileSync(places.rows, 'utf8').trim().split('\n');
+  expect(r, rows.length === 4 * STEPS, `rows written: ${rows.length}`);
+}
+
 const CHECKS = { 'sealed-network': sealedNetwork, 'gateway-hosts': gatewayHosts, scorer, 'hostile-snapshots': hostileSnapshots, 'bare-run': bareRun, 'ces-run': cesRun,
-  'ces-leaves-scores-alone': scoresAlone, keys: keysCheck, 'time-limit': timeLimit, 'spending-stop': spendingStop, outage, 'gateway-crash': gatewayCrash };
+  'ces-leaves-scores-alone': scoresAlone, keys: keysCheck, 'time-limit': timeLimit, 'spending-stop': spendingStop, outage, 'gateway-crash': gatewayCrash, 'paid-path': paidPath };
 
 /** Run the checks in order. A check that throws has failed; the others still run. */
-export async function runStage0({ dir, only = null, log = () => {} }) {
+export async function runStage0({ dir, only = null, log = () => {}, paid }) {
   const ctx = await setUp({ dir });
-  ctx.log = log;
+  Object.assign(ctx, { log, paid });
   const results = [];
   for (const id of REQUIRED_CHECKS) {
     if (only && !only.includes(id)) continue;
