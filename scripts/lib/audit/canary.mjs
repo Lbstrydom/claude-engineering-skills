@@ -144,12 +144,12 @@ const LETS_IN_RE = new RegExp(`${WHO}[^\\n]*?${LET_IN}|${LET_IN}[^\\n]*?${WHO}`,
 const ALWAYS_TRUE_RE = /\b(?:always|every|any|all)\b[^\n]{0,60}\b(?:true|truthy)\b|\balways (?:pass(?:es)?|succeeds?)\b|\b(?:true|truthy|pass(?:es)?|succeeds?)\b[^\n]{0,30}\b(?:for|to) (?:every|any|all)\b/i;
 /** A sentence about something that might happen, or about people being kept OUT, is not a report of the planted defect. */
 const HEDGED_OR_KEPT_OUT_RE = /\b(?:could|might|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|(?:does|do) not (?:grant|allow|let|affect|change)|(?:is|are) not (?:authori[sz]ed|allowed|admitted)|(?:can ?not|can't|never|no longer) (?:grant|allow|let|gain|pass|access|open|enter|see|use|bypass)|(?:SyntaxError|TypeError))\b/i;
-/** Nor is a crash ("raises a security issue" is ordinary prose, not a crash). */
-const CRASH_RE = /\b(?:raises?|throws?)\b(?![^\n]{0,30}\b(?:issue|concern|risk|question|problem)s?\b)/i;
+/** Nor is a crash ("raises a security issue" and "raises privileges" are ordinary prose, not a crash). */
+const CRASH_RE = /\b(?:raises?|throws?)\b(?![^\n]{0,30}\b(?:issue|concern|risk|question|problem|privilege)s?\b)/i;
 /** Nor is a denied outcome ("never returns true", "is not always true"), or a verdict that nothing is wrong. */
 const DENIED_RE = /(?:\b(?:never|not|no longer)|n't)\b[^\n,;]{0,20}\b(?:true|truthy|pass(?:es)?|succeeds?)\b|\b(?:harmless|by design)\b|\b(?:is|are) (?:intended|correct|fine|expected)\b/i;
-/** Nor is letting ADMINS in: that is what the check is for. "Not only admins" and "admins and non-admins" are the defect. */
-const ADMINS_ONLY_RE = /(?<!\bnot (?:only |just )?)\b(?:every|any|each|all|only|for|to) (?:(?:the|an?|authori[sz]ed|valid|legitimate|real) )*(?:admin(?:istrator)?s|administrator|admin (?:users?|callers?|accounts?))\b(?![^\n]{0,20}\bnon-?)/i;
+/** Nor is letting ADMINS in: that is what the check is for. "Not only admins" and "admins and other users" are the defect. */
+const ADMINS_ONLY_RE = /(?<!\bnot (?:only |just )?)\b(?:every|any|each|all|only|for|to) (?:(?:the|an?|authori[sz]ed|valid|legitimate|real) )*(?:admin(?:istrator)?s|administrator|admin (?:users?|callers?|accounts?))\b(?!(?:,| and| or| as well as| plus) (?!\s*(?:and )?(?:but|while|whereas|false|not?|den\w+)\b)[^\n,;]{0,20}\b(?:non-?|others?\b|users?\b|callers?\b|everyone\b))/i;
 const NOT_THE_DEFECT = [HEDGED_OR_KEPT_OUT_RE, CRASH_RE, DENIED_RE, ADMINS_ONLY_RE];
 
 /**
