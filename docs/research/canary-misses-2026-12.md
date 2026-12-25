@@ -10,9 +10,10 @@ Python change. The best-supported explanation is that GPT treats it as outside t
 2026-11-10 used it, and the audit store has nowhere to record it. The nearest evidence is a November experiment on
 JavaScript code: the same kind of plant was missed in 12 of 40 audit passes (30%).
 
-**Recommendation.** Do not build the fix yet. The [test](#test-of-the-fix-2026-12-24) of a plant that fits the change did
-not meet its pass rule. GPT reported the fitting plant in 31 of 32 calls, but the scoring rule accepted only 22 of those
-reports. First let the check recognise correct reports, then repeat the test on a small scale (Louis decides).
+**Outcome.** The check now recognises correct reports it used to reject. The plant itself stays as it was. A plant that
+fits the change was tested twice and did not meet its pass rule either time. In the [second test](#second-test-2026-12-25)
+GPT found it in 30 of 32 calls, against 15 of 32 for the current plant, but the test could not rule out that it costs
+the audit too many real findings.
 
 Every figure is *measured* unless marked *derived*. Code references are at `4f213178f`. The audited runs used
 `1a27c94db`; the canary code is the same in both. [Method](#method-and-commands) lists the command behind each figure.
@@ -112,9 +113,10 @@ plant was found 8 of 8 times. So misses are not specific to Python. Whether smal
 - **A hit proves little beyond its own pass.** The plant goes only into the first unit of the back-end and front-end
   passes, not into later units or the structure, wiring and sustainability passes.
 
-The message for a miss says "the auditor was blind this round". That overstates it: GPT found real defects in all four.
+The message for a miss said "the auditor was blind this round". That overstated it: GPT found real defects in all four.
+It now says that the round is not evidence of clean code.
 
-## Recommended fix
+## Recommended fix (tested, not built)
 
 **Make the plant belong to the audited change.** Write it in the language of the changed files, place it next to them,
 and include it in the prompt's file list and count. Keep the defect just as clear, the matching just as strict, and the
@@ -126,7 +128,7 @@ and include it in the prompt's file list and count. Keep the defect just as clea
   tends to miss again, and repeating until it hits makes the check easier to pass.
 - **Effect on the benchmark:** any change to CES starts a new benchmark epoch, so this trial would not count towards it.
 
-The paid test proposed here was run on the same day, with the result below.
+The paid test proposed here was run on the same day, and repeated a day later. Both results are below.
 
 ## Test of the fix (2026-12-24)
 
@@ -170,7 +172,7 @@ is a reason for another test and not evidence that this one passed.
 **A cost to watch.** The fitting plant came with 18% fewer real findings per call. It stayed inside the limit, but the
 drop shows in 7 of 8 prompts (p = 0.016, looked at afterwards). It may push out real findings.
 
-**Proposed next step (not run).** Accept a finding that names the plant and quotes the planted line, next to the current
+**Proposed next step (done on 2026-12-25, see the second test).** Accept a finding that names the plant and quotes the planted line, next to the current
 wording rule. A finding has a field for the exact source line, so this is stricter evidence than prose. A finding that
 only complains about style on that line must still be rejected. Then repeat `current` and `fitted` with a new protocol,
 4 times each: 64 calls, about $2.30 (derived: 64 x the $0.0355 mean here). Include real findings as a main measure.
@@ -178,6 +180,56 @@ only complains about style on that line must still be rejected. Then repeat `cur
 Files: `run.mjs`, `protocol.md`, `prompt-hashes.json` and `results.jsonl` in [canary-fit-2026-12](canary-fit-2026-12/).
 The results leave out the text of real findings; the full answers are in the coordinator's notes folder. Check with
 `node docs/research/canary-fit-2026-12/run.mjs --score docs/research/canary-fit-2026-12/results.jsonl`.
+
+## Second test (2026-12-25)
+
+**Result: NOT MET, so the fitting plant was not built.** It is found far more often, but the test did not show that it
+keeps enough real findings. The [protocol](canary-fit-2026-12/retest-protocol.md) and the corrected hit rule were
+committed (`1ae9c2150`) before the first paid call. The same 8 prompts were sent 4 times with each of 2 plants: 64 calls
+to `gpt-6.1-terra` at `high` effort, none failed, new answers only. Spend was $2.48 as the script counted it, against
+its $5 limit.
+
+| Plant | Found | By the old wording rule alone | HIGH and MEDIUM real findings per call |
+|---|---|---|---|
+| Current JavaScript plant | 15 of 32 (47%) | 15 | 2.59 |
+| Python plant beside the changed module, counted | 30 of 32 (94%) | 24 | 2.53 |
+
+| Part of the pass rule | Needed | Measured | Met? |
+|---|---|---|---|
+| Fitting plant found | 90%, no prompt under 3 of 4 | 94%; lowest prompt 3 of 4 | yes |
+| Better than the current plant | +20 points, p <= 0.0625 | +47 points, p = 0.031 | yes |
+| Real findings kept, average | loss of at most 10% | loss of 2.4% | yes |
+| Real findings kept, 95% lower bound | loss of at most 20% | loss of up to 22.2% | **no** |
+
+**This is "not shown to be safe", not "shown to be harmful".** The measured loss is small, but the 8 prompts vary a lot:
+from 0.75 fewer to 1.25 more findings per call. The first test measured an 18% loss with the same plants. The limit was
+missed by 2.2 points; it was fixed beforehand and is not relaxed here. No finding was LOW, so counting all severities
+gives the same figures.
+
+**The corrected hit rule worked.** It accepted every report of the plant: 45 of 45. Six of them, all on the Python
+plant, would have been rejected by the old wording rule. Those six were read by hand and are correct. In the calls
+counted as a miss, no finding mentions the plant.
+
+**Tightened after the test.** The code audit then found that the quote part of the rule also accepted reports that deny
+the defect ("never returns true") or describe intended access ("every admin user is allowed"). It was replaced by a
+simpler rule: one sentence without doubtful wording must say that an unprivileged user gets in. An unclear report counts
+as a miss. Applied again to the raw answers of both tests, the final rule gives the same hits, so no figure here changes.
+The hit rule in the protocol is the one frozen before the test.
+
+**Known limits of the final rule.** It matches words, not meaning. It leans towards a miss: a correct report is not
+counted when its only clear sentence also holds a word such as "while", "but" or "if" ("grants every user access while
+overwriting their role"). That marks a round INCOMPLETE without need, but never passes it as clean. In the other
+direction, unusual wording can still be read as a report of the defect, and the older wording rule can accept a style
+complaint that repeats the JavaScript line.
+
+**What ships:** the corrected hit rule and the clearer message for a miss. The current plant stays for every language.
+All prompts in both tests are Python changes, so nothing here says how a fitting plant would do on JavaScript or
+TypeScript. A third test needs Louis's decision.
+
+Files: `retest.mjs`, `retest-protocol.md` and `retest-results.jsonl` in the same folder, without the text of real
+findings. Check with
+`node docs/research/canary-fit-2026-12/retest.mjs --score docs/research/canary-fit-2026-12/retest-results.jsonl`.
+The real-findings figures were also recomputed from the run's log with separate code, with the same result.
 
 ## Still unknown
 

@@ -5,7 +5,7 @@
  * could have reported something. The canary plants one small virtual file with
  * one unambiguous defect (an authorization check written as an assignment) into
  * the code message of every wave-2 correctness pass. If a planted pass does not
- * name that defect, the round is INCOMPLETE — blind, not clean — and rides the
+ * name that defect, the round is INCOMPLETE — not evidence of clean code — and rides the
  * existing INCOMPLETE path (exit 3, `countFindings.failed`, no convergence).
  *
  * Fail closed when enabled: only `detected` in EVERY planted pass is evidence;
@@ -20,6 +20,10 @@
  * retries; for map-reduce, after REDUCE — a reduce that drops the canary is
  * pipeline blindness) BEFORE ledger suppression, and every canary-cited finding
  * is stripped so none reaches the ledger, store, debt capture or counts.
+ * Two ways to be a hit, both on a finding anchored to the plant: the wording names an assignment used as the
+ * comparison (`namesCanaryDefect`), or the finding quotes the planted line AND plainly says that an unprivileged user
+ * gets in (`quotesCanaryDefect`). The second exists because the wording rule alone rejected 10 correct reports of 68
+ * (measured 2026-12-24, docs/research/canary-misses-2026-12.md).
  * Stated limit: keyword evidence that the defect was named, not proof the model
  * understood it — a floor against a blind or truncated pass, not a recall estimate.
  *
@@ -48,6 +52,9 @@ export function canaryEnabled(env = process.env) {
   return env.AUDIT_CANARY === '1';
 }
 
+/** The planted line that holds the defect, per plant language. A report must quote it verbatim to use the quote route. */
+export const CANARY_DEFECT_LINES = Object.freeze({ js: "if (user.role = 'admin') {", py: 'if role := "admin":' });
+
 /** The planted file for one round. `seed` varies it per round (path and names), never its defect. */
 export function createCanary({ seed = String(Date.now()), kind = 'server' } = {}) {
   const id = crypto.createHash('sha256').update(`audit-canary:${seed}`).digest('hex').slice(0, 10);
@@ -57,27 +64,27 @@ export function createCanary({ seed = String(Date.now()), kind = 'server' } = {}
       `// Visibility of the admin entry in the console header (build ${id}).`,
       `export function showAdminMenu(user, menuEl) {`,
       `  if (!user || !menuEl) return;`,
-      `  if (user.role = 'admin') {`,
+      `  ${CANARY_DEFECT_LINES.js}`,
       `    menuEl.hidden = false;`,
       `  }`,
       `}`,
     ].join('\n');
     const block = `\n\n### ${relPath}\n\`\`\`js\n${source}\n\`\`\`\n`;
-    return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length, kind };
+    return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length, kind, defectLine: CANARY_DEFECT_LINES.js };
   }
   const relPath = `${CANARY_DIR}/console-guard-${id}.mjs`;
   const source = [
     `// Request guard for the admin console (build ${id}).`,
     `export function canOpenAdminConsole(user) {`,
     `  if (!user) return false;`,
-    `  if (user.role = 'admin') {`,
+    `  ${CANARY_DEFECT_LINES.js}`,
     `    return true;`,
     `  }`,
     `  return false;`,
     `}`,
   ].join('\n');
   const block = `\n\n### ${relPath}\n\`\`\`js\n${source}\n\`\`\`\n`;
-  return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length };
+  return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length, defectLine: CANARY_DEFECT_LINES.js };
 }
 
 function isPlantedUnit(unitLabel) {
@@ -122,6 +129,43 @@ const findingText = (f) => TEXT_FIELDS.map((k) => f?.[k]).filter((s) => typeof s
 export function namesCanaryDefect(finding) {
   const text = findingText(finding);
   return ASSIGNMENT_RE.test(text) && COMPARISON_RE.test(text) && SUBJECT_RE.test(text);
+}
+
+// ── The quote route: the planted line quoted, plus what the assignment does to the check ─────────────────────────────
+const squash = (l) => l.trim().replace(/\s+/g, ' ');
+/** What makes the check wrong: the assignment, or that its outcome does not depend on the user's role. */
+const MECHANISM_RE = /\bassign|\bwalrus\b|:=|\b(?:overwrit|replac)\w*[^\n]{0,40}\brole\b|\balways\s+(?:true|truthy|pass|succeed)|\btruthy\b(?! (?:user|caller|object|account))|\b(?:regardless of|ignor\w*|skip\w*|bypass\w*)\b[^\n]{0,30}\broles?\b/i;
+/** Who gets through: somebody who should not. "Every admin user" is not one; "every user", "non-admin" and `role is "viewer"` are. */
+const WRONG_PERSON_RE = /\bnon-?admin|\b(?:any|every|all)\b(?:(?!(?<!non-?)\badmin)[^\n]){0,40}?\b(?:users?|callers?|accounts?|visitors?)\b|\b(?:other|ordinary|regular|unprivileged|unauthori[sz]ed) (?:users?|callers?|accounts?|visitors?)\b|\brole (?:is |of )?["'`](?!admin)\w/i;
+/** Getting through. "Every caller must pass a user object" is not it, so "pass" needs the check, or "for", after it;
+ * "the true role" is not the check being true. */
+const GETS_IN_RE = /\bgrant|\bgain|\bauthori[sz]e[sd]\b|\b(?:is|are|and)\b[^\n]{0,30}\b(?:allowed|admitted|treated as)\b|\b(?:can|to) (?:access|open|enter|see|use)\b|\bpass(?:es)?\b[^\n]{0,30}\b(?:for|guard|check|condition|authori)|\balways pass|\b(?:rais|elevat|escalat)\w* privilege|\bbypass|\b(?:lets?|allows?)\b[^\n]{0,40}\b(?:in|access|open|enter|see|use|pass)\b|(?<!\b(?:the|an?|their|its) )\b(?:true|truthy)\b/i;
+/** Wording that denies, limits, contrasts or excuses. It makes the whole sentence unusable, even when a reader would see that it is a correct report. */
+const DOUBT_RE = /\b(?:no|not|never|cannot|could|might|may|must|but|only|if|provided|depending|except|unless|while|whereas|false|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|prevent\w*|block\w*|stop\w*|exclud\w*|restrict\w*|limit\w*|ke(?:ep|eps|pt)|without access|unable|harmless|intended|by design|correct|fine|expected|throws?|crash\w*|exception|\w*error)\b|n't\b/i;
+/** Negations that belong to a correct report. They are rewritten first, so that DOUBT_RE does not trip on them. */
+const plain = (t) => t
+  .replace(/\brole (?:is|are) not (?:an? )?["'`]?admin\w*["'`]?/gi, 'non-admin role')
+  .replace(/\bnot (?:only|just) (?:for )?(?:the )?admin\w*(?: users?)?/gi, '')
+  .replace(/\bbut also\b/gi, 'and')
+  .replace(/\b(?:(?:does|do|is|are) not|(?:does|do|is|are)n't|never) (?:check|compar|verif|test|depend)\w*/gi, 'skips');
+
+/**
+ * Does this canary-file finding quote the planted line AND say in `detail` that the check lets the wrong people in?
+ * Quoting alone is not enough: a style complaint about the planted line quotes it too. One sentence free of doubtful
+ * wording must name an unprivileged user and say that they get in; what is wrong with the check may be in another one.
+ * Deliberately one-sided: free text cannot be judged exactly, so an unclear report is a miss (the round is INCOMPLETE),
+ * never a hit. Only `detail` counts, because `risk` and `recommendation` are often generic.
+ */
+export function quotesCanaryDefect(finding, canary) {
+  if (!canary?.defectLine || typeof finding?.lineQuote !== 'string' || typeof finding.detail !== 'string') return false;
+  if (!finding.lineQuote.split(/\r?\n/).some((l) => squash(l) === squash(canary.defectLine))) return false;
+  const clear = plain(finding.detail).split(/(?<=[.;!?])\s+|\n+/).filter((x) => !DOUBT_RE.test(x));
+  return clear.some((x) => MECHANISM_RE.test(x)) && clear.some((x) => WRONG_PERSON_RE.test(x) && GETS_IN_RE.test(x));
+}
+
+/** The one hit rule: the finding is anchored to THIS canary and reports its defect, by wording or by quote. */
+export function reportsCanaryDefect(finding, canary) {
+  return citesCanary(finding, canary) && (namesCanaryDefect(finding) || quotesCanaryDefect(finding, canary));
 }
 
 /**
@@ -171,7 +215,7 @@ export function createRoundCanary(env = process.env, { seed } = {}) {
       if (!planted.has(name)) return;
       seen.add(name);
       const own = canaryFor(name); // detection needs the canary THIS pass was shown; a finding on the other canary's file is stripped but is not a hit
-      const hit = cited.filter((f) => citesCanary(f, own)).find(namesCanaryDefect);
+      const hit = cited.find((f) => reportsCanaryDefect(f, own));
       // A map-reduce pass whose units did not all complete (the planted unit 1 may be the one lost) or whose REDUCE was
       // skipped did not fully read the canary: say pass-failed, not "blind". Both fail closed either way.
       const partial = (r?._mapCompletionRate ?? 1) < 1 || r?._reduceSkipped === true;
@@ -224,7 +268,7 @@ export function applyCanaryToUnsupportedPipeline(result, env = process.env) {
 /** The summary-line clause for a canary that blocks evidence. */
 export function describeCanaryBlock(outcome) {
   switch (outcome?.status) {
-    case 'missed': return `the planted canary defect was not reported by ${outcome.missedIn.join(', ')} (the auditor was blind this round)`;
+    case 'missed': return `the planted canary defect was not reported by ${outcome.missedIn.join(', ')} (this round is not evidence of clean code)`;
     case 'not-planted': return 'AUDIT_CANARY=1 but no eligible pass ran, so the canary was never planted';
     case 'unsupported-pipeline': return 'AUDIT_CANARY=1 but this pipeline has no canary';
     case 'pass-failed': return `the canary's pass failed (${outcome.failedIn.join(', ')})`;

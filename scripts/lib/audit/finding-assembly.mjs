@@ -894,7 +894,7 @@ export async function assembleFindings(data) {
   }
 
   // Known-answer canary (AUDIT_CANARY=1, docs/plans/test-campaign-controls.md §2.2): with the flag on, only a
-  // canary DETECTED in every planted pass is evidence — missed / not-planted is a blind round, not a clean one.
+  // canary DETECTED in every planted pass is evidence — missed / not-planted is not evidence of clean code.
   // Rides the existing INCOMPLETE path (exit 3, countFindings.failed); convergence is withheld below.
   const canaryBlocked = canaryBlocksEvidence(data.canary);
   if (canaryBlocked) {
