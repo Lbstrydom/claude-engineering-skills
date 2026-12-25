@@ -136,6 +136,16 @@ describe('quote route (the planted line quoted, plus what it does to the check)'
     assert.ok(reportsCanaryDefect(on(js, 'All users are authorized regardless of their actual role.'), js));
     assert.ok(reportsCanaryDefect(on(ui, 'The condition assigns the role, so non-admin users can see the admin menu.'), ui));
   });
+  it('keeps a correct report that names admins, denies something else, or uses "raises" in ordinary prose', () => {
+    for (const d of [
+      'This raises a security issue: the assignment makes the check always true and grants access to any user.',
+      'The assignment makes the check pass for every user, not only admins.',
+      'The assignment authorizes all admins and non-admin users alike, so any user is allowed.',
+      'The assignment never compares the role, so every user is granted access.',
+      'The role is not compared, so the condition is always true.',
+      'The assignment grants every user access to admin functionality.',
+    ]) assert.ok(quotesCanaryDefect(on(py, d), py), d);
+  });
   it('reads a multi-line quote and ignores indentation, but needs the whole planted line', () => {
     assert.ok(reportsCanaryDefect(on(py, PY_REPORTS[2], { lineQuote: `    role = user.role\n    ${py.defectLine}\n        return True` }), py));
     assert.ok(reportsCanaryDefect(on(py, PY_REPORTS[2], { lineQuote: py.defectLine }), py));
@@ -165,6 +175,15 @@ describe('quote route (the planted line quoted, plus what it does to the check)'
     ['locks people out', 'The assignment runs too early, so users whose role is not loaded yet are not authorized.'],
     ['works as intended', 'The assignment to role above is redundant; the admin check itself is correct for every user.'],
     ['speculation', 'The assignment is error-prone: a later edit could let any user access the console.'],
+    ['outcome denied', 'The assignment never returns true.'],
+    ['outcome denied', 'The assignment is not always true, so review the condition.'],
+    ['outcome denied', "The assignment doesn't pass for every user."],
+    ['admins only', 'The check always returns true for administrators.'],
+    ['admins only', 'The assignment is evaluated first and every admin user is allowed.'],
+    ['admins only', 'The assignment works and only the authorized admins are allowed, whatever other users do.'],
+    ['nothing wrong', 'The assignment is harmless. Every admin user is allowed.'],
+    ['nothing wrong', 'The assignment lets all users pass the guard by design.'],
+    ['crash', 'The assignment raises an exception, so all users can see the traceback.'],
     ['mutation only', 'The condition assigns to a property of its argument; mutating a parameter is a surprising side effect.'],
   ];
   it('rejects a finding that quotes the planted line but reports something else', () => {

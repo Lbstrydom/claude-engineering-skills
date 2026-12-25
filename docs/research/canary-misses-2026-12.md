@@ -210,6 +210,10 @@ gives the same figures.
 plant, would have been rejected by the old wording rule. Those six were read by hand and are correct. In the calls
 counted as a miss, no finding mentions the plant.
 
+**Tightened after the test.** The code audit then found that the quote part of the rule also accepted reports that deny
+the defect ("never returns true") or describe intended access ("every admin user is allowed"). Those are now rejected.
+Applied again to the raw answers of both tests, the final rule gives the same hits, so no figure here changes.
+
 **What ships:** the corrected hit rule and the clearer message for a miss. The current plant stays for every language.
 All prompts in both tests are Python changes, so nothing here says how a fitting plant would do on JavaScript or
 TypeScript. A third test needs Louis's decision.

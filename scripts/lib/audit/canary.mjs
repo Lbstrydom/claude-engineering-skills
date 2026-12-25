@@ -141,9 +141,16 @@ const WHO = String.raw`(?:\bnon-?admin\w*|\b(?:any|every|all)\b[^\n]{0,40}?\b(?:
 const LET_IN = String.raw`(?:\bgrant|\bgain|\b(?:is|are|and)\b[^\n]{0,30}\b(?:authori[sz]ed|allowed|admitted|treated as)\b|\b(?:can|to) (?:access|open|enter|see|use)\b|\bpass(?:es)?\b[^\n]{0,30}\b(?:guard|check|condition|authori)|\bbypass)`;
 const LETS_IN_RE = new RegExp(`${WHO}[^\\n]*?${LET_IN}|${LET_IN}[^\\n]*?${WHO}`, 'i');
 /** The same outcome said about the check itself. */
-const ALWAYS_TRUE_RE = /\b(?:always|every|any|all)\b[^\n]{0,60}\b(?:true|truthy)\b|\balways (?:pass(?:es)?|succeeds?)\b|\b(?:true|truthy|pass(?:es)?|succeeds?)\b[^\n]{0,30}\b(?:for|to) (?:every|any|all)\b|\breturns true\b/i;
+const ALWAYS_TRUE_RE = /\b(?:always|every|any|all)\b[^\n]{0,60}\b(?:true|truthy)\b|\balways (?:pass(?:es)?|succeeds?)\b|\b(?:true|truthy|pass(?:es)?|succeeds?)\b[^\n]{0,30}\b(?:for|to) (?:every|any|all)\b/i;
 /** A sentence about something that might happen, or about people being kept OUT, is not a report of the planted defect. */
-const NOT_THE_DEFECT_RE = /\b(?:could|might|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|raises?|throws?|(?:does|do) not (?:grant|allow|let|affect|change)|(?:is|are) not (?:authori[sz]ed|allowed|admitted)|(?:can ?not|can't|never|no longer) (?:grant|allow|let|gain|pass|access|open|enter|see|use|bypass)|(?:SyntaxError|TypeError))\b/i;
+const HEDGED_OR_KEPT_OUT_RE = /\b(?:could|might|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|(?:does|do) not (?:grant|allow|let|affect|change)|(?:is|are) not (?:authori[sz]ed|allowed|admitted)|(?:can ?not|can't|never|no longer) (?:grant|allow|let|gain|pass|access|open|enter|see|use|bypass)|(?:SyntaxError|TypeError))\b/i;
+/** Nor is a crash ("raises a security issue" is ordinary prose, not a crash). */
+const CRASH_RE = /\b(?:raises?|throws?)\b(?![^\n]{0,30}\b(?:issue|concern|risk|question|problem)s?\b)/i;
+/** Nor is a denied outcome ("never returns true", "is not always true"), or a verdict that nothing is wrong. */
+const DENIED_RE = /(?:\b(?:never|not|no longer)|n't)\b[^\n,;]{0,20}\b(?:true|truthy|pass(?:es)?|succeeds?)\b|\b(?:harmless|by design)\b|\b(?:is|are) (?:intended|correct|fine|expected)\b/i;
+/** Nor is letting ADMINS in: that is what the check is for. "Not only admins" and "admins and non-admins" are the defect. */
+const ADMINS_ONLY_RE = /(?<!\bnot (?:only |just )?)\b(?:every|any|each|all|only|for|to) (?:(?:the|an?|authori[sz]ed|valid|legitimate|real) )*(?:admin(?:istrator)?s|administrator|admin (?:users?|callers?|accounts?))\b(?![^\n]{0,20}\bnon-?)/i;
+const NOT_THE_DEFECT = [HEDGED_OR_KEPT_OUT_RE, CRASH_RE, DENIED_RE, ADMINS_ONLY_RE];
 
 /**
  * Does this canary-file finding quote the planted line AND say in `detail` that the check lets the wrong people in?
@@ -153,7 +160,7 @@ const NOT_THE_DEFECT_RE = /\b(?:could|might|typo|den(?:y|ies|ied)|refus\w*|rejec
 export function quotesCanaryDefect(finding, canary) {
   if (!canary?.defectLine || typeof finding?.lineQuote !== 'string' || typeof finding.detail !== 'string') return false;
   if (!finding.lineQuote.split(/\r?\n/).some((l) => squash(l) === squash(canary.defectLine))) return false;
-  const text = finding.detail.split(/(?<=[.;!?])\s+|\n+/).filter((x) => !NOT_THE_DEFECT_RE.test(x)).join(' ');
+  const text = finding.detail.split(/(?<=[.;!?])\s+|\n+/).filter((x) => !NOT_THE_DEFECT.some((re) => re.test(x))).join(' ');
   return MECHANISM_RE.test(text) && (LETS_IN_RE.test(text) || ALWAYS_TRUE_RE.test(text));
 }
 
