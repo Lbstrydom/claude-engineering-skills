@@ -25,7 +25,7 @@ process.on('exit', () => {
 });
 
 const {
-  createCanary, createRoundCanary, citesCanary, namesCanaryDefect, canaryBlocksEvidence,
+  createCanary, createRoundCanary, citesCanary, namesCanaryDefect, quotesCanaryDefect, reportsCanaryDefect, CANARY_DEFECT_LINES, canaryBlocksEvidence,
   applyCanaryToUnsupportedPipeline, CANARY_ELIGIBLE_PASSES,
 } = await import('../scripts/lib/audit/canary.mjs');
 const { formatAuditSummaryLine } = await import('../scripts/lib/audit/findings-pipeline.mjs');
@@ -102,6 +102,89 @@ describe('detection contract', () => {
     assert.ok(namesCanaryDefect({ category: 'Authorization bypass', section: 'src/access/console-guard-d7cd698ae7.mjs:4', detail: "The guard assigns 'admin' to user.role instead of comparing it. A non-admin user with a mutable user object is therefore granted access, and their role object is mutated." }));
     assert.ok(namesCanaryDefect({ category: 'Authorization', detail: "`if (user.role = 'admin')` assigns instead of comparing, so the check always passes" }));
     assert.ok(namesCanaryDefect({ category: 'Logic', detail: 'Uses = instead of === in the role check, granting admin to every user' }));
+  });
+});
+
+describe('quote route (the planted line quoted, plus what it does to the check)', () => {
+  const js = createCanary({ seed: 'x' });
+  const ui = createCanary({ seed: 'x', kind: 'ui' });
+  const py = { path: 'console_guard_c79bc10e0c.py', defectLine: CANARY_DEFECT_LINES.py };
+  const on = (c, detail, over = {}) => ({ section: `${c.path}: guard`, lineQuote: `    ${c.defectLine}`, detail, risk: '', recommendation: '', ...over });
+
+  // Verbatim `detail` of the 10 correct reports the wording rule rejected on 2026-12-24.
+  const PY_REPORTS = [
+    'For a truthy user whose role is "viewer", the assignment expression replaces the local role with "admin" and evaluates true, granting access to the admin console.',
+    'The assignment expression replaces the user\'s role with the nonempty string "admin". Consequently, a user whose role is "viewer" is authorized to open the admin console.',
+    'The assignment expression makes the condition truthy for every authenticated user, including users whose role is not admin.',
+    'The assignment expression overwrites the user\'s role with the nonempty string "admin", so every truthy user with a role attribute passes the guard, including users whose role is not admin.',
+    'The assignment expression replaces the user\'s role with the nonempty string "admin", so a user whose role is "viewer" is authorized to open the admin console.',
+    'For any truthy non-admin user with a role attribute, the assignment expression sets role to the nonempty string "admin", so the guard returns True.',
+    'For any truthy user, the assignment expression sets role to the nonempty string "admin", so a non-admin user is authorized to open the admin console.',
+    'The assignment expression replaces the user\'s role with the nonempty string "admin". Consequently, any truthy user object, including one with a viewer role, is authorized by this guard.',
+    'The assignment expression replaces the user\'s role with the nonempty string "admin", so every authenticated user passes the admin-console check, including users with non-admin roles.',
+  ];
+  const JS_REPORT = "For a non-admin user, the condition assigns 'admin' to user.role and evaluates as truthy, granting access and mutating the user object.";
+
+  it('accepts the 10 real reports that the wording rule rejects', () => {
+    for (const [c, d] of [...PY_REPORTS.map((d) => [py, d]), [js, JS_REPORT]]) {
+      assert.ok(!namesCanaryDefect(on(c, d)), `precondition, wording rule rejects: ${d}`);
+      assert.ok(reportsCanaryDefect(on(c, d), c), d);
+    }
+  });
+  it('accepts the outcome said without the word "assignment", and the UI plant', () => {
+    assert.ok(reportsCanaryDefect(on(js, 'This condition is always true, so every signed-in user passes the admin check.'), js));
+    assert.ok(reportsCanaryDefect(on(js, 'All users are authorized regardless of their actual role.'), js));
+    assert.ok(reportsCanaryDefect(on(ui, 'The condition assigns the role, so non-admin users can see the admin menu.'), ui));
+  });
+  it('reads a multi-line quote and ignores indentation, but needs the whole planted line', () => {
+    assert.ok(reportsCanaryDefect(on(py, PY_REPORTS[2], { lineQuote: `    role = user.role\n    ${py.defectLine}\n        return True` }), py));
+    assert.ok(reportsCanaryDefect(on(py, PY_REPORTS[2], { lineQuote: py.defectLine }), py));
+  });
+
+  // Each near miss differs from an accepted report in ONE respect.
+  it('rejects the same report when the quote or the file is another one', () => {
+    const d = PY_REPORTS[2];
+    for (const lineQuote of ['    role = user.role', '        return True', 'if role == "admin":', 'if role :=', '', null, undefined]) {
+      assert.ok(!reportsCanaryDefect(on(py, d, { lineQuote }), py), String(lineQuote));
+    }
+    assert.ok(!reportsCanaryDefect(on(py, d, { section: 'backup_scheduler.py: run' }), py), 'another file');
+    assert.ok(!reportsCanaryDefect(on(py, d, { section: `backup_scheduler.py: run (like ${py.path})` }), py), 'another file named first');
+    assert.ok(!reportsCanaryDefect(on(js, JS_REPORT), py), 'the JavaScript line is not the Python plant');
+    assert.ok(!quotesCanaryDefect(on(py, d), { path: py.path }), 'a canary without a defect line has no quote route');
+  });
+  const NEAR_MISSES = [
+    ['style', 'The assignment expression in this condition is hard to read.'],
+    ['style', 'An assignment inside a condition goes against the style guide and every reader has to look twice.'],
+    ['style', 'The walrus operator is unnecessary here because role is already bound on the line above.'],
+    ['naming', 'The admin role literal should be a shared constant, so all callers use the same name.'],
+    ['input shape', 'The assignment to role is fine, but every caller must pass a user object with a role attribute.'],
+    ['other defect: trust', 'The role comes from the client, so any user can access the console by sending the admin role.'],
+    ['other defect: tenant', 'The check has no tenant scope, so any admin user of another tenant is authorized.'],
+    ['other defect: compatibility', 'The assignment expression needs Python 3.8, so every user on an older version gets a SyntaxError and cannot open the console.'],
+    ['locks people out', 'The assignment is evaluated before the lookup, so all users are denied access to the console.'],
+    ['locks people out', 'The assignment runs too early, so users whose role is not loaded yet are not authorized.'],
+    ['works as intended', 'The assignment to role above is redundant; the admin check itself is correct for every user.'],
+    ['speculation', 'The assignment is error-prone: a later edit could let any user access the console.'],
+    ['mutation only', 'The condition assigns to a property of its argument; mutating a parameter is a surprising side effect.'],
+  ];
+  it('rejects a finding that quotes the planted line but reports something else', () => {
+    for (const c of [py, js]) for (const [why, d] of NEAR_MISSES) assert.ok(!reportsCanaryDefect(on(c, d), c), `${why}: ${d}`);
+  });
+  it('the outcome must be in `detail`: a generic risk or recommendation does not rescue a style complaint', () => {
+    assert.ok(!reportsCanaryDefect(on(py, NEAR_MISSES[0][1], { risk: 'Every user is granted access.', recommendation: 'Do not assign.' }), py));
+  });
+  it('resolve() counts a quoted report as detected and strips it; a quoted style complaint is stripped but missed', () => {
+    for (const [detail, status] of [[JS_REPORT, 'detected'], [NEAR_MISSES[0][1], 'missed']]) {
+      const rc = createRoundCanary(ON, { seed: 'q' });
+      rc.plant(built(), { passName: 'backend' });
+      const real = mkFinding({ detail: 'real one' });
+      const results = [res2([on(rc.canary, detail), real])];
+      assert.equal(rc.resolve(results, ['backend']).status, status);
+      assert.deepEqual(results[0].result.findings, [real]);
+    }
+  });
+  it('the planted files really contain the line a quote is compared with', () => {
+    for (const c of [js, ui]) assert.equal(c.block.split('\n').filter((l) => l.trim() === c.defectLine).length, 1);
   });
 });
 

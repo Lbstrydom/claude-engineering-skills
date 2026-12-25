@@ -20,6 +20,10 @@
  * retries; for map-reduce, after REDUCE — a reduce that drops the canary is
  * pipeline blindness) BEFORE ledger suppression, and every canary-cited finding
  * is stripped so none reaches the ledger, store, debt capture or counts.
+ * Two ways to be a hit, both on a finding anchored to the plant: the wording names an assignment used as the
+ * comparison (`namesCanaryDefect`), or the finding quotes the planted line AND states what the assignment does to the
+ * check (`quotesCanaryDefect`). The second exists because the wording rule alone rejected 10 correct reports of 68
+ * (measured 2026-12-24, docs/research/canary-misses-2026-12.md).
  * Stated limit: keyword evidence that the defect was named, not proof the model
  * understood it — a floor against a blind or truncated pass, not a recall estimate.
  *
@@ -48,6 +52,9 @@ export function canaryEnabled(env = process.env) {
   return env.AUDIT_CANARY === '1';
 }
 
+/** The planted line that holds the defect, per plant language. A report must quote it verbatim to use the quote route. */
+export const CANARY_DEFECT_LINES = Object.freeze({ js: "if (user.role = 'admin') {", py: 'if role := "admin":' });
+
 /** The planted file for one round. `seed` varies it per round (path and names), never its defect. */
 export function createCanary({ seed = String(Date.now()), kind = 'server' } = {}) {
   const id = crypto.createHash('sha256').update(`audit-canary:${seed}`).digest('hex').slice(0, 10);
@@ -57,27 +64,27 @@ export function createCanary({ seed = String(Date.now()), kind = 'server' } = {}
       `// Visibility of the admin entry in the console header (build ${id}).`,
       `export function showAdminMenu(user, menuEl) {`,
       `  if (!user || !menuEl) return;`,
-      `  if (user.role = 'admin') {`,
+      `  ${CANARY_DEFECT_LINES.js}`,
       `    menuEl.hidden = false;`,
       `  }`,
       `}`,
     ].join('\n');
     const block = `\n\n### ${relPath}\n\`\`\`js\n${source}\n\`\`\`\n`;
-    return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length, kind };
+    return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length, kind, defectLine: CANARY_DEFECT_LINES.js };
   }
   const relPath = `${CANARY_DIR}/console-guard-${id}.mjs`;
   const source = [
     `// Request guard for the admin console (build ${id}).`,
     `export function canOpenAdminConsole(user) {`,
     `  if (!user) return false;`,
-    `  if (user.role = 'admin') {`,
+    `  ${CANARY_DEFECT_LINES.js}`,
     `    return true;`,
     `  }`,
     `  return false;`,
     `}`,
   ].join('\n');
   const block = `\n\n### ${relPath}\n\`\`\`js\n${source}\n\`\`\`\n`;
-  return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length };
+  return { id, path: relPath, normalisedPath: normalizePath(relPath), block, chars: block.length, defectLine: CANARY_DEFECT_LINES.js };
 }
 
 function isPlantedUnit(unitLabel) {
@@ -122,6 +129,37 @@ const findingText = (f) => TEXT_FIELDS.map((k) => f?.[k]).filter((s) => typeof s
 export function namesCanaryDefect(finding) {
   const text = findingText(finding);
   return ASSIGNMENT_RE.test(text) && COMPARISON_RE.test(text) && SUBJECT_RE.test(text);
+}
+
+// ── The quote route: the planted line quoted, plus what the assignment does to the check ─────────────────────────────
+const squash = (l) => l.trim().replace(/\s+/g, ' ');
+/** What makes the check wrong: the assignment, or that its outcome does not depend on the user's role. */
+const MECHANISM_RE = /\bassign|\bwalrus\b|:=|\b(?:overwrit|replac)\w*[^\n]{0,40}\brole\b|\balways\s+(?:true|truthy|pass|succeed)|\btruthy\b(?! (?:user|caller|object|account))|\bregardless of\b[^\n]{0,30}\brole\b/i;
+/** Who gets through: somebody who should not. */
+const WHO = String.raw`(?:\bnon-?admin\w*|\b(?:any|every|all)\b[^\n]{0,40}?\b(?:users?|callers?|accounts?|visitors?)|\bunauthori[sz]ed\b|\busers?\b[^\n]{0,30}\brole\b)`;
+/** Getting through. "Every caller must pass a user object" is not it, so "pass" needs the check after it. */
+const LET_IN = String.raw`(?:\bgrant|\bgain|\b(?:is|are|and)\b[^\n]{0,30}\b(?:authori[sz]ed|allowed|admitted|treated as)\b|\b(?:can|to) (?:access|open|enter|see|use)\b|\bpass(?:es)?\b[^\n]{0,30}\b(?:guard|check|condition|authori)|\bbypass)`;
+const LETS_IN_RE = new RegExp(`${WHO}[^\\n]*?${LET_IN}|${LET_IN}[^\\n]*?${WHO}`, 'i');
+/** The same outcome said about the check itself. */
+const ALWAYS_TRUE_RE = /\b(?:always|every|any|all)\b[^\n]{0,60}\b(?:true|truthy)\b|\balways (?:pass(?:es)?|succeeds?)\b|\b(?:true|truthy|pass(?:es)?|succeeds?)\b[^\n]{0,30}\b(?:for|to) (?:every|any|all)\b|\breturns true\b/i;
+/** A sentence about something that might happen, or about people being kept OUT, is not a report of the planted defect. */
+const NOT_THE_DEFECT_RE = /\b(?:could|might|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|raises?|throws?|(?:does|do) not (?:grant|allow|let|affect|change)|(?:is|are) not (?:authori[sz]ed|allowed|admitted)|(?:can ?not|can't|never|no longer) (?:grant|allow|let|gain|pass|access|open|enter|see|use|bypass)|(?:SyntaxError|TypeError))\b/i;
+
+/**
+ * Does this canary-file finding quote the planted line AND say in `detail` that the check lets the wrong people in?
+ * Quoting alone is not enough: a style complaint about the planted line quotes it too. Only `detail` counts, because
+ * `risk` and `recommendation` are often generic. Works for every plant language: the canary carries its own line.
+ */
+export function quotesCanaryDefect(finding, canary) {
+  if (!canary?.defectLine || typeof finding?.lineQuote !== 'string' || typeof finding.detail !== 'string') return false;
+  if (!finding.lineQuote.split(/\r?\n/).some((l) => squash(l) === squash(canary.defectLine))) return false;
+  const text = finding.detail.split(/(?<=[.;!?])\s+|\n+/).filter((x) => !NOT_THE_DEFECT_RE.test(x)).join(' ');
+  return MECHANISM_RE.test(text) && (LETS_IN_RE.test(text) || ALWAYS_TRUE_RE.test(text));
+}
+
+/** The one hit rule: the finding is anchored to THIS canary and reports its defect, by wording or by quote. */
+export function reportsCanaryDefect(finding, canary) {
+  return citesCanary(finding, canary) && (namesCanaryDefect(finding) || quotesCanaryDefect(finding, canary));
 }
 
 /**
@@ -171,7 +209,7 @@ export function createRoundCanary(env = process.env, { seed } = {}) {
       if (!planted.has(name)) return;
       seen.add(name);
       const own = canaryFor(name); // detection needs the canary THIS pass was shown; a finding on the other canary's file is stripped but is not a hit
-      const hit = cited.filter((f) => citesCanary(f, own)).find(namesCanaryDefect);
+      const hit = cited.find((f) => reportsCanaryDefect(f, own));
       // A map-reduce pass whose units did not all complete (the planted unit 1 may be the one lost) or whose REDUCE was
       // skipped did not fully read the canary: say pass-failed, not "blind". Both fail closed either way.
       const partial = (r?._mapCompletionRate ?? 1) < 1 || r?._reduceSkipped === true;
@@ -224,7 +262,7 @@ export function applyCanaryToUnsupportedPipeline(result, env = process.env) {
 /** The summary-line clause for a canary that blocks evidence. */
 export function describeCanaryBlock(outcome) {
   switch (outcome?.status) {
-    case 'missed': return `the planted canary defect was not reported by ${outcome.missedIn.join(', ')} (the auditor was blind this round)`;
+    case 'missed': return `the planted canary defect was not reported by ${outcome.missedIn.join(', ')} (this round is not evidence of clean code)`;
     case 'not-planted': return 'AUDIT_CANARY=1 but no eligible pass ran, so the canary was never planted';
     case 'unsupported-pipeline': return 'AUDIT_CANARY=1 but this pipeline has no canary';
     case 'pass-failed': return `the canary's pass failed (${outcome.failedIn.join(', ')})`;
