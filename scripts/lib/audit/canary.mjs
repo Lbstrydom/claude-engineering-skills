@@ -5,7 +5,7 @@
  * could have reported something. The canary plants one small virtual file with
  * one unambiguous defect (an authorization check written as an assignment) into
  * the code message of every wave-2 correctness pass. If a planted pass does not
- * name that defect, the round is INCOMPLETE — blind, not clean — and rides the
+ * name that defect, the round is INCOMPLETE — not evidence of clean code — and rides the
  * existing INCOMPLETE path (exit 3, `countFindings.failed`, no convergence).
  *
  * Fail closed when enabled: only `detected` in EVERY planted pass is evidence;

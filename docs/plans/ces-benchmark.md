@@ -338,7 +338,7 @@ Stage 1 is the rehearsal: `file_backup`, 4 steps, three times Bare and once CES 
 - **evidence**: `docs/research/ces-benchmark/rows.jsonl`
 
 ### C9 — Contract epoch
-- **contract-epoch**: 1. Any change to the prompts, limits, CES commit, model or rule bumps it and discards earlier rows.
+- **contract-epoch**: 1. Any change to the prompts, limits, CES commit, model or rule bumps it and discards earlier rows. The frozen CES commit predates the corrected canary hit rule of 2026-12-25 ([research](../research/canary-misses-2026-12.md)); moving to a commit that has it starts a new epoch.
 
 ### C10 — Deviations
 - **ledger**: `docs/research/ces-benchmark/deviations.md`, append-only, each entry dated with the freeze hash and epoch. A deviation goes to Louis before the next paid run.
