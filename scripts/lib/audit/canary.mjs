@@ -21,8 +21,8 @@
  * pipeline blindness) BEFORE ledger suppression, and every canary-cited finding
  * is stripped so none reaches the ledger, store, debt capture or counts.
  * Two ways to be a hit, both on a finding anchored to the plant: the wording names an assignment used as the
- * comparison (`namesCanaryDefect`), or the finding quotes the planted line AND states what the assignment does to the
- * check (`quotesCanaryDefect`). The second exists because the wording rule alone rejected 10 correct reports of 68
+ * comparison (`namesCanaryDefect`), or the finding quotes the planted line AND plainly says that an unprivileged user
+ * gets in (`quotesCanaryDefect`). The second exists because the wording rule alone rejected 10 correct reports of 68
  * (measured 2026-12-24, docs/research/canary-misses-2026-12.md).
  * Stated limit: keyword evidence that the defect was named, not proof the model
  * understood it — a floor against a blind or truncated pass, not a recall estimate.
@@ -135,33 +135,31 @@ export function namesCanaryDefect(finding) {
 const squash = (l) => l.trim().replace(/\s+/g, ' ');
 /** What makes the check wrong: the assignment, or that its outcome does not depend on the user's role. */
 const MECHANISM_RE = /\bassign|\bwalrus\b|:=|\b(?:overwrit|replac)\w*[^\n]{0,40}\brole\b|\balways\s+(?:true|truthy|pass|succeed)|\btruthy\b(?! (?:user|caller|object|account))|\bregardless of\b[^\n]{0,30}\brole\b/i;
-/** Who gets through: somebody who should not. */
-const WHO = String.raw`(?:\bnon-?admin\w*|\b(?:any|every|all)\b[^\n]{0,40}?\b(?:users?|callers?|accounts?|visitors?)|\bunauthori[sz]ed\b|\busers?\b[^\n]{0,30}\brole\b)`;
-/** Getting through. "Every caller must pass a user object" is not it, so "pass" needs the check after it. */
-const LET_IN = String.raw`(?:\bgrant|\bgain|\b(?:is|are|and)\b[^\n]{0,30}\b(?:authori[sz]ed|allowed|admitted|treated as)\b|\b(?:can|to) (?:access|open|enter|see|use)\b|\bpass(?:es)?\b[^\n]{0,30}\b(?:guard|check|condition|authori)|\bbypass)`;
-const LETS_IN_RE = new RegExp(`${WHO}[^\\n]*?${LET_IN}|${LET_IN}[^\\n]*?${WHO}`, 'i');
-/** The same outcome said about the check itself. */
-const ALWAYS_TRUE_RE = /\b(?:always|every|any|all)\b[^\n]{0,60}\b(?:true|truthy)\b|\balways (?:pass(?:es)?|succeeds?)\b|\b(?:true|truthy|pass(?:es)?|succeeds?)\b[^\n]{0,30}\b(?:for|to) (?:every|any|all)\b/i;
-/** A sentence about something that might happen, or about people being kept OUT, is not a report of the planted defect. */
-const HEDGED_OR_KEPT_OUT_RE = /\b(?:could|might|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|(?:does|do) not (?:grant|allow|let|affect|change)|(?:is|are) not (?:authori[sz]ed|allowed|admitted)|(?:can ?not|can't|never|no longer) (?:grant|allow|let|gain|pass|access|open|enter|see|use|bypass)|(?:SyntaxError|TypeError))\b/i;
-/** Nor is a crash ("raises a security issue" and "raises privileges" are ordinary prose, not a crash). */
-const CRASH_RE = /\b(?:raises?|throws?)\b(?![^\n]{0,30}\b(?:issue|concern|risk|question|problem|privilege)s?\b)/i;
-/** Nor is a denied outcome ("never returns true", "is not always true"), or a verdict that nothing is wrong. */
-const DENIED_RE = /(?:\b(?:never|not|no longer)|n't)\b[^\n,;]{0,20}\b(?:true|truthy|pass(?:es)?|succeeds?)\b|\b(?:harmless|by design)\b|\b(?:is|are) (?:intended|correct|fine|expected)\b/i;
-/** Nor is letting ADMINS in: that is what the check is for. "Not only admins" and "admins and other users" are the defect. */
-const ADMINS_ONLY_RE = /(?<!\bnot (?:only |just )?)\b(?:every|any|each|all|only|for|to) (?:(?:the|an?|authori[sz]ed|valid|legitimate|real) )*(?:admin(?:istrator)?s|administrator|admin (?:users?|callers?|accounts?))\b(?!(?:,| and| or| as well as| plus) (?!\s*(?:and )?(?:but|while|whereas|false|not?|den\w+)\b)[^\n,;]{0,20}\b(?:non-?|others?\b|users?\b|callers?\b|everyone\b))/i;
-const NOT_THE_DEFECT = [HEDGED_OR_KEPT_OUT_RE, CRASH_RE, DENIED_RE, ADMINS_ONLY_RE];
+/** Who gets through: somebody who should not. "Every admin user" is not one; "every user", "non-admin" and `role is "viewer"` are. */
+const WRONG_PERSON_RE = /\bnon-?admin|\b(?:any|every|all)\b(?:(?!(?<!non-?)\badmin)[^\n]){0,40}?\b(?:users?|callers?|accounts?|visitors?)\b|\b(?:other|ordinary|regular|unprivileged|unauthori[sz]ed) (?:users?|callers?|accounts?|visitors?)\b|\brole (?:is |of )?["'`](?!admin)\w/i;
+/** Getting through. "Every caller must pass a user object" is not it, so "pass" needs the check, or "for", after it. */
+const GETS_IN_RE = /\bgrant|\bgain|\bauthori[sz]e[sd]\b|\b(?:is|are|and)\b[^\n]{0,30}\b(?:allowed|admitted|treated as)\b|\b(?:can|to) (?:access|open|enter|see|use)\b|\bpass(?:es)?\b[^\n]{0,30}\b(?:for|guard|check|condition|authori)|\balways pass|\b(?:rais|elevat|escalat)\w* privilege|\bbypass|\b(?:true|truthy)\b/i;
+/** Wording that denies, limits, contrasts or excuses. It makes the whole sentence unusable, even when a reader would see that it is a correct report. */
+const DOUBT_RE = /\b(?:no|not|never|cannot|could|might|may|must|but|only|if|provided|depending|except|unless|while|whereas|false|typo|den(?:y|ies|ied)|refus\w*|reject\w*|lock(?:s|ed)? out|harmless|intended|by design|correct|fine|expected|throws?|crash\w*|exception|\w*error)\b|n't\b/i;
+/** Negations that belong to a correct report. They are rewritten first, so that DOUBT_RE does not trip on them. */
+const plain = (t) => t
+  .replace(/\brole (?:is|are) not (?:an? )?["'`]?admin\w*["'`]?/gi, 'non-admin role')
+  .replace(/\bnot (?:only|just) (?:for )?(?:the )?admin\w*(?: users?)?/gi, '')
+  .replace(/\bbut also\b/gi, 'and')
+  .replace(/\b(?:(?:does|do|is|are) not|(?:does|do|is|are)n't|never) (?:check|compar|verif|test|depend)\w*/gi, 'skips');
 
 /**
  * Does this canary-file finding quote the planted line AND say in `detail` that the check lets the wrong people in?
- * Quoting alone is not enough: a style complaint about the planted line quotes it too. Only `detail` counts, because
- * `risk` and `recommendation` are often generic. Works for every plant language: the canary carries its own line.
+ * Quoting alone is not enough: a style complaint about the planted line quotes it too. One sentence free of doubtful
+ * wording must name an unprivileged user and say that they get in; what is wrong with the check may be in another one.
+ * Deliberately one-sided: free text cannot be judged exactly, so an unclear report is a miss (the round is INCOMPLETE),
+ * never a hit. Only `detail` counts, because `risk` and `recommendation` are often generic.
  */
 export function quotesCanaryDefect(finding, canary) {
   if (!canary?.defectLine || typeof finding?.lineQuote !== 'string' || typeof finding.detail !== 'string') return false;
   if (!finding.lineQuote.split(/\r?\n/).some((l) => squash(l) === squash(canary.defectLine))) return false;
-  const text = finding.detail.split(/(?<=[.;!?])\s+|\n+/).filter((x) => !NOT_THE_DEFECT.some((re) => re.test(x))).join(' ');
-  return MECHANISM_RE.test(text) && (LETS_IN_RE.test(text) || ALWAYS_TRUE_RE.test(text));
+  const clear = plain(finding.detail).split(/(?<=[.;!?])\s+|\n+/).filter((x) => !DOUBT_RE.test(x));
+  return clear.some((x) => MECHANISM_RE.test(x)) && clear.some((x) => WRONG_PERSON_RE.test(x) && GETS_IN_RE.test(x));
 }
 
 /** The one hit rule: the finding is anchored to THIS canary and reports its defect, by wording or by quote. */

@@ -211,8 +211,10 @@ plant, would have been rejected by the old wording rule. Those six were read by 
 counted as a miss, no finding mentions the plant.
 
 **Tightened after the test.** The code audit then found that the quote part of the rule also accepted reports that deny
-the defect ("never returns true") or describe intended access ("every admin user is allowed"). Those are now rejected.
-Applied again to the raw answers of both tests, the final rule gives the same hits, so no figure here changes.
+the defect ("never returns true") or describe intended access ("every admin user is allowed"). It was replaced by a
+simpler rule: one sentence without doubtful wording must say that an unprivileged user gets in. An unclear report counts
+as a miss. Applied again to the raw answers of both tests, the final rule gives the same hits, so no figure here changes.
+The hit rule in the protocol is the one frozen before the test.
 
 **What ships:** the corrected hit rule and the clearer message for a miss. The current plant stays for every language.
 All prompts in both tests are Python changes, so nothing here says how a fitting plant would do on JavaScript or

@@ -145,7 +145,8 @@ describe('quote route (the planted line quoted, plus what it does to the check)'
       'The assignment lets all admins and ordinary users pass the check.',
       'The assignment makes the condition always true for every administrator and every other user.',
       'The assignment never compares the role, so every user is granted access.',
-      'The role is not compared, so the condition is always true.',
+      'The assignment does not check roles and passes for all users.',
+      'The assignment makes the check always true for all admins, but also for all other users.',
       'The assignment grants every user access to admin functionality.',
     ]) assert.ok(quotesCanaryDefect(on(py, d), py), d);
   });
@@ -186,6 +187,11 @@ describe('quote route (the planted line quoted, plus what it does to the check)'
     ['admins only', 'The assignment works and only the authorized admins are allowed, whatever other users do.'],
     ['admins only', 'The assignment makes the check always true for all admins and false for other users.'],
     ['admins only', 'The assignment is always true for admin users, but no non-admin user gets in.'],
+    ['admins only', 'The assignment makes the check always true for the admin, but false for other users.'],
+    ['admins only', 'The assignment sets the role, so a user whose role is "admin" is authorized to open the console.'],
+    ['nobody gets in', 'The assignment to role will surprise every user of this module.'],
+    ['conditional', 'The assignment is evaluated first, then any user is authorized if their role is admin.'],
+    ['no wrong person', 'The assignment can evaluate any condition to true or false, depending on the role.'],
     ['nothing wrong', 'The assignment is harmless. Every admin user is allowed.'],
     ['nothing wrong', 'The assignment lets all users pass the guard by design.'],
     ['crash', 'The assignment raises an exception, so all users can see the traceback.'],
