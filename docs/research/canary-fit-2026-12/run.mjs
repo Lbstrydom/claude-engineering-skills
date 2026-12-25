@@ -13,20 +13,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createCanary, citesCanary, namesCanaryDefect } from '../../../scripts/lib/audit/canary.mjs';
 import { createOpenAIClient } from '../../../scripts/lib/openai-client.mjs';
+import { isInvokedAsScript } from '../../../scripts/lib/cli-entry.mjs';
 import { priceFor, runEstimateUsd } from '../../../scripts/lib/ces-benchmark/prices.mjs';
 
 export const PROMPTS = ['s1r1', 's1r2', 's2r1', 's2r2', 's3r1', 's3r2', 's4r1', 's4r2'];
 export const ARMS = ['current', 'listed', 'fitted'];
 export const REPS = 4;
-const MODEL = 'gpt-6.1-terra';
-const CAP_USD = 5;
+export const MODEL = 'gpt-6.1-terra';
+export const CAP_USD = 5;
 const CONCURRENCY = 16;
 const MAX_ATTEMPTS = 3;
 const TIMEOUT_MS = 240_000;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ── Plants ──────────────────────────────────────────────────────────────────
-const PLANT_RE = /\n\n### src\/access\/console-guard-[0-9a-f]{10}\.mjs\n```js\n[\s\S]*$/;
+export const PLANT_RE = /\n\n### src\/access\/console-guard-[0-9a-f]{10}\.mjs\n```js\n[\s\S]*$/;
 const COUNT_RE = /^(## Code \(Audit Unit 1\/\d+ \()(\d+)( files\)\))/;
 
 export function plantFor(arm, seed) {
@@ -113,6 +114,19 @@ export function decide(rows) {
 }
 
 // ── Spend ───────────────────────────────────────────────────────────────────
+/** The recorded back-end request of each prompt; refuses any file that is not the one in the protocol. */
+export function loadRecorded(dir) {
+  const recorded = {}; const hashes = JSON.parse(fs.readFileSync(new URL('./prompt-hashes.json', import.meta.url), 'utf8'));
+  for (const p of PROMPTS) {
+    const raw = fs.readFileSync(path.join(dir, `${p}.json`), 'utf8');
+    if (sha(raw) !== hashes[p]) throw new Error(`${p}: prompt file is not the one in the protocol`);
+    const planted = JSON.parse(raw).filter((r) => PLANT_RE.test(r.input.at(-1).content));
+    if (planted.length !== 1 || planted[0].model !== MODEL || planted[0].reasoning.effort !== 'high') throw new Error(`${p}: unexpected recorded request`);
+    recorded[p] = planted[0];
+  }
+  return recorded;
+}
+
 /** Reported usage, every uncached input token at the cache-WRITE price: never below the bill. */
 export function chargeOf(u) {
   const p = priceFor('openai', MODEL);
@@ -120,7 +134,7 @@ export function chargeOf(u) {
   return ((u.input_tokens - cached) * p.write5m + cached * p.cacheRead + u.output_tokens * p.output) / 1e6;
 }
 
-export async function runAll({ client, requests, append, spentUsd = 0, cap = CAP_USD, done = new Set(), log = () => {} }) {
+export async function runAll({ client, requests, append, spentUsd = 0, cap = CAP_USD, done = new Set(), log = () => {}, score = scoreFindings }) {
   let spent = spentUsd; let reserved = 0; let inFlight = 0; let stopped = false; const wake = [];
   const release = () => { while (wake.length) wake.shift()(); };
   const queue = requests.filter((r) => !done.has(r.key));
@@ -142,7 +156,7 @@ export async function runAll({ client, requests, append, spentUsd = 0, cap = CAP
         if (res.usage) charge = chargeOf(res.usage);
         const findings = res.status === 'completed' ? JSON.parse(res.output_text).findings : null;
         row = findings
-          ? { state: 'ok', ...scoreFindings(findings, q.plant, q.arm), findings, usage: res.usage, model: res.model }
+          ? { state: 'ok', ...score(findings, q.plant, q.arm), findings, usage: res.usage, model: res.model }
           : { state: 'failed', why: `status ${res.status}`, usage: res.usage };
         retry = !findings;
       } catch (err) {
@@ -219,24 +233,19 @@ async function rehearse() {
 }
 
 const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1]; };
-const readRows = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-if (process.argv.includes('--rehearse')) await rehearse();
-else if (arg('--score')) {
-  const rows = readRows(arg('--score'));
-  console.log(JSON.stringify({ ...decide(rows), attempts: rows.length, failed: rows.filter((r) => r.state !== 'ok').length, chargedUsd: rows.reduce((s, r) => s + r.chargeUsd, 0) }, null, 1));
-} else if (arg('--prompts') && arg('--out')) {
-  const recorded = {}; const hashes = JSON.parse(fs.readFileSync(new URL('./prompt-hashes.json', import.meta.url), 'utf8'));
-  for (const p of PROMPTS) {
-    const raw = fs.readFileSync(path.join(arg('--prompts'), `${p}.json`), 'utf8');
-    if (sha(raw) !== hashes[p]) throw new Error(`${p}: prompt file is not the one in the protocol`);
-    const planted = JSON.parse(raw).filter((r) => PLANT_RE.test(r.input.at(-1).content));
-    if (planted.length !== 1 || planted[0].model !== MODEL || planted[0].reasoning.effort !== 'high') throw new Error(`${p}: unexpected recorded request`);
-    recorded[p] = planted[0];
-  }
-  const calls = planCalls(recorded);
-  const prior = readRows(arg('--out'));
-  const client = await createOpenAIClient({ purpose: 'gpt' });
-  if (!/^https:\/\/api\.openai\.com\//.test(client.baseURL)) throw new Error('not the public OpenAI route');
-  const r = await runAll({ client, requests: calls, spentUsd: prior.reduce((s, x) => s + x.chargeUsd, 0), done: new Set(prior.filter((x) => x.state === 'ok').map((x) => x.key)), append: (row) => fs.appendFileSync(arg('--out'), `${JSON.stringify(row)}\n`), log: (l) => console.log(l) });
-  console.log(`charged $${r.spent.toFixed(3)} of $${CAP_USD}${r.stopped ? ' - STOPPED at the cap' : ''}`);
-} else { console.error('see the header of this file'); process.exitCode = 2; }
+export const readRows = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+if (isInvokedAsScript(import.meta.url)) {
+  if (process.argv.includes('--rehearse')) await rehearse();
+  else if (arg('--score')) {
+    const rows = readRows(arg('--score'));
+    console.log(JSON.stringify({ ...decide(rows), attempts: rows.length, failed: rows.filter((r) => r.state !== 'ok').length, chargedUsd: rows.reduce((s, r) => s + r.chargeUsd, 0) }, null, 1));
+  } else if (arg('--prompts') && arg('--out')) {
+    const recorded = loadRecorded(arg('--prompts'));
+    const calls = planCalls(recorded);
+    const prior = readRows(arg('--out'));
+    const client = await createOpenAIClient({ purpose: 'gpt' });
+    if (!/^https:\/\/api\.openai\.com\//.test(client.baseURL)) throw new Error('not the public OpenAI route');
+    const r = await runAll({ client, requests: calls, spentUsd: prior.reduce((s, x) => s + x.chargeUsd, 0), done: new Set(prior.filter((x) => x.state === 'ok').map((x) => x.key)), append: (row) => fs.appendFileSync(arg('--out'), `${JSON.stringify(row)}\n`), log: (l) => console.log(l) });
+    console.log(`charged $${r.spent.toFixed(3)} of $${CAP_USD}${r.stopped ? ' - STOPPED at the cap' : ''}`);
+  } else { console.error('see the header of this file'); process.exitCode = 2; }
+}
