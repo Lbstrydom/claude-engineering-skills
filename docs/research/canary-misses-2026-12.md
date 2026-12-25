@@ -216,6 +216,12 @@ simpler rule: one sentence without doubtful wording must say that an unprivilege
 as a miss. Applied again to the raw answers of both tests, the final rule gives the same hits, so no figure here changes.
 The hit rule in the protocol is the one frozen before the test.
 
+**Known limits of the final rule.** It matches words, not meaning. It leans towards a miss: a correct report is not
+counted when its only clear sentence also holds a word such as "while", "but" or "if" ("grants every user access while
+overwriting their role"). That marks a round INCOMPLETE without need, but never passes it as clean. In the other
+direction, unusual wording can still be read as a report of the defect, and the older wording rule can accept a style
+complaint that repeats the JavaScript line.
+
 **What ships:** the corrected hit rule and the clearer message for a miss. The current plant stays for every language.
 All prompts in both tests are Python changes, so nothing here says how a fitting plant would do on JavaScript or
 TypeScript. A third test needs Louis's decision.
