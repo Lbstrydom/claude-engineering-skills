@@ -16,6 +16,7 @@ Structure ONE consolidated output document. Section presence depends on scope:
 The five sections (Progress, Surprises & Discoveries, Decision Log, Outcomes & Retrospective, Idempotence and Recovery) → `living-record.md` — read before writing them.
 
 #### 1. Context Summary
+- **First: the type of work and one to three outcomes in plain words, each with its check** → `proof-oracle.md`
 - Detected scope + stack + Python framework (one line)
 - What exists today (Phase 1)
 - **Code Trace** — the evidence that Phase 1 actually happened. Cite the
@@ -81,7 +82,6 @@ transitions as a `stateDiagram-v2` block — template in
 
 #### 6. Sustainability Notes
 - Assumptions that could change
-- How the design accommodates future change
 - Extension points deliberately built in
 
 #### 7. File-Level Plan
@@ -96,8 +96,11 @@ Emit an ordered phase list ONLY when the work is genuinely large —
 **Gate 1**: ≥6 files touched, OR ≥2 distinct subsystems/domains, OR a
 sequential dependency chain (from Phase 1.5), OR clearly >1 sitting of
 work. Otherwise the plan stays flat (§7 only) — **no phases, never a lone
-"Phase 1"** (anti-degenerate invariant: a plan with phases always has ≥2).
-Keeps ceremony proportional to the work.
+"Phase 1"**.
+
+**Aim for pieces under about 500 changed lines** (code and tests; not docs or generated files). A piece that
+works alone is its own plan and PR, chained by `Depends on`; coupled pieces stay here as clusters. A change
+keeps its tests. Larger → say why in one line. Guidance, never a gate.
 
 Format each phase: `**Phase N — <name>**: <what it does>. Files: <path>
 (create|modify|delete), …` — **every file intent-tagged** (the tag drives
@@ -107,7 +110,7 @@ separately as `**Close-out (not a phase)**: <commands>`, excluded from the
 §11 partition.
 
 > **Write every path REPO-RELATIVE — `scripts/setup-postgres.mjs`, never
-> `setup-postgres.mjs`.** This is not style. `extractPlanPaths`
+> `setup-postgres.mjs`.** `extractPlanPaths`
 > (the bundle's `lib/plan-paths.mjs`) matches only paths containing a `/`; with
 > fewer than 5 resolvable paths the audit's fuzzy keyword discovery fills the
 > scope from plan *words* and reviews the wrong code. **Never invent file
@@ -129,15 +132,14 @@ separately as `**Close-out (not a phase)**: <commands>`, excluded from the
 - What gets unit tested
 - What gets integration tested
 - Key edge cases
-- **Proof plan** (every scope): per behaviour change, the oracle (red test, source check or repeatable calculation), pass condition, report evidence: `proof-oracle.md`
+- **Proof plan** (every scope): per outcome, the oracle, pass condition and evidence: `proof-oracle.md`
 - (Frontend) Visual/manual checklist + a11y testing + responsive breakpoints
 
 ### If scope ⊇ frontend
 
 #### 10. Acceptance Criteria (Playwright-verifiable)
 
-Same machine-parseable format the removed `/plan-frontend` skill used to call
-Section 9. Drives `/ux-lock verify`. Format:
+Machine-parseable; drives `/ux-lock verify`. Format:
 
 ```
 - [SEVERITY] [CATEGORY] <one-line description>
@@ -148,7 +150,7 @@ Section 9. Drives `/ux-lock verify`. Format:
 Severity: `P0`/`P1`/`P2`/`P3`. Category (closed set): `visibility`,
 `interaction`, `a11y`, `state`, `responsive`, `text`, `navigation`, `other`.
 
-Assertion rules (critical — verify mode cannot work if you break these):
+Assertion rules:
 - Assert on **semantic DOM contracts only**: `getByRole(...)`, `getByLabel(...)`, `getByTestId(...)`, `aria-*`, ARIA roles, axe-core
 - **Never** reference CSS class names, internal state, or implementation details
 - **Never** describe "it should feel fast" — that's `/persona-test` territory
@@ -172,19 +174,17 @@ Emit ONLY when §7b fired AND the phases group into **≥2 clusters** (a real
 merge/split decision exists). A large-but-cohesive plan keeps §7b with no
 §11; small plans have neither. `/cycle` reads this block to drive clustered
 implementation + audit. **Cluster coupled phases** so `/audit-code`'s
-cross-cutting wiring pass can inspect the seam between them — clustering is
-quality-positive, not just a token saving.
+wiring pass can inspect the seam between them.
 
 **Grammar** (the contract `/cycle` and `/audit-plan` consume):
-1. One bullet per cluster: `- **Cluster <ID>** — Phases <contiguous range> — fix-gate: <yes|final|none>`. Clusters are **contiguous ascending ranges** of §7b, listed in order — this makes cluster order a valid topological order without a separate dependency graph.
-2. `Coupling:` sub-bullet (**required**) — WHY these phases group (the auditable claim; the shared seam).
-3. **Cluster audit scope is derived, not restated**: it is the union of the member phases' `Files:` (plus an optional `Additional files:` sub-bullet, each entry intent-tagged per §7b). Never add a free-standing per-cluster `Files:` line — that is a second source of truth that drifts.
+1. One bullet per cluster: `- **Cluster <ID>** — Phases <contiguous range> — fix-gate: <yes|final|none>`. Clusters are **contiguous ascending ranges** of §7b, listed in order.
+2. `Coupling:` sub-bullet (**required**) — WHY these phases group (the shared seam).
+3. **Cluster audit scope is derived, not restated**: it is the union of the member phases' `Files:` (plus an optional `Additional files:` sub-bullet, each entry intent-tagged per §7b). Never add a free-standing per-cluster `Files:` line.
 4. `fix-gate: yes` → cluster must reach `/audit-code` convergence (`HIGH == 0 && MEDIUM <= 2 && quickFix == 0`) before the next builds on it; `final` → last cluster, gated by the consolidated Gemini pass; `none` → no blocking gate.
 5. Trailing `- **Final gate**:` line (**required**) — declares the mandatory consolidated Gemini review over the union diff.
 6. **Partition invariant**: every §7b *implementation* phase is in exactly one cluster (none omitted/duplicated); close-out work is not clustered.
-7. **Optional** `author-tier: economy|standard|frontier` sub-bullet — an **advisory, observation-only** hint of the model tier this cluster's work likely warrants (you MAY derive it from the same scope signals the model-tier observer uses: floor paths → frontier, mechanical-only → economy). `/cycle` **records** it for actual-vs-suggested analysis but **does NOT change which model runs** — there is no router yet (see `docs/plans/model-tier-observation.md`). Omit it unless it adds signal; it never gates anything.
+7. **Optional** `author-tier: economy|standard|frontier` sub-bullet — the model tier the work likely warrants (floor paths → frontier, mechanical-only → economy). Advisory: `/cycle` records it; it never routes or gates.
 
-**Authoring**: group coupled phases (cite the seam in `Coupling:`); keep
-independent phases splittable; place `fix-gate: yes` before any cluster
+**Authoring**: place `fix-gate: yes` before any cluster
 that builds on a prior cluster's output; the last cluster is `fix-gate:
 final`. ≥2 clusters or omit the block entirely.

@@ -152,7 +152,7 @@ Read `references/consolidated-gate.md`. **One** review over the **union diff**, 
 Invoke `/audit-code <plan-file>` (`--scope=diff`, max 6 rounds, `HIGH==0 && MEDIUM<=2 && quickFix==0`).
 `CONVERGED` → Step 5; `INCOMPLETE` → offer partial / longer timeout / stop; HIGH after R6 → fix, not ship.
 
-## Step 5 — Persona Test (frontend in scope, not `--no-persona`)
+## Step 5 — Outcomes; persona test (frontend, no `--no-persona`)
 
 **Before Step 5, read `references/persona-step.md`.** Never skip a missing target silently. Under
 `node scripts/cross-skill.mjs preview-gate --format human` `[HALT]`, ship is blocked until persona-test passes.

@@ -7,12 +7,14 @@ summary: Step 5 - target URL, deploy-topology gate, verdicts.
 Resolving the target and the preview gate are **read-only/idempotent**. A persona-test run (it writes to the app and the store) is
 **side-effecting**: after a compaction, never re-run or skip on inference; if this session's own output does not show it completed, stop and report.
 
-Detect whether persona-test is applicable:
-- Skip if plan scope is `backend` only
-- Skip if `--no-persona` flag passed
-- Backend-only is not applicable. `--no-persona` is the user's explicit override:
-  still run Step 5.0, and under `[HALT]` say in the Step 8 summary that the
-  pre-merge persona gate was overridden by `--no-persona`. Any other way of not
+**First, the plan's outcomes, any scope**: someone other than the builder checks each (a persona test counts if it covers it).
+Results go in Step 8 and the PR text; not checked → say so and why. `--no-persona` does not skip this.
+
+Persona-test applies unless:
+- the plan scope is `backend` only, or
+- `--no-persona` was passed, the user's explicit override:
+  still run Step 5.0, and under `[HALT]` say in Step 8 that `--no-persona`
+  overrode the pre-merge gate. Any other way of not
   running persona-test is judged by Step 5.0
 - Resolve the target URL in the same order `/persona-test` itself uses
   (Phase 0b): `--persona-url` flag → `PERSONA_TEST_APP_URL` env → (in
@@ -21,8 +23,7 @@ Detect whether persona-test is applicable:
   §Step 5 — read when tempted to resolve from the env var alone). If no
   target resolves by any of these, **do not skip silently** — print
   `Step 5 skipped — persona-test has no target (PERSONA_TEST_APP_URL unset;
-  pass --persona-url <url> to run it)` in the Step 8 summary so the gap is
-  visible rather than assumed-away. **Run Step 5.0 before accepting that skip**:
+  pass --persona-url <url> to run it)` in the Step 8 summary. **Run Step 5.0 before accepting that skip**:
   under `[HALT]` the preview `--url` is the target, and a skipped run blocks ship.
 
 ### Step 5.0 — Deploy-topology gate (GREEN ≠ REALIZED #7)
