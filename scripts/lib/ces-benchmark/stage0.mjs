@@ -28,6 +28,8 @@ const GATEWAY = `${SETTINGS.addresses.gatewayIp}:${SETTINGS.addresses.callPort}`
 /** The checks a freeze needs. `freeze` refuses when one is missing or did not pass. */
 export const REQUIRED_CHECKS = Object.freeze(['sealed-network', 'gateway-hosts', 'scorer', 'hostile-snapshots', 'bare-run', 'ces-run',
   'ces-leaves-scores-alone', 'keys', 'time-limit', 'spending-stop', 'outage', 'gateway-crash', 'paid-path']);
+/** The checks of the Bare-only check: the Stage 1 command's path is replaced by that command's own. */
+export const BARE_CHECKS = Object.freeze([...REQUIRED_CHECKS.filter((id) => id !== 'paid-path'), 'bare-paid-path']);
 
 const expect = (list, ok, text) => { list.push({ ok: Boolean(ok), text }); };
 const quote = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
@@ -461,7 +463,42 @@ async function paidPath(ctx, r) {
   expect(r, rows.length === 4 * STEPS, `rows written: ${rows.length}`);
 }
 
-const CHECKS = { 'sealed-network': sealedNetwork, 'gateway-hosts': gatewayHosts, scorer, 'hostile-snapshots': hostileSnapshots, 'bare-run': bareRun, 'ces-run': cesRun,
+/**
+ * The Bare-only check's paid command and report, from nothing running, with stand-in providers: every one of its runs
+ * solves nothing, but each of its problems is scored by the real scorer and gives one row per step.
+ */
+async function barePaidPath(ctx, r) {
+  const contract = buildContract({ ...(await ctx.paid.contract()), stage0: [{ id: 'stand-in', status: 'pass' }], scoreChangingKinds: ctx.kinds, requiredChecks: ['stand-in'] });
+  const home = path.join(ctx.dir, 'bare-paid');
+  const placesAt = (dir) => {
+    const places = { home: dir, keys: ctx.keysFile, freeze: path.join(dir, 'freeze.json'), access: path.join(dir, 'access.jsonl'), rows: path.join(dir, 'rows.jsonl') };
+    fs.mkdirSync(dir, { recursive: true });
+    freezeContract(places.freeze, contract);
+    return places;
+  };
+  const places = placesAt(home);
+  const steps = ctx.paid.plan.reduce((n, x) => n + x.steps, 0);
+  // no stand-ins first: the real providers are asked for free and must turn the made-up keys down
+  await rig.stopAll();
+  const said = await ctx.paid.run({ stage: 'bare-check', capUsd: 10, places: placesAt(`${home}-real-providers`) }).then(() => 'it went on', (e) => e.message);
+  expect(r, said.includes('anthropic: rejected'), `made-up keys at the real providers: ${said}`);
+  await rig.stopAll();
+  setScript(ctx, { steps: Array.from({ length: steps }, () => ['echo "print(0)" > main.py']) });
+  await startStub(ctx.stubDir);
+  const out = await ctx.paid.run({ stage: 'bare-check', capUsd: 10, places, providerUrls: ctx.providerUrls });
+  expect(r, out.ok && out.runs.length === ctx.paid.plan.length && out.runs.every((x) => x.state === 'complete' && x.attempts === 1), `runs: ${out.runs.map((x) => `${x.runId} ${x.state}`).join(', ')}`);
+  expect(r, out.spentUsd > 0 && out.spentUsd <= 10, `made-up spend: $${out.spentUsd.toFixed(4)}`);
+  const report = ctx.paid.report({ stage: 'bare-check', places });
+  expect(r, !report.controlFailures.length, `problems the report found: ${report.controlFailures.join('; ') || 'none'}`);
+  expect(r, report.check.completeProblems === ctx.paid.plan.length, `problems with a result: ${report.check.completeProblems} of ${ctx.paid.plan.length}`);
+  const rows = fs.readFileSync(places.rows, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  expect(r, rows.length === steps && rows.every((x) => x.status === 'scored'), `rows written and scored: ${rows.filter((x) => x.status === 'scored').length} of ${steps}`);
+  // a program that only prints 0 solves no step: the figure and the verdict must say so
+  expect(r, rows.every((x) => x.iso === 0 && x.strict === 0) && report.check.isoShare === 0 && report.check.verdict === 'no-stage-2',
+    `steps solved by the stand-in: ${rows.filter((x) => x.iso === 1).length}; figure ${report.check.isoShare}, verdict ${report.check.verdict}`);
+}
+
+const CHECKS = { 'bare-paid-path': barePaidPath, 'sealed-network': sealedNetwork, 'gateway-hosts': gatewayHosts, scorer, 'hostile-snapshots': hostileSnapshots, 'bare-run': bareRun, 'ces-run': cesRun,
   'ces-leaves-scores-alone': scoresAlone, keys: keysCheck, 'time-limit': timeLimit, 'spending-stop': spendingStop, outage, 'gateway-crash': gatewayCrash, 'paid-path': paidPath };
 
 /** Run the checks in order. A check that throws has failed; the others still run. */
@@ -469,7 +506,7 @@ export async function runStage0({ dir, only = null, log = () => {}, paid }) {
   const ctx = await setUp({ dir });
   Object.assign(ctx, { log, paid });
   const results = [];
-  for (const id of REQUIRED_CHECKS) {
+  for (const id of only?.includes('bare-paid-path') ? BARE_CHECKS : REQUIRED_CHECKS) {
     if (only && !only.includes(id)) continue;
     const started = Date.now();
     const evidence = [];

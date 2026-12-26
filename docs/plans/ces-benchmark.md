@@ -367,6 +367,20 @@ Running time, one at a time: Bare about 7 minutes a step (the paper's Opus 4.7 f
 
 **Louis's decisions**: (1) run the trial, cap $50, with three limited API keys, and on which model (D8); (2) after the trial, the full test, cap $450.
 
+## Bare-only check (pre-registered 2026-12-26, before any paid call)
+
+**Question**: does plain Claude Code solve enough whole steps for Stage 2 to be worth running? No run of the Stage 1 trial solved one, on either side. Louis approved this check: "Run the $10 check" (about $10, plain Claude Code alone, about five problems outside the test set). It is not part of the §6 test and gives no verdict on CES.
+
+- **Side**: Bare only, as in Stage 1: `claude-opus-5-6`, medium effort, Claude Code 2.1.357, the same images, pins, scorer and controls. No CES side.
+- **Problems**: the next ones in the seeded order of §C2 after the ten Stage 2 problems: `xjq` (easy, 5 steps), `eve_jump_planner` (medium, 3), `eve_route_planner` (medium, 3), `trajectory_api` (medium, 5), `dag_execution` (hard, 3); 19 steps. One run each, the longest first. The Stage 2 problems are not opened, run or scored.
+- **Caps**: $10.00 for everything, lost attempts included, held by the gateway's stage cap (its strict bound) and the run ledger. Each run's cap is $0.90 a step ($4.50 or $2.70), not Stage 1's $3: a run starts only if its whole cap fits what is left. A Bare step cost about $0.35 in the trial, and one call reserves up to about $1.04, so a lower cap would cut runs off early. Expected spend about $7 (derived: 19 x $0.35).
+- **Main figure**: the share of steps solved in full (ISO) per problem, then the plain mean over the complete problems. A problem is complete when its run gave a row for every step and never hit a spending cap. A capped run is reported as capped and left out, never counted as a failure to solve. A time limit or agent error counts, as in §2.4. A lost run is retried once, as in §2.4.
+- **Decision rule**: under 10% → recommend no Stage 2. 20% or more → Stage 2 is possible on this point. In between, fewer than 4 complete problems, or a failed control → unclear. The rule does not change afterwards.
+- **Also reported**: Core and partial scores, cost and minutes per step, and per problem how many failures come from tests that ask for something the task text does not say (the failing tests are read only after all runs have ended, by the person running the check, and do not change the figure).
+- **Limit**: one run per problem, five problems: a rough figure. Nothing here is computed for CES.
+- **Instrument fix found by the free checks, before any paid call**: the scorer-version rule compared every row's whole package list, so a problem with a test package of its own read as a changed scorer and would have voided this check, and Stage 2. It now compares each shared package across problems, and the whole list within one problem (`rows.mjs`).
+- **Files**: `node scripts/ces-benchmark.mjs bare-check check|freeze|run --cap 10|report`; `docs/research/ces-benchmark/bare-check-freeze.json`, `bare-check-rows.jsonl`, `bare-check-access.jsonl`, `bare-check.md`; run files in `.ces-benchmark/bare-check` in the home folder. `freeze.json`, the Stage 1 rows and folders are not touched. Shared code did change (`scripts/ces-benchmark.mjs`, `stage0.mjs`), so Stage 1's `freeze.json` no longer matches and Stage 2 needs a new epoch, which §C9 already requires.
+
 ## Audit Trail
 
 | Round | Result | Outcome |
