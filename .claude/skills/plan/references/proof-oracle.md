@@ -31,5 +31,5 @@ building. §9 proves them: one **Proof plan** line each. An oracle picked after 
   checker or in the PR text without the user's yes; if that blocks the check, it is not checked. Tools: `/persona-test`, `/click-test --device`, the repo's own driver, or the app itself.
 - **Someone other than the builder checks**: a fresh subagent or chat gets the outcomes and the app, not the builder's
   reasoning. For a test, CI counts. Never hand it to the user.
-- **The PR text answers each outcome**: `seen - <evidence>`, `failed`, or `not checked - <what blocked it>`, never a pass. Emulated touch is not checked: a touch outcome needs real touch.
+- **The PR text answers each outcome**: `seen - <evidence>`, `failed`, or `not checked - <what blocked it>`, never a pass. Emulated touch cannot check a touch outcome.
 - **No oracle is a finding, not a blank**: write `Proof plan: none - <why>`. This is not a gate.

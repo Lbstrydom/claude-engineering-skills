@@ -50,6 +50,9 @@ describe('proof-discipline prose contracts', () => {
     assert.match(read('skills/plan/references/phase-6-document.md'), /type of work and one to three outcomes in plain words/);
     assert.match(read('skills/audit-plan/references/triage-rubrics.md'), /^- \*\*Outcomes\*\*.*met while the user is still unhappy/m);
     assert.match(read('skills/fleet/references/chip-preamble.md'), /^PROOF PLAN\.(?:(?!\n\n)[\s\S])*another session or subagent checks them/m);
+    for (const kind of ['real use', 'judged example', "/plan's proof-oracle.md"]) {
+      assert.ok(read('skills/fleet/references/chip-preamble.md').includes(kind), `chip preamble: ${kind}`);
+    }
     const step = read('skills/cycle/references/persona-step.md');
     const outcomes = step.indexOf("**First, the plan's outcomes, any scope**");
     assert.ok(outcomes >= 0, 'outcomes paragraph present');

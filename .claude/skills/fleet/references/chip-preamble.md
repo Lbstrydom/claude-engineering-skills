@@ -52,9 +52,9 @@ PR really touches when it starts, and release the claim between PRs. Record ever
 (what, where, why, evidence), one record each. [rules 10, 13]
 
 PROOF PLAN. Before any code, write ONE line and send it in your first status note: "PROOF PLAN: <what will prove the change
-right> / <the evidence the final report will show>". What proves a change: a red test that turns green, a check against the
-source (the file, the store row, the log), or a repeatable calculation, never tests that could not fail. Name the
-outcomes too; another session or subagent checks them (proof-oracle.md). If the approach changes, restate it. [rule 17]
+right> / <the evidence the final report will show>". What proves a change: a red test turned green, a check against the
+source (file, store row, log), a repeatable calculation, real use or a judged example, never tests that could not fail.
+Name the outcomes too; another session or subagent checks them (/plan's proof-oracle.md). If the approach changes, restate it. [rule 17]
 
 STOP POINT. You end at ship-ready: audited, the PR open or the branch pushed, and you say so. If `fleet next` prints a LANDING line (this repo lands by rollup, .fleet.json landing: "rollup"), open NO PR: the branch pushed and `fleet ready` is the end. /ship-checked is a user-only skill:
 the user types it in THIS session, and only when the session is idle (mid-turn the host refuses it as a programmatic call
