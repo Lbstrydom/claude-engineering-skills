@@ -229,10 +229,24 @@ export function rowDefects(row, settings = SETTINGS) {
   return d;
 }
 
-/** Defects only a set of rows can show: a scorer that changed between two rows. */
+/**
+ * Defects only a set of rows can show: a scorer that changed between two rows. A problem's own test packages are
+ * installed for that problem only, so across problems a package counts when two rows name different versions of it;
+ * within one problem the whole list must match.
+ */
 export function rowsSetDefects(rows) {
-  const versions = new Set(rows.filter((r) => r.status === 'scored' && r.scorerVersions)
-    .map((r) => JSON.stringify(r.scorerVersions, (k, v) => (v && typeof v === 'object' && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).sort()) : v))));
-  return versions.size > 1 ? [`scorer versions differ between rows: ${[...versions].join(' | ')}`] : [];
+  const mine = rows.filter((r) => r.status === 'scored' && r.scorerVersions);
+  const changed = new Set();
+  const first = new Map();
+  for (const r of mine) {
+    const list = Object.entries(r.scorerVersions).sort();
+    const own = JSON.stringify(list);
+    if (!first.has(`problem ${r.problem}`)) first.set(`problem ${r.problem}`, own);
+    else if (first.get(`problem ${r.problem}`) !== own) changed.add(`the packages of ${r.problem}`);
+    for (const [name, version] of list) {
+      if (!first.has(name)) first.set(name, String(version));
+      else if (first.get(name) !== String(version)) changed.add(`${name} ${first.get(name)} and ${version}`);
+    }
+  }
+  return changed.size ? [`scorer versions differ between rows: ${[...changed].join(' | ')}`] : [];
 }
