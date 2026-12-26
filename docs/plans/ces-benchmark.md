@@ -380,6 +380,7 @@ Running time, one at a time: Bare about 7 minutes a step (the paper's Opus 4.7 f
 - **Limit**: one run per problem, five problems: a rough figure. Nothing here is computed for CES.
 - **Instrument fix found by the free checks, before any paid call**: the scorer-version rule compared every row's whole package list, so a problem with a test package of its own read as a changed scorer and would have voided this check, and Stage 2. It now compares each shared package across problems, and the whole list within one problem (`rows.mjs`).
 - **Files**: `node scripts/ces-benchmark.mjs bare-check check|freeze|run --cap 10|report`; `docs/research/ces-benchmark/bare-check-freeze.json`, `bare-check-rows.jsonl`, `bare-check-access.jsonl`, `bare-check.md`; run files in `.ces-benchmark/bare-check` in the home folder. `freeze.json`, the Stage 1 rows and folders are not touched. Shared code did change (`scripts/ces-benchmark.mjs`, `stage0.mjs`), so Stage 1's `freeze.json` no longer matches and Stage 2 needs a new epoch, which §C9 already requires.
+- **Result (2026-12-26)**: **unclear** under the rule. Only 1 of the 5 problems completed; three runs hit a cap and one never started. Spend $8.31. Write-up: [bare-check.md](../research/ces-benchmark/bare-check.md). Shared code also changed in `rows.mjs` (the instrument fix above).
 
 ## Audit Trail
 
