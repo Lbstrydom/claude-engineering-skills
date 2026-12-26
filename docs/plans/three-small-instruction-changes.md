@@ -8,6 +8,7 @@
 ## Progress
 - [x] (2026-12-26) Study, existing rules and dates read; new wording drafted and measured
 - [x] (2026-12-26) GPT plan audit, 2 rounds: 4 then 1 findings, all accepted and folded in
+- [x] (2026-12-26) Gemini final review: approved; its one low note (caught faults are invisible in squashed commits) fixed afterwards
 - [ ] Louis decides on the build
 - **Stopping point**: plan written and audited, nothing built.
 
@@ -59,7 +60,7 @@ So the study does **not** show that the rule fails. Nor does it show that it wor
 
 **New text**, replacing the existing `AGENTS.md` bullet (read at the start of every session, in Copilot too):
 
-> **Every new check or stored write ships with a test that makes it fail once**: withhold input it needs, give it a part or something unknown, or break the write. Where the caller decides (exit code, verdict), the result must not be a pass and must say why; a log line is not enough. Red-then-green; name the test in the PR text.
+> **Every new check or stored write ships with a test that makes it fail once**: withhold input it needs, give it a part or something unknown, or break the write. Where the caller decides (exit code, verdict), the result must not be a pass and must say why; a log line is not enough. Red-then-green; the PR text names the test and any fault it caught.
 
 Two different things must be seen. **The code fails honestly**: a check that could not read its list ends as "incomplete" with a non-zero exit; a write that breaks ends as an error, not "done". **The test can fail**: take the protection out and the test goes red, put it back and it goes green. The ordinary case still passes, and so does a list that was read in full and is really empty.
 
@@ -91,10 +92,10 @@ Measured in characters with LF line ends on drafts of the exact edits, against `
 | `skills/fleet/references/chip-preamble.md` | 8,951 | 8,973 | +22 | 1 |
 | `skills/cycle/references/persona-step.md` | 3,461 | 3,535 | +74 | 1 |
 | `skills/cycle/SKILL.md` | 11,894 | 11,894 | 0 | 1 |
-| `AGENTS.md` | 59,657 | 59,726 | +69 | 2 |
+| `AGENTS.md` | 59,657 | 59,748 | +91 | 2 |
 | `skills/audit-code/references/guard-proof.md` | 1,068 | 1,034 | -34 | 2 |
-| `skills/plan/references/phase-6-document.md` | 10,069 | 9,472 | -597 | 3 |
-| **Total** | | | **-5** | |
+| `skills/plan/references/phase-6-document.md` | 10,069 | 9,451 | -618 | 3 |
+| **Total** | | | **-4** | |
 
 The room in `phase-6-document.md` comes from history, repeated explanation and one template bullet that says the same as its neighbour. The `AGENTS.md` bullet loses one sentence (a before/after look is not a proof), which stays in `guard-proof.md`. `npm run skills:regenerate` rewrites the matching copies under `.claude/skills/`. Seven files would normally call for phases, but this is one sitting and about 50 changed lines, so the plan stays flat: one PR, then the normal sync PR in each app. Changes 1 and 3 reach the apps only after that sync.
 
@@ -116,7 +117,7 @@ The room in `phase-6-document.md` comes from history, repeated explanation and o
 | Change | Look at | It helped if | Drop it if |
 |---|---|---|---|
 | 1 | The `Real run:` line and its result in app plans and PR texts | At least half of the changes a user can notice have a result, and the runs found at least two faults before merge | 20 or more runs found nothing, or Louis had to do runs |
-| 2 | CES PRs that add a check or stored write: does the text name a fail-once test, and do the PR's commits show it led to a repair? | At least half name one, and at least one led to a repair before merge | At least half name one and none led to a repair |
+| 2 | CES PRs that add a check or stored write: does the text name a fail-once test and any fault it caught? | At least half name one, and at least one caught a fault before merge | At least half name one and none caught a fault |
 | 3 | Size of landed features, counted as in the study | At least 35% are under 500 lines | Under 30%, or two or more fix commits say the split caused the fault |
 
 Start point for change 3 (measured 2026-12-26 from `git log --first-parent --numstat origin/main` in the four repos, titles starting with "feat", docs and generated files left out): **63 of 234 features (27%) were under 500 lines in the last 30 days, median 1,015**; in the 30 days before, 35 of 125 (28%), median 995.
