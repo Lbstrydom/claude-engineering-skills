@@ -88,6 +88,7 @@ This is the list to read when asking "what is in flight?".
 | [Telemetry linkage as a structural contract](./telemetry-linkage-structural.md) | `In Progress` |  |
 | [Test-Helper Consolidation + Duplication Ratchet](./test-helper-consolidation.md) | `In Progress` |  |
 | [make `npm test` hang-proof (a per-test stall limit and an idle watchdog)](./test-runner-hang-guard.md) | `In Progress` | implemented and audited on branch claude/wonderful-vaughan-7cdb0c; PR open, merge pending |
+| [Three small changes to the skill instructions](./three-small-instruction-changes.md) | `Draft` | planning only; Louis decides on the build |
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` | Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693 |
 | [visual-audit — fix the six wine-cellar-app upstream reports (determinism, gate output, provenance, reach, pinning)](./visual-audit-wine-reports-2026-12.md) | `Draft` |  |
