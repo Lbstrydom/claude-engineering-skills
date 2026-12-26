@@ -40,6 +40,40 @@ describe('proof-discipline prose contracts', () => {
     }
   });
 
+  // docs/plans/three-small-instruction-changes.md
+  it('change 1: a plan opens with outcomes, and someone else checks each before the backend skip', () => {
+    const ref = read('skills/plan/references/proof-oracle.md');
+    for (const must of ['one to three outcomes in plain words', 'real use', 'judged example', 'Someone other than the builder checks', 'not checked - <what blocked it>', 'touch outcome']) {
+      assert.ok(ref.includes(must), must);
+    }
+    assert.doesNotMatch(ref, /reads the plan's proof lines/);
+    assert.match(read('skills/plan/references/phase-6-document.md'), /type of work and one to three outcomes in plain words/);
+    assert.match(read('skills/audit-plan/references/triage-rubrics.md'), /^- \*\*Outcomes\*\*.*met while the user is still unhappy/m);
+    assert.match(read('skills/fleet/references/chip-preamble.md'), /^PROOF PLAN\.(?:(?!\n\n)[\s\S])*another session or subagent checks them/m);
+    for (const kind of ['real use', 'judged example', "/plan's proof-oracle.md"]) {
+      assert.ok(read('skills/fleet/references/chip-preamble.md').includes(kind), `chip preamble: ${kind}`);
+    }
+    const step = read('skills/cycle/references/persona-step.md');
+    const outcomes = step.indexOf("**First, the plan's outcomes, any scope**");
+    assert.ok(outcomes >= 0, 'outcomes paragraph present');
+    assert.ok(outcomes < step.indexOf('the plan scope is `backend` only'), 'outcomes come before the backend skip');
+    assert.match(step, /`--no-persona` does not skip this/);
+    assert.match(read('skills/cycle/SKILL.md'), /^## Step 5 — Outcomes;/m);
+  });
+
+  it('change 2: a new check or stored write ships with a fail-once test', () => {
+    const t = read('AGENTS.md');
+    assert.match(t, /\*\*Every new check or stored write ships with a test that makes it fail once\*\*/);
+    assert.match(t, /a log line is not enough/);
+    assert.match(read('skills/audit-code/references/guard-proof.md'), /new check or write where AGENTS\.md asks for a fail-once test/);
+  });
+
+  it('change 3: pieces under about 500 changed lines, as guidance', () => {
+    const t = read('skills/plan/references/phase-6-document.md');
+    assert.match(t, /\*\*Aim for pieces under about 500 changed lines\*\*/);
+    assert.match(t, /Guidance, never a gate\./);
+  });
+
   it('/audit-code pivots after 3 recurring rounds without moving the cap or stability test', () => {
     const t = read('skills/audit-code/SKILL.md');
     assert.match(t, /recurs 3 rounds running \| \*\*Pivot\*\*/);

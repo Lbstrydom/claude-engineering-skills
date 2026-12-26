@@ -288,11 +288,10 @@ byte-checked in `npm run check`. **Edit the canonical, never a copy.**
 - **Label figures `measured`/`derived`/`expected` and carry the command.** This
   file's own test row was *2.3x* and *6.7x* stale, and it is what you reach for
   when a run looks wrong.
-- **A check is not trustworthy until seen to fail; when one fails, suspect the
-  instrument first.** Red-then-green, one defect at a time; a before/after
-  observation of a pre-existing defect is **not** a negative control. Six
-  consecutive verification-script failures in one session were all instrument
-  defects. `/audit-code` Step 4.5 and `/ux-lock` Step 2.5 own this.
+- **Every new check or stored write ships with a test that makes it fail once**: withhold input it needs,
+  give it a part or something unknown, or break the write. Where the caller decides (exit code, verdict), the result must
+  not be a pass and must say why; a log line is not enough. Red-then-green; the PR text names the test and any fault it caught. When a
+  check fails, suspect the instrument first. `/audit-code` Step 4.5 and `/ux-lock` Step 2.5 own this.
 - **Reproducing a figure is not verifying its attribution.** A 22.5% reduction
   reproduced perfectly while its stated cause was false;
   `/investigate` Step 2.5 reports `figure` and `attribution` separately.

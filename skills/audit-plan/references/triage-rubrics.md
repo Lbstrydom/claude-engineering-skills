@@ -45,18 +45,6 @@ the wrong content. Ask for `path:line (sha)`.
 → `verification-discipline.md` §1 (this directory). Trivial
 single-file plans are exempt (a bare `Code Trace: <file>` is fine).
 
-## Test-premise lint (#6 — GREEN ≠ REALIZED)
-
-A plan assertion of the form
-"tests already cover X" / "the default path resolves Y" / "this is already
-exercised" is a **build-time spike**, NOT evidence, unless an **executed
-command + its result** is attached (e.g. `npm test -- foo` → `12 passing`).
-Flag the bare claim — it reads as green but nothing was run; the gap surfaces
-only when the code audit runs the command for real. Likewise a **discovery-freeze
-sub-step** that NAMES a source/feed/field must also **prove its semantics match
-the contract** (units, scope, filter, freshness) — "name the field → prove the
-field means what the design assumes." Naming a source is not proving it.
-
 ## Execution-clustering rubric (when the plan has a §11 block)
 
 The whole plan file is already in the GPT/Gemini context, so no new
@@ -88,6 +76,8 @@ or value as a gate or a finding; a wrong tier hint has zero execution impact.
 - **Test-premise lint** — "tests already cover X" with no executed command + result
   attached is a build-time spike, not evidence: flag it. Naming a source/field must
   also prove its semantics match the contract.
+- **Outcomes** — ask of each: *could this be met while the user is still unhappy?* Vague, easy or missing ("works", "tests
+  pass"), or a check that does not suit the type of work (`/plan`'s proof oracle) → MEDIUM. Name the unhappy case.
 - **Living record** — `node scripts/plan-record.mjs check --plan "$PLAN_FILE"`; a non-empty `missing` = one LOW finding naming them; any other failure means the check did not run.
 - **Campaign** (plan header has `- **Mode**: campaign`) — run `node scripts/campaign-contract-check.mjs "$PLAN_FILE"`;
   each problem it prints is HIGH; exit 2 = it did not run, never read as complete.
