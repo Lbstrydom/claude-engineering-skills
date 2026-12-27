@@ -76,7 +76,7 @@ describe('proof-discipline prose contracts', () => {
 
   it('a big change says what is hardest to undo and what was decided, and the app has a run skill', () => {
     const ref = read('skills/plan/references/proof-oracle.md');
-    for (const must of ['Hardest to undo: <', 'Decided without you: <', 'run-and-test skill']) {
+    for (const must of ['Hardest to undo: <', 'Decided without you: <', 'run-and-test skill', '`git add -f`']) {
       assert.ok(ref.includes(must), must);
     }
     assert.match(read('README.md'), /teach the agent to run your app, once/);

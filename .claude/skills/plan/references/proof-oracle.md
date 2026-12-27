@@ -35,5 +35,6 @@ building. §9 proves them: one **Proof plan** line each. An oracle picked after 
 - **A big or hard-to-undo change** (over about 500 lines, saved data, sign-in, payments, deletion) adds two PR lines, each
   `none` when true: `Hardest to undo: <what, and how to go back>` and `Decided without you: <choice, and why>`.
 - **No way to start the app written down?** Commit the repo's own run-and-test skill: clean start, one screen, one quick
-  test, no secrets. Claude Code drafts one with `/run-skill-generator`; prove it by starting the app from the skill alone.
+  test, no secrets. Claude Code drafts one with `/run-skill-generator`; add it with `git add -f`
+  (`.claude/skills/` is usually gitignored); prove it by starting the app from the skill alone.
 - **No oracle is a finding, not a blank**: write `Proof plan: none - <why>`. This is not a gate.
