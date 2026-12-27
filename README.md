@@ -113,6 +113,11 @@ package manager is detected separately — see
 > `npx github:Lbstrydom/claude-engineering-skills#<tag-or-sha> <dir>`; plain
 > `npx github:…` takes whatever is on `main` at that moment.
 
+**Then teach the agent to run your app, once.** This bundle cannot know how your project starts, so that part is a
+skill of your own: in Claude Code run `/run-skill-generator` (other hosts: write `.claude/skills/<name>/SKILL.md` by
+hand), read it, and commit it. Cover a clean start, opening one real screen and one quick test, with no secrets. Pick a
+name this bundle does not use; your own skills are committed and an update leaves them alone.
+
 **Working on the bundle itself** (contributors):
 
 ```bash

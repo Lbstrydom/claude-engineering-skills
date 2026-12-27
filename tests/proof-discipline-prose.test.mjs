@@ -74,6 +74,14 @@ describe('proof-discipline prose contracts', () => {
     assert.match(t, /Guidance, never a gate\./);
   });
 
+  it('a big change says what is hardest to undo and what was decided, and the app has a run skill', () => {
+    const ref = read('skills/plan/references/proof-oracle.md');
+    for (const must of ['Hardest to undo: <', 'Decided without you: <', 'run-and-test skill']) {
+      assert.ok(ref.includes(must), must);
+    }
+    assert.match(read('README.md'), /teach the agent to run your app, once/);
+  });
+
   it('/audit-code pivots after 3 recurring rounds without moving the cap or stability test', () => {
     const t = read('skills/audit-code/SKILL.md');
     assert.match(t, /recurs 3 rounds running \| \*\*Pivot\*\*/);

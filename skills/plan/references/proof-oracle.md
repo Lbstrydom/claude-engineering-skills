@@ -32,4 +32,8 @@ building. §9 proves them: one **Proof plan** line each. An oracle picked after 
 - **Someone other than the builder checks**: a fresh subagent or chat gets the outcomes and the app, not the builder's
   reasoning. For a test, CI counts. Never hand it to the user.
 - **The PR text answers each outcome**: `seen - <evidence>`, `failed`, or `not checked - <what blocked it>`, never a pass. Emulated touch cannot check a touch outcome.
+- **A big or hard-to-undo change** (over about 500 lines, saved data, sign-in, payments, deletion) adds two PR lines, each
+  `none` when true: `Hardest to undo: <what, and how to go back>` and `Decided without you: <choice, and why>`.
+- **No way to start the app written down?** Commit the repo's own run-and-test skill: clean start, one screen, one quick
+  test, no secrets. Claude Code drafts one with `/run-skill-generator`; prove it by starting the app from the skill alone.
 - **No oracle is a finding, not a blank**: write `Proof plan: none - <why>`. This is not a gate.
