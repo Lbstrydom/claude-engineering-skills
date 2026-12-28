@@ -51,7 +51,7 @@ there. Per-developer overrides go in the gitignored
 
 [`scripts/lib/sensitive-paths.mjs`](scripts/lib/sensitive-paths.mjs) is the
 **single source of truth** for sensitive-path classification (`sensitive` vs
-`generatedNoise`) — four consumers delegate to it; never add a fifth
+`generatedNoise`) — every consumer delegates to it; never add a second
 implementation. Three invariants that constrain any change here:
 
 - **Skip logging goes through `formatSkipLog`.** Sensitive entries aggregate;
@@ -92,7 +92,7 @@ codes: [`sensitive-paths-and-vcs.md`](docs/reference/sensitive-paths-and-vcs.md)
 
 ## Security incident memory — mandatory consultation
 
-**Before security-relevant code outside `/plan`** (auth, payments, input parsing, logs with sensitive data, credentialed calls, uploads, a `docs/security-strategy.md` incident domain), run `node scripts/cross-skill.mjs get-incident-neighbourhood --json` (`targetPaths`, `intentDescription`, `k: 3`). Not for UI tweaks, type-only refactors, fixtures or doc edits. Address any `mitigation-failing` or `manual-verification-required` incident on your paths in the design. No `docs/security-strategy.md`? Run `/security-strategy bootstrap` once.
+**Before security-relevant code outside `/plan`** (auth, payments, input parsing, logs with sensitive data, credentialed calls, uploads, a `docs/security-strategy.md` incident domain), run `node scripts/cross-skill.mjs get-incident-neighbourhood --json` (`targetPaths`, `intentDescription`, `k: 3`). Not for UI tweaks, type-only refactors, fixtures or doc edits. Address any `mitigation-failing` or `manual-verification-required` incident on your paths in the design. No `docs/security-strategy.md`? Ask the user to run `/security-strategy bootstrap` once (it is user-invoked only).
 
 ### Secret pre-write gate + audit trail (back-port from corporate kit)
 
@@ -188,7 +188,7 @@ just a connection string). **Load-bearing invariants**:
   `scripts/lib/store/**`, `supabase/migrations/**`, the DB suites, durable-write and setup files):
   Session pooler 5432 never 6543 · through the `serializeWriteParam` write seam pass jsonb
   raw and `pgArray` a `text[]`, never hand-`JSON.stringify` · every
-  store write through `durableWrite` · a schema error is not an empty result · "disposable"
+  audit-store write in the code audit's cloud block through `durableWrite` · a schema error is not an empty result · "disposable"
   is a loopback ALLOWLIST · bound an RPC at the caller. Text:
   [`.claude/rules/postgres-store.md`](.claude/rules/postgres-store.md) (Claude Code) =
   `.github/instructions/postgres-store.instructions.md` (Copilot); other hosts: open it
@@ -432,9 +432,7 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 > **Bootstrap / refresh order** — stale or missing map, or after editing
 > [`.audit-loop/domain-map.json`](.audit-loop/domain-map.json): `npm run
 > dashboard:setup`. **Editing `domain-map.json` alone does not retag existing DB
-> rows** (re-tagging happens in `arch:refresh` against `symbol_index`) — always
-> start with `arch:refresh` after a rename. An `OWNERSHIP_RULE_EPOCH` change
-> promotes the next run to a full walk.
+> rows** — always start with `arch:refresh` after a rename.
 >
 > **Two-layer dependency model** — **Observed** (the DB import graph, gitignored:
 > what code *actually* imports) + **Manual** (`allowedDeps` in the committed
@@ -447,23 +445,16 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 > [Design](docs/plans/observed-graph-coverage-honesty.md)
 >
 > **The corpus is the repo, not the disk — and dep-cruiser's extension list is a
-> question, not a constant.** The index walked the filesystem against a fixed
-> `SKIP_DIRS` and never asked git, so gitignored-and-untracked files were indexed
-> as a consumer's code; and `CRUISABLE_EXTENSIONS` *claimed* `.ts`/`.vue` parseable
-> when dep-cruiser could not resolve `typescript`, so `arch:drift` printed
-> `Layering violations: 0` — *nothing measured*, worded as *no violations*.
-> `enumerateFilesWithOwnership` now asks the one oracle
-> ([disowned-paths.mjs](scripts/lib/disowned-paths.mjs): **ignored AND untracked**,
-> of the CANDIDATES, fail-open and loud) and `assessParserAvailability` asks the
-> parser. **Generalise: before a walk or an allowlist decides what a repo contains,
+> question, not a constant.** `enumerateFilesWithOwnership` asks the one oracle
+> ([disowned-paths.mjs](scripts/lib/disowned-paths.mjs): **ignored AND untracked**) and
+> `assessParserAvailability` asks the parser. **Generalise: before a walk or an allowlist decides what a repo contains,
 > ask what already knows — git for ownership, the parser for its own capability.**
-> [Measurements](docs/reference/architecture-index.md).
+> [Incidents and measurements](docs/reference/architecture-index.md).
 >
 > **RETAGGING A MODULE CHANGES EVERY EDGE *INTO* IT — re-baseline BOTH
 > directions.** Moving a file to another domain changes the `from` domain of
 > everything it imports *and* the `to` domain of everything that imports it; the
-> second half is invisible from the file you are editing, and three retags in four
-> days (`d5e66d35`, `a146bb7b`) forgot it. Do not verify by grep — a docstring
+> second half is invisible from the file you are editing. Do not verify by grep — a docstring
 > mention reads as an import. `tests/arm-vocabulary-layering.test.mjs` re-derives
 > the whole violation set and is in `npm test`, so a retag that breaks the inbound
 > half fails at push.
@@ -591,7 +582,7 @@ Snippet + current set: [consumer-repo-layout.md](docs/reference/consumer-repo-la
 
 ## Skill Chain
 
-18 skills; 16 run in this order: **plan → audit-plan → *(implement)* → audit-code
+18 skills. The main chain: **plan → audit-plan → *(implement)* → audit-code
 → ux-lock → deploy → the four UI lenses → ship**, with `/cycle` driving the chain and
 pausing for human implementation. The four lenses are **disjoint** and run together on a
 UI PR — click-test (page DOM) ∥ persona-test (journey) ∥ nav-audit (system IA) ∥
@@ -693,8 +684,6 @@ atomic persistence, the closed Gemini loop, …) live in
 ### Testing
 
 Run: `npm test` (Node.js built-in test runner — the suite under `tests/`).
-**Measured 2026-09-04: 14,711 tests, 0 fail, 39 skipped, 9m16s** (`npm test`, on
-a linked worktree). Carry the date and the command.
 
 #### Pre-push runs against a clean checkout, not the working tree
 

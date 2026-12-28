@@ -31,7 +31,7 @@ export const INTENT_SECTION_MAP = Object.freeze({
   architecture: '## Architecture',
   'audit-subsystem': '## R2+ Audit Mode (Phase 1)',
   learning: '## Learning System (Phase 1)',
-  memory: '## Architectural Memory — Pre-fix Consultation (MANDATORY)',
+  memory: '## Architectural Memory — pre-fix consultation (MANDATORY)',
   models: '## Model Resolution',
   environment: '## Environment Variables',
 });
