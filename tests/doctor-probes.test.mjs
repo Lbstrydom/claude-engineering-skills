@@ -199,7 +199,7 @@ describe('sync gate probes inside the source repo: consumer-only checks are n/a,
   const statuses = async (name, { manifest }) => {
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, scripts: {} }));
     const file = path.join(dir, 'scripts', '.sync-manifest.json');
-    fs.rmSync(file, { force: true, maxRetries: 3, retryDelay: 50 });
+    fs.rmSync(file, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     if (manifest) {
       fs.writeFileSync(file, JSON.stringify({
         generatedAt: '2026-12-28T00:00:00.000Z', repo: 'o/r', branch: 'main', commitSha: 'a'.repeat(40), layout: 'legacy', files: {},
