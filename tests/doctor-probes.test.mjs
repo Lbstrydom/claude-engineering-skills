@@ -190,6 +190,60 @@ describe('sync gate probes: a missing/unreadable manifest FAILS, never unknown (
   });
 });
 
+describe('sync gate probes inside the source repo: consumer-only checks are n/a, never a false fail', () => {
+  const CONSUMER_LAYOUT = ['sync/stale-paths', 'sync/fresh-clone-contract', 'sync/manifest-layout', 'sync/gitignore-managed-block'];
+  const syncProbes = REGISTRY.filter((p) => p.id.startsWith('sync/'));
+  let dir;
+
+  // One fixture, two identities: only package.json's name differs between the source repo and a consumer.
+  const statuses = async (name, { manifest }) => {
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, scripts: {} }));
+    const file = path.join(dir, 'scripts', '.sync-manifest.json');
+    fs.rmSync(file, { force: true });
+    if (manifest) {
+      fs.writeFileSync(file, JSON.stringify({
+        generatedAt: '2026-12-28T00:00:00.000Z', repo: 'o/r', branch: 'main', commitSha: 'a'.repeat(40), layout: 'legacy', files: {},
+      }));
+    }
+    const ctx = makeCtx(dir);
+    const out = {};
+    for (const p of syncProbes) out[p.id] = (await runProbe(p, ctx)).status;
+    return out;
+  };
+
+  before(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-source-repo-'));
+    git(dir, ['init', '-q']);
+    fs.mkdirSync(path.join(dir, 'scripts'));
+  });
+  after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+
+  it('no manifest (a fresh checkout): every sync probe is n/a in the source repo and FAILS in a consumer', async () => {
+    assert.ok(syncProbes.length >= CONSUMER_LAYOUT.length);
+    const source = await statuses('claude-engineering-skills', { manifest: false });
+    const consumer = await statuses('some-consumer', { manifest: false });
+    for (const p of syncProbes) {
+      assert.equal(source[p.id], 'not_applicable', p.id);
+      assert.equal(consumer[p.id], 'fail', p.id);
+    }
+  });
+
+  it('with a manifest: only the consumer-layout probes are n/a; the rest still run in the source repo', async () => {
+    const source = await statuses('claude-engineering-skills', { manifest: true });
+    const consumer = await statuses('some-consumer', { manifest: true });
+    for (const p of syncProbes) {
+      if (CONSUMER_LAYOUT.includes(p.id)) {
+        assert.equal(source[p.id], 'not_applicable', p.id);
+        assert.notEqual(consumer[p.id], 'not_applicable', p.id);
+      } else {
+        assert.equal(source[p.id], consumer[p.id], p.id);
+        assert.notEqual(source[p.id], 'not_applicable', p.id);
+      }
+    }
+    assert.equal(consumer['sync/manifest-layout'], 'fail', 'a consumer on the legacy layout must still be told');
+  });
+});
+
 describe('env/package-manager probe against fixture trees', () => {
   it('two lockfiles, no packageManager field -> warn, never a guessed manager literal in the fix', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-pm-ambig-'));
