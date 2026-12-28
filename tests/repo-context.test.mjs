@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getRepoContext, INTENT_SECTION_MAP, fitSections, renderCoverage, escapeForBlock } from '../scripts/lib/repo-context.mjs';
+import { loadSection } from '../scripts/lib/doc-sections.mjs';
 import { listRepoFiles } from '../scripts/lib/repo-inventory.mjs';
 
 function mkTmp() {
@@ -198,6 +199,13 @@ describe('INTENT_SECTION_MAP', () => {
     assert.equal(INTENT_SECTION_MAP.architecture, '## Architecture');
     assert.ok(INTENT_SECTION_MAP['audit-subsystem'].startsWith('## '));
   });
+
+  // The match is exact, and a miss only degrades T2 to T0: a renamed heading fails silently.
+  for (const [intent, heading] of Object.entries(INTENT_SECTION_MAP)) {
+    it(`${intent}: the heading exists in AGENTS.md`, () => {
+      assert.equal(loadSection({ heading }).sourceFile, 'AGENTS.md', `not in AGENTS.md: ${heading}`);
+    });
+  }
 });
 
 /**
