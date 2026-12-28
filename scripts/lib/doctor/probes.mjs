@@ -13,6 +13,7 @@ import { ALL_GATES, runGates } from '../sync-isolation-verify.mjs';
 import { detectPackageManager, displayCommand, displayDlx, playwrightInstallHint, playwrightBootstrapHint } from '../package-manager.mjs';
 import { resolveMainWorktree, planHydration, stampNamesCommit, SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH } from '../../skills-hydrate.mjs';
 import { checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from '../worktree-preflight.mjs';
+import { isSourceRepoRoot } from '../is-source-repo.mjs';
 import { readBundleStamp } from '../upstream/commands.mjs';
 import { reportToProbeOutcome } from './report.mjs';
 import { OPERATING_PROBES } from './operating-fit.mjs';
@@ -66,14 +67,26 @@ function runScriptFix(script) {
 /** The bundle being diagnosed (a fork re-syncs from itself), as a `github:` spec. */
 const bundleSpec = (bundleRoot) => `github:${resolveBundleGithubSpec(bundleRoot)}`;
 
-function syncGateProbe({ gate, id, title, fix, resync = false }) {
+/**
+ * `consumerLayout`: the gate asserts the isolated layout a sync creates in a CONSUMER. The source repo never has it
+ * (its tooling is tracked at scripts/), so there it is not applicable; "re-sync" would install the bundle over itself.
+ */
+function syncGateProbe({ gate, id, title, fix, resync = false, consumerLayout = false }) {
   return {
     id, title, class: 'repo',
     fix: resync ? `${fix} From the repository root, run the bundle's github: spec on . with your package manager's one-off runner.` : fix,
     ...(resync && { fixFor: (ctx) => `${fix} From the repository root, run: ${dlxHint(ctx.subjectRoot, [bundleSpec(ctx.bundleRoot), '.'])}` }),
     run(ctx) {
+      const inSourceRepo = isSourceRepoRoot(ctx.subjectRoot);
+      if (inSourceRepo && consumerLayout) {
+        return { status: 'not_applicable', detail: 'source repo — this checks the layout a sync creates in a consumer' };
+      }
       const r = computeSyncGateResults(ctx).get(gate);
       if (!r) return { status: 'error', detail: `gate ${gate} missing from runGates output` };
+      // The source repo's manifest is a gitignored by-product of its own syncs, so a fresh checkout has none.
+      if (r.pass === null && inSourceRepo) {
+        return { status: 'not_applicable', detail: `source repo — not measured, no usable sync manifest here: ${r.error}` };
+      }
       // A missing/unreadable manifest means this class:'repo' check could not
       // run at all — round-3 audit H4: mapping this to 'unknown' let it slip
       // past --gate's fail/error-only predicate, so a consumer with no sync
@@ -105,11 +118,11 @@ const SYNC_ISOLATION_PROBES = [
     fix: 'Delete the orphaned files under scripts/.claude-skills/ not present in scripts/.sync-manifest.json, or re-sync.',
   }),
   syncGateProbe({
-    gate: '3', id: 'sync/stale-paths', title: 'Stale-path / ownership (sync gate 3)',
+    gate: '3', id: 'sync/stale-paths', consumerLayout: true, title: 'Stale-path / ownership (sync gate 3)',
     fix: 'Re-sync to reconcile ownership.', resync: true,
   }),
   syncGateProbe({
-    gate: '4', id: 'sync/fresh-clone-contract', title: 'Fresh-clone executable contract (sync gate 4)',
+    gate: '4', id: 'sync/fresh-clone-contract', consumerLayout: true, title: 'Fresh-clone executable contract (sync gate 4)',
     fix: 'Re-sync — a file required for a fresh clone to run is missing or broken.', resync: true,
   }),
   syncGateProbe({
@@ -117,11 +130,11 @@ const SYNC_ISOLATION_PROBES = [
     fix: 'Update package.json scripts to reference scripts/.claude-skills/ — see docs/runbooks/consumer-adoption.md Step 7.',
   }),
   syncGateProbe({
-    gate: '6', id: 'sync/manifest-layout', title: 'Manifest layout === isolated (sync gate 6)',
+    gate: '6', id: 'sync/manifest-layout', consumerLayout: true, title: 'Manifest layout === isolated (sync gate 6)',
     fix: 'Run the isolated-layout migration recipe in docs/runbooks/consumer-adoption.md "One-time migration recipe".',
   }),
   syncGateProbe({
-    gate: '7', id: 'sync/gitignore-managed-block', title: '.gitignore managed block (sync gate 7)',
+    gate: '7', id: 'sync/gitignore-managed-block', consumerLayout: true, title: '.gitignore managed block (sync gate 7)',
     fix: 'Re-sync to restore the managed .gitignore block.', resync: true,
   }),
   syncGateProbe({
