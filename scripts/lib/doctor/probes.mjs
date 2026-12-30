@@ -17,6 +17,7 @@ import { isSourceRepoRoot } from '../is-source-repo.mjs';
 import { readBundleStamp } from '../upstream/commands.mjs';
 import { reportToProbeOutcome } from './report.mjs';
 import { OPERATING_PROBES } from './operating-fit.mjs';
+import { HOST_ENV_PROBE } from './host-env.mjs';
 import {
   loadEnv, injectResolvedDbEnv, evaluateAuditSetup, evaluateAuditSupabase,
   evaluatePersonaTest, evaluateGitHub, evaluateEnvProvenance, checkPlaywrightAvailable,
@@ -637,6 +638,7 @@ export const PROBES = [
   TELEMETRY_EXPORT_PROBE,
   BROWSER_PROBE,
   AUTOCRLF_PROBE,
+  HOST_ENV_PROBE,
   ...NAMED_COMMAND_PROBES,
   PROVENANCE_PROBE,
   // Recommend-only measurements of the shipped fleet/gate constants (class:'machine', so they can never gate).
