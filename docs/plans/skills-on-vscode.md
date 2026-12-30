@@ -232,7 +232,7 @@ Values are compared in memory and never printed, as `scripts/lib/audit-route-lin
 
 ### 2.3 PR 2 — host tools and long runs
 
-One new canonical file, `docs/audit/shared-references/host-tools.md`, copied by the existing sync into `audit-plan`, `audit-code`, `cycle`, `brainstorm` and `ship-checked`:
+One new canonical file, `docs/audit/shared-references/host-tools.md` (planned), copied by the existing sync into `audit-plan`, `audit-code`, `cycle`, `brainstorm` and `ship-checked`:
 
 1. **A role table**: ask the user, start a subagent, open another skill, write a file, run in the background, wait for the finish. Columns: Claude Code, Claude in VS Code, Copilot. Each cell has an
    evidence label. A role the host lacks says what to do instead; for "open another skill" it is "read that skill's `SKILL.md` and follow it".
@@ -318,7 +318,7 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
 **Phase 1 — keys and provider**: compare the two views; correct the false line; say where settings live. Files: `tests/audit-route-entrypoint.test.mjs` (modify), `scripts/lib/install/audit-readiness.mjs` (modify), `scripts/check-setup.mjs` (modify),
 `tests/audit-readiness.test.mjs` (modify), `tests/audit-route-entrypoint.test.mjs` (modify), `docs/runbooks/azure-work-profile.md` (modify), `docs/reference/environment-variables.md` (modify).
 
-**Phase 2 — host tools and long runs**: the shared reference and five pointers. Files: `docs/audit/shared-references/host-tools.md` (create), `scripts/sync-shared-audit-refs.mjs` (modify), `skills/audit-plan/SKILL.md` (modify),
+**Phase 2 — host tools and long runs**: the shared reference and five pointers. Files: `docs/audit/shared-references/host-tools.md` (planned) (create), `scripts/sync-shared-audit-refs.mjs` (modify), `skills/audit-plan/SKILL.md` (modify),
 `skills/audit-code/SKILL.md` (modify), `skills/cycle/SKILL.md` (modify), `skills/brainstorm/SKILL.md` (modify), `skills/ship-checked/SKILL.md` (modify), `tests/host-tools-reference.test.mjs` (create), `tests/host-tools-powershell-flow.test.mjs` (create), `tests/run-heartbeat.test.mjs` (modify).
 
 **Phase 3 — first-run path**: a short "VS Code" section, then stale claims and small wording. Files: `README.md` (modify), `docs/runbooks/mcp-tooling.md` (modify), `docs/reference/skill-surface-ownership.md` (modify),

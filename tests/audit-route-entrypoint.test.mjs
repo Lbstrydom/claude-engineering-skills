@@ -125,7 +125,7 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
       assert.equal(r.code, 1);
       assert.match(r.stderr, /no GPT route — AUDIT_ROUTE=azure/);
       assert.deepEqual([r.pubHits, r.azHits], [[], []]);
-    } finally { fs.rmSync(shared, { force: true }); }
+    } finally { fs.rmSync(shared, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 
   it('the route line never carries the key value', async () => {
