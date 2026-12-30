@@ -1,6 +1,6 @@
 # Plan: a coordinator in VS Code learns when a worker needs it
 - **Date**: 2026-12-30
-- **Status**: Draft
+- **Status**: In progress
 - **Author**: Claude + Louis
 - **Scope**: backend (one read-only fleet verb, skill prose; no UI)
 - **Target domain(s)**: `fleet`, `skills-content`
@@ -89,7 +89,8 @@ It lists what needs the coordinator now, and a cursor for what it listed. An **i
   `idle`; `snapshot` without a cursor) tell them apart. 1 when the registry cannot be read completely on three polls in a row: it
   says that it is no longer watching. A snapshot of an incomplete registry exits 1 at once and prints no cursor.
 - **Idle**: every named worker is finished or silent past its lease, and none is pending. Without `--id` nothing can be pending, so
-  idle then needs ten minutes with no live claim.
+  idle then needs ten minutes with no live claim. A new item always wins over idle and over the time limit, so the last worker
+  finishing reads `changed`, and only the next watch reads `idle`.
 - `--minutes`: a whole number from 1 to 240, default 60. A malformed cursor is a usage error, never read as an empty one.
 
 **An item is a state, not a command.** A read without a cursor lists an open item every time, as `fleet status` does, and a message
@@ -97,10 +98,10 @@ and a watch can both point at the same one. So the coordinator acts on what is t
 acting, and its actions already check for themselves (a merge is pinned to the audited head, `release` changes nothing on a finished session).
 Nothing records "handled": the item goes away when the worker's record changes.
 
-**One watch at a time.** At the end of a turn the coordinator looks at its host's list of running background commands: a watch still
-running stays, and a new one is armed only when it has ended. If the host cannot say, it arms a new one. A running watch is never
-wrong, only less well informed: anything new to it still ends it, and the worst case is one spare turn per event. So a lock or an
-owner file is not worth its own failure modes.
+**One watch at a time.** At the end of a turn the coordinator looks at its host's list of running background commands. A watch still
+running stays if its `--id` list names every live and pending worker. If a worker was launched since, the coordinator arms a new
+watch that names them all, and leaves the old one to end. If the host cannot say what is running, it arms a new one. The worst case
+is one spare turn per event, so a lock or an owner file is not worth its own failure modes.
 
 **Right-sizing.** Band-aid: a shell loop over `fleet status` in the prose; it differs per shell and runs git and `gh` each time.
 Over-built: a daemon or a notification service per host. Chosen: one verb over data the registry already has.
@@ -147,6 +148,7 @@ Desktop app behaviour; automatic answers to workers; `handover prepare --to vsco
 | 1 | red test: `--id` with an unrelated worker going ready | nothing is reported, and idle ignores it |
 | 1 | real use: the Copilot runtime from VS Code 1.151.1 with a stand-in model, `fleet watch` detached in a fixture repo, a second process running `fleet ready` | an idle session starts a new turn whose input names the worker |
 | 1 | red test: a named worker that claims and goes ready in minute 40, with no message | reported; if it never claims, the time limit lists it as "no record yet" |
+| 1 | red test: the last named worker finishes, or its lease ends, during a watch | `changed` first; the next watch, with the new cursor, `idle` |
 | 2 | red tests with an injected clock: the time limit, idle with and without `--id` | exits `limit` and `idle` |
 | 2 | red test: an unreadable record | exit 1, "no longer watching", never a quiet `limit` |
 | 3 | check against the source: the diff | no desktop-app instruction changes; the new prose is under VS Code headings |
