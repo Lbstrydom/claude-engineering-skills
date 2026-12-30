@@ -33,7 +33,8 @@
  *   land --approve|--confirm|--reconcile|--resume|--abandon <trainId>
  *   land --ship-batch | --approve|--resume <trainId> --ship-batch   land chips that shipped themselves, under the user's standing grant
  *
- * Exit codes: 0 ok · 1 error (incl. lock not acquired) · 2 argv · 3 blocked/refused.
+ * Exit codes: 0 ok · 1 error (incl. lock not acquired) · 2 argv · 3 blocked/refused · 4 red test run (land) ·
+ * 5 handover: nothing blocks, but something was not measured.
  * Every known-verb invocation also spools one telemetry event (lib/fleet/telemetry.mjs;
  * `FLEET_TELEMETRY=off` disables it) — counts only, never on stdout.
  * `FLEET_NOW` (ISO or epoch ms) pins the clock for tests; `FLEET_LEASE_HOURS`
@@ -70,7 +71,7 @@ import { recordInvocation } from './lib/fleet/telemetry.mjs';
 import { recordFleetDecision } from './lib/fleet/ledger-hook.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
-const EXIT = { ok: 0, error: 1, argv: 2, refused: 3, pending: 3, red: 4 };
+const EXIT = { ok: 0, error: 1, argv: 2, refused: 3, pending: 3, red: 4, unmeasured: 5 };
 const USAGE = `usage: fleet <verb> [flags]\nverbs: ${Object.keys(VERBS).join(', ')}\n`;
 
 /** How this CLI is invoked, for the commands it prints (relative when inside the repo). */

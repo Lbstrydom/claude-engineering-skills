@@ -125,7 +125,13 @@ export function probeWorktrees(dirs, { clock = Date.now, bounds = cleanProbeBoun
   [...new Set(dirs)].forEach((d, i) => {
     if (i >= bounds.maxCandidates) { out[d] = { queried: false, reason: `probe cap of ${bounds.maxCandidates} worktrees reached` }; return; }
     if (clock() > until) { out[d] = { queried: false, reason: `probe deadline of ${bounds.deadlineMs}ms reached — unmeasured, not clean` }; return; }
-    out[d] = probe(d, { timeoutMs: Math.max(1, Math.min(bounds.timeoutMs, until - clock())) });
+    const left = until - clock();
+    const timeoutMs = Math.max(1, Math.min(bounds.timeoutMs, left));
+    const r = probe(d, { timeoutMs });
+    // Cut short by the SHARED deadline: the per-call knob was not the cause, so the reason must not name it.
+    out[d] = left < bounds.timeoutMs && !r.queried && /timed out/.test(r.reason ?? '')
+      ? { ...r, reason: `git status timed out after ${timeoutMs}ms, cut short because the shared probe deadline was nearly spent — unmeasured, not clean` }
+      : r;
   });
   return out;
 }

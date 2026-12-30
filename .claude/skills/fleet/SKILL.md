@@ -55,7 +55,7 @@ committed. Anything not queried (no `gh`, offline) is printed `not queried
 Run the CLI as `node scripts/fleet.mjs <verb> ...` (a consumer repo's sync
 relocates it under `scripts/.claude-skills/`). It works the same on every host;
 only spawning chips is Claude-Code specific. Exit codes: 0 ok, 1 error, 2 bad
-args, 3 blocked/refused, 4 a train ran red (land). `--json` to parse.
+args, 3 blocked/refused, 4 a train ran red (land), 5 unmeasured (handover). `--json` to parse.
 
 ## The morning journey
 

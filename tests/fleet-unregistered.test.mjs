@@ -469,7 +469,7 @@ describe('unregistered work in a handover — real repos', () => {
     const sessions = path.join(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], fx.repo), 'fleet', 'sessions');
     fs.writeFileSync(path.join(sessions, 'corrupt.json'), '{ not json');
     const r = runFleet(['handover', 'prepare', '--winddown-waived', 'fixture: no coordinator context to write', '--json'], { cwd: fx.repo, env });
-    assert.equal(r.status, 3, r.stdout);
+    assert.equal(r.status, 5, r.stdout);
     const entry = JSON.parse(fs.readFileSync(r.json.handover.json, 'utf8')).scope.repos[0];
     assert.deepEqual([entry.fleet, entry.error, entry.sessions.map((s) => s.id)], ['error', 'registry incomplete (unreadable session records)', ['live-one']]);
   });

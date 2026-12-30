@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMatch } from '../glob.mjs';
 import { ArgvError } from '../cli-io.mjs';
-import { runGit, listWorktrees } from './git-facts.mjs';
+import { deadlineGit, runGit, listWorktrees } from './git-facts.mjs';
 import { listPullRequests } from './gh-facts.mjs';
 import { originatedBy, readProposals } from './proposals.mjs';
 import { readSessions, transact } from './registry.mjs';
@@ -291,19 +291,24 @@ export function listIgnored(git, worktree, patterns, timeoutMs) {
  * status and `ls-files` calls (30 s, as before); with `deadlineAt` EVERY call gets `min(cap, deadlineAt -
  * clock())` and one that would start past the deadline is not made but recorded as unverified. Without a
  * deadline the remaining calls keep `runGit`'s own default, so existing callers are unchanged.
- * @returns {{verdict: 'CLEAN'|'AT RISK'|'UNVERIFIED', target: object, risks: object, unverified: string[], pr: object|null,
+ * `extras:false` (the handover claim check) keeps every risk probe and skips what it drops: the PR query, the size
+ * walk, the stash list and the proposals. `probeFailed` says a git call got no answer (failed, or not made).
+ * @returns {{verdict: 'CLEAN'|'AT RISK'|'UNVERIFIED', target: object, risks: object, unverified: string[], probeFailed: boolean, pr: object|null,
  *   waitingOn: object[], sizes: object, stashes: number|null, owed: readonly string[]}}
  */
 export function archiveReport(ctx, { session = null, branch = session?.source?.branch ?? null, worktree = session?.worktree ?? null, inventoryError = null, git: rawGit = runGit,
-  scanIgnored = true, probeTimeoutMs = 30_000, deadlineAt = null, clock = Date.now } = {}) {
+  scanIgnored = true, probeTimeoutMs = 30_000, deadlineAt = null, clock = Date.now, extras = true, deadlineRemedy = null } = {}) {
   const unverified = inventoryError ? [inventoryError] : [];
   // Every call goes through one budget: clipped to the deadline, or not made (and said so) once it passed.
+  const clipped = deadlineAt === null ? rawGit : deadlineGit(rawGit, { deadlineAt, clock, cap: probeTimeoutMs, remedy: deadlineRemedy });
+  let probeFailed = false;
   const git = (args, cwd, opts) => {
-    if (deadlineAt === null) return rawGit(args, cwd, opts);
-    const left = deadlineAt - clock();
-    if (left <= 0) return { ok: false, stdout: '', reason: `scan deadline passed before git ${args[0]}` };
-    return rawGit(args, cwd, { ...opts, timeoutMs: Math.min(opts?.timeoutMs ?? probeTimeoutMs, left) });
+    const r = clipped(args, cwd, opts);
+    // "unknown revision" is an answer (the ref is gone, so it holds nothing), not a probe that failed.
+    if (!r.ok && !/unknown revision|bad revision/.test(r.reason ?? '')) probeFailed = true;
+    return r;
   };
+  const full = scanIgnored && extras;
   const risks = { staged: [], unstaged: [], untracked: [], ignored: [], unpushed: [] };
   const sizes = {};
   // Config loads lazily and may be malformed. `release` calls this AFTER its state change has committed, so an
@@ -335,7 +340,7 @@ export function archiveReport(ctx, { session = null, branch = session?.source?.b
       const hidden = lsv.stdout.split('\0').filter((r) => r.length > 2 && (r[0] === 'S' || /^[a-z]$/.test(r[0]))).map((r) => r.slice(2));
       if (hidden.length) unverified.push(`${hidden.length} file(s) are skip-worktree or assume-unchanged, so git status cannot see edits to them (${hidden.slice(0, 3).join(', ')}${hidden.length > 3 ? ', …' : ''})`);
     }
-    if (scanIgnored) for (const p of [...risks.untracked, ...risks.ignored]) sizes[p] = measureSize(path.join(worktree, p), { budget });
+    if (full) for (const p of [...risks.untracked, ...risks.ignored]) sizes[p] = measureSize(path.join(worktree, p), { budget });
     // The worktree's ACTUAL HEAD (detached, or a branch other than the one recorded).
     const h = git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], worktree);
     if (h.ok) headRefs.push(h.stdout.trim()); else unverified.push(`cannot resolve HEAD of ${worktree}: ${h.reason ?? 'unborn'}`);
@@ -348,10 +353,10 @@ export function archiveReport(ctx, { session = null, branch = session?.source?.b
     else risks.unpushed = rl.stdout.split('\n').map((x) => x.trim()).filter(Boolean);
   }
   // The stash list is repo-wide and only a reminder: the light scan (one report per worktree) does not ask it.
-  const st = scanIgnored ? git(['stash', 'list'], ctx.cwd) : { ok: false };
+  const st = full ? git(['stash', 'list'], ctx.cwd) : { ok: false };
   const stashes = st.ok ? st.stdout.split('\n').filter(Boolean).length : null;
   let pr = null;
-  if (branch) {
+  if (branch && extras) {
     const prs = listPullRequests(ctx.cwd, { env: ctx.env });
     pr = prs.queried ? prs.prs.find((p) => p.headRef === branch && !p.isCrossRepository) ?? null : { unknown: prs.reason };
   }
@@ -364,8 +369,8 @@ export function archiveReport(ctx, { session = null, branch = session?.source?.b
   const verdict = atRisk ? 'AT RISK' : unverified.length ? 'UNVERIFIED' : 'CLEAN';
   // Proposals this session recorded and nobody has triaged yet. They live in the git common dir, so removing the
   // worktree loses none of them: this is a reminder of what is still owed, and it never changes the verdict.
-  const proposals = scanIgnored && ctx.dir ? proposalsOwed(ctx.dir, session?.id ?? branch) : null;
-  return { verdict, target: { session: session?.id ?? null, branch, worktree }, risks, unverified, pr, waitingOn: session?.waitingOn ?? [], sizes, stashes, owed: OWED, proposals };
+  const proposals = full && ctx.dir ? proposalsOwed(ctx.dir, session?.id ?? branch) : null;
+  return { verdict, target: { session: session?.id ?? null, branch, worktree }, risks, unverified, probeFailed, pr, waitingOn: session?.waitingOn ?? [], sizes, stashes, owed: OWED, proposals };
 }
 
 /**

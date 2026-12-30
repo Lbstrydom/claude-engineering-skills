@@ -179,6 +179,8 @@ export function summarize(verb, result) {
 export function outcomeOf(result, error) {
   if (error) return error.name === 'ArgvError' ? 'argv' : 'error';
   const c = result?.code;
+  // The event store's outcome set is closed (a DB CHECK): a not-measured run is recorded as not-clean, its exit code (5) tells them apart.
+  if (c === 'unmeasured') return 'refused';
   return c === 'ok' || c === 'refused' || c === 'pending' || c === 'error' ? c : 'error';
 }
 

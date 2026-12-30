@@ -28,12 +28,13 @@ import { buildStatusFrom, gatherFacts } from './facts.mjs';
 import { gitCommonDir, listBranches, listWorktrees, repoToplevel, runGit } from './git-facts.mjs';
 import { parseOriginRepo } from '../branch-protection.mjs';
 import { archiveReport } from './lifecycle.mjs';
-import { RISK_KINDS, UNREGISTERED_BUDGET, VERDICTS, coveredBy, liveSessionsOf, unregisteredWork } from './unregistered.mjs';
+import { RISK_KINDS, VERDICTS, coveredBy, liveSessionsOf, unregisteredWork } from './unregistered.mjs';
 
 export { liveSessionsOf };
 import { isTerminalState } from './overlap.mjs';
 import { fleetDir, listTrains, readSessions, realWithTail } from './registry.mjs';
-import { blocksHandover, ghUnknownLine, receiveCommand, renderBeforeRelaunch, renderHandoverMarkdown, renderReceiveText, sweepStep, switchWaitRecipe } from './handover-render.mjs';
+import { blockingItems, blocksHandover, ghUnknownLine, isUnmeasuredItem, receiveCommand, renderBeforeRelaunch, renderHandoverMarkdown, renderReceiveText, sourceRepoWarning, sweepStep, switchWaitRecipe, unmeasuredReasons } from './handover-render.mjs';
+import { BUDGET_REMEDY, UNPROBED_IN_TEXT, cappedList, handoverOutcome, outcomeLine, progressToStderr, repoTurn } from './handover-budget.mjs';
 import { fleetSupports } from './fleet-capability.mjs';
 import { collectMemory, decideFile, isOutside, linkBelow, probeFile, readRegularFile, safeRelSegments } from './handover-fs.mjs';
 import { ghEnvFor } from './gh-account.mjs';
@@ -170,7 +171,8 @@ export function mainCheckout(cwd) {
 export async function resolveRepoScope(cwd, extra = []) {
   const invoking = mainCheckout(cwd);
   const src = resolveSourceRepo({ cwd: invoking });
-  const sourceRepo = src.type === 'resolved' ? { type: 'resolved', path: src.path } : { type: src.type, reason: src.reason ?? src.value ?? src.type };
+  const sourceRepo = src.type === 'resolved' ? { type: 'resolved', path: src.path }
+    : { type: src.type, reason: src.reason ?? src.value ?? src.type, ...(src.candidates ? { candidates: src.candidates } : {}) };
   const paths = [invoking];
   const consumers = []; // registered consumers: the wind-down asks the sync about each (docs/plans/fleet-handover-winddown.md §2.8)
   if (src.type === 'resolved') {
@@ -228,10 +230,10 @@ function gatherLive(repo, { config, env, now, deadlineAt = null }) {
  */
 function unregisteredFields(repo, ctx, claimed, deps) {
   // A handover is the moment before deletion, so gitignored files outside archiveIgnore count as work here (ignoredProbe), and a commit a pushed tag holds is remote-held (tagCredit, one ls-remote).
-  const u = unregisteredWork(repo, ctx, claimed, { ignoredProbe: true, tagCredit: true, ...deps });
+  const u = unregisteredWork(repo, ctx, claimed, { ignoredProbe: true, tagCredit: true, deadlineRemedy: BUDGET_REMEDY, ...deps });
   if (!u.queried) return { unregistered: [], unregisteredUnknown: u.reason };
   const gaps = [u.notProbed ? `scan deadline reached: ${u.notProbed} worktree(s)/branch(es) not probed` : null, u.branchesUnknown ?? null].filter(Boolean);
-  return { unregistered: u.items, ...(gaps.length ? { unregisteredUnknown: gaps.join('; ') } : {}) };
+  return { unregistered: u.items, ...(gaps.length ? { unregisteredUnknown: gaps.join('; ') } : {}), ...(u.notProbedItems?.length ? { unprobed: u.notProbedItems } : {}) };
 }
 
 /**
@@ -286,9 +288,11 @@ export function repoState(repo, { env, now, deadlineAt }, keep = null) {
       uncommittedFiles: i.uncommittedFiles ?? [], ...(i.uncommittedUnknown ? { uncommittedUnknown: i.uncommittedUnknown } : {}),
     };
     if (worktree) {
-      const r = archiveReport(ctx, { branch: i.branch ?? null, worktree });
+      // Only the risk probes: the PR query, size walk and stash list are dropped here, so they are not paid for.
+      const r = archiveReport(ctx, { branch: i.branch ?? null, worktree, extras: false, deadlineAt, deadlineRemedy: BUDGET_REMEDY });
       s.risks = Object.fromEntries(Object.entries(r.risks).map(([k, v]) => [k, v.length]));
       if (r.unverified.length) s.unverified = r.unverified;
+      if (r.probeFailed) s.notMeasured = r.unverified.join('; ');
     }
     return s;
   });
@@ -340,7 +344,7 @@ export const HandoverManifestSchema = z.object({
   invokingRepo: z.string(),
   fleetCommand: z.string(),
   scope: z.object({
-    sourceRepo: z.object({ type: z.string(), path: z.string().optional(), reason: z.string().optional(), registryError: z.string().optional() }).strict(),
+    sourceRepo: z.object({ type: z.string(), path: z.string().optional(), reason: z.string().optional(), registryError: z.string().optional(), candidates: z.array(z.string()).optional() }).strict(),
     repos: z.array(z.object({
       path: z.string(), fleetCli: z.string().optional(), fleet: z.enum(['present', 'absent', 'error']), error: z.string().optional(),
       directives: z.number().optional(), trains: z.number().optional(), sessions: z.array(z.object({ id: z.string() }).passthrough()),
@@ -349,6 +353,7 @@ export const HandoverManifestSchema = z.object({
       ghAccount: z.string().optional(), // the declared gh account NAME (never a token), so receive and the prose can name it
       // optional: a manifest written before unregistered-work detection still parses (it just reports none)
       unregistered: z.array(UnregisteredEntry).optional(), unregisteredUnknown: z.string().optional(),
+      unprobed: z.array(z.string()).optional(), // optional: every worktree/branch the scan never reached, by name
       // optional: a manifest written before defect h's fix lists merged-unreleased claims as sessions instead
       mergedUnreleased: z.array(MergedUnreleasedEntry).optional(),
       // optional: the coordinator context the departing coordinator wrote (docs/plans/fleet-handover-winddown.md §2.3)
@@ -426,7 +431,7 @@ export function leaseState(env, now) {
  * Returns `{error}` (nothing published) when the scheduler snapshot is invalid or a task cannot be exported.
  * `taskIo` and `beforeManifest` are fault-injection seams for the publication contract.
  */
-export async function prepareHandover(ctx, flags = {}, { homedir = os.homedir(), taskIo, beforeManifest, removeTasks } = {}) {
+export async function prepareHandover(ctx, flags = {}, { homedir = os.homedir(), taskIo, beforeManifest, removeTasks, repoStateOf = repoState, write = progressToStderr } = {}) {
   const configDir = claudeConfigDir(ctx.env, { homedir });
   const tasks = collectScheduledTasks(configDir);
   let byId = null;
@@ -439,8 +444,12 @@ export async function prepareHandover(ctx, flags = {}, { homedir = os.homedir(),
   }
   const { memory, anomalies, errors: memoryErrors } = collectMemory(configDir);
   const scope = await resolveRepoScope(ctx.cwd, flags['--repo'] ?? []);
-  const deadlineAt = Date.now() + UNREGISTERED_BUDGET.handoverMs;
-  const repos = scope.repos.map((r) => repoState(r, { env: ctx.env, now: ctx.now, deadlineAt }));
+  const repos = scope.repos.map((r, i) => {
+    const turn = repoTurn('prepare', i, scope.repos.length, r, { env: ctx.env, write });
+    const state = repoStateOf(r, { env: ctx.env, now: ctx.now, deadlineAt: turn.deadlineAt });
+    turn.done(unmeasuredReasons(state));
+    return state;
+  });
   // The coordinator context travels in the manifest, and the wind-down verdict is computed from the SAME repo states (never a second derivation).
   const contexts = new Map(repos.map((r) => [r.path, readContext(r.path)]));
   for (const r of repos) r.context = contexts.get(r.path);
@@ -484,7 +493,14 @@ export async function prepareHandover(ctx, flags = {}, { homedir = os.homedir(),
     const left = unpublish(true);
     return { error: `the handover could not be published (${e.message}); ${left ? `rollback incomplete.${left}` : 'the task copies were removed'}` };
   }
-  return { manifest, artifacts: art };
+  // The wind-down gate by class, for the exit code (a waiver drops both).
+  const gate = { blocking: false, unmeasured: false };
+  if (!manifest.winddown.waived) {
+    for (const w of readiness.repos) {
+      for (const reason of [...w.prerequisites.r1.reasons, ...w.prerequisites.r2.reasons]) gate[w.blocking.includes(reason) ? 'blocking' : 'unmeasured'] = true;
+    }
+  }
+  return { manifest, artifacts: art, gate };
 }
 
 // ── receive ─────────────────────────────────────────────────────────────────
@@ -659,7 +675,7 @@ export function receiveFollowUps({ tasks, settingsReview, identity, ghUnknown, w
 }
 
 /** receive: verify (same config root) or additively copy (different one) the memory; flag the human steps. */
-export function receiveHandover(ctx, flags, { homedir = os.homedir(), platform = process.platform, readdir = fs.readdirSync } = {}) {
+export function receiveHandover(ctx, flags, { homedir = os.homedir(), platform = process.platform, readdir = fs.readdirSync, write = progressToStderr } = {}) {
   const fromFile = path.resolve(ctx.cwd, flags['--from']);
   const loaded = loadManifest(fromFile);
   if (!loaded.ok) return failed(`${loaded.reason}: ${loaded.detail}`, { handover: { reason: loaded.reason } });
@@ -747,9 +763,10 @@ export function receiveHandover(ctx, flags, { homedir = os.homedir(), platform =
   const missingRepos = [];
   const deltaRepos = [];
   const delta = [];
-  const deadlineAt = Date.now() + UNREGISTERED_BUDGET.handoverMs;
-  for (const r of m.scope.repos) {
-    if (!fs.existsSync(r.path)) { unregistered.push({ repo: r.path, unknown: 'repo path no longer exists' }); delta.push(unmeasuredDelta(r.path, m.createdAt, 'repo path no longer exists')); missingRepos.push(r.path); continue; }
+  for (const [index, r] of m.scope.repos.entries()) {
+    const turn = repoTurn('receive', index, m.scope.repos.length, r.path, { env: ctx.env, write });
+    const { deadlineAt } = turn;
+    if (!fs.existsSync(r.path)) { unregistered.push({ repo: r.path, unknown: 'repo path no longer exists' }); delta.push(unmeasuredDelta(r.path, m.createdAt, 'repo path no longer exists')); missingRepos.push(r.path); turn.done(['repo path no longer exists']); continue; }
     let claimed = { worktrees: [], branches: [] };
     let dir = null; let g = null; let config = null; let acct = { env: ctx.env, account: null };
     try { dir = fleetDir(r.path); } catch (e) { liveUnknown.push({ repo: r.path, reason: e.message }); }
@@ -790,8 +807,9 @@ export function receiveHandover(ctx, flags, { homedir = os.homedir(), platform =
     deltaRepos.push(r.path);
     // Unregistered work is MEASURED NOW — the prepare snapshot never decides what counts.
     const u = unregisteredFields(r.path, { cwd: r.path, config, env: ctx.env, now: ctx.now }, claimed, { facts: g?.facts ?? null, deadlineAt });
-    if (u.unregisteredUnknown) unregistered.push({ repo: r.path, unknown: u.unregisteredUnknown });
+    if (u.unregisteredUnknown) unregistered.push({ repo: r.path, unknown: u.unregisteredUnknown, ...(u.unprobed ? { unprobed: u.unprobed } : {}) });
     for (const item of u.unregistered) unregistered.push({ repo: r.path, ...item });
+    turn.done([...liveUnknown.filter((x) => x.repo === r.path).map((x) => `live state unknown: ${x.reason}`), ...unmeasuredReasons(u)]);
   }
 
   // Work done after prepare, MEASURED NOW (fetch first unless --dry-run); a field that cannot be read is UNMEASURED, never empty.
@@ -819,20 +837,26 @@ export function receiveHandover(ctx, flags, { homedir = os.homedir(), platform =
       conflicts: conflicts.length, errors: errors.length, missingTasks: missingTasks.length, settingsReview: settingsReview.length,
     },
   };
-  const text = renderReceiveText(handover);
-  // Three classes, worst first (plan p): FAILED (a file could not be decided, copied or verified) outranks REFUSED
-  // (a blocking human step), which outranks OK-with-follow-ups. Follow-ups are never failures: exit 0, listed.
+  // Classes, worst first (plan p): FAILED (a file could not be decided, copied or verified) outranks REFUSED (a blocking
+  // human step), which outranks NOT MEASURED, which outranks OK-with-follow-ups. Follow-ups are never failures.
+  const unmeasured = m.memoryErrors ?? [];
+  const holding = blockingItems(unregistered);
+  const unread = unregistered.filter((u) => blocksHandover(u) && isUnmeasuredItem(u));
+  const blocking = [conflicts.length ? `${conflicts.length} memory conflict(s)` : null, holding.length ? `${holding.length} item(s) of blocking unregistered work` : null].filter(Boolean);
+  // An incomplete prepare (unreadable memory dirs) can never receive clean (audit R2-H1).
+  const notMeasured = [liveUnknown.length ? `live state unknown in ${liveUnknown.length} repo(s)` : null,
+    unmeasured.length ? `${unmeasured.length} memory dir(s) NOT measured at prepare — fix and re-prepare` : null,
+    unread.length ? `unregistered work NOT measured (${unread.length} entr(ies) above)` : null].filter(Boolean);
+  const line = outcomeLine(blocking, notMeasured);
+  const text = line ? `${renderReceiveText(handover)}\n  ${line}` : renderReceiveText(handover);
   if (errors.length) return failed(`${errors.length} memory file(s) could not be decided or written`, { handover, text });
   if (lockContention) return refused('another handover receive holds the lock on this config root', { handover, text });
-  const unmeasured = m.memoryErrors ?? [];
-  const blocking = unregistered.filter(blocksHandover);
-  if (conflicts.length || liveUnknown.length || unmeasured.length || blocking.length) {
-    // An incomplete prepare (unreadable memory dirs) can never receive clean (audit R2-H1).
-    const parts = [conflicts.length ? `${conflicts.length} memory conflict(s)` : null, liveUnknown.length ? `live state unknown in ${liveUnknown.length} repo(s)` : null,
-      unmeasured.length ? `${unmeasured.length} memory dir(s) NOT measured at prepare — fix and re-prepare` : null, blocking.length ? `${blocking.length} item(s) of blocking unregistered work` : null].filter(Boolean);
-    return refused(`blocking steps remain: ${parts.join(', ')}${followUps.length ? ` (plus ${followUps.length} follow-up(s))` : ''}`, { handover, text });
-  }
-  return ok({ handover, text });
+  const tail = followUps.length ? ` (plus ${followUps.length} follow-up(s))` : '';
+  return handoverOutcome({
+    blocking, notMeasured,
+    blockedReason: `blocking steps remain: ${[...blocking, ...notMeasured].join(', ')}${tail}`,
+    unmeasuredReason: `nothing blocks, but not everything was measured: ${notMeasured.join(', ')}${tail}`,
+  }, { handover, text });
 }
 
 /** CLI entry. */
@@ -842,33 +866,43 @@ export async function cmdHandover(ctx, flags, positionals) {
   if (sub === 'prepare') {
     const prep = await prepareHandover(ctx, flags);
     if (prep.error) return failed(prep.error, { handover: { reason: 'prepare-failed', detail: prep.error } });
-    const { manifest, artifacts } = prep;
+    const { manifest, artifacts, gate } = prep;
     const sessions = manifest.scope.repos.reduce((n, r) => n + r.sessions.length, 0);
     const files = manifest.memory.reduce((n, mm) => n + mm.files.length, 0);
     const ghNote = manifest.scope.repos.filter((r) => r.gh && !r.gh.queried).map((r) => `\n  ${ghUnknownLine(r)}`).join('');
-    const scopeNote = ghNote + (manifest.scope.sourceRepo.type === 'resolved' ? '' : `\n  WARNING: source repo not resolved (${manifest.scope.sourceRepo.type}) — per-repo scope limited to the invoking repo and --repo`);
+    const warning = sourceRepoWarning(manifest.scope.sourceRepo);
+    const scopeNote = ghNote + (warning ? `\n  ${warning}` : '');
     // A memory dir prepare could not read was NOT measured: the run says so and is not a clean exit.
     const memNote = manifest.memoryErrors.length ? `\n  NOT MEASURED: ${manifest.memoryErrors.map((e) => `${e.dirName} (${e.reason})`).join(', ')} — fix access and re-run prepare` : '';
-    const unreg = manifest.scope.repos.reduce((n, r) => n + (r.unregistered ?? []).filter(blocksHandover).length, 0);
-    const unregUnknown = manifest.scope.repos.filter((r) => r.unregisteredUnknown || r.fleet === 'error');
-    const unregNote = unreg || unregUnknown.length ? `\n  UNREGISTERED WORK: ${unreg} blocking item(s) hold work no claim covers${unregUnknown.length ? `; NOT MEASURED in ${unregUnknown.map((r) => r.path).join(', ')}` : ''} — see "Unregistered work", claim or settle, re-run prepare` : '';
+    const unreg = manifest.scope.repos.reduce((n, r) => n + blockingItems(r.unregistered).length, 0);
+    const unregUnknown = manifest.scope.repos.filter((r) => unmeasuredReasons(r).length);
+    const unprobed = manifest.scope.repos.filter((r) => r.unprobed).map((r) => ({ repo: r.path, items: r.unprobed }));
+    const unprobedNote = unprobed.map((u) => `\n  not probed in ${u.repo} (${u.items.length}, ${BUDGET_REMEDY}): ${cappedList(u.items, UNPROBED_IN_TEXT)}`).join('');
+    const unregNote = (unreg || unregUnknown.length ? `\n  UNREGISTERED WORK: ${unreg} blocking item(s) hold work no claim covers${unregUnknown.length ? `; NOT MEASURED in ${unregUnknown.map((r) => r.path).join(', ')}` : ''} — see "Unregistered work", claim or settle, re-run prepare` : '') + unprobedNote;
     // The pre-switch gate (plan r): while tasks are listed, the switch is not ready until the operator says the
     // scheduler step was done. A forcing function, not a verification — the CLI cannot read the scheduler.
     const schedulerUnconfirmed = manifest.scheduledTasks.length > 0 && !manifest.schedulerChecked;
-    // Each refusal names its own reason; when several apply, all are named (the artefacts are written either way).
-    const reasons = [
-      manifest.memoryErrors.length ? 'memory dir(s) could not be read at prepare' : null,
-      unreg ? 'worktrees hold unregistered work' : unregUnknown.length ? 'repo state could not be measured' : null,
+    // Each reason is named, by class; when several apply, all are named (the artefacts are written either way).
+    const refusal = winddownRefusal(manifest.winddown);
+    const blocking = [
+      unreg ? 'worktrees hold unregistered work' : null,
       schedulerUnconfirmed ? 'not ready: scheduler step unconfirmed' : null,
-      winddownRefusal(manifest.winddown),
+      gate.blocking ? refusal : null,
     ].filter(Boolean);
+    const notMeasured = [
+      manifest.memoryErrors.length ? 'memory dir(s) could not be read at prepare' : null,
+      unregUnknown.length ? 'repo state could not be measured' : null,
+      gate.unmeasured && !gate.blocking ? refusal : null,
+    ].filter(Boolean);
+    const line = outcomeLine(blocking, notMeasured);
     const relaunch = renderBeforeRelaunch(manifest);
     const head = relaunch.length ? `${relaunch.join('\n')}\n` : '';
     const payload = {
-      handover: { id: manifest.id, json: artifacts.json, md: artifacts.md, memoryDirs: manifest.memory.length, memoryFiles: files, memoryErrors: manifest.memoryErrors, sessions, unregistered: unreg, scheduledTasks: manifest.scheduledTasks.length, schedulerChecked: manifest.schedulerChecked, anomalies: manifest.anomalies.length, sourceRepo: manifest.scope.sourceRepo },
-      text: `${head}fleet handover prepare ${manifest.id}${memNote}${unregNote}\n  memory: ${manifest.memory.length} dir(s), ${files} file(s) · sessions: ${sessions} · scheduled tasks: ${manifest.scheduledTasks.length} · anomalies: ${manifest.anomalies.length}${scopeNote}\n  read: ${artifacts.md}\n  new account: ${receiveCommand(manifest.fleetCommand, artifacts.json)}`,
+      handover: { id: manifest.id, json: artifacts.json, md: artifacts.md, memoryDirs: manifest.memory.length, memoryFiles: files, memoryErrors: manifest.memoryErrors, sessions, unregistered: unreg, unprobed, scheduledTasks: manifest.scheduledTasks.length, schedulerChecked: manifest.schedulerChecked, anomalies: manifest.anomalies.length, sourceRepo: manifest.scope.sourceRepo },
+      text: `${head}fleet handover prepare ${manifest.id}${memNote}${unregNote}\n  memory: ${manifest.memory.length} dir(s), ${files} file(s) · sessions: ${sessions} · scheduled tasks: ${manifest.scheduledTasks.length} · anomalies: ${manifest.anomalies.length}${scopeNote}\n  read: ${artifacts.md}\n  new account: ${receiveCommand(manifest.fleetCommand, artifacts.json)}${line ? `\n  ${line}` : ''}`,
     };
-    return reasons.length ? refused(reasons.join('; '), payload) : ok(payload);
+    const reason = [...blocking, ...notMeasured].join('; ');
+    return handoverOutcome({ blocking, notMeasured, blockedReason: reason, unmeasuredReason: reason }, payload);
   }
   if (sub === 'winddown') return (await import('./handover-winddown-cmd.mjs')).cmdWinddown(ctx, flags);
   return receiveHandover(ctx, flags);

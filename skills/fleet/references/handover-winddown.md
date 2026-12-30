@@ -6,7 +6,25 @@ summary: Wind-down before handover prepare — the directive, measured readiness
 
 Run BEFORE `handover prepare`, by the departing coordinator, from any repo with the bundle. It is read-only towards repos
 (its one write is a context skeleton where none exists) and can be re-run: it is also the progress check. Exit 0 only when every
-repo is READY; 3 when not.
+repo is READY; 3 when a blocking step remains; 5 when nothing blocks but something was not measured.
+
+## Exit 3 or 5 (winddown, prepare and receive)
+
+| Condition | Class |
+|---|---|
+| live claim not parked, context missing or stale, bundle behind, unregistered work holding files or local-only commits, memory conflict, scheduler step unconfirmed | blocking: exit 3 |
+| repo state or registry unreadable, items not probed, a claim check or item probe that failed, memory folder unreadable, bundle state unknown | not measured: exit 5 |
+| a newer manifest exists or that check failed; another receive holds the lock | refused before the work ran: exit 3 |
+
+Both at once exit 3, and the text names both.
+
+## Time, progress and unprobed items
+
+Each repo gets its own budget, 120 s from the start of its turn, claim checks included. `FLEET_HANDOVER_REPO_TIMEOUT_MS`
+raises it (a positive integer up to 2^31-1; anything else means the default). Progress goes to stderr: a line when a repo starts
+and when it ends (position, name, seconds, what was not measured), and one per consumer-bundle check. Worktrees and branches the
+budget never reached are named: 5 in the text, 20 in the handover markdown, all in `--json` and the manifest. An ambiguous source
+repo lists its candidates; set `CLAUDE_AUDIT_LOOP_DIR` to one.
 
 It prints, per repo that needs a coordinator:
 
@@ -41,7 +59,7 @@ values.** `none` is a valid body; an untouched placeholder, an empty body or a c
   lines, so nothing already decided is re-asked. A repo whose context is absent says so; chat-only context did not travel.
 - **One context per switch.** A context already handed over AND received, and unchanged since, is stale for the next switch: edit it
   (any change is the deliberate act). Receive records `handover-<id>.received.json` beside the manifest; a dry run records nothing.
-- **Prepare refuses (exit 3) until R1 and R2 hold** (D1), artefacts written, naming each repo and what is missing. The override is
+- **Prepare refuses until R1 and R2 hold** (D1; exit 3, or 5 when R2 was only not measured), artefacts written, naming each repo and what is missing. The override is
   `--winddown-waived "<reason>"`: the reason is recorded in the manifest and printed in the handover, so an emergency prepare at 2% of
   credits is one flag away and never silent. R3 is the winddown command's own (it runs the sync dry run, which prepare does not repeat).
 
