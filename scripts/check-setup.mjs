@@ -677,7 +677,7 @@ function printReport(report) {
   console.log(`${B}  SETUP CHECK — ${REPO_NAME}${X}`);
   console.log(`${B}═══════════════════════════════════════${X}`);
   console.log(`  ${D}Path: ${REPO_PATH}${X}`);
-  console.log(`  ${D}.env: ${hasEnv ? 'found' : 'NOT FOUND — all checks will fail'}${X}`);
+  console.log(`  ${D}.env: ${hasEnv ? 'found' : 'not in this folder (keys can also come from ~/.audit-loop.env)'}${X}`);
   console.log('');
 
   for (const section of report.sections) {
@@ -960,10 +960,10 @@ export async function evaluateGitHub(env, repoPath = REPO_PATH) {
 
 async function main() {
   if (process.argv.includes('--selfcheck-relocation')) { console.log('OK'); process.exit(0); }
-  const env = loadEnv(REPO_PATH);
+  const layered = readEnvLayers(REPO_PATH); const env = layered.env;
   injectResolvedDbEnv(env);
   const report = new Report();
-  checkAuditReadiness(env, report, REPO_PATH); // route + policy + line endings, first: before any spend
+  checkAuditReadiness(env, report, REPO_PATH, { layers: layered, unpinned: () => readEnvLayers(REPO_PATH, { inherited: {} }) }); // route + policy + line endings, first: before any spend
   await checkAuditLoop(env, report);
   checkEnvProvenance(report);
   await checkPersonaTest(env, report);
