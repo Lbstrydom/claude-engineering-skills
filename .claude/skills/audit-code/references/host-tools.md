@@ -28,7 +28,10 @@ first column is what you already do.
 | open another skill | `Skill` | the same tool (code, untested) | not documented | read that skill's `SKILL.md` and follow it |
 | write a file | `Write`, `Edit` | the same tools (code) | its edit and create-file tools (obs) | a shell write, never for text with quotes in it |
 | run in the background | Bash `run_in_background` | the same (code) | the terminal tool's background mode (code) | tell the user to run the command |
-| wait for the finish | a completion notice | the same (code, untested) | a new turn starts when it finishes (code) | check the run journal below; never guess |
+| wait for the finish | a completion notice | it wakes the session; VS Code may show nothing (code, untested) | a new turn starts when it finishes (code) | check the run journal below; never guess |
+
+Waiting on OTHER sessions is different: that is `/fleet`, whose `hosts.md` names the session tools and whose
+`vscode-pulse.md` covers a VS Code coordinator.
 
 ## Check the provider first
 
