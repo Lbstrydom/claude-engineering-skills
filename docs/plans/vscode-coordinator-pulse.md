@@ -59,7 +59,7 @@ relative: it polls one run's journal, not the registry.
    extension's own panel, which is unchecked. The prose allows the wait in Copilot only, so an unknown host does not arm it.
 5. **Contact a worker only when it looks stuck**: its lease ran out, or the host lists it as neither running nor finished. One
    message, then tell the user. A permission prompt is always the user's to answer.
-6. **It ends by itself.** No live worker: no watch is armed.
+6. **It ends by itself.** No live or pending worker: no watch is armed.
 
 **Cost.** A watch reads small local files every 10 s: no model, git or network call. The model cost is one coordinator turn per
 exit. With the 60-minute limit a silent hour is one turn. Reads send no messages; a worker sends about one per phase, against
@@ -83,21 +83,24 @@ It lists what needs the coordinator now, and a cursor for what it listed. An **i
   time, so an event during a read, two events in one instant and a late-written `ready` are each reported once.
 - **It reports what is true now, not a history.** A wait opened and closed between two polls needed nobody and is not reported.
 - **Scope.** All of the repo's workers: a repo has one coordinator. `--id`, repeatable, narrows items and the idle test to named
-  workers when other sessions share the registry. A named worker with no record yet counts as not live.
+  workers. The coordinator chose those ids in the launch prompts, so it can name a worker that has not claimed yet: that worker
+  counts as pending, keeps the watch open, and is listed at the time limit as "no record yet". The prose always passes `--id`.
 - **Exits**: 0 for new items, for the time limit and for no live worker; the text and the JSON `outcome` (`changed`, `limit`,
   `idle`; `snapshot` without a cursor) tell them apart. 1 when the registry cannot be read completely on three polls in a row: it
   says that it is no longer watching. A snapshot of an incomplete registry exits 1 at once and prints no cursor.
-- **Idle** needs ten minutes with no live claim, so a watch armed just after a launch does not stop before the worker claims.
+- **Idle**: every named worker is finished or silent past its lease, and none is pending. Without `--id` nothing can be pending, so
+  idle then needs ten minutes with no live claim.
 - `--minutes`: a whole number from 1 to 240, default 60. A malformed cursor is a usage error, never read as an empty one.
 
 **An item is a state, not a command.** A read without a cursor lists an open item every time, as `fleet status` does, and a message
 and a watch can both point at the same one. So the coordinator acts on what is true when it acts: the prose has it re-read before
-acting, and its actions already check for themselves (a merge is pinned to the audited head, `release` refuses a finished session).
+acting, and its actions already check for themselves (a merge is pinned to the audited head, `release` changes nothing on a finished session).
 Nothing records "handled": the item goes away when the worker's record changes.
 
-**One watch at a time.** Arm only when the last one has exited. A message that arrives while a watch runs needs no cleanup: the
-worker wrote its record first, so that watch exits within one poll, usually inside the same turn. The worst case is one spare turn
-per event, so a lock or an owner file is not worth its own failure modes.
+**One watch at a time.** At the end of a turn the coordinator looks at its host's list of running background commands: a watch still
+running stays, and a new one is armed only when it has ended. If the host cannot say, it arms a new one. A running watch is never
+wrong, only less well informed: anything new to it still ends it, and the worst case is one spare turn per event. So a lock or an
+owner file is not worth its own failure modes.
 
 **Right-sizing.** Band-aid: a shell loop over `fleet status` in the prose; it differs per shell and runs git and `gh` each time.
 Over-built: a daemon or a notification service per host. Chosen: one verb over data the registry already has.
@@ -143,6 +146,7 @@ Desktop app behaviour; automatic answers to workers; `handover prepare --to vsco
 | 1 | red test: `CLAUDECODE` set | the wait refuses, exit 3; the snapshot still works |
 | 1 | red test: `--id` with an unrelated worker going ready | nothing is reported, and idle ignores it |
 | 1 | real use: the Copilot runtime from VS Code 1.151.1 with a stand-in model, `fleet watch` detached in a fixture repo, a second process running `fleet ready` | an idle session starts a new turn whose input names the worker |
-| 2 | red tests with an injected clock: the time limit, idle after ten minutes, and a claim that arrives in minute nine | exits `limit` and `idle`; the late claim keeps it watching |
+| 1 | red test: a named worker that claims and goes ready in minute 40, with no message | reported; if it never claims, the time limit lists it as "no record yet" |
+| 2 | red tests with an injected clock: the time limit, idle with and without `--id` | exits `limit` and `idle` |
 | 2 | red test: an unreadable record | exit 1, "no longer watching", never a quiet `limit` |
 | 3 | check against the source: the diff | no desktop-app instruction changes; the new prose is under VS Code headings |
