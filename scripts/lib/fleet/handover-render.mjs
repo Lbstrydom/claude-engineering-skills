@@ -10,10 +10,39 @@ import { renderChipPrompt } from './render-train.mjs';
 import { quoteArg, renderCommand } from './shell-quote.mjs';
 import { RECONCILE_ID } from './handover-tasks.mjs';
 import { RISK_KINDS } from './unregistered.mjs';
+import { UNPROBED_IN_MARKDOWN, UNPROBED_IN_TEXT, cappedList } from './handover-budget.mjs';
 import { renderDeltaLines } from './handover-delta.mjs';
 
 /** Does an unregistered item block a handover? A manifest item written before verdicts existed always does. */
 export const blocksHandover = (u) => Boolean(u.unknown) || u.blocks !== false;
+
+/** Was this item not (fully) measured: a repo-level unknown, or an item whose own probe failed? */
+export const isUnmeasuredItem = (u) => Boolean(u.unknown) || u.row === '1a';
+
+/** Does this item hold work we know of? Independent of `isUnmeasuredItem`: a probe can fail after finding files at risk. */
+export const holdsKnownWork = (u) => !u.unknown && blocksHandover(u) && (u.row !== '1a' || Object.values(u.risks ?? {}).some(Boolean));
+
+/** The items that block because they hold work. */
+export const blockingItems = (items = []) => items.filter(holdsKnownWork);
+
+/** What one repo state did not measure, one reason each. The one classification every handover surface reads. */
+export function unmeasuredReasons(r) {
+  const probes = (r.unregistered ?? []).filter(isUnmeasuredItem).length;
+  const claims = (r.sessions ?? []).filter((s) => s.notMeasured).map((s) => s.id);
+  return [
+    ...(r.fleet === 'error' ? [`state not measured: ${r.error ?? 'fleet error'}`] : []),
+    ...(r.unregisteredUnknown ? [`unregistered work not measured: ${r.unregisteredUnknown}`] : []),
+    ...(probes ? [`${probes} item(s) whose probe failed, not measured`] : []),
+    ...(claims.length ? [`${claims.length} claim check(s) not measured: ${claims.join(', ')}`] : []),
+  ];
+}
+
+/** Why the source repo is unknown, and what to do about an ambiguous one. Null when it resolved. */
+export function sourceRepoWarning(sr) {
+  if (sr.type === 'resolved') return null;
+  const which = sr.candidates?.length ? ` Candidates: ${sr.candidates.join(', ')}. Set CLAUDE_AUDIT_LOOP_DIR to the one to use.` : '';
+  return `WARNING: source repo not resolved (${sr.type}) — per-repo scope limited to the invoking repo and --repo.${which}`;
+}
 
 /** The line a repo whose PR state is unknown gets: what is needed, never a silent "no PRs". */
 export const ghUnknownLine = (r) => `PR state unknown in ${r.path ?? r.repo} (${r.gh?.reason ?? 'not queried'}) — sign in to gh ${r.ghAccount ? `as ${r.ghAccount} (this repo's declared ghAccount)` : `with an account that can read ${r.ghRepo ?? "this repo's origin"}`}`;
@@ -85,7 +114,7 @@ function coordinationPrompt(m, art) {
     '0. Put every coordinator session in the same permission mode before posting anything to it (a message to a session in another mode is held, not read).',
     `1. Read the handover: ${art.md}. Receive (step 2) prints the departing coordinator's context FIRST: read it before anything else, and never re-ask what it lists as decided.`,
     `2. From any repo with the skills bundle, run: ${receiveCommand(m.fleetCommand, art.json)}`,
-    '   (in a consumer repo the CLI is node scripts/.claude-skills/fleet.mjs). Exit 1 = a memory file failed; exit 3 = a blocking step remains (conflicts, blocking unregistered work, unmeasured state); resolve those first.',
+    '   (in a consumer repo the CLI is node scripts/.claude-skills/fleet.mjs). Exit 1 = a memory file failed; exit 3 = a blocking step remains (conflicts, blocking unregistered work); exit 5 = nothing blocks but something was not measured. Resolve those first.',
     '   Exit 0 with a "follow-ups (not failures)" block is a successful receive: work through each follow-up, but nothing failed.',
     '3. Confirm each "memory <dir> → <path>" line receive printed is where this account reads that repo\'s memory.',
     // Receive is the one authority on the registry flow: it reads the DESTINATION root, which this prompt cannot see.
@@ -139,7 +168,7 @@ export function renderHandoverMarkdown(m, art) {
   const sr = m.scope.sourceRepo;
   L.push('## Scope', '', sr.type === 'resolved'
     ? `Source repo resolved (\`${sr.path}\`); registered consumers included.${sr.registryError ? ` Registry read failed: ${sr.registryError}` : ''}`
-    : `**Source repo NOT resolved (${sr.type}: ${sr.reason ?? ''}) — the per-repo layer covers only the invoking repo and --repo.**`, '');
+    : `**Source repo NOT resolved (${sr.type}: ${sr.reason ?? ''}) — the per-repo layer covers only the invoking repo and --repo.**${sr.candidates?.length ? ` Candidates: ${sr.candidates.map((c) => `\`${c}\``).join(', ')}; set CLAUDE_AUDIT_LOOP_DIR to one.` : ''}`, '');
   for (const r of m.scope.repos) L.push(`- \`${r.path}\` — fleet ${r.fleet}${r.error ? ` (${r.error})` : ''}${r.fleet === 'present' ? ` · ${r.sessions.length} live session(s), ${r.directives ?? 0} directive(s), ${r.trains ?? 0} open train(s)` : ''}${r.gh && !r.gh.queried ? ` · **${ghUnknownLine(r)}**` : ''}`);
   L.push('', '## Memory (account-wide)', '');
   for (const mem of m.memory) L.push(`- \`${mem.dirName}\`: ${mem.files.length} file(s)${mem.skipped.length ? `, ${mem.skipped.length} skipped (links/specials)` : ''}`);
@@ -239,15 +268,16 @@ function describeUnregistered(u) {
 /** "Unregistered work" section: worktrees and branches holding work that no live claim covers. */
 function renderUnregistered(m) {
   const L = ['## Unregistered work (worktrees and branches holding work no live fleet claim covers)', '',
-    'Blocking items hold work that exists nowhere else, or could not be measured. Claim each worktree from INSIDE it (a claim binds the worktree it is run from), commit and push it, or confirm with the user it can go; then re-run prepare. Receive re-checks these and refuses while a blocking one remains. Non-blocking items are listed so nothing is silent.', ''];
+    'Blocking items hold work that exists nowhere else; NOT MEASURED ones could not be read, so treat them as holding work. Claim each worktree from INSIDE it (a claim binds the worktree it is run from), commit and push it, or confirm with the user it can go; then re-run prepare. Receive re-checks these: it exits 3 while a blocking one remains, 5 when one is only not measured. Non-blocking items are listed so nothing is silent.', ''];
   const unreg = m.scope.repos.filter((r) => r.unregistered?.length || r.unregisteredUnknown);
   if (!unreg.length) L.push('- none', '');
   for (const r of unreg) {
     L.push(`### ${r.path}`, '');
     if (r.unregisteredUnknown) L.push(`- NOT MEASURED: ${r.unregisteredUnknown}`);
+    if (r.unprobed?.length) L.push(`- not probed (${r.unprobed.length}): ${cappedList(r.unprobed, UNPROBED_IN_MARKDOWN)}`);
     const items = r.unregistered ?? [];
     for (const u of items.filter(blocksHandover)) {
-      L.push(`- BLOCKING ${describeUnregistered(u)}`);
+      L.push(`- ${holdsKnownWork(u) ? 'BLOCKING' : 'NOT MEASURED'} ${describeUnregistered(u)}`);
       if (u.branch && u.worktree) L.push(`  - claim (from inside the worktree; replace the intent and paths): \`${claimCommand(u, r.fleetCli ?? m.fleetCommand, r.path)}\``);
     }
     for (const u of items.filter((x) => !blocksHandover(x))) L.push(`- not blocking: ${describeUnregistered(u)}`);
@@ -337,7 +367,8 @@ export function renderReceiveText(h) {
   for (const w of (h.waits ?? []).filter((x) => !x.onSwitch)) L.push(`  note: ${w.id} (${w.repo}) waits on human:${w.refs.join(', human:')} — not the human:account-switch token, so not unblocked by this receive`);
   for (const u of h.liveUnknown) L.push(`  LIVE STATE UNKNOWN in ${u.repo}: ${u.reason}`);
   for (const u of h.unregistered ?? []) {
-    if (u.unknown) L.push(`  UNREGISTERED WORK UNKNOWN in ${u.repo}: ${u.unknown}`);
+    if (u.unknown) L.push(`  UNREGISTERED WORK UNKNOWN in ${u.repo}: ${u.unknown}`, ...(u.unprobed?.length ? [`    not probed (${u.unprobed.length}): ${cappedList(u.unprobed, UNPROBED_IN_TEXT)}`] : []));
+    else if (blocksHandover(u) && !holdsKnownWork(u)) L.push(`  UNREGISTERED, NOT MEASURED: ${describeUnregistered(u).replace(/`/g, '')}; re-run once it can be read`);
     else if (blocksHandover(u)) L.push(`  UNREGISTERED WORK: ${describeUnregistered(u).replace(/`/g, '')}; claim it or settle it with the user`);
     else L.push(`  unregistered, not blocking: ${describeUnregistered(u).replace(/`/g, '')}`);
   }

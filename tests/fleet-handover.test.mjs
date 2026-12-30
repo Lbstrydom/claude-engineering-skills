@@ -253,7 +253,7 @@ describe('fleet handover — end to end through the CLI', () => {
     const tampered = json.replace(/\.json$/, '-incomplete.json');
     fs.writeFileSync(tampered, JSON.stringify(manifest));
     const r = f(['handover', 'receive', '--from', tampered], A);
-    assert.equal(r.status, 3, r.stdout);
+    assert.equal(r.status, 5, r.stdout);
     assert.match(r.json.text, /NOT measured at prepare/);
   });
 
@@ -268,7 +268,7 @@ describe('fleet handover — end to end through the CLI', () => {
     fs.writeFileSync(path.join(sessions, 'corrupt.json'), '{ not json');
     const r = runFleet(['handover', 'receive', '--from', prep.json.handover.json, '--json'], { cwd: fx.repo, env });
     assert.equal(r.json.handover.liveUnknown.length, 1, r.stdout);
-    assert.equal(r.status, 3, 'unknown live state is a human step, never a clean exit');
+    assert.equal(r.status, 5, 'unknown live state is not measured, never a clean exit');
     // control: the same receive with the registry intact is not unknown
     fs.rmSync(path.join(sessions, 'corrupt.json'), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     const ok = runFleet(['handover', 'receive', '--from', prep.json.handover.json, '--json'], { cwd: fx.repo, env });
@@ -415,7 +415,7 @@ describe('unregistered work — worktrees holding work no claim covers', () => {
     const A = seedConfig(tmpRoot('handover-acct-u8-'), { task: null });
     const notRepo = tmpRoot('handover-notrepo-');
     const prep = runFleet(['handover', 'prepare', '--winddown-waived', 'fixture: no coordinator context to write', '--repo', notRepo, '--json'], { cwd: fx.repo, env: envFor(A) });
-    assert.equal(prep.status, 3, prep.stdout);
+    assert.equal(prep.status, 5, prep.stdout);
     assert.match(prep.json.text, /NOT MEASURED in/);
     const md = fs.readFileSync(prep.json.handover.md, 'utf8');
     assert.ok(md.slice(md.indexOf('## Coordination prompt')).includes(`cwd "${notRepo}"`), 'the unmeasured repo still gets a coordinator');

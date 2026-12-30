@@ -108,10 +108,10 @@ export function resolveUpstream(cwd, base, trains = []) {
  *   `false`: each skipped branch is recorded in `changed` as `{queried:false, reason}`, never as an
  *   empty change set, and costs no git call.
  * @param {number|null} [args.deadlineAt] epoch ms; past it, per-branch merged evidence is not computed and reads
- *   incomplete (`known:false`). Omitted ⇒ unbounded, as before.
+ *   incomplete (`known:false`), and the worktree sweeps stop there too, naming `deadlineRemedy`. Omitted ⇒ unbounded, as before.
  * @returns {object} facts for `buildStatus`, plus `dir`
  */
-export function gatherFacts({ cwd, config, now, env = process.env, prs = true, patches = true, worktrees = true, cmd = 'fleet', checks = true, maxBranches, untracked = true, merged, uncommitted, deadlineAt = null, ghIdentity = 'declared' }) {
+export function gatherFacts({ cwd, config, now, env = process.env, prs = true, patches = true, worktrees = true, cmd = 'fleet', checks = true, maxBranches, untracked = true, merged, uncommitted, deadlineAt = null, deadlineRemedy = null, ghIdentity = 'declared' }) {
   if (ghIdentity !== 'declared' && ghIdentity !== 'ambient') throw new TypeError(`gatherFacts: ghIdentity must be 'declared' or 'ambient' (got ${JSON.stringify(ghIdentity)})`);
   const acct = ghIdentity === 'declared' ? ghEnvFor(config, env) : { env, account: null };
   env = acct.env;
@@ -162,8 +162,11 @@ export function gatherFacts({ cwd, config, now, env = process.env, prs = true, p
   const uncommittedWanted = uncommitted === undefined ? (untracked ? 'all' : false) : uncommitted;
   // ONE worktree-probe budget for both sweeps below (session worktrees first: that is overlap evidence), so a slow disk
   // costs one deadline + one timeout in total, never one per sweep. The per-call timeout is the operator's knob.
-  const probeBounds = cleanProbeBounds(env);
-  const probeDeadlineAt = Date.now() + probeBounds.deadlineMs;
+  const sweepBounds = cleanProbeBounds(env);
+  const sweepEnd = Date.now() + sweepBounds.deadlineMs;
+  const callerFirst = deadlineAt !== null && deadlineAt < sweepEnd;
+  const probeBounds = callerFirst ? { ...sweepBounds, remedy: deadlineRemedy } : sweepBounds;
+  const probeDeadlineAt = callerFirst ? deadlineAt : sweepEnd;
   const uncommittedFacts = uncommittedWanted === false ? {}
     : probeSessionWorktrees({ registry, worktreeList, branches: uncommittedWanted === 'all' ? null : uncommittedWanted, bounds: probeBounds, deadlineAt: probeDeadlineAt });
   return {
