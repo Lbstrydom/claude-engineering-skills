@@ -483,7 +483,8 @@ you saw. "Denied by preToolUse hook (hook errored)" on an ordinary edit means a 
 
 ## 5.1 Does the coordinator pulse work? (ten minutes, no capture needed)
 
-A background command woke an idle session in the Copilot and Claude runtimes on 2026-12-30, against a stand-in model. The
+On 2026-12-30, against a stand-in model, a finished background command woke an idle session in the Copilot and Claude
+runtimes, and `fleet watch` did so in Copilot. The
 VS Code window was not tested. The prose under test is
 [vscode-pulse.md](../../skills/fleet/references/vscode-pulse.md).
 

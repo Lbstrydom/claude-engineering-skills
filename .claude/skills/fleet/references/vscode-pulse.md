@@ -72,7 +72,8 @@ returns, so a silent hour is one turn. A worker sends about one message per phas
 ## Evidence, 2026-12-30
 
 - **Observed**, against a stand-in model: in both the Copilot and the Claude runtime a finished background command woke an
-  idle session. In Copilot, a detached one let the session report idle at once.
+  idle session. In Copilot, `fleet watch` run detached let the session report idle at
+  once; when a worker ran `ready`, a new turn started within 12 seconds and its input named the worker.
 - **Documented** (VS Code 1.151.1 source): a message opens a turn; the Claude host does not show a turn woken by a
   background command; the tool names above. Replies can get lost (microsoft/vscode 347909).
 - **Not tested**: the VS Code window itself. The manual check is in the host smoke runbook.
