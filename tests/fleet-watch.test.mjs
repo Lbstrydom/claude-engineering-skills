@@ -287,7 +287,7 @@ describe('a registry that cannot be read completely', () => {
     const start = await w.snapshot();
     bad(w);
     let polls = 0;
-    w.onSleep = () => { polls += 1; if (polls === 2) fs.rmSync(path.join(w.dir, 'sessions', 'bad.json')); };
+    w.onSleep = () => { polls += 1; if (polls === 2) fs.unlinkSync(path.join(w.dir, 'sessions', 'bad.json')); };
     assert.equal((await w.wait(start.cursor, { '--minutes': '1' })).outcome, 'limit');
   });
 
