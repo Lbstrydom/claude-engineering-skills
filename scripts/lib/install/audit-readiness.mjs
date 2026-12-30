@@ -19,6 +19,12 @@
  *   - `line endings:` — `probeEolHazard`, the autocrlf + no-`eol=lf` pair that
  *     breaks byte-identity tests in fresh worktrees.
  *
+ * **What an editor agent may see.** VS Code can start an agent without variables that only the launch
+ * environment carries, so a check run in a terminal can pass for a process that has no key, or that would
+ * pick a different provider (docs/plans/skills-on-vscode.md §2.2). `reportEditorView` recomputes the same
+ * answers from the files alone and warns where they differ: a cautious scenario, not an observation of any
+ * host. A warning, never a failure — the terminal route really works.
+ *
  * It never reads, copies or prints a `.env` value: the env object is the
  * runtime loader's own composition, and only presence/route names are reported.
  *
@@ -29,6 +35,8 @@
 import { buildAzureConfig } from '../config.mjs';
 import { resolveProviderAvailability } from '../provider-availability.mjs';
 import { probeEolHazard, EOL_FIX } from '../eol-hazard.mjs';
+import { composeEnvLayers } from '../load-shared-env.mjs';
+import { parseAuditRoute, AUDIT_ROUTE_VAR } from '../audit-route.mjs';
 
 /** The repo policy flag: `1` forbids offering a degraded (substitute) audit. */
 export const FORBID_DEGRADED_VAR = 'AUDIT_FORBID_DEGRADED';
@@ -61,12 +69,105 @@ export function resolveAuditRoute(env) {
   }
 }
 
+/** The variables that decide WHERE a request goes, per route. Compared in memory; only names are reported. */
+const DESTINATION_VARS = Object.freeze({
+  azure: ['AZURE_OPENAI_ENDPOINT', 'AZURE_OPENAI_GPT_DEPLOYMENT', 'AZURE_OPENAI_API_KEY', 'AZURE_OPENAI_API_VERSION',
+    'AZURE_FOUNDRY_CLAUDE_DEPLOYMENT', 'OPENAI_AUDIT_MODEL'],
+  public: ['OPENAI_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_AUDIT_MODEL'],
+});
+
+const ROUTE_VARS = Object.freeze([AUDIT_ROUTE_VAR, ...new Set([...DESTINATION_VARS.azure, ...DESTINATION_VARS.public])]);
+
+const EDITOR_FIX = `Put these settings in ${SHARED_ENV_HINT} (per-user, read by every checkout). `
+  + 'A repo .env outranks it, so change or remove the same names there. '
+  + `On a company Azure set-up, add ${AUDIT_ROUTE_VAR}=azure there too: audits then refuse any other provider.`;
+
+/** `AUDIT_ROUTE` as parsed, or `invalid` — never a throw, and never the raw value. */
+function parsedRoute(env) {
+  try { return parseAuditRoute(env); } catch { return 'invalid'; }
+}
+
+/**
+ * The env an agent would compose without the launch layer. A launch-only `DOTENV_CONFIG_PATH` chose which `.env`
+ * this process read, so then the layers are read again without it (`unpinned`); no way to do that is `null`.
+ */
+function filesView(layered, unpinned) {
+  let layers = layered;
+  if (layered.layers.inherited?.DOTENV_CONFIG_PATH !== undefined) {
+    if (!unpinned) return null;
+    layers = unpinned();
+  }
+  if (layers.errors?.length || layers.sharedPath === null) return null;
+  const { local = {}, shared = {} } = layers.layers;
+  return composeEnvLayers({ local, shared }).env;
+}
+
+/** Each difference between this process's answer and the files-only one, most serious first. */
+function editorDifferences(env, route, layered, files) {
+  const { inherited = {}, shared = {} } = layered.layers;
+  const differs = (names) => {
+    const list = names.filter((n) => (env[n] ?? '') !== (files[n] ?? ''));
+    return list.length ? `Differs: ${list.join(', ')}.` : '';
+  };
+  // The pin is named only as the cause of a real difference, never as a difference of its own.
+  const allVars = inherited.DOTENV_CONFIG_PATH === undefined ? ROUTE_VARS : ['DOTENV_CONFIG_PATH', ...ROUTE_VARS];
+  const found = [];
+  const other = resolveAuditRoute(files);
+  if (route.available && !other.available) {
+    found.push(['may have no audit route (VS Code can drop launch-only variables)', differs(allVars)]);
+  } else if (other.route === 'public' && (route.route === 'azure' || (!route.available && env.AZURE_OPENAI_ENDPOINT))) {
+    const where = (files.OPENAI_BASE_URL || '').trim() ? 'a custom OpenAI endpoint' : 'public OpenAI';
+    found.push([`could send audits to ${where} instead of Azure`, differs(allVars)]);
+  } else if (other.available && route.route !== other.route) {
+    found.push([`route may be ${other.route}, not ${route.route ?? 'none'}`, differs(allVars)]);
+  } else if (route.available) {
+    const destination = DESTINATION_VARS[route.route] ?? [];
+    const names = differs(destination) && differs([...allVars.filter((n) => n === 'DOTENV_CONFIG_PATH'), ...destination]);
+    if (names) found.push([`same route (${route.route}), but may use a different destination`, names]);
+  }
+  if (parsedRoute(shared) === 'azure' && parsedRoute(env) !== 'azure') {
+    const layer = inherited[AUDIT_ROUTE_VAR] !== undefined ? 'launch environment' : '.env';
+    found.push([`${AUDIT_ROUTE_VAR}=azure in ${SHARED_ENV_HINT} is overridden by the ${layer}`,
+      'The higher layer wins on purpose; remove it there if the company rule should apply.']);
+  }
+  if (degradedAuditsForbidden(env) && !degradedAuditsForbidden(files)) {
+    found.push([`${FORBID_DEGRADED_VAR}=1 may be lost`, 'It is set only in the launch environment.']);
+  } else if (!degradedAuditsForbidden(env) && degradedAuditsForbidden(files)) {
+    found.push([`${FORBID_DEGRADED_VAR}=1 may apply in VS Code only`, 'The launch environment overrides it here.']);
+  }
+  return found;
+}
+
+/**
+ * Warn, on ONE line, where the files alone would give an agent a different answer from this process.
+ * @param {Record<string,string|undefined>} env - what this process sees
+ * @param {ReturnType<typeof resolveAuditRoute>} route - the answer for `env`
+ * @param {{layers: {inherited: object, local: object, shared: object}, errors?: Array<{layer: string, path: string, error: string}>, sharedPath?: string|null}|undefined} layered - `readEnvLayers` output
+ * @param {(() => object)|undefined} unpinned - `readEnvLayers` again with an empty launch layer
+ * @param {import('../doctor/report.mjs').Report} report
+ */
+function reportEditorView(env, route, layered, unpinned, report) {
+  const unmeasured = (why) => report.info('editor agent: not measured', why);
+  if (!layered?.layers) return unmeasured('the env layers were not supplied');
+  if (layered.errors?.length) {
+    return unmeasured(`could not read ${layered.errors.map((e) => `${e.path} (${e.error})`).join(', ')}`);
+  }
+  if (layered.sharedPath === null) return unmeasured('the shared layer is switched off for this process');
+  const files = filesView(layered, unpinned);
+  if (!files) return unmeasured('the files could not be read without the DOTENV_CONFIG_PATH pin');
+  const [first, ...rest] = editorDifferences(env, route, layered, files);
+  if (first) {
+    report.warn(`editor agent: ${first[0]}`, [first[1], ...rest.map(([label, detail]) => `Also: ${label}. ${detail}`)].filter(Boolean).join(' '), EDITOR_FIX);
+  }
+  return undefined;
+}
+
 /**
  * Append the readiness section to a check-setup / doctor report.
  * @param {Record<string,string|undefined>} env
  * @param {import('../doctor/report.mjs').Report} report
  * @param {string} repoPath
- * @param {{probeEol?: typeof probeEolHazard}} [io]
+ * @param {{probeEol?: typeof probeEolHazard, layers?: object, unpinned?: () => object}} [io]
  */
 export function checkAuditReadiness(env, report, repoPath, io = {}) {
   report.section('Audit readiness (before any spend)');
@@ -84,6 +185,7 @@ export function checkAuditReadiness(env, report, repoPath, io = {}) {
   } else {
     report.info('degraded audits: allowed', `set ${FORBID_DEGRADED_VAR}=1 to stop at AUDIT_NOT_RUN instead of offering the substitute`);
   }
+  reportEditorView(env, route, io.layers, io.unpinned, report);
   const eol = (io.probeEol ?? probeEolHazard)(repoPath);
   if (!eol.measured) report.info('line endings: not measured', eol.reason || '');
   else if (eol.hazard) report.warn('line endings: CRLF hazard', eol.reason, EOL_FIX);

@@ -109,6 +109,25 @@ describe('openai-audit.mjs honours AUDIT_ROUTE (emitted requests, two local serv
     assert.deepEqual([r.pubHits, r.azHits], [[], []]);
   });
 
+  it('AUDIT_ROUTE=azure with no Azure settings and a public key present: exit 1, zero requests to either server', async () => {
+    const r = await runAudit({ AUDIT_ROUTE: 'azure', OPENAI_API_KEY: 'sk-route-test', AZURE_OPENAI_ENDPOINT: undefined, AZURE_OPENAI_API_KEY: undefined, AZURE_OPENAI_GPT_DEPLOYMENT: undefined });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /no GPT route — AUDIT_ROUTE=azure/);
+    assert.deepEqual([r.pubHits, r.azHits], [[], []]);
+  });
+
+  it('AUDIT_ROUTE=azure read from the SHARED file, no Azure settings, a public key beside it: exit 1, zero requests', async () => {
+    const shared = path.join(tmp, '.audit-loop.env');
+    fs.writeFileSync(shared, 'AUDIT_ROUTE=azure\nOPENAI_API_KEY=sk-route-test\n');
+    try {
+      const none = undefined;
+      const r = await runAudit({ AUDIT_LOOP_DISABLE_SHARED: none, AUDIT_ROUTE: none, OPENAI_API_KEY: none, AZURE_OPENAI_ENDPOINT: none, AZURE_OPENAI_API_KEY: none, AZURE_OPENAI_GPT_DEPLOYMENT: none });
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /no GPT route — AUDIT_ROUTE=azure/);
+      assert.deepEqual([r.pubHits, r.azHits], [[], []]);
+    } finally { fs.rmSync(shared, { force: true }); }
+  });
+
   it('the route line never carries the key value', async () => {
     const key = 'sk-route-test-SECRETVALUE-7f3a9c';
     const r = await runAudit({ AUDIT_ROUTE: 'direct', OPENAI_API_KEY: key });

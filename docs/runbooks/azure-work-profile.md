@@ -103,6 +103,18 @@ key the worktree overrides. An `.env` above the repo root is still never read, a
 empty `AUDIT_DB_URL=` in the worktree still means "cloud off", and an
 operator-set `DOTENV_CONFIG_PATH` still loads exactly one file. The DB settings travel as one bundle: a worktree that names a DSN (set or blank) takes none of the main file's DB keys. A discovered `.env` that cannot be read stops an audit (exit 1, the path and error code named) rather than letting a lower layer's key stand in.
 
+## VS Code users: keep the settings in the shared file
+
+VS Code can start an agent without variables that exist only in Windows or in the terminal that
+launched it, and which ones it drops differs by harness. So put the keys, the Azure settings,
+`AUDIT_ROUTE` and `AUDIT_FORBID_DEGRADED` in **`~/.audit-loop.env`**, which every process reads.
+On a company set-up add **`AUDIT_ROUTE=azure`** there: if the Azure settings are then missing, the audit
+refuses to run instead of using a public key. That rule is only as strong as its layer: the launch
+environment and a repo `.env` both outrank the shared file, and `AUDIT_LOOP_DISABLE_SHARED=1` turns
+the shared file off. `node scripts/check-setup.mjs` warns (`editor agent: …`)
+when the files alone would answer differently from your terminal. That is a cautious comparison, not a
+reading of what VS Code does.
+
 ## Setup
 
 ### 1. Provide credentials

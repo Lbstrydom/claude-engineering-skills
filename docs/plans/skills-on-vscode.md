@@ -161,7 +161,7 @@ owns the route and policy lines. `evaluateHostEnv` on the sibling branch judges 
 
 | PR | Waits for | Why |
 |---|---|---|
-| 1 | nothing now: sibling PR 1 merged as #770 | both edit `scripts/lib/doctor/probes.mjs` |
+| 1 | nothing now: sibling PR 1 merged as #770 | PR 1 ended up not editing the doctor |
 | 2 | — | |
 | 3 | PR 2 | README points at the host-tools reference |
 | 4 | — | its text stands alone |
@@ -220,7 +220,7 @@ what a given host removes; hosts keep different subsets (§1.3). It asks the **s
 - It is a warning, because the terminal route really works and command-line users must see no new failure. Variable names only, never values.
 - Values a parent process injected from a file carry an injection record. The files-only view is composed from the file layers themselves, so such values do not count as launch-only.
 - If a key file cannot be read, the line says "not measured" and never "same".
-- When the layers are not supplied, as today for the doctor's caller, the doctor adapter passes them too; a missing view prints "not measured".
+- A caller that supplies no layers gets "not measured". **The doctor is not such a caller and is left alone** (corrected during the build, 2026-12-30): its adapter `evaluateAuditSetup` runs only the API-key checks, never this readiness section, so it prints neither line. The warning is `check-setup`'s; `probes.mjs` is not edited.
 - `scripts/check-setup.mjs` has 998 lines and a 1,000-line ceiling, so the logic lives in `scripts/lib/install/audit-readiness.mjs` and the caller changes in place. The false `.env` line becomes
   "not in this folder (keys can also come from ~/.audit-loop.env)".
 - Docs: `docs/runbooks/azure-work-profile.md` and `docs/reference/environment-variables.md` say that VS Code users keep keys, Azure settings, `AUDIT_ROUTE` and
@@ -316,7 +316,7 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
 ### 7b. Phases (one PR each, each under about 500 changed lines)
 
 **Phase 1 — keys and provider**: compare the two views; correct the false line; say where settings live. Files: `tests/audit-route-entrypoint.test.mjs` (modify), `scripts/lib/install/audit-readiness.mjs` (modify), `scripts/check-setup.mjs` (modify),
-`scripts/lib/doctor/probes.mjs` (modify), `tests/audit-readiness.test.mjs` (modify), `docs/runbooks/azure-work-profile.md` (modify), `docs/reference/environment-variables.md` (modify).
+`tests/audit-readiness.test.mjs` (modify), `tests/audit-route-entrypoint.test.mjs` (modify), `docs/runbooks/azure-work-profile.md` (modify), `docs/reference/environment-variables.md` (modify).
 
 **Phase 2 — host tools and long runs**: the shared reference and five pointers. Files: `docs/audit/shared-references/host-tools.md` (create), `scripts/sync-shared-audit-refs.mjs` (modify), `skills/audit-plan/SKILL.md` (modify),
 `skills/audit-code/SKILL.md` (modify), `skills/cycle/SKILL.md` (modify), `skills/brainstorm/SKILL.md` (modify), `skills/ship-checked/SKILL.md` (modify), `tests/host-tools-reference.test.mjs` (create), `tests/host-tools-powershell-flow.test.mjs` (create), `tests/run-heartbeat.test.mjs` (modify).
@@ -338,7 +338,7 @@ removes as much as it adds. Files: `docs/audit/shared-references/browser-tool-de
 
 | Risk | Answer |
 |---|---|
-| The warning annoys people who never use VS Code | One line, never a failure, and only when the two views differ |
+| The warning annoys people who never use VS Code | One line, never a failure; only when the two views differ, or a higher layer overrides the shared file's `AUDIT_ROUTE=azure` |
 | Advice rests on code reading, not a live session | Labels say so; Part A comes before PR 5, Part B follows each PR, and the results correct the tables |
 | Clash with the sibling session | The order in §1.4 |
 | Background advice makes Claude Code worse | Its column restates current practice |
