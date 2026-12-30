@@ -1,6 +1,6 @@
 # Plan: make the 18 skills work for people who only have VS Code
 - **Date**: 2026-12-30
-- **Status**: Draft — nothing is built until Louis approves the ranked list in §2.1
+- **Status**: Approved — Louis said yes to all five fixes in this order (2026-12-30, relayed by the coordinator session)
 - **Author**: Claude + Louis
 - **Scope**: backend (skill prose, docs, one setup check, consumer sync; no UI)
 - **Target domain(s)**: `docs`, `install`, `shared-lib`, `skills-content`
@@ -13,10 +13,11 @@
 
 - [x] Findings for all 18 skills (2026-12-30 22:30)
 - [x] Plan audited: three GPT rounds, then the final review (2026-12-30)
-- [ ] Louis approves the ranked list
+- [x] Louis approves the ranked list (2026-12-30, relayed by the coordinator session)
+- [x] Plan re-checked against the merged hooks work, #770 (2026-12-30)
 - [ ] PR 1 to PR 5
 
-**Stopping point**: findings and audited plan written; waiting for Louis's answer; no fix is built.
+**Stopping point**: findings and audited plan written; PR 1 is next; no fix is built.
 
 ## Surprises & Discoveries
 
@@ -34,6 +35,8 @@
 - **D3 — the setup check compares two views; the audit does not guess.** A stripped process cannot know what was removed, so a runtime
   guess would be wrong for ordinary public-key users. Rejected: refusing every public route inside VS Code.
 - **D5 — reuse the run journal for long audits.** Rejected: a new process tracker, and advice to look for processes by hand.
+- **D6 — #770 changes nothing in the ranking.** It covers missing Windows variables and hooks (`skills/fleet/references/vscode-hooks.md`). README's VS Code section (PR 3) links to its workaround instead of repeating it;
+  that workaround must never carry a key, so keys still belong in the shared file (PR 1).
 - **D4 — one host-tools reference, not host branches in each skill.** Rejected: "if Copilot, if Claude" text in 18 files that sit within
   about 600 characters of their 12,000 cap.
 
@@ -158,7 +161,7 @@ owns the route and policy lines. `evaluateHostEnv` on the sibling branch judges 
 
 | PR | Waits for | Why |
 |---|---|---|
-| 1 | sibling PR 1 | both edit `scripts/lib/doctor/probes.mjs` |
+| 1 | nothing now: sibling PR 1 merged as #770 | both edit `scripts/lib/doctor/probes.mjs` |
 | 2 | — | |
 | 3 | PR 2 | README points at the host-tools reference |
 | 4 | — | its text stands alone |
@@ -258,7 +261,7 @@ One new canonical file, `docs/audit/shared-references/host-tools.md`, copied by 
    `.audit/` files named by the session id, plus the session id in the kick-off line the user sees.
    The few remaining bash-only lines get their meaning in words beside them: `BASE` is the `--base` chosen for round 1 if there was one, kept for every round; otherwise today's default, `HEAD` when
    `git status --porcelain` prints anything and `HEAD~1` when not (which base to choose is `/audit-code`'s existing rule and does not change here); the untracked-file patch step is
-   run in Git Bash. Find Git Bash next to `git --exec-path` (`…/Git/bin/bash.exe`), quote the path, and never use the `bash` on PATH, which can be WSL. If it is not there, say so, list the untracked files, and ask the user to
+   run in Git Bash. Find Git Bash with `node scripts/doctor.mjs --only machine/host-env`, which #770 added and which prints its path; quote the path, and never use the `bash` on PATH, which can be WSL. If it is not there, say so, list the untracked files, and ask the user to
    stage them or install Git for Windows; do not run round 2 with a partial patch.
 
 **Command flows this must cover** (traced in `skills/audit-plan/SKILL.md` and `skills/audit-code/SKILL.md`): session id → round 1 → triage file → ledger → round 2 with ledger (and patch, for code) → transcript → final review. Each link passes a file under

@@ -76,7 +76,7 @@ This is the list to read when asking "what is in flight?".
 | [Ship record catch-up — /ship's RECORD half without its PUSH/MERGE authority](./ship-record-catchup.md) | `In Progress` |  |
 | [Ship trains — batched, impact-based `/ship --train`](./ship-trains.md) | `Approved` |  |
 | [Spine restructure of the 13 oversized skills + a hard SKILL.md cap](./skill-spine-restructure.md) | `Approved` |  |
-| [make the 18 skills work for people who only have VS Code](./skills-on-vscode.md) | `Draft` | nothing is built until Louis approves the ranked list in §2.1 |
+| [make the 18 skills work for people who only have VS Code](./skills-on-vscode.md) | `Approved` | Louis said yes to all five fixes in this order (2026-12-30, relayed by the coordinator session) |
 | [a reversible trial of slim Claude instructions and a shorter Gemini review input](./slim-instructions-trial.md) | `Draft` | (audited 2026-12-17, updated the same day after the longer tests; planning only). Louis answered §10 on… |
 | [Solo-control hardening — pre-existing defects PR #413's audit found but did not touch](./solo-control-hardening.md) | `In Progress` | fixes implemented; audit and merge pending |
 | [Solo-control / model-eval leads — triage and fixes (2026-11-22)](./solo-control-leads-2026-11-22.md) | `In Progress` | fixes implemented; audit and merge pending |
