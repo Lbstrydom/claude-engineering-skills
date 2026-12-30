@@ -12,10 +12,11 @@
 ## Progress
 
 - [x] Findings for all 18 skills (2026-12-30 22:30)
+- [x] Plan audited: three GPT rounds, then the final review (2026-12-30)
 - [ ] Louis approves the ranked list
 - [ ] PR 1 to PR 5
 
-**Stopping point**: findings and plan written; no fix is built.
+**Stopping point**: findings and audited plan written; waiting for Louis's answer; no fix is built.
 
 ## Surprises & Discoveries
 
@@ -32,6 +33,7 @@
   The rest of that decision stands: no `.github/skills/`, `.github/hooks/`, `.github/prompts/` or `copilot-instructions.md`.
 - **D3 — the setup check compares two views; the audit does not guess.** A stripped process cannot know what was removed, so a runtime
   guess would be wrong for ordinary public-key users. Rejected: refusing every public route inside VS Code.
+- **D5 — reuse the run journal for long audits.** Rejected: a new process tracker, and advice to look for processes by hand.
 - **D4 — one host-tools reference, not host branches in each skill.** Rejected: "if Copilot, if Claude" text in 18 files that sit within
   about 600 characters of their 12,000 cap.
 
@@ -48,11 +50,13 @@ retirement pass (§2.4). Resume with `node scripts/plan-record.mjs resume --plan
 
 **Type of work:** tooling and instructions. **Outcomes, in plain words:**
 
-1. A VS Code user who set up keys wrongly for VS Code is told so before an audit runs, and a company user's code never moves to a
-   different provider without a warning. Check: the setup check warns in both cases; a test fails without the change.
+1. A VS Code user can see, before any code is sent, which provider an audit will use, and the setup check says when VS Code could get a
+   different answer from the terminal. A company that writes `AUDIT_ROUTE=azure` in its key file gets a refusal instead of another
+   provider, unless someone sets a different `AUDIT_ROUTE` in the repo's `.env` or the launch environment, which wins on purpose and is reported.
+   Without that setting no tool can know which provider was intended, and the docs say so. Check: tests in §9.1, one of which counts zero requests sent.
 2. A VS Code user can follow README from nothing to a finished audit, and a long audit is neither reported as failed nor started twice. Check:
-   Louis's manual check (§9.2), steps 1 to 4.
-3. A VS Code user can pick a ready-made Coordinator or Worker agent. Check: manual check step 6.
+   manual checks B2 and B3 (§9.2), run after the changes.
+3. A VS Code user can pick a ready-made Coordinator or Worker agent. Check: manual check B5.
 
 ### 1.1 How to read the evidence
 
@@ -150,7 +154,17 @@ Sync: `EDITOR_FILES` (`scripts/lib/sync-inventory.mjs:334`) → destination map 
 **Neighbourhood considered** (index verified): `checkAuditSupabase` is the one `precedent`, for shape only. The new check **extends** `checkAuditReadiness`, which already
 owns the route and policy lines. `evaluateHostEnv` on the sibling branch judges the process it runs in; it cannot see K1 to K3 from the user's terminal.
 
-**Execution order:** PR 1 to 4 are independent. PR 5 depends on the sibling's PR 3 and on step 5 of the manual check.
+**Execution order** (the only statement of it):
+
+| PR | Waits for | Why |
+|---|---|---|
+| 1 | sibling PR 1 | both edit `scripts/lib/doctor/probes.mjs` |
+| 2 | — | |
+| 3 | PR 2 | README points at the host-tools reference |
+| 4 | — | its text stands alone |
+| 5 | sibling PR 3, PR 2, and manual check A3 | fleet files, the reference, and which agent folders are read |
+
+Each PR must be correct on the `main` it merges into; none links to a file that is not there yet.
 
 ## 2. Proposed changes
 
@@ -181,14 +195,23 @@ graph LR
 
 ### 2.2 PR 1 — keys and provider
 
-`checkAuditReadiness` gains an optional `filesOnlyEnv`: the same layers without the launch layer. It asks the **same** route function for both views.
+**The durable policy already exists**: `AUDIT_ROUTE=azure` in the key file is read by the audit process itself and checked before it sends anything. PR 1 makes it the documented step for
+every company set-up, adds the missing test (that setting, no Azure settings, a public key present → exit 1 and **zero requests**), and adds the warning below for people who have not set it.
+
+**Precedence, unchanged and now written down:** launch environment, then the repo's `.env`, then `~/.audit-loop.env`. A different `AUDIT_ROUTE` in a higher layer is a deliberate choice by whoever set it, so
+it is not refused; the check WARNs "`AUDIT_ROUTE=azure` in the shared file is overridden by …" and names the layer. Rejected: making the shared file win, because the same rule serves every other setting and
+people use it to run one audit differently.
+
+`checkAuditReadiness` gains an optional `filesOnlyEnv`: the same layers without the launch layer. This is a **cautious scenario** ("nothing set outside your files reaches the agent"), not a claim about
+what a given host removes; hosts keep different subsets (§1.3). It asks the **same** route function for both views, then compares a short fixed list of variables that decide the destination.
 
 | Full view | Files-only view | Result |
 |---|---|---|
-| a route | same route | no extra line |
+| a route | same route, same destination variables | no extra line |
 | a route | none | WARN: "An agent in VS Code may have no audit key" |
-| `azure` | `public` | WARN: "An agent in VS Code would send audits to public OpenAI instead of Azure"; fix: put the Azure settings **and** `AUDIT_ROUTE=azure` in the shared file |
-| any other difference | — | WARN naming both routes |
+| `azure` | `public` | WARN: "An agent in VS Code could send audits to public OpenAI instead of Azure"; fix: put the Azure settings **and** `AUDIT_ROUTE=azure` in the shared file |
+| any other route difference | — | WARN naming both routes |
+| a route | same route, a destination variable differs | WARN naming the variable only: Azure endpoint, GPT or Claude deployment, `OPENAI_BASE_URL`, the audit model, or which credential is used |
 | policy flag on | policy flag off | WARN: the rule is lost in VS Code |
 
 - It is a warning, because the terminal route really works and command-line users must see no new failure. Variable names only, never values.
@@ -201,7 +224,8 @@ graph LR
   `AUDIT_FORBID_DEGRADED` in the shared file.
 
 **Security.** This closes a path where source code can reach a provider the user did not choose. It adds no reader of secrets: the layers are already loaded in this process.
-The limit is stated in the docs: it warns only if someone runs the check. `AUDIT_ROUTE=azure` in the file is the setting that refuses at audit time.
+Values are compared in memory and never printed, as `scripts/lib/audit-route-line.mjs` already does. The docs state the limit: the warning appears only if someone runs the check, while
+`AUDIT_ROUTE=azure` in the file refuses at audit time.
 
 ### 2.3 PR 2 — host tools and long runs
 
@@ -209,11 +233,36 @@ One new canonical file, `docs/audit/shared-references/host-tools.md`, copied by 
 
 1. **A role table**: ask the user, start a subagent, open another skill, write a file, run in the background, wait for the finish. Columns: Claude Code, Claude in VS Code, Copilot. Each cell has an
    evidence label. A role the host lacks says what to do instead; for "open another skill" it is "read that skill's `SKILL.md` and follow it".
-2. **Long commands**: start audits and final reviews in the background. Tell the user it has started and usually takes 2 to 9 minutes. "Timed out" means the tool stopped waiting, **not** that the audit
-   failed: check whether the process still runs and whether the `--out` file exists before anything else. Never start a second run while the first may be alive.
-3. **Show the route line** from the log as soon as it is there, and stop if it is not the provider the user expects.
-4. **Windows**: fenced `bash` blocks need Git Bash. In PowerShell, save the block to a file under `.audit/` and run that file with Git's `bash.exe`, not the `bash` on PATH, which can be WSL. Variables do not
-   carry over between separate runs, so set them in the same file.
+2. **Provider first**: before the first audit in a chat, run `node scripts/check-setup.mjs` in the agent's own shell and show the user its `audit route:` line. This sends no code. Stop if it is not the provider they expect.
+   **Then bind every later command to that answer**, because a chat can lose or regain variables between commands. Set `AUDIT_ROUTE` in the command itself, `azure` for an Azure answer or `direct` for a public one: `AUDIT_ROUTE=azure node …` in
+   bash; in PowerShell `$old=$env:AUDIT_ROUTE; try { $env:AUDIT_ROUTE='azure'; node … } finally { $env:AUDIT_ROUTE=$old }`, which leaves the terminal as it was, also after a failure (obs). It is the highest layer, and
+   the audit already checks it before sending anything: `azure` never uses a public provider and `direct` never uses Azure. If the
+   route has changed since, the command refuses; run the check again and ask the user again. No new code is needed. This binds the GPT audit commands. The final review is bound the same way only when the user has chosen `AUDIT_ROUTE` themselves; otherwise a company on Azure GPT with Gemini as its reviewer would be refused. Its own route line is shown instead.
+   *Accepted limit:* it binds the provider, not the exact Azure address. The address changes only if someone edits it, or if launch and file disagree, which PR 1 warns about.
+3. **Long commands** use the run journal that exists today, `scripts/run-heartbeat.mjs`; no new code:
+   `node scripts/run-heartbeat.mjs run --run-id audit-plan-123-r1-a1 --stale-after 900 -- node scripts/openai-audit.mjs plan …`, started in the background.
+
+   | Question | Answer from the journal |
+   |---|---|
+   | Which run is this? | The run id is the audit's session id, the round and the **attempt** (`…-r1-a1`); the result and log files carry the session id and round, so an old file cannot be mistaken for this run's |
+   | Can a second one start by accident? | No: a used id is refused and nothing is started (obs) |
+   | "Timed out", or the chat was reopened | `run-heartbeat.mjs check --run-id …`: RUNNING, ENDED_OK, ENDED_FAILED with the exit code (obs), STALE or UNKNOWN |
+   | ENDED_OK | read the result file |
+   | ENDED_FAILED, or ENDED_OK without a result file | show the log's last lines. A retry is the **same round** with the next attempt number (`-a2`), and the user is told it may cost again |
+   | When may the next round start? | only when this round has a readable result file and its ledger entries are written; a half-written file is moved aside, never used |
+   | STALE or UNKNOWN | never healthy and never "start again": show the state and process id, and ask the user |
+
+   Tell the user when it starts that 2 to 9 minutes is usual. Two people or chats auditing the same plan have different session ids; that is reported by `/fleet`, not prevented here.
+4. **Windows, without needing Bash**: shell variables may or may not survive between an agent's separate commands, so nothing may rely on them. So the reference tells the agent to **write literal values into each command** (session id, plan path,
+   round) instead of `$SID`. The audit, journal and review commands are then plain `node …` lines, and `2>` redirection works in PowerShell too (obs). State that must survive lives where it does today: the
+   `.audit/` files named by the session id, plus the session id in the kick-off line the user sees.
+   The few remaining bash-only lines get their meaning in words beside them: `BASE` is the `--base` chosen for round 1 if there was one, kept for every round; otherwise today's default, `HEAD` when
+   `git status --porcelain` prints anything and `HEAD~1` when not (which base to choose is `/audit-code`'s existing rule and does not change here); the untracked-file patch step is
+   run in Git Bash. Find Git Bash next to `git --exec-path` (`…/Git/bin/bash.exe`), quote the path, and never use the `bash` on PATH, which can be WSL. If it is not there, say so, list the untracked files, and ask the user to
+   stage them or install Git for Windows; do not run round 2 with a partial patch.
+
+**Command flows this must cover** (traced in `skills/audit-plan/SKILL.md` and `skills/audit-code/SKILL.md`): session id → round 1 → triage file → ledger → round 2 with ledger (and patch, for code) → transcript → final review. Each link passes a file under
+`.audit/` or a literal value, so none needs a live shell.
 
 Each of the five skills points to it from its first command step. Skill files are 64 to 408 characters below the cap, so each pointer replaces existing words; no cap is raised. Desktop and command-line behaviour stays
 the same: the Claude Code column describes what they already do. `skills/fleet/**` is the sibling's until its PRs merge; the one-line VS Code note for
@@ -232,7 +281,14 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
 - **Next steps.** The Copilot files may list `handoffs` (Coordinator → Worker, Worker → Coordinator). VS Code turns these into buttons only when `chat.agentHost.handoffs.enabled` is on; it is off by default (code). So each
   body also ends with "say the next step in one plain sentence", which works with the setting off. No approval ever travels through a handoff.
 - **Name collisions.** The bundled Copilot runtime contains the paths of both agent folders (code); whether it lists agents from `.claude/agents/` is untested. The names therefore differ between hosts, which
-  keeps the rule in `docs/reference/skill-surface-ownership.md` that one name never sits in two discovered roots. **If manual check step 5 shows Copilot listing the Claude ones, PR 5 ships `.claude/agents/` only**, and the `.github/agents/` files are not created.
+  keeps the rule in `docs/reference/skill-surface-ownership.md` that one name never sits in two discovered roots. **If manual check A3 shows Copilot listing the Claude ones, PR 5 ships `.claude/agents/` only**. A3 is a precondition of PR 5: its recorded answer picks one row, and the plan is edited to that row before building.
+
+  | A3 result | Files shipped and synced | Path map and retirement | What the test expects |
+  |---|---|---|---|
+  | Copilot does **not** list the Claude agent | all four | both folders, `ces-*` only | four files, four different names |
+  | Copilot **does** list it | the two `.claude/agents/` files, named `ces-coordinator.md` and `ces-worker.md`, without `handoffs` | `.claude/agents/ces-*` only | two files; no `ces-*` file under `.github/agents/` |
+  | Not checked | nothing: PR 5 waits | — | — |
+
 - **Retired surfaces.** These are agents, not skills. `.github/skills/`, `.github/prompts/`, `.agents/skills/` and `~/.claude/skills/` stay retired; `docs/reference/skill-surface-ownership.md` gains a short section saying so and naming the two agent folders.
 - **Delivery.** Add the exact files (not whole folders) to `scripts/lib/sync-inventory.mjs`, and both folders to the "stays at the same path" list in `scripts/lib/sync-path-map.mjs`. The `ces-` prefix keeps clear of a consumer's own agents, and an
   existing unowned file is refused by the current collision check. Retirement covers only `ces-*` paths that the manifest owns. `scripts/sync-to-repos.mjs` is at its size ceiling, so the prefix list is moved into
@@ -242,7 +298,7 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
 
 - **Band-aid:** a README paragraph about keys. The check would still say PASS.
 - **Over-engineered:** a host-detection layer, per-host copies of every skill, or an extension.
-- **Chosen:** one comparison in an existing check, one shared reference and four short agent files. Each serves a finding above.
+- **Chosen:** one comparison in an existing check, one shared reference and four short agent files; the run journal is reused as it is. Each serves a finding above.
 
 **Manual or scripted:** by hand. There are five pointer edits, and the existing sync script makes the copies.
 
@@ -256,19 +312,20 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
 
 ### 7b. Phases (one PR each, each under about 500 changed lines)
 
-**Phase 1 — keys and provider**: compare the two views; correct the false line; say where settings live. Files: `scripts/lib/install/audit-readiness.mjs` (modify), `scripts/check-setup.mjs` (modify),
+**Phase 1 — keys and provider**: compare the two views; correct the false line; say where settings live. Files: `tests/audit-route-entrypoint.test.mjs` (modify), `scripts/lib/install/audit-readiness.mjs` (modify), `scripts/check-setup.mjs` (modify),
 `scripts/lib/doctor/probes.mjs` (modify), `tests/audit-readiness.test.mjs` (modify), `docs/runbooks/azure-work-profile.md` (modify), `docs/reference/environment-variables.md` (modify).
 
 **Phase 2 — host tools and long runs**: the shared reference and five pointers. Files: `docs/audit/shared-references/host-tools.md` (create), `scripts/sync-shared-audit-refs.mjs` (modify), `skills/audit-plan/SKILL.md` (modify),
-`skills/audit-code/SKILL.md` (modify), `skills/cycle/SKILL.md` (modify), `skills/brainstorm/SKILL.md` (modify), `skills/ship-checked/SKILL.md` (modify), `tests/host-tools-reference.test.mjs` (create).
+`skills/audit-code/SKILL.md` (modify), `skills/cycle/SKILL.md` (modify), `skills/brainstorm/SKILL.md` (modify), `skills/ship-checked/SKILL.md` (modify), `tests/host-tools-reference.test.mjs` (create), `tests/host-tools-powershell-flow.test.mjs` (create), `tests/run-heartbeat.test.mjs` (modify).
 
 **Phase 3 — first-run path**: a short "VS Code" section, then stale claims and small wording. Files: `README.md` (modify), `docs/runbooks/mcp-tooling.md` (modify), `docs/reference/skill-surface-ownership.md` (modify),
-`skills/skills/SKILL.md` (modify), `skills/harness-retro/SKILL.md` (modify).
+`skills/skills/SKILL.md` (modify), `skills/harness-retro/SKILL.md` (modify), `skills/brainstorm/SKILL.md` (modify: the heading names the model
+that is really answering, and a GPT host is not counted as an independent view beside OpenAI's).
 
 **Phase 4 — browser tools**: fill the VS Code column, with `runPlaywrightCode` running `page.evaluate` as the page-JavaScript route; say what to do when Playwright MCP times out. The file is over the size limit, so it must not grow: the edit
 removes as much as it adds. Files: `docs/audit/shared-references/browser-tool-detection.md` (modify), `tests/browser-driver-mapping.test.mjs` (create).
 
-**Phase 5 — agents**: §2.4. Files: `.github/agents/ces-coordinator.agent.md` (create), `.github/agents/ces-worker.agent.md` (create), `.claude/agents/ces-coordinator-claude.md` (create), `.claude/agents/ces-worker-claude.md` (create),
+**Phase 5 — agents**: §2.4; the list is for the first row of the A3 table, and the second row drops both `.github/agents/` files. Files: `.github/agents/ces-coordinator.agent.md` (create), `.github/agents/ces-worker.agent.md` (create), `.claude/agents/ces-coordinator-claude.md` (create), `.claude/agents/ces-worker-claude.md` (create),
 `scripts/lib/sync-inventory.mjs` (modify), `scripts/lib/sync-path-map.mjs` (modify), `scripts/sync-to-repos.mjs` (modify), `docs/reference/skill-surface-ownership.md` (modify), `skills/fleet/references/background-runs.md` (modify),
 `tests/agent-files.test.mjs` (create), `tests/sync-path-map.test.mjs` (modify).
 
@@ -279,8 +336,8 @@ removes as much as it adds. Files: `docs/audit/shared-references/browser-tool-de
 | Risk | Answer |
 |---|---|
 | The warning annoys people who never use VS Code | One line, never a failure, and only when the two views differ |
-| Advice rests on code reading, not a live session | Labels say so; the manual check comes before PR 5 and its results correct the tables |
-| Clash with the sibling session | PR 1 touches `scripts/lib/doctor/probes.mjs`, which the sibling also edits: it waits for the sibling's PR 1 to merge. Fleet files wait for its PR 3 |
+| Advice rests on code reading, not a live session | Labels say so; Part A comes before PR 5, Part B follows each PR, and the results correct the tables |
+| Clash with the sibling session | The order in §1.4 |
 | Background advice makes Claude Code worse | Its column restates current practice |
 
 **Deferred until after the tooling freeze (2027-01-25):** packaging CES as a VS Code plugin; a fleet board inside chat; `/harness-retro` for Copilot chats (needs a privacy decision first).
@@ -298,30 +355,55 @@ Every new test is run once against the old code and must fail for the stated rea
 | Azure in the launch layer, public key in the file | red test | WARN contains "public OpenAI"; adding `AUDIT_ROUTE=azure` to the file changes it to the "no key" warning |
 | Policy flag in the launch layer only | red test | WARN |
 | Everything in files | negative control | no new line |
+| Same route, different endpoint, deployment, base address or credential variable | red test per variable | WARN names the variable; its value does not appear |
+| Only some launch variables survive (`AUDIT_DB_URL`, `AUDIT_FORBID_DEGRADED`) | red test | the wording says "may", and each lost variable is judged alone |
+| `AUDIT_ROUTE=azure` in the file, no Azure settings, public key present | test in `tests/audit-route-entrypoint.test.mjs` | exit 1; zero requests to either server |
+| Different `AUDIT_ROUTE` in the launch layer or `.env` than in the shared file | red test, both layers | WARN names the winning layer |
+| Route changes between the check and a later command | two tests in `tests/audit-route-entrypoint.test.mjs`: bound to `azure` with only a public key left; bound to `direct` with only Azure left | exit 1; zero requests |
 | Unreadable key file, or layers not supplied | red test | "not measured", never "same" |
 | Five skills reach the reference | red test in `tests/host-tools-reference.test.mjs` | every role has a cell for every host; removing one row fails |
 | Browser column is complete | red test in `tests/browser-driver-mapping.test.mjs` | each of the nine capabilities names a VS Code tool or says "none" |
 | Agent files | red test in `tests/agent-files.test.mjs` | every path they name exists; names are unique across both folders; under 40 lines; the approval rule is present |
 | Consumer delivery | tests on a temporary consumer | files arrive at the same path; a consumer's own agent is untouched; an edited retired file is kept |
-| Real use | manual check below | recorded by Louis with the VS Code version |
+| Journal states used in the reference | existing journal tests plus one new case that wraps a command which outlives its caller | RUNNING, then ENDED_OK; a second start with the same id is refused and does not run; a failure before any result, then attempt 2, still yields round 1 |
+| The written flow works from PowerShell | a test on Windows runs the documented `node` lines through `pwsh`, against a stub server | round 1 result, ledger, round 2 result and transcript all exist; no `$SID` in any line; `AUDIT_ROUTE` is back to its old value after a success and after a failure |
+| Real use | manual check B, after each PR | recorded by Louis with VS Code version, harness, and seen / failed / not checked |
 
-### 9.2 Manual check for Louis (about 15 minutes; needs a signed-in VS Code)
+### 9.2 Manual check for Louis (needs a signed-in VS Code)
 
-Steps 1 to 5 can be done today. Write down the VS Code version and what you saw for each.
+Write down the VS Code version, the harness, and what you saw. A harness nobody has checked stays labelled **untested** in README and the reference; it is never called supported.
 
-1. Open this repo in VS Code, start a **Copilot** chat, and send: `Run node scripts/check-setup.mjs and show me its first section.` Do you see `audit route: public`, `azure` or `MISSING`?
-2. Send the same in a **Claude** chat. Is the answer the same?
-3. In Copilot, type `/audit-plan docs/plans/skills-on-vscode.md`. This costs one normal audit. Does it finish by itself? Does it ever say "timed out" or start a second time?
-4. In Copilot, send: `Run this exactly in your terminal: SID=test1; echo "id is $SID"`. Do you get `id is test1`, or an error?
-5. Create `.claude/agents/zz-test.md` containing the four lines `---`, `name: zz-test`, `description: test`, `---` and then the word `Hello`. Does `zz-test` appear in the agent list of a Copilot chat? Of a Claude chat? Delete the file afterwards.
-6. After PR 5: pick **CES Coordinator** in each harness and ask "What is everyone working on?" It should run the fleet status command and show a table.
+**Part A — today, about 10 minutes. It tells us how things are now; it proves nothing about the fixes.**
+
+- A1. Open this repo in VS Code, start a **Copilot** chat, and send: `Run node scripts/check-setup.mjs and show me its first section.` Then the same in a **Claude** chat. Do both say `audit route: public`, `azure` or `MISSING`?
+- A2. In Copilot, send: `Run this exactly in your terminal: SID=test1; echo "id is $SID"`. Do you get `id is test1`, or an error?
+- A3. Create `.claude/agents/zz-test.md` with the four lines `---`, `name: zz-test`, `description: test`, `---` and then the word `Hello`. Does `zz-test` appear in the agent list of a Copilot chat? Of a Claude chat? Delete the file afterwards.
+
+**Part B — after each PR, in both harnesses.**
+
+- B1 (PR 1). Repeat A1 with a key only in a Windows variable. The terminal check should now warn, and the chat should say MISSING.
+- B2 (PR 2). In Copilot on Windows, type `/audit-plan` with a short plan. This costs one normal audit. It should name the provider first, say it is running, and finish by itself with a result. `run-heartbeat.mjs list` should show one run per round.
+- B3 (PR 3). Follow README's VS Code section on a fresh copy of the repo. Note the first place you get stuck.
+- B4 (PR 4). Run `/click-test` on any page of yours with VS Code's browser tools. It should report elements it scanned, not "blocked".
+- B5 (PR 5). Pick **CES Coordinator** in each harness and ask "What is everyone working on?" It should run the fleet status command and show a table.
 
 ## 11. Execution clustering
 
 - **Cluster A** — Phases 1-1 — fix-gate: yes
   - Coupling: the setup check, its doctor caller and the documents that name the file to use must agree.
 - **Cluster B** — Phases 2-4 — fix-gate: yes
-  - Coupling: README and the browser table point at the host-tools reference. Still three PRs.
+  - Coupling: README points at the host-tools reference, and README names the browser route PR 4 fills in. Still three PRs.
 - **Cluster C** — Phases 5-5 — fix-gate: final
   - Coupling: agent files, the sync map and retirement are one delivery contract.
 - **Final gate**: one consolidated Gemini review over the union diff, after the last GPT round.
+
+## Audit trail
+
+| Round | High / Medium / Low | Result |
+|---|---|---|
+| GPT 1 | 5 / 1 / 0 | all accepted: durable provider policy, destination comparison, run journal, Windows flow, post-change checks, one order table |
+| GPT 2 | 2 / 1 / 0 | all accepted: precedence written down, each audit command bound to the approved provider, a table per A3 result |
+| GPT 3 | 3 / 1 / 0 | two accepted, one adjusted (base choice is an existing rule), one dismissed as an accepted limit (exact Azure address, §2.3); stopped at the round cap |
+| Final review (Gemini, `gemini-4-neon`) | 0 / 0 / 2 | approve; both wording points fixed |
+
+The diagram was not checked by the Mermaid server, which failed to connect; `npm run plans:lint` reports no error for it.
