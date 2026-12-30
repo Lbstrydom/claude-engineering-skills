@@ -8,8 +8,8 @@ browser-driving skills, and `mcp-mermaid` for validating plan diagrams.
 tools; a Windows MCP spawn failure; or a Mermaid diagram that renders on GitHub
 but breaks elsewhere.
 
-**Why it lives here**: AGENTS.md is loaded every session and enforced at 92,000
-characters (`npm run context:check`); setup recipes are subsystem-grade detail
+**Why it lives here**: AGENTS.md is loaded every session and size-capped
+(`npm run context:check`); setup recipes are subsystem-grade detail
 that belongs in `docs/` behind a short stub. These passages were relocated from
 AGENTS.md on 2026-10-03, verbatim apart from formatting and link paths.
 
