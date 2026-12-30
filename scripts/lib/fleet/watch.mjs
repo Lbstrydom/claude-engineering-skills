@@ -41,13 +41,15 @@ export const formatCursor = (items) => ['w1', ...new Set(items.map((i) => i.key)
  * PURE. What needs the coordinator now.
  * @param {object[]} sessions registry records
  * @param {{now: number, ids?: string[], cursor?: Set<string>|null}} opts `ids` narrows items and the idle test
- * @returns {{items: object[], fresh: object[], live: string[], pending: string[]}} `fresh` = items the cursor does not hold;
+ * @returns {{items: object[], fresh: object[], live: string[], silent: string[], pending: string[]}} `silent` = unfinished
+ *   but past their lease (a slow worker can still turn ready, so a NAMED one keeps the watch open); `fresh` = items the cursor does not hold;
  *   `pending` = named ids with no record yet
  */
 export function attention(sessions, { now, ids = [], cursor = null }) {
   const wanted = ids.length ? new Set(ids) : null;
   const items = [];
   const live = [];
+  const silent = [];
   for (const s of sessions) {
     if (wanted && !wanted.has(s.id)) continue;
     const add = (kind, identity, extra) => items.push({ kind, id: s.id, key: keyOf([kind, s.id, ...identity]), ...extra });
@@ -60,11 +62,18 @@ export function attention(sessions, { now, ids = [], cursor = null }) {
       if (WAITS_SHOWN.has(w.kind)) add('waiting', [w.kind, w.ref, w.since], { on: `${w.kind}:${w.ref}`, since: w.since, note: w.note ?? null });
     }
     if (Date.parse(s.leaseExpiresAt) > now) live.push(s.id);
-    else add('lease', [s.leaseExpiresAt], { leaseExpiresAt: s.leaseExpiresAt });
+    else {
+      silent.push(s.id);
+      add('lease', [s.leaseExpiresAt], { leaseExpiresAt: s.leaseExpiresAt });
+    }
   }
-  const pending = ids.filter((id) => !sessions.some((s) => s.id === id));
-  return { items, fresh: cursor ? items.filter((i) => !cursor.has(i.key)) : items, live, pending };
+  const known = new Set(sessions.map((s) => s.id));
+  const pending = ids.filter((id) => !known.has(id));
+  return { items, fresh: cursor ? items.filter((i) => !cursor.has(i.key)) : items, live, silent, pending };
 }
+
+/** Nobody left to wait for. Unnamed stale records do not count: a registry keeps old ones nobody will ever finish. */
+const nobodyLeft = (a, ids) => a.live.length === 0 && a.pending.length === 0 && (ids.length === 0 || a.silent.length === 0);
 
 function describe(item) {
   switch (item.kind) {
@@ -114,7 +123,7 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
     const next = formatCursor(a.items);
     const command = nextCommand(next);
     const fresh = new Set(a.fresh);
-    const nobody = a.live.length === 0 && a.pending.length === 0;
+    const nobody = nobodyLeft(a, ids);
     const lines = [`watch: ${outcome}`,
       ...a.items.map((i) => `  ${waiting && fresh.has(i) ? 'NEW ' : '    '}${describe(i)}`),
       ...(a.items.length ? [] : ['  nothing needs the coordinator']),
@@ -123,7 +132,7 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       ...(nobody ? ['no live or pending worker: arm no watch'] : []),
       `cursor: ${next}`,
       `next: ${command}`];
-    return ok({ outcome, cursor: next, items: a.items, fresh: a.fresh, live: a.live, pending: a.pending, command, text: lines.join('\n') });
+    return ok({ outcome, cursor: next, items: a.items, fresh: a.fresh, live: a.live, silent: a.silent, pending: a.pending, command, text: lines.join('\n') });
   };
 
   const deadline = waiting ? clock() + minutes * 60_000 : 0;
@@ -138,7 +147,7 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       if (!waiting) return report('snapshot', a);
       // A new item wins over idle and over the time limit.
       if (a.fresh.length) return report('changed', a);
-      const nobody = a.live.length === 0 && a.pending.length === 0;
+      const nobody = nobodyLeft(a, ids);
       quietSince = nobody ? (quietSince ?? now) : null;
       if (nobody && (ids.length || now - quietSince >= IDLE_QUIET_MS)) return report('idle', a);
       if (now >= deadline) return report('limit', a);

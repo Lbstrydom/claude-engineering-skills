@@ -23,17 +23,18 @@ Do not message a worker just to ask how it is.
 
 ## Copilot: arming the detached wait
 
-At the end of a turn, while any worker is live or has no record yet, start ONE detached background command: the `next:`
+At the end of a turn, while any worker is unfinished or has no record yet, start ONE detached background command: the `next:`
 line your read printed. It looks like this (`w1` alone is the empty cursor):
 
 ```bash
 node scripts/fleet.mjs watch --after w1 --id export-button --id csv-import --minutes 60
 ```
 
-It returns when something new needs you, when the time limit passes, or when no worker is left. That starts a new turn.
+It returns when something new needs you, when the time limit passes, or when every named worker is finished. That starts a new turn.
 
-- **First check the running background commands.** A watch that names every live and pending worker stays. If you launched a
-  worker since, start a new watch naming them all and let the old one end. If you cannot see what is running, start one.
+- **First check the running background commands.** A watch that names every unfinished worker stays. If you launched a
+  worker since, start a new watch naming them all, THEN stop the old one (only a watch you started). If you cannot see or
+  stop what is running, start one: a leftover watch ends by itself and costs a spare turn.
 - **Arm nothing** when the output says `arm no watch`.
 - `changed` or `limit`: handle it, then arm again. At the limit, look up any `no record yet` worker in the session list.
 - Exit 1, `no longer watching`: a registry record is unreadable. Tell the user.
@@ -62,7 +63,8 @@ The record is what counts. The message is only a nudge, so a lost one costs time
 ## When to contact a worker
 
 Only when it looks stuck: its lease ran out, or the host lists it as neither running nor finished. Send one message, then
-tell the user. A permission prompt is always the user's to answer.
+tell the user. A slow worker can outlast its lease, so keep naming it; release it, or stop naming it, only once you know it
+is dead. A permission prompt is always the user's to answer.
 
 ## Cost
 

@@ -189,23 +189,32 @@ describe('--id', () => {
     assert.match(r.text, /no record yet: ghost/);
   });
 
-  for (const [label, end] of Object.entries({
-    'finishes': (w) => w.put('last', { state: 'done', updatedAt: isoOfMs(w.now()) }),
-    'lease ends': (w) => w.put('last', { leaseExpiresAt: isoOfMs(w.now()) }),
-  })) {
-    it(`the last named worker ${label} during a watch: "changed" first, then "idle"`, async () => {
-      const w = world();
-      w.put('last');
-      const start = await w.snapshot({ '--id': ['last'] });
-      let done = false;
-      w.onSleep = () => { if (!done) { done = true; end(w); } };
-      const changed = await w.wait(start.cursor, { '--id': ['last'] });
-      assert.equal(changed.outcome, 'changed');
-      const next = await w.wait(changed.cursor, { '--id': ['last'] });
-      assert.equal(next.outcome, 'idle');
-      assert.match(next.text, /arm no watch/);
-    });
-  }
+  it('the last named worker finishes during a watch: "changed" first, then "idle"', async () => {
+    const w = world();
+    w.put('last');
+    const start = await w.snapshot({ '--id': ['last'] });
+    w.onSleep = () => { w.onSleep = () => {}; w.put('last', { state: 'done', updatedAt: isoOfMs(w.now()) }); };
+    const changed = await w.wait(start.cursor, { '--id': ['last'] });
+    assert.equal(changed.outcome, 'changed');
+    const next = await w.wait(changed.cursor, { '--id': ['last'] });
+    assert.equal(next.outcome, 'idle');
+    assert.match(next.text, /arm no watch/);
+  });
+
+  it('a named worker that outlasts its lease and then goes ready is reported both times, never "idle" between', async () => {
+    const w = world();
+    w.put('slow');
+    const start = await w.snapshot({ '--id': ['slow'] });
+    w.onSleep = () => { w.onSleep = () => {}; w.put('slow', { leaseExpiresAt: isoOfMs(w.now()) }); };
+    const lapsed = await w.wait(start.cursor, { '--id': ['slow'] });
+    assert.deepEqual(named(lapsed.fresh), ['lease:slow']);
+    assert.doesNotMatch(lapsed.text, /arm no watch/);
+    const at = w.now() + 30 * MIN;
+    w.onSleep = (t) => { if (t === at) w.ready('slow'); };
+    const r = await w.wait(lapsed.cursor, { '--id': ['slow'] });
+    assert.equal(r.outcome, 'changed');
+    assert.deepEqual(named(r.fresh), ['ready:slow']);
+  });
 });
 
 describe('the watch ends by itself', () => {
@@ -219,10 +228,10 @@ describe('the watch ends by itself', () => {
     assert.equal(r.command, `node scripts/fleet.mjs watch --after ${r.cursor} --id a --id b --minutes 5`);
   });
 
-  it('idle with --id: at once when every named worker is finished or past its lease', async () => {
+  it('idle with --id: at once when every named worker is finished', async () => {
     const w = world();
     w.put('a', { state: 'done' });
-    w.put('b', { leaseExpiresAt: isoOfMs(T0 - MIN) });
+    w.put('b', { state: 'abandoned' });
     const start = await w.snapshot({ '--id': ['a', 'b'] });
     const r = await w.wait(start.cursor, { '--id': ['a', 'b'] });
     assert.equal(r.outcome, 'idle');
