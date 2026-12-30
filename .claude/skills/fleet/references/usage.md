@@ -12,6 +12,7 @@ Usage:
   /fleet add <branch|#PR> | --all [--id <id>]    # adopt work that already exists
   /fleet ready | touch [--id <id>]               # mark ready at HEAD / renew lease
   /fleet next [--id <id>]                        # what this session should do now
+  /fleet watch [--after <cursor>] [--id <worker>]... [--minutes <1-240>] [--json]  # needs the coordinator; --after waits
   /fleet release [--id <id>] [--abandoned]       # retire a claim now
   /fleet archive-check [<id|branch|path>]        # what removal would lose
   /fleet prune [--apply [--remote] [--include-fresh]]  # removable with nothing lost

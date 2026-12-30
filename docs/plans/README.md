@@ -453,6 +453,7 @@ source comments that no docs linter sees — stays valid.
 | [visual-audit "theme-safety" v1 — catch "color that didn't adapt"](./visual-audit-theme-safety-v1.md) | `Complete` | implemented + shipped 2026-07-01 (via /cycle code --autonomous) |
 | [visual-audit Theme-safety v2 — two-theme contrast parity-delta + full-DOM sweep](./visual-audit-theme-safety-v2.md) | `Complete` |  |
 | [Unify visual-contract.json read/write semantic validation](./visual-contract-semantic-validation.md) | `Complete` |  |
+| [a coordinator in VS Code learns when a worker needs it](./vscode-coordinator-pulse.md) | `Complete` |  |
 | [Harden Filesystem Operations Against Transient Windows EPERM/EBUSY](./windows-fs-transient-error-hardening.md) | `Complete` | audit-plan gate: Gemini APPROVE round 4; audit-code gate: Gemini APPROVE round 1, 3 GPT rounds |
 | [Moving wine-cellar-app into a personal GitHub organisation](./wine-org-move.md) | `Complete` | transferred 2026-11-26; record in §9 |
 | [Worktree-identity guards for multi-step skills](./worktree-identity-guards.md) | `Complete` | all 3 clusters shipped 2026-08-11; consolidated gate APPROVE (round 2) |

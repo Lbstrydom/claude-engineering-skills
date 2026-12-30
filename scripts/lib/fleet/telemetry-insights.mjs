@@ -22,7 +22,8 @@ export const THRESHOLDS = Object.freeze({
   argvRate: 0.1,               // mis-invocation share: above it a docs/CLI-shape gap reads medium, not low
   // Keyed by label ("verb mode") first, then verb. `lease run`'s duration is the WRAPPED job's
   // (a 5-10 min gate), so it has no budget; its child's exit is excluded at capture (`childExit`).
-  slowP95Ms: { status: 10_000, next: 5_000, claim: 10_000, touch: 5_000, ready: 10_000, 'lease run': null, default: 30_000 },
+  // `watch wait` is meant to sit for up to its time limit, so it has none either.
+  slowP95Ms: { status: 10_000, next: 5_000, claim: 10_000, touch: 5_000, ready: 10_000, 'lease run': null, 'watch wait': null, default: 30_000 },
   abandonRate: 0.2,            // abandoned / started sessions
   refusalsPerSession: 1,       // refusals INSIDE a claim→release lifecycle (ready/land gates)
   claimRefusalRate: 0.25,      // refused claims / claim attempts: sessions colliding
