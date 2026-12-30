@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkAuditReadiness, resolveAuditRoute, degradedAuditsForbidden, FORBID_DEGRADED_VAR, SHARED_ENV_HINT,
 } from '../scripts/lib/install/audit-readiness.mjs';
+import { composeEnvLayers } from '../scripts/lib/load-shared-env.mjs';
 import { assessEolHazard, gitattributesPinsEol, probeEolHazard } from '../scripts/lib/eol-hazard.mjs';
 import { hydrationNotes } from '../scripts/skills-hydrate.mjs';
 import { MARKER_BLOCK } from '../scripts/lib/worktree-preflight.mjs';
@@ -143,5 +144,131 @@ describe('CRLF hazard — autocrlf=true AND no repo-wide eol=lf rule', () => {
     assert.ok(notes.some((n) => /WARN line endings/.test(n)));
     assert.ok(notes.some((n) => n.includes('~/.audit-loop.env') && n.includes('audit route:')));
     assert.deepEqual(hydrationNotes({ action: 'noop' }, { measured: true, hazard: false }), []);
+  });
+});
+
+// VS Code can start an agent without variables that only the launch environment carries, so the setup check compares
+// what the terminal sees with what the files alone give (docs/plans/skills-on-vscode.md §2.2).
+describe('files-only view — what an editor agent may see', () => {
+  const az = { AZURE_OPENAI_ENDPOINT: 'https://corp.openai.azure.com', AZURE_OPENAI_API_KEY: 'azkey-SECRET', AZURE_OPENAI_GPT_DEPLOYMENT: 'gpt-dep' };
+  const layered = ({ inherited = {}, local = {}, shared = {}, errors = [], sharedPath = '/home/u/.audit-loop.env' } = {}) =>
+    ({ layers: { inherited, local, shared }, errors, sharedPath });
+  const run = (layers) => {
+    const r = new Report();
+    const { env } = composeEnvLayers(layers.layers);
+    checkAuditReadiness(env, r, REPO, { probeEol: noEol, layers });
+    return { r, warns: items(r).filter((i) => i.status === 'WARN' && i.label.startsWith('editor agent')), all: items(r) };
+  };
+  const text = (list) => list.map((i) => `${i.label} ${i.detail ?? ''} ${i.fix ?? ''}`).join('\n');
+
+  test('key only in the launch environment → one WARN naming the variable and the shared file, no value', () => {
+    const { r, warns } = run(layered({ inherited: { OPENAI_API_KEY: 'sk-SECRET-9' } }));
+    assert.equal(warns.length, 1);
+    assert.match(text(warns), /may have no audit route/);
+    assert.match(text(warns), /OPENAI_API_KEY/);
+    assert.ok(text(warns).includes(SHARED_ENV_HINT));
+    assert.ok(!text(warns).includes('SECRET'));
+    assert.equal(r.failures, 0, 'the terminal route works: never a new failure');
+  });
+
+  test('Azure in the launch environment, public key in the file → WARN "public OpenAI"; AUDIT_ROUTE=azure in the file changes it to "no route"', () => {
+    const before = run(layered({ inherited: az, shared: { OPENAI_API_KEY: 'sk-x' } }));
+    assert.match(text(before.warns), /public OpenAI instead of Azure/);
+    assert.match(text(before.warns), /AUDIT_ROUTE=azure/);
+    const after = run(layered({ inherited: az, shared: { OPENAI_API_KEY: 'sk-x', AUDIT_ROUTE: 'azure' } }));
+    assert.match(text(after.warns), /may have no audit route/);
+    assert.doesNotMatch(text(after.warns), /public OpenAI instead/);
+  });
+
+  test('policy flag only in the launch environment → WARN; a launch-only AUDIT_DB_URL is not a route warning', () => {
+    const flag = run(layered({ inherited: { AUDIT_FORBID_DEGRADED: '1' }, shared: { OPENAI_API_KEY: 'sk-x' } }));
+    assert.match(text(flag.warns), /AUDIT_FORBID_DEGRADED/);
+    assert.match(text(flag.warns), /may/);
+    const dsn = run(layered({ inherited: { AUDIT_DB_URL: 'postgres://u:p@h/db' }, shared: { OPENAI_API_KEY: 'sk-x' } }));
+    assert.deepEqual(dsn.warns, []);
+  });
+
+  test('negative control — everything in files → no editor-agent line at all', () => {
+    const { all } = run(layered({ shared: { OPENAI_API_KEY: 'sk-x' }, local: { AUDIT_FORBID_DEGRADED: '1' } }));
+    assert.deepEqual(all.filter((i) => i.label.startsWith('editor agent')), []);
+  });
+
+  for (const [name, base, override] of [
+    ['AZURE_OPENAI_ENDPOINT', az, 'https://other.openai.azure.com'],
+    ['AZURE_OPENAI_GPT_DEPLOYMENT', az, 'other-dep'],
+    ['AZURE_OPENAI_API_KEY', az, 'other-SECRET'],
+    ['OPENAI_BASE_URL', { OPENAI_API_KEY: 'sk-x' }, 'https://proxy.example/v1'],
+    ['OPENAI_API_KEY', { OPENAI_API_KEY: 'sk-x' }, 'sk-SECRET-other'],
+  ]) {
+    test(`same route, ${name} differs → WARN names the variable, not its value`, () => {
+      const { warns } = run(layered({ inherited: { [name]: override }, shared: base }));
+      assert.equal(warns.length, 1);
+      assert.match(text(warns), new RegExp(name));
+      assert.ok(!text(warns).includes(override), 'a value reached the report');
+    });
+  }
+
+  for (const [layer, spec] of [['launch environment', { inherited: { AUDIT_ROUTE: 'direct' } }], ['.env', { local: { AUDIT_ROUTE: 'direct' } }]]) {
+    test(`AUDIT_ROUTE=azure in the shared file overridden by the ${layer} → WARN names the layer`, () => {
+      const { warns } = run(layered({ ...spec, shared: { ...az, OPENAI_API_KEY: 'sk-x', AUDIT_ROUTE: 'azure' } }));
+      assert.ok(text(warns).includes(`overridden by the ${layer}`), text(warns));
+    });
+  }
+
+  test('a launch-only DOTENV_CONFIG_PATH pin → the files view is read without the pin', () => {
+    const pinned = layered({ inherited: { DOTENV_CONFIG_PATH: '/x/pinned.env' }, local: az, shared: { OPENAI_API_KEY: 'sk-x' } });
+    const run1 = (unpinned) => {
+      const r = new Report();
+      checkAuditReadiness(composeEnvLayers(pinned.layers).env, r, REPO, { probeEol: noEol, layers: pinned, unpinned });
+      return items(r).filter((i) => i.label.startsWith('editor agent'));
+    };
+    const [w] = run1(() => layered({ shared: { OPENAI_API_KEY: 'sk-x' } }));
+    assert.match(w.label, /public OpenAI instead of Azure/);
+    assert.match(w.detail, /DOTENV_CONFIG_PATH/);
+    assert.equal(run1(undefined)[0].label, 'editor agent: not measured', 'no way to read without the pin is never "same"');
+  });
+
+  test('terminal has no route but the files alone give a public one → WARN', () => {
+    const { warns } = run(layered({ inherited: { AZURE_OPENAI_ENDPOINT: az.AZURE_OPENAI_ENDPOINT }, shared: { OPENAI_API_KEY: 'sk-x' } }));
+    assert.equal(warns.length, 1);
+    assert.match(text(warns), /could send audits to public OpenAI/);
+  });
+
+  test('several differences at once are ONE warning that names each', () => {
+    const { warns } = run(layered({ inherited: { AUDIT_ROUTE: 'direct', AUDIT_FORBID_DEGRADED: '1' }, shared: { ...az, OPENAI_API_KEY: 'sk-x', AUDIT_ROUTE: 'azure' } }));
+    assert.equal(warns.length, 1);
+    assert.match(text(warns), /overridden by the launch environment/);
+    assert.match(text(warns), /AUDIT_FORBID_DEGRADED/);
+  });
+
+  test('policy flag on in the files but switched off in the launch environment → WARN', () => {
+    const { warns } = run(layered({ inherited: { AUDIT_FORBID_DEGRADED: '0' }, shared: { OPENAI_API_KEY: 'sk-x', AUDIT_FORBID_DEGRADED: '1' } }));
+    assert.equal(warns.length, 1);
+    assert.match(text(warns), /AUDIT_FORBID_DEGRADED=1 may apply in VS Code only/);
+  });
+
+  test('a DOTENV_CONFIG_PATH pin that changes nothing → no line', () => {
+    const pinned = layered({ inherited: { DOTENV_CONFIG_PATH: '/x/pinned.env' }, local: { OPENAI_API_KEY: 'sk-x' } });
+    const r = new Report();
+    checkAuditReadiness(composeEnvLayers(pinned.layers).env, r, REPO, {
+      probeEol: noEol, layers: pinned, unpinned: () => layered({ local: { OPENAI_API_KEY: 'sk-x' } }),
+    });
+    assert.deepEqual(items(r).filter((i) => i.label.startsWith('editor agent')), []);
+  });
+
+  test('a custom endpoint is not called public OpenAI, and the fix says a repo .env outranks the shared file', () => {
+    const { warns } = run(layered({ inherited: az, shared: { OPENAI_API_KEY: 'sk-x', OPENAI_BASE_URL: 'https://proxy.example/v1' } }));
+    assert.match(text(warns), /custom OpenAI endpoint instead of Azure/);
+    assert.doesNotMatch(text(warns), /public OpenAI/);
+    assert.ok(!text(warns).includes('proxy.example'));
+    assert.match(warns[0].fix, /\.env outranks/);
+  });
+
+  test('an unreadable key file, or no layers supplied → "not measured", never "same"', () => {
+    const bad = run(layered({ shared: { OPENAI_API_KEY: 'sk-x' }, errors: [{ layer: 'shared', path: '/home/u/.audit-loop.env', error: 'EACCES' }] }));
+    assert.ok(bad.all.some((i) => i.label === 'editor agent: not measured'));
+    const r = new Report();
+    checkAuditReadiness({ OPENAI_API_KEY: 'sk-x' }, r, REPO, { probeEol: noEol });
+    assert.ok(items(r).some((i) => i.label === 'editor agent: not measured'));
   });
 });
