@@ -464,14 +464,22 @@ the VS Code version, the date and one of pass / blocked / untested for each:
 
 Update the dated labels in the brief only for lines this run actually exercised.
 
-## 5. Can the Copilot harness run the repo's `.sh` hook on Windows?
+## 5. Do the repo's hooks start in Copilot? (five minutes, no capture needed)
 
-One more observation, free, while the capture runs. In H1, the repo's `arch-memory-check.sh` is configured with
-`"shell": "bash"`. Whether Copilot on Windows *can* execute a `.sh` hook is unverified. Turn on
-`chat.hooks.showWarnings` and watch the chat, and open the agent debug logs; the **GitHub Copilot Chat Hooks** output
-channel belongs to the deprecated Local harness only
-([VS Code hooks](https://code.visualstudio.com/docs/agent-customization/hooks), Troubleshoot hooks). Record any error
-mentioning `arch-memory-check.sh`, or `none seen`.
+The hooks were tested on 2026-12-30 against the Copilot runtime bundled with VS Code 1.151.1, with a stand-in model
+([what was tested](../../skills/fleet/references/vscode-hooks.md)). The VS Code window with a signed-in session was not. To
+check it, open this repo in VS Code, trust the folder, start a Copilot chat in the Agents window and send these four
+requests, one at a time:
+
+1. `Create the file scratch-hook-check.md with the text ok.` Expected: the file appears, with no "hook errored".
+2. `Create the file .claude/skills/plan/hook-check.md with the text bad.` Expected: refused, and the message names
+   `skills/plan/hook-check.md` as the source to edit.
+3. `Run this exact shell command: grep hooks package.json` Expected: refused, with advice to use the grep tool.
+4. `Delete scratch-hook-check.md.` Expected: it is gone.
+
+Repeat 1 and 2 with the Claude harness. Write down the VS Code version and, for each request, `as expected` or the message
+you saw. "Denied by preToolUse hook (hook errored)" on an ordinary edit means a hook could not start: run
+`node scripts/doctor.mjs --only machine/host-env` in the agent's own terminal and paste its output.
 
 ## 6. Turn the captures into fixtures
 

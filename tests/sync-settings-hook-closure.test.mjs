@@ -79,7 +79,7 @@ describe('the grep nudge matcher covers both shell tools, here and in a consumer
   const source = fs.readFileSync(path.join(REPO_ROOT, '.claude', 'settings.json'), 'utf-8');
   /** Claude Code reads a matcher made of names and `|` as a list of exact tool names. */
   const nudgedTools = (settings) => settings.hooks.PreToolUse
-    .filter((g) => g.hooks.some((h) => h.command.includes('bash-grep-nudge.mjs')))
+    .filter((g) => g.hooks.some((h) => JSON.stringify(h).includes('bash-grep-nudge.mjs')))
     .flatMap((g) => g.matcher.split('|'))
     .sort();
 
@@ -98,5 +98,21 @@ describe('the grep nudge matcher covers both shell tools, here and in a consumer
     const out = JSON.parse(content);
     assert.deepEqual(nudgedTools(out), ['Bash', 'PowerShell']);
     assert.equal(out.consumerKey, true, 'control: it was a merge with the consumer file, not a replace');
+  });
+
+  it('a consumer on the old shell-string hooks gets every hook in the new form, with nothing left over', () => {
+    const old = JSON.parse(source);
+    for (const h of Object.values(old.hooks).flat().flatMap((g) => g.hooks)) {
+      for (const key of Object.keys(h)) if (key !== 'type') delete h[key];
+      h.command = 'node .claude/hooks/old-form.mjs';
+    }
+    old.hooks.Stop = [{ hooks: [{ type: 'command', command: 'node own.mjs' }] }];
+    const { content } = renderOutbound({
+      srcRel: '.claude/settings.json', dstRel: '.claude/settings.json', srcContent: source,
+      existingContent: JSON.stringify(old), rewriteConfig: { ownedSourceTails: new Set(['lib/hook-host.mjs']) },
+    });
+    const { Stop, ...ours } = JSON.parse(content).hooks;
+    assert.deepEqual(ours, JSON.parse(source).hooks, 'args, bash, powershell and onFailure arrive unchanged');
+    assert.deepEqual(Stop, old.hooks.Stop, 'an event only the consumer registers survives');
   });
 });

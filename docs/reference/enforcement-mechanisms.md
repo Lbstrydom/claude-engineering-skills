@@ -108,7 +108,8 @@ the consultation already happened, and it is authoritative.
 - **Hosts that do not run the hook get none.** The VS Code Copilot harness reads this repo's
   `.claude/settings.json` hooks (Preview; Claude matcher semantics for PascalCase events), but drops
   `UserPromptSubmit` command output, so the callout never reaches the model there; Cursor and others
-  run no hook. Where it did not fire, the `get-neighbourhood` call is run by hand — and so must Claude, when the hook did
+  run no hook. (How each host starts a hook, and what a hook that cannot start does:
+  [vscode-hooks.md](../../skills/fleet/references/vscode-hooks.md).) Where it did not fire, the `get-neighbourhood` call is run by hand — and so must Claude, when the hook did
   not fire because a question turned into a fix mid-conversation.
 
 ### Quick-fix detection — `.claude/hooks/quickfix-scan.mjs`
