@@ -232,7 +232,7 @@ Values are compared in memory and never printed, as `scripts/lib/audit-route-lin
 
 ### 2.3 PR 2 — host tools and long runs
 
-One new canonical file, `docs/audit/shared-references/host-tools.md` (planned), copied by the existing sync into `audit-plan`, `audit-code`, `cycle`, `brainstorm` and `ship-checked`:
+One new canonical file, `docs/audit/shared-references/host-tools.md`, copied by the existing sync into `audit-plan`, `audit-code`, `cycle`, `brainstorm` and `ship-checked`:
 
 1. **A role table**: ask the user, start a subagent, open another skill, write a file, run in the background, wait for the finish. Columns: Claude Code, Claude in VS Code, Copilot. Each cell has an
    evidence label. A role the host lacks says what to do instead; for "open another skill" it is "read that skill's `SKILL.md` and follow it".
@@ -318,7 +318,7 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
 **Phase 1 — keys and provider**: compare the two views; correct the false line; say where settings live. Files: `tests/audit-route-entrypoint.test.mjs` (modify), `scripts/lib/install/audit-readiness.mjs` (modify), `scripts/check-setup.mjs` (modify),
 `tests/audit-readiness.test.mjs` (modify), `tests/audit-route-entrypoint.test.mjs` (modify), `docs/runbooks/azure-work-profile.md` (modify), `docs/reference/environment-variables.md` (modify).
 
-**Phase 2 — host tools and long runs**: the shared reference and five pointers. Files: `docs/audit/shared-references/host-tools.md` (planned) (create), `scripts/sync-shared-audit-refs.mjs` (modify), `skills/audit-plan/SKILL.md` (modify),
+**Phase 2 — host tools and long runs**: the shared reference and five pointers. Files: `docs/audit/shared-references/host-tools.md` (create), `scripts/sync-shared-audit-refs.mjs` (modify), `skills/audit-plan/SKILL.md` (modify),
 `skills/audit-code/SKILL.md` (modify), `skills/cycle/SKILL.md` (modify), `skills/brainstorm/SKILL.md` (modify), `skills/ship-checked/SKILL.md` (modify), `tests/host-tools-reference.test.mjs` (create), `tests/host-tools-powershell-flow.test.mjs` (create), `tests/run-heartbeat.test.mjs` (modify).
 
 **Phase 3 — first-run path**: a short "VS Code" section, then stale claims and small wording. Files: `README.md` (modify), `docs/runbooks/mcp-tooling.md` (modify), `docs/reference/skill-surface-ownership.md` (modify),
@@ -369,7 +369,7 @@ Every new test is run once against the old code and must fail for the stated rea
 | Agent files | red test in `tests/agent-files.test.mjs` | every path they name exists; names are unique across both folders; under 40 lines; the approval rule is present |
 | Consumer delivery | tests on a temporary consumer | files arrive at the same path; a consumer's own agent is untouched; an edited retired file is kept |
 | Journal states used in the reference | existing journal tests plus one new case that wraps a command which outlives its caller | RUNNING, then ENDED_OK; a second start with the same id is refused and does not run; a failure before any result, then attempt 2, still yields round 1 |
-| The written flow works from PowerShell | a test on Windows runs the documented `node` lines through `pwsh`, against a stub server | round 1 result, ledger, round 2 result and transcript all exist; no `$SID` in any line; `AUDIT_ROUTE` is back to its old value after a success and after a failure |
+| The written flow works from PowerShell | a test runs the documented `powershell` lines through `pwsh`, with a stand-in script for the audit (narrowed during the build, 2026-12-30: the shell forms are what differ) | the stand-in receives the approved route; no `$SID` in any line; `AUDIT_ROUTE` is back to its old value after a success and after a failure |
 | Real use | manual check B, after each PR | recorded by Louis with VS Code version, harness, and seen / failed / not checked |
 
 ### 9.2 Manual check for Louis (needs a signed-in VS Code)

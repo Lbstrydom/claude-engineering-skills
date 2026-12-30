@@ -39,6 +39,7 @@ description: |
 
 ## Step 0 — Validate
 
+VS Code or a long run: `references/host-tools.md`.
 Check plan file, helper scripts, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure Claude or `ANTHROPIC_API_KEY`; none → warn, continue).
 **Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).
 `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")`; a further round on the same change keeps it (`--round N+1 --ledger`).
@@ -51,7 +52,7 @@ Check plan file, helper scripts, GPT route and Step 7's OWN route (`GEMINI_API_K
 
 **Before Steps 1–2, read `references/round-recipes.md`.**
 
-`diff` (**default**), `plan`, `full` (only on request). Switch only when asked or `git diff` is empty. Across an already-audited commit pass `--base <clusterStartRef>`, same range for the Gemini `--diff`.
+`diff` (**default**), `plan`, `full`. Switch only when asked or `git diff` is empty. Across an already-audited commit pass `--base <clusterStartRef>`, same range for the Gemini `--diff`.
 
 ## Step 2 — Run Code Audit
 
@@ -62,7 +63,7 @@ SCOPE=diff   # or plan / full, as chosen in Step 1
 node scripts/openai-audit.mjs code "$PLAN_FILE" --scope "$SCOPE" --out .audit/$SID-r1-result.json 2>.audit/$SID-r1-stderr.log
 ```
 
-Round 2+ — patch per `round-recipes.md` §Round 2+ diff (**untracked files included**), from:
+Round 2+ — patch per `round-recipes.md` (**untracked files included**), from:
 
 ```bash
 BASE=$([ -n "$(git status --porcelain)" ] && echo HEAD || echo HEAD~1)
@@ -159,11 +160,11 @@ A `CENSUS` row per pass and wave; non-`completed` rows give a reason; unread cha
 
 **A round with any non-`completed` row cannot print a bare `CONVERGED`.** Save `docs/plans/<name>-audit-summary.md`; only Step 7 closes the loop.
 
-**Before Steps 6.5–6.7, read `references/post-report-steps.md`** (6.5/6.5b: source repo only; advisory).
+**Before Steps 6.5–6.7, read `references/post-report-steps.md`**.
 
 ## Step 7 — Final Independent Review (MANDATORY)
 
-**Before Step 7, read `references/final-gate.md`.** Build the transcript with the builder (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**
+**Before Step 7, read `references/final-gate.md`.** Build the transcript (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**
 
 **Act on `gateDisposition`, not the verdict word:**
 
@@ -180,6 +181,7 @@ Release-blocking findings are never debt.
 | File | Summary | Read when |
 |---|---|---|
 | `references/usage.md` | Flags. | A flag. |
+| `references/host-tools.md` | Host tools, provider check, long runs, Windows. | VS Code. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Arguments. |
 | `references/prerequisite-ladder.md` | Step 0 prerequisite ladder — absent helper bundle or auditor route, and reporting a run that did not happen. | Step 0 fails. |
 | `references/symbol-catalogue.md` | Symbol catalogue. | Step 0.5 (mandatory). |
