@@ -1,0 +1,78 @@
+---
+summary: How a VS Code coordinator learns a worker needs it, what the worker does, and what is not tested.
+---
+
+# Coordinator pulse in VS Code
+
+VS Code does not tell a coordinator that a session it started has ended a turn. Hosts that do tell it need none of this.
+Name each worker's fleet id in its launch prompt, and pass the same ids as `--id` every time.
+
+## What a coordinator does each turn
+
+1. Read. This prints and returns at once:
+
+   ```bash
+   node scripts/fleet.mjs watch --id export-button --id csv-import
+   ```
+
+2. List the host's sessions that need input (`list_sessions`, status `inputNeeded`; `get_session_context` for one). A worker
+   stopped at a permission prompt shows only here.
+3. Act on what is true now: read again just before you act. An item stays listed until the worker's record changes.
+
+Do not message a worker just to ask how it is.
+
+## Copilot: arming the detached wait
+
+At the end of a turn, while any worker is live or has no record yet, start ONE detached background command: the `next:`
+line your read printed. It looks like this (`w1` alone is the empty cursor):
+
+```bash
+node scripts/fleet.mjs watch --after w1 --id export-button --id csv-import --minutes 60
+```
+
+It returns when something new needs you, when the time limit passes, or when no worker is left. That starts a new turn.
+
+- **First check the running background commands.** A watch that names every live and pending worker stays. If you launched a
+  worker since, start a new watch naming them all and let the old one end. If you cannot see what is running, start one.
+- **Arm nothing** when the output says `arm no watch`.
+- `changed` or `limit`: handle it, then arm again. At the limit, look up any `no record yet` worker in the session list.
+- Exit 1, `no longer watching`: a registry record is unreadable. Tell the user.
+
+## Claude in VS Code: no wait
+
+Do not arm a wait. A finished background command does wake the session, but VS Code shows nothing, so you would act and
+spend unseen. A waiting `watch` exits 3 in a Claude Code shell. Read at the start of each turn. If a worker's message is
+lost, nothing wakes you: tell the user they can say "check the workers".
+
+Only Copilot gets the wait. On a host you cannot identify, do not arm it.
+
+## What the worker does
+
+When it is ready, finished, blocked or needs an answer: record that in the fleet CLI FIRST, then send ONE message
+(`send_message`) to the coordinator's session link from its launch prompt. One of:
+
+```bash
+node scripts/fleet.mjs ready --id export-button
+node scripts/fleet.mjs release --id export-button
+node scripts/fleet.mjs touch --id export-button --waiting-on human:export-format
+```
+
+The record is what counts. The message is only a nudge, so a lost one costs time, not information.
+
+## When to contact a worker
+
+Only when it looks stuck: its lease ran out, or the host lists it as neither running nor finished. Send one message, then
+tell the user. A permission prompt is always the user's to answer.
+
+## Cost
+
+A watch reads small local files every 10 s, with no model, git or network call. You pay one coordinator turn each time it
+returns, so a silent hour is one turn. A worker sends about one message per phase; VS Code allows 100 an hour per session.
+
+## Evidence, 2026-12-30
+
+- **Observed**, against a stand-in model: in both the Copilot and the Claude runtime a finished background command woke an
+  idle session. In Copilot, a detached one let the session report idle at once.
+- **Documented** (VS Code 1.151.1 source): a message opens a turn; the Claude host does not show a turn woken by a
+  background command; the tool names above. Replies can get lost (microsoft/vscode 347909).
+- **Not tested**: the VS Code window itself. The manual check is in the host smoke runbook.

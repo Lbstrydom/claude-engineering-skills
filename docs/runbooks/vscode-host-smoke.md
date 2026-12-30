@@ -481,6 +481,31 @@ Repeat 1 and 2 with the Claude harness. Write down the VS Code version and, for 
 you saw. "Denied by preToolUse hook (hook errored)" on an ordinary edit means a hook could not start: run
 `node scripts/doctor.mjs --only machine/host-env` in the agent's own terminal and paste its output.
 
+## 5.1 Does the coordinator pulse work? (ten minutes, no capture needed)
+
+A background command woke an idle session in the Copilot and Claude runtimes on 2026-12-30, against a stand-in model. The
+VS Code window was not tested. The prose under test is
+[vscode-pulse.md](../../skills/fleet/references/vscode-pulse.md).
+
+**Copilot.** In the Agents window, start a Copilot chat on this repo as the coordinator.
+
+1. Ask it to run `node scripts/fleet.mjs watch --id pulse-check`, then to start the `next:` line as ONE detached background
+   command and end its turn. Expected: the chat goes idle.
+2. In your own terminal, on a scratch branch in another worktree, run
+   `node scripts/fleet.mjs claim --id pulse-check --intent "pulse check" --paths "scratch/pulse/**"` and then
+   `node scripts/fleet.mjs ready --id pulse-check`.
+3. Expected: within about ten seconds a new turn appears in the chat, and its input names `pulse-check`. Write down whether
+   you SAW it in the window.
+4. Clean up: `node scripts/fleet.mjs release --id pulse-check --abandoned`, then remove the scratch worktree.
+
+**Claude harness.** Confirm that a woken turn is not shown. This is the reason the pulse forbids the wait there.
+
+1. Ask a Claude chat to run `node scripts/fleet.mjs watch --after w1`. Expected: it refuses with exit 3 and names
+   `CLAUDECODE`.
+2. Ask it to start `node -e "setTimeout(() => console.log('PULSE-DONE'), 30000)"` as a background command and end its turn.
+3. Wait one minute. Expected: no new turn appears in the window. Then ask `what did the background command print?` and write
+   down whether it had already acted on `PULSE-DONE` unseen. If a woken turn IS shown, report it: the rule can be relaxed.
+
 ## 6. Turn the captures into fixtures
 
 Raw captures contain your prompts and your paths. They are never committed. A fixture is made **only** by `project.mjs`,

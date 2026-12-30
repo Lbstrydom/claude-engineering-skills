@@ -56,6 +56,10 @@ right> / <the evidence the final report will show>". What proves a change: a red
 source (file, store row, log), a repeatable calculation, real use or a judged example, never tests that could not fail.
 Name the outcomes too; another session or subagent checks them (/plan's proof-oracle.md). If the approach changes, restate it. [rule 17]
 
+[REPORT, only on a host that does not notify the coordinator when you end a turn. Coordinator session: COORDINATOR_LINK.
+When you are ready, finished, blocked or need an answer, FIRST record it in the fleet CLI (ready, release, or touch
+--waiting-on), THEN send that session ONE message. The record is what counts; the message is only a nudge.]
+
 STOP POINT. You end at ship-ready: audited, the PR open or the branch pushed, and you say so. If `fleet next` prints a LANDING line (this repo lands by rollup, .fleet.json landing: "rollup"), open NO PR: the branch pushed and `fleet ready` is the end. /ship-checked is a user-only skill:
 the user types it in THIS session, and only when the session is idle (mid-turn the host refuses it as a programmatic call
 and the user has to type it again). You never invoke it, and no relay can. [rule 4]

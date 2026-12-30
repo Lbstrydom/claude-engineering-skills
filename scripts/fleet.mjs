@@ -22,6 +22,7 @@
  *   handover prepare [--repo …] [--scheduler-checked] [--winddown-waived "<reason>"]  record account-bound + live state before an account switch
  *   handover receive --from <json> [--dry-run] [--allow-older]  verify/copy it in the new account (exit 0 + followUps = done)
  *   next [--id]                     what this session should do now (read-only)
+ *   watch [--after <cursor>] [--id <w>]… [--minutes <n>]  what needs the coordinator; with --after, wait for something new (read-only)
  *   propose --what --where --why [--evidence --theme --blocked-by <#PR|branch>]  record a finding durably (outlives the worktree)
  *   proposal <id> --folded <session>|--queued <reason>|--declined <reason>|--done <PR>  set an outcome (never deletes)
  *   proposals [--all]               the findings queue grouped by theme; blockedBy rechecked against facts (read-only)
@@ -56,6 +57,7 @@ import { leaseMsFrom, resolveNow } from './lib/fleet/facts.mjs';
 import { cmdArchiveCheck, cmdRelease } from './lib/fleet/lifecycle.mjs';
 import { checkpointFooter, cmdDirective, cmdNext } from './lib/fleet/coordination.mjs';
 import { cmdRestack } from './lib/fleet/restack.mjs';
+import { cmdWatch } from './lib/fleet/watch.mjs';
 import { cmdPrune } from './lib/fleet/prune.mjs';
 import { cmdArchive } from './lib/fleet/archive.mjs';
 import { HYDRATE_HINT, staleBundleWarning } from './lib/fleet/bundle-stamp.mjs';
@@ -151,6 +153,7 @@ async function main() {
       case 'archive': result = cmdArchive(ctx, flags, positionals); break;
       case 'handover': result = await cmdHandover(ctx, flags, positionals); break;
       case 'next': result = cmdNext(ctx, flags); break;
+      case 'watch': result = await cmdWatch(ctx, flags); break;
       case 'directive': result = cmdDirective(ctx, flags); break;
       case 'decision': result = cmdDecision(ctx, flags, positionals); break;
       case 'restack': result = cmdRestack(ctx, flags, positionals); break;

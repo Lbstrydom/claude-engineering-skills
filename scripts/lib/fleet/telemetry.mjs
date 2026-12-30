@@ -84,6 +84,7 @@ export function modeOf(verb, flags = {}, positionals = []) {
     case 'release': return has('--abandoned') ? 'abandoned' : 'done';
     case 'restack': return has('--replace') ? 'replace' : 'candidate';
     case 'status': return has('--fetch') ? 'fetch' : null;
+    case 'watch': return has('--after') ? 'wait' : 'snapshot';
     case 'handover': return positionals[0] === 'prepare' || positionals[0] === 'receive' ? positionals[0] : null;
     case 'lease': return ['acquire', 'attach', 'release', 'status', 'announce', 'peak', 'wait', 'log', 'grant', 'turn', 'run'].includes(positionals[0]) ? positionals[0] : null;
     default: return null;

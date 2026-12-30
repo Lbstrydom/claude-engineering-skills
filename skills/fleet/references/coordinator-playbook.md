@@ -106,9 +106,9 @@ branch runs its targeted and affected-file tests plus the required gates, and `f
 
 ## 6a. Wait with ONE background command, never poll turns
 
-Waiting on CI or another session is ONE background command that exits when the condition holds (it wakes the session),
-never repeated poll turns: each re-reads the whole context (§10). A timed pulse is that loop; the exception is a one-off
-reminder for a deadline no event will signal.
+Waiting on CI or a session is ONE background command that exits when done (waking you), never poll turns:
+each re-reads all context (§10). A timed pulse is that loop; a one-off reminder suits a deadline no event signals. Host
+silent when a worker ends: `fleet watch` (`vscode-pulse.md`).
 
 ## 7a. Land the chips that shipped themselves, in one action
 
