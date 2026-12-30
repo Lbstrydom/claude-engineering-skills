@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { evaluateHostEnv } from '../scripts/lib/doctor/host-env.mjs';
+import { evaluateHostEnv, isRegularFile } from '../scripts/lib/doctor/host-env.mjs';
 import { REGISTRY } from '../scripts/lib/doctor/registry.mjs';
 
 const home = 'C:\\Users\\dev';
@@ -47,9 +47,17 @@ describe('machine/host-env', () => {
     const env = { ...FULL, CLAUDE_CODE_GIT_BASH_PATH: 'C:\\gone\\bash.exe' };
     const r = verdict(env, ON_PATH);
     assert.equal(r.status, 'warn');
-    assert.match(r.detail, /does not exist \(C:\\gone\\bash\.exe\)/);
+    assert.match(r.detail, /not an existing bash\.exe \(C:\\gone\\bash\.exe\)/);
     assert.deepEqual(blockOf(r.detail), { CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Tools\\Git\\bin\\bash.exe' });
     assert.match(verdict(env).detail, /Git Bash was not found/);
+  });
+
+  it('a configured path that is a folder, or some other program, warns', () => {
+    for (const p of ['C:\\Tools\\Git\\bin', 'C:\\Tools\\Git\\cmd\\git.exe']) {
+      assert.equal(verdict({ ...FULL, CLAUDE_CODE_GIT_BASH_PATH: p }, [...ON_PATH, p]).status, 'warn', p);
+    }
+    assert.equal(isRegularFile(import.meta.dirname), false);
+    assert.equal(isRegularFile(import.meta.filename), true);
   });
 
   it('a configured path that exists is used as it is', () => {

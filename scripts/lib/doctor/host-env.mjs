@@ -42,7 +42,7 @@ function findGitBash(get, { home, systemRoot }, exists) {
 }
 
 /**
- * Pure verdict over an environment.
+ * Pure verdict over an environment. `exists` answers for a regular FILE: a folder is not something Claude Code can start.
  *
  * @param {{platform: string, env: Record<string, string|undefined>, home: string, exists: (p: string) => boolean}} input
  * @returns {{status: 'pass'|'warn'|'not_applicable', detail: string}}
@@ -53,7 +53,7 @@ export function evaluateHostEnv({ platform, env, home, exists }) {
   const places = { home, systemRoot: get('SYSTEMROOT') ?? 'C:\\Windows' };
   const missing = Object.keys(DEFAULTS).filter((name) => !get(name));
   const configured = get('CLAUDE_CODE_GIT_BASH_PATH');
-  const badOverride = Boolean(configured) && !exists(configured);
+  const badOverride = Boolean(configured) && !(win.basename(configured).toLowerCase() === 'bash.exe' && exists(configured));
   const gitBash = configured && !badOverride ? configured : findGitBash(get, places, exists);
   if (missing.length === 0 && gitBash && !badOverride) {
     return { status: 'pass', detail: `Git Bash at ${gitBash}; no variable missing in this shell (run doctor from the agent's own terminal to judge what the agent gets)` };
@@ -62,7 +62,7 @@ export function evaluateHostEnv({ platform, env, home, exists }) {
   if (gitBash && gitBash !== configured) block.CLAUDE_CODE_GIT_BASH_PATH = gitBash;
   const lines = [];
   if (missing.length) lines.push(`missing here: ${missing.join(', ')}.${missing.includes('PATHEXT') ? ' Without PATHEXT, PowerShell cannot find node or git.' : ''}`);
-  if (badOverride) lines.push(`CLAUDE_CODE_GIT_BASH_PATH names a file that does not exist (${configured}).`);
+  if (badOverride) lines.push(`CLAUDE_CODE_GIT_BASH_PATH is not an existing bash.exe (${configured}).`);
   if (!gitBash) {
     lines.push('Git Bash was not found, so Claude Code runs shell-form hooks in PowerShell. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to an existing bash.exe.');
   }
@@ -72,10 +72,15 @@ export function evaluateHostEnv({ platform, env, home, exists }) {
   return { status: 'warn', detail: lines.join(' ') };
 }
 
+/** True for a regular file only; an unreadable path is not one. */
+export function isRegularFile(p) {
+  try { return fs.statSync(p).isFile(); } catch { return false; }
+}
+
 export const HOST_ENV_PROBE = {
   id: 'machine/host-env',
   title: 'Windows variables and Git Bash the hooks need (VS Code can start Claude without them)',
   class: 'machine',
   fix: 'Follow the detail above. Put the variables in your USER settings, never in the project file, and never PATH or a secret.',
-  run: () => evaluateHostEnv({ platform: process.platform, env: process.env, home: os.homedir(), exists: fs.existsSync }),
+  run: () => evaluateHostEnv({ platform: process.platform, env: process.env, home: os.homedir(), exists: isRegularFile }),
 };

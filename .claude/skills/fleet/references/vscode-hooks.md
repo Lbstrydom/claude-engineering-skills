@@ -1,5 +1,5 @@
 ---
-summary: VS Code hooks — why they fail on Windows, the settings that help, and what a failed hook does.
+summary: VS Code hooks — why they do not start on Windows, the settings that help, and the effect of a hook error.
 ---
 
 # Hooks in VS Code
