@@ -87,8 +87,9 @@ function makeConsumer(name, { libDir = 'scripts/.claude-skills/lib', sidecar = t
 function run(root, filePath, { tool = 'Edit', cwd = root, env = {}, stdin } = {}) {
   const field = tool === 'NotebookEdit' ? 'notebook_path' : 'file_path';
   const payload = { transcript_path: 't', hook_event_name: 'PreToolUse', tool_name: tool, cwd, tool_input: { [field]: filePath } };
-  const r = spawnSync(process.execPath, registration().argsIn(root), {
-    cwd: root, input: stdin ?? JSON.stringify(payload), encoding: 'utf-8',
+  const { command, argsIn } = registration();
+  const r = spawnSync(command, argsIn(root), {
+    cwd, input: stdin ?? JSON.stringify(payload), encoding: 'utf-8',
     env: { ...sanitizeGitEnv(process.env), SYNCED_COPY_GUARD_DISABLE: '', ...env },
   });
   assert.equal(r.status, 0, r.stderr);

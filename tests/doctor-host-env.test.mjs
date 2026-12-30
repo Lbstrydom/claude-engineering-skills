@@ -43,8 +43,17 @@ describe('machine/host-env', () => {
     assert.equal(r.detail.includes('{'), false, 'no block: there is no variable to add');
   });
 
-  it('a configured path that does not exist does not count as Git Bash', () => {
-    assert.equal(verdict({ ...FULL, CLAUDE_CODE_GIT_BASH_PATH: 'C:\\gone\\bash.exe' }).status, 'warn');
+  it('a configured path that does not exist warns, and names the installed one as its replacement', () => {
+    const env = { ...FULL, CLAUDE_CODE_GIT_BASH_PATH: 'C:\\gone\\bash.exe' };
+    const r = verdict(env, ON_PATH);
+    assert.equal(r.status, 'warn');
+    assert.match(r.detail, /does not exist \(C:\\gone\\bash\.exe\)/);
+    assert.deepEqual(blockOf(r.detail), { CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Tools\\Git\\bin\\bash.exe' });
+    assert.match(verdict(env).detail, /Git Bash was not found/);
+  });
+
+  it('a configured path that exists is used as it is', () => {
+    assert.equal(verdict({ ...FULL, Path: '', CLAUDE_CODE_GIT_BASH_PATH: 'E:\\b\\bash.exe' }, ['E:\\b\\bash.exe']).status, 'pass');
   });
 
   it('finds the standard and the per-user install when git is not on PATH', () => {

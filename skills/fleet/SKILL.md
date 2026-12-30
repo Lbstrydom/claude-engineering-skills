@@ -137,7 +137,7 @@ situations — read them only when the trigger applies.
 | `references/lease-slots.md` | Second heavy slot and idle reclaim. | Slot 2 or reclaim is involved. |
 | `references/background-runs.md` | Background-run heartbeats — launch a long job under a journal, arm a stale-watch that wakes its session. | You launch or check a long background run. |
 | `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run it outside Claude Code. |
-| `references/vscode-hooks.md` | VS Code hooks — why they fail on Windows, the settings block that helps, and what a failed hook does. | A hook fails or blocks in VS Code, or you register one. |
+| `references/vscode-hooks.md` | VS Code hooks — why they fail on Windows, the settings that help, and what a failed hook does. | A hook fails in VS Code, or you register one. |
 | `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record or purge one. |
 | `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want usage data. |
 | `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | `MODULE_NOT_FOUND` in a worktree and no hydrate bootstrap. |

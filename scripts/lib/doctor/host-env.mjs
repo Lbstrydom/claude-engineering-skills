@@ -31,10 +31,8 @@ function reader(env) {
   return (name) => byUpper.get(name) || null;
 }
 
-/** Git for Windows' bash.exe: the configured path, beside a `git` on PATH, then the two standard install folders. */
+/** An installed Git for Windows' bash.exe: beside a `git` on PATH, then the two standard install folders. */
 function findGitBash(get, { home, systemRoot }, exists) {
-  const configured = get('CLAUDE_CODE_GIT_BASH_PATH');
-  if (configured && exists(configured)) return configured;
   const roots = (get('PATH') ?? '').split(';').filter((d) => d && exists(win.join(d, 'git.exe'))).map((d) => win.dirname(d));
   roots.push(
     win.join(get('PROGRAMFILES') ?? DEFAULTS.PROGRAMFILES({ systemRoot }), 'Git'),
@@ -54,14 +52,17 @@ export function evaluateHostEnv({ platform, env, home, exists }) {
   const get = reader(env);
   const places = { home, systemRoot: get('SYSTEMROOT') ?? 'C:\\Windows' };
   const missing = Object.keys(DEFAULTS).filter((name) => !get(name));
-  const gitBash = findGitBash(get, places, exists);
-  if (missing.length === 0 && gitBash) {
+  const configured = get('CLAUDE_CODE_GIT_BASH_PATH');
+  const badOverride = Boolean(configured) && !exists(configured);
+  const gitBash = configured && !badOverride ? configured : findGitBash(get, places, exists);
+  if (missing.length === 0 && gitBash && !badOverride) {
     return { status: 'pass', detail: `Git Bash at ${gitBash}; no variable missing in this shell (run doctor from the agent's own terminal to judge what the agent gets)` };
   }
   const block = Object.fromEntries(missing.map((name) => [name, DEFAULTS[name](places)]));
-  if (gitBash && !get('CLAUDE_CODE_GIT_BASH_PATH')) block.CLAUDE_CODE_GIT_BASH_PATH = gitBash;
+  if (gitBash && gitBash !== configured) block.CLAUDE_CODE_GIT_BASH_PATH = gitBash;
   const lines = [];
   if (missing.length) lines.push(`missing here: ${missing.join(', ')}.${missing.includes('PATHEXT') ? ' Without PATHEXT, PowerShell cannot find node or git.' : ''}`);
+  if (badOverride) lines.push(`CLAUDE_CODE_GIT_BASH_PATH names a file that does not exist (${configured}).`);
   if (!gitBash) {
     lines.push('Git Bash was not found, so Claude Code runs shell-form hooks in PowerShell. Install Git for Windows, or set CLAUDE_CODE_GIT_BASH_PATH to an existing bash.exe.');
   }
