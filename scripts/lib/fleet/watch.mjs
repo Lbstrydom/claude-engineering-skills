@@ -129,7 +129,8 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       ...(a.items.length ? [] : ['  nothing needs the coordinator']),
       ...a.pending.map((id) => `  no record yet: ${id}`),
       ...(a.live.length ? [`live: ${a.live.join(', ')}`] : []),
-      ...(nobody ? ['no live or pending worker: arm no watch'] : []),
+      ...(nobody ? [ids.length ? 'every named worker is finished: arm no watch'
+        : 'no live worker: arm no watch, unless you launched one that has not claimed yet; then name it with --id'] : []),
       `cursor: ${next}`,
       `next: ${command}`];
     return ok({ outcome, cursor: next, items: a.items, fresh: a.fresh, live: a.live, silent: a.silent, pending: a.pending, command, text: lines.join('\n') });

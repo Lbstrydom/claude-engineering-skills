@@ -1,6 +1,6 @@
 # Plan: a coordinator in VS Code learns when a worker needs it
 - **Date**: 2026-12-30
-- **Status**: In progress
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (one read-only fleet verb, skill prose; no UI)
 - **Target domain(s)**: `fleet`, `skills-content`

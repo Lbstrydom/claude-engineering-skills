@@ -238,6 +238,11 @@ describe('the watch ends by itself', () => {
     assert.equal(w.now(), T0);
   });
 
+  it('an unnamed read before a launched worker claims says to name it, not just "arm no watch"', async () => {
+    const r = await world().snapshot();
+    assert.match(r.text, /has not claimed yet; then name it with --id/);
+  });
+
   it('idle without --id: only after ten minutes with no live claim', async () => {
     const w = world();
     const start = await w.snapshot();
