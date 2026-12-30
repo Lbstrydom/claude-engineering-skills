@@ -9,7 +9,9 @@
 
 **Type of work**: tooling. **Outcomes**, each proved in section 6:
 
-1. In VS Code, a coordinator hears about a worker that is ready, waiting or finished without the user asking it to look.
+1. In Copilot in VS Code, a coordinator is woken when a worker is ready, waiting, finished or silent past its lease.
+   In the Claude host it is woken only by the worker's own message, because VS Code offers nothing else that is visible. Whatever
+   woke it, the coordinator then sees every worker that needs it.
 2. When nothing happens, it costs at most one coordinator turn an hour, and none once no worker is live.
 3. Sessions in the desktop app behave exactly as before.
 
@@ -31,12 +33,11 @@ spend unseen, so it must never arm a background wait.
 
 ### Code trace (all at 70d436783)
 
-`scripts/fleet.mjs:96` `main` parses with `scripts/lib/fleet/argv.mjs:66` `parseVerbArgs`, builds `ctx` (`now` is stamped before any
-read), and dispatches. `scripts/lib/fleet/render.mjs:140` prints that time as `observed`. A worker's `ready` stamps `ready.at`
-(`scripts/lib/fleet/commands.mjs:724`); `--waiting-on` stamps each wait's `since` and keeps it when repeated
-(`scripts/lib/fleet/commands.mjs:142`); `release` sets a terminal state. `scripts/lib/fleet/registry.mjs:266` `readSessions` reads
-every record without a lock or a git call, and reports an unreadable one. So the registry already holds each event with its time.
-Nothing waits for one.
+`scripts/fleet.mjs:96` `main` parses with `scripts/lib/fleet/argv.mjs:66` `parseVerbArgs` and dispatches.
+`scripts/lib/fleet/registry.mjs:266` `readSessions` reads every record without a lock or a git call, and reports an unreadable one.
+A record holds its state, `ready`, each open wait with its `since`, and its lease end. Nothing waits for one to change. Times in
+a record cannot serve as a cursor: `scripts/lib/fleet/commands.mjs:724` `cmdReady` stamps the time the command STARTED and writes
+the record after its checks, so a `ready` can appear with a time older than the coordinator's last read.
 
 **Neighbourhood considered**: verified coverage, every hit in the `review` band. `scripts/run-heartbeat.mjs watch` is the nearest
 relative: it polls one run's journal, not the registry.
@@ -44,15 +45,18 @@ relative: it polls one run's journal, not the registry.
 ## 2. Decisions
 
 1. **The worker reports first.** In VS Code each worker's launch prompt carries the coordinator's session link. When it is ready,
-   blocked or needs an answer, the worker records that in the fleet CLI, THEN sends one message. The record is the authority; the
-   message is only a nudge, so a lost one costs time, not information.
-2. **Every coordinator turn starts with a read**, on both hosts: `fleet status`, then the host's session list for sessions that
-   need input. That catches a worker stuck on a permission prompt, which the registry cannot see. No worker is messaged just to ask.
-3. **Copilot only: one background wait.** New read-only verb `fleet watch`, started as ONE detached background command. It exits
-   when something needs the coordinator, or after a time limit. That is playbook 6a's own rule, so 6a needs no exception. Detached,
-   because the session then reports idle at once (observed).
-4. **Claude in VS Code: no background wait**, for the reason above. It relies on 1 and 2. The Claude Code extension's own panel is
-   unchecked, so it is treated the same.
+   finished, blocked or needs an answer, the worker records that in the fleet CLI, THEN sends one message. The record is the
+   authority; the message is only a nudge, so a lost one costs time, not information.
+2. **Every coordinator turn starts with a read**, on both hosts: `fleet watch` with no cursor (it prints and exits at once), then
+   the host's session list for sessions that need input. That catches a worker stuck on a permission prompt, which the registry
+   cannot see. No worker is messaged just to ask.
+3. **Copilot only: one background wait.** The same verb with a cursor waits, started as ONE detached background command. It exits
+   when something new needs the coordinator, or after a time limit. That is playbook 6a's own rule, so 6a needs no exception.
+   Detached, because the session then reports idle at once (observed).
+4. **Claude in VS Code: no background wait**, for the reason above. If a message is lost there, nothing wakes the coordinator; the
+   remedy is the user saying "check the workers", and the prose says so plainly. The code enforces it: Claude Code sets
+   `CLAUDECODE` in every shell it starts, and a waiting `fleet watch` refuses (exit 3) when it is set. That also covers the
+   extension's own panel, which is unchecked. The prose allows the wait in Copilot only, so an unknown host does not arm it.
 5. **Contact a worker only when it looks stuck**: its lease ran out, or the host lists it as neither running nor finished. One
    message, then tell the user. A permission prompt is always the user's to answer.
 6. **It ends by itself.** No live worker: no watch is armed.
@@ -61,23 +65,33 @@ relative: it polls one run's journal, not the registry.
 exit. With the 60-minute limit a silent hour is one turn. Reads send no messages; a worker sends about one per phase, against
 VS Code's limit of 100 an hour per session.
 
-### `fleet watch [--since <time>] [--minutes <n>] [--json]`
+### `fleet watch [--after <cursor>] [--id <worker>]… [--minutes <n>] [--json]`
 
-It exits at the first poll that finds an event at or after `--since` (default: the command's start):
+It lists what needs the coordinator now, and a cursor for what it listed. An **item** is one of:
 
-| Event | Read from |
-|---|---|
-| ready | `ready.at`, while the state is `ready` |
-| waiting on a session or a person | a wait's `since`, for kinds `session` and `human` (`ci`, `train` and `external` have their own signals) |
-| finished | `updatedAt` of a `done` or `abandoned` record |
-| lease ran out | `leaseExpiresAt` of a live record, between `--since` and now |
+| Item | Identity | Shown while |
+|---|---|---|
+| ready | session, generation, commit | the state is `ready` |
+| waiting on a session or a person | session, kind, ref, `since` | the wait is open (`ci`, `train`, `external` have their own signals) |
+| lease ran out | session, lease end | the record is not finished and its lease end has passed |
+| finished | session, generation | a session the cursor saw live is now `done` or `abandoned` |
 
-- **No missed event.** `--since` takes the `observed` time of the status just read. That time is stamped before the read, so an event
-  during it is reported again rather than lost. Every exit prints the time to pass next, so waits chain without a gap.
-- **Exits**: 0 for a change, for the time limit and for "no live worker"; the text and the JSON `outcome` (`changed`, `limit`, `idle`)
-  tell them apart. 1 when the registry cannot be read completely on three polls in a row: it says that it is no longer watching.
+- **Without `--after`** it prints every item and exits at once. **With it**, it waits, polling every 10 s, and exits at the first
+  poll that finds an item the cursor does not hold. Every exit prints the next cursor and the exact command to run.
+- **The cursor is the set of items already shown**, as short hashes, plus the live sessions. It is compared by identity, never by
+  time, so an event during a read, two events in one instant and a late-written `ready` are each reported once.
+- **It reports what is true now, not a history.** A wait opened and closed between two polls needed nobody and is not reported.
+- **Scope.** All of the repo's workers: a repo has one coordinator. `--id`, repeatable, narrows items and the idle test to named
+  workers when other sessions share the registry. A named worker with no record yet counts as not live.
+- **Exits**: 0 for new items, for the time limit and for no live worker; the text and the JSON `outcome` (`changed`, `limit`,
+  `idle`; `snapshot` without a cursor) tell them apart. 1 when the registry cannot be read completely on three polls in a row: it
+  says that it is no longer watching. A snapshot of an incomplete registry exits 1 at once and prints no cursor.
 - **Idle** needs ten minutes with no live claim, so a watch armed just after a launch does not stop before the worker claims.
-- `--minutes`: a whole number from 1 to 240, default 60. An unreadable or future `--since` is a usage error.
+- `--minutes`: a whole number from 1 to 240, default 60. A malformed cursor is a usage error, never read as an empty one.
+
+**One watch at a time.** Arm only when the last one has exited. A message that arrives while a watch runs needs no cleanup: the
+worker wrote its record first, so that watch exits within one poll, usually inside the same turn. The worst case is one spare turn
+per event, so a lock or an owner file is not worth its own failure modes.
 
 **Right-sizing.** Band-aid: a shell loop over `fleet status` in the prose; it differs per shell and runs git and `gh` each time.
 Over-built: a daemon or a notification service per host. Chosen: one verb over data the registry already has.
@@ -94,7 +108,7 @@ Over-built: a daemon or a notification service per host. Chosen: one verb over d
 
 ## 3. Files
 
-- `scripts/lib/fleet/watch.mjs` (create): `watchEvents(sessions, {since, now})`, pure; `cmdWatch(ctx, flags, deps)`, the loop with an
+- `scripts/lib/fleet/watch.mjs` (create): `attention(sessions, {now, ids, cursor})`, pure; `cmdWatch(ctx, flags, deps)`, the loop with an
   injected clock, sleep and reader.
 - `scripts/fleet.mjs` (modify): dispatch. `scripts/lib/fleet/argv.mjs` (modify): flags and summary.
 - `skills/fleet/SKILL.md`, `skills/fleet/references/usage.md` and the four files under Prose (modify or create), plus their generated copies.
@@ -104,7 +118,7 @@ Over-built: a daemon or a notification service per host. Chosen: one verb over d
 
 - **The window is not tested here**: that needs a signed-in VS Code. The manual check joins `docs/runbooks/vscode-host-smoke.md` (modify).
 - **Host restart**: a detached command may not survive one. The read at the start of each turn covers it.
-- **Two watches** would wake the coordinator twice. The prose says one at a time; a lock is not worth its failure modes.
+- **Two watches** cost a spare turn, never a wrong result (section 2).
 - **A worker blocked before it claims** has no record. Its message and the session list cover it.
 
 ## 5. Out of scope
@@ -115,8 +129,11 @@ Desktop app behaviour; automatic answers to workers; `handover prepare --to vsco
 
 | Outcome | Oracle | Pass condition |
 |---|---|---|
-| 1 | red tests per event, each with a control one millisecond before `--since` | the event exits the watch and is named; the control does not |
-| 1 | red test: an event between the status read and the start of the watch | it is reported |
+| 1 | red tests per item kind, each with a control where the cursor already holds it | the new item exits the watch and is named; the held one does not |
+| 1 | red test: a `ready` whose time is older than the cursor but was written after it | it is reported |
+| 1 | red test: two chained waits over two workers | each is reported exactly once |
+| 1 | red test: `CLAUDECODE` set | the wait refuses, exit 3; the snapshot still works |
+| 1 | red test: `--id` with an unrelated worker going ready | nothing is reported, and idle ignores it |
 | 1 | real use: the Copilot runtime from VS Code 1.151.1 with a stand-in model, `fleet watch` detached in a fixture repo, a second process running `fleet ready` | an idle session starts a new turn whose input names the worker |
 | 2 | red tests with an injected clock: the time limit, idle after ten minutes, and a claim that arrives in minute nine | exits `limit` and `idle`; the late claim keeps it watching |
 | 2 | red test: an unreadable record | exit 1, "no longer watching", never a quiet `limit` |
