@@ -9,7 +9,7 @@
  * release. `status` takes no lock and writes nothing to the REGISTRY; it never renews a lease. It does refresh its derived
  * caches beside the registry (unregistered work, prune, upstream count, session-log records).
  *
- * Result `code`: `ok` (exit 0) · `refused` (3) · `error` (1) · `argv` (2).
+ * Result `code`: `ok` (exit 0) · `refused` (3) · `unmeasured` (5) · `error` (1) · `argv` (2).
  *
  * @module scripts/lib/fleet/commands
  */

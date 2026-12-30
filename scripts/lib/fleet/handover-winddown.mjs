@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { quoteArg } from './shell-quote.mjs';
 import { samePath } from '../harness-paths.mjs';
 import { contextReasons } from './handover-context.mjs';
-import { ARCHIVE_GUARD, blocksHandover, repoNeedsCoordination } from './handover-render.mjs';
+import { ARCHIVE_GUARD, blockingItems, repoNeedsCoordination, unmeasuredReasons } from './handover-render.mjs';
 import { syncCommands } from './consumer-bundle.mjs';
 import { isPrepushSandbox } from './unregistered.mjs';
 
@@ -23,7 +23,8 @@ import { isPrepushSandbox } from './unregistered.mjs';
  * @param {object[]} repos the per-repo states prepare records (`repoState`); the first is the invoking repo
  * @param {{contexts: Map<string, object>, isSwitchWait: (w: object) => boolean, bundles?: Map<string, object>|null,
  *   handedOver?: (repo: string, sha256: string) => string|null}} deps
- * @returns {{ready: boolean, repos: object[]}}
+ * @returns {{ready: boolean, repos: object[]}} each repo's `reasons` are also split once into `blocking` (work to do) and
+ *   `unmeasured` (something not read), which decide exit 3 against exit 5.
  *   `r3` (consumer bundle) is checked only when `bundles` is given: it runs the sync's own dry run, which prepare does not repeat.
  */
 export function winddownReadiness(repos, { contexts, isSwitchWait, bundles = null, handedOver = () => null }) {
@@ -39,14 +40,15 @@ export function winddownReadiness(repos, { contexts, isSwitchWait, bundles = nul
     const b = bundles?.get(r.path) ?? null;
     const r3Reasons = !b || b.state === 'current' ? [] : b.state === 'behind'
       ? [`consumer bundle behind (the sync would create ${b.create} and update ${b.update} file(s))`] : [`consumer bundle not measured (${b.reason})`];
-    const blockers = [
-      ...(r.fleet === 'error' ? [`state not measured: ${r.error ?? 'fleet error'}`] : []),
-      ...(r.unregisteredUnknown ? [`unregistered work not measured: ${r.unregisteredUnknown}`] : []),
-      ...((r.unregistered ?? []).filter(blocksHandover).length ? [`${(r.unregistered ?? []).filter(blocksHandover).length} item(s) of blocking unregistered work`] : []),
-    ];
+    const holding = blockingItems(r.unregistered).length;
+    const work = holding ? [`${holding} item(s) of blocking unregistered work`] : [];
+    const notRead = unmeasuredReasons(r);
+    const blockers = [...work, ...notRead];
     const prerequisites = { r1: { ok: !r1Reasons.length, reasons: r1Reasons }, r2: { ok: !r2Reasons.length, reasons: r2Reasons }, r3: { ok: !r3Reasons.length, checked: Boolean(b), reasons: r3Reasons } };
     const reasons = [...r1Reasons, ...r2Reasons, ...r3Reasons, ...blockers];
-    return { path: r.path, required, prerequisites, blockers, reasons, ready: reasons.length === 0 };
+    const blocking = [...r1Reasons, ...(measured ? r2Reasons : []), ...(b?.state === 'behind' ? r3Reasons : []), ...work];
+    const unmeasured = reasons.filter((x) => !blocking.includes(x));
+    return { path: r.path, required, prerequisites, blockers, blocking, unmeasured, reasons, ready: reasons.length === 0 };
   });
   return { ready: out.every((r) => r.ready), repos: out };
 }

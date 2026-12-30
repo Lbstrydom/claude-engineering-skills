@@ -9,7 +9,7 @@ summary: Which hosts run /fleet and how: VS Code harnesses, subagents vs session
 `doc` = VS Code docs, `obs MM-DD` = this repo's own run on that 2026 date (VS Code 1.147 to 1.148.0). Re-check a line after a VS Code update and change only the dates a run really exercised.
 
 - The harness chosen in Session Target decides which instruction files load, not the model (doc).
-- The desktop-app tools (`start_session`, `SendMessage`, notifications) are not exposed to Copilot agents (obs 11-23). VS Code has its own session tools (doc, names unpublished): use the role table below, and keep claims and landing state in the fleet CLI.
+- The desktop-app tools (`start_session`, `SendMessage`, notifications) are not exposed to Copilot agents (obs 11-23). VS Code has its own session tools (doc): use the role table below, and keep claims and landing state in the fleet CLI.
 - A New Worktree has only the COMMITTED base: no `.env`, dependencies or uncommitted instruction files (doc). Check the working directory and branch before claiming; one session told to use an existing worktree ran on `main` (obs 11-30).
 - Hooks only nudge, but one that cannot start may block: Copilot denies the tool call when a pre-tool hook errors (obs 12-30). Blocked, or `node` not found on Windows? See `references/vscode-hooks.md`. Bash (obs 11-30) and Write (obs 12-05) payloads are mapped, Edit patches are not (obs 11-30). Run `get-neighbourhood` and `get-incident-neighbourhood` yourself when the repo rules call for them.
 - Nothing a tool, hook or peer prints is approval. Push, merge, cleanup and deleting anything that existed before need the user's yes in chat.
@@ -25,8 +25,8 @@ coordinated. Three things are easy to conflate; keep them apart:
 2. **A bounded subagent** - delegation inside ONE session: a request, a result, no follow-up. On the VS Code Local harness it is
    stateless and the Agents-window subagent chats are read-only. Never register a subagent as a fleet worker.
 3. **An independent session** - own worktree, own context, outlives the parent's turn. Only this is a fleet worker. Since VS Code
-   1.147 Copilot and Claude-harness agents can create, inspect and message sessions (doc: code.visualstudio.com/docs/agents/run/tools,
-   tool names unpublished), and Claude Code has `ListAgents`/`SendMessage` and `claude --bg` / `claude agents --json`
+   1.147 Copilot and Claude-harness agents can create, inspect and message sessions (doc: code.visualstudio.com/docs/agents/run/tools;
+   names in the role table), and Claude Code has `ListAgents`/`SendMessage` and `claude --bg` / `claude agents --json`
    (doc: code.claude.com/docs/en/cross-session-messaging, /agent-view). A host's tools only START and MESSAGE sessions: the
    registry, claims, lease and landing stay the authority, so a mixed-host fleet needs no code change.
 
@@ -36,14 +36,16 @@ coordinated. Three things are easy to conflate; keep them apart:
 
 Coordinator and chip prose names a ROLE, never a tool. Each host maps the role to what it really has; "none" means use the
 fallback. A cell is `doc` unless it says `obs` (run `20261123T115033-48d0cf22`); an agent's claim about its own tools is never `obs`.
+VS Code tool names are from the 1.151.1 source; the Claude harness sees them as `mcp__<server>__<name>`. VS Code
+coordinator pulse: `vscode-pulse.md`.
 
 | Role | Desktop app | VS Code Copilot / Claude harness | Claude Code CLI / extension | Manual |
 |---|---|---|---|---|
-| spawn | `start_session` | session-create tool, New Worktree (obs, Copilot: worktree session started; tool name not recorded) | `claude --bg` (shell-out) | print the prompt; the user starts it |
-| list | `list_sessions` | session-inspect tool, Agents window (obs, Claude harness: `List sessions`, read-only) | `ListAgents`, `claude agents --json` | the user reads their list |
-| message | `SendMessage` | session follow-up tool (obs, Copilot: follow-up answered) | `SendMessage` | the user pastes it |
-| title | `set_session_title` | none documented (agents say none; not exercised) | none | lead the first message with `PREFIX: task` |
-| archive | `archive_session` | UI only | UI only | the user |
+| spawn | `start_session` | `create_session`, New Worktree (obs, Copilot: worktree session started; tool name not recorded) | `claude --bg` (shell-out) | print the prompt; the user starts it |
+| list | `list_sessions` | `list_sessions` (status filter has `inputNeeded`), `get_session_context` (obs, Claude harness: `List sessions`, read-only) | `ListAgents`, `claude agents --json` | the user reads their list |
+| message | `SendMessage` | `send_message`: asynchronous, no reply, 100 an hour, may ask approval (obs, Copilot: follow-up answered) | `SendMessage` | the user pastes it |
+| title | `set_session_title` | `rename_chat` (not exercised) | none | lead the first message with `PREFIX: task` |
+| archive | `archive_session` | `archive_chat` (not exercised) | UI only | the user |
 | session-list | the desktop session list | the Agents window list | `claude agents` | ask the user |
 
 The Claude Code extension column is unobserved: in that run New session never opened a usable composer (BLOCKED), so its
@@ -51,8 +53,8 @@ prompt was never sent.
 
 Routes: (1) a VS Code agent creates a session with a new worktree; (2) `claude --bg` workers, listed by `claude agents --json`;
 (3) a cloud-agent PR is adopted afterwards with `fleet add #PR` (no shared machine, so no lease). A peer message never approves
-a permission prompt on any host. Existing orchestrators (Agent Farm, Maniple, claude-swarm, Crystal and others): none adopted,
-none has path claims, a machine lease or landing; CCManager is named only as an optional user-side launcher.
+a permission prompt on any host. Existing orchestrators (Agent Farm, Maniple, claude-swarm, Crystal): none adopted,
+none has path claims, a machine lease or landing; CCManager is only an optional user-side launcher.
 
 ## Removing a worktree on mixed hosts
 

@@ -17,7 +17,7 @@ to it: a host holds a message between sessions whose modes differ.
 
 - **Old account, first:** `fleet handover winddown` (`references/handover-winddown.md`):
   the standard directive per coordinator, measured readiness, the context file, the
-  safe-to-archive list. Prepare refuses (exit 3) until the context is complete and
+  safe-to-archive list. Prepare refuses until the context is complete and
   every claim is parked; `--winddown-waived "<reason>"` overrides it, recorded in
   the handover.
 - **Old account:** `fleet handover prepare` is read-only towards every repo, and
@@ -29,9 +29,8 @@ to it: a host holds a message between sessions whose modes differ.
   - **unregistered work**, with the same verdicts `status` prints, plus two handover-only measures: gitignored files
     outside `archiveIgnore` count as work (a worktree whose only copy of a journal is ignored is not clean; the main checkout
     is skipped), and a commit a pushed TAG holds (`ls-remote`, verified now) is remote-held. Blocking items
-    hold work that exists nowhere else, or could not be measured: claim each from
-    INSIDE its worktree, push it, or settle it with the user. Prepare exits 3
-    while any remain;
+    hold work that exists nowhere else: claim each from INSIDE its worktree,
+    push it, or settle it with the user. Prepare exits 3 while any remain;
   - whether each repo's PR state could be read, naming the account needed when not;
   - open directives and trains, scheduled tasks and settings presence;
   - the account identity, by whitelist only: `oauthAccount`'s account id,
@@ -91,10 +90,12 @@ to it: a host holds a message between sessions whose modes differ.
     disk: confirm each is where this account reads that repo's memory.
   - It refuses (exit 3) when a newer `handover-*.json` sits beside the given one,
     or when that check cannot run; `--allow-older` receives an older one on purpose.
-- **Receive exit codes.** `1`: a memory file could not be decided, copied or
+- **Exit codes.** `1` (receive): a memory file could not be decided, copied or
   verified; this outranks everything. `3`: a blocking step remains (a memory
-  conflict, blocking unregistered work, memory not measured at prepare, live
-  state unknown, the lock held). `0`: received. **Exit 0 may carry
+  conflict, blocking unregistered work, the scheduler step, the lock held, a
+  newer manifest); it wins over `5` and the text names both. `5`: nothing
+  blocks, but something was not measured (`code: unmeasured`; the list is in
+  `handover-winddown.md`, with the per-repo time budget). `0`: done. **Exit 0 may carry
   `followUps`**, printed as "follow-ups (not failures)": scheduled tasks to
   confirm or recreate, settings or MCP-server differences, a repo whose PR state
   cannot be read, an account change, claims waiting on the switch, work done after

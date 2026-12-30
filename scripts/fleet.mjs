@@ -22,6 +22,7 @@
  *   handover prepare [--repo …] [--scheduler-checked] [--winddown-waived "<reason>"]  record account-bound + live state before an account switch
  *   handover receive --from <json> [--dry-run] [--allow-older]  verify/copy it in the new account (exit 0 + followUps = done)
  *   next [--id]                     what this session should do now (read-only)
+ *   watch [--after <cursor>] [--id <w>]… [--minutes <n>]  what needs the coordinator; with --after, wait for something new (read-only)
  *   propose --what --where --why [--evidence --theme --blocked-by <#PR|branch>]  record a finding durably (outlives the worktree)
  *   proposal <id> --folded <session>|--queued <reason>|--declined <reason>|--done <PR>  set an outcome (never deletes)
  *   proposals [--all]               the findings queue grouped by theme; blockedBy rechecked against facts (read-only)
@@ -33,7 +34,8 @@
  *   land --approve|--confirm|--reconcile|--resume|--abandon <trainId>
  *   land --ship-batch | --approve|--resume <trainId> --ship-batch   land chips that shipped themselves, under the user's standing grant
  *
- * Exit codes: 0 ok · 1 error (incl. lock not acquired) · 2 argv · 3 blocked/refused.
+ * Exit codes: 0 ok · 1 error (incl. lock not acquired) · 2 argv · 3 blocked/refused · 4 red test run (land) ·
+ * 5 handover: nothing blocks, but something was not measured.
  * Every known-verb invocation also spools one telemetry event (lib/fleet/telemetry.mjs;
  * `FLEET_TELEMETRY=off` disables it) — counts only, never on stdout.
  * `FLEET_NOW` (ISO or epoch ms) pins the clock for tests; `FLEET_LEASE_HOURS`
@@ -56,6 +58,7 @@ import { leaseMsFrom, resolveNow } from './lib/fleet/facts.mjs';
 import { cmdArchiveCheck, cmdRelease } from './lib/fleet/lifecycle.mjs';
 import { checkpointFooter, cmdDirective, cmdNext } from './lib/fleet/coordination.mjs';
 import { cmdRestack } from './lib/fleet/restack.mjs';
+import { cmdWatch } from './lib/fleet/watch.mjs';
 import { cmdPrune } from './lib/fleet/prune.mjs';
 import { cmdArchive } from './lib/fleet/archive.mjs';
 import { HYDRATE_HINT, staleBundleWarning } from './lib/fleet/bundle-stamp.mjs';
@@ -70,7 +73,7 @@ import { recordInvocation } from './lib/fleet/telemetry.mjs';
 import { recordFleetDecision } from './lib/fleet/ledger-hook.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 
-const EXIT = { ok: 0, error: 1, argv: 2, refused: 3, pending: 3, red: 4 };
+const EXIT = { ok: 0, error: 1, argv: 2, refused: 3, pending: 3, red: 4, unmeasured: 5 };
 const USAGE = `usage: fleet <verb> [flags]\nverbs: ${Object.keys(VERBS).join(', ')}\n`;
 
 /** How this CLI is invoked, for the commands it prints (relative when inside the repo). */
@@ -151,6 +154,7 @@ async function main() {
       case 'archive': result = cmdArchive(ctx, flags, positionals); break;
       case 'handover': result = await cmdHandover(ctx, flags, positionals); break;
       case 'next': result = cmdNext(ctx, flags); break;
+      case 'watch': result = await cmdWatch(ctx, flags); break;
       case 'directive': result = cmdDirective(ctx, flags); break;
       case 'decision': result = cmdDecision(ctx, flags, positionals); break;
       case 'restack': result = cmdRestack(ctx, flags, positionals); break;

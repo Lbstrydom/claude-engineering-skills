@@ -57,7 +57,7 @@ Decisions are added with that PR.
 
 ## 4. PR 3: coordinator pulse in VS Code
 
-Planned and audited separately before any build.
+Planned and audited separately: [vscode-coordinator-pulse.md](vscode-coordinator-pulse.md) holds its decisions.
 
 ## 5. Deferred until after the tooling freeze (2027-01-25)
 

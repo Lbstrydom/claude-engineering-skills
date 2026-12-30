@@ -30,8 +30,8 @@ ROUTE. ROUTE_CHOICE. [rule 3]
   landing or triage: cherry-pick, audit, stop at ship-ready.
 MODEL. Your launch set the model for your role (`references/model-per-phase.md`). BEFORE you write implementation code, run
 /audit-plan or /audit-code or a final gate, or land (cherry-pick, merge), read your own `model` and `effort` (`get_session`,
-session_id "self"). Anything but the execution model and effort that `model-per-phase.md` names (Sonnet at medium today), or unreadable (no `get_session` included): STOP, message the
-coordinator asking for the switch, end your turn, and do that work only after a fresh self-read shows Sonnet at medium (with no `get_session`: the coordinator's written confirmation). Your own request for a switch is not confirmation of one. [rule 16]
+session_id "self"). Anything but the worker model and effort, or its stated fallback (`model-per-phase.md` §0), or unreadable (no `get_session` included): STOP, message the
+coordinator asking for the switch, end your turn, and do that work only after a fresh self-read shows the worker model at medium (with no `get_session`: the coordinator's written confirmation). Your own request for a switch is not confirmation of one. [rule 16]
 [MODEL HANDOFF, /cycle --autonomous plan chips only; the ONE exception to PHASE LENGTH and to stopping after plan audit. You plan on the strong model. When the plan is DRAFTED, BEFORE /audit-plan,
 END YOUR TURN and send the coordinator: "plan drafted: PLAN_PATH". Run /audit-plan and implement only after the coordinator
 says "go" on the cheaper model. [rule 16]]
@@ -55,6 +55,10 @@ PROOF PLAN. Before any code, write ONE line and send it in your first status not
 right> / <the evidence the final report will show>". What proves a change: a red test turned green, a check against the
 source (file, store row, log), a repeatable calculation, real use or a judged example, never tests that could not fail.
 Name the outcomes too; another session or subagent checks them (/plan's proof-oracle.md). If the approach changes, restate it. [rule 17]
+
+[REPORT, only on a host that does not notify the coordinator when you end a turn. Coordinator session: COORDINATOR_LINK.
+When you are ready, finished, blocked or need an answer, FIRST record it in the fleet CLI (ready, release, or touch
+--waiting-on), THEN send that session ONE message. The record is what counts; the message is only a nudge.]
 
 STOP POINT. You end at ship-ready: audited, the PR open or the branch pushed, and you say so. If `fleet next` prints a LANDING line (this repo lands by rollup, .fleet.json landing: "rollup"), open NO PR: the branch pushed and `fleet ready` is the end. /ship-checked is a user-only skill:
 the user types it in THIS session, and only when the session is idle (mid-turn the host refuses it as a programmatic call

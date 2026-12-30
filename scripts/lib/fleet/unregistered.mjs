@@ -24,7 +24,7 @@ import { z } from 'zod';
 import { atomicWriteFileSync } from '../file-io.mjs';
 import { samePath } from '../harness-paths.mjs';
 import { RECEIPT_PATH } from '../sync-receipt.mjs';
-import { cacheDirFor, listWorktrees, patchId as gitPatchId, runGit } from './git-facts.mjs';
+import { cacheDirFor, deadlineGit, listWorktrees, patchId as gitPatchId, runGit } from './git-facts.mjs';
 import { archiveReport, listIgnored } from './lifecycle.mjs';
 import { squashPatchIds } from './merged-facts.mjs';
 import { DEFAULT_STALE_WORKTREE_DAYS, isIdleTip, isTerminalState, landedReason, toMs } from './overlap.mjs';
@@ -181,16 +181,6 @@ export function branchRefFiles(cwd, branch) {
 /** Is this activity provably older than the window? Unknown, missing or future-dated is NOT idle. */
 export const provablyIdle = (act, nowMs, windowMs) => !act.unknown && isIdleTip(act.at, nowMs, windowMs);
 
-/** Clip a git call to the scan deadline; past it, the call is not made and says so. */
-function clippedGit(git, { deadlineAt, clock, cap }) {
-  return (args, cwd, opts = {}) => {
-    if (deadlineAt === null) return git(args, cwd, { timeoutMs: cap, ...opts });
-    const left = deadlineAt - clock();
-    if (left <= 0) return { ok: false, stdout: '', reason: `scan deadline passed before git ${args[0]}` };
-    return git(args, cwd, { ...opts, timeoutMs: Math.min(opts.timeoutMs ?? cap, left) });
-  };
-}
-
 const countOf = (r) => { const n = r.ok ? Number.parseInt(String(r.stdout).trim(), 10) : NaN; return Number.isInteger(n) ? n : null; };
 
 /**
@@ -206,18 +196,18 @@ const countOf = (r) => { const n = r.ok ? Number.parseInt(String(r.stdout).trim(
  * @param {{worktrees?: string[], branches?: string[]}} [claimed] what live claims cover
  * @param {{facts?: object|null, list?: typeof listWorktrees, report?: typeof archiveReport, git?: typeof runGit,
  *   patchIdOf?: (rev: string) => string|null, deadlineAt?: number|null, clock?: () => number, stat?: typeof fs.statSync}} [deps]
- * @returns {{queried: boolean, reason?: string, items: object[], partial: boolean, notProbed: number, staleDays: number,
+ * @returns {{queried: boolean, reason?: string, items: object[], partial: boolean, notProbed: number, notProbedItems: string[], staleDays: number,
  *   branchesUnknown?: string}} `partial` is true when candidates were not probed OR the branch inventory was not read.
  */
 export function unregisteredWork(repo, ctx, { worktrees: claimedWorktrees = [], branches: claimedBranches = [] } = {}, deps = {}) {
   const { facts = null, list = listWorktrees, report = archiveReport, git = runGit, deadlineAt = null, clock = Date.now, stat = fs.statSync, isTooling = isPrepushSandbox,
-    refFilesOf = (b) => branchRefFiles(repo, b) } = deps;
+    refFilesOf = (b) => branchRefFiles(repo, b), deadlineRemedy = null } = deps;
   const staleDays = ctx.config?.staleWorktreeDays ?? DEFAULT_STALE_WORKTREE_DAYS;
   const base = ctx.config?.baseBranch ?? facts?.base?.name ?? null;
   const baseRev = facts?.baseOid ?? base;
   const cap = UNREGISTERED_BUDGET.probeTimeoutMs;
-  const g = clippedGit(git, { deadlineAt, clock, cap });
-  const empty = { items: [], partial: false, notProbed: 0, staleDays };
+  const g = deadlineGit(git, { deadlineAt, clock, cap, remedy: deadlineRemedy });
+  const empty = { items: [], partial: false, notProbed: 0, notProbedItems: [], staleDays };
   const wt = list(repo);
   if (!wt.queried) return { queried: false, reason: wt.reason ?? 'git worktree list failed', ...empty };
 
@@ -281,18 +271,19 @@ export function unregisteredWork(repo, ctx, { worktrees: claimedWorktrees = [], 
   // Credit comes before the ignored probe so a commit a verified tag holds cannot make an item look non-blocking
   // after the one measurement that would have blocked it was skipped; no later stage clears an outstanding measurement.
   const pending = [];
-  let notProbed = 0;
+  const notProbedItems = [];
   let localOnly; // undefined = not asked yet; null = the listing failed
   const nowMs = toMs(ctx.now) ?? clock();
   for (const c of candidates) {
-    if (deadlineAt !== null && clock() >= deadlineAt) { notProbed += 1; continue; }
+    if (deadlineAt !== null && clock() >= deadlineAt) { notProbedItems.push(c.kind === 'worktree' ? `worktree ${path.resolve(c.w.path)}` : `branch ${c.b.name}`); continue; }
     pending.push(c.kind === 'worktree' ? probeWorktree(c.w) : probeBranch(c.b));
   }
   // Both stages are opt-in for the handover path: `fleet status` stays local and fast, with no network call.
   if (deps.tagCredit) creditPushedTags(pending);
   if (deps.ignoredProbe) probeIgnored(pending);
   const items = pending.map((p) => finish(p.base, p.facts)).filter(Boolean);
-  return { queried: true, items, tooling, candidates: candidates.length, partial: notProbed > 0 || Boolean(branchesUnknown), notProbed, staleDays, ...(branchesUnknown ? { branchesUnknown } : {}) };
+  const notProbed = notProbedItems.length;
+  return { queried: true, items, tooling, candidates: candidates.length, notProbedItems, partial: notProbed > 0 || Boolean(branchesUnknown), notProbed, staleDays, ...(branchesUnknown ? { branchesUnknown } : {}) };
 
   /**
    * Stage 2: a commit a PUSHED TAG holds is remote-held. ONE bounded `ls-remote --tags` for the whole scan, only when an
@@ -383,7 +374,7 @@ export function unregisteredWork(repo, ctx, { worktrees: claimedWorktrees = [], 
   }
 
   function probeWorktree(w) {
-    const r = report(ctx, { branch: null, worktree: w.path, scanIgnored: false, probeTimeoutMs: cap, deadlineAt, clock, git });
+    const r = report(ctx, { branch: null, worktree: w.path, scanIgnored: false, probeTimeoutMs: cap, deadlineAt, clock, git, deadlineRemedy });
     // An unborn HEAD (no commit yet) has no commits to lose: its unresolvable HEAD is not a gap in the evidence.
     const unborn = /^0+$/.test(w.head ?? '');
     const unverified = r.unverified.filter((u) => !(unborn && u.startsWith('cannot resolve HEAD')));
@@ -513,7 +504,7 @@ export function lsRemoteTags(g, repo, pattern) {
  * @returns {{queried: boolean, reason?: string, tags: object[], overflow: number, counts: object}}
  */
 export function scanArchiveTags(repo, { baseRev, deadlineAt = null, clock = Date.now, git = runGit, patchIdOf = null, squash = null } = {}) {
-  const g = clippedGit(git, { deadlineAt, clock, cap: UNREGISTERED_BUDGET.probeTimeoutMs });
+  const g = deadlineGit(git, { deadlineAt, clock, cap: UNREGISTERED_BUDGET.probeTimeoutMs });
   const none = { tags: [], overflow: 0, counts: { unlanded: 0, superseded: 0, 'local-only': 0, 'last-fetch': 0, remote: 0, unknown: 0 } };
   if (!baseRev) return { queried: false, reason: 'no base to compare against', ...none };
   const list = g(['for-each-ref', `--no-merged=${baseRev}`, '--format=%(refname:short)%00%(objectname)%00%(*objectname)', 'refs/tags/archive'], repo);

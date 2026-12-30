@@ -106,9 +106,9 @@ branch runs its targeted and affected-file tests plus the required gates, and `f
 
 ## 6a. Wait with ONE background command, never poll turns
 
-Waiting on CI or another session is ONE background command that exits when the condition holds (it wakes the session),
-never repeated poll turns: each re-reads the whole context (§10). A timed pulse is that loop; the exception is a one-off
-reminder for a deadline no event will signal.
+Waiting on CI or a session is ONE background command that exits when done (waking you), never poll turns:
+each re-reads all context (§10). A timed pulse is that loop; a one-off reminder suits a deadline no event signals. Host
+silent when a worker ends: `fleet watch` (`vscode-pulse.md`).
 
 ## 7a. Land the chips that shipped themselves, in one action
 
@@ -179,6 +179,6 @@ before filing it: about half the claims were false in the first measurement. 20 
 
 ## 12. Model per phase: state it at launch, check it each pass
 
-Every `start_session` states `model` and `effort` (omission is a defect); implementation, audit and land chips start on
-`claude-sonnet-5-6`. Each pass, `get_session` each linked child past planning and flag any not on Sonnet at medium: this detects, not prevents.
+Every `start_session` states `model` and `effort` (omission is a defect); implementation, audit and land chips start on the
+worker model. Each pass, `get_session` each linked child past planning and flag any not on it at medium: this detects, not prevents.
 Contract and app residual: `model-per-phase.md`.

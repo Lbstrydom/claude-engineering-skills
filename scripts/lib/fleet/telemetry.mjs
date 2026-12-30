@@ -84,6 +84,7 @@ export function modeOf(verb, flags = {}, positionals = []) {
     case 'release': return has('--abandoned') ? 'abandoned' : 'done';
     case 'restack': return has('--replace') ? 'replace' : 'candidate';
     case 'status': return has('--fetch') ? 'fetch' : null;
+    case 'watch': return has('--after') ? 'wait' : 'snapshot';
     case 'handover': return positionals[0] === 'prepare' || positionals[0] === 'receive' ? positionals[0] : null;
     case 'lease': return ['acquire', 'attach', 'release', 'status', 'announce', 'peak', 'wait', 'log', 'grant', 'turn', 'run'].includes(positionals[0]) ? positionals[0] : null;
     default: return null;
@@ -179,6 +180,8 @@ export function summarize(verb, result) {
 export function outcomeOf(result, error) {
   if (error) return error.name === 'ArgvError' ? 'argv' : 'error';
   const c = result?.code;
+  // The event store's outcome set is closed (a DB CHECK): a not-measured run is recorded as not-clean, its exit code (5) tells them apart.
+  if (c === 'unmeasured') return 'refused';
   return c === 'ok' || c === 'refused' || c === 'pending' || c === 'error' ? c : 'error';
 }
 

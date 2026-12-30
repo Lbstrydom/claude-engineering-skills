@@ -55,7 +55,7 @@ committed. Anything not queried (no `gh`, offline) is printed `not queried
 Run the CLI as `node scripts/fleet.mjs <verb> ...` (a consumer repo's sync
 relocates it under `scripts/.claude-skills/`). It works the same on every host;
 only spawning chips is Claude-Code specific. Exit codes: 0 ok, 1 error, 2 bad
-args, 3 blocked/refused, 4 a train ran red (land). `--json` to parse.
+args, 3 blocked/refused, 4 a train ran red (land), 5 unmeasured (handover). `--json` to parse.
 
 ## The morning journey
 
@@ -137,6 +137,7 @@ situations — read them only when the trigger applies.
 | `references/lease-slots.md` | Second heavy slot and idle reclaim. | Slot 2 or reclaim is involved. |
 | `references/background-runs.md` | Background-run heartbeats — launch a long job under a journal, arm a stale-watch that wakes its session. | You launch or check a long background run. |
 | `references/hosts.md` | Which hosts run /fleet and how: VS Code harnesses, subagents vs sessions, a manual recipe. | You run it outside Claude Code. |
+| `references/vscode-pulse.md` | How a VS Code coordinator learns a worker needs it, what the worker does, and what is not tested. | You coordinate workers in VS Code, or are one. |
 | `references/vscode-hooks.md` | VS Code hooks — why they do not start on Windows, the settings that help, and the effect of a hook error. | A hook errors in VS Code, or you register one. |
 | `references/decision-ledger.md` | Own-model ledger — when to record a task, decision, correction or outcome. | You record or purge one. |
 | `references/telemetry.md` | Usage telemetry — what each verb records, the weakness findings stats derives, and how to turn it off. | You want usage data. |

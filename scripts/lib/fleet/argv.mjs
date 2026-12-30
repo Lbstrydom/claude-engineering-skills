@@ -28,6 +28,7 @@ export const VERBS = Object.freeze({
   archive: { bool: ['--json', '--apply', '--discard-ignored', '--include-fresh'], value: [], repeat: [], positionals: [1, 1] },
   handover: { bool: ['--json', '--dry-run', '--allow-older', '--scheduler-checked'], value: ['--from', '--scheduler-snapshot', '--winddown-waived'], repeat: ['--repo'], positionals: [1, 1] },
   next: { bool: ['--json'], value: ['--id'], repeat: [], positionals: [0, 0] },
+  watch: { bool: ['--json'], value: ['--after', '--minutes'], repeat: ['--id'], positionals: [0, 0] },
   restack: { bool: ['--json', '--replace'], value: ['--onto', '--from'], repeat: [], positionals: [0, 1] },
   directive: {
     bool: ['--json', '--list', '--all'],
@@ -146,6 +147,7 @@ export const VERB_SUMMARY = Object.freeze({
   archive: 'snapshot a worktree to a tag, then remove it (dry run unless --apply)',
   handover: 'move the fleet to another account (prepare / receive)',
   next: 'this session\'s obligations at a checkpoint, plus FYI lines and the note stamp',
+  watch: 'what needs the coordinator now; with --after <cursor>, wait until something new does (read-only; exit 3 in a Claude Code shell)',
   restack: 'rebase a branch onto base, verifying the result',
   directive: 'post, list or ack a coordinator directive',
   decision: 'record, revoke or list a user decision in their exact words (record | revoke <id> | list); grants only its scope, never a merge',

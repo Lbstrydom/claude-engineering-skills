@@ -509,3 +509,24 @@ export function baseFreshness(cwd, { base, upstream }) {
   const f = resolveBaseFreshness({ subject: base, upstream, repoRoot: cwd });
   return block(f.state !== 'unknown', { freshness: f }, f.state === 'unknown' ? f.reason : undefined);
 }
+
+/**
+ * Clip each git call to an absolute deadline. Past it the call is not made; a call that runs out because the deadline
+ * was nearly spent says so (never "timed out", which reads as the call's own limit), with `remedy` naming the knob
+ * that raises the deadline. A call that names no timeout of its own gets `cap`;
+ * one that does keeps it (the slower status and ls-files probes ask for more).
+ * @param {typeof runGit} git
+ * @param {{deadlineAt: number|null, clock?: () => number, cap: number, remedy?: string|null}} bounds
+ */
+export function deadlineGit(git, { deadlineAt, clock = Date.now, cap, remedy = null }) {
+  const note = remedy ? ` (${remedy})` : '';
+  return (args, cwd, opts = {}) => {
+    if (deadlineAt === null) return git(args, cwd, { timeoutMs: cap, ...opts });
+    const left = deadlineAt - clock();
+    if (left <= 0) return { ok: false, stdout: '', reason: `scan deadline passed before git ${args[0]}${note}` };
+    const own = opts.timeoutMs ?? cap;
+    const r = git(args, cwd, { ...opts, timeoutMs: Math.min(own, left) });
+    if (left >= own || r.ok || !(r.timedOut || /timed out/.test(r.reason ?? ''))) return r;
+    return { ...r, reason: `git ${args[0]} was cut short after ${left}ms: the shared scan deadline was nearly spent${note}` };
+  };
+}
