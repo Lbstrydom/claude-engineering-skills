@@ -22,13 +22,15 @@ terminal. It extends [fleet-handover-winddown.md](fleet-handover-winddown.md) an
 
 1. **One budget per repo.** `handoverMs` stays 120 s but starts when that repo's turn starts, and covers everything `repoState`
    does for it, claim checks included. `FLEET_HANDOVER_REPO_TIMEOUT_MS` raises it (positive integer up to 2^31-1; anything else
-   means the default). `fleet status` keeps its own 60 s budget and behaviour.
+   means the default). `fleet status` keeps its own 60 s budget and behaviour. The `gh` queries keep their own 30 s limit: a call
+   already running is not cut short.
 2. **Claim checks do only what handover uses.** The per-claim `archiveReport` call takes the deadline, and skips the PR query, the
    size walk and the stash list, whose results handover drops. The risk counts do not change.
 3. **Progress on stderr**, one line when a repo starts and one when it ends (position, name, seconds, what was not measured), plus
    one per consumer-bundle check. Stdout and `--json` are unchanged by it.
 4. **Exit 5 = nothing blocks, but something was not measured.** Exit 3 keeps meaning "a blocking step remains" and wins when both
-   apply; the text names both. New result code `unmeasured`.
+   apply; the text names both. One item can be both (a probe that
+   failed after finding files at risk). New result code `unmeasured`.
 
    | Condition | Class |
    |---|---|

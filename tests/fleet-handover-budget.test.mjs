@@ -14,7 +14,7 @@ import { loadManifest, prepareHandover, repoState } from '../scripts/lib/fleet/h
 import { cmdWinddown } from '../scripts/lib/fleet/handover-winddown-cmd.mjs';
 import { CONTEXT_SECTIONS, contextPath } from '../scripts/lib/fleet/handover-context.mjs';
 import { repoBudgetMs, repoTurn } from '../scripts/lib/fleet/handover-budget.mjs';
-import { renderHandoverMarkdown, unmeasuredReasons } from '../scripts/lib/fleet/handover-render.mjs';
+import { blockingItems, isUnmeasuredItem, renderHandoverMarkdown, renderReceiveText, unmeasuredReasons } from '../scripts/lib/fleet/handover-render.mjs';
 import { archiveReport } from '../scripts/lib/fleet/lifecycle.mjs';
 import { deadlineGit } from '../scripts/lib/fleet/git-facts.mjs';
 import { probeWorktrees } from '../scripts/lib/fleet/worktree-status.mjs';
@@ -163,6 +163,50 @@ describe('exit 3 blocks, exit 5 was not measured (acceptance 3)', () => {
   }
 });
 
+describe('an item whose probe failed (acceptance 3)', () => {
+  const item = (over) => ({ worktree: '/w', branch: 'b', detached: false, locked: false, verdict: 'unverified', row: '1a', reason: 'not measured: x', blocks: true, risks: { staged: 0, unstaged: 0, untracked: 0, unpushed: 0 }, ...over });
+  const withRisk = item({ risks: { staged: 0, unstaged: 2, untracked: 0, unpushed: 0 } });
+
+  it('is not measured only when it shows nothing at risk, and BOTH when it does (control: a measured item only blocks)', () => {
+    const classes = (u) => [blockingItems([u]).length, Number(isUnmeasuredItem(u)), unmeasuredReasons({ unregistered: [u] }).length];
+    assert.deepEqual(classes(item()), [0, 1, 1]);
+    assert.deepEqual(classes(withRisk), [1, 1, 1]);
+    assert.deepEqual(classes(item({ row: '2' })), [1, 0, 0]);
+  });
+
+  it('the markdown says NOT MEASURED or BLOCKING by the same rule', () => {
+    const fx = makeFleetRepo();
+    const prep = runFleet(['handover', 'prepare', ...WAIVE, '--json'], { cwd: fx.repo, env: envFor(config()) });
+    const m = JSON.parse(fs.readFileSync(prep.json.handover.json, 'utf8'));
+    const md = (u) => { m.scope.repos[0].unregistered = [u]; return renderHandoverMarkdown(m, { md: 'h.md', json: 'h.json' }); };
+    assert.match(md(item()), /^- NOT MEASURED /m);
+    assert.doesNotMatch(md(item()), /^- BLOCKING /m);
+    assert.match(md(withRisk), /^- BLOCKING /m);
+  });
+
+  it('the receive text follows it too', () => {
+    const fx = makeFleetRepo(); const env = envFor(config());
+    const prep = runFleet(['handover', 'prepare', ...WAIVE, '--json'], { cwd: fx.repo, env });
+    const { handover } = runFleet(['handover', 'receive', '--from', prep.json.handover.json, '--json'], { cwd: fx.repo, env }).json;
+    const text = (u) => renderReceiveText({ ...handover, unregistered: [{ repo: fx.repo, ...u }] });
+    assert.match(text(item()), /UNREGISTERED, NOT MEASURED: /);
+    assert.doesNotMatch(text(item()), /UNREGISTERED WORK: /);
+    assert.match(text(withRisk), /UNREGISTERED WORK: .*claim it/);
+  });
+
+  it('prepare names a stale context and an unreadable registry each in its own class', () => {
+    const fx = makeFleetRepo(); const env = envFor(config());
+    assert.equal(runFleet(['claim', '--id', 'live', '--intent', 'x', '--paths', 'a.txt'], { cwd: fx.repo, env }).status, 0);
+    corruptRegistry(fx);
+    const r = runFleet(['handover', 'prepare', '--json'], { cwd: fx.repo, env });
+    assert.equal(r.status, 3, r.stdout);
+    const line = r.json.text.split('\n').find((l) => l.includes('BLOCKING (exit 3)'));
+    const [blocks, missing] = line.split('NOT MEASURED too: ');
+    assert.match(blocks, /winddown incomplete/);
+    assert.match(missing, /winddown incomplete/);
+  });
+});
+
 describe('unprobed items are named (acceptance 4)', () => {
   it('text, JSON and manifest carry the names; a manifest without the field still parses', () => {
     const fx = makeFleetRepo();
@@ -208,6 +252,11 @@ describe('a cut-short git call names the real limit (acceptance 5)', () => {
     assert.match(reasonAt(10), /after 10ms, cut short because the shared probe deadline/);
     assert.doesNotMatch(reasonAt(10), /FLEET_GIT_STATUS_TIMEOUT_MS/);
     assert.match(reasonAt(1_000_000), /set FLEET_GIT_STATUS_TIMEOUT_MS/);
+  });
+
+  it("a sweep cut by the caller's deadline names the caller's variable, before and during a probe", () => {
+    const sweep = (deadlineAt) => probeWorktrees(['/a'], { clock: () => 5, deadlineAt, git: timingOut, bounds: { timeoutMs: 100, maxCandidates: 9, deadlineMs: 100, remedy: 'set FLEET_HANDOVER_REPO_TIMEOUT_MS' } })['/a'].reason;
+    for (const at of [1, 15]) { assert.match(sweep(at), /FLEET_HANDOVER_REPO_TIMEOUT_MS/); assert.doesNotMatch(sweep(at), /FLEET_GIT_STATUS/); }
   });
 
   it('a call clipped by the repo budget names the repo variable (control: at its own cap it names none)', () => {

@@ -16,15 +16,18 @@ import { renderDeltaLines } from './handover-delta.mjs';
 /** Does an unregistered item block a handover? A manifest item written before verdicts existed always does. */
 export const blocksHandover = (u) => Boolean(u.unknown) || u.blocks !== false;
 
-/** An item whose own probe failed and that shows nothing at risk: not measured, rather than known to hold work. */
-export const isUnmeasuredItem = (u) => Boolean(u.unknown) || (u.row === '1a' && !Object.values(u.risks ?? {}).some(Boolean));
+/** Was this item not (fully) measured: a repo-level unknown, or an item whose own probe failed? */
+export const isUnmeasuredItem = (u) => Boolean(u.unknown) || u.row === '1a';
+
+/** Does this item hold work we know of? Independent of `isUnmeasuredItem`: a probe can fail after finding files at risk. */
+export const holdsKnownWork = (u) => !u.unknown && blocksHandover(u) && (u.row !== '1a' || Object.values(u.risks ?? {}).some(Boolean));
 
 /** The items that block because they hold work. */
-export const blockingItems = (items = []) => items.filter((u) => blocksHandover(u) && !isUnmeasuredItem(u));
+export const blockingItems = (items = []) => items.filter(holdsKnownWork);
 
 /** What one repo state did not measure, one reason each. The one classification every handover surface reads. */
 export function unmeasuredReasons(r) {
-  const probes = (r.unregistered ?? []).filter((u) => blocksHandover(u) && isUnmeasuredItem(u)).length;
+  const probes = (r.unregistered ?? []).filter(isUnmeasuredItem).length;
   const claims = (r.sessions ?? []).filter((s) => s.notMeasured).map((s) => s.id);
   return [
     ...(r.fleet === 'error' ? [`state not measured: ${r.error ?? 'fleet error'}`] : []),
@@ -265,7 +268,7 @@ function describeUnregistered(u) {
 /** "Unregistered work" section: worktrees and branches holding work that no live claim covers. */
 function renderUnregistered(m) {
   const L = ['## Unregistered work (worktrees and branches holding work no live fleet claim covers)', '',
-    'Blocking items hold work that exists nowhere else, or could not be measured. Claim each worktree from INSIDE it (a claim binds the worktree it is run from), commit and push it, or confirm with the user it can go; then re-run prepare. Receive re-checks these and refuses while a blocking one remains. Non-blocking items are listed so nothing is silent.', ''];
+    'Blocking items hold work that exists nowhere else; NOT MEASURED ones could not be read, so treat them as holding work. Claim each worktree from INSIDE it (a claim binds the worktree it is run from), commit and push it, or confirm with the user it can go; then re-run prepare. Receive re-checks these: it exits 3 while a blocking one remains, 5 when one is only not measured. Non-blocking items are listed so nothing is silent.', ''];
   const unreg = m.scope.repos.filter((r) => r.unregistered?.length || r.unregisteredUnknown);
   if (!unreg.length) L.push('- none', '');
   for (const r of unreg) {
@@ -274,7 +277,7 @@ function renderUnregistered(m) {
     if (r.unprobed?.length) L.push(`- not probed (${r.unprobed.length}): ${cappedList(r.unprobed, UNPROBED_IN_MARKDOWN)}`);
     const items = r.unregistered ?? [];
     for (const u of items.filter(blocksHandover)) {
-      L.push(`- BLOCKING ${describeUnregistered(u)}`);
+      L.push(`- ${holdsKnownWork(u) ? 'BLOCKING' : 'NOT MEASURED'} ${describeUnregistered(u)}`);
       if (u.branch && u.worktree) L.push(`  - claim (from inside the worktree; replace the intent and paths): \`${claimCommand(u, r.fleetCli ?? m.fleetCommand, r.path)}\``);
     }
     for (const u of items.filter((x) => !blocksHandover(x))) L.push(`- not blocking: ${describeUnregistered(u)}`);
@@ -365,6 +368,7 @@ export function renderReceiveText(h) {
   for (const u of h.liveUnknown) L.push(`  LIVE STATE UNKNOWN in ${u.repo}: ${u.reason}`);
   for (const u of h.unregistered ?? []) {
     if (u.unknown) L.push(`  UNREGISTERED WORK UNKNOWN in ${u.repo}: ${u.unknown}`, ...(u.unprobed?.length ? [`    not probed (${u.unprobed.length}): ${cappedList(u.unprobed, UNPROBED_IN_TEXT)}`] : []));
+    else if (blocksHandover(u) && !holdsKnownWork(u)) L.push(`  UNREGISTERED, NOT MEASURED: ${describeUnregistered(u).replace(/`/g, '')}; re-run once it can be read`);
     else if (blocksHandover(u)) L.push(`  UNREGISTERED WORK: ${describeUnregistered(u).replace(/`/g, '')}; claim it or settle it with the user`);
     else L.push(`  unregistered, not blocking: ${describeUnregistered(u).replace(/`/g, '')}`);
   }

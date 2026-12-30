@@ -219,7 +219,7 @@ function gatherLive(repo, { config, env, now, deadlineAt = null }) {
   const local = listBranches(repo, config.baseBranch);
   const branchOnly = (local.branches ?? []).filter((b) => b.ahead !== 0).map((b) => b.name);
   const names = mergedEvidenceNames({ registry: readSessions(fleetDir(repo)), worktreeList, base: config.baseBranch, extra: branchOnly });
-  const facts = gatherFacts({ cwd: repo, config, now, env, prs: false, patches: false, worktrees: true, untracked: false, merged: names, checks: false, uncommitted: 'all', deadlineAt });
+  const facts = gatherFacts({ cwd: repo, config, now, env, prs: false, patches: false, worktrees: true, untracked: false, merged: names, checks: false, uncommitted: 'all', deadlineAt, deadlineRemedy: BUDGET_REMEDY });
   const status = buildStatusFrom(facts);
   return { facts, status, ...liveSessionsOf(facts, status) };
 }
@@ -494,12 +494,10 @@ export async function prepareHandover(ctx, flags = {}, { homedir = os.homedir(),
     return { error: `the handover could not be published (${e.message}); ${left ? `rollback incomplete.${left}` : 'the task copies were removed'}` };
   }
   // The wind-down gate by class, for the exit code (a waiver drops both).
-  const gate = { blocking: false, unmeasured: false };
-  if (!manifest.winddown.waived) {
-    for (const w of readiness.repos) {
-      for (const reason of [...w.prerequisites.r1.reasons, ...w.prerequisites.r2.reasons]) gate[w.blocking.includes(reason) ? 'blocking' : 'unmeasured'] = true;
-    }
-  }
+  const gateRepos = (blocks) => (manifest.winddown.waived ? [] : readiness.repos.map((w) => ({
+    path: w.path, gate: [...w.prerequisites.r1.reasons, ...w.prerequisites.r2.reasons].filter((x) => w.blocking.includes(x) === blocks),
+  })));
+  const gate = { blocking: gateRepos(true), unmeasured: gateRepos(false) };
   return { manifest, artifacts: art, gate };
 }
 
@@ -841,7 +839,7 @@ export function receiveHandover(ctx, flags, { homedir = os.homedir(), platform =
   // human step), which outranks NOT MEASURED, which outranks OK-with-follow-ups. Follow-ups are never failures.
   const unmeasured = m.memoryErrors ?? [];
   const holding = blockingItems(unregistered);
-  const unread = unregistered.filter((u) => blocksHandover(u) && isUnmeasuredItem(u));
+  const unread = unregistered.filter(isUnmeasuredItem);
   const blocking = [conflicts.length ? `${conflicts.length} memory conflict(s)` : null, holding.length ? `${holding.length} item(s) of blocking unregistered work` : null].filter(Boolean);
   // An incomplete prepare (unreadable memory dirs) can never receive clean (audit R2-H1).
   const notMeasured = [liveUnknown.length ? `live state unknown in ${liveUnknown.length} repo(s)` : null,
@@ -883,16 +881,15 @@ export async function cmdHandover(ctx, flags, positionals) {
     // scheduler step was done. A forcing function, not a verification — the CLI cannot read the scheduler.
     const schedulerUnconfirmed = manifest.scheduledTasks.length > 0 && !manifest.schedulerChecked;
     // Each reason is named, by class; when several apply, all are named (the artefacts are written either way).
-    const refusal = winddownRefusal(manifest.winddown);
     const blocking = [
       unreg ? 'worktrees hold unregistered work' : null,
       schedulerUnconfirmed ? 'not ready: scheduler step unconfirmed' : null,
-      gate.blocking ? refusal : null,
+      winddownRefusal({ repos: gate.blocking }),
     ].filter(Boolean);
     const notMeasured = [
       manifest.memoryErrors.length ? 'memory dir(s) could not be read at prepare' : null,
       unregUnknown.length ? 'repo state could not be measured' : null,
-      gate.unmeasured && !gate.blocking ? refusal : null,
+      winddownRefusal({ repos: gate.unmeasured }),
     ].filter(Boolean);
     const line = outcomeLine(blocking, notMeasured);
     const relaunch = renderBeforeRelaunch(manifest);
