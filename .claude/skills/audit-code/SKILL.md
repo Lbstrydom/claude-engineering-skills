@@ -39,7 +39,7 @@ description: |
 
 ## Step 0 — Validate
 
-VS Code or a long run: `references/host-tools.md`.
+VS Code/long runs: `references/host-tools.md`.
 Check plan file, helper scripts, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure Claude or `ANTHROPIC_API_KEY`; none → warn, continue).
 **Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).
 `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")`; a further round on the same change keeps it (`--round N+1 --ledger`).
@@ -164,7 +164,7 @@ A `CENSUS` row per pass and wave; non-`completed` rows give a reason; unread cha
 
 ## Step 7 — Final Independent Review (MANDATORY)
 
-**Before Step 7, read `references/final-gate.md`.** Build the transcript (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**
+**Before Step 7, read `references/final-gate.md`.** Build the transcript with the builder (`--changed`); pass `--run-id`. **Hard cap: 2 rounds.**
 
 **Act on `gateDisposition`, not the verdict word:**
 

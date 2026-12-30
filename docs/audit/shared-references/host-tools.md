@@ -5,8 +5,7 @@ summary: Host tools, provider check, long runs, Windows.
 # Host tools, long runs and Windows
 
 This is the canonical copy. Consuming skills carry a `references/host-tools.md`
-synced by `node scripts/sync-shared-audit-refs.mjs` and drift-checked in
-`npm run check`. **Edit this file, never a copy.**
+synced by `node scripts/sync-shared-audit-refs.mjs`. **Edit this file, never a copy.**
 
 Read this before the first command when the host is VS Code, or when a command can run for minutes. Claude Code users: the
 first column is what you already do.
