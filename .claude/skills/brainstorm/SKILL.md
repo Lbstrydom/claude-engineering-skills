@@ -136,7 +136,7 @@ After all blocks (parallel + debate?), render a separator and your own take:
 ```markdown
 ---
 
-### Claude (my take — or your own model's name)
+### <your model's name, e.g. Claude> (my take)
 <your independent perspective — 200–400 words. **DIFFER from theirs in
 substance, not be 'better'**. Look for what BOTH models missed. You're
 a peer in this round, not a synthesiser. Don't recap what the others

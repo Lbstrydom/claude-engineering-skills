@@ -18,6 +18,8 @@ Three-model audit loop (Claude plans/codes, GPT audits, Gemini reviews) with ada
 
 ## Using it in VS Code
 
+Nobody has yet seen a skill run from start to finish in either VS Code harness, so treat both as **untested**.
+
 1. **Pick a harness** in the chat's Session Target list: **Copilot** or **Claude**. It decides which instruction files load,
    not the model. Do not set up anything for **Local**: VS Code removes it in February 2027.
 2. **Put keys in a file, not only in Windows variables.** An agent's shell may not see variables your terminal sees. Use
