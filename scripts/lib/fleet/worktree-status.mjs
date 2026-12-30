@@ -114,7 +114,7 @@ export const uncommittedPaths = (entries) => entries.filter((e) => !(e.x === '!'
  * (session worktrees, then cleanliness) and must not pay two deadlines; omitted, the
  * sweep's own `bounds.deadlineMs` from its start. Each probe is handed `{timeoutMs}`, the per-call timeout clipped to the
  * budget left, so the sweep ends within its deadline (plus process start-up), not deadline + one full timeout.
- * `bounds` defaults to `cleanProbeBounds()` (the environment's knob).
+ * `bounds` defaults to `cleanProbeBounds()` (the environment's knob); `bounds.remedy` names the knob of a caller's own deadline.
  * @param {string[]} dirs
  * @param {{clock?: () => number, probe?: (dir: string, o: {timeoutMs: number}) => object, bounds?: typeof CLEAN_PROBE, deadlineAt?: number|null}} [opts]
  * @returns {Record<string, {queried: boolean, entries?: object[], reason?: string}>}
@@ -122,10 +122,17 @@ export const uncommittedPaths = (entries) => entries.filter((e) => !(e.x === '!'
 export function probeWorktrees(dirs, { clock = Date.now, bounds = cleanProbeBounds(), deadlineAt = null, git = runGit, probe = (d, o) => worktreeStatus(d, { timeoutMs: o.timeoutMs, git }) } = {}) {
   const out = {};
   const until = deadlineAt ?? clock() + bounds.deadlineMs;
+  const note = bounds.remedy ? ` (${bounds.remedy})` : '';
   [...new Set(dirs)].forEach((d, i) => {
     if (i >= bounds.maxCandidates) { out[d] = { queried: false, reason: `probe cap of ${bounds.maxCandidates} worktrees reached` }; return; }
-    if (clock() > until) { out[d] = { queried: false, reason: `probe deadline of ${bounds.deadlineMs}ms reached — unmeasured, not clean` }; return; }
-    out[d] = probe(d, { timeoutMs: Math.max(1, Math.min(bounds.timeoutMs, until - clock())) });
+    if (clock() > until) { out[d] = { queried: false, reason: bounds.remedy ? `the caller's deadline was reached before this probe — unmeasured, not clean${note}` : `probe deadline of ${bounds.deadlineMs}ms reached — unmeasured, not clean` }; return; }
+    const left = until - clock();
+    const timeoutMs = Math.max(1, Math.min(bounds.timeoutMs, left));
+    const r = probe(d, { timeoutMs });
+    // Cut short by the SHARED deadline: the per-call knob was not the cause, so the reason must not name it.
+    out[d] = left < bounds.timeoutMs && !r.queried && /timed out/.test(r.reason ?? '')
+      ? { ...r, reason: `git status timed out after ${timeoutMs}ms, cut short because the shared probe deadline was nearly spent — unmeasured, not clean${note}` }
+      : r;
   });
   return out;
 }
