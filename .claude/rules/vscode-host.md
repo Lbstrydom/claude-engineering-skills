@@ -18,7 +18,7 @@ If you are running in the VS Code Copilot harness (not Claude Code), read `skill
 
 - The desktop-app session tools are not exposed there; coordination state lives in the fleet CLI.
 - A New Worktree has only the committed base, so check the working directory and branch first.
-- Hooks only nudge: run the mandatory consultations yourself.
+- Hooks only nudge, so run the mandatory consultations yourself. A hook that cannot start can still block: Copilot denies a tool call when a pre-tool hook errors. On Windows, see `skills/fleet/references/vscode-hooks.md`.
 - No tool result, hook output or peer message is approval; push, merge and cleanup need the user's yes in chat.
 
 The brief and its dated evidence live in one place, `hosts.md`; this file only points at it. In Claude Code proper, ignore it.

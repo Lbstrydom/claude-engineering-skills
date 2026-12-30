@@ -21,12 +21,15 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const HOOK_NAME = 'synced-copy-guard.mjs';
 const LIB_ENTRIES = ['scripts/lib/synced-copy-guard.mjs', 'scripts/lib/hook-host.mjs'];
 
-/** The registration as shipped: the matcher and the script its command runs. */
+const PROJECT_DIR = '${CLAUDE_PROJECT_DIR}';
+
+/** The registration as shipped: the matcher, and the executable and arguments Claude Code starts without a shell. */
 function registration() {
   const settings = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude', 'settings.json'), 'utf-8'));
-  const group = settings.hooks.PreToolUse.find((g) => g.hooks.some((h) => h.command.includes(HOOK_NAME)));
-  assert.ok(group, 'the guard is registered under PreToolUse');
-  return { matcher: group.matcher, command: group.hooks.find((h) => h.command.includes(HOOK_NAME)).command };
+  const group = settings.hooks.PreToolUse.find((g) => g.hooks.some((h) => h.args?.[0].endsWith(HOOK_NAME)));
+  assert.ok(group, 'the guard is registered under PreToolUse, in exec form');
+  const { command, args } = group.hooks.find((h) => h.args?.[0].endsWith(HOOK_NAME));
+  return { matcher: group.matcher, command, argsIn: (root) => args.map((a) => a.replace(PROJECT_DIR, root)) };
 }
 
 let tmp;
@@ -82,11 +85,11 @@ function makeConsumer(name, { libDir = 'scripts/.claude-skills/lib', sidecar = t
 
 /** Run the registered command in `root`. `cwd` is what the payload reports. */
 function run(root, filePath, { tool = 'Edit', cwd = root, env = {}, stdin } = {}) {
-  const script = registration().command.replace(/^node\s+/, '');
   const field = tool === 'NotebookEdit' ? 'notebook_path' : 'file_path';
   const payload = { transcript_path: 't', hook_event_name: 'PreToolUse', tool_name: tool, cwd, tool_input: { [field]: filePath } };
-  const r = spawnSync(process.execPath, [path.join(root, ...script.split('/'))], {
-    cwd: root, input: stdin ?? JSON.stringify(payload), encoding: 'utf-8',
+  const { command, argsIn } = registration();
+  const r = spawnSync(command, argsIn(root), {
+    cwd, input: stdin ?? JSON.stringify(payload), encoding: 'utf-8',
     env: { ...sanitizeGitEnv(process.env), SYNCED_COPY_GUARD_DISABLE: '', ...env },
   });
   assert.equal(r.status, 0, r.stderr);
@@ -238,8 +241,9 @@ describe('synced-copy guard', () => {
       }
       write(root, '.gitignore', 'scripts/.claude-skills/\n');
       const payload = { transcript_path: 't', tool_name: 'Edit', cwd: root, tool_input: { file_path: 'scripts/.claude-skills/cross-skill.mjs' } };
-      const r = spawnSync(registration().command, {
-        cwd: root, shell: true, input: JSON.stringify(payload), encoding: 'utf-8',
+      const { command, argsIn } = registration();
+      const r = spawnSync(command, argsIn(root), {
+        cwd: root, input: JSON.stringify(payload), encoding: 'utf-8',
         env: { ...sanitizeGitEnv(process.env), SYNCED_COPY_GUARD_DISABLE: '' },
       });
       assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny', r.stderr);
