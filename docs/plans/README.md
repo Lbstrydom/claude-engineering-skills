@@ -93,6 +93,7 @@ This is the list to read when asking "what is in flight?".
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` | Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693 |
 | [visual-audit — fix the six wine-cellar-app upstream reports (determinism, gate output, provenance, reach, pinning)](./visual-audit-wine-reports-2026-12.md) | `Draft` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
+| [make the bundle work for people who only have VS Code](./vscode-only-users.md) | `In Progress` | PR 1 (hooks) built; PR 2 (handover) and PR 3 (coordinator pulse) to follow |
 | [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 
 ## Parked

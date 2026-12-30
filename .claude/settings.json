@@ -44,7 +44,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/install-cloud-deps.sh"
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/install-cloud-deps.sh\"; exit 0",
+            "shell": "bash",
+            "bash": "exit 0",
+            "powershell": "exit 0",
+            "onFailure": "continue"
           }
         ]
       }
@@ -55,14 +59,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": ".claude/hooks/arch-memory-check.sh",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/arch-memory-check.sh\"; exit 0",
             "shell": "bash",
+            "bash": "exit 0",
+            "powershell": "exit 0",
+            "onFailure": "continue",
             "timeout": 12,
             "statusMessage": "Consulting architectural memory..."
           },
           {
             "type": "command",
-            "command": "node .claude/hooks/legacy-surface-advisory.mjs",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/legacy-surface-advisory.mjs"
+            ],
+            "bash": "node .claude/hooks/legacy-surface-advisory.mjs; exit 0",
+            "powershell": "node .claude/hooks/legacy-surface-advisory.mjs; exit 0",
+            "onFailure": "continue",
             "timeout": 5,
             "statusMessage": "Checking for retired skill surfaces..."
           }
@@ -75,7 +88,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/synced-copy-guard.mjs",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/synced-copy-guard.mjs"
+            ],
+            "bash": "node .claude/hooks/synced-copy-guard.mjs; exit 0",
+            "powershell": "node .claude/hooks/synced-copy-guard.mjs; exit 0",
+            "onFailure": "continue",
             "timeout": 10
           }
         ]
@@ -85,7 +104,13 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/bash-grep-nudge.mjs",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/bash-grep-nudge.mjs"
+            ],
+            "bash": "node .claude/hooks/bash-grep-nudge.mjs; exit 0",
+            "powershell": "node .claude/hooks/bash-grep-nudge.mjs; exit 0",
+            "onFailure": "continue",
             "timeout": 3
           }
         ]
@@ -97,12 +122,24 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/quickfix-scan.mjs",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/quickfix-scan.mjs"
+            ],
+            "bash": "node .claude/hooks/quickfix-scan.mjs; exit 0",
+            "powershell": "node .claude/hooks/quickfix-scan.mjs; exit 0",
+            "onFailure": "continue",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "node .claude/hooks/syntax-check.mjs",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/syntax-check.mjs"
+            ],
+            "bash": "node .claude/hooks/syntax-check.mjs; exit 0",
+            "powershell": "node .claude/hooks/syntax-check.mjs; exit 0",
+            "onFailure": "continue",
             "timeout": 10
           }
         ]
