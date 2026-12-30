@@ -40,7 +40,7 @@ description: |
 ## Step 0 — Validate
 
 VS Code/long runs: `references/host-tools.md`.
-Check plan file, helper scripts, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure Claude or `ANTHROPIC_API_KEY`; none → warn, continue).
+Check plan file, helpers, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure Claude or `ANTHROPIC_API_KEY`; none → warn, continue).
 **Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).
 `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")`; a further round on the same change keeps it (`--round N+1 --ledger`).
 
