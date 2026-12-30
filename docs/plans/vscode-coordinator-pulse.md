@@ -74,11 +74,12 @@ It lists what needs the coordinator now, and a cursor for what it listed. An **i
 | ready | session, generation, commit | the state is `ready` |
 | waiting on a session or a person | session, kind, ref, `since` | the wait is open (`ci`, `train`, `external` have their own signals) |
 | lease ran out | session, lease end | the record is not finished and its lease end has passed |
-| finished | session, generation | a session the cursor saw live is now `done` or `abandoned` |
+| finished | session, generation | the record became `done` or `abandoned` in the last 24 hours |
 
 - **Without `--after`** it prints every item and exits at once. **With it**, it waits, polling every 10 s, and exits at the first
   poll that finds an item the cursor does not hold. Every exit prints the next cursor and the exact command to run.
-- **The cursor is the set of items already shown**, as short hashes, plus the live sessions. It is compared by identity, never by
+- **A finish is never lost with its message**: any read in the next 24 hours lists it, cursor or not.
+- **The cursor is the set of items already shown**, as short hashes. It is compared by identity, never by
   time, so an event during a read, two events in one instant and a late-written `ready` are each reported once.
 - **It reports what is true now, not a history.** A wait opened and closed between two polls needed nobody and is not reported.
 - **Scope.** All of the repo's workers: a repo has one coordinator. `--id`, repeatable, narrows items and the idle test to named
@@ -88,6 +89,11 @@ It lists what needs the coordinator now, and a cursor for what it listed. An **i
   says that it is no longer watching. A snapshot of an incomplete registry exits 1 at once and prints no cursor.
 - **Idle** needs ten minutes with no live claim, so a watch armed just after a launch does not stop before the worker claims.
 - `--minutes`: a whole number from 1 to 240, default 60. A malformed cursor is a usage error, never read as an empty one.
+
+**An item is a state, not a command.** A read without a cursor lists an open item every time, as `fleet status` does, and a message
+and a watch can both point at the same one. So the coordinator acts on what is true when it acts: the prose has it re-read before
+acting, and its actions already check for themselves (a merge is pinned to the audited head, `release` refuses a finished session).
+Nothing records "handled": the item goes away when the worker's record changes.
 
 **One watch at a time.** Arm only when the last one has exited. A message that arrives while a watch runs needs no cleanup: the
 worker wrote its record first, so that watch exits within one poll, usually inside the same turn. The worst case is one spare turn
@@ -132,6 +138,8 @@ Desktop app behaviour; automatic answers to workers; `handover prepare --to vsco
 | 1 | red tests per item kind, each with a control where the cursor already holds it | the new item exits the watch and is named; the held one does not |
 | 1 | red test: a `ready` whose time is older than the cursor but was written after it | it is reported |
 | 1 | red test: two chained waits over two workers | each is reported exactly once |
+| 1 | red test: a worker that finished before any read, then a read an hour later and one two days later | listed, then not listed |
+| 1 | red test: two reads of an unchanged item, then its record changes | same item and cursor twice, then gone |
 | 1 | red test: `CLAUDECODE` set | the wait refuses, exit 3; the snapshot still works |
 | 1 | red test: `--id` with an unrelated worker going ready | nothing is reported, and idle ignores it |
 | 1 | real use: the Copilot runtime from VS Code 1.151.1 with a stand-in model, `fleet watch` detached in a fixture repo, a second process running `fleet ready` | an idle session starts a new turn whose input names the worker |
