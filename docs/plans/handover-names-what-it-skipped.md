@@ -23,7 +23,8 @@ terminal. It extends [fleet-handover-winddown.md](fleet-handover-winddown.md) an
 1. **One budget per repo.** `handoverMs` stays 120 s but starts when that repo's turn starts, and covers everything `repoState`
    does for it, claim checks included. `FLEET_HANDOVER_REPO_TIMEOUT_MS` raises it (positive integer up to 2^31-1; anything else
    means the default). `fleet status` keeps its own 60 s budget and behaviour. The `gh` queries keep their own 30 s limit: a call
-   already running is not cut short.
+   already running is not cut short. The first listing of worktrees and branches also runs whatever the budget says, under git's own per-call limit:
+   without it nothing that was skipped could be named.
 2. **Claim checks do only what handover uses.** The per-claim `archiveReport` call takes the deadline, and skips the PR query, the
    size walk and the stash list, whose results handover drops. The risk counts do not change.
 3. **Progress on stderr**, one line when a repo starts and one when it ends (position, name, seconds, what was not measured), plus
