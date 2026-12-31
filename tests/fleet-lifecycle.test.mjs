@@ -273,3 +273,11 @@ describe('releaseSafety — evidence', () => {
     assert.equal(releaseSafety(session, undefined, null).safe, true);
   });
 });
+
+describe('releaseSafety — a failed git probe', () => {
+  it('is not read as "no branch"', () => {
+    const session = { gen: 1, rev: 1 };
+    assert.equal(releaseSafety(session, { ahead: 0 }, undefined).safe, false);
+    assert.equal(releaseSafety(session, { ahead: 3 }, undefined).safe, false);
+  });
+});

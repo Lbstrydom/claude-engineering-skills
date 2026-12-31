@@ -348,3 +348,11 @@ describe('both recorded processes gone ⇒ STALE at once', () => {
     fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   });
 });
+
+test('the journal host names the pid namespace where one exists', () => {
+  const d = tmp();
+  startRun(d, { runId: 'r', staleAfterSec: 60, now: T0 });
+  const { host } = readJournal(journalPath(d, 'r')).start;
+  if (process.platform === 'linux') assert.match(host, /pid:\[\d+\]/);
+  else assert.equal(host, `${os.hostname()}|${process.platform}`);
+});

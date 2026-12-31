@@ -164,7 +164,8 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       for (const id of a.pending) {
         const item = { kind: 'unregistered', id, key: keyOf(['unregistered', id]) };
         const seen = cursor.has(item.key);
-        if (!seen && now - (firstSeen.get(item.key) ?? started) < UNREGISTERED_GRACE_MS) continue;
+        if (!firstSeen.has(item.key)) firstSeen.set(item.key, now);
+        if (!seen && now - firstSeen.get(item.key) < UNREGISTERED_GRACE_MS) continue;
         a.items.push(item);
         if (!seen) a.fresh.push(item);
       }

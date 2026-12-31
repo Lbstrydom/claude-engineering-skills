@@ -40,7 +40,12 @@ export const MIN_STALE_AFTER_SEC = 15;
 export const STATES = Object.freeze(['RUNNING', 'STALE', 'ENDED_OK', 'ENDED_FAILED', 'UNKNOWN']);
 
 /** Whose pids a journal names: WSL and containers share a name or a disk, not a process table. */
-const HOST_ID = `${os.hostname()}|${process.platform}`;
+const HOST_ID = `${os.hostname()}|${process.platform}${pidNamespace()}`;
+function pidNamespace() {
+  if (process.platform !== 'linux') return '';
+  // Unreadable: a token no other process shares, so the immediate verdict never applies.
+  try { return `|${fs.readlinkSync('/proc/self/ns/pid')}`; } catch { return `|unknown-${process.pid}`; }
+}
 
 /** @returns {{ok:true}|{ok:false, reason:string}} */
 export function validateRunId(runId) {

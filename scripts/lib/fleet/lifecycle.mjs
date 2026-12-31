@@ -198,10 +198,13 @@ function lastLiveMerged(ctx, id) {
   } catch (e) { return { ok: false, why: `merged evidence could not be read (${e.message})` }; }
 }
 
+/** The local branch tip; `null` when there is no such branch, `undefined` when git could not answer. */
 const branchTip = (ctx, session) => {
   const branch = session.source?.kind === 'branch' ? session.source.branch : null;
-  const tip = branch ? runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`], ctx.cwd) : null;
-  return tip?.ok ? tip.stdout.trim() : null;
+  if (!branch) return null;
+  const refs = runGit(['for-each-ref', '--format=%(refname) %(objectname)', `refs/heads/${branch}`], ctx.cwd);
+  if (!refs.ok) return undefined;
+  return refs.stdout.split('\n').map((l) => l.trim().split(' ')).find(([ref]) => ref === `refs/heads/${branch}`)?.[1] ?? null;
 };
 
 /**
@@ -210,7 +213,7 @@ const branchTip = (ctx, session) => {
  * @returns {{safe: boolean, gen: number, rev: number, tip: string|null}}
  */
 export function releaseSafety(session, item, tip) {
-  const safe = tip === null || item?.ahead === 0 || item?.merged?.merged === true;
+  const safe = tip === null || (tip !== undefined && (item?.ahead === 0 || item?.merged?.merged === true));
   return { safe, gen: session.gen, rev: session.rev, tip };
 }
 
