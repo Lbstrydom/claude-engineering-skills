@@ -15,7 +15,9 @@
 - [x] Plan audited: three GPT rounds, then the final review (2026-12-30)
 - [x] Louis approves the ranked list (2026-12-30, relayed by the coordinator session)
 - [x] Plan re-checked against the merged hooks work, #770 (2026-12-30)
-- [ ] PR 1 to PR 5
+- [x] PR 1 (keys and provider, #771)
+- [x] PR 4 (browser tools, #774)
+- [ ] PR 2 (host tools and long runs), PR 3 (first-time setup), PR 5 (agents)
 
 **Stopping point**: findings and audited plan written; PR 1 is next; no fix is built.
 

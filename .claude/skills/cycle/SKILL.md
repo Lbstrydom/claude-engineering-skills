@@ -33,9 +33,7 @@ Usage: /cycle --autonomous <plan-file>    — Opt-in: implement + audit each §1
 Usage: /cycle --autonomous <plan-file> --ship  — Also push the branch + open ONE PR (never merge)
 ```
 
-Without `--ship`, nothing is pushed or published.
-
-Flags: `references/usage.md`.
+- `--ship` — with `--autonomous`: Step 7 may push + open ONE PR, never merge. Absent, nothing is pushed or published.
 
 # Feature Cycle Orchestrator
 
@@ -52,7 +50,7 @@ Flags: `references/usage.md`.
 
 ## Step 0 — Parse Input
 
-**Before Step 0, read `references/usage.md`** (and, on VS Code or for long runs, `references/host-tools.md`).
+**Before Step 0, read `references/usage.md`** (VS Code/long runs: also `references/host-tools.md`).
 
 > Before any /plan spend: hydrate, run `node scripts/check-setup.mjs`, read `audit route:` and
 > `degraded audits:` (keys: `~/.audit-loop.env`). One absent → `references/prerequisite-ladder.md`:
@@ -64,7 +62,7 @@ Flags: `references/usage.md`.
 
 ## Step 0.5 — Cross-plan coordination check (nudge, not a gate)
 
-With an existing plan, before implementing or shipping:
+With a plan, before implementing or shipping:
 
 ```bash
 node scripts/check-plan-status.mjs --check-deps "$PLAN"

@@ -22,6 +22,11 @@
       "reason": "Canonical-source banner on the synced copy — edit upstream, never the copy.",
       "sites": 3
     },
+    "doc docs/audit/shared-references/host-tools.md": {
+      "disposition": "provenance",
+      "reason": "Canonical-source banner on the five synced copies — edit upstream, never the copy. Same shape as its shared-reference siblings.",
+      "sites": 5
+    },
     "doc docs/audit/shared-references/input-acquisition.md": {
       "disposition": "provenance",
       "reason": "Canonical-source banner on the eight synced copies — edit upstream, never the copy. Same shape as its shared-reference siblings.",
@@ -225,7 +230,7 @@
     "npm check": {
       "disposition": "source-repo-only",
       "reason": "The source repo pre-push aggregate. A consumer has its own test/verify entry point; the skills never depend on the aggregate existing.",
-      "sites": 59
+      "sites": 64
     },
     "npm dashboard:setup": {
       "disposition": "source-repo-only",
