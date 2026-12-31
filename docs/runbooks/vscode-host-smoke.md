@@ -491,15 +491,15 @@ know that chat's tool names, so 2 and 3 went through; the repair has not been se
 ## 5.1 Does the coordinator pulse work? (ten minutes, no capture needed)
 
 On 2026-12-30, against a stand-in model, a finished background command woke an idle session in the Copilot and Claude
-runtimes, and `fleet watch` did so in Copilot. The
-VS Code window was not tested. The prose under test is
+runtimes, and `fleet watch` did so in Copilot. On 2026-12-31 it also worked in the VS Code window with Copilot; the
+Claude harness was not tested there. The prose under test is
 [vscode-pulse.md](../../skills/fleet/references/vscode-pulse.md).
 
-**Copilot.** In the Agents window, start a Copilot chat on this repo as the coordinator.
+**Copilot.** In the Agents window, start a Copilot chat on this repo and pick `ces-coordinator` in the agent picker.
 
 1. Ask it to run `node scripts/fleet.mjs watch --id pulse-check`, then to start the `next:` line as ONE detached background
    command and end its turn. Expected: the chat goes idle.
-2. In your own terminal, on a scratch branch in another worktree, run
+2. In your own terminal, on a scratch branch named `pulse-check` in another worktree, run
    `node scripts/fleet.mjs claim --id pulse-check --intent "pulse check" --paths "scratch/pulse/**"` and then
    `node scripts/fleet.mjs ready --id pulse-check`.
 3. Expected: within about ten seconds a new turn appears in the chat, and its input names `pulse-check`. Write down whether

@@ -9,6 +9,7 @@
 
 - [x] (2026-12-31 11:19) Plan audited: GPT 2 rounds (H3 M3, then M1 L1), 7 of 8 points accepted; Gemini approved in round 1.
 - [x] (2026-12-31 11:19) Faults 1 to 8 repaired, each with a test seen failing first; documents updated.
+- [x] (2026-12-31) Five wording faults from the live Copilot coordinator and worker run repaired (decision 9), tests first.
 - [ ] Code audit, final review, full checks, PR.
 
 **Stopping point**: implementation done, code audit next.
@@ -199,6 +200,19 @@ and the run used 816,464 input tokens. `scripts/.sync-owned.json` lists all of t
 Not a fault of this repo: VS Code opened by itself on a `.sh` file. The folder prefix belongs to a throwaway script of an earlier session
 that ran the old hook registration, since replaced, inside the Copilot runtime. Every `.sh` hook a test starts goes through `bash`.
 
+### 9. Coordinator and worker wording (added during the work, from the live Copilot run)
+
+The session logs of 2026-12-31 show each fault: the worker claimed its branch name while the coordinator watched the id in the
+prompt; the coordinator ran as a subagent; file search hid the tooling; a new worktree had no hydrate bootstrap; the worker
+skipped a commit hook whose baseline file was missing. Wording only, no code:
+
+- A fleet id is the branch name, in the participant rules, the pulse text and both agent files.
+- Pick the agent in the chat's agent picker; never run the coordinator as a subagent.
+- Test a tooling path in the shell, never by file search. The worker's file names the main checkout's bootstrap as the fallback.
+- A commit check that cannot run is a stop, never a skip.
+
+`tests/agent-files.test.mjs` pins each one.
+
 ## 3. Files
 
 - `scripts/lib/hook-host.mjs`, `.claude/hooks/synced-copy-guard.mjs`, `.claude/hooks/bash-grep-nudge.mjs`,
@@ -209,10 +223,13 @@ that ran the old hook registration, since replaced, inside the Copilot runtime. 
 - `scripts/run-tests.mjs` (modify), `scripts/lib/test-temp-root.mjs` (create)
 - `docs/audit/shared-references/host-tools.md`, `skills/explain/SKILL.md`, `skills/fleet/references/hosts.md`,
   `skills/fleet/references/vscode-hooks.md`, `skills/fleet/references/vscode-pulse.md`, `README.md`,
+  `skills/fleet/references/participant-rules.md`, `.claude/agents/ces-coordinator.md`, `.claude/agents/ces-worker.md`,
+  `docs/reference/skill-surface-ownership.md`,
   `docs/runbooks/vscode-host-smoke.md`, `docs/runbooks/azure-work-profile.md` (modify), and generated copies
 - Tests beside each: `tests/hook-host.test.mjs`, `tests/synced-copy-guard.test.mjs`, `tests/audit-readiness.test.mjs`,
   `tests/fleet-watch.test.mjs`, `tests/sync-base-lag.test.mjs`, `tests/doctor-probes.test.mjs`,
-  `tests/skills-fit-check.test.mjs`, `tests/install-bootstrap.test.mjs` (modify), `tests/test-temp-root.test.mjs` (create)
+  `tests/skills-fit-check.test.mjs`, `tests/install-bootstrap.test.mjs` (modify), `tests/agent-files.test.mjs` (modify),
+  `tests/test-temp-root.test.mjs` (create)
 
 ## 4. Risks
 

@@ -174,7 +174,7 @@ Check of 2026-12-31 (VS Code 1.151.1, with a throwaway agent in `.claude/agents/
 | Copilot, Local chat | listed (observed) |
 | Claude Code CLI 2.1.318, outside VS Code | listed (observed) |
 | Claude chat inside VS Code | **untested**; its source loads project settings, so it should list them |
-| Newer Copilot chat (agent host) | **untested**; the check listed no workspace agent at all, so it proved nothing |
+| Newer Copilot chat (agent host) | listed in the agent picker, and both ran (observed later the same day) |
 
 If a new agent does not appear, reopen the VS Code window.
 

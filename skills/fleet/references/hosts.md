@@ -79,7 +79,7 @@ otherwise (`obs 11-2x` = the follow-up); a failed or blocked check is an observa
 
 | | Local | Copilot | Claude | Codex |
 |---|---|---|---|---|
-| fleet CLI | obs 12-31: `watch` woke and named the ready worker | obs (terminals of the Copilot pass): claims register; a same-intent claim with disjoint paths and an overlap both refused, exit 3; lease contender refused, exit 75. Reload and land approval untested. 11-26: `git status` probes passed 5000 ms (`FLEET_GIT_STATUS_TIMEOUT_MS` raises it) | untested | untested |
+| fleet CLI | obs 12-31: `watch` woke and named the ready worker | obs 12-31: a detached `watch` woke the coordinator. obs: claims register; same-intent and overlapping claims refused, exit 3; lease contender refused, exit 75. Reload and land approval untested. 11-26: `git status` probes passed 5000 ms (`FLEET_GIT_STATUS_TIMEOUT_MS` raises it) | untested | untested |
 | Independent sessions + New Worktree | doc | obs: an agent-started worktree session replied and took a follow-up. obs 11-30: one asked to use an existing worktree ran on `main` and claimed there; check its cwd | doc (Experimental) | doc (Experimental) |
 | Survives closing the window | doc: no | doc: yes while the Agent Host runs | not stated | not stated |
 | Subagents | doc: stateless, no follow-up | doc | doc: separate context | doc: provider-native |

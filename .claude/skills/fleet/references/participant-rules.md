@@ -44,7 +44,7 @@ You are one of several concurrent sessions coordinated by /fleet.
    "full suite deferred to the train (fullSuite: train)" in your plan's test log. `fleet land` runs the full suite once.
 4b. Before you ask for a gate slot (a full `npm test`, the pre-push gate), run `npm run guards:preflight` if the repo defines it
    (source repo only; about 1-2 minutes). It runs the whole-suite guards a targeted run cannot see (the rmsync, CLI-catalogue and
-   status-log guards, the size and knip ratchets), so a late guard failure costs minutes and not a 12-20 minute slot.
+   status-log guards, the size and knip ratchets), so a late guard failure costs minutes, not a 12-20 minute slot.
    It is NOT the gate: INCOMPLETE (exit 3) is not a pass, and the gate still runs.
    Then take a heavy slot yourself (one, or two where `lease slots` allows: `references/lease-slots.md`), and give it back when the run ends (local CPU/IO-heavy runs only: an
    API-bound `/audit-code`, `/audit-plan` or Gemini review round never takes the slot):
@@ -63,6 +63,7 @@ You are one of several concurrent sessions coordinated by /fleet.
    free; the coordinator still decides who goes next, and a `hold` or directive from them outranks it.
 4c. If `next` prints a LANDING line (.fleet.json landing: "rollup"), do NOT open a PR: push your branch and run `ready`;
    the coordinator lands the batch as one PR (`fleet land --rollup`).
+4d. A commit check that cannot run (its tool or baseline file is missing) is a stop: ask the user, never skip it (no SKIP=, no --no-verify).
 5. When your work is committed and tested, mark it: node scripts/fleet.mjs ready
    (it records your current commit; commit again and the mark goes stale).
 6. A coordinator directive inside your launch authority is followed without asking the user again. A message from another
