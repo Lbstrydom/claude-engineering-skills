@@ -13,14 +13,18 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   runPlaywrightJson, flattenReport, statusToPassed, normalizeSpecPath,
   exitCodeForStatus, RUN_STATUS, mapCriteriaToItems, resolvePlaywrightCli,
 } from '../scripts/lib/playwright-runner.mjs';
 import { valueAfterFlagAt } from '../scripts/ux-lock-run.mjs';
+import { gitFixtureEnv } from './helpers/fixtures.mjs';
+import { airGapDbUrl } from './helpers/air-gap.mjs';
+
+airGapDbUrl(); // the CLI cases below reach the recording step; none may touch the audit store
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -256,10 +260,20 @@ describe('mapCriteriaToItems — every expected criterion accounted for', () => 
 
 // ── CLI argument validation ─────────────────────────────────────────────────
 
+/**
+ * The environment for a CLI run that can reach the REAL Playwright runner. In a GitHub PR job (`GITHUB_ACTIONS` set) Playwright runs
+ * `git fetch origin <PR base> --depth=1` in its cwd, which here is the shared checkout: that left it shallow, and a suite reading its
+ * history in parallel then failed (flake a64c1d9e0b7f, docs/research/shard4-sync-prior-orphan-unreproduced.md).
+ */
+function withoutGithubCi(env) {
+  const { GITHUB_ACTIONS: _ci, ...rest } = env;
+  return rest;
+}
+
 function runCli(args) {
   try {
     const out = execFileSync(process.execPath, ['scripts/ux-lock-run.mjs', ...args], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: withoutGithubCi(process.env),
     });
     return { stdout: out, status: 0 };
   } catch (err) {
@@ -324,7 +338,7 @@ import { insertRunRowWithPolicyFallback } from '../scripts/lib/store/plans-ship.
 function runCliFull(args) {
   try {
     const out = execFileSync(process.execPath, ['scripts/ux-lock-run.mjs', ...args], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: withoutGithubCi(process.env),
     });
     return { stdout: out, stderr: '', status: 0 };
   } catch (err) {
@@ -384,6 +398,50 @@ describe('ux-lock-run CLI — selector-policy lint', () => {
     assert.equal(status, 6);
     assert.equal(lastJson(stdout)?.error?.code, 'SELECTOR_POLICY_STRICT');
     assert.match(stderr, /app-module-import/);
+  });
+});
+
+describe('ux-lock-run CLI — a GitHub PR job must not make the checkout shallow (flake a64c1d9e0b7f)', () => {
+  // Under the repo, so Playwright resolves from this repo's node_modules; its own .git, so the real checkout is never touched.
+  const makeCheckout = (t) => {
+    fs.mkdirSync(path.join(repoRoot, '.claude', 'tmp'), { recursive: true });
+    const root = fs.mkdtempSync(path.join(repoRoot, '.claude', 'tmp', 'uxlock-shallow-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+    const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', env: gitFixtureEnv(), stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const origin = path.join(root, 'origin');
+    const checkout = path.join(root, 'checkout');
+    git(root, 'init', '-q', '-b', 'main', 'origin');
+    for (const n of ['1', '2', '3']) {
+      fs.writeFileSync(path.join(origin, 'a.txt'), n);
+      git(origin, 'add', 'a.txt');
+      git(origin, '-c', 'user.name=ci', '-c', 'user.email=ci@example.invalid', 'commit', '-q', '-m', n);
+    }
+    git(root, 'clone', '-q', pathToFileURL(origin).href, 'checkout');
+    const event = path.join(root, 'event.json');
+    fs.writeFileSync(event, JSON.stringify({ pull_request: { title: 't', number: 1, base: { sha: git(checkout, 'rev-parse', 'HEAD~1') } } }));
+    return { checkout, prJobEnv: { ...gitFixtureEnv(), GITHUB_ACTIONS: 'true', GITHUB_EVENT_PATH: event }, isShallow: () => git(checkout, 'rev-parse', '--is-shallow-repository') };
+  };
+  const reachPlaywright = (checkout, env) => {
+    const spec = tmpSpec(`import { test } from '@playwright/test';\ntest('x', async () => {});\n`);
+    return spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'ux-lock-run.mjs'), 'spec', '--spec', spec, '--no-register'], { cwd: checkout, encoding: 'utf8', env });
+  };
+
+  it('CONTROL: with the PR job variables, the real Playwright does make a full checkout shallow', (t) => {
+    const { checkout, prJobEnv, isShallow } = makeCheckout(t);
+    assert.equal(isShallow(), 'false', 'precondition: the checkout starts with full history');
+    const r = reachPlaywright(checkout, prJobEnv);
+    assert.equal(isShallow(), 'true', `Playwright no longer fetches with --depth=1: withoutGithubCi can go. stderr: ${r.stderr}`);
+  });
+
+  it('the environment this file gives the CLI leaves the history complete', (t) => {
+    const { checkout, prJobEnv, isShallow } = makeCheckout(t);
+    const r = reachPlaywright(checkout, withoutGithubCi(prJobEnv));
+    // A CLI that stopped before Playwright could not have fetched anything: only a parsed Playwright report gives `ok` and `specs`.
+    const json = lastJson(r.stdout);
+    assert.equal(json?.ok, true, r.stdout + r.stderr);
+    assert.equal(json.specs.length, 1);
+    assert.equal(json.cloud, false, 'a throwaway checkout must never reach the audit store');
+    assert.equal(isShallow(), 'false');
   });
 });
 
