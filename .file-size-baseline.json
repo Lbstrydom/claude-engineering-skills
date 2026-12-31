@@ -3,7 +3,7 @@
   "limitLines": 1000,
   "toleranceLines": 10,
   "files": {
-    "scripts/lib/anthropic-client.mjs": 1135,
+    "scripts/lib/anthropic-client.mjs": 1116,
     "scripts/lib/audit/evidence-triage.mjs": 1245,
     "scripts/lib/config.mjs": 1002,
     "scripts/lib/install/transaction.mjs": 1046,

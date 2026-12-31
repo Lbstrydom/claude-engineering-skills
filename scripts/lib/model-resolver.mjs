@@ -909,7 +909,7 @@ async function fetchGoogleModels(apiKey) {
 
 async function fetchAnthropicModels(apiKey) {
   const res = await fetchWithTimeout('https://api.anthropic.com/v1/models', {
-    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+    headers: { 'x-api-key': apiKey, 'anthropic-version': '2026-10-21' },
   });
   if (!res.ok) throw new Error(`Anthropic /v1/models: HTTP ${res.status}`);
   const body = await res.json();
