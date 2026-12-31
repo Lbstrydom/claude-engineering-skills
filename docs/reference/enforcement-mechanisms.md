@@ -128,7 +128,8 @@ localhost, …; patterns in `scripts/lib/quickfix-patterns.mjs`). It emits a
 
 ## The synced-copy guard: `.claude/hooks/synced-copy-guard.mjs`
 
-The one hook here that **refuses**. It runs before Edit, Write and NotebookEdit and denies a hand edit of a
+The one hook here that **refuses**. It runs before Edit, Write and NotebookEdit (and the edit and patch
+tools of VS Code's chats) and denies a hand edit of a
 synced or generated copy, naming the file to edit instead. The written rule did not prevent the mistake: in a
 paid test agents edited the synced copy in 11 of 11 scored runs.
 
@@ -142,8 +143,8 @@ paid test agents edited the synced copy in 11 of 11 scored runs.
 - **`TEMP` unblock**: needs no allowance. That route permits runtime, env and DB unblocks, never a source patch.
 - **On a fault** (library not loading, bad overrides file, an ownership source that cannot answer) the edit
   proceeds with a message saying it was not checked.
-- **Not covered**: shell writes (`sed -i`, redirection, `Set-Content`), hosts that run no hooks, Copilot's Edit
-  payload (only Write is normalised), and synced files outside those two folders such as `.claude/hooks/**`.
+- **Not covered**: shell writes (`sed -i`, redirection, `Set-Content`), hosts that run no hooks,
+  and synced files outside those two folders such as `.claude/hooks/**`.
   So this is an accelerator, not enforcement: for this repo's skills `skills:check` still decides at push.
 - Disable: `SYNCED_COPY_GUARD_DISABLE=1`.
 

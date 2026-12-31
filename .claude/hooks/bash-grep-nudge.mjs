@@ -115,7 +115,7 @@ function powershellSearch(cmd) {
   if (!found) process.exit(0);
 
   const reason = [
-    `${powershell ? 'PowerShell' : 'Bash'} ${found} — use the ${host === 'copilot' ? 'grep' : 'Grep'} tool instead.`,
+    `${powershell ? 'PowerShell' : 'Bash'} ${found} — use the ${{ copilot: 'grep', 'vscode-local': 'grep_search' }[host] ?? 'Grep'} tool instead.`,
     `Grep wraps ripgrep with correct permissions and supports`,
     `output_mode/head_limit/context/-A/-B/-C/glob/type filters,`,
     `which removes the need for \`| ${powershell ? 'Select-Object -First' : 'head'}\` and similar pipe shaping.`,

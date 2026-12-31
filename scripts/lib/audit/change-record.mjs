@@ -3,7 +3,7 @@
  * computed. Kept out of `openai-audit.mjs` (over the size limit; it may not grow) — this is the seam between "every file git
  * says changed" and "the files the audit will read".
  *
- * A file dropped as audit infrastructure, by `--exclude-paths` / `.auditignore`, or because its type is not one anyone audits
+ * A file dropped as audit infrastructure (in a consumer that is every file the sync or installer delivered, committed or not), by `--exclude-paths` / `.auditignore`, or because its type is not one anyone audits
  * is still a CHANGED file. The ledger has to be able to say so, so the record is taken from the UNFILTERED set, and the two
  * refusal lists are returned alongside the filtered candidates.
  *
@@ -14,6 +14,8 @@ import { execFileSync } from '../child-process.mjs';
 import { isAuditInfraFile } from '../audit-scope.mjs';
 import { parseDiffText } from '../diff-annotation.mjs';
 import { countLinesOrNull, normalizePath } from '../file-io.mjs';
+import { SYNC_BOOKKEEPING_FILES } from '../prepush-audit-gate.mjs';
+import { createUpstreamOwnershipOracle } from '../upstream-ownership.mjs';
 import { parseNameStatusZ } from './file-coverage.mjs';
 
 
@@ -25,12 +27,13 @@ import { parseNameStatusZ } from './file-coverage.mjs';
  * @param {boolean} input.allowInfraScope
  * @param {string[]} input.excludePatterns
  * @param {(files: string[], patterns: string[]) => string[]} input.applyExclusions
+ * @param {string} [input.repoRoot]
  * @param {typeof execFileSync} [input.run] injectable for tests
  * @param {(p: string) => number|null} [input.countLines] injectable for tests (untracked files' line counts)
  * @returns {{changed: Array<{path: string, changeKind: string, renamedFrom: string|null, hunks?: object[]}>,
  *   excluded: {infra: string[], user: string[]}, candidates: string[], nameStatusError: string|null}}
  */
-export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowInfraScope, excludePatterns, applyExclusions, run = execFileSync, countLines = countLinesOrNull }) {
+export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowInfraScope, excludePatterns, applyExclusions, repoRoot = process.cwd(), run = execFileSync, countLines = countLinesOrNull }) {
   const everyChanged = [...new Set([...diffChanged, ...untrackedFiles])];
 
   // Change KIND comes from git, never from filesystem presence. If the call fails (or its output is malformed) the SET is
@@ -61,8 +64,18 @@ export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowI
     return nameStatusError || (!byPath.has(p) && !untracked.has(p)) ? { ...entry, kindKnown: false } : entry;
   });
 
-  const infra = allowInfraScope ? [] : everyChanged.filter((f) => isAuditInfraFile(f));
-  let candidates = everyChanged.filter((f) => allowInfraScope || !isAuditInfraFile(f));
+  // The bundle's own files are upstream's to audit. A fresh, uncommitted install put 151 migrations in one consumer's scope
+  // (2026-12-31). Without a usable ownership record only the audit's own scripts
+  // are dropped, by name, as before: a broken record is itself something to look at.
+  const upstream = allowInfraScope ? null : createUpstreamOwnershipOracle(repoRoot, everyChanged);
+  const isInfra = (f) => upstream !== null && (isAuditInfraFile(f) || upstream.isUpstreamOwned(f)
+    || (upstream.sources.includes('sync-sidecar') && SYNC_BOOKKEEPING_FILES.includes(f)));
+  const infra = everyChanged.filter(isInfra);
+  let candidates = everyChanged.filter((f) => !isInfra(f));
+  if (infra.length > 0) {
+    process.stderr.write(`  [scope] ${infra.length} changed file(s) of the skills bundle left out: they are maintained upstream, so report a fault there `
+      + '(--allow-infra-scope audits them)\n');
+  }
   let user = [];
   if (excludePatterns.length > 0) {
     const kept = new Set(applyExclusions(candidates, excludePatterns));

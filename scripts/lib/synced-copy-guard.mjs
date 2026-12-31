@@ -5,6 +5,10 @@
  * (`upstream-ownership.mjs`), never a second path list; holds are `sync-overrides.mjs`'s. The source repo has no
  * sidecar and tracks `.claude/skills/`, so there "generated" means the source directory `skills/<name>/` exists.
  *
+ * A NEW file in a consumer's synced skill folder is allowed on purpose: it is not on the committed list of synced
+ * files, so it is the consumer's own and the next sync leaves it alone. `scripts/.claude-skills/` is git-ignored as a
+ * whole, so a new file there IS upstream-owned and refused.
+ *
  * Reads no target file. Every message carries repo-relative paths only.
  *
  * Plan: docs/plans/synced-copy-edit-guard.md

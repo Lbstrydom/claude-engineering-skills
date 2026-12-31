@@ -33,6 +33,9 @@ description: |
 > `references/worktree-preflight.md` says how to get it. Keys are not copied:
 > put them in `~/.audit-loop.env`, which every worktree reads.
 
+> **Not found by search is not missing**: VS Code's file search skips git-ignored folders, and synced tooling lives in one. Run
+> the commands below; only a "cannot find module" error naming that very script means it is absent.
+
 ## Usage
 
 ```

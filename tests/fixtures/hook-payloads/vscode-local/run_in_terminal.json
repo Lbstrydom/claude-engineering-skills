@@ -1,0 +1,15 @@
+{
+  "timestamp": "2026-01-01T00:00:00.000Z",
+  "hook_event_name": "PreToolUse",
+  "session_id": "fixture-session",
+  "transcript_path": "fixture-transcript.jsonl",
+  "tool_name": "run_in_terminal",
+  "tool_input": {
+    "command": "grep hooks pyproject.toml",
+    "explanation": "Run step 3 exactly as specified in the prompt.",
+    "goal": "Run requested grep",
+    "mode": "sync"
+  },
+  "tool_use_id": "fixture-tool-use",
+  "cwd": "c:\\fixture\\repo"
+}

@@ -16,6 +16,8 @@ import {
 export { COMPOUND_REFERENCE_SUFFIXES };
 import { normalizePath } from './file-io.mjs';
 import { isSensitiveFile, isAuditInfraFile } from './audit-scope.mjs';
+import { ignoredUntrackedPaths } from './disowned-paths.mjs';
+import { createUpstreamOwnershipOracle } from './upstream-ownership.mjs';
 import { listRepoFiles, resolveUniqueSuffix } from './repo-inventory.mjs';
 import { isInvokedAsScript } from './cli-entry.mjs';
 
@@ -375,7 +377,10 @@ function _scanRepoFiles({ allowInfraFiles = false } = {}) {
   }
 
   walk(process.cwd(), 0);
-  return results;
+  // Git and the ownership record already know which files are not this repo's own: a tool's cache, the installed bundle.
+  const git = ignoredUntrackedPaths(process.cwd(), results);
+  const upstream = createUpstreamOwnershipOracle(process.cwd(), results, { classify: () => git });
+  return results.filter((f) => !git.paths.has(f) && (allowInfraFiles || !upstream.isUpstreamOwned(f)));
 }
 
 // ── CLI: the /plan Gate-1 self-check ──────────────────────────────────────

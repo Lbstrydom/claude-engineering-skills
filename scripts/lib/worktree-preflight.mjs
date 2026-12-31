@@ -254,6 +254,19 @@ function gitHeadScripts(dir) {
 }
 
 /**
+ * Would a worktree made from HEAD receive this checkout's {@link HYDRATE_BOOTSTRAP_DEST}? For a repo with no
+ * package.json, where that file run by path is the whole remedy.
+ * @param {string} rootDir
+ * @returns {'committed'|'uncommitted'|'missing'|'unknown'} `unknown`: git could not answer
+ */
+export function bootstrapFileState(rootDir) {
+  if (!fs.existsSync(path.join(rootDir, HYDRATE_BOOTSTRAP_DEST))) return 'missing';
+  const blob = gitHeadBlobState(rootDir, HYDRATE_BOOTSTRAP_DEST);
+  if (blob === null) return 'unknown';
+  return blob === 'same' ? 'committed' : 'uncommitted';
+}
+
+/**
  * A consumer whose `skills:hydrate` runs a file inside the gitignored tooling tree, for the sync's end-of-run summary.
  * The same verdict as the doctor probe `hydration/remedy-missing`, read from the same oracle ({@link checkMarkerRemedies}).
  * Read-only: the consumer's package.json is theirs and is never edited.

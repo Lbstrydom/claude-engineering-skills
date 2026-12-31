@@ -29,6 +29,15 @@
 export const AUDIT_ROUTE_VAR = 'AUDIT_ROUTE';
 export const AUDIT_ROUTE_VALUES = Object.freeze(['direct', 'azure']);
 
+/**
+ * The `AUDIT_ROUTE` value that binds an audit to a resolved provider route, so a printed route can be used as printed.
+ * `public` is the availability oracle's name for the direct providers.
+ * @param {'azure'|'public'|null} route @returns {string}
+ */
+export function auditRouteValue(route) {
+  return route === 'public' ? 'direct' : (route ?? 'none');
+}
+
 /** An invalid `AUDIT_ROUTE`, or a call that contradicts it. Carries `auditRoute: true`. */
 export class AuditRouteError extends Error {
   constructor(message) {

@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { copyLibClosure } from './helpers/lib-closure.mjs';
-import { detectHookHost, normaliseToolEvent, formatHookOutput } from '../scripts/lib/hook-host.mjs';
+import { detectHookHost, editedPaths, normaliseToolEvent, formatHookOutput } from '../scripts/lib/hook-host.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(TEST_DIR, '..');
@@ -31,6 +31,9 @@ const fixture = (name) => JSON.parse(fs.readFileSync(path.join(COPILOT_FIXTURE_D
 // Claude Code's envelope carries `transcript_path`; Copilot's documented envelope carries a string `timestamp` and none.
 const CLAUDE_ENV = { session_id: 's', transcript_path: 't.jsonl', cwd: '/x', permission_mode: 'default' };
 const COPILOT_ENV = { session_id: 's', timestamp: '2026-01-01T00:00:00.000Z', cwd: '/x' };
+
+// VS Code Local (recorded 2026-12-31, VS Code 1.151.1): BOTH a timestamp and a transcript_path, so only the tool name tells it apart.
+const localFixture = (name) => JSON.parse(fs.readFileSync(path.join(TEST_DIR, 'fixtures', 'hook-payloads', 'vscode-local', `${name}.json`), 'utf8'));
 
 const claude = (event, extra) => ({ ...CLAUDE_ENV, hook_event_name: event, ...extra });
 const copilot = (event, extra) => ({ ...COPILOT_ENV, hook_event_name: event, ...extra });
@@ -122,6 +125,74 @@ describe('normaliseToolEvent', () => {
     assert.equal(normaliseToolEvent({ ...bash, tool_input: { command: '  ' } }), null);
     assert.equal(normaliseToolEvent({ ...write, tool_input: { file_text: 'text' } }), null);
     assert.deepEqual(normaliseToolEvent({ ...write, tool_input: { path: 'a.mjs' } }), { kind: 'file', op: 'write', filePath: 'a.mjs' });
+  });
+});
+
+describe('VS Code Local', () => {
+  const local = (tool_name, tool_input) => ({ ...localFixture('create_file'), tool_name, tool_input });
+  it('is recognised by its recorded tools, whether or not a transcript exists', () => {
+    for (const name of ['create_file', 'run_in_terminal', 'apply_patch']) assert.equal(detectHookHost(localFixture(name)), 'vscode-local', name);
+    const { transcript_path: _none, ...bare } = localFixture('create_file');
+    assert.equal(detectHookHost(bare), 'vscode-local', 'the transcript can be missing; Copilot has no tool of this name');
+  });
+  it('control: a tool it shares with Copilot stays Copilot without a transcript, and other tools keep their host', () => {
+    const { transcript_path: _none, ...bare } = localFixture('apply_patch');
+    assert.equal(detectHookHost(bare), 'copilot');
+    assert.equal(detectHookHost({ ...localFixture('create_file'), tool_name: 'Bash' }), 'claude-code');
+    assert.equal(detectHookHost({ tool_name: 'apply_patch' }), 'unknown');
+  });
+  it('maps the recorded create_file and run_in_terminal, the shell following the platform', () => {
+    const create = localFixture('create_file');
+    assert.deepEqual(normaliseToolEvent(create), { kind: 'file', op: 'write', filePath: create.tool_input.filePath, text: 'ok' });
+    const run = localFixture('run_in_terminal');
+    const { command } = run.tool_input;
+    assert.deepEqual(normaliseToolEvent(run, { platform: 'win32' }), { kind: 'shell', shell: 'powershell', command });
+    assert.deepEqual(normaliseToolEvent(run, { platform: 'linux' }), { kind: 'shell', shell: 'bash', command });
+  });
+  it('an unexpected terminal profile costs a missed nudge at most: the shared search commands are caught either way', () => {
+    const quiet = localFixture('run_in_terminal');
+    for (const command of ['grep -rn foo src', 'rg foo']) {
+      quiet.tool_input.command = command;
+      const out = spawnHook('bash-grep-nudge.mjs', quiet).stdout;
+      assert.match(out, /"permissionDecision":"deny"/, command);
+    }
+    for (const command of ['ls -la | head', 'ps aux | grep node', 'export A=1 && make', 'Get-ChildItem | Select-Object -First 3']) {
+      quiet.tool_input.command = command;
+      assert.equal(spawnHook('bash-grep-nudge.mjs', quiet).stdout, '', command);
+    }
+  });
+  it('maps the single-file edit tools, and refuses one with no path or command', () => {
+    assert.deepEqual(normaliseToolEvent(local('replace_string_in_file', { filePath: 'a.mjs', oldString: 'o', newString: 'n' })), { kind: 'file', op: 'edit', filePath: 'a.mjs', text: 'n' });
+    assert.deepEqual(normaliseToolEvent(local('insert_edit_into_file', { filePath: 'a.mjs', code: 'c' })), { kind: 'file', op: 'edit', filePath: 'a.mjs', text: 'c' });
+    assert.deepEqual(normaliseToolEvent(local('edit_notebook_file', { filePath: 'a.ipynb', newCode: ['x', 'y'] })), { kind: 'file', op: 'edit', filePath: 'a.ipynb' });
+    for (const [tool, input] of [['create_file', { content: 'x' }], ['run_in_terminal', { command: ' ' }], ['replace_string_in_file', null]]) {
+      assert.equal(normaliseToolEvent(local(tool, input)), null, tool);
+    }
+  });
+  it('a multi-file edit is never a partial event, but every path it names is reported', () => {
+    const patch = local('apply_patch', { input: [
+      '*** Begin Patch', '*** Update File: src/a.mjs', '*** Move to: src/b.mjs', '@@', '-*** Add File: not-a-header', '+x',
+      '*** Add File: c:\\r\\new.md', '+*** Delete File: also-content', '*** Delete File: old.md', '*** End Patch'].join('\r\n') });
+    const multi = local('multi_replace_string_in_file', { replacements: [{ filePath: 'a.mjs' }, { filePath: 'b.mjs' }, {}, null, { filePath: 'a.mjs' }] });
+    assert.equal(normaliseToolEvent(patch), null);
+    assert.equal(normaliseToolEvent(multi), null);
+    assert.deepEqual(editedPaths(patch), ['src/a.mjs', 'src/b.mjs', 'c:\\r\\new.md', 'old.md']);
+    assert.deepEqual(editedPaths(multi), ['a.mjs', 'b.mjs']);
+  });
+  it('reads the paths of the patch text Copilot sends as an Edit, which stays unmapped for a hook that reads content', () => {
+    const edit = copilot('PreToolUse', { tool_name: 'Edit', tool_input: '*** Begin Patch\n*** Update File: src/a.mjs\n@@\n-x\n+y\n*** Add File: b.md\n+z\n*** End Patch' });
+    assert.deepEqual(editedPaths(edit), ['src/a.mjs', 'b.md']);
+    assert.equal(normaliseToolEvent(edit), null);
+    assert.deepEqual(editedPaths(fixture('pretooluse.edit.json')), [], 'the recorded text is redacted, so it names nothing');
+  });
+  it('editedPaths follows normaliseToolEvent for one file, and is empty for a shell, an unmapped tool and junk', () => {
+    assert.deepEqual(editedPaths(claude('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.mjs' } })), ['a.mjs']);
+    for (const p of [localFixture('run_in_terminal'), { tool_name: 'Read', tool_input: { file_path: 'a' } }, null, 'x', local('apply_patch', { input: 7 }), local('multi_replace_string_in_file', { replacements: 'x' })]) {
+      assert.deepEqual(editedPaths(p), []);
+    }
+  });
+  it('gets the nested output shape, the one it reads', () => {
+    assert.deepEqual(formatHookOutput('vscode-local', 'PreToolUse', 'deny', 'no'), formatHookOutput('claude-code', 'PreToolUse', 'deny', 'no'));
   });
 });
 
@@ -275,6 +346,15 @@ describe('spawned hook: what the process receives and does', () => {
       const r = spawnHook('bash-grep-nudge.mjs', { tool_name: 'Bash', tool_input: { command: 'rg foo src' } });
       assert.equal(r.status, 0);
       assert.equal(r.stdout, GREP_DENY_SNAPSHOT);
+    });
+    it('VS Code Local: the recorded terminal call is denied, naming the search tool that host has', () => {
+      const r = spawnHook('bash-grep-nudge.mjs', localFixture('run_in_terminal'));
+      const out = JSON.parse(r.stdout).hookSpecificOutput;
+      assert.equal(out.permissionDecision, 'deny');
+      assert.match(out.permissionDecisionReason, /use the grep_search tool instead/);
+      const quiet = localFixture('run_in_terminal');
+      quiet.tool_input.command = 'git status';
+      assert.equal(spawnHook('bash-grep-nudge.mjs', quiet).stdout, '');
     });
     it('Claude: a non-grep command and a pipe-filter are silent', () => {
       for (const command of ['git status', 'ps aux | grep node']) {

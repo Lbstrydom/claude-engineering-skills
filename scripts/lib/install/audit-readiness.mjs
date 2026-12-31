@@ -36,7 +36,7 @@ import { buildAzureConfig } from '../config.mjs';
 import { resolveProviderAvailability } from '../provider-availability.mjs';
 import { probeEolHazard, EOL_FIX } from '../eol-hazard.mjs';
 import { composeEnvLayers } from '../load-shared-env.mjs';
-import { parseAuditRoute, AUDIT_ROUTE_VAR } from '../audit-route.mjs';
+import { parseAuditRoute, auditRouteValue, AUDIT_ROUTE_VAR } from '../audit-route.mjs';
 
 /** The repo policy flag: `1` forbids offering a degraded (substitute) audit. */
 export const FORBID_DEGRADED_VAR = 'AUDIT_FORBID_DEGRADED';
@@ -119,11 +119,11 @@ function editorDifferences(env, route, layered, files) {
     const where = (files.OPENAI_BASE_URL || '').trim() ? 'a custom OpenAI endpoint' : 'public OpenAI';
     found.push([`could send audits to ${where} instead of Azure`, differs(allVars)]);
   } else if (other.available && route.route !== other.route) {
-    found.push([`route may be ${other.route}, not ${route.route ?? 'none'}`, differs(allVars)]);
+    found.push([`route may be ${auditRouteValue(other.route)}, not ${auditRouteValue(route.route)}`, differs(allVars)]);
   } else if (route.available) {
     const destination = DESTINATION_VARS[route.route] ?? [];
     const names = differs(destination) && differs([...allVars.filter((n) => n === 'DOTENV_CONFIG_PATH'), ...destination]);
-    if (names) found.push([`same route (${route.route}), but may use a different destination`, names]);
+    if (names) found.push([`same route (${auditRouteValue(route.route)}), but may use a different destination`, names]);
   }
   if (parsedRoute(shared) === 'azure' && parsedRoute(env) !== 'azure') {
     const layer = inherited[AUDIT_ROUTE_VAR] !== undefined ? 'launch environment' : '.env';
@@ -174,7 +174,7 @@ export function checkAuditReadiness(env, report, repoPath, io = {}) {
   const route = resolveAuditRoute(env);
   if (route.available) {
     const pinned = String(env?.AUDIT_ROUTE ?? '').trim() ? ` (AUDIT_ROUTE=${String(env.AUDIT_ROUTE).trim().toLowerCase()})` : '';
-    report.pass(`audit route: ${route.route}${pinned}`, route.route === 'azure' ? 'GPT via the Azure work profile' : 'GPT via OPENAI_API_KEY');
+    report.pass(`audit route: ${auditRouteValue(route.route)}${pinned}`, route.route === 'azure' ? 'GPT via the Azure work profile' : 'public OpenAI, or the OPENAI_BASE_URL set, via OPENAI_API_KEY');
   } else {
     report.fail('audit route: MISSING', route.reason || 'no GPT route resolves',
       `Put the key (or the Azure profile) in ${SHARED_ENV_HINT} — per-user, read by every checkout and worktree. `

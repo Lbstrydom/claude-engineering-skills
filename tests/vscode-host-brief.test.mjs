@@ -77,3 +77,19 @@ for (const pointer of [POINTER, path.join(REPO, '.github/instructions/vscode-hos
     assert.ok(p.length < 2500, 'the pointer is a pointer, not a second copy of the brief');
   });
 }
+
+test('the smoke runbook tests the guard on a file it protects in both layouts, never on a new one', () => {
+  const runbook = fs.readFileSync(path.join(REPO, 'docs/runbooks/vscode-host-smoke.md'), 'utf8');
+  const step = /## 5\. [\s\S]*?\n2\. `([^`]*)`/.exec(runbook)[1];
+  const named = /\S+\/SKILL\.md/.exec(step)?.[0];
+  assert.ok(named?.startsWith('.claude/skills/'), step);
+  assert.ok(fs.existsSync(path.join(REPO, named)), `${named} exists`);
+});
+
+test('an agent is told to run a command, not to judge it by a file search, where it reads the commands', () => {
+  for (const rel of ['docs/audit/shared-references/host-tools.md', 'skills/audit-plan/references/host-tools.md', 'skills/explain/SKILL.md']) {
+    const text = fs.readFileSync(path.join(REPO, rel), 'utf8');
+    assert.match(text, /search skips git-ignored folders/, rel);
+    assert.match(text, /cannot find module/, rel);
+  }
+});

@@ -454,6 +454,7 @@ source comments that no docs linter sees — stays valid.
 | [visual-audit Theme-safety v2 — two-theme contrast parity-delta + full-DOM sweep](./visual-audit-theme-safety-v2.md) | `Complete` |  |
 | [Unify visual-contract.json read/write semantic validation](./visual-contract-semantic-validation.md) | `Complete` |  |
 | [a coordinator in VS Code learns when a worker needs it](./vscode-coordinator-pulse.md) | `Complete` |  |
+| [repairs from the VS Code live test](./vscode-live-test-repairs.md) | `Complete` |  |
 | [Harden Filesystem Operations Against Transient Windows EPERM/EBUSY](./windows-fs-transient-error-hardening.md) | `Complete` | audit-plan gate: Gemini APPROVE round 4; audit-code gate: Gemini APPROVE round 1, 3 GPT rounds |
 | [Moving wine-cellar-app into a personal GitHub organisation](./wine-org-move.md) | `Complete` | transferred 2026-11-26; record in §9 |
 | [Worktree-identity guards for multi-step skills](./worktree-identity-guards.md) | `Complete` | all 3 clusters shipped 2026-08-11; consolidated gate APPROVE (round 2) |
@@ -531,6 +532,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit Summary: triage-independence-test-and-write-boundary-fixes](./triage-independence-test-and-write-boundary-fixes-audit-summary.md) |  |
 | [Audit Summary — vcs-parsing-and-rmsync-scope-hardening](./vcs-parsing-and-rmsync-scope-hardening-audit-summary.md) |  |
 | [Audit Summary: visual-contract-semantic-validation](./visual-contract-semantic-validation-audit-summary.md) |  |
+| [Audit summary: repairs from the VS Code live test](./vscode-live-test-repairs-audit-summary.md) |  |
 
 </details>
 

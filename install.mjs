@@ -50,6 +50,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { parseEnv } from 'util';
 import { fileURLToPath, pathToFileURL } from 'url';
 
 // Node builtins only in these two: this file runs before dependencies exist.
@@ -471,15 +472,78 @@ async function migrateLegacy(bundleRoot, target, { dryRun, interactive, ask }) {
   }
 }
 
+/** Keys every repo of this user reads from one file (never written here). */
+const SHARED_ENV_FILE = '~/.audit-loop.env';
+
+/**
+ * Which KEYS an audit would take from the per-user shared env file. Names only: no value leaves this function. Runs before
+ * dependencies exist, so it parses with Node, not dotenv, and follows the runtime loader's order (load-shared-env.mjs, held to
+ * it by a test): the environment, then the repo's .env, then the shared file. A blank value in an earlier layer counts.
+ * @returns {{names: string[], set: string[], blank: string[], disabled: boolean, unreadable: string|null}}
+ *   `set`: already has a value in an earlier layer; `names`: the shared file supplies it; `blank`: it would, but for a blank one
+ */
+export function sharedKeyNames({ home = os.homedir(), env = process.env, localText = '' } = {}) {
+  const local = parseEnv(localText);
+  const earlier = (name) => env[name] ?? local[name];
+  const set = KEYS.map((k) => k.name).filter((n) => (earlier(n) ?? '').trim() !== '');
+  const state = { names: [], set, blank: [], disabled: earlier('AUDIT_LOOP_DISABLE_SHARED') === '1', unreadable: null };
+  if (state.disabled) return state;
+  try {
+    const parsed = parseEnv(fs.readFileSync(path.join(home, '.audit-loop.env'), 'utf-8'));
+    const held = KEYS.map((k) => k.name).filter((n) => (parsed[n] ?? '').trim() !== '');
+    state.blank = held.filter((n) => earlier(n)?.trim() === '');
+    state.names = held.filter((n) => earlier(n) === undefined);
+  } catch (err) {
+    if (err.code !== 'ENOENT') state.unreadable = err.code ?? 'error';
+  }
+  return state;
+}
+
+/** The key advice for an install that asks no questions. */
+export function keyAdvice(target, { names, set, blank, disabled, unreadable }) {
+  const missing = KEYS.filter((k) => k.req && !names.includes(k.name) && !set.includes(k.name)).map((k) => k.name);
+  if (missing.length === 0) {
+    const from = [
+      names.length && `${names.join(', ')} already in ${SHARED_ENV_FILE}, which every repo reads`,
+      set.length && `${set.join(', ')} already set in the environment or the repo's .env`,
+    ].filter(Boolean);
+    return `Keys: ${from.join('; ')}. Nothing to add.`;
+  }
+  const envFile = path.join(target, '.env');
+  if (disabled) return `Set ${missing.join(', ')} in ${envFile} (AUDIT_LOOP_DISABLE_SHARED=1 switches ${SHARED_ENV_FILE} off)`;
+  const hidden = missing.filter((n) => blank.includes(n));
+  if (hidden.length) return `A blank ${hidden.join(', ')} in the environment or in ${envFile} hides the value in ${SHARED_ENV_FILE}: remove the blank one, or fill it in`;
+  const why = unreadable ? `${SHARED_ENV_FILE} could not be read (${unreadable}). ` : '';
+  return `${why}Set ${missing.join(', ')} in ${SHARED_ENV_FILE} (every repo reads it), or for this repo only in ${envFile}`;
+}
+
+const readEnvFile = (envPath) => (fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '');
+
+/** {@link keyAdvice} for a repo. The sync is done by now, so an unreadable .env is reported, never thrown. */
+export function unattendedKeyAdvice(target) {
+  const envPath = path.join(target, '.env');
+  try {
+    return keyAdvice(target, sharedKeyNames({ localText: readEnvFile(envPath) }));
+  } catch (err) {
+    return `${envPath} could not be read (${err?.code ?? 'error'}), so which keys are set is unknown. Run: node scripts/.claude-skills/check-setup.mjs`;
+  }
+}
+
 async function collectKeys(target, ask) {
   console.log(`\n${B}API keys${X}`);
   const envPath = path.join(target, '.env');
-  let env = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
+  let env = readEnvFile(envPath);
+  const shared = sharedKeyNames({ localText: env });
+  if (shared.unreadable) console.log(`  ${Y}⚠${X} ${SHARED_ENV_FILE} could not be read (${shared.unreadable})`);
   let changed = false;
 
   for (const k of KEYS) {
     if (new RegExp(`^${k.name}=`, 'm').test(env)) {
       console.log(`  ${G}✓${X} ${k.name} already set`);
+      continue;
+    }
+    if (shared.names.includes(k.name)) {
+      console.log(`  ${G}✓${X} ${k.name} already in ${SHARED_ENV_FILE}`);
       continue;
     }
     const label = k.req ? `${R}required${X}` : `${D}optional${X}`;
@@ -546,7 +610,7 @@ export async function bootstrap({
     onStep('migrate');
 
     if (!dryRun && interactive && ask) await collectKeys(target, ask);
-    else if (!dryRun) console.log(`\n${D}Non-interactive — set API keys in ${path.join(target, '.env')}${X}`);
+    else if (!dryRun) console.log(`\n${D}${unattendedKeyAdvice(target)}${X}`);
 
     return bundleRoot;
   };

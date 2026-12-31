@@ -327,6 +327,8 @@ describe('runFitCheck — end-to-end', () => {
     assert.match(card, /FITS/);
     assert.match(card, /MISMATCH/);
     assert.match(card, /obsidian-plugin/);
+    // A path the sync rewrites for a consumer, never an npm alias: the repo it runs in may have no package.json.
+    assert.match(card, /Re-run after stack changes: node scripts\/skills-fit-check\.mjs$/);
   });
 
   it('exitCode=1 when repo-root does not exist', () => {

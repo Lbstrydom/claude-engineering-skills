@@ -133,7 +133,7 @@ export function renderCard(report) {
   lines.push('');
   lines.push('────');
   lines.push(`Wrote ${FIT_CHECK_REPORT_PATH} for downstream tooling.`);
-  lines.push('Re-run after stack changes: npm run skills:fit-check');
+  lines.push('Re-run after stack changes: node scripts/skills-fit-check.mjs');
   return lines.join('\n');
 }
 

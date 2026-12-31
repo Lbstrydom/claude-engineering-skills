@@ -29,6 +29,34 @@ for (const rel of AGENTS) {
   });
 }
 
+// Live Copilot run of 2026-12-31: the worker claimed its branch name while the coordinator watched the id in the prompt.
+const PULSE = 'skills/fleet/references/vscode-pulse.md';
+const RULES = 'skills/fleet/references/participant-rules.md';
+const flat = (rel) => read(rel).replace(/\s+/g, ' ');
+
+test('a fleet id is the branch name in every file a coordinator or worker reads', () => {
+  assert.match(flat(RULES), /claim --id <your-branch>/);
+  assert.match(flat(PULSE), /fleet id is its branch name/);
+  for (const rel of AGENTS) assert.match(flat(rel), /fleet id is .{0,20}branch name/, rel);
+  const ids = [...read(PULSE).matchAll(/--id (\S+)/g)].map((m) => m[1]).filter((id) => /^[a-z]/.test(id));
+  assert.ok(ids.length > 0);
+  for (const id of ids) assert.match(id, /^[a-z]+\/[a-z-]+$/, `${id} does not look like a branch`);
+});
+
+test('the coordinator is picked in the chat, never run as a subagent', () => {
+  for (const rel of [PULSE, AGENTS[0]]) assert.match(flat(rel), /as a subagent/, rel);
+  assert.match(flat(PULSE), /agent picker/);
+});
+
+test('both agents test a tooling path in the shell, and the worker knows the main checkout fallback', () => {
+  for (const rel of AGENTS) assert.match(flat(rel), /in the shell, never by file search/, rel);
+  assert.match(flat(AGENTS[1]), /main checkout's copy/);
+});
+
+test('a commit check that cannot run is a stop, never a skip', () => {
+  assert.match(flat(RULES), /commit check that cannot run .{0,80}never skip it/);
+});
+
 test('no ces agent sits in a second discovered root', () => {
   const dir = path.join(ROOT, '.github/agents');
   const found = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.startsWith('ces-')) : [];

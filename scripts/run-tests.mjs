@@ -64,7 +64,6 @@
 
 import './lib/help-guard-run.mjs'; import { spawn, spawnSync } from './lib/child-process.mjs';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -77,6 +76,7 @@ import {
   describeInFlight, describeStalls, findStalls, identityMatches, isNodeTestFileName, reconcileRecord, resolveLimits, timedOutFiles,
 } from './lib/test-hang-guard.mjs';
 import { GUARD_REPORT_VERSION } from './lib/test-guard-reporter.mjs';
+import { createRunDir, removeRunDir } from './lib/test-temp-root.mjs';
 import { TEST_TIER_VERSION, parseHeavyList, parseTierEnvelope, validateEnvelopeAgainstList } from './lib/test-tier.mjs';
 import { TIMING_REPORT_ENV, ranFiles, ranFilesUnavailableReason, summariseTiming } from './lib/test-timing-report.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
@@ -823,7 +823,7 @@ async function main() {
     return [a];
   }).filter((a) => { try { return fs.statSync(a).isFile(); } catch { return false; } }).map((a) => path.resolve(a)).filter((a) => !isNodeTestFileName(a)))];
 
-  const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-guard-'));
+  const { dir: reportDir, env: tempEnv } = createRunDir();   // holds the reports AND the tests' own temp folder
   const reportPath = path.join(reportDir, 'report.json');
   const timingPath = path.join(reportDir, 'timing.json');
   const progressPath = path.join(reportDir, 'progress.jsonl');
@@ -835,7 +835,7 @@ async function main() {
     if (namedFiles.length) fs.writeFileSync(namedPath, JSON.stringify(namedFiles));
   } catch (err) {
     process.stderr.write(`run-tests: cannot create the progress file ${progressPath} (${err.code ?? err.message}); refusing to run without hang protection.\n`);
-    fs.rmSync(reportDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    removeRunDir(reportDir);
     await finishAndExit(2);
     return;
   }
@@ -904,7 +904,7 @@ async function main() {
     args: ['--test', '--import', PROGRESS_PRELOAD, ...reporterArgs, ...caller.pairs, ...args],
     env: {
       // A test must not pass or fail on how busy THIS machine is: the lease's host gate reads an idle pin unless the caller set one.
-      [HOST_LOAD_PIN_ENV]: IDLE_HOST_PIN, ...scrubChildEnv(process.env), [TIMING_REPORT_ENV]: timingPath, [PROGRESS_FILE_ENV]: progressPath,
+      [HOST_LOAD_PIN_ENV]: IDLE_HOST_PIN, ...scrubChildEnv(process.env), ...tempEnv, [TIMING_REPORT_ENV]: timingPath, [PROGRESS_FILE_ENV]: progressPath,
       ...(namedFiles.length ? { [PROGRESS_EXTRA_FILES_ENV]: namedPath } : {}),
     },
     idleMs: limits.watchdogMs,
@@ -963,7 +963,7 @@ async function main() {
   if (keep && timingText !== null) {
     try { fs.writeFileSync(keep, timingText); } catch (err) { keepNote = `TEST_TIMING_KEEP: could not write ${keep} (${err.code ?? 'error'})`; }
   }
-  fs.rmSync(reportDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  extraLines.push(...[removeRunDir(reportDir)].filter(Boolean));   // after the sweep; the verdict reads only what is already in memory
 
   const { exitCode, lines } = completeRun({
     status: res.status,

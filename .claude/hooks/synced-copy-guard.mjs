@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * @fileoverview PreToolUse hook: refuses Edit / Write / NotebookEdit on a synced or generated copy
+ * @fileoverview PreToolUse hook: refuses Edit / Write / NotebookEdit, and the edit tools of VS Code's Copilot and Local chats, on a synced or generated copy
  * (`scripts/.claude-skills/**`, `.claude/skills/**`) and names the source to edit instead. The decision is
  * `scripts/lib/synced-copy-guard.mjs`; the written rule alone did not stop agents doing it.
  *
@@ -8,8 +8,9 @@
  * built-ins load until a path is under a protected folder, so an ordinary edit can never be broken or made noisy.
  * The first look therefore reads every path field a host may use; which of them counts is still `hook-host.mjs`'s call.
  *
- * NOT covered: shell writes (`sed -i`, redirection, `Set-Content`), hosts that run no hooks, and Copilot's Edit
- * payload (only its Write is normalised).
+ * A NEW file in a synced skill folder passes on purpose: it is the consumer's own, and no sync overwrites it.
+ *
+ * NOT covered: shell writes (`sed -i`, redirection, `Set-Content`) and hosts that run no hooks.
  *
  * Disable: SYNCED_COPY_GUARD_DISABLE=1
  *
@@ -25,6 +26,8 @@ const LIB_DIRS = Object.freeze([
   path.join(REPO_ROOT, 'scripts', 'lib'),
   path.join(REPO_ROOT, 'scripts', '.claude-skills', 'lib'),
 ]);
+/** The file headers of a patch, for the FIRST LOOK only; `hook-host.mjs` `editedPaths` decides which paths count. */
+const PATCH_HEADER = /^\*\*\* [A-Z][A-Za-z ]*: (.+)$/gm;
 /** Mirrors the two prefixes the library judges; the test suite holds them together. */
 const PROTECTED = /(^|\/)(scripts\/\.claude-skills|\.claude\/skills)\//i;
 
@@ -117,15 +120,16 @@ async function run(state) {
     return [...new Set([lexical, resolvedForm(lexical)])]
       .filter((p) => PROTECTED.test(p.split(path.sep).join('/')));
   };
-  const rawPaths = [input.file_path, input.filePath, input.notebook_path, input.path]
+  const patchText = [input, input.input].find((t) => typeof t === 'string') ?? '';
+  const inPatch = [...patchText.matchAll(PATCH_HEADER)].map((m) => m[1].trim());
+  const inBatch = Array.isArray(input.replacements) ? input.replacements.map((r) => r?.filePath) : [];
+  const rawPaths = [input.file_path, input.filePath, input.notebook_path, input.path, ...inPatch, ...inBatch]
     .filter((p) => typeof p === 'string' && p);
   if (!rawPaths.some((p) => protectedForms(p).length > 0)) return;
 
   const hostMod = await loadLib('hook-host.mjs');
   state.host = hostMod.detectHookHost(payload);
-  const event = hostMod.normaliseToolEvent(payload);
-  if (event?.kind !== 'file') return;
-  const candidates = protectedForms(event.filePath);
+  const candidates = [...new Set(hostMod.editedPaths(payload).flatMap(protectedForms))];
   if (candidates.length === 0) return;
 
   const { decideSyncedCopyEdit } = await loadLib('synced-copy-guard.mjs');

@@ -2,8 +2,8 @@
 
 # Unexplained CI-only failure: the "UNMANIFESTED orphan" subtest, shard 4 (2026-12-06)
 
-**Status: not reproduced; recorded as debt, not fixed.** Debt-ledger topic `a64c1d9e0b7f` (captured with `scripts/debt-auto-capture.mjs`, run `shard4-sync-prior-2026-12-06`).
-**Revisit trigger: it recurs in any shard. Read the `(prior-upstream history: {...})` stats on the ABORT block first.**
+**Status: writer FOUND and reproduced on 2026-12-31; see the last section.** The sections before it are kept as written at the time ("not reproduced").
+Debt-ledger topic `a64c1d9e0b7f` stays open until the fix is on main.
 
 ## What failed
 
@@ -55,3 +55,31 @@ The subtest failed twice on #653 (heads `ec3b5267`, `596bb0fd`, run `49097951374
 needed complete history and passed. Two `node:22` container runs of that shard (git trace2 on every process, a 10 ms watcher on the checkout's
 `.git/shallow`, once with GitHub as origin on the PR merge ref) never produced the file. The writer is unknown. `shallowProbe.shallowFile`
 (oids, mtime, age) and the test's `a64c1d9e0b7f shallow diagnostics` block now record it: read the commit subject first.
+
+## The writer: Playwright (2026-12-31, PR 778)
+
+It recurred (run `52960531900`, shard 4) and `shallowProbe.shallowFile` held one oid, `8046ff93`: main's tip, which is the PR's **base commit**. The file was 43 ms old.
+
+**Writer found.** In a GitHub pull-request job (`GITHUB_ACTIONS` set, base sha read from `GITHUB_EVENT_PATH`) Playwright's test runner collects commit information and runs, in its
+working directory, `git fetch origin <PR base sha> --depth=1 --no-tags ...` (`gitDiff` in `playwright/lib/runner/index.js`, version 1.62.1). A depth fetch writes `.git/shallow`.
+`tests/ux-lock-run.test.mjs` has cases that start the real Playwright with the repository as working directory. When one overlapped the storyline suite, that suite's
+resolver read "shallow" and correctly answered "unknown".
+
+This accounts for the earlier evidence: it moved with the shard plan (both files must share a shard and overlap), and the container runs had no GitHub pull-request variables, so
+Playwright never fetched. The runs of #625 and #653 were pull-request runs too, but recorded no oid, so for them this is the likely cause, not a measured one.
+
+Reproduced in a disposable full clone of the PR merge, with `GITHUB_ACTIONS=true` and an event file naming that base:
+
+| Run | Result |
+|---|---|
+| `tests/ux-lock-run.test.mjs` alone, without the GitHub variables | clone stays complete |
+| the same, with them | all pass, and `.git/shallow` holds `8046ff93` |
+| together with this suite, before the fix | the orphan subtest fails, `nullWhy: history-incomplete` (subtest 2 failed as well) |
+| the same, after the fix | all pass, clone stays complete |
+
+**Fix**: that test file starts the CLI without `GITHUB_ACTIONS`, so Playwright does not fetch. Two tests hold it: a control in which the real Playwright does make a throwaway checkout
+shallow, and the same run with the file's own environment, which must not. The product rule that a shallow source answers "unknown" is unchanged, and this suite was not isolated: the cause is gone.
+
+**Ruled out**: the per-run test temp folder added in PR 778. The fault predates it, and the reproduction ran `node --test` directly, without `run-tests.mjs`.
+
+**Not covered**: `scripts/lib/playwright-runner.mjs` passes the CI variables on, so `/ux-lock` run in a consumer's own pull-request job makes that checkout shallow for the steps after it.

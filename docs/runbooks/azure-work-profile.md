@@ -81,7 +81,7 @@ hook runs), `gemini-review.mjs` and `brainstorm-round.mjs` declare themselves
 audits; every other process (`arch:refresh`, drift, summarise, embed) never reads
 `AUDIT_ROUTE` and stays on Azure. **Embeddings are exempt even inside an audit**:
 an audit that queries architectural memory must embed into the vector space the
-index was built in. `check-setup`'s `audit route:` line answers the audit's
+index was built in. `check-setup`'s `audit route:` line prints the value (`azure` or `direct`) and answers the audit's
 question, so it agrees with what the next audit will do. Mechanism:
 [`scripts/lib/audit-route.mjs`](../../scripts/lib/audit-route.mjs), the oracle
 `auditAzureConfig` in [`provider-availability.mjs`](../../scripts/lib/provider-availability.mjs).

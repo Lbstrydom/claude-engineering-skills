@@ -82,7 +82,8 @@ export function validateRegistry() {
  */
 export async function runProbe(probe, ctx) {
   // A probe whose remedy depends on the repository (its package manager) says so
-  // with `fixFor`; the static `fix` stands when that cannot be worked out.
+  // with `fixFor`; the static `fix` stands when that cannot be worked out. A fix the probe returned with its finding
+  // wins over both: it names the thing that is wrong, not everything this probe can find.
   const fix = () => {
     try { return probe.fixFor?.(ctx) || probe.fix; } catch { return probe.fix; }
   };
@@ -96,7 +97,7 @@ export async function runProbe(probe, ctx) {
     const detail = status === 'error' && !PROBE_STATUSES.includes(result?.status)
       ? `probe returned an invalid status ${JSON.stringify(result?.status)} — treating as error`
       : (result?.detail ?? '');
-    return { id: probe.id, title: probe.title, class: probe.class, fix: fix(), status, detail };
+    return { id: probe.id, title: probe.title, class: probe.class, fix: typeof result?.fix === 'string' && result.fix.trim() ? result.fix : fix(), status, detail };
   } catch (err) {
     // Round-5 audit M7: `err?.message` is itself a property access that can
     // throw for a pathological thrown value (e.g. `{ get message() { throw

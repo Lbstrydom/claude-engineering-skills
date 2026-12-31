@@ -28,7 +28,8 @@ Check:
   (do NOT silently fall back to the pause — that contradicts the explicit
   `--autonomous`). A plan below the §7b Gate-1 / §11 threshold is small + cohesive by
   construction, so treat its **entire** implementation as ONE implicit cluster and run
-  the Step 3C loop over it: implement → `/audit-code` over the **union diff** →
+  the Step 3C loop over it: implement → Step 3C's audit block, with the plan's declared files as its scope
+  file (it passes `--files`; a bare `/audit-code` or `--scope diff` audits every uncommitted file) →
   fix-gate to convergence → the **mandatory** consolidated Gemini gate (Step 3C.2) →
   close-out → ship. Print one line up front so it's never silent:
   `plan below the §11 threshold — implementing inline as a single unit (no clustering).`
