@@ -102,17 +102,25 @@ async function loadModule(candidates) {
   }
   return null;
 }
-/** Say it in the shape this host reads. Loaded only when there is something to say. */
+/**
+ * Say it in the shape this host reads. Loaded only when there is something to say.
+ *
+ * @returns {Promise<boolean>} whether the host can have read it. Without the library the text goes out plain, which
+ *   Claude Code reads and a VS Code chat (its events carry a string `timestamp`) may drop.
+ */
 async function deliver(event, text) {
   let out = text;
+  let readable = true;
   try {
     const lib = await loadModule(HOST_LIB_CANDIDATES);
     out = lib.formatPromptContext(lib.detectHookHost(event), text);
   } catch {
     process.stderr.write('  [legacy-surface-advisory] hook-host unavailable — legacy Claude path\n');
+    readable = typeof event.timestamp !== 'string';
   }
   // Write callback: process.exit() can end the process before piped stdout has flushed.
   await new Promise((resolve, reject) => process.stdout.write(out, (err) => (err ? reject(err) : resolve())));
+  return readable;
 }
 
 const SENTINEL_DIR = path.join(REPO_ROOT, '.audit', 'legacy-surface-advisory');
@@ -197,7 +205,7 @@ async function main() {
   }
 
   const lines = describe(inspection);
-  await deliver(
+  const read = await deliver(
     event,
     '> **Retired skill surface detected on this machine**\n>\n'
     + lines.map((l) => `> - ${l}\n`).join('')
@@ -212,7 +220,7 @@ async function main() {
     + '>\n'
     + '> Advisory only; nothing is blocked. Silence it with `LEGACY_SURFACE_HOOK_DISABLE=1`.\n',
   );
-  settle();
+  if (read) settle();
 }
 
 main().then(() => process.exit(0)).catch(() => process.exit(0));

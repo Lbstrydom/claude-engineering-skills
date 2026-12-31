@@ -1,0 +1,28 @@
+# Audit summary: one edit reader for every hook
+
+- **Plan**: [hook-edit-reader.md](hook-edit-reader.md)
+- **Plan audit**: GPT round 1 (5 high, all taken in), round 2 (0 / 0 / 0, ready to implement), then Gemini: approve with 1 medium, taken in.
+- **Code audit**: `audit-code-1798726858833-66328` (2026-12-31).
+
+| Round | High / Medium / Low | Outcome |
+|---|---|---|
+| GPT 1, whole change | 4 / 17 / 0 | 14 accepted and fixed, 7 dismissed with reasons |
+| GPT 2, the fixes | 1 / 2 / 0 | one defect, raised twice, fixed; one medium refuted by measurement |
+
+The last GPT round and the Gemini review ran on the commit that holds this file, so their results are in the pull request.
+
+**Repaired after round 1**: a folder named `..draft`, or a repo root reached through a link, no longer counts as outside the repo; every
+name a file was edited under counts, not only the last; a new file at a moved file's old name starts fresh; a check that ends without a
+verdict says "NOT checked" instead of "syntax error"; a broken library no longer hides a working second copy; a missing library no longer
+lets an unread VS Code edit pass in silence.
+
+**Repaired after round 2**: a retired-folder notice that VS Code may have dropped is given again.
+
+**Dismissed while GPT still disagreed (medium)**: two hooks start programs through Node directly, not through
+`scripts/lib/child-process.mjs`. A hook must also run where the repo's libraries are missing, so hooks import only Node's own modules. Both
+calls hide the window, and the hidden-window gate passes.
+
+Each fix has a test that was seen failing first, except the bounded prompt read, the linear move handling and the longer library list,
+which the old code also passed.
+
+**Not covered**: lint did not run (no ESLint here). The plan lists what is not proven.

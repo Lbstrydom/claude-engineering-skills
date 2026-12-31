@@ -107,6 +107,16 @@ describe('legacy-surface advisory per host', () => {
     assert.equal(run(hook, event).stdout, '');
   });
 
+  it('without the host library a VS Code session is told again once the library is back; Claude Code, which reads plain text, is not', () => {
+    const hook = tree({ hostLib: false });
+    const told = (event) => run(hook, { ...event, session_id: event === events.claude ? 'c' : event === events.local ? 'l' : 'p' }).stdout;
+    for (const event of Object.values(events)) assert.match(told(event), /Retired skill surface/);
+    copyLibClosure('scripts/lib/hook-host.mjs', path.join(root, 'scripts', '.claude-skills', 'lib'));
+    assert.match(JSON.parse(told(events.copilot) || '{}').additionalContext ?? '', /Retired skill surface/);
+    assert.match(JSON.parse(told(events.local) || '{}').hookSpecificOutput?.additionalContext ?? '', /Retired skill surface/);
+    for (const event of Object.values(events)) assert.equal(told(event), '');
+  });
+
   it('says and costs nothing when clean, library or not', () => {
     const r = run(tree({ hostLib: false, overall: 'absent' }), events.copilot);
     assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
