@@ -13,3 +13,8 @@
 
 **Not covered**: nothing was run inside VS Code; the warning is a cautious comparison, not an observation of the host.
 `check-setup` already crashes on a half-configured Azure profile (before this change), so no warning prints there.
+
+## PR 4 — browser tool names (2026-12-31)
+
+GPT round 1: PASS, one MEDIUM (the mapping test accepted any VS Code tool in any cell), fixed. Gemini: APPROVE, nothing open.
+Not run: any browser step inside VS Code (manual check B4).

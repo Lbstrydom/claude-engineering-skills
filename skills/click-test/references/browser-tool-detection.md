@@ -23,10 +23,7 @@ from this file and byte-checked, which is a different thing from a hand-kept
 duplicate. See "No second tier list" at the end.
 
 The `caps=` list in the marker is the closed vocabulary of §1, and a test
-asserts the two agree. The **driver roster is §2's table alone** — it was
-briefly duplicated into the marker as a `drivers=` field, which is a second
-source of truth for the very registry §2 exists to hold, and contradicted this
-document's own promise that adding a host is one table row.
+asserts the two agree. The **driver roster is §2's table alone**.
 
 It is a **contract**, not a preference list: a driver qualifies by the
 capabilities it declares, and the consuming skill states the minimum set it
@@ -164,14 +161,10 @@ can reasonably be added does the target fall through to `blocked` (§5).
 list before calling any gesture unsupported.** A repo-specific verb/command
 dispatcher (e.g. an `ux-verb.mjs`-style file exposing `click`/`type`/
 `screenshot`/…) grows new verbs across sessions as later work adds a
-capability to solve one specific interaction gap — nothing propagates that
-growth to you. Before reporting a gesture as "not drivable by this adapter,"
-run its help/usage output if it has one, or grep its own source for the
-verb/dispatch table, rather than concluding a gap exists from memory alone. A
-real session assumed no drag/region-select primitive existed and reported it
-as a product gap, only to find — after manually reading the adapter's
-source — that a `drag` verb had already been added in an earlier session for
-exactly that purpose.
+capability — nothing propagates that growth to you. Before reporting a gesture as "not drivable by this adapter,"
+run its help/usage output, or grep its source for the verb/dispatch table,
+rather than concluding a gap from memory: a real session reported "no drag
+primitive" when an earlier one had already added a `drag` verb.
 
 **Keeping a bespoke driver process alive across many tool calls — don't
 hand-roll `detached`+`unref` on Windows.** Some adapters are a long-lived
@@ -185,17 +178,11 @@ const child = spawn(cmd, args, { detached: true, stdio: [...] });
 child.unref();
 ```
 
-— is unreliable on Windows: measured behaviour is a silent death partway
-through a session (one case: ~10 minutes and dozens of calls in, mid a
-long-running API call), taking the owned app down with it — no error, no
-exit code, no crash log anywhere. `detached: true` + `unref()` does not give
-Windows the double-fork independence it implies on Unix; the likely
-mechanism is a Windows job object reaping the "detached" child once the
-launching shell invocation's own process tree tears down. Launch the driver
-command directly under the calling harness's own background-process tracking
-instead — e.g. Claude Code's Bash tool `run_in_background: true` — rather
-than hand-rolling detach+unref from inside a script; that has been confirmed
-to survive a full session with no issue.
+— is unreliable on Windows: it dies silently partway through a session (one
+case: ~10 minutes in), taking the owned app with it, likely because a job
+object reaps the child when the launching shell's process tree ends. Run the
+driver under the harness's own background tracking instead (e.g. Claude Code's
+Bash `run_in_background: true`).
 
 **A native-app target with no non-interactive credential path will likely
 need a one-time human approval to enter a real secret — expect that, don't
@@ -311,25 +298,29 @@ a driver row.
 
 | Capability | `playwright-mcp` | `copilot-browser` | `brightdata` | `static-fetch` |
 |---|---|---|---|---|
-| navigate | `browser_navigate({url})` | the host's navigate tool | `brightdata_session_open({url})` | — |
-| readText | page snapshot / text | the host's page-text tool | `brightdata_scrape_as_markdown` | fetch result body |
-| evaluate | `browser_evaluate({function})` | the host's JS-evaluate tool | — | — |
-| click | `browser_click({selector})` | the host's click tool | `brightdata_session_click` | — |
-| type | `browser_type({selector, text})` | the host's type tool | `brightdata_session_type` | — |
-| keyboard | `browser_press_key({key})` | the host's key tool | — | — |
-| screenshot | `browser_take_screenshot()` | the host's screenshot tool | `brightdata_session_screenshot` | — |
-| wait | `browser_wait_for({selector\|time})` | the host's wait tool | poll `brightdata_session_*` until ready | — |
-| currentUrl | read from `browser_snapshot` / navigate result | the host's page-context or tab listing | `brightdata_session_*` response url | — |
-| close *(not a capability — lifecycle)* | `browser_close()` | the host's tab-close tool | `brightdata_session_close` | — |
+| navigate | `browser_navigate({url})` | `openBrowserPage`, then `navigatePage` | `brightdata_session_open({url})` | — |
+| readText | page snapshot / text | `readPage` on the open page | `brightdata_scrape_as_markdown` | fetch result body |
+| evaluate | `browser_evaluate({function})` | `runPlaywrightCode`: `return page.evaluate(…)` | — | — |
+| click | `browser_click({selector})` | `clickElement` | `brightdata_session_click` | — |
+| type | `browser_type({selector, text})` | `typeInPage({text})` | `brightdata_session_type` | — |
+| keyboard | `browser_press_key({key})` | `typeInPage({key})` | — | — |
+| screenshot | `browser_take_screenshot()` | `screenshotPage` | `brightdata_session_screenshot` | — |
+| wait | `browser_wait_for({selector\|time})` | `runPlaywrightCode`: `page.waitForSelector` | poll `brightdata_session_*` until ready | — |
+| currentUrl | read from `browser_snapshot` / navigate result | `runPlaywrightCode`: `return page.url()` | `brightdata_session_*` response url | — |
+| close *(not a capability — lifecycle)* | `browser_close()` | none | `brightdata_session_close` | — |
 
 Every one of the nine vocabulary members has a row. `close` is listed for
 completeness but is session lifecycle, not a capability — no minimum set
 requires it. A missing row for a vocabulary member is a defect in this table,
 not a licence to improvise at the call site.
 
-Host-native tool names are deliberately described by role rather than spelled
-out: they vary by host and version, and a stale literal name reads as a missing
-capability. Match on what the tool *does*.
+`copilot-browser` names are VS Code 1.151.1's (from its code, untested in a
+session). A missing name: match on what the tool *does*. `runPlaywrightCode`
+waits 5 s by default: for a DOM scan pass `timeoutMs`, or call again with the
+`deferredResultId` it returns.
+
+If Playwright MCP times out at start-up, do not retry: take the next driver
+in §3.
 
 ---
 
