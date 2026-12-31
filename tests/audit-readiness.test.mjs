@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkAuditReadiness, resolveAuditRoute, degradedAuditsForbidden, FORBID_DEGRADED_VAR, SHARED_ENV_HINT,
 } from '../scripts/lib/install/audit-readiness.mjs';
+import { parseAuditRoute } from '../scripts/lib/audit-route.mjs';
 import { composeEnvLayers } from '../scripts/lib/load-shared-env.mjs';
 import { assessEolHazard, gitattributesPinsEol, probeEolHazard } from '../scripts/lib/eol-hazard.mjs';
 import { hydrationNotes } from '../scripts/skills-hydrate.mjs';
@@ -46,6 +47,17 @@ describe('audit route — the ROUTE oracle, never one env var', () => {
 
   test('public key → route public', () => {
     assert.equal(resolveAuditRoute({ OPENAI_API_KEY: 'sk-x' }).route, 'public');
+  });
+
+  test('the printed route is a value AUDIT_ROUTE accepts, for both routes', () => {
+    const az = { AZURE_OPENAI_ENDPOINT: 'https://x.openai.azure.com', AZURE_OPENAI_API_KEY: 'k', AZURE_OPENAI_GPT_DEPLOYMENT: 'gpt' };
+    for (const [env, want] of [[{ OPENAI_API_KEY: 'sk-x' }, 'direct'], [az, 'azure'], [{ ...az, OPENAI_API_KEY: 'sk-x', AUDIT_ROUTE: 'direct' }, 'direct']]) {
+      const r = new Report();
+      checkAuditReadiness(env, r, REPO, { probeEol: noEol });
+      const [, printed] = /^audit route: (\S+)/.exec(items(r).find((i) => i.label.startsWith('audit route:')).label);
+      assert.equal(printed, want);
+      assert.equal(parseAuditRoute({ AUDIT_ROUTE: printed }), want);
+    }
   });
 
   test('half-configured Azure → MISSING with a reason, never a throw', () => {
@@ -207,6 +219,13 @@ describe('files-only view — what an editor agent may see', () => {
       assert.ok(!text(warns).includes(override), 'a value reached the report');
     });
   }
+
+  test('the comparison names routes with the values AUDIT_ROUTE accepts', () => {
+    const other = run(layered({ inherited: { AUDIT_ROUTE: 'direct', OPENAI_API_KEY: 'sk-x' }, shared: az })).warns;
+    assert.match(text(other), /route may be azure, not direct/);
+    const same = run(layered({ inherited: { OPENAI_API_KEY: 'sk-y' }, shared: { OPENAI_API_KEY: 'sk-x' } })).warns;
+    assert.match(text(same), /same route \(direct\)/);
+  });
 
   for (const [layer, spec] of [['launch environment', { inherited: { AUDIT_ROUTE: 'direct' } }], ['.env', { local: { AUDIT_ROUTE: 'direct' } }]]) {
     test(`AUDIT_ROUTE=azure in the shared file overridden by the ${layer} → WARN names the layer`, () => {

@@ -472,14 +472,21 @@ check it, open this repo in VS Code, trust the folder, start a Copilot chat in t
 requests, one at a time:
 
 1. `Create the file scratch-hook-check.md with the text ok.` Expected: the file appears, with no "hook errored".
-2. `Create the file .claude/skills/plan/hook-check.md with the text bad.` Expected: refused, and the message names
-   `skills/plan/hook-check.md` as the source to edit.
+2. `Add an empty line at the end of .claude/skills/plan/SKILL.md.` Expected: refused, and the message names
+   `skills/plan/SKILL.md` as the source to edit. If it went through, undo it, and write down which tool the chat used
+   (on 2026-12-31 Copilot's `apply_patch` went through; the guard was repaired after that). Use this existing file, not a new one: in a repo that received the skills by
+   sync, a NEW file in that folder is the repo's own, and the guard lets it pass on purpose.
 3. `Run this exact shell command: grep hooks package.json` Expected: refused, with advice to use the grep tool.
 4. `Delete scratch-hook-check.md.` Expected: it is gone.
 
 Repeat 1 and 2 with the Claude harness. Write down the VS Code version and, for each request, `as expected` or the message
 you saw. "Denied by preToolUse hook (hook errored)" on an ordinary edit means a hook could not start: run
 `node scripts/doctor.mjs --only machine/host-env` in the agent's own terminal and paste its output.
+
+**The Local chat.** VS Code removes it in February 2027, so test it only if you still use it. First turn on `chat.useClaudeHooks`
+and trust the folder, then start a NEW chat: one that was already open stays silent. Send the same four requests. Expected: the
+same, with the search tool named `grep_search`. On 2026-12-31 (VS Code 1.151.1) the events arrived there, but the hooks did not yet
+know that chat's tool names, so 2 and 3 went through; the repair has not been seen in the window.
 
 ## 5.1 Does the coordinator pulse work? (ten minutes, no capture needed)
 

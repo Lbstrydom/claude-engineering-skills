@@ -28,6 +28,8 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { keyAdvice, sharedKeyNames } from '../install.mjs';
+
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO_ROOT, 'install.mjs');
 const RAW = fs.readFileSync(CLI, 'utf8');
@@ -68,7 +70,7 @@ describe('install.mjs — owns no file lists', () => {
 
   test('no hardcoded skill list', () => {
     assert.doesNotMatch(SRC, /skillNames\s*=/);
-    assert.doesNotMatch(SRC, /audit-loop/, 'the deleted audit-loop skill must not be referenced');
+    assert.doesNotMatch(SRC, /(?<!\.)\baudit-loop/, 'the deleted audit-loop skill must not be referenced');
   });
 
   test('no hardcoded dependency list — the sync owns deps', () => {
@@ -244,5 +246,46 @@ describe('install.mjs — the real dependency step', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     }
+  });
+});
+
+describe('key advice — shared keys are found by name, and no value is ever shown', () => {
+  const withHome = (text, fn) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'install-keys-'));
+    try {
+      if (text !== null) fs.writeFileSync(path.join(home, '.audit-loop.env'), text);
+      return fn(home);
+    } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
+  };
+  const target = path.join('some', 'repo');
+  const advise = (home, env = {}) => keyAdvice(target, sharedKeyNames({ home, env }));
+
+  test('the required key in the shared file, quoted or not: nothing to add, names only', () => {
+    for (const line of ['OPENAI_API_KEY=not-a-real-value', 'export OPENAI_API_KEY="not-a-real-value" # mine']) {
+      withHome(`# keys\n${line}\nGEMINI_API_KEY=\nOTHER=x\n`, (home) => {
+        const said = advise(home);
+        assert.match(said, /OPENAI_API_KEY already in ~\/\.audit-loop\.env/);
+        assert.doesNotMatch(said, /GEMINI_API_KEY|OTHER|not-a-real-value/, 'a blank key is not set; a value never appears');
+      });
+    }
+  });
+  test('absent, blank or switched off: the shared file is offered first, the repo .env second', () => {
+    const wanted = /^Set OPENAI_API_KEY in ~\/\.audit-loop\.env .*or .*\.env$/;
+    withHome(null, (home) => assert.match(advise(home), wanted));
+    withHome('OPENAI_API_KEY=  \n', (home) => assert.match(advise(home), wanted));
+    withHome('OPENAI_API_KEY=x\n', (home) => assert.match(advise(home, { AUDIT_LOOP_DISABLE_SHARED: '1' }), wanted));
+  });
+  test('an unreadable shared file is said to be unreadable, never read as empty', () => {
+    withHome(null, (home) => {
+      fs.mkdirSync(path.join(home, '.audit-loop.env'));
+      assert.match(advise(home), /could not be read \(EISDIR\)/);
+    });
+  });
+  test('the runtime loader reads the same names from the same text', async () => {
+    const { parseEnvText } = await import('../scripts/lib/shared-cloud-config.mjs');
+    const text = 'OPENAI_API_KEY=\'a#b\'\nexport GEMINI_API_KEY="c" # note\nANTHROPIC_API_KEY=\nAUDIT_DB_URL=postgres://u:p@h/d?x=1#f\r\n';
+    const loader = parseEnvText(text);
+    const names = Object.keys(loader).filter((n) => loader[n]?.trim());
+    withHome(text, (home) => assert.deepEqual(sharedKeyNames({ home, env: {} }).names.sort(), names.sort()));
   });
 });

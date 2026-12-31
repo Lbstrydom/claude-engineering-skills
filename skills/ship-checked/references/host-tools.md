@@ -33,6 +33,13 @@ first column is what you already do.
 Waiting on OTHER sessions is different: that is `/fleet`, whose `hosts.md` names the session tools and whose
 `vscode-pulse.md` covers a VS Code coordinator.
 
+## Not found by search is not missing
+
+VS Code's file search skips git-ignored folders, and synced tooling lives in one (obs 12-31: an agent reported a script missing
+that was there). So run the command; never conclude from a search that it is absent. If it answers "cannot find module", compare the path
+in that error: the script you ran means the tooling is absent, so hydrate it (`references/worktree-preflight.md`); another
+path or a package name means a dependency is missing, which is a different repair.
+
 ## Check the provider first
 
 Before the first audit in a chat, run this in the agent's own shell and show the user its `audit route:` line. It sends no
@@ -42,8 +49,8 @@ code. Stop if it is not the provider they expect.
 node scripts/check-setup.mjs
 ```
 
-A chat can lose or regain variables between commands, so bind each GPT audit command to that answer: `azure` for an Azure
-answer, `direct` for a public one. `azure` never uses a public provider and `direct` never uses Azure, so a changed route
+A chat can lose or regain variables between commands, so bind each GPT audit command to that answer: the line prints the
+value to use, `azure` or `direct` (public OpenAI). `azure` never uses a public provider and `direct` never uses Azure, so a changed route
 refuses. Then run the check again and ask again. It binds the provider, not the exact Azure address.
 
 ```bash

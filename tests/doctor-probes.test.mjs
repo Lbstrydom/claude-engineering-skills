@@ -52,6 +52,12 @@ describe('doctor registry schema', () => {
 // ── runProbe's outcome normalisation (Tier 1) ───────────────────────────────
 
 describe('runProbe', () => {
+  it('a fix the probe worked out from its finding wins; an empty one falls back to the static fix', async () => {
+    const probe = (fix) => ({ id: 'x/fix', title: 't', class: 'repo', fix: 'static', run: () => ({ status: 'warn', detail: 'd', fix }) });
+    assert.equal((await runProbe(probe('from the finding'), {})).fix, 'from the finding');
+    for (const none of ['', undefined, 7]) assert.equal((await runProbe(probe(none), {})).fix, 'static');
+  });
+
   it('catches a throwing probe body and reports status:error, never crashing', async () => {
     const probe = { id: 'x/throws', title: 't', class: 'repo', fix: 'f', run: () => { throw new Error('boom'); } };
     const r = await runProbe(probe, {});
@@ -165,6 +171,60 @@ describe('hydration probes against fixture trees', () => {
     const r = await runProbe(probe, makeCtx(mainRepo));
     assert.equal(r.status, 'fail');
     assert.match(r.detail, /never scripts\/\.sync-manifest\.json/);
+  });
+});
+
+describe('a repo with no package.json (a Python project) is judged by the bootstrap file, not by an npm script', () => {
+  const BOOTSTRAP = '.audit-loop/hydrate-bootstrap.mjs';
+  let repo;
+  const probe = (id) => REGISTRY.find((p) => p.id === id);
+  before(() => {
+    repo = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-python-'));
+    git(repo, ['init', '-q', '-b', 'main']);
+    git(repo, ['config', 'user.email', 'a@b.c']);
+    git(repo, ['config', 'user.name', 'a']);
+    fs.writeFileSync(path.join(repo, 'pyproject.toml'), '[project]\nname = "x"\n');
+    git(repo, ['add', 'pyproject.toml']);
+    git(repo, ['commit', '-q', '-m', 'init']);
+  });
+  after(() => fs.rmSync(repo, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+
+  it('missing fails, uncommitted fails, committed is not applicable and names the command', async () => {
+    const missing = await runProbe(probe('hydration/remedy-missing'), makeCtx(repo));
+    assert.equal(missing.status, 'fail');
+    assert.match(missing.detail, /not in this checkout/);
+    fs.mkdirSync(path.join(repo, '.audit-loop'));
+    fs.writeFileSync(path.join(repo, BOOTSTRAP), '// bootstrap\n');
+    const uncommitted = await runProbe(probe('hydration/remedy-missing'), makeCtx(repo));
+    assert.equal(uncommitted.status, 'fail');
+    assert.match(uncommitted.detail, /not committed/);
+    git(repo, ['add', BOOTSTRAP]);
+    git(repo, ['commit', '-q', '-m', 'bootstrap']);
+    const ok = await runProbe(probe('hydration/remedy-missing'), makeCtx(repo));
+    assert.equal(ok.status, 'not_applicable');
+    assert.match(ok.detail, /node \.audit-loop\/hydrate-bootstrap\.mjs/);
+    for (const r of [missing, uncommitted, ok]) assert.doesNotMatch(r.detail + r.fix, /npm|package\.json entry|skills:hydrate/, r.status);
+  });
+  it('the hydrate remedy is the file by path', async () => {
+    const r = await runProbe(probe('hydration/tooling-absent'), makeCtx(repo));
+    assert.match(r.fix, /node \.audit-loop\/hydrate-bootstrap\.mjs/);
+  });
+  it('an invalid package.json is not an absent one: it still fails for the npm script', async () => {
+    fs.writeFileSync(path.join(repo, 'package.json'), '{ not json');
+    try {
+      const r = await runProbe(probe('hydration/remedy-missing'), makeCtx(repo));
+      assert.equal(r.status, 'fail');
+      assert.match(r.detail, /package\.json/);
+    } finally { fs.unlinkSync(path.join(repo, 'package.json')); }
+  });
+  it('git that cannot answer is unknown, never a pass', async () => {
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-nogit-'));
+    try {
+      git(bare, ['init', '-q']);
+      fs.mkdirSync(path.join(bare, '.audit-loop'));
+      fs.writeFileSync(path.join(bare, BOOTSTRAP), '// bootstrap\n');
+      assert.equal((await runProbe(probe('hydration/remedy-missing'), makeCtx(bare))).status, 'unknown');
+    } finally { fs.rmSync(bare, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
 });
 

@@ -72,10 +72,14 @@ Side-channels (anytime):
 
 ## Using it in VS Code
 
-Nobody has yet seen a skill run from start to finish in either VS Code harness, so treat both as **untested**.
+On 2026-12-31 the skills ran in a VS Code 1.151.1 window for the first time, in its **Local** chat: `/explain`, a full `/audit-plan`
+with GPT and Gemini, and the fleet pulse. The **Copilot** harness had one short look (skills and
+both CES agents listed, setup check passed); nobody has yet seen a skill run from start to finish there or in the
+**Claude** harness, so treat both as **untested**.
 
 1. **Pick a harness** in the chat's Session Target list: **Copilot** or **Claude**. It decides which instruction files load,
-   not the model. Do not set up anything for **Local**: VS Code removes it in February 2027.
+   not the model. Do not set up anything new for **Local**: VS Code removes it in February 2027. If you
+   still use it, [its hooks need a setting](skills/fleet/references/vscode-hooks.md).
 2. **Put keys in a file, not only in Windows variables.** An agent's shell may not see variables your terminal sees. Use
    `~/.audit-loop.env` (all repos) or the repo's `.env`. A company on Azure also sets `AUDIT_ROUTE=azure` in that shared
    file, so a lost setting refuses instead of using public OpenAI ([Azure work profile](docs/runbooks/azure-work-profile.md)).

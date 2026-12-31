@@ -19,6 +19,10 @@ Name each worker's fleet id in its launch prompt, and pass the same ids as `--id
    stopped at a permission prompt shows only here.
 3. Act on what is true now: read again just before you act. An item stays listed until the worker's record changes.
 
+A command that shows no output is not an empty answer: read again. In VS Code's Local chat the first read twice showed nothing
+(obs 12-31), as did a plain directory listing; the same read printed in 30 of 30 runs outside it, so the chat's capture is the
+likely cause, not proven.
+
 Do not message a worker just to ask how it is.
 
 ## Copilot: arming the detached wait
@@ -71,11 +75,14 @@ is dead. A permission prompt is always the user's to answer.
 A watch reads small local files every 10 s, with no model, git or network call. You pay one coordinator turn each time it
 returns, so a silent hour is one turn. A worker sends about one message per phase; VS Code allows 100 an hour per session.
 
-## Evidence, 2026-12-30
+## Evidence, 2026-12-30 and 31
 
 - **Observed**, against a stand-in model: in both the Copilot and the Claude runtime a finished background command woke an
   idle session. In Copilot, `fleet watch` run detached let the session report idle at
   once; when a worker ran `ready`, a new turn started within 12 seconds and its input named the worker.
 - **Documented** (VS Code 1.151.1 source): a message opens a turn; the Claude host does not show a turn woken by a
   background command; the tool names above. Replies can get lost (microsoft/vscode 347909).
-- **Not tested**: the VS Code window itself. The manual check is in the host smoke runbook.
+- **Observed in the window**, 2026-12-31, VS Code 1.151.1, the **Local** chat: a waiting `watch` returned `changed` and named the
+  worker. It had refused first, because VS Code had been opened with `code` from a Claude Code shell and its terminals
+  inherited `CLAUDECODE`. Start VS Code from the desktop or an ordinary terminal.
+- **Not tested**: the pulse in the window with the Copilot or Claude harness. The manual check is in the host smoke runbook.

@@ -337,6 +337,8 @@ describe('through the CLI', () => {
     const waiting = run(['watch', '--after', 'w1'], { CLAUDECODE: '1' });
     assert.equal(waiting.status, 3, waiting.stdout + waiting.stderr);
     assert.match(waiting.stdout, /REFUSED: .*CLAUDECODE/);
+    assert.match(waiting.stdout, /VS Code terminal can inherit/, 'the one way an ordinary VS Code chat gets it');
+    assert.doesNotMatch(waiting.stdout, /unset|Remove-Item|CLAUDECODE=/, 'never offers a way round it: in a real Claude shell the refusal is right');
     const snap = run(['watch'], { CLAUDECODE: '1' });
     assert.equal(snap.status, 0, snap.stdout + snap.stderr);
     assert.match(snap.stdout, /ready {10}main @ /);

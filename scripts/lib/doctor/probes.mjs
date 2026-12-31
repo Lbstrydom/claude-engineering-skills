@@ -12,7 +12,7 @@ import path from 'node:path';
 import { ALL_GATES, runGates } from '../sync-isolation-verify.mjs';
 import { detectPackageManager, displayCommand, displayDlx, playwrightInstallHint, playwrightBootstrapHint } from '../package-manager.mjs';
 import { resolveMainWorktree, planHydration, stampNamesCommit, SYNCED_TOOLING_DIR, SYNCED_MANIFEST_PATH } from '../../skills-hydrate.mjs';
-import { checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from '../worktree-preflight.mjs';
+import { bootstrapFileState, checkMarkerRemedies, CONSUMER_HYDRATE_NPM_SCRIPT, HYDRATE_BOOTSTRAP_DEST } from '../worktree-preflight.mjs';
 import { isSourceRepoRoot } from '../is-source-repo.mjs';
 import { readBundleStamp } from '../upstream/commands.mjs';
 import { reportToProbeOutcome } from './report.mjs';
@@ -63,6 +63,28 @@ function dlxHint(root, argv) {
 /** "Run your skills:hydrate script", spelled for this repository. */
 function runScriptFix(script) {
   return (ctx) => `Run: ${displayCommand(detectPackageManager(ctx.subjectRoot).name, ['run', script])}`;
+}
+
+/** A repository that has no package.json at all. An unreadable one is not absent, and stays the npm script's business. */
+function hasNoPackageJson(root) {
+  try { fs.lstatSync(path.join(root, 'package.json')); return false; } catch (err) { return err.code === 'ENOENT'; }
+}
+const BOOTSTRAP_COMMAND = `node ${HYDRATE_BOOTSTRAP_DEST}`;
+
+/** `hydration/remedy-missing` where no npm script can exist: the remedy is the committed bootstrap file itself. */
+function bootstrapOnlyVerdict(root) {
+  const state = bootstrapFileState(root);
+  if (state === 'committed') {
+    return { status: 'not_applicable', fix: `In a new worktree, run: ${BOOTSTRAP_COMMAND}`,
+      detail: `no package.json here, so no script entry is needed: a new worktree runs ${BOOTSTRAP_COMMAND}` };
+  }
+  if (state === 'unknown') {
+    return { status: 'unknown', fix: 'Fix git in this folder, then run the doctor again.',
+      detail: `git could not say whether HEAD carries ${HYDRATE_BOOTSTRAP_DEST}, so whether a new worktree gets the remedy is not established.` };
+  }
+  return state === 'missing'
+    ? { status: 'fail', fix: `Re-sync to write ${HYDRATE_BOOTSTRAP_DEST}, then commit it.`, detail: `${HYDRATE_BOOTSTRAP_DEST} is not in this checkout, so a new worktree cannot fetch the synced tooling` }
+    : { status: 'fail', fix: `Commit ${HYDRATE_BOOTSTRAP_DEST} with the rest of the sync output.`, detail: `${HYDRATE_BOOTSTRAP_DEST} is not committed as it is here, so a worktree made from HEAD lacks it or gets an older one` };
 }
 
 /** The bundle being diagnosed (a fork re-syncs from itself), as a `github:` spec. */
@@ -205,7 +227,7 @@ const HYDRATION_PROBES = [
     // manager's run-script form" (round-3 audit M2/M12) — pnpm/yarn/bun all
     // read the same scripts/skills:hydrate entry, just invoked differently.
     fix: 'Run your package manager\'s "skills:hydrate" script.',
-  fixFor: runScriptFix('skills:hydrate'),
+    fixFor: (ctx) => (hasNoPackageJson(ctx.subjectRoot) ? `Run: ${BOOTSTRAP_COMMAND}` : runScriptFix('skills:hydrate')(ctx)),
     run(ctx) {
       const plan = computeHydrationPlan(ctx);
       // Round-5 audit M12: a package.json that exists but couldn't be
@@ -233,6 +255,7 @@ const HYDRATION_PROBES = [
       if (plan.code === 'source-repo') {
         return { status: 'not_applicable', detail: 'source repo — tooling is tracked, no remedy needed' };
       }
+      if (hasNoPackageJson(ctx.subjectRoot)) return bootstrapOnlyVerdict(ctx.subjectRoot);
       const res = checkMarkerRemedies(ctx.subjectRoot);
       if (res.ok && res.bootstrapCommitUnknown?.length > 0) {
         return {

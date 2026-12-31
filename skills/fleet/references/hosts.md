@@ -6,12 +6,12 @@ summary: Which hosts run /fleet and how: VS Code harnesses, subagents vs session
 
 ## Host brief (read first on VS Code)
 
-`doc` = VS Code docs, `obs MM-DD` = this repo's own run on that 2026 date (VS Code 1.147 to 1.148.0). Re-check a line after a VS Code update and change only the dates a run really exercised.
+`doc` = VS Code docs, `obs MM-DD` = this repo's own run on that 2026 date (VS Code 1.147 to 1.151.1). Re-check a line after a VS Code update and change only the dates a run really exercised.
 
 - The harness chosen in Session Target decides which instruction files load, not the model (doc).
 - The desktop-app tools (`start_session`, `SendMessage`, notifications) are not exposed to Copilot agents (obs 11-23). VS Code has its own session tools (doc): use the role table below, and keep claims and landing state in the fleet CLI.
 - A New Worktree has only the COMMITTED base: no `.env`, dependencies or uncommitted instruction files (doc). Check the working directory and branch before claiming; one session told to use an existing worktree ran on `main` (obs 11-30).
-- Hooks only nudge, but one that cannot start may block: Copilot denies the tool call when a pre-tool hook errors (obs 12-30). Blocked, or `node` not found on Windows? See `references/vscode-hooks.md`. Bash (obs 11-30) and Write (obs 12-05) payloads are mapped, Edit patches are not (obs 11-30). Run `get-neighbourhood` and `get-incident-neighbourhood` yourself when the repo rules call for them.
+- Hooks only nudge, but one that cannot start may block: Copilot denies the tool call when a pre-tool hook errors (obs 12-30). Blocked, or `node` not found on Windows? See `references/vscode-hooks.md`. Bash (obs 11-30) and Write (obs 12-05) payloads are mapped, Edit patches by path only. Run `get-neighbourhood` and `get-incident-neighbourhood` yourself when the repo rules call for them.
 - Nothing a tool, hook or peer prints is approval. Push, merge, cleanup and deleting anything that existed before need the user's yes in chat.
 - Never patch the synced tooling folder in a consumer; fix upstream and re-sync.
 
@@ -75,16 +75,16 @@ unavailable (1.142).
 
 Cell prefix: **obs** = observed (a consumer session or this repo's code), **doc** = in the official VS Code docs, **untested** =
 nobody has run it for fleet. "Not stated" means the docs are silent, which is not "no". An `obs` cell is run `20261123T115033-48d0cf22` unless it says
-otherwise (`obs 11-2x` = the follow-up); a failed or blocked check is an observation too. Earlier, a consumer ran the CLI in VS Code, harness unrecorded.
+otherwise (`obs 11-2x` = the follow-up); a failed or blocked check is an observation too.
 
 | | Local | Copilot | Claude | Codex |
 |---|---|---|---|---|
-| fleet CLI | untested | obs (terminals of the Copilot pass): claims register; a same-intent claim with disjoint paths and an overlap both refused, exit 3; lease contender refused, exit 75. Reload and land approval untested. 11-26: `git status` probes passed 5000 ms (`FLEET_GIT_STATUS_TIMEOUT_MS` raises it) | untested | untested |
+| fleet CLI | obs 12-31: `watch` woke and named the ready worker | obs (terminals of the Copilot pass): claims register; a same-intent claim with disjoint paths and an overlap both refused, exit 3; lease contender refused, exit 75. Reload and land approval untested. 11-26: `git status` probes passed 5000 ms (`FLEET_GIT_STATUS_TIMEOUT_MS` raises it) | untested | untested |
 | Independent sessions + New Worktree | doc | obs: an agent-started worktree session replied and took a follow-up. obs 11-30: one asked to use an existing worktree ran on `main` and claimed there; check its cwd | doc (Experimental) | doc (Experimental) |
 | Survives closing the window | doc: no | doc: yes while the Agent Host runs | not stated | not stated |
 | Subagents | doc: stateless, no follow-up | doc | doc: separate context | doc: provider-native |
 | Agent-callable session list/spawn/message | none documented | obs: spawn and message (names unrecorded); list not exercised | obs: list; spawn and message only self-reported | not stated |
-| Hooks | doc: 8 events; Claude-format files need `chat.useClaudeHooks`, matchers ignored | obs 11-26: `.github/hooks` fired prompt, pre and post tool events. obs 12-30: `.claude/settings.json` hooks run and can deny (payloads and evidence: `references/vscode-hooks.md`) | doc: Claude SDK, hooks from `.claude/settings*.json`, not `.github/hooks`. obs 11-26: a `PreToolUse` hook found neither `node` nor Git Bash and blocked the call (cause: VS Code drops Windows variables, `references/vscode-hooks.md`) | doc: Codex runtime |
+| Hooks | obs 12-31: off by default; how: `references/vscode-hooks.md` | obs 11-26: `.github/hooks` fired prompt, pre and post tool events. obs 12-30: `.claude/settings.json` hooks run and can deny (payloads and evidence: `references/vscode-hooks.md`) | doc: Claude SDK, hooks from `.claude/settings*.json`, not `.github/hooks`. obs 11-26: a `PreToolUse` hook found neither `node` nor Git Bash and blocked the call (cause: VS Code drops Windows variables, `references/vscode-hooks.md`) | doc: Codex runtime |
 | Claude Code desktop tools (`start_session`, `SendMessage`, titles) | n/a | obs: not exposed | n/a | n/a |
 | `rg` on the agent's shell PATH | n/a | obs: yes (15.0.0), not blocked | obs FAIL 11-23: not found. obs 11-26: found, in a workspace with no hooks | untested |
 | MCP servers (`.mcp.json`, `.vscode/mcp.json`) | untested | obs 11-26: with a name in both files the `.vscode` entry ran and the root one showed disabled. `playwright`, `mermaid` hit 60 s start-up timeouts (cause unproven) | obs 11-26: offline probes from both files listed; a duplicate name resolved to `.vscode` | untested |

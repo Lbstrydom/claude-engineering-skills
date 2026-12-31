@@ -14,6 +14,7 @@ import {
   loadEnv, evaluateAuditSetup, evaluateAuditSupabase, evaluatePersonaTest,
 } from '../scripts/check-setup.mjs';
 import { reportToProbeOutcome } from '../scripts/lib/doctor/report.mjs';
+import { REGISTRY, runProbe } from '../scripts/lib/doctor/registry.mjs';
 import { detectPackageManager } from '../scripts/lib/package-manager.mjs';
 import { runGates, ALL_GATES } from '../scripts/lib/sync-isolation-verify.mjs';
 
@@ -199,6 +200,19 @@ describe('evaluatePersonaTest (adapter row 3)', () => {
   it('is async and side-effect-free', async () => {
     const result = await evaluatePersonaTest({});
     assert.ok(Array.isArray(result.items));
+  });
+
+  it('only the repo name is missing -> the doctor\'s fix names it, not the database', async () => {
+    const saved = process.env.AUDIT_DB_URL;
+    delete process.env.AUDIT_DB_URL;
+    try {
+      const { fix } = reportToProbeOutcome(await evaluatePersonaTest({}));
+      assert.match(fix, /PERSONA_TEST_REPO_NAME/);
+      assert.doesNotMatch(fix, /AUDIT_DB_URL|setup-postgres/);
+      const probe = REGISTRY.find((p) => p.id === 'setup/persona-test-tables');
+      const shown = await runProbe({ ...probe, run: async () => reportToProbeOutcome(await evaluatePersonaTest({})) }, { subjectRoot: process.cwd() });
+      assert.equal(shown.fix, fix, 'the fix worked out from the finding reaches the report');
+    } finally { if (saved !== undefined) process.env.AUDIT_DB_URL = saved; }
   });
 
   it('no PERSONA_TEST_REPO_NAME -> warns, never fails outright', async () => {

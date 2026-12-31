@@ -8,7 +8,7 @@
 ## Progress
 
 - [x] (2026-12-31 11:19) Plan audited: GPT 2 rounds (H3 M3, then M1 L1), 7 of 8 points accepted; Gemini approved in round 1.
-- [x] (2026-12-31 11:19) Faults 1 to 7 repaired, each with a test seen failing first; documents updated.
+- [x] (2026-12-31 11:19) Faults 1 to 8 repaired, each with a test seen failing first; documents updated.
 - [ ] Code audit, final review, full checks, PR.
 
 **Stopping point**: implementation done, code audit next.
@@ -28,7 +28,7 @@
 
 ## Outcomes & Retrospective
 
-All seven faults are repaired. Not proven: the repaired hooks inside a VS Code window; which single setting switches Local's hooks on (read from
+All eight faults are repaired. Not proven: the repaired hooks inside a VS Code window; which single setting switches Local's hooks on (read from
 the code, not isolated by a test); why the chat's terminal showed no output.
 
 ## Idempotence and Recovery
@@ -43,7 +43,7 @@ section 6.
 or script.
 
 On 2026-12-31 the tooling was used in a real VS Code 1.151.1 window, in the chat harness VS Code calls **Local**, on Windows, in a
-throwaway Python repo without `package.json`. Skills, both custom agents, a full plan audit and `fleet watch` worked. Seven faults
+throwaway Python repo without `package.json`. Skills, both custom agents, a full plan audit and `fleet watch` worked. Eight faults
 were found. Of the other harnesses only Copilot
 had one short look (skills and agents listed, setup check passed, the guard silent); no text may claim more.
 
@@ -57,6 +57,7 @@ Evidence labels: `obs` = seen in that window; `code` = read in the VS Code 1.151
 | 4 | `check-setup` prints a value `AUDIT_ROUTE` accepts | it prints `public`; only `direct` and `azure` are accepted |
 | 5 | A refused `fleet watch --after` says how a VS Code terminal got `CLAUDECODE` | the message gives only the read form |
 | 6 | Installer and doctor advice fits a repo without npm, a diverged branch and shared keys | five misleading messages |
+| 8 | An audit in a consumer reads the consumer's change only | it also read the installed bundle |
 | 7 | A test run leaves nothing in the system temp folder | about 1.96 million leftover entries on one machine |
 
 ### Code trace (all at f11ad18bb)
@@ -181,6 +182,23 @@ at the end.
 
 Band-aid: a sweep that deletes old folders by name; it can hit another session's live work. Over-built: editing hundreds of tests.
 
+### 8. The audit reads the user's change, not the installed bundle (added during the work)
+
+Reported from the same live test, after the plan audit. In a consumer whose fresh install was not committed, `--scope diff` took every
+installed file for the user's change: `measured` on the stored result, 146 of 219 findings name `.audit-loop/` as their first path part,
+and the run used 816,464 input tokens. `scripts/.sync-owned.json` lists all of those files; nothing in the audit asked it.
+
+- `buildChangeRecord` asks `createUpstreamOwnershipOracle` and leaves out what the bundle owns, committed or not, plus the sync's two
+  bookkeeping files. They stay in the coverage record as `excluded-infra`, one line says how many, and `--allow-infra-scope` admits them.
+- Fuzzy plan-path discovery (used when a plan names few files) offered a tool cache and the synced tooling as subjects. It now drops what git
+  ignores and what the bundle owns.
+- No usable record: nothing is left out. Absence is not a claim.
+- `/cycle` on a plan without a section 11 said "audit over the union diff", which an agent read as a bare `--scope diff`. It now names the
+  Step 3C audit block, which passes `--files`.
+
+Not a fault of this repo: VS Code opened by itself on a `.sh` file. The folder prefix belongs to a throwaway script of an earlier session
+that ran the old hook registration, since replaced, inside the Copilot runtime. Every `.sh` hook a test starts goes through `bash`.
+
 ## 3. Files
 
 - `scripts/lib/hook-host.mjs`, `.claude/hooks/synced-copy-guard.mjs`, `.claude/hooks/bash-grep-nudge.mjs`,
@@ -230,6 +248,8 @@ Every row is a test that fails before the change.
 | 6 | red tests: probe without `package.json`, with the bootstrap in HEAD, uncommitted, and missing; and an invalid file | `not_applicable`, `fail`, `fail`, `fail` |
 | 6 | red test: only the repo name is missing | the fix names it, not the database |
 | 6 | red tests: fit-check footer; key text with shared keys (quoted too), blank, absent, unreadable, switched off | no npm; names only; no value printed |
+| 8 | red test: a real repo with a fresh, untracked install and one changed user file | scope holds only the user's files |
+| 8 | red test: fuzzy discovery beside a tool cache and the bundle | only the user's files |
 | 7 | red test: the real runner on a fixture that leaks: passing, failing, and stopped by the watchdog | the outer temp folder is empty; the exit code is unchanged |
 | 7 | red test: a leaked link to an outside folder, and a read-only file | the outside folder survives; all else is gone |
 | 7 | red test: a removal that throws | a note, no throw |

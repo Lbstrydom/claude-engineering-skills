@@ -218,7 +218,8 @@ export function planBaseLag({
     if (allowStale) return { action: 'proceed-stale', detail };
     return {
       action: 'refuse', reason: 'diverged', detail,
-      remedy: `push or rebase its local commits first: git -C ${q(repoRoot)} log ${origin}..HEAD, then git -C ${q(repoRoot)} pull --rebase; re-run the sync afterwards`,
+      remedy: `push or rebase its local commits first: git -C ${q(repoRoot)} log ${origin}..HEAD, then git -C ${q(repoRoot)} pull --rebase; re-run the sync afterwards. `
+        + `Or leave them as they are and sync on a new branch, which keeps every commit: git -C ${q(repoRoot)} switch -c skills-sync, then run the same command again`,
     };
   }
   // behind

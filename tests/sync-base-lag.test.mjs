@@ -127,6 +127,13 @@ describe('planBaseLag', () => {
     assert.match(p.detail, /17 commit\(s\) behind.*2 commit\(s\) ahead/);
     assert.match(p.remedy, /pull --rebase/);
   });
+  it('diverged also offers a new branch, which keeps the commits and which the check never refuses', () => {
+    const facts = { baseBranch: 'main', baseSha: 'a'.repeat(40), aheadCount: 2, behindCount: 17 };
+    const p = planBaseLag({ ...base, aheadCount: 2, lag: classifyBaseLag({ ...facts, currentBranch: 'main' }), classified: null });
+    const branch = /switch -c ([\w/-]+)/.exec(p.remedy)?.[1];
+    assert.ok(branch, p.remedy);
+    assert.equal(planBaseLag({ ...base, aheadCount: 2, lag: classifyBaseLag({ ...facts, currentBranch: branch }), classified: null }).action, 'proceed');
+  });
   it('--allow-stale-base accepts both stale shapes on purpose, touching nothing', () => {
     assert.equal(planBaseLag({ ...base, lag: 'behind', classified: null, allowStale: true }).action, 'proceed-stale');
     assert.equal(planBaseLag({ ...base, aheadCount: 1, lag: 'diverged', classified: null, allowStale: true }).action, 'proceed-stale');

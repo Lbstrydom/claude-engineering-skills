@@ -106,7 +106,7 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
   const waiting = cursor !== null;
   const claudeShell = Boolean(ctx.env.CLAUDECODE);
   if (waiting && claudeShell) {
-    return refused(`this is a Claude Code shell (CLAUDECODE is set), where a woken turn may not be shown, so no background wait is allowed; read without --after instead: ${ctx.cmd} watch`);
+    return refused(`this is a Claude Code shell (CLAUDECODE is set), where a woken turn may not be shown, so no background wait is allowed; read without --after instead: ${ctx.cmd} watch. A VS Code terminal can inherit the variable when VS Code was started from a Claude Code shell: if so, close VS Code fully and start it from the desktop or an ordinary terminal`);
   }
 
   const nextCommand = (next) => {
