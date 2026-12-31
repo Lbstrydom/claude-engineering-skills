@@ -122,7 +122,7 @@ Command: `references/triage-rubrics.md` §Rebuttal command (read above).
 `4` (`CAPPED`), a stop for a human call, never a retry, unless the **meta-review**
 (`references/meta-review.md`, off unless `AUDIT_META_REVIEW_T1=on`) admits it. On `META_STOP`/`_STRUCTURAL` run its debt command;
 on `PAST_CAP_REQUIRED` present the card (`references/round-cap-and-structural-card.md`)
-to the operator: STOP / STRUCTURAL / CONTINUE, their call.
+with its option texts, their call.
 **Implementation-completeness** findings belong to the code audit. Record the call in the plan's audit trail.
 
 Stopping with deferrals → append `## Out of Scope (Future)` to the plan, with rationale.

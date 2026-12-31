@@ -55,11 +55,14 @@ export function cmdRelease(ctx, flags) {
   const id = selfId(ctx, flags);
   const target = flags['--abandoned'] ? 'abandoned' : 'done';
   const evidence = lastLiveMerged(ctx, id);
+  const checked = target === 'done' ? checkReady(ctx, id) : null;
   const tx = transact(ctx.dir, (t) => {
     const cur = t.sessions.find((s) => s.id === id);
     if (!cur) return { missing: true };
     // An already-retired session re-runs the follow-on step: that is the repair for a lease step that failed (idempotent).
     if (isTerminalState(cur.state)) return { already: cur, workGone: afterRetire(ctx, t, id, cur.state === 'done' && evidenceHolds(ctx, cur, evidence)) };
+    // A ready session is retired only on evidence about THIS record and branch tip: anything newer is refused.
+    if (target === 'done' && cur.state === 'ready' && !(checked?.safe && checked.gen === cur.gen && checked.rev === cur.rev && checked.tip === branchTip(ctx, cur))) return { unlanded: true };
     const clear = target === 'done' && evidenceHolds(ctx, cur, evidence);
     const record = retireSession(t, cur, target, ctx);
     return { record, workGone: afterRetire(ctx, t, id, clear) };
@@ -67,6 +70,11 @@ export function cmdRelease(ctx, flags) {
   if (!tx.ok) return lockFailed();
   const v = tx.value;
   if (v.missing) return refused(`no session ${id} is registered`);
+  if (v.unlanded) {
+    return refused(`${id} is ready and not landed: releasing it would drop it from the landing order, and it could not be claimed again beside a session that overlaps it. `
+      + `To free the overlap, land it first (\`${ctx.cmd} land --select ${id}\`, then --approve; with no origin remote, merge its branch with git in a clean main folder); after that the other session can claim. `
+      + `If you give up this work, or it already landed in a way fleet cannot see, run \`${ctx.cmd} release --id ${id} --abandoned\`.`);
+  }
   const session = v.record ?? v.already;
   // An adopted session (`fleet add`) may record no worktree: resolve it from where its branch is checked out, as
   // `status` and `archive-check` do — without this, a dirty worktree read CLEAN here (plan §1c, finding a).
@@ -188,6 +196,33 @@ function lastLiveMerged(ctx, id) {
     if (!item.oid) return { ok: false, why: 'its branch tip is not readable (the branch may already be deleted)' };
     return { ok: true, gen: mine.gen, rev: mine.rev, tip: item.oid };
   } catch (e) { return { ok: false, why: `merged evidence could not be read (${e.message})` }; }
+}
+
+/** The local branch tip; `null` when there is no such branch, `undefined` when git could not answer. */
+const branchTip = (ctx, session) => {
+  const branch = session.source?.kind === 'branch' ? session.source.branch : null;
+  if (!branch) return null;
+  const refs = runGit(['for-each-ref', '--format=%(refname) %(objectname)', `refs/heads/${branch}`], ctx.cwd);
+  if (!refs.ok) return undefined;
+  return refs.stdout.split('\n').map((l) => l.trim().split(' ')).find(([ref]) => ref === `refs/heads/${branch}`)?.[1] ?? null;
+};
+
+/**
+ * May `release` retire this ready session? Releasing marks it done and takes it out of the landing order, so an existing
+ * branch must be known to have nothing left to land. No local branch (PR session, or deleted) has nothing to protect.
+ * @returns {{safe: boolean, gen: number, rev: number, tip: string|null}}
+ */
+export function releaseSafety(session, item, tip) {
+  const safe = tip === null || (tip !== undefined && (item?.ahead === 0 || item?.merged?.merged === true));
+  return { safe, gen: session.gen, rev: session.rev, tip };
+}
+
+function checkReady(ctx, id) {
+  const mine = readSessions(ctx.dir).sessions.find((s) => s.id === id);
+  if (mine?.state !== 'ready') return null;
+  const tip = branchTip(ctx, mine);
+  const item = buildStatusFrom(gatherFacts({ cwd: ctx.cwd, config: ctx.config, now: ctx.now, env: ctx.env, cmd: ctx.cmd })).items.find((i) => i.id === id);
+  return releaseSafety(mine, item, tip);
 }
 
 /** Does pre-lock merged evidence still describe THIS record and the branch tip as it is now (read locally, under the lock)? */

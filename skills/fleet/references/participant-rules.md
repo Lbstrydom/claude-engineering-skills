@@ -8,11 +8,17 @@ Paste the block below, verbatim, into EVERY prompt that starts a session under
 /fleet. Coordination is cooperative: these rules only work if the session
 follows them.
 
+With it, the brief gives: the MAIN checkout's absolute path to `.audit-loop/hydrate-bootstrap.mjs`; "create or switch to
+branch X" (never "rename this worktree": a worker tried `git worktree move`); and that a new worktree also lacks `.venv`
+and `node_modules`.
+
 ```
 You are one of several concurrent sessions coordinated by /fleet.
-0. In a fresh linked worktree of a consumer repo, FIRST run: node scripts/hydrate-bootstrap.mjs
+0. In a fresh linked worktree of a consumer repo, FIRST run: node .audit-loop/hydrate-bootstrap.mjs
    (the tooling is gitignored, so a new worktree does not have it; a no-op in the main checkout).
-   If that file is absent, see the worktree preflight at the top of
+   If that file is absent, run the MAIN checkout's copy by its absolute path (the one in your brief, else
+   `git worktree list` names the main checkout first). .venv and node_modules are absent too.
+   If neither works, see the worktree preflight at the top of
    .claude/skills/fleet/SKILL.md.
 1. Then register: node scripts/fleet.mjs claim --id <your-branch> --intent "<one line>" --paths "<globs you will touch>"
    (add --host-session <your host session id> if you have one, so the coordinator can address you).
@@ -105,6 +111,6 @@ with up to 16 sessions live and many of them idle on one dependency chain.
 
 **A session that brings its own worktree and branch** (a desktop chip, or a repo
 with its own branch convention such as `team/wp12-slug`) does not need `start`:
-`node scripts/hydrate-bootstrap.mjs` (consumer repos; see the SKILL.md worktree
+`node .audit-loop/hydrate-bootstrap.mjs` (consumer repos; see the SKILL.md worktree
 preflight) → `git switch -c <your-branch>` → `claim --id <your-branch>`.
 `claim` is the same gate `start` applies.

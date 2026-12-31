@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { git } from './helpers/git.mjs';
-import { archiveReport, isIgnoredByConfig, listIgnored, measureSize, sizeBudget } from '../scripts/lib/fleet/lifecycle.mjs';
+import { archiveReport, isIgnoredByConfig, listIgnored, measureSize, releaseSafety, sizeBudget } from '../scripts/lib/fleet/lifecycle.mjs';
 import { classifyEntries, parsePorcelainZ, probeWorktrees } from '../scripts/lib/fleet/worktree-status.mjs';
 import { decideClaim, isBlockingConflict } from '../scripts/lib/fleet/overlap.mjs';
 import { fetchBase } from '../scripts/lib/fleet/commands.mjs';
@@ -243,5 +243,41 @@ describe('status --fetch', () => {
     const r = s.f(['status', '--fetch']);
     assert.equal(r.status, 0);
     assert.match(r.stdout, /--fetch failed/);
+  });
+});
+
+describe('fleet release — a ready branch that has not landed', () => {
+  it('is refused and keeps its ready mark; --abandoned still retires it', () => {
+    const s = setup();
+    const wt = s.chip('keep', 'a.txt');
+    commitFile(wt, 'a.txt', 'changed\n', 'work');
+    const ready = s.f(['ready'], wt);
+    assert.equal(ready.status, 0, ready.stdout + ready.stderr);
+    const r = s.f(['release', '--json'], wt);
+    assert.equal(r.status, 3, r.stdout);
+    assert.match(r.json.reason, /ready and not landed[\s\S]*land --select keep[\s\S]*--abandoned/);
+    const st = s.f(['status', '--json']);
+    assert.equal(st.json?.status?.landingOrder?.includes('keep'), true, `${st.status} ${st.stdout.slice(0, 600)} ${st.stderr.slice(-600)}`);
+    assert.equal(s.f(['release', '--abandoned', '--json'], wt).json.state, 'abandoned');
+  });
+});
+
+describe('releaseSafety — evidence', () => {
+  const session = { id: 'x', gen: 1, rev: 1, state: 'ready', source: { kind: 'branch', branch: 'x' } };
+  it('an unreadable status for a branch that exists is refused, a deleted or landed one is not', () => {
+    assert.equal(releaseSafety(session, undefined, 'abc').safe, false);
+    assert.equal(releaseSafety(session, { ahead: null, merged: null }, 'abc').safe, false);
+    assert.equal(releaseSafety(session, { ahead: 1, merged: { merged: 'partially' } }, 'abc').safe, false);
+    assert.equal(releaseSafety(session, { ahead: 0 }, 'abc').safe, true);
+    assert.equal(releaseSafety(session, { ahead: 2, merged: { merged: true } }, 'abc').safe, true);
+    assert.equal(releaseSafety(session, undefined, null).safe, true);
+  });
+});
+
+describe('releaseSafety — a failed git probe', () => {
+  it('is not read as "no branch"', () => {
+    const session = { gen: 1, rev: 1 };
+    assert.equal(releaseSafety(session, { ahead: 0 }, undefined).safe, false);
+    assert.equal(releaseSafety(session, { ahead: 3 }, undefined).safe, false);
   });
 });

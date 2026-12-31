@@ -22,20 +22,28 @@ export const IDLE_QUIET_MS = 10 * 60_000;
 export const FINISHED_WINDOW_MS = 24 * 3_600_000;
 export const DEFAULT_MINUTES = 60;
 export const MAX_MINUTES = 240;
+/** A named worker with no record after this long most likely stopped before it claimed. */
+export const UNREGISTERED_GRACE_MS = 5 * 60_000;
 const BAD_POLLS = 3;
 /** `ci`, `train` and `external` waits have their own signals. */
 const WAITS_SHOWN = new Set(['session', 'human']);
-const CURSOR_RE = /^w1(\.[0-9a-f]{12})*$/;
+// `p<key>-<seconds>` = a named id with no record, and when it was first seen so.
+const CURSOR_RE = /^w1(\.[0-9a-f]{12}|\.p[0-9a-f]{12}-[0-9]+)*$/;
 
 const keyOf = (parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
 
 /** @returns {Set<string>} the item keys a cursor holds. A malformed cursor is a usage error, never an empty one. */
 export function parseCursor(cursor) {
   if (!CURSOR_RE.test(cursor)) throw new ArgvError(`fleet watch: --after ${JSON.stringify(cursor)} is not a cursor this command printed; run it without --after to get one`);
-  return new Set(cursor.split('.').slice(1));
+  return new Set(cursor.split('.').slice(1).filter((t) => !t.startsWith('p')));
 }
 
-export const formatCursor = (items) => ['w1', ...new Set(items.map((i) => i.key))].join('.');
+/** @returns {Map<string, number>} item key → epoch ms a pending id was first seen. */
+const pendingSince = (cursor) => new Map(cursor.split('.').slice(1).filter((t) => t.startsWith('p'))
+  .map((t) => t.slice(1).split('-')).map(([key, seconds]) => [key, Number(seconds) * 1000]));
+
+export const formatCursor = (items, since = new Map()) => ['w1', ...new Set(items.map((i) => i.key)),
+  ...[...since].map(([key, ms]) => `p${key}-${Math.floor(ms / 1000)}`)].join('.');
 
 /**
  * PURE. What needs the coordinator now.
@@ -80,6 +88,7 @@ function describe(item) {
     case 'ready': return `ready          ${item.id} @ ${String(item.oid).slice(0, 12)}`;
     case 'waiting': return `waiting        ${item.id} on ${item.on} since ${item.since}${item.note ? ` (${item.note})` : ''}`;
     case 'lease': return `lease ran out  ${item.id} at ${item.leaseExpiresAt}`;
+    case 'unregistered': return `never registered  ${item.id}: no claim yet; look at that worker (it may have stopped before \`claim\`)`;
     default: return `finished       ${item.id} (${item.state})`;
   }
 }
@@ -120,7 +129,10 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
   };
 
   const report = (outcome, a) => {
-    const next = formatCursor(a.items);
+    const shown = new Set(a.items.map((i) => i.key));
+    const since = new Map(a.pending.map((id) => keyOf(['unregistered', id])).filter((key) => !shown.has(key))
+      .map((key) => [key, firstSeen.get(key) ?? (waiting ? started : ctx.now.getTime())]));
+    const next = formatCursor(a.items, since);
     const command = nextCommand(next);
     const fresh = new Set(a.fresh);
     const nobody = nobodyLeft(a, ids);
@@ -136,7 +148,9 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
     return ok({ outcome, cursor: next, items: a.items, fresh: a.fresh, live: a.live, silent: a.silent, pending: a.pending, command, text: lines.join('\n') });
   };
 
-  const deadline = waiting ? clock() + minutes * 60_000 : 0;
+  const started = waiting ? clock() : 0;
+  const deadline = waiting ? started + minutes * 60_000 : 0;
+  const firstSeen = waiting ? pendingSince(flags['--after']) : new Map();
   let badPolls = 0;
   let quietSince = null;
   for (;;) {
@@ -146,6 +160,15 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       badPolls = 0;
       const a = attention(registry.sessions, { now, ids, cursor });
       if (!waiting) return report('snapshot', a);
+      // A worker that never claims leaves no record to change, so its absence becomes an item after the grace.
+      for (const id of a.pending) {
+        const item = { kind: 'unregistered', id, key: keyOf(['unregistered', id]) };
+        const seen = cursor.has(item.key);
+        if (!firstSeen.has(item.key)) firstSeen.set(item.key, now);
+        if (!seen && now - firstSeen.get(item.key) < UNREGISTERED_GRACE_MS) continue;
+        a.items.push(item);
+        if (!seen) a.fresh.push(item);
+      }
       // A new item wins over idle and over the time limit.
       if (a.fresh.length) return report('changed', a);
       const nobody = nobodyLeft(a, ids);

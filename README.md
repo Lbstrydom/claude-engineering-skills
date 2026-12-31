@@ -72,14 +72,16 @@ Side-channels (anytime):
 
 ## Using it in VS Code
 
-On 2026-12-31 the skills ran in a VS Code 1.151.1 window for the first time, in its **Local** chat: `/explain`, a full `/audit-plan`
-with GPT and Gemini, and the fleet pulse. In the **Copilot** harness a `/fleet` coordinator and
-worker ran one small task end to end, and the hooks refused what they should; the other skills are **untested** there. The
-**Claude** harness is **untested**.
+**Which to use** (VS Code 1.151.1 on Windows, observed 2026-12-31): with a Claude subscription, the **Claude Code
+extension**, which worked very well. Otherwise **Copilot**: it worked for a new user, an audit interrupted by closing the
+window, `/click-test`, `/persona-test`, `/ux-lock` and a `/fleet` with three workers. VS Code's own **Claude** chat showed
+"No models available" with a Claude subscription: it needs a Copilot plan that includes Claude models, or an API key.
 
-1. **Pick a harness** in the chat's Session Target list: **Copilot** or **Claude**. It decides which instruction files load,
-   not the model. Do not set up anything new for **Local**: VS Code removes it in February 2027. If you
-   still use it, [its hooks need a setting](skills/fleet/references/vscode-hooks.md).
+A new folder opens in **Restricted Mode**, where the send button stays grey until you trust the folder.
+
+1. **Pick the chat**: the Claude Code extension, or **Copilot** in the chat's Session Target list. The harness decides which
+   instruction files load, not the model. Do not set up anything new for **Local**: VS Code removes it in February 2027. If
+   you still use it, [its hooks need a setting](skills/fleet/references/vscode-hooks.md).
 2. **Put keys in a file, not only in Windows variables.** An agent's shell may not see variables your terminal sees. Use
    `~/.audit-loop.env` (all repos) or the repo's `.env`. A company on Azure also sets `AUDIT_ROUTE=azure` in that shared
    file, so a lost setting refuses instead of using public OpenAI ([Azure work profile](docs/runbooks/azure-work-profile.md)).
@@ -140,7 +142,7 @@ package manager is detected separately — see
 
 **Then teach the agent to run your app, once.** This bundle cannot know how your project starts, so that part is a
 skill of your own: in Claude Code run `/run-skill-generator` (other hosts: write `.claude/skills/<name>/SKILL.md` by
-hand), read it, and commit it with `git add -f`, because the install gitignores `.claude/skills/`. Cover a clean start, opening one real screen and one quick test, with no secrets. Pick a
+hand), read it, and commit it: the install does not git-ignore `.claude/skills/` (an older `.gitignore` line may, then use `git add -f`). Cover a clean start, opening one real screen and one quick test, with no secrets. Pick a
 name this bundle does not use, so an update leaves it alone.
 
 **Working on the bundle itself** (contributors):

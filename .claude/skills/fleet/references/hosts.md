@@ -48,8 +48,8 @@ coordinator pulse: `vscode-pulse.md`.
 | archive | `archive_session` | `archive_chat` (not exercised) | UI only | the user |
 | session-list | the desktop session list | the Agents window list | `claude agents` | ask the user |
 
-The Claude Code extension column is unobserved: in that run New session never opened a usable composer (BLOCKED), so its
-prompt was never sent.
+The Claude Code extension column's session tools are unobserved. obs 12-31: the extension and Copilot worked; VS Code's
+own Claude chat showed "No models available" with a Claude subscription.
 
 Routes: (1) a VS Code agent creates a session with a new worktree; (2) `claude --bg` workers, listed by `claude agents --json`;
 (3) a cloud-agent PR is adopted afterwards with `fleet add #PR` (no shared machine, so no lease). A peer message never approves

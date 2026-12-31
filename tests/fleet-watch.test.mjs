@@ -173,7 +173,9 @@ describe('--id', () => {
     const w = world();
     const start = await w.snapshot({ '--id': ['late'] });
     w.onSleep = (t) => { if (t === T0 + 40 * MIN) w.ready('late'); };
-    const r = await w.wait(start.cursor, { '--id': ['late'] });
+    const missing = await w.wait(start.cursor, { '--id': ['late'] });
+    assert.deepEqual(named(missing.fresh), ['unregistered:late'], 'first it says the worker has not claimed');
+    const r = await w.wait(missing.cursor, { '--id': ['late'] });
     assert.equal(r.outcome, 'changed');
     assert.deepEqual(named(r.fresh), ['ready:late']);
     assert.equal(w.now(), T0 + 40 * MIN);
@@ -182,9 +184,11 @@ describe('--id', () => {
   it('a named worker that never claims keeps the watch open, and the time limit lists it as "no record yet"', async () => {
     const w = world();
     const start = await w.snapshot({ '--id': ['ghost'] });
-    const r = await w.wait(start.cursor, { '--id': ['ghost'] });
+    const missing = await w.wait(start.cursor, { '--id': ['ghost'] });
+    const from = w.now();
+    const r = await w.wait(missing.cursor, { '--id': ['ghost'] });
     assert.equal(r.outcome, 'limit');
-    assert.equal(w.now(), T0 + 60 * MIN);
+    assert.equal(w.now(), from + 60 * MIN);
     assert.deepEqual(r.pending, ['ghost']);
     assert.match(r.text, /no record yet: ghost/);
   });
@@ -221,6 +225,7 @@ describe('the watch ends by itself', () => {
   it('time limit: "limit" at --minutes, and the next command repeats --id and --minutes', async () => {
     const w = world();
     w.put('a');
+    w.put('b');
     const start = await w.snapshot({ '--id': ['a', 'b'], '--minutes': '5' });
     const r = await w.wait(start.cursor, { '--id': ['a', 'b'], '--minutes': '5' });
     assert.equal(r.outcome, 'limit');
@@ -358,5 +363,51 @@ describe('telemetry does not read a long watch as a slow command', () => {
     const latency = (mode) => deriveWeaknesses({ goldenSignals: [signal(mode)] }, null).findings.filter((f) => f.signal === 'latency').length;
     assert.equal(latency('wait'), 0);
     assert.equal(latency('snapshot'), 1);
+  });
+});
+
+describe('a named worker that never registers', () => {
+  it('wakes the coordinator after a short grace, names it, and does not wake again on the same cursor', async () => {
+    const w = world();
+    const before = await w.snapshot({ '--id': ['ghost'] });
+    const start = w.now();
+    const r = await w.wait(before.cursor, { '--id': ['ghost'] });
+    assert.equal(r.outcome, 'changed');
+    assert.deepEqual(named(r.fresh), ['unregistered:ghost']);
+    assert.match(r.text, /never registered +ghost/);
+    assert.ok(w.now() - start <= 6 * MIN, 'well before the 60-minute limit');
+    const again = await w.wait(r.cursor, { '--id': ['ghost'], '--minutes': '10' });
+    assert.equal(again.outcome, 'limit');
+    assert.deepEqual(again.fresh, []);
+  });
+});
+
+describe('the unregistered grace survives re-arming', () => {
+  it('counts from the first read across short waits', async () => {
+    const w = world();
+    let cursor = (await w.snapshot({ '--id': ['ghost'] })).cursor;
+    const start = w.now();
+    let r;
+    for (let i = 0; i < 5; i += 1) {
+      r = await w.wait(cursor, { '--id': ['ghost'], '--minutes': '2' });
+      cursor = r.cursor;
+      if (r.outcome === 'changed') break;
+    }
+    assert.equal(r.outcome, 'changed');
+    assert.ok(w.now() - start <= 6 * MIN);
+  });
+});
+
+describe('the unregistered grace starts when the record goes missing', () => {
+  it('not from the start of the watch', async () => {
+    const w = world();
+    w.put('gone');
+    const start = await w.snapshot({ '--id': ['gone'] });
+    let droppedAt = 0;
+    w.onSleep = (t) => { if (!droppedAt && t >= T0 + 20 * MIN) { for (const f of fs.readdirSync(w.dir, { recursive: true })) if (/gone-[0-9a-f]+\.json$/.test(String(f))) fs.rmSync(path.join(w.dir, String(f)), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); droppedAt = t; } };
+    const r = await w.wait(start.cursor, { '--id': ['gone'] });
+    assert.deepEqual(named(r.fresh), ['unregistered:gone'], `${r.outcome} ${fs.readdirSync(w.dir, { recursive: true })}`);
+    assert.ok(w.now() - droppedAt >= 5 * MIN, `waited ${(w.now() - droppedAt) / MIN} min`);
+    assert.ok(droppedAt > 0);
   });
 });

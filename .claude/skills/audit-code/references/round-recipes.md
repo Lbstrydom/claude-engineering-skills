@@ -13,6 +13,12 @@ Kickoff: `/audit-code — Starting | Plan: <path> | Max 6 rounds | SID: $SID`. T
 prompt; show pass timings from stderr. Cost: `cost ≈ (input × 2.5 + output × 10) / 1M`. `AUDIT_DB_URL` (optional)
 enables cloud learning.
 
+## Unrelated changes in the tree
+
+When the folder holds uncommitted paths that are not this work and the plan names its files, pass round 1
+`--files "a,b"` with those files (it then ignores `--scope`). Without it every uncommitted path is audited, and the
+round cannot converge on findings about files the plan never named.
+
 ## Dirty-aware base — the over-capture it prevents
 
 **Dirty-aware base (default) + the `--base` override (read this before clustered/resumed audits).**

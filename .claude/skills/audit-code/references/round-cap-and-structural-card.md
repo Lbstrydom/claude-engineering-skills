@@ -25,7 +25,8 @@ brief, no audit call (the automatic meta-review may make ONE reviewer call: `met
 | `code` | 6 | 8 |
 
 - **Within the soft cap**: runs as before. `--past-cap` on such a round is refused (`PAST_CAP_UNNEEDED`).
-- **Past the soft cap, up to the absolute cap**: refused with **exit 4 (`CAPPED`)** and the card below,
+- **Past the soft cap, up to the absolute cap**: refused with **exit 4 (`CAPPED`)** and the card below (a question for the
+  user, not a failure: no result file, nothing to dig out of the error log),
   until `--past-cap "<why this round will converge>"` (15+ characters) is given AND the card for that exact
   round exists on disk. The sequence is: the refusal builds the card, you read it, you re-run the same command
   with `--past-cap`. The reason and a card summary are recorded on the run (`audit_runs.past_cap_reason`,
@@ -109,11 +110,12 @@ After round 6 the default is **stop-to-debt or a human**; rounds 7-8 need `--pas
 ## The human call
 
 Present the card to the operator (the user, or the coordinator) with three choices, and record the choice in
-the plan's audit trail:
+the plan's audit trail. Show the option texts in bold as written. Never offer a bare "STOP": a host's safety check read
+that answer as the user withdrawing the whole task, and blocked the rest of the chat (obs 12-31).
 
-1. **STOP** — accept the remaining findings as debt (`node scripts/debt-auto-capture.mjs …`).
-2. **STRUCTURAL** — plan the shared primitive first (`/plan`, `node scripts/fleet.mjs propose …`), then return.
-3. **CONTINUE** — one more round with `--past-cap "<reason>"`; not available past the absolute cap.
+1. **Finish the audit here and go on to the final review** — accept the remaining findings as debt (`node scripts/debt-auto-capture.mjs …`).
+2. **Design the shared part first, then come back** — `/plan`, `node scripts/fleet.mjs propose …`.
+3. **Run one more audit round** — `--past-cap "<reason>"`; not available past the absolute cap.
 
 ### PARTIAL final-gate coverage: reach FULL with disjoint batches
 

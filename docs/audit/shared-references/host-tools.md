@@ -32,6 +32,7 @@ VS Code's file search skips git-ignored folders, and synced tooling lives in one
 that was there). So run the command; never conclude from a search that it is absent. If it answers "cannot find module", compare the path
 in that error: the script you ran means the tooling is absent, so hydrate it (`references/worktree-preflight.md`); another
 path or a package name means a dependency is missing, which is a different repair.
+To check without running, test the path itself (`Test-Path`, `ls`): that sees ignored files.
 
 ## Check the provider first
 
@@ -65,15 +66,21 @@ keeps running (code). So say that it takes minutes, start it in the background u
 Bind the route on the journal command itself; the audit it starts inherits it.
 
 ```bash
-AUDIT_ROUTE=azure node scripts/run-heartbeat.mjs run --run-id SID-r1-a1 --stale-after 900 -- node scripts/openai-audit.mjs plan PLAN_FILE --mode plan --out .audit/SID-r1-result.json
+AUDIT_ROUTE=azure node scripts/run-heartbeat.mjs run --run-id SID-r1-a1 --stale-after 900 -- node scripts/openai-audit.mjs plan PLAN_FILE --mode plan --out .audit/SID-r1-result.json 2>>.audit/SID-r1-a1-stderr.log
 ```
 
 ```powershell
-$old=$env:AUDIT_ROUTE; try { $env:AUDIT_ROUTE='azure'; node scripts/run-heartbeat.mjs run --run-id SID-r1-a1 --stale-after 900 -- node scripts/openai-audit.mjs plan PLAN_FILE --mode plan --out .audit/SID-r1-result.json } finally { $env:AUDIT_ROUTE=$old }
+$old=$env:AUDIT_ROUTE; try { $env:AUDIT_ROUTE='azure'; node scripts/run-heartbeat.mjs run --run-id SID-r1-a1 --stale-after 900 -- node scripts/openai-audit.mjs plan PLAN_FILE --mode plan --out .audit/SID-r1-result.json 2>>.audit/SID-r1-a1-stderr.log } finally { $env:AUDIT_ROUTE=$old }
 ```
 
-The run id is the audit's session id, the round and the attempt. A used id is refused and nothing starts (obs). After
-"timed out", or in a reopened chat:
+The run id is the audit's session id, the round and the attempt. A used id is refused and nothing starts (obs): `already in
+use` means that round exists. Check it and read its result; do not pick a new id, and do not say you ran it again. Keep
+`2>>`: `2>` would empty the first run's log on a refusal.
+
+The first chat may still be working after an interruption, even with its window closed: look for it in the chat list before
+you start the work in a new one. A `host busy … waiting` line is a wait, not a hang: tell the user it, with its maximum.
+
+After "timed out", or in a reopened chat:
 
 ```bash
 node scripts/run-heartbeat.mjs check --run-id SID-r1-a1
@@ -85,6 +92,9 @@ node scripts/run-heartbeat.mjs check --run-id SID-r1-a1
 | `ENDED_OK` with the result file | read it |
 | `ENDED_FAILED`, or `ENDED_OK` without the file | show the log's last lines. A retry is the same round with the next attempt (`-a2`); say it may cost again |
 | `STALE`, `UNKNOWN` | never healthy and never "start again": show the state and process id, and ask |
+| `STALE`, `processes are gone` | the run is dead. Its id stays used: retry the round as `-a2`, and first say from its log whether it had paid (a run still waiting for a free processor had not) |
+
+Closing a window leaves the audit running; quitting VS Code (File, Exit) stops it (obs 12-31).
 
 Start the next round only when this one has a readable result file and its ledger entries are written. Move a half-written
 file aside.
