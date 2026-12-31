@@ -404,7 +404,7 @@ describe('the unregistered grace starts when the record goes missing', () => {
     w.put('gone');
     const start = await w.snapshot({ '--id': ['gone'] });
     let droppedAt = 0;
-    w.onSleep = (t) => { if (!droppedAt && t >= T0 + 20 * MIN) { for (const f of fs.readdirSync(w.dir, { recursive: true })) if (/gone-[0-9a-f]+\.json$/.test(String(f))) fs.rmSync(path.join(w.dir, String(f)), { force: true, maxRetries: 3, retryDelay: 50 }); droppedAt = t; } };
+    w.onSleep = (t) => { if (!droppedAt && t >= T0 + 20 * MIN) { for (const f of fs.readdirSync(w.dir, { recursive: true })) if (/gone-[0-9a-f]+\.json$/.test(String(f))) fs.rmSync(path.join(w.dir, String(f)), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); droppedAt = t; } };
     const r = await w.wait(start.cursor, { '--id': ['gone'] });
     assert.deepEqual(named(r.fresh), ['unregistered:gone'], `${r.outcome} ${fs.readdirSync(w.dir, { recursive: true })}`);
     assert.ok(w.now() - droppedAt >= 5 * MIN, `waited ${(w.now() - droppedAt) / MIN} min`);
