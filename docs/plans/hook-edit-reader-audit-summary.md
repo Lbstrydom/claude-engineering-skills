@@ -10,8 +10,10 @@
 | GPT 2, the fixes | 1 / 2 / 0 | one defect, raised twice, fixed; one medium refuted by measurement |
 | GPT 3, whole change | 2 / 3 / 0 | both highs withdrawn by GPT after a run in the real runtimes; the three mediums fixed |
 | GPT 4, whole change | 2 / 4 / 0 | both highs and two mediums fixed; two mediums repeat the ruling below |
+| GPT 5, whole change | 1 / 2 / 0 | the high withdrawn by GPT, both mediums lowered to low; nothing changed in the hooks |
 
-The last GPT round and the Gemini review ran on the commit that holds this file, so their results are in the pull request.
+After round 5 only this file and two cleanup calls in tests changed. The Gemini review ran on the commit that holds this file, so its
+result is in the pull request.
 
 **Repaired after round 1**: a folder named `..draft`, or a repo root reached through a link, no longer counts as outside the repo; every
 name a file was edited under counts, not only the last; a new file at a moved file's old name starts fresh; a check that ends without a
@@ -32,5 +34,8 @@ calls hide the window, and the hidden-window gate passes.
 
 Each fix has a test that was seen failing first, except the bounded prompt read, the linear move handling and the longer library list,
 which the old code also passed, and the looser time limits.
+
+**Left as low**: the quick-fix hook reads each edited file whole, as before; an answer from the similarity query without its `records` list
+reads as "nothing similar", as before.
 
 **Not covered**: lint did not run (no ESLint here). The plan lists what is not proven.
