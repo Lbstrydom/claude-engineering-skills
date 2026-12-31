@@ -70,7 +70,6 @@ Side-channels (anytime):
 
 ---
 
-<!-- arch-map-discoverability:start -->
 ## Using it in VS Code
 
 Nobody has yet seen a skill run from start to finish in either VS Code harness, so treat both as **untested**.
@@ -92,6 +91,7 @@ Nobody has yet seen a skill run from start to finish in either VS Code harness, 
 5. **On Windows**, if hooks fail or `node` is "not found" in the chat, follow the
    [VS Code hooks workaround](skills/fleet/references/vscode-hooks.md).
 
+<!-- arch-map-discoverability:start -->
 ## Architecture
 
 See [`docs/architecture-map.md`](docs/architecture-map.md) — generated index of every symbol in this repo, grouped by domain, with Mermaid diagrams. Regenerated on `/ship-checked` or via `npm run arch:render`.
