@@ -23,3 +23,15 @@ Not run: either agent inside VS Code (manual check B5). Untested hosts are liste
 
 GPT round 1: PASS, one MEDIUM (the mapping test accepted any VS Code tool in any cell), fixed. Gemini: APPROVE, nothing open.
 Not run: any browser step inside VS Code (manual check B4).
+
+## PR 2 — host tools and long runs (2026-12-31)
+
+| Round | High / Medium | Outcome |
+|---|---|---|
+| GPT 1 | 2 / 0 | both fixed: the journal commands did not carry `AUDIT_ROUTE` |
+| GPT 2 | 0 / 0 | pass |
+| Gemini (branch) | 0 blocking | two smaller findings fixed (`--mode plan` in the examples, a retry test) |
+| Gemini (after merging main) | 0 / 0 | approve |
+
+The consumer-refs baseline entry for the new reference's banner was approved by the repo owner.
+**Not run**: anything inside VS Code (manual checks B1 to B3).

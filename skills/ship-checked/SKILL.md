@@ -47,6 +47,8 @@ Do not `cd` to the main checkout: these commands would commit the **wrong tree**
 
 ## Phase 0 — Repo Stack Detection
 
+**VS Code or a long run: read `references/host-tools.md` first.**
+
 **Before Phase 0, read `references/pre-ship-gates.md`.**
 
 ```bash
@@ -235,6 +237,7 @@ Also when `blocked` or `aborted`.
 | `references/final-review-card.md` | Reading the final-review card. | 6.7 lists items. |
 | `references/post-push-advisories.md` | Steps 6.5-7 history and close-out. | Close-out. |
 | `references/flow-rationale.md` | Why the flow is shaped so. | A rule is questioned. |
+| `references/host-tools.md` | Host tools, provider check, long runs, Windows. | VS Code; long runs. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading arguments. |
 | `references/verification-discipline.md` | Verification discipline — pinned citations, figure provenance, two-direction proof, attribution, consumer-side checks. | Step 6.8. |
 | `references/worktree-preflight.md` | Worktree preflight remedy — the skills:hydrate npm script to add when a linked worktree lacks the tooling tree. | No hydrate bootstrap. |
