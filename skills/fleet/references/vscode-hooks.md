@@ -77,8 +77,8 @@ event JSON, fails, and denies every matching tool call (obs 12-30).
   entry, which is why the 11-23 run captured prompts only.
 - obs 11-30: Bash, Read and a patch-string Edit. obs 12-05: `Write` as `{path, file_text}`, before and after the tool.
 - The hooks understand Bash and Write from committed fixtures. In the window, 2026-12-31, a Copilot chat's `apply_patch` changed a
-  synced `SKILL.md` and no hook answered (obs). The guard now reads every path the patch text names; that repair has not been
-  seen in the window. No hook reads a patch's content, so the quick-fix and syntax checks still skip those edits.
+  synced `SKILL.md` and no hook answered (obs). The guard now reads every path the patch text names; later that day it refused
+  the same `apply_patch` edit there (obs). No hook reads a patch's content, so the quick-fix and syntax checks still skip those edits.
 
 ## What was tested (2026-12-30 and 31, Windows 11)
 

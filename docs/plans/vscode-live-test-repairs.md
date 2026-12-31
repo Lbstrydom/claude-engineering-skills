@@ -1,6 +1,6 @@
 # Plan: repairs from the VS Code live test
 - **Date**: 2026-12-31
-- **Status**: In progress
+- **Status**: Complete
 - **Author**: Claude + Louis
 - **Scope**: backend (hooks, installer, doctor, test runner, host documentation; no UI)
 - **Target domain(s)**: `install`, `scripts`, `skills-content`, `tests`
@@ -10,9 +10,10 @@
 - [x] (2026-12-31 11:19) Plan audited: GPT 2 rounds (H3 M3, then M1 L1), 7 of 8 points accepted; Gemini approved in round 1.
 - [x] (2026-12-31 11:19) Faults 1 to 8 repaired, each with a test seen failing first; documents updated.
 - [x] (2026-12-31) Five wording faults from the live Copilot coordinator and worker run repaired (decision 9), tests first.
-- [ ] Code audit, final review, full checks, PR.
+- [x] (2026-12-31) Code audited in six GPT rounds; Gemini approved with every changed line shown; full checks run. See the
+  [audit summary](vscode-live-test-repairs-audit-summary.md).
 
-**Stopping point**: implementation done, code audit next.
+**Stopping point**: done; the pull request is the coordinator's to merge.
 
 ## Surprises & Discoveries
 
@@ -29,9 +30,9 @@
 
 ## Outcomes & Retrospective
 
-All eight faults are repaired. The repaired hooks were then seen in the VS Code window, in Copilot and Local: a protected
-edit and a leading `grep` were refused, an ordinary new file went ahead. Not proven: whether Copilot needs `chat.useClaudeHooks`; which single setting switches Local's hooks on (read from
-the code, not isolated by a test); why the chat's terminal showed no output.
+All eight faults and the wording of decision 9 are repaired. The repaired hooks were then seen in the VS Code window, in Copilot and Local: a protected
+edit and a leading `grep` were refused, an ordinary new file went ahead. Not proven: whether Copilot needs
+`chat.useClaudeHooks`; which single setting switches Local's hooks on (read from the code, not isolated by a test); why the chat's terminal showed no output.
 
 ## Idempotence and Recovery
 

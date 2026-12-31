@@ -95,7 +95,6 @@ This is the list to read when asking "what is in flight?".
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` | Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693 |
 | [visual-audit — fix the six wine-cellar-app upstream reports (determinism, gate output, provenance, reach, pinning)](./visual-audit-wine-reports-2026-12.md) | `Draft` |  |
 | [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
-| [repairs from the VS Code live test](./vscode-live-test-repairs.md) | `In Progress` |  |
 | [make the bundle work for people who only have VS Code](./vscode-only-users.md) | `In Progress` | PR 1 (hooks) built; PR 2 (handover) and PR 3 (coordinator pulse) to follow |
 | [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 
@@ -455,6 +454,7 @@ source comments that no docs linter sees — stays valid.
 | [visual-audit Theme-safety v2 — two-theme contrast parity-delta + full-DOM sweep](./visual-audit-theme-safety-v2.md) | `Complete` |  |
 | [Unify visual-contract.json read/write semantic validation](./visual-contract-semantic-validation.md) | `Complete` |  |
 | [a coordinator in VS Code learns when a worker needs it](./vscode-coordinator-pulse.md) | `Complete` |  |
+| [repairs from the VS Code live test](./vscode-live-test-repairs.md) | `Complete` |  |
 | [Harden Filesystem Operations Against Transient Windows EPERM/EBUSY](./windows-fs-transient-error-hardening.md) | `Complete` | audit-plan gate: Gemini APPROVE round 4; audit-code gate: Gemini APPROVE round 1, 3 GPT rounds |
 | [Moving wine-cellar-app into a personal GitHub organisation](./wine-org-move.md) | `Complete` | transferred 2026-11-26; record in §9 |
 | [Worktree-identity guards for multi-step skills](./worktree-identity-guards.md) | `Complete` | all 3 clusters shipped 2026-08-11; consolidated gate APPROVE (round 2) |
@@ -532,6 +532,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit Summary: triage-independence-test-and-write-boundary-fixes](./triage-independence-test-and-write-boundary-fixes-audit-summary.md) |  |
 | [Audit Summary — vcs-parsing-and-rmsync-scope-hardening](./vcs-parsing-and-rmsync-scope-hardening-audit-summary.md) |  |
 | [Audit Summary: visual-contract-semantic-validation](./visual-contract-semantic-validation-audit-summary.md) |  |
+| [Audit summary: repairs from the VS Code live test](./vscode-live-test-repairs-audit-summary.md) |  |
 
 </details>
 
