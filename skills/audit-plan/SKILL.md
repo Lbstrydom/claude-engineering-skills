@@ -46,6 +46,8 @@ Full contract: `references/input-acquisition.md`.
 
 ## Step 0 — Parse Input and Validate
 
+**VS Code or a long run: read `references/host-tools.md` first.**
+
 | Input | Mode |
 |---|---|
 | `<plan-file>` | PLAN_AUDIT — audit existing plan iteratively |
@@ -178,6 +180,7 @@ situations — read them only when the trigger applies.
 | File | Summary | Read when |
 |---|---|---|
 | `references/final-gate.md` | Step 6 commands - building the transcript and running the final reviewer in plan mode with the run id. | Step 6 (mandatory). |
+| `references/host-tools.md` | Host tools, provider check, long runs, Windows. | VS Code; long runs. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Unsubstituted or empty input. |
 | `references/triage-rubrics.md` | Step 3 rubrics in full — impact-test detail, grounding, test-premise lint, and the §11 execution-clustering checks. | Step 3 (mandatory). |
 | `references/convergence-evidence.md` | Why the stop rules are what they are — acceptance-rate evidence, Gemini-cap rationale, outcome-recording fallback. | A stop decision, or a `[finalize] WARN` at Step 3.5b. |

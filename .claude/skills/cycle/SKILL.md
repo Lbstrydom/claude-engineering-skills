@@ -35,8 +35,6 @@ Usage: /cycle --autonomous <plan-file> --ship  — Also push the branch + open O
 
 - `--ship` — with `--autonomous`: Step 7 may push + open ONE PR, never merge. Absent, nothing is pushed or published.
 
-Flags: `references/usage.md`.
-
 # Feature Cycle Orchestrator
 
 > **This skill's last line is an end marker naming the skill between em-dashes, after
@@ -52,7 +50,7 @@ Flags: `references/usage.md`.
 
 ## Step 0 — Parse Input
 
-**Before Step 0, read `references/usage.md`.**
+**Before Step 0, read `references/usage.md`** (VS Code/long runs: also `references/host-tools.md`).
 
 > Before any /plan spend: hydrate, run `node scripts/check-setup.mjs`, read `audit route:` and
 > `degraded audits:` (keys: `~/.audit-loop.env`). One absent → `references/prerequisite-ladder.md`:
@@ -64,7 +62,7 @@ Flags: `references/usage.md`.
 
 ## Step 0.5 — Cross-plan coordination check (nudge, not a gate)
 
-With an existing plan, before implementing or shipping:
+With a plan, before implementing or shipping:
 
 ```bash
 node scripts/check-plan-status.mjs --check-deps "$PLAN"
@@ -191,6 +189,7 @@ Use the template in `references/ship-and-summary.md` (final review: `APPROVE (<p
 | `references/persona-step.md` | Step 5 - target URL, deploy-topology gate, verdicts. | Step 5 (mandatory). |
 | `references/implementation-gate.md` | Step 3 - gate decision table, empty-diff guard, pause card. | Step 3 (mandatory). |
 | `references/ship-and-summary.md` | Steps 7-8 - ship handoff card and summary template. | Step 7 (mandatory). |
+| `references/host-tools.md` | Host tools, provider check, long runs, Windows. | VS Code. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Passing an inlined skill its arguments. |
 | `references/no-dispatch.md` | Delegating a step inline, and the invariants kept. | No skill-to-skill dispatch. |
 | `references/prerequisite-ladder.md` | Step 0 prerequisite ladder — absent helper bundle or auditor route, and reporting a run that did not happen. | A Step 0 prerequisite did not resolve. |

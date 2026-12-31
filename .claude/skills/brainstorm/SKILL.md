@@ -67,6 +67,8 @@ Full contract: `references/input-acquisition.md`.
 
 ## Step 0 — Parse Arguments
 
+**VS Code or a long run: read `references/host-tools.md` first.**
+
 **Mode detection**: if the first non-flag argv is `save`, switch to
 SAVE MODE (jump to §Step 5 below). Otherwise BRAINSTORM-ROUND mode.
 
@@ -210,6 +212,7 @@ situations — read them only when the trigger applies.
 | `references/flags.md` | Every brainstorm-round flag, the two-voice profile table, and arch / focal-artifact behaviour. | Any flag beyond a bare topic (mandatory). |
 | `references/rendering.md` | Step 3 rendering - per-provider state table, warning and info lines, error UX, debate block pointer. | Step 3 (mandatory). |
 | `references/save-mode.md` | Save mode - capturing a keeper insight from a prior round through the stdin-file pattern. | `save` mode (mandatory). |
+| `references/host-tools.md` | Host tools, provider check, long runs, Windows. | VS Code; long runs. |
 | `references/input-acquisition.md` | Where a skill's arguments come from on any host, and what to do when there are none. | Reading $ARGUMENTS on a host that does not substitute it, or deciding what empty input means at a site. |
 | `references/artifact-context.md` | Why --with-artifact beats more architecture context, what the policy pack attaches, and the context budgets. | Overriding arch auto-attach, or why the artifact is sent. |
 | `references/debate-round.md` | Step 3 debate rendering — the debate block template and the debateSkipped reasons and skipped-block template. | Non-empty `debate` or non-null `debateSkipped`. |

@@ -212,6 +212,39 @@ describe('CLI — a real wrapper, really killed', () => {
   });
 });
 
+describe('a command that outlives its caller (an editor that stopped waiting)', () => {
+  const cli = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf-8' });
+
+  test('RUNNING while it works, then ENDED_OK; a second start with the same id is refused and does not run', async () => {
+    const d = tmp();
+    const wrapper = spawn(process.execPath, [CLI, 'run', '--run-id', 'long', '--stale-after', '60', '--dir', d, '--', process.execPath, '-e', 'setTimeout(()=>{}, 3000)'], { stdio: 'ignore' });
+    const closed = new Promise((r) => wrapper.on('close', r));
+    const state = () => JSON.parse(cli(['check', '--run-id', 'long', '--json', '--dir', d]).stdout).state;
+    let seen = 'UNKNOWN';
+    for (let i = 0; i < 100 && seen !== 'RUNNING'; i += 1) { await new Promise((r) => setTimeout(r, 50)); try { seen = state(); } catch (err) { if (!(err instanceof SyntaxError)) throw err; } }
+    assert.equal(seen, 'RUNNING');
+    const marker = path.join(d, 'second-ran');
+    assert.notEqual(cli(['run', '--run-id', 'long', '--stale-after', '60', '--dir', d, '--', process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)},'x')`]).status, 0);
+    assert.ok(!fs.existsSync(marker));
+    assert.equal(await closed, 0);
+    assert.equal(state(), 'ENDED_OK');
+  });
+});
+
+describe('a retry is the same round under the next attempt id', () => {
+  test('a failure before any result, then attempt 2, still yields round 1', () => {
+    const cli = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf-8' });
+    const d = tmp();
+    const out = path.join(d, 'audit-r1-result.json');
+    const run = (id, code) => cli(['run', '--run-id', id, '--stale-after', '60', '--dir', d, '--', process.execPath, '-e', code]);
+    assert.equal(run('sid-r1-a1', 'process.exit(3)').status, 3);
+    assert.ok(!fs.existsSync(out));
+    assert.equal(run('sid-r1-a2', `require('fs').writeFileSync(${JSON.stringify(out)},'{}')`).status, 0);
+    assert.ok(fs.existsSync(out), 'round 1 result, from attempt 2');
+    assert.equal(cli(['check', '--run-id', 'sid-r1-a1', '--dir', d]).status, 1, 'attempt 1 stays ENDED_FAILED');
+  });
+});
+
 describe('round-1 audit fixes', () => {
   const cli = (args, opts = {}) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf-8', ...opts });
   test('a cadence below the beat throttle floor is refused', () => {

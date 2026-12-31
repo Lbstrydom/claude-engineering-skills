@@ -83,6 +83,8 @@ export const EXPECTED_CONSUMERS = Object.freeze({
     'investigate', 'audit-code', 'ux-lock', 'ship-checked', 'explain', 'plan', 'audit-plan',
     'nav-audit', 'persona-test', 'cycle',
   ],
+  // Host tool names, provider check, long runs and Windows forms for VS Code: every skill that starts a paid, long run.
+  'host-tools.md': ['audit-plan', 'audit-code', 'cycle', 'brainstorm', 'ship-checked'],
   // Budgets, CPU-time guards, the step-timing snippet the two browser skills run,
   // and the load-harness recipe /plan points at (docs/plans/performance-checklist-and-step-timings.md).
   'performance-measurement.md': ['plan', 'persona-test', 'click-test'],
