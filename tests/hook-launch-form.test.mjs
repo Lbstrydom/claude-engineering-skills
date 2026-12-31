@@ -94,7 +94,7 @@ describe('registered hooks start in every host', () => {
 
     it(`a shell-form hook exits 0 in ${shell} when bash is not on PATH`, { skip: needs(exe) }, () => {
       const shellForm = HANDLERS.filter(({ h }) => !h.args);
-      assert.equal(shellForm.length, 2);
+      assert.equal(shellForm.length, 1);
       for (const { h } of shellForm) {
         const r = inShell[shell](h.command.replaceAll('${CLAUDE_PROJECT_DIR}', REPO_ROOT), { cwd: REPO_ROOT, env: noNodeEnv(), input: '{}', encoding: 'utf-8' });
         assert.equal(r.status, 0, `${nameOf(h)}: ${r.stderr}`);

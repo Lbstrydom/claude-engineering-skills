@@ -95,7 +95,7 @@ stays resident in `AGENTS.md` is the rule and the fact that other hosts get no
 hook. The mechanics below are here because an agent that needs them is already
 looking the subsystem up.
 
-### Architectural memory — `.claude/hooks/arch-memory-check.sh`
+### Architectural memory — `.claude/hooks/arch-memory-check.mjs`
 
 Fires on `UserPromptSubmit` when the prompt carries an intent verb
 (`fix`/`add`/`implement`/…; the list lives in the hook). When it fires it injects
@@ -105,16 +105,16 @@ the consultation already happened, and it is authoritative.
 - Disable: `ARCH_MEMORY_HOOK_DISABLE=1`.
 - Cost: ~$0.0003 + one RPC, disk-cached 24h keyed on
   `(intentDescription, model, dim)`.
-- **Hosts that do not run the hook get none.** The VS Code Copilot harness reads this repo's
-  `.claude/settings.json` hooks (Preview; Claude matcher semantics for PascalCase events), but drops
-  `UserPromptSubmit` command output, so the callout never reaches the model there; Cursor and others
-  run no hook. (How each host starts a hook, and what a hook that cannot start does:
+- `arch-memory-check.sh` only starts the `.mjs`, for a consumer whose own settings still name it.
+- **Hosts that do not run the hook get none** (Cursor and others). VS Code's Copilot chat does get the callout: its runtime
+  passes `UserPromptSubmit` output on when it is JSON with a top-level `additionalContext`, and drops plain text
+  (measured 2026-12-31, VS Code 1.151.1). `formatPromptContext` picks the shape. (How each host starts a hook, and what a hook that cannot start does:
   [vscode-hooks.md](../../skills/fleet/references/vscode-hooks.md).) Where it did not fire, the `get-neighbourhood` call is run by hand — and so must Claude, when the hook did
   not fire because a question turned into a fix mid-conversation.
 
 ### Quick-fix detection — `.claude/hooks/quickfix-scan.mjs`
 
-Fires on every Edit/Write (`PostToolUse`), pure-regex over ~12 mechanical
+Fires on every Edit/Write (`PostToolUse`; also the edit and patch tools of VS Code's chats, every file of a patch), pure-regex over ~12 mechanical
 signatures (empty catch, unjustified `@ts-ignore`, masked errors, hardcoded
 localhost, …; patterns in `scripts/lib/quickfix-patterns.mjs`). It emits a
 `<system-reminder>` and **never blocks**.

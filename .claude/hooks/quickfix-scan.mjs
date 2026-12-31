@@ -3,10 +3,10 @@
  * @fileoverview PostToolUse hook — scans Edit/Write diffs for shortcut patterns.
  * Plan: docs/plans/brainstorm-quickfix-v1.md §B1, §11.D, §13.A, §15.A, §16.D.
  *
- * Reads PostToolUse JSON from stdin. Extracts file_path + new content.
- * Skips sensitive paths (.env, secrets/, .pem, etc.). Calls matchPatterns()
- * — already redacts before truncating. On hits, emits {systemMessage:"..."}
- * to stdout AND appends a redacted record to .audit/quickfix-hits.jsonl.
+ * Reads PostToolUse JSON from stdin and scans the text each edit added, one block of findings per file. Skips
+ * sensitive paths (.env, secrets/, .pem, etc.). matchPatterns() redacts before truncating. On hits, emits one message
+ * AND appends a redacted record per file to .audit/quickfix-hits.jsonl. An edit that could not be read completely is
+ * reported as not checked.
  *
  * NEVER emits continue:false — nudge, not gate.
  *
@@ -52,8 +52,13 @@ const LIB_CANDIDATES = Object.freeze([
   path.join(REPO_ROOT, 'scripts', '.claude-skills', 'lib', 'quickfix-patterns.mjs'), // consumer layout
 ]);
 
+const SENSITIVE_CANDIDATES = Object.freeze([
+  path.join(REPO_ROOT, 'scripts', 'lib', 'sensitive-paths.mjs'),
+  path.join(REPO_ROOT, 'scripts', '.claude-skills', 'lib', 'sensitive-paths.mjs'),
+]);
+
 /**
- * Load the patterns module from whichever layout has it.
+ * Load a library module from whichever layout has it.
  *
  * Mirrors `loadSensitivePaths` in the sibling `syntax-check.mjs` — including
  * continuing past a candidate whose import THROWS, so a corrupt copy in one
@@ -64,7 +69,7 @@ const LIB_CANDIDATES = Object.freeze([
  *   means "this repo has no quickfix tooling installed" — a supported state
  *   (the sync copies the hook; a repo may carry it and not the library).
  */
-async function loadPatternsModule(candidates = LIB_CANDIDATES) {
+async function loadFirst(candidates = LIB_CANDIDATES) {
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
     try {
@@ -92,6 +97,9 @@ async function loadHookHost() {
   return null;
 }
 
+const MAX_FILE_BLOCKS = 10;
+const NOT_CHECKED = '⚠ quickfix-scan: part of this edit could not be read, so it was NOT checked.';
+
 // Overridable so the hook's OWN integration tests (which spawn this file as a
 // subprocess against the real repo root) write to a throwaway path instead of
 // the live telemetry log. Without this the suite appends a hit per test run per
@@ -115,6 +123,133 @@ function ensureDir(dir) {
   catch (err) { if (err.code !== 'EEXIST') throw err; }
 }
 
+/** Claude Code's own edit shape, for a tooling tree without the event reader. */
+function legacyEdit(payload) {
+  const toolName = payload?.tool_name;
+  if (toolName !== 'Edit' && toolName !== 'Write') return null;
+  const input = payload.tool_input || {};
+  const filePath = input.file_path || input.filePath;
+  if (!filePath) return null;
+  const text = (toolName === 'Edit' ? input.new_string : input.content) || '';
+  const kind = toolName === 'Edit' ? 'update' : 'add';
+  return { kind: 'edit', complete: true, changes: [{ kind, path: filePath, added: text ? [text] : [] }] };
+}
+
+/** Relative paths are the event's cwd's in VS Code; Claude Code starts its hooks in the session's. */
+function baseDir(payload, host) {
+  const cwd = payload?.cwd;
+  const usable = (host === 'copilot' || host === 'vscode-local')
+    && typeof cwd === 'string' && path.isAbsolute(cwd) && fs.existsSync(cwd);
+  return usable ? cwd : process.cwd();
+}
+
+const isScannable = (change) => change.kind !== 'delete' && change.added.length > 0
+  && !SKIP_EXTENSIONS.has(path.extname(change.path).toLowerCase());
+
+/** The matches of one file's added runs, and the kind of the change that brought the first. */
+function scanFile(file, { matchPatterns, skipPatterns, dedupe }) {
+  const repoRelative = path.relative(REPO_ROOT, file.path);
+  // Best-effort full-file read for `nearby`-bearing patterns: the file is already on disk with the edit applied, and an
+  // added run usually lacks the surrounding context (a `.transaction(` wrapper the edit did not touch). Only searched,
+  // never printed.
+  let fullFileText;
+  try { fullFileText = fs.readFileSync(file.canonical || file.path, 'utf-8'); } catch { /* match on the run alone */ }
+
+  const matches = [];
+  const seen = new Set();
+  let kind;
+  for (const change of file.changes.filter(isScannable)) {
+    for (const run of change.added) {
+      for (const match of matchPatterns(run, { filePath: repoRelative, skipPatterns, fullFileText })) {
+        const key = JSON.stringify([match.name, match.snippet]);
+        if (dedupe && seen.has(key)) continue;
+        seen.add(key);
+        matches.push(match);
+        kind ??= change.kind;
+      }
+    }
+  }
+  const sevOrder = { high: 0, medium: 1, low: 2 };
+  matches.sort((a, b) => (sevOrder[a.severity] ?? 9) - (sevOrder[b.severity] ?? 9));
+  return { file: repoRelative, tool: kind === 'add' ? 'Write' : 'Edit', matches };
+}
+
+/**
+ * Resolve symlinks before scanning a payload or reading a file; unresolved paths fail closed.
+ *
+ * @returns {Promise<object[]|null>} null when a library is missing or broken, so nothing was scanned
+ */
+async function scanEdit(changes, { legacy, dedupe }) {
+  // Lazy-load so the hook itself stays minimal. Resolved across both tooling layouts — see LIB_CANDIDATES above.
+  const patternsMod = await loadFirst();
+  if (!patternsMod) {
+    process.stderr.write(
+      `  [quickfix-hook] WARN: quickfix-patterns.mjs not found in either tooling layout `
+      + `(looked in: ${LIB_CANDIDATES.join(', ')}) — skipping scan\n`,
+    );
+    return null;
+  }
+  const { matchPatterns, resolveAndClassify, loadSkippedPatternSet } = patternsMod;
+  const sensitiveMod = await loadFirst(SENSITIVE_CANDIDATES);
+  let classify = sensitiveMod?.classifyEditedFiles;
+  // The legacy shape holds one file and no move, so judging it alone is enough for a tree this old.
+  if (!classify && legacy && typeof resolveAndClassify === 'function') {
+    classify = (list, opts) => list.map((c) => ({ ...resolveAndClassify(c.path, opts), path: c.path, changes: [c] }));
+  }
+  let verdicts;
+  try { verdicts = classify?.(changes, { repoRoot: REPO_ROOT }); } catch { /* reported below */ }
+  if (!verdicts) {
+    process.stderr.write('  [quickfix-hook] WARN: sensitive path resolver unavailable — skipping scan\n');
+    return null;
+  }
+  const files = verdicts.filter((f) => f.category !== 'sensitive' && f.changes.some(isScannable));
+
+  // Adaptive-learning skip set, loaded once per invocation (a single read, no network). Empty when
+  // LEARNING_DISABLE=1, LEARNING_QUICKFIX=off, or the cache is absent.
+  const skipPatterns = loadSkippedPatternSet({ cachePath: path.join(REPO_ROOT, '.audit', 'quickfix-pattern-stats.json') });
+  return files.map((f) => scanFile(f, { matchPatterns, skipPatterns, dedupe })).filter((r) => r.matches.length > 0);
+}
+
+/**
+ * Append one redacted record per file. Each match gets a stable `hit_id` so the out-of-band backfill-outcomes reconciler
+ * can dedupe and drain the JSONL into `learning_decisions` without losing identity. Snippets are already redacted by
+ * matchPatterns.
+ */
+function recordHits(results) {
+  try {
+    ensureDir(path.dirname(TELEMETRY_PATH));
+    const ts = new Date().toISOString();
+    for (const r of results) {
+      const record = {
+        ts,
+        tool: r.tool,
+        file: r.file,
+        matches: r.matches.map(m => ({ name: m.name, severity: m.severity, snippet: m.snippet, hit_id: crypto.randomUUID() })),
+      };
+      fs.appendFileSync(TELEMETRY_PATH, JSON.stringify(record) + '\n');
+    }
+  } catch (err) {
+    process.stderr.write(`  [quickfix-hook] WARN: telemetry write failed — ${err.code || err.message}\n`);
+  }
+}
+
+/** One block per file, at most `MAX_FILE_BLOCKS`, then a count of the rest. */
+function composeMessage(results, complete) {
+  const lines = [];
+  for (const r of results.slice(0, MAX_FILE_BLOCKS)) {
+    lines.push(`⚠ Quick-fix patterns matched in ${r.file}:`);
+    for (const m of r.matches) {
+      lines.push(`  • [${m.severity}] ${m.name}`);
+      lines.push(`    Snippet: ${JSON.stringify(m.snippet)}`);
+      lines.push(`    Suggest: ${m.suggestion}`);
+    }
+  }
+  if (results.length > MAX_FILE_BLOCKS) lines.push(`(+${results.length - MAX_FILE_BLOCKS} more file(s) with matches)`);
+  if (results.length > 0) lines.push(`(Disable for this line: append // quickfix-hook:ignore | session: QUICKFIX_HOOK_DISABLE=1)`);
+  if (!complete) lines.push(NOT_CHECKED);
+  return lines.join('\n');
+}
+
 async function main() {
   // Disable env — exit silently
   if (process.env.QUICKFIX_HOOK_DISABLE === '1') {
@@ -131,142 +266,34 @@ async function main() {
     process.exit(0);
   }
 
-  // Extract file_path + new content through the host oracle. If it cannot load,
-  // the legacy Claude-shape parse runs instead (observable on stderr).
-  const hostMod = await loadHookHost();
+  // Read the edit through the host oracle. If it cannot load, or predates the reader, the legacy Claude-shape parse
+  // runs instead (observable on stderr).
+  const loaded = await loadHookHost();
+  const hostMod = typeof loaded?.readToolEvent === 'function' ? loaded : null;
   let host = 'unknown';
-  let toolName;
-  let filePath;
-  let diffText = '';
-
+  let event;
   if (hostMod) {
     host = hostMod.detectHookHost(payload);
-    const ev = hostMod.normaliseToolEvent(payload);
-    // Not a file edit/write (or Copilot with no Tier-2 mapping) — silently exit
-    if (ev?.kind !== 'file') process.exit(0);
-    toolName = ev.op === 'edit' ? 'Edit' : 'Write';
-    filePath = ev.filePath;
-    diffText = ev.text || '';
+    event = hostMod.readToolEvent(payload);
   } else {
     process.stderr.write('  [quickfix-hook] hook-host unavailable — legacy Claude path\n');
-    toolName = payload?.tool_name || '';
-    const toolInput = payload?.tool_input || {};
-    filePath = toolInput.file_path || toolInput.filePath || '';
-    if (toolName === 'Edit') {
-      diffText = toolInput.new_string || '';
-    } else if (toolName === 'Write') {
-      diffText = toolInput.content || '';
-    } else {
-      // Not an Edit or Write — silently exit
-      process.exit(0);
-    }
+    event = legacyEdit(payload);
   }
+  if (event?.kind !== 'edit') process.exit(0);
 
-  if (!filePath || !diffText) {
-    process.exit(0);
-  }
+  const base = baseDir(payload, host);
+  const absolute = (p) => (path.isAbsolute(p) ? p : path.resolve(base, p));
+  const changes = event.changes.map((c) => ({ ...c, path: absolute(c.path), ...(c.from ? { from: absolute(c.from) } : {}) }));
+  const vsCode = host === 'copilot' || host === 'vscode-local';
+  const scanned = changes.some(isScannable) ? await scanEdit(changes, { legacy: !hostMod, dedupe: vsCode }) : [];
+  const results = scanned ?? [];
+  if (results.length > 0) recordHits(results);
 
-  // Skip binary / lock-file extensions
-  const ext = path.extname(filePath).toLowerCase();
-  if (SKIP_EXTENSIONS.has(ext)) {
-    process.exit(0);
-  }
+  // Claude Code has always been silent when a library is missing.
+  const systemMessage = composeMessage(results, event.complete && !(vsCode && scanned === null));
+  if (!systemMessage) process.exit(0);
 
-  // Audit Gemini-G2-H2: canonicalize the path BEFORE the sensitive-path
-  // check. If the user runs claude from `secrets/` and edits
-  // `api-keys.json`, the raw `filePath` is just `api-keys.json` (no
-  // `secrets/` prefix). Without canonicalisation, isSensitivePath sees
-  // the bare basename and lets the scan proceed.
-  // Audit Gemini-G-M3: resolve relative paths against process.cwd()
-  // (Claude Code's cwd at tool-invocation time), not REPO_ROOT.
-  const absoluteFilePath = path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
-  const repoRelative = path.relative(REPO_ROOT, absoluteFilePath);
-
-  // Lazy-load patterns module so the hook itself stays minimal.
-  // Resolved across both tooling layouts — see LIB_CANDIDATES above.
-  const patternsMod = await loadPatternsModule();
-  if (!patternsMod) {
-    process.stderr.write(
-      `  [quickfix-hook] WARN: quickfix-patterns.mjs not found in either tooling layout `
-      + `(looked in: ${LIB_CANDIDATES.join(', ')}) — skipping scan\n`,
-    );
-    process.exit(0);
-  }
-  const { matchPatterns, resolveAndClassify, loadSkippedPatternSet } = patternsMod;
-
-  if (typeof resolveAndClassify !== 'function') {
-    process.stderr.write('  [quickfix-hook] WARN: sensitive path resolver unavailable — skipping scan\n');
-    process.exit(0);
-  }
-  // Resolve symlinks before scanning the payload or reading the file; unresolved paths fail closed.
-  const verdict = resolveAndClassify(absoluteFilePath, { repoRoot: REPO_ROOT });
-  if (verdict.category === 'sensitive') {
-    process.exit(0);
-  }
-
-  // Phase 2 — adaptive-learning skip set.  Loaded once per hook invocation
-  // (which IS once per Edit/Write — single fs.readFileSync, no network).
-  // Empty Set when LEARNING_DISABLE=1, LEARNING_QUICKFIX=off, or cache absent.
-  const skipPatterns = loadSkippedPatternSet({ cachePath: path.join(REPO_ROOT, '.audit', 'quickfix-pattern-stats.json') });
-
-  // Best-effort full-file read for `nearby`-bearing patterns (code-audit
-  // Gemini gate G1, round 2) — this is a PostToolUse hook, so the file is
-  // already on disk with the edit applied. An Edit call's diffText is just
-  // `new_string` (the isolated snippet), which usually lacks the 200 chars
-  // of surrounding context `nearby` needs (e.g. a `.transaction(` wrapper
-  // the edit itself didn't touch). Never fail the hook on a read error —
-  // matchPatterns falls back to the diffText-only window when absent.
-  let fullFileText;
-  try { fullFileText = fs.readFileSync(verdict.canonical || absoluteFilePath, 'utf-8'); } catch { /* fall back silently */ }
-
-  // Pass canonicalized repo-relative path into matchPatterns too — the
-  // langGuard checks file extensions which work with either form, but
-  // using the canonical form keeps the contract clean.
-  const matches = matchPatterns(diffText, { filePath: repoRelative, skipPatterns, fullFileText });
-  if (matches.length === 0) {
-    process.exit(0);
-  }
-
-  // Compose system message — sorted by severity (high first)
-  const sevOrder = { high: 0, medium: 1, low: 2 };
-  matches.sort((a, b) => (sevOrder[a.severity] ?? 9) - (sevOrder[b.severity] ?? 9));
-  const lines = [`⚠ Quick-fix patterns matched in ${repoRelative}:`];
-  for (const m of matches) {
-    lines.push(`  • [${m.severity}] ${m.name}`);
-    lines.push(`    Snippet: ${JSON.stringify(m.snippet)}`);
-    lines.push(`    Suggest: ${m.suggestion}`);
-  }
-  lines.push(`(Disable for this line: append // quickfix-hook:ignore | session: QUICKFIX_HOOK_DISABLE=1)`);
-  const systemMessage = lines.join('\n');
-
-  // Telemetry — append redacted record to .audit/quickfix-hits.jsonl.
-  // Phase 2: each match gets a stable `hit_id` (uuid) so the out-of-band
-  // backfill-outcomes reconciler can dedupe + drain JSONL into the
-  // `learning_decisions` cloud table without losing identity.
-  // (matches already redacted by matchPatterns per §15.A — defence in depth via JSON serialisation)
-  try {
-    ensureDir(path.dirname(TELEMETRY_PATH));
-    const ts = new Date().toISOString();
-    const record = {
-      ts,
-      tool: toolName,
-      file: repoRelative,
-      matches: matches.map(m => ({
-        name: m.name,
-        severity: m.severity,
-        snippet: m.snippet,
-        hit_id: crypto.randomUUID(),
-      })),
-    };
-    fs.appendFileSync(TELEMETRY_PATH, JSON.stringify(record) + '\n');
-  } catch (err) {
-    process.stderr.write(`  [quickfix-hook] WARN: telemetry write failed — ${err.code || err.message}\n`);
-  }
-
-  // Emit hook output — Claude Code reads this from stdout.
-  // Audit R2-M7: process.exit(0) can terminate before piped stdio fully
-  // flushes. Use the write-callback to ensure the byte stream completes
-  // before we exit.
+  // Use the write-callback: process.exit(0) can terminate before piped stdio fully flushes.
   const out = hostMod
     ? hostMod.formatHookOutput(host, 'PostToolUse', 'context', systemMessage)
     : { systemMessage };

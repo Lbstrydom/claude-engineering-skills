@@ -1,0 +1,315 @@
+{
+  "recorded": "2026-12-31",
+  "runtime": "Copilot runtime bundled with VS Code 1.151.1, loopback stand-in model, synthetic files",
+  "note": "disk: what each patch did to the files beside it. A patch that is not applied fires no PostToolUse event.",
+  "cases": [
+    {
+      "name": "update, move, add and delete in one patch",
+      "applied": true,
+      "disk": {
+        "created": [
+          "c.mjs",
+          "new.mjs"
+        ],
+        "changed": [
+          "a.mjs"
+        ],
+        "removed": [
+          "b.mjs",
+          "gone.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Update File: a.mjs\n@@\n-const a = 1;\n+const a = 2;\n export { a };\n*** Update File: b.mjs\n*** Move to: c.mjs\n@@\n-const b = 1;\n+const b = 2;\n*** Add File: new.mjs\n+try { x() } catch {}\n+\n*** Delete File: gone.mjs\n*** End Patch"
+    },
+    {
+      "name": "indented file header",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": [
+          "k.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a\n\t*** Delete File: k.mjs\n*** End Patch"
+    },
+    {
+      "name": "spaces around a path",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File:   n.mjs  \n+a\n*** End Patch"
+    },
+    {
+      "name": "CRLF line ends",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": [
+          "k.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\r\n*** Add File: n.mjs\r\n+a\r\n*** Delete File: k.mjs\r\n*** End Patch"
+    },
+    {
+      "name": "a lone CR ends a line",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": [
+          "k.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a\r*** Delete File: k.mjs\n*** End Patch"
+    },
+    {
+      "name": "U+2028 does not end a line",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a *** Delete File: k.mjs\n*** End Patch"
+    },
+    {
+      "name": "a context line that looks like a header",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "h.md"
+        ],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Update File: h.md\n@@\n *** Delete File: k.mjs\n-x\n+y\n*** End Patch"
+    },
+    {
+      "name": "an added line that looks like a header",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.md"
+        ],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.md\n+*** Delete File: k.mjs\n*** End Patch"
+    },
+    {
+      "name": "end-of-file marker",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "e.mjs"
+        ],
+        "removed": [
+          "k.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Update File: e.mjs\n@@\n p\n-q\n+r\n*** End of File\n*** Delete File: k.mjs\n*** End Patch"
+    },
+    {
+      "name": "pure rename",
+      "applied": true,
+      "disk": {
+        "created": [
+          "r2.mjs"
+        ],
+        "changed": [],
+        "removed": [
+          "r.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Update File: r.mjs\n*** Move to: r2.mjs\n*** End Patch"
+    },
+    {
+      "name": "an indented move line right after the update header",
+      "applied": true,
+      "disk": {
+        "created": [
+          "g2.md"
+        ],
+        "changed": [],
+        "removed": [
+          "g.md"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Update File: g.md\n *** Move to: g2.md\n@@\n-x\n+y\n*** End Patch"
+    },
+    {
+      "name": "heredoc wrapper",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": [
+          "k.mjs"
+        ]
+      },
+      "patch": "<<'EOF'\n*** Begin Patch\n*** Delete File: k.mjs\n*** End Patch\nEOF"
+    },
+    {
+      "name": "no @@ line",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "n.mjs"
+        ],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Update File: n.mjs\n-k\n+K\n*** End Patch"
+    },
+    {
+      "name": "blank line inside a hunk",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "l.mjs"
+        ],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Update File: l.mjs\n@@\n a\n\n-b\n+B\n*** End Patch"
+    },
+    {
+      "name": "blank line after a hunk, then a header",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "g.md"
+        ],
+        "removed": [
+          "k.mjs"
+        ]
+      },
+      "patch": "*** Begin Patch\n*** Update File: g.md\n@@\n-x\n+y\n\n*** Delete File: k.mjs\n*** End Patch"
+    },
+    {
+      "name": "empty new file",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n*** End Patch"
+    },
+    {
+      "name": "the same file twice",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "t.mjs"
+        ],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Update File: t.mjs\n@@\n-a\n+A\n*** Update File: t.mjs\n@@\n-b\n+B\n*** End Patch"
+    },
+    {
+      "name": "line break after the end marker",
+      "applied": true,
+      "disk": {
+        "created": [
+          "n.mjs"
+        ],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a\n*** End Patch\n"
+    },
+    {
+      "name": "two hunks in one file",
+      "applied": true,
+      "disk": {
+        "created": [],
+        "changed": [
+          "t.mjs"
+        ],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Update File: t.mjs\n@@\n-a\n+A\n@@ m\n-b\n+B\n*** End Patch"
+    },
+    {
+      "name": "no end marker",
+      "applied": false,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a"
+    },
+    {
+      "name": "unknown operation",
+      "applied": false,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Rename File: k.mjs\n*** Add File: n.mjs\n+a\n*** End Patch"
+    },
+    {
+      "name": "lower-case operation",
+      "applied": false,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** add file: n.mjs\n+a\n*** End Patch"
+    },
+    {
+      "name": "blank line after an added file",
+      "applied": false,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a\n\n*** Add File: m.mjs\n+b\n*** End Patch"
+    },
+    {
+      "name": "text after the end marker",
+      "applied": false,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Add File: n.mjs\n+a\n*** End Patch\njunk"
+    },
+    {
+      "name": "unprefixed line in a hunk",
+      "applied": false,
+      "disk": {
+        "created": [],
+        "changed": [],
+        "removed": []
+      },
+      "patch": "*** Begin Patch\n*** Update File: u.mjs\n@@\nline1\n-line2\n+LINE2\n*** End Patch"
+    }
+  ]
+}

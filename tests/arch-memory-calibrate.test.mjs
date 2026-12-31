@@ -27,7 +27,7 @@ describe('calibrate / k matches production', () => {
     // Gemini G3: the hook hardcodes k:5. Calibrating at k=8 would tune against
     // a candidate set production never sees.
     assert.equal(CALIBRATION_K, 5);
-    const hook = fs.readFileSync('.claude/hooks/arch-memory-check.sh', 'utf-8');
+    const hook = fs.readFileSync('.claude/hooks/arch-memory-check.mjs', 'utf-8');
     const m = hook.match(/\bk:\s*(\d+)/);
     assert.ok(m, 'hook must declare a k');
     assert.equal(Number(m[1]), CALIBRATION_K, 'harness k and hook k must not drift');

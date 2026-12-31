@@ -61,6 +61,7 @@ This is the list to read when asking "what is in flight?".
 | [pre-push gate cost, slice 2 — a cheaper branch-push test tier](./gate-cost-slice-2.md) | `In Progress` | stages 0 and 1 built; stage 2 approved and built for CES ONLY by ci-full-suite-actions.md, 2026-10-14; for… |
 | [handover names what it skipped, and gives every repo its own time](./handover-names-what-it-skipped.md) | `In Progress` |  |
 | [Harness Retro — promote recurring session failures into enforcement](./harness-retro.md) | `In Progress` |  |
+| [one edit reader for every hook, in every VS Code chat](./hook-edit-reader.md) | `In Progress` |  |
 | [Automatic meta step-back at the audit round cap (plan + code)](./meta-step-back-at-cap.md) | `Approved` |  |
 | [Model-eval harness instrument defects (debt 6b2c88f77144)](./model-eval-instrument-defects.md) | `Approved` |  |
 | [Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)](./own-model-pr-derived-work-items.md) | `Draft` |  |
@@ -94,7 +95,7 @@ This is the list to read when asking "what is in flight?".
 | [`upstream fix|wont-fix` lands its ledger entry through a PR, never in a working copy](./upstream-disposition-pr-landing.md) | `Draft` |  |
 | [Verification lessons — no retry-to-green, gates judged from main, step-back, diff-triggered checklist](./verification-lessons.md) | `Approved` | Phase 5 checklist pilot retired 2026-12-14: FAIL re-score, checks max 18 vs 12, #693 |
 | [visual-audit — fix the six wine-cellar-app upstream reports (determinism, gate output, provenance, reach, pinning)](./visual-audit-wine-reports-2026-12.md) | `Draft` |  |
-| [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and… |
+| [VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code](./vscode-compatibility.md) | `In Progress` | Clusters A-E landed (#478-#486); Tier 2 closed by `docs/plans/hook-edit-reader.md`… |
 | [make the bundle work for people who only have VS Code](./vscode-only-users.md) | `In Progress` | PR 1 (hooks) built; PR 2 (handover) and PR 3 (coordinator pulse) to follow |
 | [refuse an unhydrated worktree at pre-push, in milliseconds, with the exact remedy](./worktree-hydration-preflight.md) | `In Progress` |  |
 
@@ -495,6 +496,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary — fleet-work-consumer-feedback-nov-2](./fleet-work-consumer-feedback-nov-2-audit-summary.md) |  |
 | [Audit Summary — gemini-gate-scope-fix](./gemini-gate-scope-fix-audit-summary.md) |  |
 | [Audit Summary — git-env-leak-sustainability](./git-env-leak-sustainability-audit-summary.md) |  |
+| [Audit summary: one edit reader for every hook](./hook-edit-reader-audit-summary.md) |  |
 | [Learning System v2 — Audit Summary](./learning-system-v2-audit-summary.md) |  |
 | [Audit Summary — Local Dashboard Subsystem](./local-dashboard-audit-summary.md) |  |
 | [Audit summary: npm swallowed sync flag guard](./npm-swallowed-sync-flag-guard-audit-summary.md) |  |
