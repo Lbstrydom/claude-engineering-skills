@@ -269,11 +269,31 @@ describe('key advice — shared keys are found by name, and no value is ever sho
       });
     }
   });
-  test('absent, blank or switched off: the shared file is offered first, the repo .env second', () => {
+  test('absent or blank: the shared file is offered first, the repo .env second', () => {
     const wanted = /^Set OPENAI_API_KEY in ~\/\.audit-loop\.env .*or .*\.env$/;
     withHome(null, (home) => assert.match(advise(home), wanted));
     withHome('OPENAI_API_KEY=  \n', (home) => assert.match(advise(home), wanted));
-    withHome('OPENAI_API_KEY=x\n', (home) => assert.match(advise(home, { AUDIT_LOOP_DISABLE_SHARED: '1' }), wanted));
+  });
+  test('switched off: the shared file is not offered, because nothing would read it', () => {
+    withHome('OPENAI_API_KEY=x\n', (home) => {
+      const said = advise(home, { AUDIT_LOOP_DISABLE_SHARED: '1' });
+      assert.match(said, /^Set OPENAI_API_KEY in .*repo.*\.env/);
+      assert.match(said, /AUDIT_LOOP_DISABLE_SHARED=1/);
+      assert.doesNotMatch(said, /~\/\.audit-loop\.env \(every|already/);
+    });
+  });
+  test('a blank value in the environment or the repo .env hides the shared one, as it does at run time', async () => {
+    const { composeEnvLayers } = await import('../scripts/lib/load-shared-env.mjs');
+    const shared = { OPENAI_API_KEY: 'x' };
+    for (const [env, local] of [[{ OPENAI_API_KEY: '' }, {}], [{}, { OPENAI_API_KEY: '' }], [{}, {}]]) {
+      const effective = composeEnvLayers({ inherited: env, local, shared }).env.OPENAI_API_KEY;
+      withHome('OPENAI_API_KEY=x\n', (home) => {
+        const localText = Object.entries(local).map(([k, v]) => `${k}=${v}`).join('\n');
+        const state = sharedKeyNames({ home, env, localText });
+        assert.equal(state.names.includes('OPENAI_API_KEY'), Boolean(effective), JSON.stringify([env, local]));
+        assert.equal(/blank OPENAI_API_KEY/.test(keyAdvice(target, state)), !effective);
+      });
+    }
   });
   test('an unreadable shared file is said to be unreadable, never read as empty', () => {
     withHome(null, (home) => {
