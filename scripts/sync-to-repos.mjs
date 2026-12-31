@@ -32,7 +32,7 @@ import {
 } from './lib/sync-manifest.mjs';
 import { buildOwnedSidecar, OWNED_SIDECAR_RELATIVE_PATH } from './lib/sync-owned-sidecar.mjs';
 import { assertRepoRoot } from './lib/assert-repo-root.mjs';
-import { sourceRelToDestRel, isCoOwnedJsonDest, LAYOUT_CONSTANTS } from './lib/sync-path-map.mjs';
+import { sourceRelToDestRel, isCoOwnedJsonDest, LAYOUT_CONSTANTS, RETIRE_PREFIXES } from './lib/sync-path-map.mjs';
 import { buildOwnedSourceTails } from './lib/sync-rewriter.mjs';
 import { BANNER_BODY } from './lib/sync-banner.mjs';
 import { describeEvidence } from './lib/sync-ownership.mjs';
@@ -1282,7 +1282,7 @@ async function main() {
       exists: (rel) => fs.existsSync(path.join(repo.path, rel)),
       probe: (rel) => hashConsumerFile(repo.path, rel), // a retired file the consumer EDITED is held, as the write path never overwrites one
       // Retired migrations and synced skills (e.g. ship -> ship-checked): unedited -> deleted, edited/declared -> held (lib/sync-gc.mjs).
-      retirePrefixes: [LAYOUT_CONSTANTS.MIGRATIONS_DEST_PREFIX, LAYOUT_CONSTANTS.SKILLS_DEST_PREFIX],
+      retirePrefixes: RETIRE_PREFIXES,
       isDeclaredDivergence: (rel) => matchOverride(rel, overridesDoc.overrides) != null || blockRun.isDeclared(rel),
     });
     const { orphanedTracked } = gcPlan;

@@ -14,6 +14,11 @@
 **Not covered**: nothing was run inside VS Code; the warning is a cautious comparison, not an observation of the host.
 `check-setup` already crashes on a half-configured Azure profile (before this change), so no warning prints there.
 
+## PR 5 — Coordinator and Worker agents (2026-12-31)
+
+GPT round 1: PASS, no findings (lint not run). Gemini: APPROVE, nothing open.
+Not run: either agent inside VS Code (manual check B5). Untested hosts are listed in [skill-surface-ownership.md](../reference/skill-surface-ownership.md) §3c.
+
 ## PR 4 — browser tool names (2026-12-31)
 
 GPT round 1: PASS, one MEDIUM (the mapping test accepted any VS Code tool in any cell), fixed. Gemini: APPROVE, nothing open.
