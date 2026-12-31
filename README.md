@@ -16,27 +16,6 @@ Three-model audit loop (Claude plans/codes, GPT audits, Gemini reviews) with ada
 > commands in Copilot Chat. [`AGENTS.md`](AGENTS.md) is picked up automatically
 > as always-on project instructions. Skills need no setup; keys do — see below.
 
-## Using it in VS Code
-
-Nobody has yet seen a skill run from start to finish in either VS Code harness, so treat both as **untested**.
-
-1. **Pick a harness** in the chat's Session Target list: **Copilot** or **Claude**. It decides which instruction files load,
-   not the model. Do not set up anything for **Local**: VS Code removes it in February 2027.
-2. **Put keys in a file, not only in Windows variables.** An agent's shell may not see variables your terminal sees. Use
-   `~/.audit-loop.env` (all repos) or the repo's `.env`. A company on Azure also sets `AUDIT_ROUTE=azure` in that shared
-   file, so a lost setting refuses instead of using public OpenAI ([Azure work profile](docs/runbooks/azure-work-profile.md)).
-3. **Check what the agent will use.** Run this from the chat, then from your own terminal; it warns when the two can differ:
-
-   ```bash
-   node scripts/check-setup.mjs
-   ```
-
-   In a repo that received the skills by sync, the path is `scripts/.claude-skills/check-setup.mjs`.
-4. **Type `/<skill-name>`** in the chat, for example `/audit-plan`. Audits take minutes; how the agent runs them in the
-   background, and writes commands on Windows, is in [host tools](docs/audit/shared-references/host-tools.md).
-5. **On Windows**, if hooks fail or `node` is "not found" in the chat, follow the
-   [VS Code hooks workaround](skills/fleet/references/vscode-hooks.md).
-
 | When you want to… | Command |
 |---|---|
 | Design a feature (auto-detects backend / frontend / full-stack) | `/plan <task>` |
@@ -92,6 +71,27 @@ Side-channels (anytime):
 ---
 
 <!-- arch-map-discoverability:start -->
+## Using it in VS Code
+
+Nobody has yet seen a skill run from start to finish in either VS Code harness, so treat both as **untested**.
+
+1. **Pick a harness** in the chat's Session Target list: **Copilot** or **Claude**. It decides which instruction files load,
+   not the model. Do not set up anything for **Local**: VS Code removes it in February 2027.
+2. **Put keys in a file, not only in Windows variables.** An agent's shell may not see variables your terminal sees. Use
+   `~/.audit-loop.env` (all repos) or the repo's `.env`. A company on Azure also sets `AUDIT_ROUTE=azure` in that shared
+   file, so a lost setting refuses instead of using public OpenAI ([Azure work profile](docs/runbooks/azure-work-profile.md)).
+3. **Check what the agent will use.** Run this from the chat, then from your own terminal; it warns when the two can differ:
+
+   ```bash
+   node scripts/check-setup.mjs
+   ```
+
+   In a repo that received the skills by sync, the path is `scripts/.claude-skills/check-setup.mjs`.
+4. **Type `/<skill-name>`** in the chat, for example `/audit-plan`. Audits take minutes; how the agent runs them in the
+   background, and writes commands on Windows, is in [host tools](docs/audit/shared-references/host-tools.md).
+5. **On Windows**, if hooks fail or `node` is "not found" in the chat, follow the
+   [VS Code hooks workaround](skills/fleet/references/vscode-hooks.md).
+
 ## Architecture
 
 See [`docs/architecture-map.md`](docs/architecture-map.md) — generated index of every symbol in this repo, grouped by domain, with Mermaid diagrams. Regenerated on `/ship-checked` or via `npm run arch:render`.
