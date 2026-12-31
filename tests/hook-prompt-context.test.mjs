@@ -95,6 +95,18 @@ describe('legacy-surface advisory per host', () => {
     assert.match(r.stderr, /hook-host unavailable — legacy Claude path/);
   });
 
+  it('a delivery that throws is tried again on the next prompt, and a delivered one is not repeated', () => {
+    const hook = tree();
+    const preload = path.join(root, 'broken-stdout.cjs');
+    fs.writeFileSync(preload, "process.stdout.write = () => { throw new Error('closed'); };\n");
+    const event = { ...events.claude, session_id: 'retry' };
+    const env = { ...process.env, NODE_OPTIONS: `--require ${JSON.stringify(preload.split(path.sep).join('/'))}` };
+    const failed = spawnSync(process.execPath, [hook, '--repo-root', root], { input: JSON.stringify(event), encoding: 'utf-8', timeout: 30000, env });
+    assert.deepEqual([failed.status, failed.stdout], [0, '']);
+    assert.match(run(hook, event).stdout, /Retired skill surface/);
+    assert.equal(run(hook, event).stdout, '');
+  });
+
   it('says and costs nothing when clean, library or not', () => {
     const r = run(tree({ hostLib: false, overall: 'absent' }), events.copilot);
     assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);

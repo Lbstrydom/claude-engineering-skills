@@ -206,13 +206,12 @@ function checkFiles(files) {
       maxBuffer: MAX_OUTPUT_BYTES,
       windowsHide: true,
     });
-    if (res.error?.code === 'ETIMEDOUT') {
-      unchecked.push(repoRelative);
-      continue;
-    }
-    // Fail open on anything else that is not a clean verdict: spawn failure, signal, or output past maxBuffer.
-    if (res.error || res.signal || res.status === 0) continue;
-    failures.push(failureBlock(targetPath, repoRelative, String(res.stderr || ''), file.moved));
+    const ran = !res.error && !res.signal;
+    if (ran && res.status === 0) continue;
+    const stderr = String(res.stderr || '');
+    // Only a SyntaxError is a verdict. A timeout, signal, spawn failure, oversized output or unreadable file is not.
+    if (ran && stderr.includes('SyntaxError')) failures.push(failureBlock(targetPath, repoRelative, stderr, file.moved));
+    else unchecked.push(repoRelative);
   }
   return { failures, unchecked };
 }
@@ -222,7 +221,7 @@ function composeMessage({ failures, unchecked }, complete) {
   if (failures.length > 0) lines.push('(Fix before continuing. Disable for this session: SYNTAX_CHECK_HOOK_DISABLE=1)');
   if (unchecked.length > 0) {
     const rest = unchecked.length - MAX_NAMES;
-    lines.push(`⚠ syntax-check: ran out of time; NOT checked: ${unchecked.slice(0, MAX_NAMES).join(', ')}${rest > 0 ? ` (+${rest} more)` : ''}`);
+    lines.push(`⚠ syntax-check: did not finish; NOT checked: ${unchecked.slice(0, MAX_NAMES).join(', ')}${rest > 0 ? ` (+${rest} more)` : ''}`);
   }
   if (!complete) lines.push(NOT_CHECKED);
   return lines.join('\n');
@@ -262,7 +261,7 @@ async function main() {
   const touches = changes.some((c) => c.kind !== 'delete' && isChecked(c.path));
   const files = touches ? await safeFiles(changes, { legacy: !hostMod }) : [];
   const results = checkFiles(files);
-  // Claude Code edits one file at a time and has always been silent when its check times out.
+  // Claude Code edits one file at a time and has always been silent when its check gives no verdict.
   if (host === 'claude-code' || host === 'unknown') results.unchecked = [];
 
   const systemMessage = composeMessage(results, event.complete);

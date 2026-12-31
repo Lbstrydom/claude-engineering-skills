@@ -45,7 +45,7 @@ Measured on 2026-12-31 with the shipped `.claude/settings.json` and hooks:
   prompt callout is in the model's request, and nothing of a sensitive file is.
 - **Claude Code 2.1.358 (extension binary)**: 17 hook runs over nine tool calls; output of the old and new hooks is byte-identical.
 - **Local**: every edit tool replayed through the registered PowerShell strings, all checks act. Its own runtime was not driven.
-- **Not proven**: the VS Code window (the coordinator's retest), macOS, and Local's four `code` tools as recorded events.
+- **Not proven**: the VS Code window (the coordinator's retest), VS Code's own Claude chat (no models under a claude.ai subscription), macOS, and Local's four `code` tools as recorded events.
 
 ## Idempotence and Recovery
 

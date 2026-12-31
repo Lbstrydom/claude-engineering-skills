@@ -16,6 +16,7 @@ const HOOK_LIBRARY_ENTRIES = [
   'scripts/lib/sensitive-paths.mjs',   // .claude/hooks/syntax-check.mjs
   'scripts/lib/quickfix-patterns.mjs', // .claude/hooks/quickfix-scan.mjs
   'scripts/lib/synced-copy-guard.mjs', // .claude/hooks/synced-copy-guard.mjs
+  'scripts/lib/install/legacy-surfaces.mjs', // .claude/hooks/legacy-surface-advisory.mjs
   'scripts/lib/hook-host.mjs',         // five hooks (quickfix-scan, syntax-check, bash-grep-nudge, arch-memory-check.mjs, legacy-surface-advisory)
 ];
 

@@ -48,8 +48,10 @@ function trimCaptured(text) {
 
 /** The first `limit` BYTES of the text, never cutting a character in half. */
 function headBytes(text, limit) {
-  const bytes = Buffer.from(text, 'utf8');
-  if (bytes.length <= limit) return text;
+  // A character is at least one byte, so nothing past `limit` characters can be kept.
+  const head = text.slice(0, limit);
+  const bytes = Buffer.from(head, 'utf8');
+  if (bytes.length <= limit) return head;
   let end = limit;
   while (end > 0 && (bytes[end] & 0xC0) === 0x80) end--;
   return bytes.subarray(0, end).toString('utf8');
@@ -57,7 +59,7 @@ function headBytes(text, limit) {
 
 /** The imperative verb that opens the prompt, or '' when it opens with none or reads like a question. */
 function detectIntent(prompt) {
-  const lower = trimCaptured(headBytes(prompt.replace(/[A-Z]/g, (c) => c.toLowerCase()), 300));
+  const lower = trimCaptured(headBytes(prompt, 300).replace(/[A-Z]/g, (c) => c.toLowerCase()));
   if (lower.includes('?')) return '';
   const stripped = trimCaptured(lower.split('\n')
     .map((line) => line.replace(LEADING_SPACE, '').replace(POLITENESS, ''))
@@ -95,18 +97,19 @@ function readEnvelope(raw) {
 
 /** How to word the output for the host that sent the event; plain text when the host library cannot say. */
 async function hostFormatter(event) {
-  const candidate = TOOLING_DIRS
-    .map((dir) => path.join(INSTALL_ROOT, ...dir, 'lib', 'hook-host.mjs'))
-    .find((file) => fs.existsSync(file));
-  try {
-    const lib = await import(pathToFileURL(candidate).href);
-    const host = lib.detectHookHost(event);
-    if (typeof lib.formatPromptContext === 'function') return (text) => lib.formatPromptContext(host, text);
-  } catch { /* reported below */ }
+  for (const dir of TOOLING_DIRS) {
+    try {
+      const lib = await import(pathToFileURL(path.join(INSTALL_ROOT, ...dir, 'lib', 'hook-host.mjs')).href);
+      if (typeof lib.detectHookHost !== 'function' || typeof lib.formatPromptContext !== 'function') continue;
+      const host = lib.detectHookHost(event);
+      return (text) => lib.formatPromptContext(host, text);
+    } catch { /* absent or broken: try the next layout */ }
+  }
   process.stderr.write('  [arch-memory-check] hook-host unavailable — legacy Claude path\n');
   return (text) => text;
 }
 
+// @duplicate-justification: target=scripts/lib/sync-manifest.mjs:findRepoRoot reason=a hook must run in a tree whose libraries are missing or half-updated, so it stays import-free
 function repoRoot() {
   try {
     const top = execFileSync('git', ['rev-parse', '--show-toplevel'],

@@ -140,8 +140,12 @@ async function run(state) {
     hostMod = await loadLib('hook-host.mjs');
     if (typeof hostMod.readToolEvent !== 'function') throw new Error('hook-host.mjs has no readToolEvent');
   } catch (err) {
+    const vsCode = typeof payload?.timestamp === 'string';
+    // Host detection lives in the library that is missing, so the one shape that differs is told apart here.
+    if (vsCode && typeof payload.transcript_path !== 'string') state.host = 'copilot';
     const editTool = !payload?.tool_name || EDIT_TOOLS.has(payload.tool_name);
-    if (editTool && seenProtected()) throw err;
+    // A VS Code edit that names no path the first look knows cannot be cleared either.
+    if (editTool && ((vsCode && rawPaths.length === 0) || seenProtected())) throw err;
     return;
   }
   state.host = hostMod.detectHookHost(payload);

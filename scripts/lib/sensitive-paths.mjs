@@ -201,6 +201,9 @@ function matchingPattern(p, patterns) {
   return null;
 }
 
+/** Whether a `path.relative` result leaves the root. A name that merely starts with two dots (`..draft`) does not. */
+const leavesRoot = (rel) => rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+
 /**
  * Resolve `p` through `fs.realpathSync` and classify BOTH the lexical
  * path AND the canonical (resolved) target. Catches symlink-bypass
@@ -282,7 +285,7 @@ export function resolveAndClassify(p, opts) {
   // Containment: any escape outside the repo is sensitive.
   // path.relative returns '..' or '../…' when the target is outside.
   const rel = path.relative(repoRoot, canonical);
-  const escapedRepo = rel.startsWith('..') || path.isAbsolute(rel);
+  const escapedRepo = leavesRoot(rel);
   if (escapedRepo) {
     return {
       category: 'sensitive',
@@ -322,63 +325,79 @@ function fileKey(p) {
 }
 
 /**
- * A move's source is usually gone from the disk, so it is judged by its spelling and by its name under its resolved
- * folder. A folder that cannot be resolved proves nothing, so the source counts as sensitive (INC-001).
+ * A name the file no longer has (a move's source, or an earlier spelling) may be gone from the disk, so it is judged by
+ * its spelling and by its name under its resolved folder. A folder that cannot be resolved proves nothing, so the name
+ * counts as sensitive (INC-001).
+ *
+ * @param {string} repoRoot the root's REAL path
  */
-function isSensitiveSource(from, repoRoot) {
-  if (classifyPath(from) === 'sensitive') return true;
+function isSensitiveName(name, repoRoot) {
+  if (classifyPath(name) === 'sensitive') return true;
   let parent;
   try {
-    parent = fs.realpathSync(path.dirname(from));
+    parent = fs.realpathSync(path.dirname(name));
   } catch {
     return true;
   }
-  const rel = path.relative(repoRoot, path.join(parent, path.basename(from)));
-  if (rel.startsWith('..') || path.isAbsolute(rel) || classifyPath(rel) === 'sensitive') return true;
+  const rel = path.relative(repoRoot, path.join(parent, path.basename(name)));
+  if (leavesRoot(rel) || classifyPath(rel) === 'sensitive') return true;
   try {
-    fs.lstatSync(from);
+    fs.lstatSync(name);
   } catch (err) {
     return err.code !== 'ENOENT';
   }
-  return resolveAndClassify(from, { repoRoot }).category === 'sensitive';
+  return resolveAndClassify(name, { repoRoot }).category === 'sensitive';
+}
+
+/** Add one file's record to another's: flags stick, and both sets of changes and names are kept. */
+function absorb(file, other) {
+  file.sensitive ||= other.sensitive;
+  file.moved ||= other.moved;
+  for (const change of other.changes) file.changes.push(change);
+  for (const name of other.names) file.names.add(name);
 }
 
 /**
  * One verdict per file an edit touches, for a hook about to read or print it. "Sensitive" and "moved" belong to the file
  * for the whole edit: a patch may move a sensitive file and then update it, or move it again, and every later change
- * inherits both. A file's earlier changes follow it to its new name.
+ * inherits both. A file's earlier changes follow it to its new name, and every name it was edited under counts.
  *
  * @param {{kind:string, path:string, from?:string}[]} changes in patch order, with ABSOLUTE `path` and `from`
  * @param {{repoRoot: string}} opts
  * @returns {{path:string, canonical:string|null, category:SkipCategory|null, moved:boolean, changes:object[]}[]}
  */
 export function classifyEditedFiles(changes, { repoRoot }) {
-  const root = path.resolve(repoRoot);
+  let root = path.resolve(repoRoot);
+  // A root reached through a link must still contain its own files; one that cannot be resolved stays as given.
+  try { root = fs.realpathSync(root); } catch { /* every target then fails to resolve, which is the closed answer */ }
   const files = new Map();
-  const at = (key) => {
-    if (!files.has(key)) files.set(key, { path: '', changes: [], sensitive: false, moved: false });
-    return files.get(key);
-  };
+  const newFile = () => ({ path: '', changes: [], names: new Set(), sensitive: false, moved: false });
   for (const change of changes) {
-    const source = change.from ? files.get(fileKey(change.from)) : undefined;
-    const file = at(fileKey(change.path));
+    const key = fileKey(change.path);
+    let file = files.get(key);
     if (change.from) {
+      // The record travels to the new name, so a file later created at the old one starts fresh.
+      const fromKey = fileKey(change.from);
+      const source = files.get(fromKey);
+      files.delete(fromKey);
+      if (source && file && source !== file) absorb(file, source);
+      file ??= source ?? newFile();
       file.moved = true;
-      file.sensitive ||= Boolean(source?.sensitive) || isSensitiveSource(change.from, root);
-      if (source && source !== file) {
-        file.changes.push(...source.changes);
-        source.changes = [];
-      }
+      file.sensitive ||= isSensitiveName(change.from, root);
     }
+    file ??= newFile();
+    files.set(key, file);
     file.path = change.path;
+    file.names.add(change.path);
     file.changes.push(change);
   }
-  return [...files.values()].filter((f) => f.changes.length > 0).map((f) => {
+  return [...files.values()].map((f) => {
     const verdict = resolveAndClassify(f.path, { repoRoot: root });
+    const sensitive = f.sensitive || [...f.names].some((name) => name !== f.path && isSensitiveName(name, root));
     return {
       path: f.path,
       canonical: verdict.canonical,
-      category: f.sensitive ? 'sensitive' : verdict.category,
+      category: sensitive ? 'sensitive' : verdict.category,
       moved: f.moved,
       changes: f.changes,
     };

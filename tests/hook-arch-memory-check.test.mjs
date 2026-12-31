@@ -546,6 +546,19 @@ describe('the reminder reaches every host', () => {
     assert.match(r.stderr, /hook-host unavailable — legacy Claude path/);
   });
 
+  for (const [name, first] of [['broken', 'export const = ;'], ['outdated', "export const detectHookHost = () => 'claude-code';"]]) {
+    it(`a ${name} first library is passed over for the good second one`, () => {
+      const tree = hostTree({ hostLib: false });
+      copyLibClosure('scripts/lib/hook-host.mjs', path.join(tree.root, 'scripts', '.claude-skills', 'lib'));
+      fs.mkdirSync(path.join(tree.root, 'scripts', 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(tree.root, 'scripts', 'lib', 'hook-host.mjs'), first);
+      const r = runEvent(tree, HOSTS.copilot);
+      assert.equal(r.status, 0);
+      assert.match(deliveredText('copilot', r.stdout), /stubbedNeighbour/);
+      assert.equal(r.stderr, '');
+    });
+  }
+
   it('the launcher is silent and exits 0 when the Node file is missing', () => {
     const tree = hostTree();
     fs.rmSync(path.join(tree.root, '.claude', 'hooks', DIRECT.file), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
@@ -610,6 +623,14 @@ describe('the Node hook reads the prompt as the shell script did', () => {
   it('trailing Windows line ends are not part of the query', () => {
     const r = runHook(['--prompt', 'fix the thing\r\n\r\n', '--dry-run'], {}, DIRECT);
     assert.equal(r.stdout, 'INTENT_DETECTED: fix\nPROMPT_HEAD: fix the thing\n');
+  });
+
+  it('a 5 MB multibyte prompt is cut at whole characters', () => {
+    const r = spawnSync(process.execPath, [path.join(HOOKS_DIR, DIRECT.file), '--dry-run'], {
+      input: `fix ${'é'.repeat(2_600_000)}`, encoding: 'utf-8', timeout: 60000,
+      env: { ...process.env, ARCH_MEMORY_HOOK_DISABLE: '0', ...hermeticStoreEnv() },
+    });
+    assert.equal(r.stdout, `INTENT_DETECTED: fix\nPROMPT_HEAD: fix ${'é'.repeat(58)}\n`);
   });
 
   it('a byte limit that lands inside a character drops the character', () => {

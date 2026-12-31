@@ -112,7 +112,7 @@ async function deliver(event, text) {
     process.stderr.write('  [legacy-surface-advisory] hook-host unavailable — legacy Claude path\n');
   }
   // Write callback: process.exit() can end the process before piped stdout has flushed.
-  await new Promise((resolve) => process.stdout.write(out, resolve));
+  await new Promise((resolve, reject) => process.stdout.write(out, (err) => (err ? reject(err) : resolve())));
 }
 
 const SENTINEL_DIR = path.join(REPO_ROOT, '.audit', 'legacy-surface-advisory');
@@ -185,12 +185,16 @@ async function main() {
     return;   // the inspector is unavailable (partial checkout) — say nothing
   }
 
-  // Mark the session AFTER a successful inspection, so a transient failure does
-  // not silence the advisory for the rest of the session.
-  markAdvised(sessionId);
-  pruneSentinels();
-
-  if (inspection.overall === 'absent') return;                // silent when clean
+  // Mark the session only AFTER what was to be done succeeded (the inspection, and the delivery if there is something
+  // to say), so a transient failure does not silence the advisory for the rest of the session.
+  const settle = () => {
+    markAdvised(sessionId);
+    pruneSentinels();
+  };
+  if (inspection.overall === 'absent') {                      // silent when clean
+    settle();
+    return;
+  }
 
   const lines = describe(inspection);
   await deliver(
@@ -208,6 +212,7 @@ async function main() {
     + '>\n'
     + '> Advisory only; nothing is blocked. Silence it with `LEGACY_SURFACE_HOOK_DISABLE=1`.\n',
   );
+  settle();
 }
 
 main().then(() => process.exit(0)).catch(() => process.exit(0));

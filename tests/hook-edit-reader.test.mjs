@@ -226,6 +226,56 @@ describe('classifyEditedFiles', () => {
     assert.deepEqual([out[0].category, out[0].changes.length], [null, 2]);
   });
 
+  it('an in-repo folder whose name starts with two dots is not outside the repo', () => {
+    const dir = folder({ '..draft/a.mjs': '', 'b.mjs': '' });
+    // The folder itself is the root: only then does the relative path START with the two dots.
+    const category = (...args) => classifyEditedFiles([change(dir, ...args)], { repoRoot: dir })[0].category;
+    assert.equal(category('update', '..draft/a.mjs'), null);
+    assert.equal(category('move', 'b.mjs', '..draft/gone.mjs'), null);
+    assert.equal(category('move', 'b.mjs', '../outside.mjs'), 'sensitive');
+  });
+
+  it('a repo root reached through a link contains its own files', () => {
+    const dir = folder({ 'real/b.mjs': '', 'real/secrets/keep': '' });
+    const root = path.join(dir, 'root-link');
+    fs.symlinkSync(path.join(dir, 'real'), root, 'junction');
+    const moved = (from) => classifyEditedFiles([change(root, 'move', 'b.mjs', from)], { repoRoot: root })[0].category;
+    assert.equal(moved('a.mjs'), null);
+    assert.equal(moved('secrets/a.mjs'), 'sensitive');
+  });
+
+  it('an earlier spelling through a sensitive-named link taints the file, even when the last one is innocent', () => {
+    const dir = folder({ 'src/a.mjs': '' });
+    fs.symlinkSync(path.join(dir, 'src'), path.join(dir, 'secrets-link'), 'junction');
+    for (const order of [['secrets-link/a.mjs', 'src/a.mjs'], ['src/a.mjs', 'secrets-link/a.mjs']]) {
+      assert.deepEqual(verdicts(order.map((p) => change(dir, 'update', p))).map((v) => v[1]), [true], order.join());
+    }
+  });
+
+  it('a move takes its record with it: a new file at the old name starts fresh', () => {
+    const dir = folder({ 'secrets/keep': '', 'b.mjs': '', 'c.mjs': '' });
+    assert.deepEqual(verdicts([
+      change(dir, 'move', 'b.mjs', 'secrets/a.mjs'), change(dir, 'move', 'c.mjs', 'b.mjs'), change(dir, 'add', 'b.mjs'),
+    ]).sort(), [['b.mjs', false, false], ['c.mjs', true, true]]);
+  });
+
+  it('a move onto a file that was already edited keeps both sets of changes and its sensitivity', () => {
+    const dir = folder({ 'b.mjs': '', 'secrets/keep': '' });
+    const out = classifyEditedFiles([
+      change(dir, 'move', 'b.mjs', 'secrets/s.mjs'), change(dir, 'update', 'a.mjs'), change(dir, 'move', 'b.mjs', 'a.mjs'),
+    ], { repoRoot: REPO_ROOT });
+    assert.deepEqual(out.map((e) => [path.basename(e.path), e.category, e.changes.length]), [['b.mjs', 'sensitive', 3]]);
+  });
+
+  it('5,000 chained moves give one entry holding every change', () => {
+    const dir = folder({ 'm5000.mjs': '' });
+    const chain = Array.from({ length: 5000 }, (_, i) => change(dir, 'move', `m${i + 1}.mjs`, `m${i}.mjs`));
+    const started = performance.now();
+    const out = classifyEditedFiles(chain, { repoRoot: REPO_ROOT });
+    assert.ok(performance.now() - started < 60_000);
+    assert.deepEqual(out.map((e) => [path.basename(e.path), e.category, e.changes.length]), [['m5000.mjs', null, 5000]]);
+  });
+
   it('two spellings of one file are one entry where the file system says so', { skip: process.platform !== 'win32' }, () => {
     const dir = folder({ 'a.mjs': '' });
     assert.equal(classifyEditedFiles([change(dir, 'update', 'a.mjs'), change(dir, 'update', 'A.mjs')], { repoRoot: REPO_ROOT }).length, 1);
@@ -368,7 +418,7 @@ describe('syntax-check', () => {
     const started = Date.now();
     const r = hook('syntax-check.mjs', inDir(copilotPatch(addFiles(Object.fromEntries(names.map((n) => [n, 'x'])))), dir), { env: hang() });
     assert.ok(Date.now() - started < 9000);
-    assert.match(r.text, /^⚠ syntax-check: ran out of time; NOT checked: .*h00\.mjs/);
+    assert.match(r.text, /^⚠ syntax-check: did not finish; NOT checked: .*h00\.mjs/);
     assert.match(r.text, /h09\.mjs \(\+3 more\)$/);
   });
 
@@ -394,6 +444,16 @@ describe('syntax-check', () => {
     assert.equal(r.status, 0, r.stderr);
     assert.match(JSON.parse(r.stdout).additionalContext, /NOT checked: .*h1\.mjs.*h2\.mjs.*h3\.mjs/);
     assert.ok(ms < entry.timeout * 1000, `took ${ms} ms`);
+  });
+
+  it('a check that fails without a SyntaxError is no verdict: not checked, and silent in Claude Code', () => {
+    const preload = path.join(folder(), 'denied.cjs');
+    fs.writeFileSync(preload, "if (process.execArgv.includes('--check')) { require('node:fs').writeSync(2, 'Error: EACCES: permission denied\\n'); process.exit(1); }\n");
+    const env = { NODE_OPTIONS: `--require ${JSON.stringify(preload.split(path.sep).join('/'))}` };
+    const dir = folder({ 'one.mjs': 'export {};\n' });
+    const r = hook('syntax-check.mjs', inDir(copilotTool('Write', { path: 'one.mjs', file_text: 'x' }), dir), { env });
+    assert.match(r.text, /^⚠ syntax-check: did not finish; NOT checked: .*one\.mjs$/);
+    assert.equal(hook('syntax-check.mjs', claudeTool('Edit', { file_path: path.join(dir, 'one.mjs') }), { env }).stdout, '');
   });
 
   it('the override can only lower the limits', () => {
@@ -461,6 +521,22 @@ describe('synced-copy guard', () => {
       localTool('read_file', { filePath: SYNCED }), localTool('run_in_terminal', { command: `cat ${SYNCED}` }),
       localTool('create_file', { filePath: 'a.mjs', content: 'x' }),
     ]) assert.equal(guard(r, payload).stdout, '', payload.tool_name);
+  });
+
+  it('without a usable library: a VS Code edit that names no path is warned about, in the host shape', () => {
+    const r = root();
+    const lib = path.join(r, 'scripts', '.claude-skills', 'lib', 'hook-host.mjs');
+    for (const source of ['export const = ;', 'export const nothing = 1;']) {
+      fs.writeFileSync(lib, source);
+      assert.match(guard(r, copilotTool('Edit', { nothing: 1 })).out?.additionalContext ?? '', /NOT checked/);
+      assert.match(guard(r, localTool('create_file', null)).out?.systemMessage ?? '', /NOT checked/);
+      assert.match(guard(r, copilotTool('Edit', { path: SYNCED })).out?.additionalContext ?? '', /NOT checked/);
+      assert.equal(guard(r, copilotTool('Write', { path: 'a.mjs', file_text: 'x' })).stdout, '');
+      assert.equal(guard(r, localTool('read_file', {})).stdout, '');
+      assert.equal(guard(r, copilotTool('Bash', { command: 'x' })).stdout, '');
+      assert.equal(guard(r, claudeTool('Edit', {})).stdout, '');
+      assert.match(guard(r, claudeTool('Edit', { file_path: SYNCED })).out.systemMessage, /NOT checked/);
+    }
   });
 
   it('with a library that has no readToolEvent: a protected edit warns, a read and an ordinary edit stay silent', () => {

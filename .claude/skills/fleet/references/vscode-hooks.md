@@ -110,4 +110,7 @@ none of these hooks for it.
 - The VS Code window, 2026-12-31, Copilot harness: the same three results as Local. `chat.useClaudeHooks` was on for both
   runs, so whether Copilot needs it is not known.
 - The edit reader and the prompt hooks' JSON output (12-31) ran in the Copilot runtime, not yet in the window.
-- Not tested: the Claude harness in the window, Windows without Git installed, macOS.
+- The Claude Code extension in the window (2.1.358, 2026-12-31, hooks before the edit reader): a protected edit and a `grep` command
+  were refused; the quick-fix message was shown to the person, and the model did not receive it.
+- VS Code's own Claude chat: not verified live. It listed no models under a claude.ai subscription sign-in.
+- Not tested: Windows without Git installed, macOS.
