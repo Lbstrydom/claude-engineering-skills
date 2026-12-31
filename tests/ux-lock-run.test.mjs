@@ -23,6 +23,7 @@ import {
 import { valueAfterFlagAt } from '../scripts/ux-lock-run.mjs';
 import { gitFixtureEnv } from './helpers/fixtures.mjs';
 import { airGapDbUrl } from './helpers/air-gap.mjs';
+import { retrySync } from '../scripts/lib/retry-transient-fs.mjs';
 
 airGapDbUrl(); // the CLI cases below reach the recording step; none may touch the audit store
 
@@ -260,20 +261,10 @@ describe('mapCriteriaToItems — every expected criterion accounted for', () => 
 
 // ── CLI argument validation ─────────────────────────────────────────────────
 
-/**
- * The environment for a CLI run that can reach the REAL Playwright runner. In a GitHub PR job (`GITHUB_ACTIONS` set) Playwright runs
- * `git fetch origin <PR base> --depth=1` in its cwd, which here is the shared checkout: that left it shallow, and a suite reading its
- * history in parallel then failed (flake a64c1d9e0b7f, docs/research/shard4-sync-prior-orphan-unreproduced.md).
- */
-function withoutGithubCi(env) {
-  const { GITHUB_ACTIONS: _ci, ...rest } = env;
-  return rest;
-}
-
 function runCli(args) {
   try {
     const out = execFileSync(process.execPath, ['scripts/ux-lock-run.mjs', ...args], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: withoutGithubCi(process.env),
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     });
     return { stdout: out, status: 0 };
   } catch (err) {
@@ -338,7 +329,7 @@ import { insertRunRowWithPolicyFallback } from '../scripts/lib/store/plans-ship.
 function runCliFull(args) {
   try {
     const out = execFileSync(process.execPath, ['scripts/ux-lock-run.mjs', ...args], {
-      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: withoutGithubCi(process.env),
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     });
     return { stdout: out, stderr: '', status: 0 };
   } catch (err) {
@@ -421,21 +412,20 @@ describe('ux-lock-run CLI — a GitHub PR job must not make the checkout shallow
     fs.writeFileSync(event, JSON.stringify({ pull_request: { title: 't', number: 1, base: { sha: git(checkout, 'rev-parse', 'HEAD~1') } } }));
     return { checkout, prJobEnv: { ...gitFixtureEnv(), GITHUB_ACTIONS: 'true', GITHUB_EVENT_PATH: event }, isShallow: () => git(checkout, 'rev-parse', '--is-shallow-repository') };
   };
-  const reachPlaywright = (checkout, env) => {
-    const spec = tmpSpec(`import { test } from '@playwright/test';\ntest('x', async () => {});\n`);
-    return spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'ux-lock-run.mjs'), 'spec', '--spec', spec, '--no-register'], { cwd: checkout, encoding: 'utf8', env });
-  };
+  const PASSING_SPEC = `import { test } from 'playwright/test';\ntest('x', async () => {});\n`;
 
-  it('CONTROL: with the PR job variables, the real Playwright does make a full checkout shallow', (t) => {
+  it('CONTROL: run directly with the PR job variables, the real Playwright does make a full checkout shallow', (t) => {
     const { checkout, prJobEnv, isShallow } = makeCheckout(t);
     assert.equal(isShallow(), 'false', 'precondition: the checkout starts with full history');
-    const r = reachPlaywright(checkout, prJobEnv);
-    assert.equal(isShallow(), 'true', `Playwright no longer fetches with --depth=1: withoutGithubCi can go. stderr: ${r.stderr}`);
+    fs.writeFileSync(path.join(checkout, 'x.spec.js'), PASSING_SPEC);
+    const r = spawnSync(process.execPath, [resolvePlaywrightCli(repoRoot), 'test', 'x.spec.js', '--reporter=line'], { cwd: checkout, encoding: 'utf8', env: prJobEnv });
+    assert.equal(isShallow(), 'true', `Playwright no longer fetches with --depth=1: withoutPrBaseFetch can go. ${r.stdout}${r.stderr}`);
   });
 
-  it('the environment this file gives the CLI leaves the history complete', (t) => {
+  it('the same job through ux-lock-run leaves the history complete', (t) => {
     const { checkout, prJobEnv, isShallow } = makeCheckout(t);
-    const r = reachPlaywright(checkout, withoutGithubCi(prJobEnv));
+    const spec = tmpSpec(PASSING_SPEC);
+    const r = spawnSync(process.execPath, [path.join(repoRoot, 'scripts', 'ux-lock-run.mjs'), 'spec', '--spec', spec, '--no-register'], { cwd: checkout, encoding: 'utf8', env: prJobEnv });
     // A CLI that stopped before Playwright could not have fetched anything: only a parsed Playwright report gives `ok` and `specs`.
     const json = lastJson(r.stdout);
     assert.equal(json?.ok, true, r.stdout + r.stderr);
@@ -443,6 +433,92 @@ describe('ux-lock-run CLI — a GitHub PR job must not make the checkout shallow
     assert.equal(json.cloud, false, 'a throwaway checkout must never reach the audit store');
     assert.equal(isShallow(), 'false');
   });
+});
+
+describe('runPlaywrightJson — the GitHub event the child gets', () => {
+  const PR = { pull_request: { number: 7, title: 't', base: { sha: 'abc123', ref: 'main' } } };
+
+  /** What the child sees in a job whose event payload is `payload` (a string is written as is). `relative`: name the event by file name, run in its folder. */
+  const childSees = (t, payload, { relative = false, breakTmp = false, eventIsMissing = false, onSpawn = null, onResult = null } = {}) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uxlock-event-'));
+    const event = path.join(dir, 'event.json');
+    const written = typeof payload === 'string' ? payload : JSON.stringify(payload);
+    fs.writeFileSync(event, written);
+    const keys = ['GITHUB_ACTIONS', 'GITHUB_EVENT_PATH', 'TMPDIR', 'TEMP', 'TMP'];
+    const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+    const restore = () => { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
+    t.after(() => { restore(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
+    Object.assign(process.env, { GITHUB_ACTIONS: 'true', GITHUB_EVENT_PATH: relative ? 'event.json' : event });
+    if (breakTmp) { const none = path.join(dir, 'no-such-dir'); Object.assign(process.env, { TMPDIR: none, TEMP: none, TMP: none }); }
+    if (eventIsMissing) process.env.GITHUB_EVENT_PATH = path.join(dir, 'gone.json');
+    let seen = null;
+    const result = runPlaywrightJson({
+      specPaths: ['x.spec.js'], cwd: relative ? dir : repoRoot, _resolveCli: resolvableCli,
+      _spawn: (_bin, _args, { cwd, env }) => {
+        if (onSpawn) { onSpawn(env); return { status: 0, stderr: '' }; }
+        const file = env.GITHUB_EVENT_PATH;
+        seen = { actions: env.GITHUB_ACTIONS, file, text: file !== undefined && fs.existsSync(path.resolve(cwd, file)) ? fs.readFileSync(path.resolve(cwd, file), 'utf8') : null };
+        return { status: 0, stderr: '' };
+      },
+    });
+    restore();
+    if (!onSpawn) assert.ok(seen, 'precondition: the child was started');
+    onResult?.(result);
+    assert.equal(fs.readFileSync(event, 'utf8'), written, 'the job\'s own event file is never rewritten');
+    return { ...seen, event };
+  };
+
+  /** A run whose event copy turns into a non-empty folder while Playwright "runs", so removing it as a file fails. */
+  const runWithStuckCopy = (t, onStuck, throws) => {
+    let result = null;
+    childSees(t, PR, {
+      onSpawn: (env) => {
+        const file = env.GITHUB_EVENT_PATH;
+        retrySync(() => fs.rmSync(file));
+        fs.mkdirSync(path.join(file, 'held'), { recursive: true });
+        onStuck(file);
+        if (throws) throw new Error('spawn blew up');
+        fs.writeFileSync(env.PLAYWRIGHT_JSON_OUTPUT_NAME, JSON.stringify(FIXTURE_REPORT));
+      },
+      onResult: (r) => { result = r; },
+    });
+    return result;
+  };
+
+  for (const relative of [false, true]) {
+    it(`a PR payload (${relative ? 'relative' : 'absolute'} path): the child reads a copy without base.sha, removed after the run`, (t) => {
+      const seen = childSees(t, PR, { relative });
+      assert.deepEqual(JSON.parse(seen.text), { pull_request: { number: 7, title: 't', base: { ref: 'main' } } });
+      assert.equal(seen.actions, 'true');
+      assert.equal(fs.existsSync(seen.file), false);
+    });
+  }
+
+  it('a copy that cannot be written leaves the child with no event, never with the sha', (t) => {
+    const seen = childSees(t, PR, { breakTmp: true });
+    assert.equal(seen.file, undefined);
+  });
+
+  it('an event file that cannot be read is withheld: the child might still manage to read it', (t) => {
+    assert.equal(childSees(t, PR, { eventIsMissing: true }).file, undefined);
+  });
+
+  for (const throws of [false, true]) {
+    it(`a copy that cannot be removed does not replace the outcome of ${throws ? 'a spawn that threw' : 'the run'}`, (t) => {
+      let stuck = null;
+      t.after(() => stuck && fs.rmSync(stuck, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+      const result = runWithStuckCopy(t, (file) => { stuck = file; }, throws);
+      assert.equal(result.status, throws ? RUN_STATUS.SPAWN_FAILED : RUN_STATUS.OK);
+      assert.ok(fs.existsSync(stuck), 'precondition: the removal really failed');
+    });
+  }
+
+  for (const [name, payload] of [['a push payload', { ref: 'refs/heads/main' }], ['an unreadable payload', 'not json'], ['a null payload', 'null']]) {
+    it(`${name}: the event path is passed on, since Playwright fetches nothing for it`, (t) => {
+      const seen = childSees(t, payload);
+      assert.equal(seen.file, seen.event);
+    });
+  }
 });
 
 describe('insertRunRowWithPolicyFallback — 42703-only discrimination', () => {
