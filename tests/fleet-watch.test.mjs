@@ -173,7 +173,9 @@ describe('--id', () => {
     const w = world();
     const start = await w.snapshot({ '--id': ['late'] });
     w.onSleep = (t) => { if (t === T0 + 40 * MIN) w.ready('late'); };
-    const r = await w.wait(start.cursor, { '--id': ['late'] });
+    const missing = await w.wait(start.cursor, { '--id': ['late'] });
+    assert.deepEqual(named(missing.fresh), ['unregistered:late'], 'first it says the worker has not claimed');
+    const r = await w.wait(missing.cursor, { '--id': ['late'] });
     assert.equal(r.outcome, 'changed');
     assert.deepEqual(named(r.fresh), ['ready:late']);
     assert.equal(w.now(), T0 + 40 * MIN);
@@ -182,9 +184,11 @@ describe('--id', () => {
   it('a named worker that never claims keeps the watch open, and the time limit lists it as "no record yet"', async () => {
     const w = world();
     const start = await w.snapshot({ '--id': ['ghost'] });
-    const r = await w.wait(start.cursor, { '--id': ['ghost'] });
+    const missing = await w.wait(start.cursor, { '--id': ['ghost'] });
+    const from = w.now();
+    const r = await w.wait(missing.cursor, { '--id': ['ghost'] });
     assert.equal(r.outcome, 'limit');
-    assert.equal(w.now(), T0 + 60 * MIN);
+    assert.equal(w.now(), from + 60 * MIN);
     assert.deepEqual(r.pending, ['ghost']);
     assert.match(r.text, /no record yet: ghost/);
   });
@@ -221,6 +225,7 @@ describe('the watch ends by itself', () => {
   it('time limit: "limit" at --minutes, and the next command repeats --id and --minutes', async () => {
     const w = world();
     w.put('a');
+    w.put('b');
     const start = await w.snapshot({ '--id': ['a', 'b'], '--minutes': '5' });
     const r = await w.wait(start.cursor, { '--id': ['a', 'b'], '--minutes': '5' });
     assert.equal(r.outcome, 'limit');
@@ -374,5 +379,21 @@ describe('a named worker that never registers', () => {
     const again = await w.wait(r.cursor, { '--id': ['ghost'], '--minutes': '10' });
     assert.equal(again.outcome, 'limit');
     assert.deepEqual(again.fresh, []);
+  });
+});
+
+describe('the unregistered grace survives re-arming', () => {
+  it('counts from the first read across short waits', async () => {
+    const w = world();
+    let cursor = (await w.snapshot({ '--id': ['ghost'] })).cursor;
+    const start = w.now();
+    let r;
+    for (let i = 0; i < 5; i += 1) {
+      r = await w.wait(cursor, { '--id': ['ghost'], '--minutes': '2' });
+      cursor = r.cursor;
+      if (r.outcome === 'changed') break;
+    }
+    assert.equal(r.outcome, 'changed');
+    assert.ok(w.now() - start <= 6 * MIN);
   });
 });

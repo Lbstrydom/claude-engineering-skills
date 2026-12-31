@@ -27,17 +27,23 @@ export const UNREGISTERED_GRACE_MS = 5 * 60_000;
 const BAD_POLLS = 3;
 /** `ci`, `train` and `external` waits have their own signals. */
 const WAITS_SHOWN = new Set(['session', 'human']);
-const CURSOR_RE = /^w1(\.[0-9a-f]{12})*$/;
+// `p<key>-<seconds>` = a named id with no record, and when it was first seen so.
+const CURSOR_RE = /^w1(\.[0-9a-f]{12}|\.p[0-9a-f]{12}-[0-9]+)*$/;
 
 const keyOf = (parts) => crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
 
 /** @returns {Set<string>} the item keys a cursor holds. A malformed cursor is a usage error, never an empty one. */
 export function parseCursor(cursor) {
   if (!CURSOR_RE.test(cursor)) throw new ArgvError(`fleet watch: --after ${JSON.stringify(cursor)} is not a cursor this command printed; run it without --after to get one`);
-  return new Set(cursor.split('.').slice(1));
+  return new Set(cursor.split('.').slice(1).filter((t) => !t.startsWith('p')));
 }
 
-export const formatCursor = (items) => ['w1', ...new Set(items.map((i) => i.key))].join('.');
+/** @returns {Map<string, number>} item key → epoch ms a pending id was first seen. */
+const pendingSince = (cursor) => new Map(cursor.split('.').slice(1).filter((t) => t.startsWith('p'))
+  .map((t) => t.slice(1).split('-')).map(([key, seconds]) => [key, Number(seconds) * 1000]));
+
+export const formatCursor = (items, since = new Map()) => ['w1', ...new Set(items.map((i) => i.key)),
+  ...[...since].map(([key, ms]) => `p${key}-${Math.floor(ms / 1000)}`)].join('.');
 
 /**
  * PURE. What needs the coordinator now.
@@ -123,7 +129,10 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
   };
 
   const report = (outcome, a) => {
-    const next = formatCursor(a.items);
+    const shown = new Set(a.items.map((i) => i.key));
+    const since = new Map(a.pending.map((id) => keyOf(['unregistered', id])).filter((key) => !shown.has(key))
+      .map((key) => [key, firstSeen.get(key) ?? (waiting ? started : ctx.now.getTime())]));
+    const next = formatCursor(a.items, since);
     const command = nextCommand(next);
     const fresh = new Set(a.fresh);
     const nobody = nobodyLeft(a, ids);
@@ -141,6 +150,7 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
 
   const started = waiting ? clock() : 0;
   const deadline = waiting ? started + minutes * 60_000 : 0;
+  const firstSeen = waiting ? pendingSince(flags['--after']) : new Map();
   let badPolls = 0;
   let quietSince = null;
   for (;;) {
@@ -154,7 +164,7 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       for (const id of a.pending) {
         const item = { kind: 'unregistered', id, key: keyOf(['unregistered', id]) };
         const seen = cursor.has(item.key);
-        if (!seen && now - started < UNREGISTERED_GRACE_MS) continue;
+        if (!seen && now - (firstSeen.get(item.key) ?? started) < UNREGISTERED_GRACE_MS) continue;
         a.items.push(item);
         if (!seen) a.fresh.push(item);
       }

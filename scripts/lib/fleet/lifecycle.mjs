@@ -55,13 +55,14 @@ export function cmdRelease(ctx, flags) {
   const id = selfId(ctx, flags);
   const target = flags['--abandoned'] ? 'abandoned' : 'done';
   const evidence = lastLiveMerged(ctx, id);
-  const unlanded = target === 'done' ? unlandedReady(ctx, id) : null;
+  const checked = target === 'done' ? checkReady(ctx, id) : null;
   const tx = transact(ctx.dir, (t) => {
     const cur = t.sessions.find((s) => s.id === id);
     if (!cur) return { missing: true };
     // An already-retired session re-runs the follow-on step: that is the repair for a lease step that failed (idempotent).
     if (isTerminalState(cur.state)) return { already: cur, workGone: afterRetire(ctx, t, id, cur.state === 'done' && evidenceHolds(ctx, cur, evidence)) };
-    if (target === 'done' && cur.state === 'ready' && unlanded && cur.gen === unlanded.gen && cur.rev === unlanded.rev) return { unlanded: true };
+    // A ready session is retired only on evidence about THIS record and branch tip: anything newer is refused.
+    if (target === 'done' && cur.state === 'ready' && !(checked?.safe && checked.gen === cur.gen && checked.rev === cur.rev && checked.tip === branchTip(ctx, cur))) return { unlanded: true };
     const clear = target === 'done' && evidenceHolds(ctx, cur, evidence);
     const record = retireSession(t, cur, target, ctx);
     return { record, workGone: afterRetire(ctx, t, id, clear) };
@@ -197,16 +198,28 @@ function lastLiveMerged(ctx, id) {
   } catch (e) { return { ok: false, why: `merged evidence could not be read (${e.message})` }; }
 }
 
+const branchTip = (ctx, session) => {
+  const branch = session.source?.kind === 'branch' ? session.source.branch : null;
+  const tip = branch ? runGit(['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`], ctx.cwd) : null;
+  return tip?.ok ? tip.stdout.trim() : null;
+};
+
 /**
- * A `ready` session whose commits are known to be ahead of the base and not merged: its `{gen, rev}`, else `null`.
- * Releasing one would mark it done and take it out of the landing order. An unreadable branch is not refused.
+ * May `release` retire this ready session? Releasing marks it done and takes it out of the landing order, so an existing
+ * branch must be known to have nothing left to land. No local branch (PR session, or deleted) has nothing to protect.
+ * @returns {{safe: boolean, gen: number, rev: number, tip: string|null}}
  */
-function unlandedReady(ctx, id) {
+export function releaseSafety(session, item, tip) {
+  const safe = tip === null || item?.ahead === 0 || item?.merged?.merged === true;
+  return { safe, gen: session.gen, rev: session.rev, tip };
+}
+
+function checkReady(ctx, id) {
   const mine = readSessions(ctx.dir).sessions.find((s) => s.id === id);
   if (mine?.state !== 'ready') return null;
+  const tip = branchTip(ctx, mine);
   const item = buildStatusFrom(gatherFacts({ cwd: ctx.cwd, config: ctx.config, now: ctx.now, env: ctx.env, cmd: ctx.cmd })).items.find((i) => i.id === id);
-  if (!(item?.ahead > 0) || item.merged?.merged === true) return null;
-  return { gen: mine.gen, rev: mine.rev };
+  return releaseSafety(mine, item, tip);
 }
 
 /** Does pre-lock merged evidence still describe THIS record and the branch tip as it is now (read locally, under the lock)? */

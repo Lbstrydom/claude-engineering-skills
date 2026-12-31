@@ -11,7 +11,8 @@
  * STALE means "no progress observed within the run's own declared cadence", not
  * "stopped": a wrapper killed by SIGKILL writes no `end`, and its child may
  * survive. The verdict therefore carries `childAlive` from a pid probe so a hung
- * run and a dead one can be told apart.
+ * run and a dead one can be told apart. When the wrapper AND the child are both
+ * provably gone on the computer that wrote the journal, STALE is immediate.
  *
  * Journals live in `<git-common-dir>/audit-loop/runs/` so a run launched from a
  * pinned fixture worktree is visible from every checkout. Outside git only, the
@@ -23,6 +24,7 @@
  * @module scripts/lib/run-heartbeat
  */
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from './child-process.mjs';
 
@@ -36,6 +38,9 @@ export const LIST_ENDED_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 export const BEAT_THROTTLE_MS = 5000;
 export const MIN_STALE_AFTER_SEC = 15;
 export const STATES = Object.freeze(['RUNNING', 'STALE', 'ENDED_OK', 'ENDED_FAILED', 'UNKNOWN']);
+
+/** Whose pids a journal names: WSL and containers share a name or a disk, not a process table. */
+const HOST_ID = `${os.hostname()}|${process.platform}`;
 
 /** @returns {{ok:true}|{ok:false, reason:string}} */
 export function validateRunId(runId) {
@@ -160,7 +165,7 @@ export function startRun(dir, { runId, staleAfterSec, pid = process.pid, note, n
   fs.mkdirSync(path.dirname(p), { recursive: true });
   refuseSymlink(p);
   try {
-    fs.writeFileSync(p, line({ runId, kind: 'start', staleAfterSec, pid, ...(note ? { note } : {}) }, now), { flag: 'wx' });
+    fs.writeFileSync(p, line({ runId, kind: 'start', staleAfterSec, pid, host: HOST_ID, ...(note ? { note } : {}) }, now), { flag: 'wx' });
   } catch (err) {
     if (err?.code === 'EEXIST') throw new Error(`run id "${runId}" is already in use (${p}): that run exists, so read it with "check --run-id ${runId}"; only a retry of a failed run takes a new id`);
     throw err;
@@ -269,12 +274,22 @@ export function assessJournal(parsed, { now = Date.now(), staleAfterSec, pidAliv
     const childAlive = childPid ? pidAlive(childPid) : 'unknown';
     return { state: 'STALE', reason: `no heartbeat for ${common.ageSec}s (stale after ${cadence}s)`, staleAfterSec: cadence, childAlive, ...common };
   }
+  // A closed editor kills wrapper and child together and no `end` is written. A reused pid reads alive: today's answer.
+  if (parsed.start.host === HOST_ID && childPid && pidAlive(parsed.start.pid) === false && pidAlive(childPid) === false) {
+    return { state: 'STALE', reason: `its recorded processes are gone with no end record (last heartbeat ${common.ageSec}s ago)`, processesGone: true, staleAfterSec: cadence, childAlive: false, ...common };
+  }
   return { state: 'RUNNING', reason: `last heartbeat ${common.ageSec}s ago`, staleAfterSec: cadence, ...common };
 }
 
 /** Read + assess one run by id. */
 export function checkRun(dir, runId, opts = {}) {
-  return assessJournal(readJournal(journalPath(dir, runId)), opts);
+  return assessFile(journalPath(dir, runId), opts);
+}
+
+function assessFile(p, opts) {
+  const verdict = assessJournal(readJournal(p), opts);
+  // The wrapper may have written `end` and exited between the read and the pid probe: read once more.
+  return verdict.processesGone ? assessJournal(readJournal(p), opts) : verdict;
 }
 
 /**
@@ -311,7 +326,7 @@ export function listRuns(dir, { now = Date.now(), pidAlive = defaultPidAlive } =
   for (const name of names.filter((n) => n.endsWith('.jsonl')).sort()) {
     const runId = name.slice(0, -'.jsonl'.length);
     if (!validateRunId(runId).ok) continue;
-    const verdict = assessJournal(readJournal(path.join(dir, name)), { now, pidAlive });
+    const verdict = assessFile(path.join(dir, name), { now, pidAlive });
     if (verdict.state.startsWith('ENDED') && Number.isFinite(Date.parse(verdict.lastTs))
       && now - Date.parse(verdict.lastTs) > LIST_ENDED_MAX_AGE_MS) continue;
     runs.push({ ...verdict, runId });

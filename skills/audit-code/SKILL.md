@@ -46,7 +46,7 @@ Check plan, helpers, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure C
 
 ## Step 0.5 — Symbol catalogue (--scope=full only)
 
-**Read `references/symbol-catalogue.md` first.** Never fail the run.
+**Before it, read `references/symbol-catalogue.md`.** Never fail the run.
 
 ## Step 1 — Scope
 
@@ -56,7 +56,7 @@ Check plan, helpers, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure C
 
 ## Step 2 — Run Code Audit
 
-Round 1 — **pass the chosen `$SCOPE`; do not hardcode `diff` here**. Unrelated changes in the tree: `--files`.
+Round 1 — **pass the chosen `$SCOPE`; do not hardcode `diff` here**. Unrelated tree changes: `--files`.
 
 ```bash
 SCOPE=diff   # or plan / full, as chosen in Step 1
@@ -119,7 +119,7 @@ All findings, before Step 4. Dismissing one with `_priorRuling` needs `sameConce
 
 ## Step 3.5b — Outcomes
 
-Automatic; `[finalize] WARN`, other hosts or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**
+Automatic; `[finalize] WARN`, non-Claude-Code or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**
 
 ## Step 3.6 — Debt Capture
 

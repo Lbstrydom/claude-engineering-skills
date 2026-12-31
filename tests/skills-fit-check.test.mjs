@@ -461,3 +461,32 @@ describe('detectShape — plain Node app that serves HTML', () => {
     assert.equal(p.hasHttpBoundary, true);
   });
 });
+
+describe('detectShape — plain Node web evidence is not over-read', () => {
+  const make = (files) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fit-web2-'));
+    after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+    for (const [rel, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), body);
+    }
+    return detectShape(dir);
+  };
+  const pkg = (start) => JSON.stringify({ name: 'x', scripts: { start } });
+  it('a TCP server is not an HTTP boundary', () => {
+    const p = make({ 'package.json': pkg('node server.js'), 'server.js': "const net = require('net'); net.createServer(() => {});" });
+    assert.equal(p.hasHttpBoundary, false);
+  });
+  it('text/html only in a comment is not a UI', () => {
+    const p = make({ 'package.json': pkg('node server.js'), 'server.js': "const http = require('http');\n// never text/html\nhttp.createServer((q, r) => r.end('{}'));" });
+    assert.equal(p.hasUiRoutes, false);
+  });
+  it('finds a quoted entry point behind a preload', () => {
+    const p = make({ 'package.json': pkg('node -r ./setup.cjs "src/web.js"'), 'setup.cjs': '', 'src/web.js': "import { createServer } from 'node:http';\ncreateServer((q, r) => r.setHeader('content-type', 'text/html'));" });
+    assert.equal(p.hasUiRoutes, true);
+  });
+  it('an Obsidian plugin with a public/index.html stays without UI routes', () => {
+    const p = make({ 'package.json': pkg('x'), 'manifest.json': '{"minAppVersion":"1.0.0"}', 'public/index.html': '' });
+    assert.equal(p.hasUiRoutes, false);
+  });
+});

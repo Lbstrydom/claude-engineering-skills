@@ -16,7 +16,8 @@
  * child pid, beats on child output (at most one per 5 s), forwards SIGINT/SIGTERM,
  * and writes `end` with the child's exit code, which it also exits with. A wrapper
  * killed uncatchably writes no `end` and its child may survive — the journal then
- * reads STALE and `check` reports whether the child pid is still alive.
+ * reads STALE and `check` reports whether the child pid is still alive. When both pids are dead on the computer that
+ * wrote the journal, it reads STALE at once, without waiting out the cadence.
  *
  * `watch` prints one line per state change and EXITS on a terminal state
  * (ENDED_OK, ENDED_FAILED, STALE, UNKNOWN). Arm it with Claude Code's Monitor (or

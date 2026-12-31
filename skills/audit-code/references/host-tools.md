@@ -99,6 +99,9 @@ node scripts/run-heartbeat.mjs check --run-id SID-r1-a1
 | `ENDED_OK` with the result file | read it |
 | `ENDED_FAILED`, or `ENDED_OK` without the file | show the log's last lines. A retry is the same round with the next attempt (`-a2`); say it may cost again |
 | `STALE`, `UNKNOWN` | never healthy and never "start again": show the state and process id, and ask |
+| `STALE`, `processes are gone` | the run is dead. Its id stays used: retry the round as `-a2`, and first say from its log whether it had paid (a run still waiting for a free processor had not) |
+
+Closing a window leaves the audit running; quitting VS Code (File, Exit) stops it (obs 12-31).
 
 Start the next round only when this one has a readable result file and its ledger entries are written. Move a half-written
 file aside.

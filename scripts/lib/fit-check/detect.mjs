@@ -87,7 +87,7 @@ export function detectShape(cwd = process.cwd()) {
   }
 
   // A plain Node app has no framework marker: judge its web surface by what is in the repo.
-  const node = readPkg(cwd) ? nodeWebEvidence(cwd) : { server: false, html: false };
+  const node = readPkg(cwd) && framework !== 'obsidian-plugin' ? nodeWebEvidence(cwd) : { server: false, html: false };
   const hasUiRoutes = ['nextjs', 'remix', 'astro', 'sveltekit', 'nuxt', 'vite-spa'].includes(framework) || node.html;
   const hasHttpBoundary =
     hasUiRoutes || node.server ||
@@ -213,19 +213,29 @@ function pickFramework(cwd) {
   return null;
 }
 
-/** `server`: the start file creates an HTTP server. `html`: a static index page, or that server answers HTML. */
+/** The files `scripts.start` hands to `node`: not preload modules, quotes stripped, extension optional. */
+function startFiles(start) {
+  const tokens = String(start ?? '').split(/\s+/).map((t) => t.replace(/^["']|["']$/g, ''));
+  const from = tokens.indexOf('node');
+  if (from < 0) return [];
+  const rest = tokens.slice(from + 1).filter((t, i, all) => !t.startsWith('-') && !/^(-r|--require|--import|--loader)$/.test(all[i - 1] ?? ''));
+  return rest.slice(0, 1).flatMap((t) => [t, `${t}.js`]);
+}
+
+/** `server`: a candidate start file creates an HTTP server. `html`: a static index page, or that server answers HTML. */
 function nodeWebEvidence(cwd) {
   const pkg = readPkg(cwd);
-  const fromStart = /\bnode\s+(?:--?\S+\s+)*([\w./-]+\.[cm]?js)\b/.exec(pkg?.scripts?.start ?? '')?.[1];
-  const candidates = [fromStart, pkg?.main, 'server.js', 'server.mjs', 'app.js', 'index.js', 'src/server.js', 'src/index.js'];
+  const candidates = [...startFiles(pkg?.scripts?.start), pkg?.main, 'server.js', 'server.mjs', 'app.js', 'index.js', 'src/server.js', 'src/index.js'];
   let server = false;
   let html = existsAny(cwd, ['public/index.html']);
   for (const rel of new Set(candidates.filter((c) => typeof c === 'string'))) {
     const full = path.resolve(cwd, rel);
     if (path.relative(cwd, full).startsWith('..')) continue;
     let body;
-    try { body = readHeadOf(full, 64 * 1024); } catch { continue; }
-    if (!/\bcreateServer\s*\(/.test(body)) continue;
+    try { body = readHeadOf(full, 64 * 1024).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ''); } catch { continue; }
+    const http = /\bhttps?\s*\.\s*createServer\s*\(/.test(body)
+      || (/['"](?:node:)?https?['"]/.test(body) && /\bcreateServer\s*\(/.test(body));
+    if (!http) continue;
     server = true;
     if (/text\/html/.test(body)) html = true;
   }

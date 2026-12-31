@@ -298,3 +298,53 @@ describe('round-1 audit fixes', () => {
     assert.equal(checkRun(d, 'sc').state, 'ENDED_OK');
   });
 });
+
+describe('both recorded processes gone ⇒ STALE at once', () => {
+  const dead = () => false;
+  const journal = (startExtra = {}) => {
+    const d = tmp();
+    startRun(d, { runId: 'r', staleAfterSec: 900, pid: 111, now: T0 });
+    appendRun(d, { runId: 'r', kind: 'beat', childPid: 222, now: T0 + 1000 });
+    const p = journalPath(d, 'r');
+    const [first, ...rest] = fs.readFileSync(p, 'utf-8').split('\n');
+    fs.writeFileSync(p, [JSON.stringify({ ...JSON.parse(first), ...startExtra }), ...rest].join('\n'));
+    return d;
+  };
+  const at = { now: T0 + 50_000 };
+  test('wrapper and child dead ⇒ STALE, not RUNNING', () => {
+    const v = checkRun(journal(), 'r', { ...at, pidAlive: dead });
+    assert.equal(v.state, 'STALE');
+    assert.equal(v.childAlive, false);
+    assert.match(v.reason, /processes are gone/);
+  });
+  test('one alive (or a reused pid), unknown liveness, or another machine ⇒ unchanged', () => {
+    assert.equal(checkRun(journal(), 'r', { ...at, pidAlive: (p) => p === 111 }).state, 'RUNNING');
+    assert.equal(checkRun(journal(), 'r', { ...at, pidAlive: (p) => p === 222 }).state, 'RUNNING');
+    assert.equal(checkRun(journal(), 'r', { ...at, pidAlive: () => 'unknown' }).state, 'RUNNING');
+    assert.equal(checkRun(journal({ host: 'elsewhere|linux' }), 'r', { ...at, pidAlive: dead }).state, 'RUNNING');
+    assert.equal(checkRun(journal({ host: undefined }), 'r', { ...at, pidAlive: dead }).state, 'RUNNING');
+  });
+  test('real processes: kill wrapper and child, then check exits 3', async () => {
+    const d = tmp();
+    const wrapper = spawn(process.execPath, [CLI, 'run', '--run-id', 'k', '--stale-after', '900', '--dir', d, '--', process.execPath, '-e', 'setTimeout(()=>{}, 60000)'], { stdio: 'ignore' });
+    let childPid;
+    for (let i = 0; i < 200 && !childPid; i += 1) {
+      await new Promise((r) => setTimeout(r, 100));
+      childPid = readJournal(journalPath(d, 'k')).entries.find((e) => e.childPid)?.childPid;
+    }
+    assert.ok(childPid, 'child pid recorded');
+    const gone = new Promise((r) => wrapper.on('exit', r));
+    wrapper.kill('SIGKILL');
+    try { process.kill(childPid, 'SIGKILL'); } catch { /* already gone */ }
+    await gone;
+    let out;
+    for (let i = 0; i < 50; i += 1) {
+      out = spawnSync(process.execPath, [CLI, 'check', '--run-id', 'k', '--dir', d], { encoding: 'utf-8' });
+      if (out.status !== 0) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(out.status, 3, out.stdout);
+    assert.match(out.stdout, /STALE.*processes are gone/);
+    fs.rmSync(d, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  });
+});
