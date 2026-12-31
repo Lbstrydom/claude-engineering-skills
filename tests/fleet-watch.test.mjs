@@ -3,12 +3,12 @@
  * (written through the registry's own schema); the clock and the sleep are fakes, so nothing here waits.
  */
 import { describe, it, after } from 'node:test';
+import { git } from './helpers/git.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  cleanupFleetRoots, fleetDirOf, makeFleetRepo, runFleet, scrubbedEnv, tmpRoot, writeFile,
-} from './helpers/fleet-repo.mjs';
+  cleanupFleetRoots, fleetDirOf, makeFleetRepo, runFleet, scrubbedEnv, tmpRoot, writeFile, commitFile } from './helpers/fleet-repo.mjs';
 import { isoOfMs } from './helpers/fixtures.mjs';
 import { readSessions, transact } from '../scripts/lib/fleet/registry.mjs';
 import { cmdWatch, formatCursor, IDLE_QUIET_MS } from '../scripts/lib/fleet/watch.mjs';
@@ -324,6 +324,9 @@ describe('through the CLI', () => {
     return e;
   };
   const run = (args, extra) => runFleet(args, { cwd: fx.repo, env: env(extra) });
+  // `ready` needs a commit the base lacks.
+  git(['checkout', '-q', '-b', 'work'], fx.repo);
+  commitFile(fx.repo, 'a.txt', 'work\n');
   const claimed = run(['claim', '--id', 'main', '--intent', 'x', '--paths', 'a.txt']);
   const marked = run(['ready', '--id', 'main']);
 

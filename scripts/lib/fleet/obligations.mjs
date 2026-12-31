@@ -128,7 +128,11 @@ export function deriveObligations({ item, session = null, advance = null, myFile
   } else if (advance && !advance.queried) {
     add('base-advanced-unmeasured', 'info', `base advance not measured (${advance.reason ?? 'unknown reason'})`);
   }
-  if (item?.readyStale) add('ready-stale', 'do', 'your head moved since `ready`; the mark is stale — re-test first', {}, ['fleet', 'ready']);
+  if (item?.readyStale) {
+    // Two different causes (overlap.mjs): a worker told its head moved, when it had committed nothing, looks in the wrong place.
+    if (item.readyAheadZero) add('ready-stale', 'do', 'your branch has no commit ahead of the base, so the ready mark covers nothing: commit your work, then mark it again (if it already landed, release)', {}, ['fleet', 'ready']);
+    else add('ready-stale', 'do', 'your head moved since `ready`; the mark is stale — re-test first', {}, ['fleet', 'ready']);
+  }
   if (hold?.held) add('hold', 'do', `HOLD on heavy runs${hold.by ? ` by ${hold.by}` : ''}${hold.reason ? `: ${hold.reason}` : ''}`, { at: hold.at });
   const lease = session?.leaseExpiresAt && !isTerminalState(session.state) ? Date.parse(session.leaseExpiresAt) - now.getTime() : null;
   if (lease !== null && Number.isFinite(lease) && lease < LEASE_WARN_MS) {

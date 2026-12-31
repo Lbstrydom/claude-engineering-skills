@@ -45,6 +45,7 @@ import {
   buildStatusFrom, gatherFacts, leaseMsFrom, othersFor, withMergedEvidence, readyChecks, resolveUpstream, statusChecks,
 } from './facts.mjs';
 import { parseWaitingOn, splitPaths } from './argv.mjs';
+import { parsePorcelainZ } from './worktree-status.mjs';
 import { newDirectiveId, readDirectives, readHosts, writeDirective, writeHost } from './directives.mjs';
 import { planPrune } from './prune.mjs';
 import { listRuns, resolveRunsDir, summariseRuns } from '../run-heartbeat.mjs';
@@ -406,6 +407,26 @@ function mayInferOnto(cur, name, baseBranch) {
   return !b || b === baseBranch || b === name;
 }
 
+/**
+ * May this claim move a live record onto the branch it is made from? Seen live 2026-12-31: a worker claimed in the main
+ * folder, moved to its own worktree, claimed again and stayed bound to the base branch. Only a record on the base branch,
+ * or one whose branch no worktree holds and whose id names the claiming branch, moves: a record another worktree really
+ * owns is never taken, and an unread worktree list moves nothing off a non-base branch.
+ */
+function mayRebind(cur, bind, worktrees, baseBranch) {
+  if (!cur || isTerminalState(cur.state) || cur.source?.kind !== 'branch') return false;
+  const held = cur.source.branch;
+  if (!held || !bind.branch || !bind.worktree || bind.branch === held || bind.branch === baseBranch) return false;
+  if (held === baseBranch) return true;
+  return bind.branch === cur.id && Boolean(worktrees?.queried) && !worktrees.worktrees.some((w) => !w.bare && !w.missing && w.branch === held);
+}
+
+/** The other worktree that has branch `id` checked out, when a new claim is being made on the base branch instead. */
+function claimElsewhere(id, bind, worktrees, baseBranch) {
+  if (bind.explicit || bind.branch !== baseBranch || id === baseBranch || !worktrees?.queried) return null;
+  return worktrees.worktrees.find((w) => !w.bare && !w.missing && w.branch === id && !(bind.worktree && samePathOnPlatform(w.path, bind.worktree))) ?? null;
+}
+
 export function cmdClaim(ctx, flags) {
   const bind = resolveClaimBinding(ctx, flags);
   const { id, branch } = bind;
@@ -445,14 +466,17 @@ export function cmdClaim(ctx, flags) {
   const tx = transact(ctx.dir, (t) => {
     const cur = t.sessions.find((s) => s.id === id) ?? null;
     const mode = claimMode(cur);
+    const elsewhere = mode === 'new' ? claimElsewhere(id, bind, gathered.worktrees, ctx.config.baseBranch) : null;
+    if (elsewhere) return { code: 'elsewhere', reason: `branch ${id} is checked out in ${elsewhere.path}, but this claim was made on ${bind.branch} in ${bind.worktree} — nothing was claimed; run the claim from ${elsewhere.path}, or add ${renderCommand(['--worktree', elsewhere.path])}` };
+    const rebind = mayRebind(cur, bind, gathered.worktrees, ctx.config.baseBranch);
     // `--worktree` fills an adopted session's missing worktree once; a recorded one is never re-pointed.
-    if (bind.explicit && cur && !isTerminalState(cur.state) && cur.worktree && !samePathOnPlatform(cur.worktree, bind.worktree)) {
+    if (!rebind && bind.explicit && cur && !isTerminalState(cur.state) && cur.worktree && !samePathOnPlatform(cur.worktree, bind.worktree)) {
       return { code: 'argv', reason: `fleet claim: ${id} is already bound to ${cur.worktree} — a claim's worktree is never re-pointed (release it and claim again)` };
     }
     // ...and only with the worktree that has the claim's OWN branch checked out: a record whose source names one branch
     // and whose worktree holds another would scan, archive and retire the wrong work.
     const curBranch = cur?.source?.branch ?? null;
-    if (bind.explicit && cur && !isTerminalState(cur.state) && curBranch && bind.branch !== curBranch) {
+    if (!rebind && bind.explicit && cur && !isTerminalState(cur.state) && curBranch && bind.branch !== curBranch) {
       return { code: 'argv', reason: `fleet claim: --worktree ${bind.worktree} has ${bind.branch ?? 'a detached HEAD'} checked out, but ${id} is bound to branch ${curBranch} — name the worktree that has ${curBranch} checked out` };
     }
     const intent = flags['--intent'] ?? (mode === 'adopt' ? cur.intent : undefined);
@@ -495,9 +519,12 @@ export function cmdClaim(ctx, flags) {
     // Before the record is written: no release may apply a stale work-gone while the new session already exists.
     // Every written claim cancels, not only a new one: re-claiming is how a failed cancel is retried.
     const cancel = cancelRepoWorkGone(ctx);
+    // A rebound record starts over on the new branch: a ready mark or start point of the old one says nothing about it.
+    const moved = rebind ? { ready: null, state: 'working', startOid,
+      source: { ...cur.source, branch, headRef: branch, baseRef: stack?.name ?? ctx.config.baseBranch } } : {};
     const record = t.writeSession({
-      schemaVersion: 1, rev: cur ? cur.rev + 1 : 1, id, ...base,
-      worktree: fresh ? bind.worktree : (cur.worktree ?? (bind.explicit ? bind.worktree : null)), intent, paths: claimPaths,
+      schemaVersion: 1, rev: cur ? cur.rev + 1 : 1, id, ...base, ...moved,
+      worktree: fresh || rebind ? bind.worktree : (cur.worktree ?? (bind.explicit ? bind.worktree : null)), intent, paths: claimPaths,
       waitingOn: applyWaiting(base.waitingOn, waiting), knownOverlaps: [...base.knownOverlaps, ...known],
       leaseExpiresAt: leaseIso(ctx), updatedAt: stamp,
     });
@@ -506,6 +533,7 @@ export function cmdClaim(ctx, flags) {
   if (!tx.ok) return lockFailed();
   const v = tx.value;
   if (v.code === 'argv') throw new ArgvError(v.reason);
+  if (v.code === 'elsewhere') return refused(v.reason);
   const forkRefused = v.record && v.record.source.kind === 'branch' ? v.stack?.refused : undefined;
   const broad = v.record ? broadClaimPatterns(v.record.paths) : [];
   if (forkRefused) process.stderr.write(`warning: fleet claim ${v.stack.inferred ? 'inferred base' : '--base'} ${v.stack.name}: ${forkRefused}\n`);
@@ -740,7 +768,24 @@ export function cmdReady(ctx, flags) {
     const h = peek.source.branch ? headOf(ctx.cwd, `refs/heads/${peek.source.branch}`) : headOf(ctx.cwd, 'HEAD');
     if (!h.ok) return refused(`cannot resolve the head of ${peek.source.branch ?? 'HEAD'}: ${h.reason}`);
     oid = h.oid;
+    // The mark must be about the work in front of the caller, not a branch some other folder holds.
+    const here = headOf(ctx.cwd, 'HEAD');
+    if (!here.ok || here.oid !== oid) {
+      return refused(`${id} is bound to branch ${peek.source.branch ?? '(detached)'} at ${oid.slice(0, 12)}, but this folder's head is ${here.ok ? here.oid.slice(0, 12) : 'unreadable'} — nothing was marked ready; run \`${ctx.cmd} ready --id ${id}\` from the worktree that has that branch checked out, or \`${ctx.cmd} claim --id ${id}\` from this folder first`);
+    }
   }
+  // What the mark would not hold: nothing to land is refused, and work left uncommitted is said.
+  const loose = peek.source.kind === 'branch' ? uncommittedFiles(ctx.cwd) : [];
+  const named = loose.length ? `${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ` and ${loose.length - 5} more` : ''}` : '';
+  if (peek.source.kind === 'branch' && readyFacts.base.measure.ok) {
+    const ahead = runGit(['rev-list', '--count', `${readyFacts.base.measure.oid}..${oid}`], ctx.cwd);
+    if (ahead.ok && ahead.stdout.trim() === '0') {
+      return refused(`${id} has no commit that ${ctx.config.baseBranch} lacks, so there is nothing to mark ready — ${named
+        ? `uncommitted: ${named}; commit your work, then run ready again`
+        : `commit your work first, or if it already landed run \`${ctx.cmd} release --id ${id}\``}`);
+    }
+  }
+  const looseLine = named ? [`warning: ${loose.length} uncommitted file(s) are not in this mark: ${named}`] : [];
   // Checks opted into `runIn: ["ready"]` run BEFORE the mark, outside the lock (slow, consumer-owned).
   const gate = readyChecks({ cwd: ctx.cwd, config: ctx.config, session: peek, oid, baseOid: readyFacts.base.measure.ok ? readyFacts.base.measure.oid : null });
   const gateLines = gate.findings.map((f) => `  ${f.level}: ${f.message}`);
@@ -781,7 +826,13 @@ export function cmdReady(ctx, flags) {
   const deferred = fullSuiteOf(ctx) === 'train';
   const suiteLine = deferred ? [`full suite: deferred to the train (.fleet.json fullSuite: "train") — \`${ctx.cmd} land\` is its one full-suite run; your plan's test log says "${FULL_SUITE_LOG_LINE}"`] : [];
   const landingLine = landingOf(ctx) === 'rollup' ? [landingRollupLine(ctx.cmd)] : [];
-  return ok({ id, record: tx.value.record, checks: gate.results, fullSuite: deferred ? 'deferred-to-train' : 'session', ...(unpushed ? { unpushed } : {}), eol: eolJson(eol), sharedSurface: { checked: sharedChecked, touched: shared, run: ctx.config.sharedSurfaces?.run ?? null, ...(sharedReach ? { tests: sharedReach.ok ? sharedReach.tests : null, unread: sharedReach.ok ? sharedReach.unread : null, testsUnavailable: sharedReach.ok ? null : sharedReach.reason } : {}) }, text: [`ready: ${id} @ ${oid.slice(0, 12)} (lease renewed)`, ...gateLines, ...eolFlipLines(eol), ...(sharedLine ? [sharedLine] : []), ...pushLine, ...suiteLine, ...landingLine].join('\n') });
+  return ok({ id, record: tx.value.record, checks: gate.results, fullSuite: deferred ? 'deferred-to-train' : 'session', ...(unpushed ? { unpushed } : {}), eol: eolJson(eol), sharedSurface: { checked: sharedChecked, touched: shared, run: ctx.config.sharedSurfaces?.run ?? null, ...(sharedReach ? { tests: sharedReach.ok ? sharedReach.tests : null, unread: sharedReach.ok ? sharedReach.unread : null, testsUnavailable: sharedReach.ok ? null : sharedReach.reason } : {}) }, text: [`ready: ${id} @ ${oid.slice(0, 12)} (lease renewed)`, ...gateLines, ...looseLine, ...eolFlipLines(eol), ...(sharedLine ? [sharedLine] : []), ...pushLine, ...suiteLine, ...landingLine].join('\n') });
+}
+
+/** Modified and untracked paths of the worktree at `cwd`; empty when git cannot say (the head checks above still apply). */
+function uncommittedFiles(cwd) {
+  const r = runGit(['status', '--porcelain', '-z', '--untracked-files=normal'], cwd, { timeoutMs: 30_000 });
+  return r.ok ? [...new Set(parsePorcelainZ(r.stdout).map((e) => e.path))] : [];
 }
 
 /**

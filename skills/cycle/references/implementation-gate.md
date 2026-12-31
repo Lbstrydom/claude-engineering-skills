@@ -22,6 +22,7 @@ this step; its own remediation gate is Step R.
 | FULL / SKIP_PLAN | yes | **yes** | **Step 3C** clustered autonomous loop |
 | SKIP_TO_CODE (already implemented) | any | any | **Empty-diff guard first** (below); then **no gate** — go to Step 4 audit (per-cluster if `--cluster`, else union diff) |
 
+- **Tests during implementation:** run tests with the project's own environment (`.venv`, a new worktree's from the main checkout, or what `detect-stack --include-env-manager` reports); never install into a global interpreter without the user's yes.
 - **No §11 block + default (no `--autonomous`)** → `/cycle` **pauses here** for
   the human to implement; output the "paused at implementation gate" card below.
 - **One unit is still scoped.** Write the plan's declared files to the scope file and run Step 3C's audit block. A bare
