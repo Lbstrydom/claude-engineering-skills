@@ -3,7 +3,7 @@
  * that consume it.
  *
  * Three layers, each with its own reason to exist:
- *   1. PURE — `detectHookHost`, `normaliseToolEvent`, `formatHookOutput`.
+ *   1. PURE — `detectHookHost`, `readToolEvent`, `formatHookOutput` (patch grammar: hook-edit-reader.test.mjs).
  *   2. SPAWNED — a real hook process fed the payload on stdin, asserting what the PROCESS did with it (stdout, stderr, exit,
  *      stub calls). A pure normaliser can be right while a hook still reads the wrong field, so the pure layer is never
  *      the only evidence.
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { copyLibClosure } from './helpers/lib-closure.mjs';
-import { detectHookHost, editedPaths, normaliseToolEvent, formatHookOutput } from '../scripts/lib/hook-host.mjs';
+import { detectHookHost, readToolEvent, formatHookOutput } from '../scripts/lib/hook-host.mjs';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(TEST_DIR, '..');
@@ -37,6 +37,9 @@ const localFixture = (name) => JSON.parse(fs.readFileSync(path.join(TEST_DIR, 'f
 
 const claude = (event, extra) => ({ ...CLAUDE_ENV, hook_event_name: event, ...extra });
 const copilot = (event, extra) => ({ ...COPILOT_ENV, hook_event_name: event, ...extra });
+const edited = (kind, file, ...added) => ({ kind: 'edit', changes: [{ kind, path: file, added }], complete: true });
+const unread = { kind: 'edit', changes: [], complete: false, reason: 'unknown-input' };
+const paths = (payload) => readToolEvent(payload).changes.map((c) => c.path);
 
 // ── 1. Pure ─────────────────────────────────────────────────────────────────
 
@@ -52,8 +55,8 @@ describe('detectHookHost', () => {
   it('control: the Claude envelope is claude-code, not copilot', () => {
     assert.equal(detectHookHost(claude('PreToolUse', { tool_name: 'Bash' })), 'claude-code');
   });
-  it('a timestamp does not outrank transcript_path (an envelope with both is not copilot)', () => {
-    assert.equal(detectHookHost({ ...CLAUDE_ENV, ...COPILOT_ENV, hook_event_name: 'PreToolUse' }), 'claude-code');
+  it('a timestamp does not outrank transcript_path (a tool event with both is not copilot)', () => {
+    assert.equal(detectHookHost({ ...CLAUDE_ENV, ...COPILOT_ENV, hook_event_name: 'PreToolUse', tool_name: 'Edit' }), 'claude-code');
   });
   for (const [name, payload] of [
     ['null', null], ['a string', 'x'], ['an array', []], ['an empty object', {}],
@@ -68,63 +71,57 @@ describe('detectHookHost', () => {
   }
 });
 
-describe('normaliseToolEvent', () => {
+describe('readToolEvent', () => {
   it('maps Bash to a shell event with no path', () => {
-    assert.deepEqual(normaliseToolEvent({ tool_name: 'Bash', tool_input: { command: 'rg x' } }), { kind: 'shell', shell: 'bash', command: 'rg x' });
+    assert.deepEqual(readToolEvent({ tool_name: 'Bash', tool_input: { command: 'rg x' } }), { kind: 'shell', shell: 'bash', command: 'rg x' });
   });
   it('maps PowerShell to a shell event that names its dialect', () => {
     assert.deepEqual(
-      normaliseToolEvent({ tool_name: 'PowerShell', tool_input: { command: 'sls x a.txt' } }),
+      readToolEvent({ tool_name: 'PowerShell', tool_input: { command: 'sls x a.txt' } }),
       { kind: 'shell', shell: 'powershell', command: 'sls x a.txt' });
-    assert.equal(normaliseToolEvent({ tool_name: 'PowerShell', tool_input: { command: '  ' } }), null);
+    assert.equal(readToolEvent({ tool_name: 'PowerShell', tool_input: { command: '  ' } }), null);
   });
-  it('merges Edit and Write into ONE file kind, discriminated by op', () => {
-    assert.deepEqual(
-      normaliseToolEvent({ tool_name: 'Edit', tool_input: { file_path: 'a.mjs', new_string: 'n' } }),
-      { kind: 'file', op: 'edit', filePath: 'a.mjs', text: 'n' });
-    assert.deepEqual(
-      normaliseToolEvent({ tool_name: 'Write', tool_input: { filePath: 'b.mjs', content: 'c' } }),
-      { kind: 'file', op: 'write', filePath: 'b.mjs', text: 'c' });
+  it('merges Edit and Write into ONE edit kind, discriminated by the change kind', () => {
+    assert.deepEqual(readToolEvent({ tool_name: 'Edit', tool_input: { file_path: 'a.mjs', new_string: 'n' } }), edited('update', 'a.mjs', 'n'));
+    assert.deepEqual(readToolEvent({ tool_name: 'Write', tool_input: { filePath: 'b.mjs', content: 'c' } }), edited('add', 'b.mjs', 'c'));
   });
-  it('a path-only file event is VALID: text is absent, not null (syntax-check needs only the path)', () => {
-    const ev = normaliseToolEvent({ tool_name: 'Edit', tool_input: { file_path: 'a.mjs' } });
-    assert.deepEqual(ev, { kind: 'file', op: 'edit', filePath: 'a.mjs' });
-    assert.equal(Object.hasOwn(ev, 'text'), false);
+  it('a path-only edit is VALID and complete: nothing added (syntax-check needs only the path)', () => {
+    assert.deepEqual(readToolEvent({ tool_name: 'Edit', tool_input: { file_path: 'a.mjs' } }), edited('update', 'a.mjs'));
   });
-  it('a variant missing a REQUIRED field is null', () => {
-    assert.equal(normaliseToolEvent({ tool_name: 'Edit', tool_input: { new_string: 'n' } }), null);
-    assert.equal(normaliseToolEvent({ tool_name: 'Bash', tool_input: {} }), null);
-    assert.equal(normaliseToolEvent({ tool_name: 'Bash', tool_input: { command: '   ' } }), null);
-    assert.equal(normaliseToolEvent({ tool_name: 'Edit' }), null);
+  it('a Claude variant missing a REQUIRED field is null', () => {
+    assert.equal(readToolEvent({ tool_name: 'Edit', tool_input: { new_string: 'n' } }), null);
+    assert.equal(readToolEvent({ tool_name: 'Bash', tool_input: {} }), null);
+    assert.equal(readToolEvent({ tool_name: 'Bash', tool_input: { command: '   ' } }), null);
+    assert.equal(readToolEvent({ tool_name: 'Edit' }), null);
   });
-  it('unmapped and multi-file tools are null, never a partial event', () => {
+  it('unmapped tools are null', () => {
     for (const tool_name of ['Read', 'MultiEdit', 'apply_patch', 'Grep']) {
-      assert.equal(normaliseToolEvent({ tool_name, tool_input: { file_path: 'a.mjs', command: 'x' } }), null, tool_name);
+      assert.equal(readToolEvent({ tool_name, tool_input: { file_path: 'a.mjs', command: 'x' } }), null, tool_name);
     }
   });
   it('malformed input is null', () => {
-    for (const p of [null, 'x', [], 7]) assert.equal(normaliseToolEvent(p), null);
+    for (const p of [null, 'x', [], 7]) assert.equal(readToolEvent(p), null);
   });
   it('the Claude envelope maps exactly like a bare payload', () => {
     const ti = { file_path: 'a.mjs', new_string: 'n' };
     assert.deepEqual(
-      normaliseToolEvent(claude('PostToolUse', { tool_name: 'Edit', tool_input: ti })),
-      normaliseToolEvent({ tool_name: 'Edit', tool_input: ti }));
+      readToolEvent(claude('PostToolUse', { tool_name: 'Edit', tool_input: ti })),
+      readToolEvent({ tool_name: 'Edit', tool_input: ti }));
   });
-  it('unrecorded Copilot shapes stay unmapped, including Claude-style Edit and PowerShell', () => {
-    assert.equal(normaliseToolEvent(copilot('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.mjs', new_string: 'n' } })), null);
-    assert.equal(normaliseToolEvent(copilot('PreToolUse', { tool_name: 'PowerShell', tool_input: { command: 'rg x' } })), null);
-    assert.equal(normaliseToolEvent(fixture('posttooluse.edit.json')), null);
-    assert.equal(normaliseToolEvent(fixture('posttooluse.read.json')), null);
+  it('a Copilot edit in an unknown shape is reported as unread; an unmapped tool stays null', () => {
+    assert.deepEqual(readToolEvent(copilot('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.mjs', new_string: 'n' } })), unread);
+    assert.equal(readToolEvent(copilot('PreToolUse', { tool_name: 'PowerShell', tool_input: { command: 'rg x' } })), null);
+    assert.equal(readToolEvent(fixture('posttooluse.edit.json')).complete, false, 'the recorded patch text is redacted');
+    assert.equal(readToolEvent(fixture('posttooluse.read.json')), null);
   });
   it('maps recorded Bash and Write inputs, with required-field guards', () => {
     const bash = fixture('pretooluse.bash.json');
     const write = fixture('posttooluse.write.json');
-    assert.deepEqual(normaliseToolEvent(bash), { kind: 'shell', shell: 'bash', command: bash.tool_input.command });
-    assert.deepEqual(normaliseToolEvent(write), { kind: 'file', op: 'write', filePath: write.tool_input.path, text: write.tool_input.file_text });
-    assert.equal(normaliseToolEvent({ ...bash, tool_input: { command: '  ' } }), null);
-    assert.equal(normaliseToolEvent({ ...write, tool_input: { file_text: 'text' } }), null);
-    assert.deepEqual(normaliseToolEvent({ ...write, tool_input: { path: 'a.mjs' } }), { kind: 'file', op: 'write', filePath: 'a.mjs' });
+    assert.deepEqual(readToolEvent(bash, { platform: 'linux' }), { kind: 'shell', shell: 'bash', command: bash.tool_input.command });
+    assert.deepEqual(readToolEvent(write), edited('add', write.tool_input.path, write.tool_input.file_text));
+    assert.equal(readToolEvent({ ...bash, tool_input: { command: '  ' } }), null);
+    assert.deepEqual(readToolEvent({ ...write, tool_input: { file_text: 'text' } }), unread);
+    assert.equal(readToolEvent({ ...write, tool_input: { path: 'a.mjs' } }).complete, false);
   });
 });
 
@@ -143,11 +140,11 @@ describe('VS Code Local', () => {
   });
   it('maps the recorded create_file and run_in_terminal, the shell following the platform', () => {
     const create = localFixture('create_file');
-    assert.deepEqual(normaliseToolEvent(create), { kind: 'file', op: 'write', filePath: create.tool_input.filePath, text: 'ok' });
+    assert.deepEqual(readToolEvent(create), edited('add', create.tool_input.filePath, 'ok'));
     const run = localFixture('run_in_terminal');
     const { command } = run.tool_input;
-    assert.deepEqual(normaliseToolEvent(run, { platform: 'win32' }), { kind: 'shell', shell: 'powershell', command });
-    assert.deepEqual(normaliseToolEvent(run, { platform: 'linux' }), { kind: 'shell', shell: 'bash', command });
+    assert.deepEqual(readToolEvent(run, { platform: 'win32' }), { kind: 'shell', shell: 'powershell', command });
+    assert.deepEqual(readToolEvent(run, { platform: 'linux' }), { kind: 'shell', shell: 'bash', command });
   });
   it('an unexpected terminal profile costs a missed nudge at most: the shared search commands are caught either way', () => {
     const quiet = localFixture('run_in_terminal');
@@ -161,35 +158,32 @@ describe('VS Code Local', () => {
       assert.equal(spawnHook('bash-grep-nudge.mjs', quiet).stdout, '', command);
     }
   });
-  it('maps the single-file edit tools, and refuses one with no path or command', () => {
-    assert.deepEqual(normaliseToolEvent(local('replace_string_in_file', { filePath: 'a.mjs', oldString: 'o', newString: 'n' })), { kind: 'file', op: 'edit', filePath: 'a.mjs', text: 'n' });
-    assert.deepEqual(normaliseToolEvent(local('insert_edit_into_file', { filePath: 'a.mjs', code: 'c' })), { kind: 'file', op: 'edit', filePath: 'a.mjs', text: 'c' });
-    assert.deepEqual(normaliseToolEvent(local('edit_notebook_file', { filePath: 'a.ipynb', newCode: ['x', 'y'] })), { kind: 'file', op: 'edit', filePath: 'a.ipynb' });
-    for (const [tool, input] of [['create_file', { content: 'x' }], ['run_in_terminal', { command: ' ' }], ['replace_string_in_file', null]]) {
-      assert.equal(normaliseToolEvent(local(tool, input)), null, tool);
-    }
+  it('maps the single-file edit tools; one with no path is unread, a blank command is null', () => {
+    assert.deepEqual(readToolEvent(local('replace_string_in_file', { filePath: 'a.mjs', oldString: 'o', newString: 'n' })), edited('update', 'a.mjs', 'n'));
+    assert.deepEqual(readToolEvent(local('insert_edit_into_file', { filePath: 'a.mjs', code: 'c' })), edited('update', 'a.mjs', 'c'));
+    assert.deepEqual(readToolEvent(local('edit_notebook_file', { filePath: 'a.ipynb', newCode: ['x', 'y'] })), edited('update', 'a.ipynb', 'x\ny'));
+    assert.deepEqual(readToolEvent(local('create_file', { content: 'x' })), unread);
+    assert.deepEqual(readToolEvent(local('replace_string_in_file', null)), unread);
+    assert.equal(readToolEvent(local('run_in_terminal', { command: ' ' })), null);
   });
-  it('a multi-file edit is never a partial event, but every path it names is reported', () => {
+  it('a multi-file edit reports every path it names', () => {
     const patch = local('apply_patch', { input: [
       '*** Begin Patch', '*** Update File: src/a.mjs', '*** Move to: src/b.mjs', '@@', '-*** Add File: not-a-header', '+x',
       '*** Add File: c:\\r\\new.md', '+*** Delete File: also-content', '*** Delete File: old.md', '*** End Patch'].join('\r\n') });
-    const multi = local('multi_replace_string_in_file', { replacements: [{ filePath: 'a.mjs' }, { filePath: 'b.mjs' }, {}, null, { filePath: 'a.mjs' }] });
-    assert.equal(normaliseToolEvent(patch), null);
-    assert.equal(normaliseToolEvent(multi), null);
-    assert.deepEqual(editedPaths(patch), ['src/a.mjs', 'src/b.mjs', 'c:\\r\\new.md', 'old.md']);
-    assert.deepEqual(editedPaths(multi), ['a.mjs', 'b.mjs']);
+    const multi = local('multi_replace_string_in_file', { replacements: [{ filePath: 'a.mjs', newString: '1' }, { filePath: 'b.mjs', newString: '2' }] });
+    assert.deepEqual(readToolEvent(patch).changes.map((c) => [c.kind, c.from, c.path]), [
+      ['move', 'src/a.mjs', 'src/b.mjs'], ['add', undefined, 'c:\\r\\new.md'], ['delete', undefined, 'old.md']]);
+    assert.deepEqual(paths(multi), ['a.mjs', 'b.mjs']);
   });
-  it('reads the paths of the patch text Copilot sends as an Edit, which stays unmapped for a hook that reads content', () => {
+  it('reads the patch text Copilot sends as an Edit', () => {
     const edit = copilot('PreToolUse', { tool_name: 'Edit', tool_input: '*** Begin Patch\n*** Update File: src/a.mjs\n@@\n-x\n+y\n*** Add File: b.md\n+z\n*** End Patch' });
-    assert.deepEqual(editedPaths(edit), ['src/a.mjs', 'b.md']);
-    assert.equal(normaliseToolEvent(edit), null);
-    assert.deepEqual(editedPaths(fixture('pretooluse.edit.json')), [], 'the recorded text is redacted, so it names nothing');
+    assert.deepEqual(paths(edit), ['src/a.mjs', 'b.md']);
+    assert.deepEqual(paths(fixture('pretooluse.edit.json')), [], 'the recorded text is redacted, so it names nothing');
   });
-  it('editedPaths follows normaliseToolEvent for one file, and is empty for a shell, an unmapped tool and junk', () => {
-    assert.deepEqual(editedPaths(claude('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.mjs' } })), ['a.mjs']);
-    for (const p of [localFixture('run_in_terminal'), { tool_name: 'Read', tool_input: { file_path: 'a' } }, null, 'x', local('apply_patch', { input: 7 }), local('multi_replace_string_in_file', { replacements: 'x' })]) {
-      assert.deepEqual(editedPaths(p), []);
-    }
+  it('is null for a shell-free non-edit and junk, and unread for a patch tool with no readable input', () => {
+    for (const p of [{ tool_name: 'Read', tool_input: { file_path: 'a' } }, null, 'x']) assert.equal(readToolEvent(p), null);
+    assert.deepEqual(readToolEvent(local('apply_patch', { input: 7 })), unread);
+    assert.deepEqual(readToolEvent(local('multi_replace_string_in_file', { replacements: 'x' })), unread);
   });
   it('gets the nested output shape, the one it reads', () => {
     assert.deepEqual(formatHookOutput('vscode-local', 'PreToolUse', 'deny', 'no'), formatHookOutput('claude-code', 'PreToolUse', 'deny', 'no'));
@@ -267,12 +261,12 @@ describe('spawned hook: what the process receives and does', () => {
       process.stdin.on('end', async () => {
         const m = await import(${JSON.stringify(pathToFileURL(HOST_MODULE).href)});
         const p = JSON.parse(s);
-        process.stdout.write(JSON.stringify({ host: m.detectHookHost(p), ev: m.normaliseToolEvent(p) }));
+        process.stdout.write(JSON.stringify({ host: m.detectHookHost(p), ev: m.readToolEvent(p) }));
       });`;
     const payload = claude('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'a.mjs' } });
     const r = spawnSync(process.execPath, ['-e', probe], { input: JSON.stringify(payload), encoding: 'utf-8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(JSON.parse(r.stdout), { host: 'claude-code', ev: { kind: 'file', op: 'edit', filePath: 'a.mjs' } });
+    assert.deepEqual(JSON.parse(r.stdout), { host: 'claude-code', ev: edited('update', 'a.mjs') });
   });
 
   describe('syntax-check', () => {
@@ -301,10 +295,10 @@ describe('spawned hook: what the process receives and does', () => {
       assert.deepEqual([r.status, r.stdout], [0, '']);
       assert.doesNotMatch(r.stderr, /SECRET/);
     });
-    it('Tier 1: a Copilot-envelope edit event is silent (tool_input keys unpublished)', () => {
+    it('a Copilot edit in an unknown shape is called not checked, never clean', () => {
       const file = write('broken3.mjs', 'export const a = ;\n');
       const r = spawnHook('syntax-check.mjs', copilot('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: file } }));
-      assert.deepEqual([r.status, r.stdout], [0, '']);
+      assert.match(JSON.parse(r.stdout).additionalContext, /NOT checked/);
     });
   });
 
@@ -330,9 +324,9 @@ describe('spawned hook: what the process receives and does', () => {
       const r = spawnHook('quickfix-scan.mjs', { tool_name: 'Edit', tool_input: { file_path: 'src/a.mjs' } }, { env: env() });
       assert.deepEqual([r.status, r.stdout], [0, '']);
     });
-    it('Tier 1: a Copilot-envelope edit with a trigger is silent', () => {
+    it('a Copilot edit in an unknown shape is called not checked, and nothing of it is scanned', () => {
       const r = spawnHook('quickfix-scan.mjs', copilot('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: 'src/a.mjs', new_string: TRIGGER } }), { env: env() });
-      assert.deepEqual([r.status, r.stdout], [0, '']);
+      assert.equal(JSON.parse(r.stdout).additionalContext, '⚠ quickfix-scan: part of this edit could not be read, so it was NOT checked.');
     });
     it('INC-001: a sensitive path is never scanned or logged, under the Claude envelope', () => {
       const r = spawnHook('quickfix-scan.mjs', claude('PostToolUse', { tool_name: 'Edit', tool_input: { file_path: '.env', new_string: TRIGGER } }), { env: env() });
@@ -452,7 +446,7 @@ describe('spawned hook: what the process receives and does', () => {
       const clean = spawnHook('bash-grep-nudge.mjs', { ...bash, tool_input: { ...bash.tool_input, command: 'git status' } });
       assert.deepEqual([clean.status, clean.stdout], [0, '']);
     });
-    it('Write triggers quickfix and syntax advice, while clean and path-only inputs behave correctly', () => {
+    it('Write triggers quickfix and syntax advice; a clean input is silent, a text-less one is called not checked', () => {
       const file = write('copilot-broken.mjs', 'export const a = ;\n');
       const q = spawnHook('quickfix-scan.mjs', withWrite(file, writePayload.tool_input.file_text), { env: env() });
       assert.equal(q.status, 0);
@@ -461,7 +455,7 @@ describe('spawned hook: what the process receives and does', () => {
       assert.equal(s.status, 0);
       assert.match(JSON.parse(s.stdout).additionalContext, /Syntax error/);
       const pathOnly = spawnHook('quickfix-scan.mjs', withWrite(file), { env: env() });
-      assert.deepEqual([pathOnly.status, pathOnly.stdout], [0, '']);
+      assert.match(JSON.parse(pathOnly.stdout).additionalContext, /NOT checked/);
       const cleanFile = write('copilot-clean.mjs', 'export const a = 1;\n');
       for (const hook of ['quickfix-scan.mjs', 'syntax-check.mjs']) {
         const r = spawnHook(hook, withWrite(cleanFile, 'export const a = 1;'), { env: env() });
@@ -493,12 +487,12 @@ describe('spawned hook: what the process receives and does', () => {
     });
   });
 
-  describe('arch-memory-check.sh', () => {
-    // A relocated copy whose cross-skill.mjs is a STUB that logs every call, so "zero egress" is a count, not an inference.
+  describe('arch-memory-check (through its launcher)', () => {
+    // A relocated copy whose cross-skill.mjs is a STUB that logs every call, so "the query ran" is a count, not an inference.
     function relocatedRoot(name, { withHostLib = true, libDir = ['scripts', 'lib'] } = {}) {
       const root = path.join(tmp, name);
       fs.mkdirSync(path.join(root, '.claude', 'hooks'), { recursive: true });
-      fs.copyFileSync(path.join(HOOKS, 'arch-memory-check.sh'), path.join(root, '.claude', 'hooks', 'arch-memory-check.sh'));
+      for (const f of ['arch-memory-check.sh', 'arch-memory-check.mjs']) fs.copyFileSync(path.join(HOOKS, f), path.join(root, '.claude', 'hooks', f));
       const log = path.join(root, 'stub-calls.log');
       const stubDir = libDir[1] === '.claude-skills' ? path.join(root, 'scripts', '.claude-skills') : path.join(root, 'scripts');
       fs.mkdirSync(stubDir, { recursive: true });
@@ -510,23 +504,27 @@ describe('spawned hook: what the process receives and does', () => {
     const hermetic = { ARCH_MEMORY_HOOK_DISABLE: '0' };
     const PROMPT = 'add a retry wrapper around fetch';
 
-    it('Copilot envelope: empty stdout, ZERO stub calls, one stderr line, exit 0', () => {
+    const assertDelivered = (t, r) => {
+      assert.equal(r.status, 0);
+      assert.deepEqual(t.calls().sort(), ['get-friction-neighbourhood', 'get-neighbourhood']);
+      assert.match(JSON.parse(r.stdout).additionalContext, /Architectural-memory consultation/);
+      assert.equal(r.stderr, '');
+    };
+
+    it('Copilot envelope: both queries run and the callout is top-level additionalContext JSON', () => {
       const t = relocatedRoot('arch-copilot');
       const r = spawnHook('arch-memory-check.sh', copilot('UserPromptSubmit', { prompt: PROMPT }), { cwd: t.root, hooksDir: t.hooksDir, env: hermetic });
-      assert.equal(r.status, 0);
-      assert.equal(r.stdout, '');
-      assert.deepEqual(t.calls(), []);
-      assert.equal(r.stderr.trim().split('\n').length, 1);
-      assert.match(r.stderr, /Copilot host detected/);
+      assertDelivered(t, r);
     });
     it('Claude envelope (control): the query RUNS — the stub is called', () => {
       const t = relocatedRoot('arch-claude');
       const r = spawnHook('arch-memory-check.sh', claude('UserPromptSubmit', { prompt: PROMPT }), { cwd: t.root, hooksDir: t.hooksDir, env: hermetic });
       assert.equal(r.status, 0);
       assert.ok(t.calls().includes('get-neighbourhood'), `calls: ${t.calls()}`);
-      assert.doesNotMatch(r.stderr, /Copilot host detected|hook-host unavailable/);
+      assert.match(r.stdout, /^\n---\n\*\*Architectural-memory consultation/);
+      assert.equal(r.stderr, '');
     });
-    it('unknown envelope (bare prompt) still runs the query: only a POSITIVE copilot detection skips', () => {
+    it('unknown envelope (bare prompt) runs the query', () => {
       const t = relocatedRoot('arch-unknown');
       spawnHook('arch-memory-check.sh', { prompt: PROMPT }, { cwd: t.root, hooksDir: t.hooksDir, env: hermetic });
       assert.ok(t.calls().includes('get-neighbourhood'));
@@ -543,12 +541,10 @@ describe('spawned hook: what the process receives and does', () => {
       assert.match(r.stderr, /hook-host unavailable — legacy Claude path/);
       assert.ok(t.calls().includes('get-neighbourhood'));
     });
-    it('consumer layout: the module under scripts/.claude-skills/lib is found from a non-repo cwd', () => {
+    it('consumer layout: the module under scripts/.claude-skills/lib is found, and the callout is delivered', () => {
       const t = relocatedRoot('arch-consumer', { libDir: ['scripts', '.claude-skills', 'lib'] });
-      const r = spawnHook('arch-memory-check.sh', copilot('UserPromptSubmit', { prompt: PROMPT }), { cwd: os.tmpdir(), hooksDir: t.hooksDir, env: hermetic });
-      assert.equal(r.status, 0);
-      assert.deepEqual(t.calls(), []);
-      assert.match(r.stderr, /Copilot host detected/);
+      const r = spawnHook('arch-memory-check.sh', copilot('UserPromptSubmit', { prompt: PROMPT }), { cwd: t.root, hooksDir: t.hooksDir, env: hermetic });
+      assertDelivered(t, r);
     });
   });
 

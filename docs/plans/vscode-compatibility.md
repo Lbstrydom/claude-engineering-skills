@@ -1,6 +1,6 @@
 # Plan: VS Code compatibility — host facts, MCP, hook portability, fleet on VS Code
 - **Date**: 2026-11-22
-- **Status**: In Progress — Clusters A-E landed (#478-#486); Tier 2 is partial: recorded Bash and Write shapes; Edit patch strings and multi-file patches deferred
+- **Status**: In Progress — Clusters A-E landed (#478-#486); Tier 2 closed by `docs/plans/hook-edit-reader.md` (every edit tool, patches included)
 - **Author**: Claude + Louis
 - **Scope**: backend (skills prose, hooks, sync and fleet CLI strings; no UI)
 - **Target domain(s)**: `claude-hooks`, `fleet`, `shared-lib`, `skills-content`
@@ -38,6 +38,9 @@ targets in sensitive locations, and paths outside the repository are skipped, in
 **Follow-up (2026-11-25/30, mostly 1.148.0).** The missing tool events were the capture config's empty `matcher`. With
 `version: 1` and no matcher, tool events were captured; the payloads are still raw on the work machine, so Tier 2 stays
 deferred until projected fixtures land with their mapping.
+
+**Follow-up (2026-12-31).** The deferral of patches and multi-file edits is closed: every hook now reads every edit tool through one reader,
+and the architecture-memory callout reaches Copilot. Where the text below says otherwise, `docs/plans/hook-edit-reader.md` replaces it.
 
 **Approval markers.** ⚑ marks a change Louis must approve before a chip implements it. There are two of them: Cluster C
 (a new file written into consumers) and the smoke runbook's own instruction to run it. No change in this plan loosens a

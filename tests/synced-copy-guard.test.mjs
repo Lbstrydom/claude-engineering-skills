@@ -185,7 +185,7 @@ describe('synced-copy guard', () => {
       replace_string_in_file: (p) => ({ filePath: p, oldString: 'x', newString: 'y' }),
       insert_edit_into_file: (p) => ({ filePath: p, code: 'y' }),
       edit_notebook_file: (p) => ({ filePath: p, newCode: 'y' }),
-      multi_replace_string_in_file: (p) => ({ replacements: [{ filePath: 'src/app.mjs' }, { filePath: p }] }),
+      multi_replace_string_in_file: (p) => ({ replacements: [{ filePath: 'src/app.mjs', oldString: 'x', newString: 'y' }, { filePath: p, oldString: 'x', newString: 'y' }] }),
       apply_patch: (p) => patch('*** Update File: src/app.mjs', '@@', '-x', '+y', `*** Update File: ${p}`, '@@', '-x', '+y'),
     };
     const local = (tool_name, tool_input, root = consumer) => run(root, 'unused', { stdin: JSON.stringify({
@@ -218,11 +218,10 @@ describe('synced-copy guard', () => {
       assert.match(r.out.permissionDecisionReason, /skills\/plan\/SKILL\.md/);
       assert.equal(copilotEdit(TOOLS.apply_patch('src/other.mjs').input).out, null);
     });
-    it('with a broken host module an ordinary patch stays silent and a protected one warns', () => {
+    it('with a broken host module every patch warns, for the first look may miss a path', () => {
       const root = makeConsumer('no-host-local');
       write(root, 'scripts/.claude-skills/lib/hook-host.mjs', 'export const = ;');
-      assert.equal(local('apply_patch', TOOLS.apply_patch('src/other.mjs'), root).out, null);
-      assert.match(local('apply_patch', TOOLS.apply_patch(SYNCED), root).warning, /NOT checked/);
+      for (const target of ['src/other.mjs', SYNCED]) assert.match(local('apply_patch', TOOLS.apply_patch(target), root).warning, /NOT checked/, target);
     });
   });
 
