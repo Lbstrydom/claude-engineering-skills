@@ -139,6 +139,55 @@ export function resolvePlaywrightCli(repoRoot) {
   return path.join(path.dirname(pkgJsonPath), rel);
 }
 
+/** Remove the event copy. A failure is reported, never thrown: it must not replace the outcome of the run. */
+function removeEventCopy(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch (err) {
+    process.stderr.write(`  [playwright-runner] could not remove the temporary event copy ${file}: ${err.code || err.message}\n`);
+  }
+}
+
+/**
+ * In a GitHub pull-request job Playwright (1.62.1, `gitDiff`) runs `git fetch origin <PR base sha> --depth=1` in the checkout,
+ * which leaves a full clone shallow for every later step. It reads the sha only from the event payload, so the child gets a
+ * temporary copy of that payload without `pull_request.base.sha`. Everything else a config or spec may read stays:
+ * `GITHUB_ACTIONS` and the rest of the event. The `captureGitInfo` option is config-file only, and overriding it would mean
+ * replacing the consumer's config. If the event cannot be read, or the copy written, the child gets no event, never the sha.
+ *
+ * @param {Record<string, string|undefined>} env the child's environment, edited in place
+ * @param {string} cwd the child's working dir, which a relative event path is read against
+ * @returns {string|null} the temporary copy, for the caller to remove after the run
+ */
+function withoutPrBaseFetch(env, cwd) {
+  if (!env.GITHUB_ACTIONS || !env.GITHUB_EVENT_PATH) return null;
+  let text;
+  try {
+    text = fs.readFileSync(path.resolve(cwd, env.GITHUB_EVENT_PATH), 'utf8');
+  } catch {
+    delete env.GITHUB_EVENT_PATH; // unread here is not proof the child cannot read it
+    return null;
+  }
+  let event;
+  try {
+    event = JSON.parse(text);
+    if (!event.pull_request.base.sha) return null;
+  } catch {
+    return null; // these bytes hold no pull_request.base.sha, so Playwright fetches nothing
+  }
+  delete event.pull_request.base.sha;
+  delete env.GITHUB_EVENT_PATH;
+  const copy = path.join(os.tmpdir(), `ux-lock-event-${randomUUID()}.json`);
+  try {
+    fs.writeFileSync(copy, JSON.stringify(event), { flag: 'wx', mode: 0o600 });
+  } catch {
+    removeEventCopy(copy); // a write can fail after creating the file
+    return null;
+  }
+  env.GITHUB_EVENT_PATH = copy;
+  return copy;
+}
+
 /**
  * Run one or more Playwright spec files and return the parsed JSON report.
  *
@@ -205,10 +254,13 @@ export function runPlaywrightJson(opts) {
   }
 
   let res;
+  const eventCopy = withoutPrBaseFetch(env, repoRoot);
   try {
     res = _spawn(bin, args, { cwd: repoRoot, env, encoding: 'utf8', timeout: timeoutMs });
   } catch (err) {
     return { status: RUN_STATUS.SPAWN_FAILED, report: null, exitCode: null, error: err.message };
+  } finally {
+    if (eventCopy) removeEventCopy(eventCopy);
   }
 
   if (res.error) {

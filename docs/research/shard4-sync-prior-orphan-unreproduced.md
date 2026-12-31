@@ -77,9 +77,16 @@ Reproduced in a disposable full clone of the PR merge, with `GITHUB_ACTIONS=true
 | together with this suite, before the fix | the orphan subtest fails, `nullWhy: history-incomplete` (subtest 2 failed as well) |
 | the same, after the fix | all pass, clone stays complete |
 
-**Fix**: that test file starts the CLI without `GITHUB_ACTIONS`, so Playwright does not fetch. Two tests hold it: a control in which the real Playwright does make a throwaway checkout
-shallow, and the same run with the file's own environment, which must not. The product rule that a shallow source answers "unknown" is unchanged, and this suite was not isolated: the cause is gone.
+**Fix, first step (PR 778, on main)**: that test file started the CLI without `GITHUB_ACTIONS`, so Playwright did not fetch. The product rule that a shallow source
+answers "unknown" is unchanged, and this suite was not isolated: the cause is gone.
+
+**Fix in the product (2026-12-31)**: `scripts/lib/playwright-runner.mjs` still passed the CI variables on, so `/ux-lock` in a consumer's own pull-request job made that checkout shallow
+for the steps after it. When the event payload has a `pull_request.base.sha`, it now points `GITHUB_EVENT_PATH` at a temporary copy of the payload without that one field. `GITHUB_ACTIONS` and
+the rest of the event stay visible to the consumer's config and specs. The test-only workaround is gone; `tests/ux-lock-run.test.mjs` holds a control in which Playwright run directly does make a throwaway checkout shallow, and the same
+job run through `ux-lock-run`, which must not.
 
 **Ruled out**: the per-run test temp folder added in PR 778. The fault predates it, and the reproduction ran `node --test` directly, without `run-tests.mjs`.
 
-**Not covered**: `scripts/lib/playwright-runner.mjs` passes the CI variables on, so `/ux-lock` run in a consumer's own pull-request job makes that checkout shallow for the steps after it.
+**Cost of the fix**: in a pull-request job, specs and config run by `/ux-lock` see no `pull_request.base.sha` in the event (`GITHUB_BASE_REF` still names the base branch).
+
+**Not covered**: Playwright started outside `runPlaywrightJson` (a consumer's own `npx playwright test` step) still fetches, unless its config sets `captureGitInfo: { diff: false }`.
