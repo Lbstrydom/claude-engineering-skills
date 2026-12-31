@@ -117,6 +117,18 @@ describe('legacy-surface advisory per host', () => {
     for (const event of Object.values(events)) assert.equal(told(event), '');
   });
 
+  it('a broken inspector is reported on stderr, an absent one is not', () => {
+    const hook = tree();
+    const inspector = path.join(root, 'scripts', '.claude-skills', 'lib', 'install', 'legacy-surfaces.mjs');
+    fs.writeFileSync(inspector, 'export const = ;');
+    const broken = run(hook, events.claude);
+    assert.deepEqual([broken.status, broken.stdout], [0, '']);
+    assert.match(broken.stderr, /could not load legacy-surfaces\.mjs/);
+    fs.rmSync(inspector);
+    const absent = run(hook, events.claude);
+    assert.deepEqual([absent.status, absent.stdout, absent.stderr], [0, '', '']);
+  });
+
   it('says and costs nothing when clean, library or not', () => {
     const r = run(tree({ hostLib: false, overall: 'absent' }), events.copilot);
     assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);

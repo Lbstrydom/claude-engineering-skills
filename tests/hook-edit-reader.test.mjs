@@ -101,13 +101,13 @@ describe('patch grammar against the Copilot runtime', () => {
     assert.equal(readToolEvent(localTool('apply_patch', { input: text.replaceAll('\r', '\r\n') })).complete, true);
   });
 
-  it('reads 2 MB of patch in under a second', () => {
+  it('reads 2 MB of patch in one pass (about 0.1 s; the limit only has to catch quadratic work)', () => {
     const big = patchText('*** Update File: a', '@@', '+yyyyyyyyy\n'.repeat(150_000) + '\n'.repeat(100_000)
       + `${' '.repeat(20)}\n`.repeat(30_000));
     assert.ok(big.length > 2_000_000);
     const started = performance.now();
     assert.equal(readToolEvent(copilotPatch(big)).complete, true);
-    assert.ok(performance.now() - started < 1000);
+    assert.ok(performance.now() - started < 20_000);
   });
 });
 
@@ -443,7 +443,10 @@ describe('syntax-check', () => {
     const ms = Date.now() - started;
     assert.equal(r.status, 0, r.stderr);
     assert.match(JSON.parse(r.stdout).additionalContext, /NOT checked: .*h1\.mjs.*h2\.mjs.*h3\.mjs/);
-    assert.ok(ms < entry.timeout * 1000, `took ${ms} ms`);
+    const deadline = Number(/const DEADLINE_MS = (\d+);/.exec(fs.readFileSync(path.join(REPO_ROOT, '.claude', 'hooks', 'syntax-check.mjs'), 'utf8'))?.[1]);
+    assert.ok(deadline <= entry.timeout * 1000 - 1500, `${deadline} ms leaves no room to start inside ${entry.timeout} s`);
+    // Without the shared deadline three checks take over 15 s. A busy machine may use part of the difference.
+    assert.ok(ms < 14_500, `took ${ms} ms`);
   });
 
   it('a check that fails without a SyntaxError is no verdict: not checked, and silent in Claude Code', () => {

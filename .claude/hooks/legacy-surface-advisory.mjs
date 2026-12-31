@@ -98,7 +98,9 @@ async function loadModule(candidates) {
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
     try { return await import(pathToFileURL(candidate).href); }
-    catch { /* try the next layout */ }
+    catch (err) {   // try the next layout
+      process.stderr.write(`  [legacy-surface-advisory] could not load ${path.basename(candidate)}: ${err.message}\n`);
+    }
   }
   return null;
 }
