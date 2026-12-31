@@ -191,12 +191,13 @@ describe('VS Code Local', () => {
 });
 
 describe('formatHookOutput', () => {
-  it('claude-code and unknown reproduce today\'s envelopes byte for byte', () => {
-    for (const host of ['claude-code', 'unknown']) {
+  it('claude-code, vscode-local and unknown: the refusal as before; a message goes to the person AND the model, and never blocks', () => {
+    for (const host of ['claude-code', 'vscode-local', 'unknown']) {
       assert.equal(
         JSON.stringify(formatHookOutput(host, 'PreToolUse', 'deny', 'r')),
         '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"r"}}');
-      assert.equal(JSON.stringify(formatHookOutput(host, 'PostToolUse', 'context', 'm')), '{"systemMessage":"m"}');
+      assert.equal(JSON.stringify(formatHookOutput(host, 'PostToolUse', 'context', 'm')),
+        '{"systemMessage":"m","hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"m"}}');
     }
   });
   it('copilot emits top-level permissionDecision / additionalContext', () => {
@@ -305,19 +306,20 @@ describe('spawned hook: what the process receives and does', () => {
   describe('quickfix-scan', () => {
     const env = () => ({ QUICKFIX_TELEMETRY_PATH: path.join(tmp, 'hits.jsonl'), LEARNING_DISABLE: '1' });
     const TRIGGER = 'try { x() } catch {}';
-    it('Claude Edit with a trigger emits the byte-identical systemMessage', () => {
+    it('Claude Edit with a trigger emits exactly this message, to the person and to the model', () => {
       const file = write('snapshot.mjs', 'export const a = 1;\n');
       const r = spawnHook('quickfix-scan.mjs', { tool_name: 'Edit', tool_input: { file_path: file, new_string: TRIGGER } }, { env: env() });
       assert.equal(r.status, 0);
-      // Whole-stdout snapshot (pre-change bytes, path separator normalised): exact whitespace and trailing newline.
+      // Whole-stdout snapshot (path separator normalised): exact whitespace and trailing newline.
       const rel = path.relative(REPO_ROOT, file);
-      const expected = JSON.stringify({ systemMessage: [
+      const message = [
         `⚠ Quick-fix patterns matched in ${rel}:`,
         '  • [medium] empty-catch',
         '    Snippet: "catch {}"',
         '    Suggest: Empty catch swallows errors silently. Either log + rethrow, fix the underlying cause, or annotate why ignoring is safe.',
         '(Disable for this line: append // quickfix-hook:ignore | session: QUICKFIX_HOOK_DISABLE=1)',
-      ].join('\n') }) + '\n';
+      ].join('\n');
+      const expected = JSON.stringify({ systemMessage: message, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: message } }) + '\n';
       assert.equal(r.stdout, expected);
     });
     it('REGRESSION: a path-only Edit exits 0 with no output', () => {

@@ -43,7 +43,10 @@ Measured on 2026-12-31 with the shipped `.claude/settings.json` and hooks:
 
 - **Copilot runtime, both model kinds, source and consumer layout**: `apply_patch`, `edit` and `create` get the quick-fix and syntax messages, a protected file is refused, the
   prompt callout is in the model's request, and nothing of a sensitive file is.
-- **Claude Code 2.1.358 (extension binary)**: 17 hook runs over nine tool calls; output of the old and new hooks is byte-identical.
+- **Claude Code 2.1.358 (extension binary)**: 17 hook runs over nine tool calls; output of the old and new hooks is byte-identical, except the change below.
+- **Added on 2026-12-31, after the live test showed the gap**: in Claude Code the quick-fix and syntax messages reached the person and never the model. They now also go out as
+  `hookSpecificOutput.additionalContext`. On that binary the model received 0 of the 4 messages before and 4 after; the other 13 hook outputs stayed byte-identical and nothing was
+  blocked. Where this plan says Claude Code's output does not change, these two messages are the exception. Local shares the shape, and its code passes the field to the model.
 - **Local**: every edit tool replayed through the registered PowerShell strings, all checks act. Its own runtime was not driven.
 - **Not proven**: the VS Code window (the coordinator's retest), VS Code's own Claude chat (no models under a claude.ai subscription), macOS, and Local's four `code` tools as recorded events.
 

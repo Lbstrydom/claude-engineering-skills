@@ -12,8 +12,11 @@
 | GPT 4, whole change | 2 / 4 / 0 | both highs and two mediums fixed; two mediums repeat the ruling below |
 | GPT 5, whole change | 1 / 2 / 0 | the high withdrawn by GPT, both mediums lowered to low; nothing changed in the hooks |
 
-After round 5 only this file and two cleanup calls in tests changed. The Gemini review ran on the commit that holds this file, so its
-result is in the pull request.
+**Added afterwards, 2026-12-31, in a second pull request**: the quick-fix and syntax messages also reach the model in Claude Code and Local.
+That pull request holds its own audit results.
+
+After round 5 only this file and two cleanup calls in tests changed. The first Gemini review ran on
+that state: approve, no findings.
 
 **Repaired after round 1**: a folder named `..draft`, or a repo root reached through a link, no longer counts as outside the repo; every
 name a file was edited under counts, not only the last; a new file at a moved file's old name starts fresh; a check that ends without a

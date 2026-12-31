@@ -93,7 +93,8 @@ One reader, `readToolEvent` in the synced library `hook-host.mjs`, turns every e
 
 - **An edit a hook cannot read completely, or cannot check because a library is missing, says "NOT checked"** in Copilot and Local. It is
   not refused.
-- **Who sees the message**: in Copilot the model does. In Claude Code and Local the person does.
+- **Who sees the message**: in Copilot the model does. In Claude Code and Local the person and the model do. Measured on Claude Code
+  2.1.358 (obs 12-31); for Local read from the code of VS Code 1.151.1, not seen live.
 - **Prompt hooks** (architecture memory, retired skill folders) reach the model in all three. Copilot passes prompt output on only as JSON
   with a top-level `additionalContext`; plain text is dropped (obs 12-31).
 
