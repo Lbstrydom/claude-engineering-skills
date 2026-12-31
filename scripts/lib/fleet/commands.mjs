@@ -45,7 +45,7 @@ import {
   buildStatusFrom, gatherFacts, leaseMsFrom, othersFor, withMergedEvidence, readyChecks, resolveUpstream, statusChecks,
 } from './facts.mjs';
 import { parseWaitingOn, splitPaths } from './argv.mjs';
-import { claimElsewhere, mayRebind, uncommittedFiles } from './claim-binding.mjs';
+import { aheadOfBase, claimElsewhere, mayRebind, uncommittedFiles } from './claim-binding.mjs';
 import { newDirectiveId, readDirectives, readHosts, writeDirective, writeHost } from './directives.mjs';
 import { planPrune } from './prune.mjs';
 import { listRuns, resolveRunsDir, summariseRuns } from '../run-heartbeat.mjs';
@@ -441,12 +441,14 @@ export function cmdClaim(ctx, flags) {
   const start = startOidFor(branch || !bind.worktree ? ctx : { ...ctx, cwd: bind.worktree }, branch, facts.base.measure);
   const startOid = start.ok ? start.oid : null; // claim stays lenient but never substitutes; the reason is surfaced below
 
+  const idIsBranch = headOf(ctx.cwd, `refs/heads/${id}`).ok;
   // Gathered BEFORE the lock (a git subprocess), like every other fact this gate reads (audit R1-M1/M2).
   const tracked = trackedFilesOf(ctx.cwd);
   const tx = transact(ctx.dir, (t) => {
     const cur = t.sessions.find((s) => s.id === id) ?? null;
     const mode = claimMode(cur);
-    const elsewhere = mode === 'new' ? claimElsewhere(id, bind, gathered.worktrees, ctx.config.baseBranch) : null;
+    const elsewhere = mode === 'new' ? claimElsewhere(id, bind, gathered.worktrees, ctx.config.baseBranch, { branchExists: idIsBranch }) : null;
+    if (elsewhere?.unknown) return { code: 'elsewhere', reason: `the worktree list could not be read, so whether branch ${id} is checked out in another folder is unknown — nothing was claimed; run the claim again` };
     if (elsewhere) return { code: 'elsewhere', reason: `branch ${id} is checked out in ${elsewhere.path}, but this claim was made on ${bind.branch} in ${bind.worktree} — nothing was claimed; run the claim from ${elsewhere.path}, or add ${renderCommand(['--worktree', elsewhere.path])}` };
     const rebind = mayRebind(cur, bind, gathered.worktrees, ctx.config.baseBranch);
     // `--worktree` fills an adopted session's missing worktree once; a recorded one is never re-pointed.
@@ -751,21 +753,28 @@ export function cmdReady(ctx, flags) {
     // The mark must be about the work in front of the caller, not a branch some other folder holds.
     const here = headOf(ctx.cwd, 'HEAD');
     if (!here.ok || here.oid !== oid) {
-      return refused(`${id} is bound to branch ${peek.source.branch ?? '(detached)'} at ${oid.slice(0, 12)}, but this folder's head is ${here.ok ? here.oid.slice(0, 12) : 'unreadable'} — nothing was marked ready; run \`${ctx.cmd} ready --id ${id}\` from the worktree that has that branch checked out, or \`${ctx.cmd} claim --id ${id}\` from this folder first`);
+      return refused(`${id} is bound to branch ${peek.source.branch ?? '(detached)'} at ${oid.slice(0, 12)}, but this folder's head is ${here.ok ? here.oid.slice(0, 12) : 'unreadable'} — nothing was marked ready; run \`${ctx.cmd} ${renderCommand(['ready', '--id', id])}\` from the worktree that has that branch checked out, or \`${ctx.cmd} ${renderCommand(['claim', '--id', id])}\` from this folder first`);
     }
   }
-  // What the mark would not hold: nothing to land is refused, and work left uncommitted is said.
-  const loose = peek.source.kind === 'branch' ? uncommittedFiles(ctx.cwd) : [];
-  const named = loose.length ? `${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ` and ${loose.length - 5} more` : ''}` : '';
-  if (peek.source.kind === 'branch' && readyFacts.base.measure.ok) {
-    const ahead = runGit(['rev-list', '--count', `${readyFacts.base.measure.oid}..${oid}`], ctx.cwd);
-    if (ahead.ok && ahead.stdout.trim() === '0') {
+  // What the mark would not hold: nothing to land is refused, work left uncommitted is said, and an unanswered question is never read as "none".
+  const branchKind = peek.source.kind === 'branch';
+  const loose = branchKind ? uncommittedFiles(ctx.cwd) : [];
+  const named = loose?.length ? `${loose.slice(0, 5).join(', ')}${loose.length > 5 ? ` and ${loose.length - 5} more` : ''}` : '';
+  const baseMeasured = readyFacts.base.measure.ok;
+  if (branchKind && baseMeasured) {
+    const ahead = aheadOfBase(ctx.cwd, readyFacts.base.measure.oid, oid);
+    if (ahead === null) return refused(`git could not count ${id}'s commits ahead of ${ctx.config.baseBranch}, so nothing was marked ready — run ready again`);
+    if (ahead === 0) {
       return refused(`${id} has no commit that ${ctx.config.baseBranch} lacks, so there is nothing to mark ready — ${named
         ? `uncommitted: ${named}; commit your work, then run ready again`
-        : `commit your work first, or if it already landed run \`${ctx.cmd} release --id ${id}\``}`);
+        : `commit your work first, or if it already landed run \`${ctx.cmd} ${renderCommand(['release', '--id', id])}\``}`);
     }
   }
-  const looseLine = named ? [`warning: ${loose.length} uncommitted file(s) are not in this mark: ${named}`] : [];
+  const looseLine = [
+    ...(loose === null ? ['warning: uncommitted files could not be listed, so whether the mark holds all your work is unknown'] : []),
+    ...(named ? [`warning: ${loose.length} uncommitted file(s) are not in this mark: ${named}`] : []),
+    ...(branchKind && !baseMeasured ? [`note: ${ctx.config.baseBranch} was not measured, so whether any commit is ahead of it was not checked`] : []),
+  ];
   // Checks opted into `runIn: ["ready"]` run BEFORE the mark, outside the lock (slow, consumer-owned).
   const gate = readyChecks({ cwd: ctx.cwd, config: ctx.config, session: peek, oid, baseOid: readyFacts.base.measure.ok ? readyFacts.base.measure.oid : null });
   const gateLines = gate.findings.map((f) => `  ${f.level}: ${f.message}`);

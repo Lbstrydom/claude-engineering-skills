@@ -23,14 +23,25 @@ export function mayRebind(cur, bind, worktrees, baseBranch) {
   return bind.branch === cur.id && Boolean(worktrees?.queried) && !worktrees.worktrees.some((w) => !w.bare && !w.missing && w.branch === held);
 }
 
-/** The other worktree that has branch `id` checked out, when a new claim is being made on the base branch instead. */
-export function claimElsewhere(id, bind, worktrees, baseBranch) {
-  if (bind.explicit || bind.branch !== baseBranch || id === baseBranch || !worktrees?.queried) return null;
+/**
+ * The other worktree that has branch `id` checked out, when a new claim is being made on the base branch instead (by
+ * cwd or `--worktree`). `{unknown:true}` when `id` is a branch and the worktree list could not be read.
+ */
+export function claimElsewhere(id, bind, worktrees, baseBranch, { branchExists = false } = {}) {
+  if (bind.branch !== baseBranch || id === baseBranch) return null;
+  if (!worktrees?.queried) return branchExists ? { unknown: true } : null;
   return worktrees.worktrees.find((w) => !w.bare && !w.missing && w.branch === id && !(bind.worktree && samePathOnPlatform(w.path, bind.worktree))) ?? null;
 }
 
-/** Modified and untracked paths of the worktree at `cwd`; empty when git cannot say (the head checks above still apply). */
-export function uncommittedFiles(cwd) {
-  const r = runGit(['status', '--porcelain', '-z', '--untracked-files=normal'], cwd, { timeoutMs: 30_000 });
-  return r.ok ? [...new Set(parsePorcelainZ(r.stdout).map((e) => e.path))] : [];
+/** Modified and untracked paths of the worktree at `cwd`; `null` when git cannot say. */
+export function uncommittedFiles(cwd, { git = runGit } = {}) {
+  const r = git(['status', '--porcelain', '-z', '--untracked-files=normal'], cwd, { timeoutMs: 30_000 });
+  return r.ok ? [...new Set(parsePorcelainZ(r.stdout).map((e) => e.path))] : null;
+}
+
+/** Commits `head` has that `base` lacks; `null` when git cannot say. */
+export function aheadOfBase(cwd, base, head, { git = runGit } = {}) {
+  const r = git(['rev-list', '--count', `${base}..${head}`], cwd);
+  const n = r.ok ? Number.parseInt(r.stdout.trim(), 10) : NaN;
+  return Number.isInteger(n) ? n : null;
 }

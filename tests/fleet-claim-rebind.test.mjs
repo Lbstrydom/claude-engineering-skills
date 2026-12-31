@@ -9,6 +9,7 @@ import path from 'node:path';
 import { git } from './helpers/git.mjs';
 import { cleanupFleetRoots, commitFile, makeFleetRepo, runFleet, scrubbedEnv } from './helpers/fleet-repo.mjs';
 import { deriveObligations } from '../scripts/lib/fleet/obligations.mjs';
+import { aheadOfBase, claimElsewhere, uncommittedFiles } from '../scripts/lib/fleet/claim-binding.mjs';
 
 after(cleanupFleetRoots);
 
@@ -115,5 +116,26 @@ describe('ready with work not committed', () => {
     assert.match(moved.obligations.find((o) => o.kind === 'ready-stale').text, /head moved/);
     assert.match(zero.obligations.find((o) => o.kind === 'ready-stale').text, /no commit ahead of the base/);
     assert.doesNotMatch(zero.obligations.find((o) => o.kind === 'ready-stale').text, /head moved/);
+  });
+});
+
+describe('a git question that could not be answered is not "clean" or "nobody"', () => {
+  it('uncommitted files and the ahead count read as unknown', () => {
+    const fail = () => ({ ok: false, reason: 'boom', stdout: '' });
+    assert.equal(uncommittedFiles('.', { git: fail }), null);
+    assert.equal(aheadOfBase('.', 'base', 'head', { git: fail }), null);
+    assert.equal(aheadOfBase('.', 'base', 'head', { git: () => ({ ok: true, stdout: 'x\n' }) }), null);
+    assert.equal(aheadOfBase('.', 'base', 'head', { git: () => ({ ok: true, stdout: '0\n' }) }), 0);
+  });
+  it('an unread worktree list is unknown for a base-branch claim of another branch', () => {
+    const bind = { explicit: false, branch: 'main', worktree: '.' };
+    assert.equal(claimElsewhere('live/docs', bind, { queried: false }, 'main', { branchExists: true }).unknown, true);
+    assert.equal(claimElsewhere('job-1', bind, { queried: false }, 'main', { branchExists: false }), null);
+  });
+  it('--worktree naming the main folder is refused like a claim made there', () => {
+    const s = setup();
+    s.tree(ID);
+    const r = s.f(['claim', '--id', ID, '--worktree', s.fx.repo, '--intent', 'docs', '--paths', 'a.txt']);
+    assert.equal(r.status, 3, r.stdout);
   });
 });
