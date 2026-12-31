@@ -35,10 +35,17 @@ At the end of a turn, while any worker is unfinished or has no record yet, start
 line your read printed. It looks like this (`w1` alone is the empty cursor):
 
 ```bash
-node scripts/fleet.mjs watch --after w1 --id feat/export-button --id feat/csv-import --minutes 60
+node scripts/fleet.mjs watch --after w1 --id feat/export-button --id feat/csv-import --minutes 10
 ```
 
 It returns when something new needs you, when the time limit passes, or when every named worker is finished. That starts a new turn.
+A named worker with no record after 5 minutes counts as news.
+
+A detached watch can keep your turn open (obs 12-31): the user's messages then queue until it returns, and "send now"
+delivers one but ends the watch. So keep waits at about 10 minutes, and arm again.
+
+To see the workers, the user opens VS Code's **Agents window** (title bar button, or Ctrl+Shift+Alt+A): it lists them under
+their coordinator, and a waiting worker is approved there. The normal window does not show them (obs 12-31).
 
 - **First check the running background commands.** A watch that names every unfinished worker stays. If you launched a
   worker since, start a new watch naming them all, THEN stop the old one (only a watch you started). If you cannot see or

@@ -360,3 +360,19 @@ describe('telemetry does not read a long watch as a slow command', () => {
     assert.equal(latency('snapshot'), 1);
   });
 });
+
+describe('a named worker that never registers', () => {
+  it('wakes the coordinator after a short grace, names it, and does not wake again on the same cursor', async () => {
+    const w = world();
+    const before = await w.snapshot({ '--id': ['ghost'] });
+    const start = w.now();
+    const r = await w.wait(before.cursor, { '--id': ['ghost'] });
+    assert.equal(r.outcome, 'changed');
+    assert.deepEqual(named(r.fresh), ['unregistered:ghost']);
+    assert.match(r.text, /never registered +ghost/);
+    assert.ok(w.now() - start <= 6 * MIN, 'well before the 60-minute limit');
+    const again = await w.wait(r.cursor, { '--id': ['ghost'], '--minutes': '10' });
+    assert.equal(again.outcome, 'limit');
+    assert.deepEqual(again.fresh, []);
+  });
+});

@@ -185,7 +185,7 @@ export function renderParticipantRules(cmd) {
     'You are one of several concurrent sessions. fleet is COOPERATIVE: nothing enforces these rules but you.',
     // A linked worktree has no gitignored tooling tree, so in a consumer repo the very first command dies on
     // MODULE_NOT_FOUND unless the session hydrates first (a no-op in the main checkout and the source repo).
-    `  0. In a fresh linked worktree of a consumer repo, first run: node scripts/hydrate-bootstrap.mjs (it copies the gitignored tooling in; ${cmd} is absent until you do).`,
+    `  0. In a fresh linked worktree of a consumer repo, first run: node .audit-loop/hydrate-bootstrap.mjs, or if that file is absent the MAIN checkout's copy by its absolute path (it copies the gitignored tooling in; ${cmd} is absent until you do; .venv and node_modules are absent too).`,
     `  1. Register first: ${cmd} claim --id <your branch> --intent "..." --paths "a/**,b.mjs" (start already did this for you).`,
     '  2. If any fleet command says BLOCKED or REFUSED: STOP and report it to the user. Never use --override yourself.',
     `  3. When your work is done and committed: ${cmd} ready. Renew your lease with ${cmd} touch on long tasks.`,

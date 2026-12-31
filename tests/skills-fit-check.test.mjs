@@ -6,7 +6,7 @@
  * the rules table is supposed to emit for that shape. When the rules
  * table evolves, this file is the place to lock in behavioural changes.
  */
-import { describe, it } from 'node:test';
+import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -434,3 +434,30 @@ function copyDir(src, dst) {
     else fs.copyFileSync(s, d);
   }
 }
+
+describe('detectShape — plain Node app that serves HTML', () => {
+  const make = (files) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fit-web-'));
+    after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+    for (const [rel, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), body);
+    }
+    return detectShape(dir);
+  };
+  const pkg = JSON.stringify({ name: 'x', scripts: { start: 'node server.js' } });
+  it('public/index.html is a web surface', () => {
+    const p = make({ 'package.json': pkg, 'public/index.html': '<h1>x</h1>' });
+    assert.equal(p.hasUiRoutes, true);
+  });
+  it('a start file that creates a server and answers text/html is a web surface', () => {
+    const p = make({ 'package.json': pkg, 'server.js': "http.createServer((q, r) => { r.setHeader('content-type', 'text/html'); });" });
+    assert.equal(p.hasUiRoutes, true);
+    assert.equal(p.hasHttpBoundary, true);
+  });
+  it('a JSON-only server is an HTTP boundary, not a UI', () => {
+    const p = make({ 'package.json': pkg, 'server.js': "http.createServer((q, r) => r.end('{}'));" });
+    assert.equal(p.hasUiRoutes, false);
+    assert.equal(p.hasHttpBoundary, true);
+  });
+});

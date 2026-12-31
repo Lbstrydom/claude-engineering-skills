@@ -245,3 +245,18 @@ describe('status --fetch', () => {
     assert.match(r.stdout, /--fetch failed/);
   });
 });
+
+describe('fleet release — a ready branch that has not landed', () => {
+  it('is refused and keeps its ready mark; --abandoned still retires it', () => {
+    const s = setup();
+    const wt = s.chip('keep', 'a.txt');
+    commitFile(wt, 'a.txt', 'changed\n', 'work');
+    const ready = s.f(['ready'], wt);
+    assert.equal(ready.status, 0, ready.stdout + ready.stderr);
+    const r = s.f(['release', '--json'], wt);
+    assert.equal(r.status, 3, r.stdout);
+    assert.match(r.json.reason, /ready and not landed[\s\S]*land --select keep[\s\S]*--abandoned/);
+    assert.equal(s.f(['status', '--json']).json.landingOrder.includes('keep'), true);
+    assert.equal(s.f(['release', '--abandoned', '--json'], wt).json.state, 'abandoned');
+  });
+});

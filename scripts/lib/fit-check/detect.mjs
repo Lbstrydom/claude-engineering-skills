@@ -86,9 +86,11 @@ export function detectShape(cwd = process.cwd()) {
     else framework = 'unknown';
   }
 
-  const hasUiRoutes = ['nextjs', 'remix', 'astro', 'sveltekit', 'nuxt', 'vite-spa'].includes(framework);
+  // A plain Node app has no framework marker: judge its web surface by what is in the repo.
+  const node = readPkg(cwd) ? nodeWebEvidence(cwd) : { server: false, html: false };
+  const hasUiRoutes = ['nextjs', 'remix', 'astro', 'sveltekit', 'nuxt', 'vite-spa'].includes(framework) || node.html;
   const hasHttpBoundary =
-    hasUiRoutes ||
+    hasUiRoutes || node.server ||
     ['express', 'fastify', 'fastapi', 'django', 'flask'].includes(framework);
 
   const isPlugin = framework === 'obsidian-plugin';
@@ -209,6 +211,25 @@ function pickFramework(cwd) {
     if (rule.test(cwd)) return rule.label;
   }
   return null;
+}
+
+/** `server`: the start file creates an HTTP server. `html`: a static index page, or that server answers HTML. */
+function nodeWebEvidence(cwd) {
+  const pkg = readPkg(cwd);
+  const fromStart = /\bnode\s+(?:--?\S+\s+)*([\w./-]+\.[cm]?js)\b/.exec(pkg?.scripts?.start ?? '')?.[1];
+  const candidates = [fromStart, pkg?.main, 'server.js', 'server.mjs', 'app.js', 'index.js', 'src/server.js', 'src/index.js'];
+  let server = false;
+  let html = existsAny(cwd, ['public/index.html']);
+  for (const rel of new Set(candidates.filter((c) => typeof c === 'string'))) {
+    const full = path.resolve(cwd, rel);
+    if (path.relative(cwd, full).startsWith('..')) continue;
+    let body;
+    try { body = readHeadOf(full, 64 * 1024); } catch { continue; }
+    if (!/\bcreateServer\s*\(/.test(body)) continue;
+    server = true;
+    if (/text\/html/.test(body)) html = true;
+  }
+  return { server, html };
 }
 
 function detectTestRunner(cwd, stack) {

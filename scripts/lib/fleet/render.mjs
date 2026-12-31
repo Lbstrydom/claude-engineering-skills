@@ -246,7 +246,7 @@ export function sharedFilesHint(v, cfg) {
   }
   if ((cfg.hotFiles?.length ?? 0) > 0 || appendOnly.length) return null;
   if (!v.conflicts.some((c) => isBlockingConflict(c) && (c.paths?.length || c.files?.length))) return null;
-  return '  hint (for the user/coordinator): this repo\'s .fleet.json sets no hotFiles or appendOnlyGlobs. If the overlap is a shared file every branch only ADDS to (a ledger, a changelog, an index), listing it in hotFiles makes such an overlap disclosed, not blocking, and appendOnlyGlobs keeps both sides at landing (references/config.md). Until then, stop and report; never --override.';
+  return '  hint (for the user/coordinator): this repo\'s .fleet.json sets no hotFiles or appendOnlyGlobs. If both sessions edit the same file, land the first branch, bring the second up to date with the base, claim again, then land it (references/landing.md). hotFiles is only for a shared append-only file (ledger, changelog, index), never a source or test file: listing one switches the overlap check off for it. Until then, stop and report; never --override.';
 }
 
 /** Render an `approvable` result. */

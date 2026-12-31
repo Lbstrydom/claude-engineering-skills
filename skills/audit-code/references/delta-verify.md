@@ -60,6 +60,6 @@ its branch is the checked-out one; a later audit overwriting the marker is refus
 | `NO_AUDIT_EVIDENCE`, `UNRESOLVED_GIT_STATE`, `NO_SID_RESULT`, cannot run | 1 | human call |
 | `UNMEASURED` / `FAIL` | 3 / 5 | human call |
 
-**Boundary (human calls, never automated):** stopping at the cap itself (STOP / STRUCTURAL / CONTINUE), anything over
+**Boundary (human calls, never automated):** the choice at the cap itself (the round-cap card), anything over
 audit-delta's limits, every non-pass exit above, and the merge. The delta audit runs on GPT only (`openai-audit.mjs`,
 `latest-gpt`); no Claude reviewer or final-gate pass is added on this path.

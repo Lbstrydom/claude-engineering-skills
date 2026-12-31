@@ -9,6 +9,10 @@ in Phase 3 is **side-effecting** (it acts on the live app): never re-run or skip
 on inference; if this session's own output does not show it completed, stop and
 report. The safety policy and verdict gates are in SKILL.md.
 
+**Files this run makes.** Save screenshots under `.audit/persona-shots/` (git-ignored), never the project root: pass that
+path as the screenshot's file name. Before the report, delete what this run left elsewhere (root `*.png`,
+`.playwright-mcp/`), and only what it made.
+
 ## Phase 2 — Build the Persona's Mental Model
 
 Before driving, articulate the persona's profile in 5 dimensions:

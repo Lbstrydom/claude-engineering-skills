@@ -489,6 +489,10 @@ same, with the search tool named `grep_search`. On 2026-12-31 (VS Code 1.151.1) 
 know that chat's tool names; after the repair both were refused, there and in Copilot. The editor's Run Prompt button opened a
 Copilot chat although Local was picked: use **Run Prompt in Current Chat** from its dropdown.
 
+**Observed 2026-12-31** (VS Code 1.151.1, Windows): the Claude Code extension worked very well. VS Code's own Claude chat (H2)
+showed "No models available" with a Claude subscription: it needs a Copilot plan that includes Claude models, or an API key.
+In a new folder, trust it first: Restricted Mode keeps the send button grey.
+
 ## 5.1 Does the coordinator pulse work? (ten minutes, no capture needed)
 
 On 2026-12-30, against a stand-in model, a finished background command woke an idle session in the Copilot and Claude

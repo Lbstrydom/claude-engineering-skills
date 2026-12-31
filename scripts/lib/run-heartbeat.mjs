@@ -162,7 +162,7 @@ export function startRun(dir, { runId, staleAfterSec, pid = process.pid, note, n
   try {
     fs.writeFileSync(p, line({ runId, kind: 'start', staleAfterSec, pid, ...(note ? { note } : {}) }, now), { flag: 'wx' });
   } catch (err) {
-    if (err?.code === 'EEXIST') throw new Error(`run id "${runId}" is already in use (${p}) — pick a new id`);
+    if (err?.code === 'EEXIST') throw new Error(`run id "${runId}" is already in use (${p}): that run exists, so read it with "check --run-id ${runId}"; only a retry of a failed run takes a new id`);
     throw err;
   }
   return p;

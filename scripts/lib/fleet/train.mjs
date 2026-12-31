@@ -305,7 +305,7 @@ export function buildTrain({ cwd, config, sources, checkPayload = { sessions: []
 
   const remote = 'origin';
   const urls = resolveRemoteUrls(cwd, remote);
-  if (!urls.ok) return refuse(`cannot resolve remote ${remote}: ${urls.reason}`);
+  if (!urls.ok) return refuse(`cannot resolve remote ${remote}: ${urls.reason}. fleet land needs it; without one, merge the ready branch with git in a clean main folder (after the user's yes), test there, then release it`);
   if (urls.pushUrls.length !== 1) return refuse(`remote ${remote} has ${urls.pushUrls.length} push URLs — a push would no longer be one destination`);
   const ref = `refs/heads/${config.baseBranch}`;
   const rem = remoteRefOid(cwd, urls.fetchUrl, ref);

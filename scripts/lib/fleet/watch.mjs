@@ -22,6 +22,8 @@ export const IDLE_QUIET_MS = 10 * 60_000;
 export const FINISHED_WINDOW_MS = 24 * 3_600_000;
 export const DEFAULT_MINUTES = 60;
 export const MAX_MINUTES = 240;
+/** A named worker with no record after this long most likely stopped before it claimed. */
+export const UNREGISTERED_GRACE_MS = 5 * 60_000;
 const BAD_POLLS = 3;
 /** `ci`, `train` and `external` waits have their own signals. */
 const WAITS_SHOWN = new Set(['session', 'human']);
@@ -80,6 +82,7 @@ function describe(item) {
     case 'ready': return `ready          ${item.id} @ ${String(item.oid).slice(0, 12)}`;
     case 'waiting': return `waiting        ${item.id} on ${item.on} since ${item.since}${item.note ? ` (${item.note})` : ''}`;
     case 'lease': return `lease ran out  ${item.id} at ${item.leaseExpiresAt}`;
+    case 'unregistered': return `never registered  ${item.id}: no claim yet; look at that worker (it may have stopped before \`claim\`)`;
     default: return `finished       ${item.id} (${item.state})`;
   }
 }
@@ -136,7 +139,8 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
     return ok({ outcome, cursor: next, items: a.items, fresh: a.fresh, live: a.live, silent: a.silent, pending: a.pending, command, text: lines.join('\n') });
   };
 
-  const deadline = waiting ? clock() + minutes * 60_000 : 0;
+  const started = waiting ? clock() : 0;
+  const deadline = waiting ? started + minutes * 60_000 : 0;
   let badPolls = 0;
   let quietSince = null;
   for (;;) {
@@ -146,6 +150,14 @@ export async function cmdWatch(ctx, flags, { clock = Date.now, sleep = cancellab
       badPolls = 0;
       const a = attention(registry.sessions, { now, ids, cursor });
       if (!waiting) return report('snapshot', a);
+      // A worker that never claims leaves no record to change, so its absence becomes an item after the grace.
+      for (const id of a.pending) {
+        const item = { kind: 'unregistered', id, key: keyOf(['unregistered', id]) };
+        const seen = cursor.has(item.key);
+        if (!seen && now - started < UNREGISTERED_GRACE_MS) continue;
+        a.items.push(item);
+        if (!seen) a.fresh.push(item);
+      }
       // A new item wins over idle and over the time limit.
       if (a.fresh.length) return report('changed', a);
       const nobody = nobodyLeft(a, ids);
