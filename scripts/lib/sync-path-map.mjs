@@ -9,7 +9,7 @@
  *   - `scripts/.sync-manifest.json` stays at its canonical path
  *   - `scripts/hydrate-bootstrap.mjs` (source) ↔ `.audit-loop/hydrate-bootstrap.mjs` (consumer, tracked)
  *   - `supabase/migrations/*.sql` (source) ↔ `.audit-loop/migrations/*.sql` (consumer)
- *   - `.claude/skills/...`, `.claude/hooks/...`, `.claude/settings.json`,
+ *   - `.claude/skills/...`, `.claude/hooks/...`, `.claude/agents/ces-*`, `.claude/settings.json`,
  *     `.vscode/mcp.json`, `.github/prompts/*.prompt.md` all stay at their
  *     canonical paths (content may be rewritten — different concern).
  *
@@ -26,6 +26,9 @@ export const LAYOUT_CONSTANTS = Object.freeze({
   // Synced skills land here, tracked in the consumer. A skill upstream renames or removes is RETIRED through the same
   // probe-gated gc as a migration (unedited -> deleted, edited -> held); a consumer's own skills are never in the manifest.
   SKILLS_DEST_PREFIX: '.claude/skills/',
+  // The Coordinator and Worker agents (docs/plans/skills-on-vscode.md §2.4). `ces-` only, so a consumer's own agents are
+  // never ours; a retired one goes through the same probe-gated gc as a skill.
+  AGENTS_DEST_PREFIX: '.claude/agents/ces-',
   // The `--adopt` schema contract. Lives under `tests/fixtures/` in this repo
   // because that is where it is generated and asserted, but it is a RUNTIME
   // asset for consumers — `runAdopt` hard-aborts without it, so `--adopt` (the
@@ -74,6 +77,13 @@ export const LAYOUT_CONSTANTS = Object.freeze({
     'package.json', 'package-lock.json', '.npmrc', 'node_modules', '.runtime-staging', '.runtime-previous',
   ]),
 });
+
+/** Tracked destinations the sync owns by manifest record, so an upstream removal retires them (lib/sync-gc.mjs). */
+export const RETIRE_PREFIXES = Object.freeze([
+  LAYOUT_CONSTANTS.MIGRATIONS_DEST_PREFIX,
+  LAYOUT_CONSTANTS.SKILLS_DEST_PREFIX,
+  LAYOUT_CONSTANTS.AGENTS_DEST_PREFIX,
+]);
 
 /**
  * Is this source path a JSON file whose destination is the CONSUMER'S OWN config namespace (`.claude/settings.json`,
@@ -130,6 +140,7 @@ export function isManagedBlockFile(relPath) {
 const STAYS_AT_CANONICAL_PATH_PREFIXES = [
   '.claude/skills/',
   '.claude/hooks/',
+  LAYOUT_CONSTANTS.AGENTS_DEST_PREFIX,
   '.github/prompts/',
   '.vscode/',
 ];

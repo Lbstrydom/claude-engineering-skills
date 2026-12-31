@@ -293,6 +293,8 @@ the same: the Claude Code column describes what they already do. `skills/fleet/*
   | Not checked | nothing: PR 5 waits | — | — |
 
 - **Retired surfaces.** These are agents, not skills. `.github/skills/`, `.github/prompts/`, `.agents/skills/` and `~/.claude/skills/` stay retired; `docs/reference/skill-surface-ownership.md` gains a short section saying so and naming the two agent folders.
+- **Built (2026-12-31), A3 row 2:** `.claude/agents/ces-coordinator.md` and `ces-worker.md` only, without `handoffs`.
+  Claude chat inside VS Code and the newer Copilot agent-host chat are untested ([record](../reference/skill-surface-ownership.md)).
 - **Delivery.** Add the exact files (not whole folders) to `scripts/lib/sync-inventory.mjs`, and both folders to the "stays at the same path" list in `scripts/lib/sync-path-map.mjs`. The `ces-` prefix keeps clear of a consumer's own agents, and an
   existing unowned file is refused by the current collision check. Retirement covers only `ces-*` paths that the manifest owns. `scripts/sync-to-repos.mjs` is at its size ceiling, so the prefix list is moved into
   `scripts/lib/sync-path-map.mjs` and that file does not grow. Consumers must commit the agent files, because a VS Code New Worktree holds committed files only (doc).

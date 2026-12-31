@@ -160,6 +160,24 @@ pre-2026-07-30 checkout still has the old installer and `.githooks/post-merge`,
 and a `git pull` there recreates it. "Nothing can produce this state" was the same
 assumption that let the original defect run undetected for months.
 
+## 3c. Agent files are not skills
+
+`.claude/agents/ces-coordinator.md` and `.claude/agents/ces-worker.md` are two thin agents that point at the `/fleet`
+files. One folder serves both hosts, so there is **no `.github/agents` copy**: Copilot would list each name twice. The
+retired skill surfaces above stay retired. The sync ships and retires only `.claude/agents/ces-*`; a consumer's own
+agents are not touched, and a consumer commits these two (a VS Code New Worktree holds committed files only).
+
+Check of 2026-12-31 (VS Code 1.151.1, with a throwaway agent in `.claude/agents/`):
+
+| Where | Result |
+|---|---|
+| Copilot, Local chat | listed (observed) |
+| Claude Code CLI 2.1.318, outside VS Code | listed (observed) |
+| Claude chat inside VS Code | **untested**; its source loads project settings, so it should list them |
+| Newer Copilot chat (agent host) | **untested**; the check listed no workspace agent at all, so it proved nothing |
+
+If a new agent does not appear, reopen the VS Code window.
+
 ## 4. Migrating off a retired surface
 
 ```bash
