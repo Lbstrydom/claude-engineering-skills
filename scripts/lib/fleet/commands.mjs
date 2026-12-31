@@ -45,7 +45,7 @@ import {
   buildStatusFrom, gatherFacts, leaseMsFrom, othersFor, withMergedEvidence, readyChecks, resolveUpstream, statusChecks,
 } from './facts.mjs';
 import { parseWaitingOn, splitPaths } from './argv.mjs';
-import { parsePorcelainZ } from './worktree-status.mjs';
+import { claimElsewhere, mayRebind, uncommittedFiles } from './claim-binding.mjs';
 import { newDirectiveId, readDirectives, readHosts, writeDirective, writeHost } from './directives.mjs';
 import { planPrune } from './prune.mjs';
 import { listRuns, resolveRunsDir, summariseRuns } from '../run-heartbeat.mjs';
@@ -405,26 +405,6 @@ function mayInferOnto(cur, name, baseBranch) {
   if (cur.source?.kind !== 'branch') return false;
   const b = cur.source.baseRef;
   return !b || b === baseBranch || b === name;
-}
-
-/**
- * May this claim move a live record onto the branch it is made from? Seen live 2026-12-31: a worker claimed in the main
- * folder, moved to its own worktree, claimed again and stayed bound to the base branch. Only a record on the base branch,
- * or one whose branch no worktree holds and whose id names the claiming branch, moves: a record another worktree really
- * owns is never taken, and an unread worktree list moves nothing off a non-base branch.
- */
-function mayRebind(cur, bind, worktrees, baseBranch) {
-  if (!cur || isTerminalState(cur.state) || cur.source?.kind !== 'branch') return false;
-  const held = cur.source.branch;
-  if (!held || !bind.branch || !bind.worktree || bind.branch === held || bind.branch === baseBranch) return false;
-  if (held === baseBranch) return true;
-  return bind.branch === cur.id && Boolean(worktrees?.queried) && !worktrees.worktrees.some((w) => !w.bare && !w.missing && w.branch === held);
-}
-
-/** The other worktree that has branch `id` checked out, when a new claim is being made on the base branch instead. */
-function claimElsewhere(id, bind, worktrees, baseBranch) {
-  if (bind.explicit || bind.branch !== baseBranch || id === baseBranch || !worktrees?.queried) return null;
-  return worktrees.worktrees.find((w) => !w.bare && !w.missing && w.branch === id && !(bind.worktree && samePathOnPlatform(w.path, bind.worktree))) ?? null;
 }
 
 export function cmdClaim(ctx, flags) {
@@ -827,12 +807,6 @@ export function cmdReady(ctx, flags) {
   const suiteLine = deferred ? [`full suite: deferred to the train (.fleet.json fullSuite: "train") — \`${ctx.cmd} land\` is its one full-suite run; your plan's test log says "${FULL_SUITE_LOG_LINE}"`] : [];
   const landingLine = landingOf(ctx) === 'rollup' ? [landingRollupLine(ctx.cmd)] : [];
   return ok({ id, record: tx.value.record, checks: gate.results, fullSuite: deferred ? 'deferred-to-train' : 'session', ...(unpushed ? { unpushed } : {}), eol: eolJson(eol), sharedSurface: { checked: sharedChecked, touched: shared, run: ctx.config.sharedSurfaces?.run ?? null, ...(sharedReach ? { tests: sharedReach.ok ? sharedReach.tests : null, unread: sharedReach.ok ? sharedReach.unread : null, testsUnavailable: sharedReach.ok ? null : sharedReach.reason } : {}) }, text: [`ready: ${id} @ ${oid.slice(0, 12)} (lease renewed)`, ...gateLines, ...looseLine, ...eolFlipLines(eol), ...(sharedLine ? [sharedLine] : []), ...pushLine, ...suiteLine, ...landingLine].join('\n') });
-}
-
-/** Modified and untracked paths of the worktree at `cwd`; empty when git cannot say (the head checks above still apply). */
-function uncommittedFiles(cwd) {
-  const r = runGit(['status', '--porcelain', '-z', '--untracked-files=normal'], cwd, { timeoutMs: 30_000 });
-  return r.ok ? [...new Set(parsePorcelainZ(r.stdout).map((e) => e.path))] : [];
 }
 
 /**

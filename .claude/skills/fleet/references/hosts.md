@@ -18,7 +18,7 @@ summary: Which hosts run /fleet and how: VS Code harnesses, subagents vs session
 
 ## How fleet runs on other hosts
 
-`node scripts/fleet.mjs` needs only node and git, so it runs on every host. What differs is how SESSIONS get started and
+`node scripts/fleet.mjs` needs only node and git. What differs is how SESSIONS get started and
 coordinated. Keep three things apart:
 
 1. **The portable CLI** - registry, `claim`/`next`/`touch`/`ready`, the machine lease, `propose`, `status`, `land`. Cooperative,
