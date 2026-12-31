@@ -4,9 +4,10 @@
  * (`scripts/.claude-skills/**`, `.claude/skills/**`) and names the source to edit instead. The decision is
  * `scripts/lib/synced-copy-guard.mjs`; the written rule alone did not stop agents doing it.
  *
- * Fails OPEN and LOUD: whatever goes wrong, the edit proceeds with a message saying it was not checked. Only Node
- * built-ins load until a path is under a protected folder, so an ordinary edit can never be broken or made noisy.
- * The first look therefore reads every path field a host may use; which of them counts is still `hook-host.mjs`'s call.
+ * Fails OPEN and LOUD: whatever goes wrong, the edit proceeds with a message saying it was not checked. For Claude Code
+ * only Node built-ins load until a path is under a protected folder, so an ordinary edit can never be broken or made
+ * noisy. VS Code's edit tools are always read through `hook-host.mjs`, and one it cannot read completely is warned
+ * about rather than denied: a denial on every new payload shape would stop all editing.
  *
  * A NEW file in a synced skill folder passes on purpose: it is the consumer's own, and no sync overwrites it.
  *
@@ -26,8 +27,13 @@ const LIB_DIRS = Object.freeze([
   path.join(REPO_ROOT, 'scripts', 'lib'),
   path.join(REPO_ROOT, 'scripts', '.claude-skills', 'lib'),
 ]);
-/** The file headers of a patch, for the FIRST LOOK only; `hook-host.mjs` `editedPaths` decides which paths count. */
-const PATCH_HEADER = /^\*\*\* [A-Z][A-Za-z ]*: (.+)$/gm;
+/** The file headers of a patch, for the first look only; `hook-host.mjs` `readToolEvent` decides which paths count. */
+const PATCH_HEADER = /^[ \t]*\*\*\* [A-Z][A-Za-z ]*: (.+)$/gm;
+/** Claude Code's edit tools, whose paths the first look reads completely. */
+const CLAUDE_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
+/** Every host's edit tools: without the reader, only these are told that they went unchecked. */
+const EDIT_TOOLS = new Set([...CLAUDE_TOOLS, 'create_file', 'replace_string_in_file', 'insert_edit_into_file',
+  'edit_notebook_file', 'multi_replace_string_in_file', 'apply_patch']);
 /** Mirrors the two prefixes the library judges; the test suite holds them together. */
 const PROTECTED = /(^|\/)(scripts\/\.claude-skills|\.claude\/skills)\//i;
 
@@ -125,15 +131,34 @@ async function run(state) {
   const inBatch = Array.isArray(input.replacements) ? input.replacements.map((r) => r?.filePath) : [];
   const rawPaths = [input.file_path, input.filePath, input.notebook_path, input.path, ...inPatch, ...inBatch]
     .filter((p) => typeof p === 'string' && p);
-  if (!rawPaths.some((p) => protectedForms(p).length > 0)) return;
+  const seenProtected = () => rawPaths.some((p) => protectedForms(p).length > 0);
+  const claudeShaped = typeof payload?.transcript_path === 'string' && CLAUDE_TOOLS.has(payload.tool_name);
+  if (claudeShaped && !seenProtected()) return;
 
-  const hostMod = await loadLib('hook-host.mjs');
+  let hostMod;
+  try {
+    hostMod = await loadLib('hook-host.mjs');
+    if (typeof hostMod.readToolEvent !== 'function') throw new Error('hook-host.mjs has no readToolEvent');
+  } catch (err) {
+    const editTool = !payload?.tool_name || EDIT_TOOLS.has(payload.tool_name);
+    if (editTool && seenProtected()) throw err;
+    return;
+  }
   state.host = hostMod.detectHookHost(payload);
-  const candidates = [...new Set(hostMod.editedPaths(payload).flatMap(protectedForms))];
-  if (candidates.length === 0) return;
+  const event = hostMod.readToolEvent(payload);
+  if (event?.kind !== 'edit') return;
+  const named = event.changes.flatMap((c) => (c.from ? [c.from, c.path] : [c.path]));
+  const candidates = [...new Set(named.flatMap(protectedForms))];
+  const unread = event.complete
+    ? null
+    : `synced-copy guard could not read all of this edit (${event.reason}); this edit was NOT checked.`;
+  if (candidates.length === 0) {
+    if (unread) warn(state.host, unread);
+    return;
+  }
 
   const { decideSyncedCopyEdit } = await loadLib('synced-copy-guard.mjs');
-  let warning = null;
+  let warning = unread;
   for (const candidate of candidates) {
     const repoRoot = repoRootOf(candidate);
     if (!repoRoot) continue;

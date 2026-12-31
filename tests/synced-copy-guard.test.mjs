@@ -185,7 +185,7 @@ describe('synced-copy guard', () => {
       replace_string_in_file: (p) => ({ filePath: p, oldString: 'x', newString: 'y' }),
       insert_edit_into_file: (p) => ({ filePath: p, code: 'y' }),
       edit_notebook_file: (p) => ({ filePath: p, newCode: 'y' }),
-      multi_replace_string_in_file: (p) => ({ replacements: [{ filePath: 'src/app.mjs' }, { filePath: p }] }),
+      multi_replace_string_in_file: (p) => ({ replacements: [{ filePath: 'src/app.mjs', oldString: 'x', newString: 'y' }, { filePath: p, oldString: 'x', newString: 'y' }] }),
       apply_patch: (p) => patch('*** Update File: src/app.mjs', '@@', '-x', '+y', `*** Update File: ${p}`, '@@', '-x', '+y'),
     };
     const local = (tool_name, tool_input, root = consumer) => run(root, 'unused', { stdin: JSON.stringify({

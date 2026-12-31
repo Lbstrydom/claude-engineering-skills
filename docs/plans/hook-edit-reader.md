@@ -10,7 +10,9 @@
 - [x] (2026-12-31 14:55) Facts measured against the Copilot runtime of VS Code 1.151.1 and the Claude binary of its extension (section 1).
 - [x] (2026-12-31) Plan audit: GPT round 1 five HIGH, all taken in; round 2 clean; Gemini approved, its one MEDIUM taken in (section 2c).
 
-**Stopping point**: plan audited; Phases 1 and 2 are being implemented.
+- [x] (2026-12-31) Phases 1 to 3 implemented, tests seen failing first. Real runs: section 9, last rows.
+
+**Stopping point**: code audit, then the PR. The coordinator retests in the window.
 
 ## Surprises & Discoveries
 
@@ -37,7 +39,13 @@
 
 ## Outcomes & Retrospective
 
-Open.
+Measured on 2026-12-31 with the shipped `.claude/settings.json` and hooks:
+
+- **Copilot runtime, both model kinds, source and consumer layout**: `apply_patch`, `edit` and `create` get the quick-fix and syntax messages, a protected file is refused, the
+  prompt callout is in the model's request, and nothing of a sensitive file is.
+- **Claude Code 2.1.358 (extension binary)**: 17 hook runs over nine tool calls; output of the old and new hooks is byte-identical.
+- **Local**: every edit tool replayed through the registered PowerShell strings, all checks act. Its own runtime was not driven.
+- **Not proven**: the VS Code window (the coordinator's retest), macOS, and Local's four `code` tools as recorded events.
 
 ## Idempotence and Recovery
 

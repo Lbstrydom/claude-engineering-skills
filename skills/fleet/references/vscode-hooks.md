@@ -43,8 +43,7 @@ changes nothing. Run in an ordinary terminal it judges that terminal, not the ag
 - This is your own setting, not something the bundle turns on: it also starts the hooks in your personal
   `~/.claude/settings.json`.
 - **Matchers are ignored** (code): every hook runs for every tool call and must check the tool itself, as ours do.
-- Its tools are `create_file`, `run_in_terminal` and `apply_patch` (obs 12-31), and other edit tools (code). The hooks know them, and the
-  guard checks every file a patch names. In the window the guard refused a protected edit, a harmless new
+- Its tools are `create_file`, `run_in_terminal` and `apply_patch` (obs 12-31), and other edit tools (code). The hooks know them. In the window the guard refused a protected edit, a harmless new
   file went ahead, and the nudge refused a leading `grep` (obs 12-31).
 
 ## What a hook that cannot start does
@@ -65,8 +64,8 @@ So a hook is not always harmless. Every hook this bundle registers therefore car
 Such an edit is overwritten by the next sync and the repo's own checks catch it, so a missed one costs little, while a guard
 that blocks whenever Node is missing stops all work. A guard that did start still denies.
 
-The two `.sh` hooks do nothing under Copilot on purpose: one only installs cloud dependencies, and Copilot discards the
-output of the other.
+`install-cloud-deps.sh` does nothing under Copilot on purpose. The other `.sh`, `arch-memory-check.sh`, only starts the Node file
+of the same name, for a repo whose own settings still call it.
 
 Do not add a hook as a bare `command` string, or as `command` plus `args` alone: under Copilot the second runs `node` on the
 event JSON, fails, and denies every matching tool call (obs 12-30).
@@ -76,9 +75,29 @@ event JSON, fails, and denies every matching tool call (obs 12-30).
 - obs 11-26: `.github/hooks` (`version: 1`) fired prompt, pre and post tool events; an empty tool-event `matcher` skipped that
   entry, which is why the 11-23 run captured prompts only.
 - obs 11-30: Bash, Read and a patch-string Edit. obs 12-05: `Write` as `{path, file_text}`, before and after the tool.
-- The hooks understand Bash and Write from committed fixtures. In the window, 2026-12-31, a Copilot chat's `apply_patch` changed a
-  synced `SKILL.md` and no hook answered (obs). The guard now reads every path the patch text names; later that day it refused
-  the same `apply_patch` edit there (obs). No hook reads a patch's content, so the quick-fix and syntax checks still skip those edits.
+- obs 12-31: which edit tool Copilot offers depends on the model. `apply_patch` arrives as `Edit` with the patch text as
+  `tool_input`; `edit` arrives as `Edit` with `{path, old_str, new_str}`. Its `powershell` tool arrives as `Bash`.
+
+## What each hook does with each edit tool
+
+One reader, `readToolEvent` in the synced library `hook-host.mjs`, turns every edit into a list of file changes. All hooks use it.
+
+| Chat | Edit tool | Path guard | Quick-fix and syntax checks | Evidence |
+|---|---|---|---|---|
+| Copilot | `apply_patch` | every path, a move's source included | every file the patch adds or updates | obs 12-31, real runtime |
+| Copilot | `edit`, `create` | yes | yes | obs 12-31, real runtime |
+| Claude | `Edit`, `Write` | yes | yes | obs 12-31, extension binary |
+| Claude | `NotebookEdit` | yes | not registered for it | test |
+| Local | `create_file`, `apply_patch` | yes | yes | recorded events, replayed |
+| Local | `replace_string_in_file`, `multi_replace_string_in_file`, `insert_edit_into_file`, `edit_notebook_file` | yes | yes | code; no recorded event |
+
+- **An edit a hook cannot read completely says "NOT checked"** in Copilot and Local. It is not refused.
+- **Who sees the message**: in Copilot the model does. In Claude Code and Local the person does.
+- **Prompt hooks** (architecture memory, retired skill folders) reach the model in all three. Copilot passes prompt output on only as JSON
+  with a top-level `additionalContext`; plain text is dropped (obs 12-31).
+
+Not covered: files changed by a shell command; and a patch that fails half-way, because the host reports it as a failed tool and starts
+none of these hooks for it.
 
 ## What was tested (2026-12-30 and 31, Windows 11)
 
@@ -89,5 +108,6 @@ event JSON, fails, and denies every matching tool call (obs 12-30).
   2.1.353 the old form also missed a protected edit after a `cd` into a subfolder; the new form did not.
 - The VS Code window, 2026-12-31, Local chat only: see the Local section above.
 - The VS Code window, 2026-12-31, Copilot harness: the same three results as Local. `chat.useClaudeHooks` was on for both
-  runs, so whether Copilot needs it is not known. The nudge calls Copilot's PowerShell tool "Bash"; only the wording is off.
+  runs, so whether Copilot needs it is not known.
+- The edit reader and the prompt hooks' JSON output (12-31) ran in the Copilot runtime, not yet in the window.
 - Not tested: the Claude harness in the window, Windows without Git installed, macOS.

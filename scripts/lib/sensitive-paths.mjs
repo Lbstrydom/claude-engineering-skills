@@ -306,6 +306,84 @@ export function resolveAndClassify(p, opts) {
   };
 }
 
+/** The key two spellings of one file share under the file system's own rules, whether or not the file exists. */
+function fileKey(p) {
+  let resolved;
+  try {
+    resolved = fs.realpathSync(p);
+  } catch {
+    try {
+      resolved = path.join(fs.realpathSync(path.dirname(p)), path.basename(p));
+    } catch {
+      resolved = path.resolve(p);
+    }
+  }
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+/**
+ * A move's source is usually gone from the disk, so it is judged by its spelling and by its name under its resolved
+ * folder. A folder that cannot be resolved proves nothing, so the source counts as sensitive (INC-001).
+ */
+function isSensitiveSource(from, repoRoot) {
+  if (classifyPath(from) === 'sensitive') return true;
+  let parent;
+  try {
+    parent = fs.realpathSync(path.dirname(from));
+  } catch {
+    return true;
+  }
+  const rel = path.relative(repoRoot, path.join(parent, path.basename(from)));
+  if (rel.startsWith('..') || path.isAbsolute(rel) || classifyPath(rel) === 'sensitive') return true;
+  try {
+    fs.lstatSync(from);
+  } catch (err) {
+    return err.code !== 'ENOENT';
+  }
+  return resolveAndClassify(from, { repoRoot }).category === 'sensitive';
+}
+
+/**
+ * One verdict per file an edit touches, for a hook about to read or print it. "Sensitive" and "moved" belong to the file
+ * for the whole edit: a patch may move a sensitive file and then update it, or move it again, and every later change
+ * inherits both. A file's earlier changes follow it to its new name.
+ *
+ * @param {{kind:string, path:string, from?:string}[]} changes in patch order, with ABSOLUTE `path` and `from`
+ * @param {{repoRoot: string}} opts
+ * @returns {{path:string, canonical:string|null, category:SkipCategory|null, moved:boolean, changes:object[]}[]}
+ */
+export function classifyEditedFiles(changes, { repoRoot }) {
+  const root = path.resolve(repoRoot);
+  const files = new Map();
+  const at = (key) => {
+    if (!files.has(key)) files.set(key, { path: '', changes: [], sensitive: false, moved: false });
+    return files.get(key);
+  };
+  for (const change of changes) {
+    const source = change.from ? files.get(fileKey(change.from)) : undefined;
+    const file = at(fileKey(change.path));
+    if (change.from) {
+      file.moved = true;
+      file.sensitive ||= Boolean(source?.sensitive) || isSensitiveSource(change.from, root);
+      if (source && source !== file) {
+        file.changes.push(...source.changes);
+        source.changes = [];
+      }
+    }
+    file.path = change.path;
+    file.changes.push(change);
+  }
+  return [...files.values()].filter((f) => f.changes.length > 0).map((f) => {
+    const verdict = resolveAndClassify(f.path, { repoRoot: root });
+    return {
+      path: f.path,
+      canonical: verdict.canonical,
+      category: f.sensitive ? 'sensitive' : verdict.category,
+      moved: f.moved,
+      changes: f.changes,
+    };
+  });
+}
 
 /**
  * THE canonical predicate for "should we skip this path at indexing-discovery

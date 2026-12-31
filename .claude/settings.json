@@ -59,10 +59,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/arch-memory-check.sh\"; exit 0",
-            "shell": "bash",
-            "bash": "exit 0",
-            "powershell": "exit 0",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/arch-memory-check.mjs"
+            ],
+            "bash": "node .claude/hooks/arch-memory-check.mjs; exit 0",
+            "powershell": "node .claude/hooks/arch-memory-check.mjs; exit 0",
             "onFailure": "continue",
             "timeout": 12,
             "statusMessage": "Consulting architectural memory..."

@@ -208,7 +208,9 @@ export const CORE_ENTRY = [
   // Test-evidence record/check CLI (Cluster C); nothing imports it, so declared here. In CLI_SMOKE_SET.
   'scripts/test-evidence.mjs',
   '.claude/hooks/quickfix-scan.mjs',
-  // The host oracle the four hooks (quickfix-scan, syntax-check, bash-grep-nudge, arch-memory-check.sh) load at runtime by a
+  // UserPromptSubmit architecture-memory hook. Its .sh launcher ships beside it through sync-inventory.mjs.
+  '.claude/hooks/arch-memory-check.mjs',
+  // The host oracle the hooks load at runtime by a
   // computed path across BOTH tooling layouts, which the import walker cannot see: nothing statically imports it, so it must
   // be declared or a consumer's hook silently falls back to the legacy Claude path. Zero imports. Cluster D, vscode-compatibility.md.
   'scripts/lib/hook-host.mjs',

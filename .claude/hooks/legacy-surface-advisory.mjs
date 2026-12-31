@@ -38,7 +38,8 @@
  *
  * Hook contract:
  *   - stdin: `{"hook_event_name":"UserPromptSubmit","session_id":"…","prompt":"…"}`
- *   - stdout: text prepended to the turn's context (only when something is wrong)
+ *   - stdout: text prepended to the turn's context (only when something is wrong), worded for the host by
+ *     `hook-host.mjs` `formatPromptContext`
  *   - exit 0: ALWAYS. This must never block a prompt.
  *
  * Opt out: `LEGACY_SURFACE_HOOK_DISABLE=1`.
@@ -84,11 +85,16 @@ const INSPECTOR_CANDIDATES = Object.freeze([
   path.join(INSTALL_ROOT, 'scripts', '.claude-skills', 'lib', 'install', 'legacy-surfaces.mjs'),
 ]);
 
+const HOST_LIB_CANDIDATES = Object.freeze([
+  path.join(INSTALL_ROOT, 'scripts', 'lib', 'hook-host.mjs'),
+  path.join(INSTALL_ROOT, 'scripts', '.claude-skills', 'lib', 'hook-host.mjs'),
+]);
+
 /**
- * @returns {Promise<object|null>} the inspector module, or null when neither
- *   layout has it (a partial checkout) -- in which case the hook says nothing.
+ * @returns {Promise<object|null>} the first candidate that loads, or null when
+ *   neither layout has it (a partial checkout).
  */
-async function loadInspector(candidates = INSPECTOR_CANDIDATES) {
+async function loadModule(candidates) {
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
     try { return await import(pathToFileURL(candidate).href); }
@@ -96,6 +102,19 @@ async function loadInspector(candidates = INSPECTOR_CANDIDATES) {
   }
   return null;
 }
+/** Say it in the shape this host reads. Loaded only when there is something to say. */
+async function deliver(event, text) {
+  let out = text;
+  try {
+    const lib = await loadModule(HOST_LIB_CANDIDATES);
+    out = lib.formatPromptContext(lib.detectHookHost(event), text);
+  } catch {
+    process.stderr.write('  [legacy-surface-advisory] hook-host unavailable — legacy Claude path\n');
+  }
+  // Write callback: process.exit() can end the process before piped stdout has flushed.
+  await new Promise((resolve) => process.stdout.write(out, resolve));
+}
+
 const SENTINEL_DIR = path.join(REPO_ROOT, '.audit', 'legacy-surface-advisory');
 
 /** Read the hook envelope, tolerating an absent/malformed one. */
@@ -158,7 +177,7 @@ async function main() {
   let inspection;
   let describe;
   try {
-    const mod = await loadInspector();
+    const mod = await loadModule(INSPECTOR_CANDIDATES);
     if (!mod) return;   // inspector absent in both layouts -- say nothing
     describe = mod.describeLegacySurfaces;
     inspection = mod.inspectLegacySurfaces({ repoRoot: REPO_ROOT });
@@ -174,7 +193,8 @@ async function main() {
   if (inspection.overall === 'absent') return;                // silent when clean
 
   const lines = describe(inspection);
-  process.stdout.write(
+  await deliver(
+    event,
     '> **Retired skill surface detected on this machine**\n>\n'
     + lines.map((l) => `> - ${l}\n`).join('')
     + '>\n'

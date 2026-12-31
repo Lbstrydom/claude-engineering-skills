@@ -135,11 +135,11 @@ test-only changes (unless adding test helpers); cloud store offline
 (`{"cloud": false}` — log an `arch:refresh` hint, proceed). `{"cloud": true, "repoRegistered": false}`
 is not offline: the store is up and this repo has no row — nothing was compared, so run `arch:refresh`.
 
-**The rule above is host-neutral and mandatory; the hook is Claude-Code-only
+**The rule above is host-neutral and mandatory; the hook (Claude Code, VS Code's chats) is
 ACCELERATION, not cross-agent enforcement.** A
 `> **Architectural-memory consultation**` callout means
-`.claude/hooks/arch-memory-check.sh` fired — treat it as authoritative.
-**Hosts without the hook get none** (Cursor; Copilot drops its output) — there you run the command above by hand, and so must Claude when the hook didn't fire (a question that
+`.claude/hooks/arch-memory-check.mjs` fired — treat it as authoritative.
+**Hosts without the hook get none** (Cursor, or hooks switched off) — there you run the command above by hand, and so must Claude when the hook didn't fire (a question that
 became a fix mid-conversation). Hook details:
 [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md) §The two accelerators.
 
@@ -309,7 +309,7 @@ beats a silent one.
 
 <!-- host-contract: hook-rule; rule=quickfix-surfaced-before-done; portable=quickfix wave in /audit-code; accelerator=.claude/hooks/quickfix-scan.mjs -->
 
-**The rule is host-neutral; the hook is Claude-Code-only acceleration.** A shortcut signature is surfaced before the change is called done, by either layer: the `quickfix` wave in /audit-code (all hosts, `quickFix == 0`) or `.claude/hooks/quickfix-scan.mjs` (Claude Code, every edit, never blocks). The cadence differs, so on Copilot say so. [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md).
+**The rule is host-neutral; the hook is only acceleration.** A shortcut signature is surfaced before the change is called done, by either layer: the `quickfix` wave in /audit-code (all hosts, `quickFix == 0`) or `.claude/hooks/quickfix-scan.mjs` (Claude Code and VS Code's chats, every edit, never blocks). The cadence differs, so on a host without the hook say so. [enforcement-mechanisms.md](docs/reference/enforcement-mechanisms.md).
 
 ## Where enforcement lives — not in a `$PATH` wrapper
 

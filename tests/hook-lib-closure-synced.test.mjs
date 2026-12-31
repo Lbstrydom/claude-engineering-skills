@@ -16,7 +16,7 @@ const HOOK_LIBRARY_ENTRIES = [
   'scripts/lib/sensitive-paths.mjs',   // .claude/hooks/syntax-check.mjs
   'scripts/lib/quickfix-patterns.mjs', // .claude/hooks/quickfix-scan.mjs
   'scripts/lib/synced-copy-guard.mjs', // .claude/hooks/synced-copy-guard.mjs
-  'scripts/lib/hook-host.mjs',         // all four hooks (quickfix-scan, syntax-check, bash-grep-nudge, arch-memory-check.sh)
+  'scripts/lib/hook-host.mjs',         // five hooks (quickfix-scan, syntax-check, bash-grep-nudge, arch-memory-check.mjs, legacy-surface-advisory)
 ];
 
 describe('every library a hook loads is in the consumer sync closure', () => {
@@ -33,6 +33,10 @@ describe('every library a hook loads is in the consumer sync closure', () => {
       assert.deepEqual(missing, [], `a consumer hook could not load: ${missing.join(', ')}`);
     });
   }
+
+  it('the prompt hook ships as its Node file AND as the launcher consumers still name', () => {
+    for (const file of ['arch-memory-check.mjs', 'arch-memory-check.sh']) assert.ok(shipped.has(`.claude/hooks/${file}`), `${file} must be synced`);
+  });
 
   it('the closure includes the module whose absence broke the fixtures (negative control)', () => {
     assert.ok(libClosureOf('scripts/lib/sensitive-paths.mjs').includes('bundle-generated-stores.mjs'));

@@ -1,14 +1,17 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from '../scripts/lib/child-process.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { copyLibClosure } from './helpers/lib-closure.mjs';
+import { IS_WIN } from './helpers/git-bash.mjs';
+
 /**
- * Effectiveness tests for the .claude/hooks/arch-memory-check.sh
- * UserPromptSubmit hook.
+ * Effectiveness tests for the .claude/hooks/arch-memory-check.mjs
+ * UserPromptSubmit hook, run both directly and through the .sh launcher.
  *
  * Test categories:
  *  A. Pattern matching — does the hook fire on intent verbs and skip questions?
@@ -22,7 +25,10 @@ import { fileURLToPath } from 'node:url';
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const HOOK = path.resolve(__dirname, '..', '.claude', 'hooks', 'arch-memory-check.sh');
+const HOOKS_DIR = path.resolve(__dirname, '..', '.claude', 'hooks');
+const LAUNCHER = { name: '.sh launcher', exe: 'bash', file: 'arch-memory-check.sh' };
+const DIRECT = { name: '.mjs', exe: process.execPath, file: 'arch-memory-check.mjs' };
+const IMPLS = [LAUNCHER, DIRECT];
 
 /**
  * Hermetic store isolation — the reason this suite used to flake.
@@ -52,11 +58,11 @@ function hermeticStoreEnv() {
   return { ...blanked, HOME: os.tmpdir(), USERPROFILE: os.tmpdir() };
 }
 
-function runHook(args = [], opts = {}) {
+function runHook(args = [], opts = {}, impl = LAUNCHER) {
   const start = Date.now();
   let stdout = '', exit = 0;
   try {
-    stdout = execFileSync('bash', [HOOK, ...args], {
+    stdout = execFileSync(impl.exe, [path.join(HOOKS_DIR, impl.file), ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf-8',
       // A HANG guard, not a latency assertion. At 10s this was the same
@@ -87,6 +93,9 @@ function runHook(args = [], opts = {}) {
 
 // ── A. Pattern matching ────────────────────────────────────────────────────
 
+for (const impl of IMPLS) describe(impl.name, () => {
+const run = (args, opts) => runHook(args, opts, impl);
+
 describe('hook intent detection — POSITIVE cases (should fire)', () => {
   const cases = [
     ['fix the cellar grid spacing on mobile',           'fix'],
@@ -108,7 +117,7 @@ describe('hook intent detection — POSITIVE cases (should fire)', () => {
   ];
   for (const [prompt, expected] of cases) {
     it(`detects ${expected || 'NONE'} in: "${prompt.slice(0, 50)}..."`, () => {
-      const r = runHook(['--prompt', prompt, '--dry-run']);
+      const r = run(['--prompt', prompt, '--dry-run']);
       assert.equal(r.exit, 0, `exit should be 0, got ${r.exit}`);
       if (expected) {
         assert.match(r.stdout, new RegExp(`INTENT_DETECTED:\\s+${expected}`),
@@ -141,7 +150,7 @@ describe('hook intent detection — NEGATIVE cases (should NOT fire)', () => {
   ];
   for (const prompt of cases) {
     it(`skips: "${prompt.slice(0, 50)}..."`, () => {
-      const r = runHook(['--prompt', prompt, '--dry-run']);
+      const r = run(['--prompt', prompt, '--dry-run']);
       assert.equal(r.exit, 0);
       assert.equal(r.stdout.trim(), '', `expected empty stdout, got: ${JSON.stringify(r.stdout)}`);
     });
@@ -150,15 +159,15 @@ describe('hook intent detection — NEGATIVE cases (should NOT fire)', () => {
 
 describe('hook intent detection — mixed-case + punctuation', () => {
   it('case insensitive', () => {
-    const r = runHook(['--prompt', 'FIX the bug in foo.mjs', '--dry-run']);
+    const r = run(['--prompt', 'FIX the bug in foo.mjs', '--dry-run']);
     assert.match(r.stdout, /INTENT_DETECTED:\s+fix/);
   });
   it('handles leading whitespace', () => {
-    const r = runHook(['--prompt', '   add a new helper function', '--dry-run']);
+    const r = run(['--prompt', '   add a new helper function', '--dry-run']);
     assert.match(r.stdout, /INTENT_DETECTED:\s+add/);
   });
   it('handles trailing newlines', () => {
-    const r = runHook(['--prompt', 'implement caching\n\n', '--dry-run']);
+    const r = run(['--prompt', 'implement caching\n\n', '--dry-run']);
     assert.match(r.stdout, /INTENT_DETECTED:\s+implement/);
   });
 });
@@ -169,7 +178,7 @@ describe('hook output shape (cloud-off)', () => {
   it('produces a Markdown callout when triggered + cloud is off', () => {
     // runHook is hermetic by default, so this genuinely exercises the cloud-off
     // path. It previously did not — see the STORE_ENV_KEYS note above.
-    const r = runHook(['--prompt', 'add a function that summarises wine pairings']);
+    const r = run(['--prompt', 'add a function that summarises wine pairings']);
     assert.equal(r.exit, 0, `hook should exit 0 even in cloud-off mode, got ${r.exit}`);
 
     // Asserted, not permitted. The old assertion was
@@ -200,19 +209,21 @@ describe('hook output shape (cloud-off)', () => {
 
 describe('hook graceful failure', () => {
   it('exits 0 when ARCH_MEMORY_HOOK_DISABLE=1', () => {
-    const r = runHook(['--prompt', 'add a thing'], { env: { ARCH_MEMORY_HOOK_DISABLE: '1' } });
+    const r = run(['--prompt', 'add a thing'], { env: { ARCH_MEMORY_HOOK_DISABLE: '1' } });
     assert.equal(r.exit, 0);
     assert.equal(r.stdout.trim(), '', 'disabled hook should produce no output');
   });
   it('exits 0 with no args (no stdin, no --prompt)', () => {
     // execFileSync stdin: 'ignore' simulates no stdin attached
-    const r = runHook([]);
+    const r = run([]);
     assert.equal(r.exit, 0);
   });
   it('exits 0 on whitespace-only prompt', () => {
-    const r = runHook(['--prompt', '   \t\n  ']);
+    const r = run(['--prompt', '   \t\n  ']);
     assert.equal(r.exit, 0);
   });
+});
+
 });
 
 // ── D. Latency ──────────────────────────────────────────────────────────────
@@ -369,12 +380,12 @@ const STUB_CROSS_SKILL = [
  * Throwaway repo with the hook at its canonical path and a stub cross-skill.mjs
  * under `cliRelDir`. Pass `null` to install no CLI at all.
  */
-function scaffoldArchLayout(cliRelDir, stubSource = STUB_CROSS_SKILL) {
+function scaffoldArchLayout(cliRelDir, stubSource = STUB_CROSS_SKILL, impl = LAUNCHER) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'arch-layout-')));
   const hookDir = path.join(root, '.claude', 'hooks');
   fs.mkdirSync(hookDir, { recursive: true });
-  const hook = path.join(hookDir, 'arch-memory-check.sh');
-  fs.copyFileSync(HOOK, hook);
+  for (const { file } of IMPLS) fs.copyFileSync(path.join(HOOKS_DIR, file), path.join(hookDir, file));
+  const hook = path.join(hookDir, impl.file);
   // Make `git rev-parse --show-toplevel` answer with THIS root rather than
   // whatever repo the system temp dir might sit inside.
   execFileSync('git', ['init', '-q'], { cwd: root, stdio: 'ignore' });
@@ -386,11 +397,11 @@ function scaffoldArchLayout(cliRelDir, stubSource = STUB_CROSS_SKILL) {
   return { root, hook };
 }
 
-function runArchInLayout(cliRelDir, stubSource) {
-  const { root, hook } = scaffoldArchLayout(cliRelDir, stubSource);
+function runArchInLayout(cliRelDir, stubSource, impl = LAUNCHER) {
+  const { root, hook } = scaffoldArchLayout(cliRelDir, stubSource, impl);
   let stdout = '', exit = 0;
   try {
-    stdout = execFileSync('bash', [hook, '--prompt', 'fix the login redirect bug'], {
+    stdout = execFileSync(impl.exe, [hook, '--prompt', 'fix the login redirect bug'], {
       cwd: root,
       stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf-8',
@@ -404,16 +415,17 @@ function runArchInLayout(cliRelDir, stubSource) {
   return { stdout, exit };
 }
 
-describe('arch-memory-check tooling-layout resolution', () => {
+for (const impl of IMPLS) describe(`arch-memory-check tooling-layout resolution (${impl.name})`, () => {
+  const runIn = (cliRelDir, stubSource) => runArchInLayout(cliRelDir, stubSource, impl);
   it('source layout (scripts/) -- finds cross-skill.mjs and emits the consultation', () => {
-    const r = runArchInLayout('scripts');
+    const r = runIn('scripts');
     assert.equal(r.exit, 0);
     assert.match(r.stdout, /Architectural-memory consultation/);
     assert.match(r.stdout, /stubbedNeighbour/);
   });
 
   it('consumer layout (scripts/.claude-skills/) -- finds cross-skill.mjs and emits the consultation', () => {
-    const r = runArchInLayout('scripts/.claude-skills');
+    const r = runIn('scripts/.claude-skills');
     assert.equal(r.exit, 0);
     // The regression: the -f probe missed and the hook silently exited 0.
     assert.match(r.stdout, /stubbedNeighbour/);
@@ -421,7 +433,7 @@ describe('arch-memory-check tooling-layout resolution', () => {
 
   it('unregistered repo on a LIVE store is not reported as offline or as "no similar code"', () => {
     const stub = "process.stdout.write(JSON.stringify({ ok: true, cloud: true, repoRegistered: false, records: [], hint: 'repo not found in cloud store' }));";
-    const r = runArchInLayout('scripts', stub);
+    const r = runIn('scripts', stub);
     assert.match(r.stdout, /not registered in it — nothing was compared/);
     assert.ok(r.stdout.includes('node scripts/symbol-index/refresh.mjs'), r.stdout);
     assert.doesNotMatch(r.stdout, /Cloud store offline/);
@@ -430,27 +442,178 @@ describe('arch-memory-check tooling-layout resolution', () => {
 
   it('an index that could not read the repo is not reported as greenfield', () => {
     const stub = "process.stdout.write(JSON.stringify({ ok: true, cloud: true, records: [], coverage: { status: 'unverified', reason: 'empty_universe', eligible: 0 }, hint: 'compared nothing' }));";
-    const r = runArchInLayout('scripts', stub);
+    const r = runIn('scripts', stub);
     assert.ok(r.stdout.includes('Index coverage is unverified (empty_universe)'), r.stdout);
     assert.doesNotMatch(r.stdout, /greenfield work/);
   });
 
   it('the remediation command follows the consumer layout', () => {
     const stub = "process.stdout.write(JSON.stringify({ ok: true, cloud: true, repoRegistered: false, records: [] }));";
-    const r = runArchInLayout('scripts/.claude-skills', stub);
+    const r = runIn('scripts/.claude-skills', stub);
     assert.ok(r.stdout.includes('node scripts/.claude-skills/symbol-index/refresh.mjs'), r.stdout);
   });
 
   it('negative control: a registered repo with no neighbours still reads as greenfield', () => {
     const stub = "process.stdout.write(JSON.stringify({ ok: true, cloud: true, records: [] }));";
-    const r = runArchInLayout('scripts', stub);
+    const r = runIn('scripts', stub);
     assert.match(r.stdout, /greenfield/);
     assert.doesNotMatch(r.stdout, /not registered/);
   });
 
   it('neither layout -- silently exits 0 (architectural-memory not installed)', () => {
-    const r = runArchInLayout(null);
+    const r = runIn(null);
     assert.equal(r.exit, 0);
     assert.equal(r.stdout.trim(), '');
+  });
+});
+
+// -- Delivery per host, time limits and launch forms ------------------------
+//
+// Every case runs against a scaffold whose cross-skill.mjs is a stub and whose hook library is the sync closure of
+// hook-host.mjs, so a consumer's tree and this repo's are the same code path with a different tooling root.
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const ENVELOPE = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'hook-payloads', 'copilot', 'userpromptsubmit.json'), 'utf-8'));
+const PROMPT = 'add a retry wrapper around fetch';
+const HOSTS = {
+  claude: { transcript_path: 't', session_id: 's', hook_event_name: 'UserPromptSubmit', prompt: PROMPT },
+  copilot: { ...ENVELOPE, prompt: PROMPT },
+  'vscode-local': { transcript_path: 't', session_id: 's', hook_event_name: 'UserPromptSubmit', timestamp: ENVELOPE.timestamp, prompt: PROMPT },
+};
+const HANG = 'setInterval(() => {}, 1000);';
+const answer = (records) => `process.stdout.write(JSON.stringify({ ok: true, cloud: true, records: ${JSON.stringify(records)} }));`;
+const NEIGHBOUR = answer([{ symbolName: 'stubbedNeighbour', filePath: 'scripts/lib/stub.mjs', similarityScore: 0.81, recommendation: 'precedent' }]);
+const FRICTION = answer([{ cost: 'H', memory_name: 'stub-note', title: 'stubbed friction' }]);
+const stub = ({ neighbourhood = NEIGHBOUR, friction = FRICTION } = {}) =>
+  `if (process.argv[2] === 'get-neighbourhood') { ${neighbourhood} } else { ${friction} }`;
+
+function hostTree({ consumer = false, hostLib = true, source } = {}) {
+  const tooling = consumer ? 'scripts/.claude-skills' : 'scripts';
+  const { root, hook } = scaffoldArchLayout(tooling, source ?? stub(), DIRECT);
+  if (hostLib) copyLibClosure('scripts/lib/hook-host.mjs', path.join(root, ...tooling.split('/'), 'lib'));
+  return { root, hook };
+}
+
+function runEvent(tree, event, { env = {}, impl = DIRECT } = {}) {
+  const start = Date.now();
+  const r = spawnSync(impl.exe, [path.join(tree.root, '.claude', 'hooks', impl.file)], {
+    cwd: tree.root, input: JSON.stringify(event), encoding: 'utf-8', timeout: 60000,
+    env: { ...process.env, ARCH_MEMORY_HOOK_DISABLE: '0', ...hermeticStoreEnv(), ...env },
+  });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, ms: Date.now() - start };
+}
+
+/** The text a host hands the model, or null when stdout is not that host's shape. */
+function deliveredText(host, stdout) {
+  if (host === 'claude') return stdout;
+  const parsed = JSON.parse(stdout);
+  if (host === 'copilot') return parsed.additionalContext ?? null;
+  return parsed.hookSpecificOutput?.hookEventName === 'UserPromptSubmit' ? parsed.hookSpecificOutput.additionalContext : null;
+}
+
+describe('the reminder reaches every host', () => {
+  for (const consumer of [false, true]) {
+    for (const impl of IMPLS) {
+      it(`${consumer ? 'consumer' : 'source'} layout, ${impl.name}: each host gets both blocks in its own shape`, () => {
+        const tree = hostTree({ consumer });
+        const plain = runEvent(tree, HOSTS.claude, { impl });
+        assert.equal(plain.status, 0, plain.stderr);
+        assert.ok(plain.stdout.startsWith('\n---\n**Architectural-memory consultation**'), plain.stdout);
+        assert.match(plain.stdout, /stubbedNeighbour[\s\S]*Relevant prior friction[\s\S]*stubbed friction/);
+        assert.equal(plain.stderr, '');
+        for (const host of ['copilot', 'vscode-local']) {
+          const r = runEvent(tree, HOSTS[host], { impl });
+          assert.equal(r.status, 0, r.stderr);
+          assert.equal(deliveredText(host, r.stdout), plain.stdout, host);
+          assert.equal(r.stderr, '', host);
+        }
+      });
+    }
+  }
+
+  it('nothing to say is empty stdout in every host, not an empty envelope', () => {
+    const tree = hostTree({ source: stub({ neighbourhood: 'process.stdout.write("not json");', friction: answer([]) }) });
+    for (const host of Object.keys(HOSTS)) assert.equal(runEvent(tree, HOSTS[host]).stdout, '', host);
+  });
+
+  it('an old library without formatPromptContext: plain text and the stderr line', () => {
+    const tree = hostTree({ hostLib: false });
+    fs.mkdirSync(path.join(tree.root, 'scripts', 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(tree.root, 'scripts', 'lib', 'hook-host.mjs'), "export const detectHookHost = () => 'copilot';\n");
+    const r = runEvent(tree, HOSTS.copilot);
+    assert.equal(r.status, 0);
+    assert.ok(r.stdout.startsWith('\n---\n'), r.stdout);
+    assert.match(r.stderr, /hook-host unavailable — legacy Claude path/);
+  });
+
+  it('the launcher is silent and exits 0 when the Node file is missing', () => {
+    const tree = hostTree();
+    fs.rmSync(path.join(tree.root, '.claude', 'hooks', DIRECT.file), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    const r = runEvent(tree, HOSTS.claude, { impl: LAUNCHER });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [0, '', '']);
+  });
+});
+
+describe('a query that hangs never costs the other block or the time limit', () => {
+  it('a hung neighbourhood query is killed and the friction block is still printed', () => {
+    const tree = hostTree({ source: stub({ neighbourhood: HANG }) });
+    const r = runEvent(tree, HOSTS.claude, { env: { ARCH_MEMORY_TIMEOUT_MS: '1500' } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /stubbed friction/);
+    assert.doesNotMatch(r.stdout, /Architectural-memory consultation/);
+  });
+
+  it('an answer already written is printed even when the query never exits', () => {
+    const tree = hostTree({ source: stub({ neighbourhood: `${NEIGHBOUR} ${HANG}` }) });
+    const r = runEvent(tree, HOSTS.claude, { env: { ARCH_MEMORY_TIMEOUT_MS: '1500' } });
+    assert.match(r.stdout, /stubbedNeighbour[\s\S]*stubbed friction/);
+  });
+
+  it('both queries hung: they run side by side and end inside 12 seconds; the override cannot raise the limit', () => {
+    const tree = hostTree({ source: stub({ neighbourhood: HANG, friction: HANG }) });
+    const r = runEvent(tree, HOSTS.claude, { env: { ARCH_MEMORY_TIMEOUT_MS: '600000' } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, '');
+    assert.ok(r.ms < 12000, `took ${r.ms}ms`);
+  });
+});
+
+describe('the registered launch forms start the Node hook', () => {
+  const entry = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, '.claude', 'settings.json'), 'utf-8'))
+    .hooks.UserPromptSubmit.flatMap((g) => g.hooks).find((h) => JSON.stringify(h).includes('arch-memory-check'));
+  const SHELL = IS_WIN ? 'powershell' : 'bash';
+  const exe = IS_WIN
+    ? ['pwsh.exe', 'powershell.exe'].flatMap((n) => (process.env.PATH ?? '').split(path.delimiter).map((d) => path.join(d, n))).find((p) => fs.existsSync(p))
+    : '/bin/bash';
+
+  for (const host of Object.keys(HOSTS)) {
+    it(`${host}: a hung query ends inside the registered timeout and the other block arrives`, { skip: exe ? false : 'no shell here' }, () => {
+      const tree = hostTree({ source: stub({ neighbourhood: HANG }) });
+      const opts = {
+        cwd: tree.root, input: JSON.stringify(HOSTS[host]), encoding: 'utf-8', timeout: 60000,
+        env: { ...process.env, ARCH_MEMORY_HOOK_DISABLE: '0', ...hermeticStoreEnv() },
+      };
+      const start = Date.now();
+      // Claude Code uses command + args without a shell; Copilot and Local start the shell string.
+      const r = host === 'claude'
+        ? spawnSync(entry.command, (entry.args ?? []).map((a) => a.replaceAll('${CLAUDE_PROJECT_DIR}', tree.root)), opts)
+        : spawnSync(exe, IS_WIN ? ['-NoProfile', '-NonInteractive', '-Command', entry[SHELL]] : ['-c', entry[SHELL]], opts);
+      const ms = Date.now() - start;
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(deliveredText(host, r.stdout.trimEnd() + '\n'), /stubbed friction/);
+      assert.ok(ms < entry.timeout * 1000, `took ${ms}ms of ${entry.timeout}s`);
+    });
+  }
+});
+
+describe('the Node hook reads the prompt as the shell script did', () => {
+  it('trailing Windows line ends are not part of the query', () => {
+    const r = runHook(['--prompt', 'fix the thing\r\n\r\n', '--dry-run'], {}, DIRECT);
+    assert.equal(r.stdout, 'INTENT_DETECTED: fix\nPROMPT_HEAD: fix the thing\n');
+  });
+
+  it('a byte limit that lands inside a character drops the character', () => {
+    const r = runHook(['--prompt', `add ${'a'.repeat(115)}é`, '--dry-run'], {}, DIRECT);
+    assert.equal(r.stdout, `INTENT_DETECTED: add\nPROMPT_HEAD: add ${'a'.repeat(115)}\n`);
   });
 });

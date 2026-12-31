@@ -91,13 +91,14 @@ function powershellSearch(cmd) {
 
   // Host-normalised input. If the oracle cannot load, run the legacy Claude-shape
   // path (the original inline parse) — observable on stderr, exit status unchanged.
-  const hostMod = await loadHookHost();
+  const loaded = await loadHookHost();
+  const hostMod = typeof loaded?.readToolEvent === 'function' ? loaded : null;
   let host = 'unknown';
   let cmd;
   let powershell;
   if (hostMod) {
     host = hostMod.detectHookHost(payload);
-    const ev = hostMod.normaliseToolEvent(payload);
+    const ev = hostMod.readToolEvent(payload);
     if (ev?.kind !== 'shell') process.exit(0);
     cmd = ev.command;
     powershell = ev.shell === 'powershell';
@@ -115,7 +116,7 @@ function powershellSearch(cmd) {
   if (!found) process.exit(0);
 
   const reason = [
-    `${powershell ? 'PowerShell' : 'Bash'} ${found} — use the ${{ copilot: 'grep', 'vscode-local': 'grep_search' }[host] ?? 'Grep'} tool instead.`,
+    `${powershell ? 'PowerShell' : 'Bash'} ${found} — use the ${{ copilot: 'grep (or rg)', 'vscode-local': 'grep_search' }[host] ?? 'Grep'} tool instead.`,
     `Grep wraps ripgrep with correct permissions and supports`,
     `output_mode/head_limit/context/-A/-B/-C/glob/type filters,`,
     `which removes the need for \`| ${powershell ? 'Select-Object -First' : 'head'}\` and similar pipe shaping.`,

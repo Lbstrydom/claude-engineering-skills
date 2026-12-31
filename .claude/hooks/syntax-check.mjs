@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * @fileoverview PostToolUse hook — parse-checks an edited `.mjs` file.
+ * @fileoverview PostToolUse hook — parse-checks the `.mjs` files an edit wrote.
  *
  * Closes the edit→push feedback gap for the ONE defect class the regex
  * quick-fix scanner provably cannot see: a file that does not parse. Before
@@ -35,8 +35,8 @@
  * obeying. Adding a style/quality rule here is a new decision, not an
  * increment.
  *
- * Claude-Code-only acceleration, per the repo's standing rule that hooks are
- * never cross-agent enforcement — other hosts get nothing from this file.
+ * Acceleration only, per the repo's standing rule that hooks are never cross-agent enforcement. One deadline covers
+ * all files of an edit; those it does not reach are named as not checked.
  *
  * Disable: SYNTAX_CHECK_HOOK_DISABLE=1
  *
@@ -103,13 +103,129 @@ async function loadHookHost() {
 const CHECKED_EXTENSION = '.mjs';
 /** A parse error is a few lines; anything larger is pathological — fail open. */
 const MAX_OUTPUT_BYTES = 256 * 1024;
+/** Per `node --check` child. */
 const TIMEOUT_MS = 5000;
+/** All files together; the registered hook timeout is 10 s, and start-up and output need the rest. */
+const DEADLINE_MS = 7500;
+const MAX_NAMES = 10;
+const NOT_CHECKED = '⚠ syntax-check: part of this edit could not be read, so it was NOT checked.';
 
 // @duplicate-justification: target=.claude/hooks/bash-grep-nudge.mjs:readStdin reason=a hook runs as a standalone process under a host that may not have the repo's scripts tree; it must stay import-free and fail open, so the sibling hooks each keep their own copy
 async function readStdin() {
   const chunks = [];
   for await (const c of process.stdin) chunks.push(c);
   return Buffer.concat(chunks).toString('utf-8');
+}
+
+/** Claude Code's own edit shape, for a tooling tree without the event reader. */
+function legacyEdit(payload) {
+  const toolName = payload?.tool_name;
+  if (toolName !== 'Edit' && toolName !== 'Write') return null;
+  const toolInput = payload.tool_input || {};
+  const filePath = toolInput.file_path || toolInput.filePath;
+  if (!filePath) return null;
+  return { kind: 'edit', complete: true, changes: [{ kind: 'update', path: filePath, added: [] }] };
+}
+
+/** Relative paths are the event's cwd's in VS Code; Claude Code starts its hooks in the session's. */
+function baseDir(payload, host) {
+  const cwd = payload?.cwd;
+  const usable = (host === 'copilot' || host === 'vscode-local')
+    && typeof cwd === 'string' && path.isAbsolute(cwd) && fs.existsSync(cwd);
+  return usable ? cwd : process.cwd();
+}
+
+const isChecked = (p) => path.extname(p).toLowerCase() === CHECKED_EXTENSION;
+
+/** The tests may shorten the limits, never lengthen them. */
+function lowered(limit) {
+  const override = Number(process.env.SYNTAX_CHECK_TIMEOUT_MS);
+  return override > 0 ? Math.min(limit, override) : limit;
+}
+
+/**
+ * The files of an edit that are safe to read. `node --check` PRINTS THE OFFENDING SOURCE LINE, so a parse error in a
+ * sensitive file would echo its contents into the transcript: the classifier re-checks the realpath and calls a
+ * resolution error or a repo-escaping link sensitive. If it cannot be loaded or throws, NO file is checked: that fails
+ * open on the advisory and closed on safety.
+ */
+async function safeFiles(changes, { legacy }) {
+  const sensitiveMod = await loadSensitivePaths();
+  let classify = sensitiveMod?.classifyEditedFiles;
+  // The legacy shape holds one file and no move, so judging it alone is enough for a tree this old.
+  if (!classify && legacy && sensitiveMod?.resolveAndClassify) {
+    classify = (list, opts) => list.map((c) => ({ ...sensitiveMod.resolveAndClassify(c.path, opts), path: c.path }));
+  }
+  if (!classify) return [];
+  try {
+    return classify(changes, { repoRoot: REPO_ROOT }).filter((f) => f.category !== 'sensitive' && isChecked(f.path));
+  } catch {
+    return [];
+  }
+}
+
+/** The report for one file that does not parse. */
+function failureBlock(targetPath, repoRelative, stderr, moved) {
+  // A moved file's source can no longer be judged (it may have been a link to a sensitive file): print nothing from it.
+  if (moved) {
+    const line = /:(\d+)\r?$/m.exec(stderr)?.[1] ?? '?';
+    return [`⚠ Syntax error — ${repoRelative}:${line} does not parse (\`node --check\`).`];
+  }
+  // Node prints the absolute path in its first line; rewrite it to repo-relative so the message does not carry the
+  // checkout's ancestry. Keep the caret diagnostic and the SyntaxError line; drop node's internal stack frames and
+  // version footer.
+  const detail = stderr
+    .split(targetPath).join(repoRelative)
+    .split(/\r?\n/)
+    .filter(line => !/^\s+at\s/.test(line) && !/^Node\.js v/.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, 800);
+  return [`⚠ Syntax error — ${repoRelative} does not parse (\`node --check\`):`, detail];
+}
+
+/** `node --check` each file in turn, all of them under one deadline counted from the start of this process. */
+function checkFiles(files) {
+  const failures = [];
+  const unchecked = [];
+  const deadline = lowered(DEADLINE_MS);
+  for (const file of files) {
+    // Read from the canonical path the classifier cleared, not the raw input.
+    const targetPath = file.canonical || file.path;
+    if (!fs.existsSync(targetPath)) continue; // deleted or moved since the edit
+    const repoRelative = path.relative(REPO_ROOT, targetPath) || path.basename(targetPath);
+    const remaining = Math.floor(deadline - performance.now());
+    if (remaining < 1) {
+      unchecked.push(repoRelative);
+      continue;
+    }
+    const res = spawnSync(process.execPath, ['--check', targetPath], {
+      encoding: 'utf-8',
+      timeout: Math.min(lowered(TIMEOUT_MS), remaining),
+      maxBuffer: MAX_OUTPUT_BYTES,
+      windowsHide: true,
+    });
+    if (res.error?.code === 'ETIMEDOUT') {
+      unchecked.push(repoRelative);
+      continue;
+    }
+    // Fail open on anything else that is not a clean verdict: spawn failure, signal, or output past maxBuffer.
+    if (res.error || res.signal || res.status === 0) continue;
+    failures.push(failureBlock(targetPath, repoRelative, String(res.stderr || ''), file.moved));
+  }
+  return { failures, unchecked };
+}
+
+function composeMessage({ failures, unchecked }, complete) {
+  const lines = failures.flat();
+  if (failures.length > 0) lines.push('(Fix before continuing. Disable for this session: SYNTAX_CHECK_HOOK_DISABLE=1)');
+  if (unchecked.length > 0) {
+    const rest = unchecked.length - MAX_NAMES;
+    lines.push(`⚠ syntax-check: ran out of time; NOT checked: ${unchecked.slice(0, MAX_NAMES).join(', ')}${rest > 0 ? ` (+${rest} more)` : ''}`);
+  }
+  if (!complete) lines.push(NOT_CHECKED);
+  return lines.join('\n');
 }
 
 async function main() {
@@ -124,91 +240,33 @@ async function main() {
     process.exit(0);
   }
 
-  // Host-normalised input: a path-only `file` event is enough here (no `text` needed).
-  // If the oracle cannot load, the legacy Claude-shape parse below runs instead.
-  const hostMod = await loadHookHost();
+  // Read the edit through the host oracle (paths are all this hook needs). If it cannot load, or predates the reader,
+  // the legacy Claude-shape parse runs instead.
+  const loaded = await loadHookHost();
+  const hostMod = typeof loaded?.readToolEvent === 'function' ? loaded : null;
   let host = 'unknown';
-  let filePath;
+  let event;
   if (hostMod) {
     host = hostMod.detectHookHost(payload);
-    const ev = hostMod.normaliseToolEvent(payload);
-    if (ev?.kind !== 'file') process.exit(0);
-    filePath = ev.filePath;
+    event = hostMod.readToolEvent(payload);
   } else {
     process.stderr.write('  [syntax-check] hook-host unavailable — legacy Claude path\n');
-    const toolName = payload?.tool_name || '';
-    if (toolName !== 'Edit' && toolName !== 'Write') process.exit(0);
-    const toolInput = payload?.tool_input || {};
-    filePath = toolInput.file_path || toolInput.filePath || '';
-    if (!filePath) process.exit(0);
+    event = legacyEdit(payload);
   }
+  if (event?.kind !== 'edit') process.exit(0);
 
-  if (path.extname(filePath).toLowerCase() !== CHECKED_EXTENSION) process.exit(0);
+  const base = baseDir(payload, host);
+  const absolute = (p) => (path.isAbsolute(p) ? p : path.resolve(base, p));
+  // Every change is classified, not only `.mjs` ones: a sensitive file may be renamed to one.
+  const changes = event.changes.map((c) => ({ ...c, path: absolute(c.path), ...(c.from ? { from: absolute(c.from) } : {}) }));
+  const touches = changes.some((c) => c.kind !== 'delete' && isChecked(c.path));
+  const files = touches ? await safeFiles(changes, { legacy: !hostMod }) : [];
+  const results = checkFiles(files);
+  // Claude Code edits one file at a time and has always been silent when its check times out.
+  if (host === 'claude-code' || host === 'unknown') results.unchecked = [];
 
-  // Resolve against Claude Code's cwd at tool-invocation time (the file_path
-  // may be bare), then hand the ABSOLUTE path to the classifier so it does not
-  // re-resolve against a different root.
-  const absoluteFilePath = path.isAbsolute(filePath)
-    ? filePath
-    : path.resolve(process.cwd(), filePath);
-
-  // Sensitive-path short-circuit. `node --check` PRINTS THE OFFENDING SOURCE
-  // LINE, so a parse error in a sensitive file would echo its contents into
-  // the transcript. resolveAndClassify is the fail-closed variant: it
-  // re-checks the realpath, so a benign-looking symlink resolving into
-  // ~/.ssh/ is caught, and a resolution error or repo-escaping symlink
-  // classifies as sensitive rather than falling through.
-  //
-  // Note the two senses of "fail" here, which point the same way: if the
-  // classifier cannot be loaded or throws, we perform NO check. That fails
-  // OPEN on the feature (no advisory) and CLOSED on safety (never read a file
-  // we could not prove non-sensitive).
-  const sensitiveMod = await loadSensitivePaths();
-  if (!sensitiveMod?.resolveAndClassify) process.exit(0);
-  let verdict;
-  try {
-    verdict = sensitiveMod.resolveAndClassify(absoluteFilePath, { repoRoot: REPO_ROOT });
-  } catch {
-    process.exit(0);
-  }
-  if (verdict.category === 'sensitive') process.exit(0);
-
-  // Read from the canonical path the classifier cleared, not the raw input.
-  const targetPath = verdict.canonical || absoluteFilePath;
-  if (!fs.existsSync(targetPath)) process.exit(0); // deleted/moved since the edit
-
-  const res = spawnSync(process.execPath, ['--check', targetPath], {
-    encoding: 'utf-8',
-    timeout: TIMEOUT_MS,
-    maxBuffer: MAX_OUTPUT_BYTES,
-    windowsHide: true,
-  });
-
-  // Fail open on anything that is not a clean verdict: spawn failure, timeout,
-  // signal, or output past maxBuffer (res.error is set for all of these).
-  if (res.error || res.signal) process.exit(0);
-  if (res.status === 0) process.exit(0); // parses fine — silence
-
-  const repoRelative = path.relative(REPO_ROOT, targetPath) || path.basename(targetPath);
-  // Node prints the absolute path in its first line; rewrite it to
-  // repo-relative so the message does not carry the checkout's ancestry.
-  // Keep the caret diagnostic and the SyntaxError line; drop node's internal
-  // stack frames and version footer — they are constant noise that would
-  // dominate the transcript on every hit.
-  const detail = String(res.stderr || '')
-    .split(targetPath).join(repoRelative)
-    .split(/\r?\n/)
-    .filter(line => !/^\s+at\s/.test(line) && !/^Node\.js v/.test(line))
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, 800);
-
-  const systemMessage = [
-    `⚠ Syntax error — ${repoRelative} does not parse (\`node --check\`):`,
-    detail,
-    '(Fix before continuing. Disable for this session: SYNTAX_CHECK_HOOK_DISABLE=1)',
-  ].join('\n');
+  const systemMessage = composeMessage(results, event.complete);
+  if (!systemMessage) process.exit(0);
 
   // Use the write-callback: process.exit(0) can terminate before piped stdio
   // flushes.
