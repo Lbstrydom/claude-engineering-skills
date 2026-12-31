@@ -144,8 +144,8 @@ async function run(state) {
     // Host detection lives in the library that is missing, so the one shape that differs is told apart here.
     if (vsCode && typeof payload.transcript_path !== 'string') state.host = 'copilot';
     const editTool = !payload?.tool_name || EDIT_TOOLS.has(payload.tool_name);
-    // A VS Code edit that names no path the first look knows cannot be cleared either.
-    if (editTool && ((vsCode && rawPaths.length === 0) || seenProtected())) throw err;
+    // The first look may miss a path, so without the reader no VS Code edit can be cleared.
+    if (editTool && (vsCode || seenProtected())) throw err;
     return;
   }
   state.host = hostMod.detectHookHost(payload);

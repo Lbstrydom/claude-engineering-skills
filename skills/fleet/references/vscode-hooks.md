@@ -91,7 +91,8 @@ One reader, `readToolEvent` in the synced library `hook-host.mjs`, turns every e
 | Local | `create_file`, `apply_patch` | yes | yes | recorded events, replayed |
 | Local | `replace_string_in_file`, `multi_replace_string_in_file`, `insert_edit_into_file`, `edit_notebook_file` | yes | yes | code; no recorded event |
 
-- **An edit a hook cannot read completely says "NOT checked"** in Copilot and Local. It is not refused.
+- **An edit a hook cannot read completely, or cannot check because a library is missing, says "NOT checked"** in Copilot and Local. It is
+  not refused.
 - **Who sees the message**: in Copilot the model does. In Claude Code and Local the person does.
 - **Prompt hooks** (architecture memory, retired skill folders) reach the model in all three. Copilot passes prompt output on only as JSON
   with a top-level `additionalContext`; plain text is dropped (obs 12-31).

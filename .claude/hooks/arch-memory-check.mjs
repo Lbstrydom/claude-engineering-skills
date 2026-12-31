@@ -142,8 +142,7 @@ function runQuery(cli, command, payload) {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(process.execPath, [cli, command, '--json', JSON.stringify(payload)],
-        { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      child = spawn(process.execPath, [cli, command, '--stdin'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     } catch {
       resolve('');
       return;
@@ -160,6 +159,9 @@ function runQuery(cli, command, payload) {
     child.stdout.on('data', (chunk) => chunks.push(chunk));
     child.on('error', done);
     child.on('close', done);
+    // The prompt goes in on stdin: a command line can be listed by other users of the machine.
+    child.stdin.on('error', () => { /* the query ended without reading it */ });
+    child.stdin.end(JSON.stringify(payload));
   });
 }
 

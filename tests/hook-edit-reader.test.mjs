@@ -526,7 +526,7 @@ describe('synced-copy guard', () => {
     ]) assert.equal(guard(r, payload).stdout, '', payload.tool_name);
   });
 
-  it('without a usable library: a VS Code edit that names no path is warned about, in the host shape', () => {
+  it('without a usable library: every VS Code edit is warned about, in the host shape', () => {
     const r = root();
     const lib = path.join(r, 'scripts', '.claude-skills', 'lib', 'hook-host.mjs');
     for (const source of ['export const = ;', 'export const nothing = 1;']) {
@@ -534,21 +534,47 @@ describe('synced-copy guard', () => {
       assert.match(guard(r, copilotTool('Edit', { nothing: 1 })).out?.additionalContext ?? '', /NOT checked/);
       assert.match(guard(r, localTool('create_file', null)).out?.systemMessage ?? '', /NOT checked/);
       assert.match(guard(r, copilotTool('Edit', { path: SYNCED })).out?.additionalContext ?? '', /NOT checked/);
-      assert.equal(guard(r, copilotTool('Write', { path: 'a.mjs', file_text: 'x' })).stdout, '');
+      // The first look may miss a path, so an edit that seems ordinary is not cleared either.
+      assert.match(guard(r, copilotTool('Write', { path: 'a.mjs', file_text: 'x' })).out?.additionalContext ?? '', /NOT checked/);
       assert.equal(guard(r, localTool('read_file', {})).stdout, '');
       assert.equal(guard(r, copilotTool('Bash', { command: 'x' })).stdout, '');
       assert.equal(guard(r, claudeTool('Edit', {})).stdout, '');
+      assert.equal(guard(r, claudeTool('Edit', { file_path: 'a.mjs' })).stdout, '');
       assert.match(guard(r, claudeTool('Edit', { file_path: SYNCED })).out.systemMessage, /NOT checked/);
     }
   });
 
-  it('with a library that has no readToolEvent: a protected edit warns, a read and an ordinary edit stay silent', () => {
+  it('with a library that has no readToolEvent: every edit warns, a read stays silent', () => {
     const r = root();
     fs.writeFileSync(path.join(r, 'scripts', '.claude-skills', 'lib', 'hook-host.mjs'), "export const detectHookHost = () => 'vscode-local';\n");
     assert.match(guard(r, copilotPatch(patchText('*** Add File: n', '+a', `  *** Delete File: ${SYNCED}`))).text, /NOT checked/);
     assert.equal(guard(r, localTool('read_file', { filePath: SYNCED })).stdout, '');
-    assert.equal(guard(r, localTool('create_file', { filePath: 'a.mjs', content: 'x' })).stdout, '');
+    assert.match(guard(r, localTool('create_file', { filePath: 'a.mjs', content: 'x' })).text, /NOT checked/);
   });
+});
+
+describe('a checker library that is missing, outdated or throws', () => {
+  const CASES = {
+    missing: null,
+    outdated: 'export const resolveAndClassify = () => ({ category: null });\n',
+    throws: "export const classifyEditedFiles = () => { throw new Error('x'); };\n",
+  };
+  for (const [state, source] of Object.entries(CASES)) {
+    it(`sensitive-paths ${state}: VS Code hears "NOT checked", Claude Code stays silent, and nothing is read`, () => {
+      const root = install();
+      const lib = path.join(root, 'scripts', '.claude-skills', 'lib', 'sensitive-paths.mjs');
+      if (source) fs.writeFileSync(lib, source);
+      else fs.rmSync(lib);
+      fs.writeFileSync(path.join(root, 'a.mjs'), BROKEN);
+      const text = `*** Begin Patch\n*** Add File: a.mjs\n+${TRIGGER}\n*** End Patch`;
+      for (const name of ['quickfix-scan', 'syntax-check']) {
+        for (const payload of [copilotPatch(text), localTool('apply_patch', { input: text })]) {
+          assert.equal(hook(`${name}.mjs`, inDir(payload, root), { root }).text, NOT_CHECKED(name), name);
+        }
+        assert.equal(hook(`${name}.mjs`, claudeTool('Write', { file_path: path.join(root, 'a.mjs'), content: TRIGGER }), { root }).stdout, '', name);
+      }
+    });
+  }
 });
 
 describe('an old library without readToolEvent', () => {

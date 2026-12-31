@@ -146,8 +146,8 @@ function lowered(limit) {
 /**
  * The files of an edit that are safe to read. `node --check` PRINTS THE OFFENDING SOURCE LINE, so a parse error in a
  * sensitive file would echo its contents into the transcript: the classifier re-checks the realpath and calls a
- * resolution error or a repo-escaping link sensitive. If it cannot be loaded or throws, NO file is checked: that fails
- * open on the advisory and closed on safety.
+ * resolution error or a repo-escaping link sensitive. If it cannot be loaded or throws, NO file is read and the answer is
+ * null, so the caller can say so: that fails open on the advisory and closed on safety.
  */
 async function safeFiles(changes, { legacy }) {
   const sensitiveMod = await loadSensitivePaths();
@@ -156,11 +156,11 @@ async function safeFiles(changes, { legacy }) {
   if (!classify && legacy && sensitiveMod?.resolveAndClassify) {
     classify = (list, opts) => list.map((c) => ({ ...sensitiveMod.resolveAndClassify(c.path, opts), path: c.path }));
   }
-  if (!classify) return [];
+  if (!classify) return null;
   try {
     return classify(changes, { repoRoot: REPO_ROOT }).filter((f) => f.category !== 'sensitive' && isChecked(f.path));
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -260,11 +260,12 @@ async function main() {
   const changes = event.changes.map((c) => ({ ...c, path: absolute(c.path), ...(c.from ? { from: absolute(c.from) } : {}) }));
   const touches = changes.some((c) => c.kind !== 'delete' && isChecked(c.path));
   const files = touches ? await safeFiles(changes, { legacy: !hostMod }) : [];
-  const results = checkFiles(files);
+  const results = checkFiles(files ?? []);
   // Claude Code edits one file at a time and has always been silent when its check gives no verdict.
-  if (host === 'claude-code' || host === 'unknown') results.unchecked = [];
+  const vsCode = host === 'copilot' || host === 'vscode-local';
+  if (!vsCode) results.unchecked = [];
 
-  const systemMessage = composeMessage(results, event.complete);
+  const systemMessage = composeMessage(results, event.complete && !(vsCode && files === null));
   if (!systemMessage) process.exit(0);
 
   // Use the write-callback: process.exit(0) can terminate before piped stdio

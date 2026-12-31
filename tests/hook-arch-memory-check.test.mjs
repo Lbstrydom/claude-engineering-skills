@@ -567,6 +567,18 @@ describe('the reminder reaches every host', () => {
   });
 });
 
+describe('the prompt text', () => {
+  it("reaches the queries on stdin, never on a command line other users of the machine can list", () => {
+    const show = `let raw = ''; process.stdin.on('data', (c) => { raw += c; }).on('end', () => process.stdout.write(JSON.stringify({ ok: true, cloud: true,
+      records: [{ symbolName: 'ARGV ' + process.argv.slice(2).join(' '), filePath: 'STDIN ' + raw, similarityScore: 0.5 }] })));`;
+    const tree = hostTree({ source: show });
+    const r = runEvent(tree, { ...HOSTS.claude, prompt: 'fix the PROMPTMARKER parser bug' });
+    const argv = /`ARGV ([^`]*)`/.exec(r.stdout)?.[1];
+    assert.equal(argv, 'get-neighbourhood --stdin', r.stdout + r.stderr);
+    assert.match(/`STDIN ([^`]*)`/.exec(r.stdout)[1], /PROMPTMARKER/);
+  });
+});
+
 describe('a query that hangs never costs the other block or the time limit', () => {
   it('a hung neighbourhood query is killed and the friction block is still printed', () => {
     const tree = hostTree({ source: stub({ neighbourhood: HANG }) });

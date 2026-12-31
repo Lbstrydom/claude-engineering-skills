@@ -174,7 +174,11 @@ function scanFile(file, { matchPatterns, skipPatterns, dedupe }) {
   return { file: repoRelative, tool: kind === 'add' ? 'Write' : 'Edit', matches };
 }
 
-/** Resolve symlinks before scanning a payload or reading a file; unresolved paths fail closed. */
+/**
+ * Resolve symlinks before scanning a payload or reading a file; unresolved paths fail closed.
+ *
+ * @returns {Promise<object[]|null>} null when a library is missing or broken, so nothing was scanned
+ */
 async function scanEdit(changes, { legacy, dedupe }) {
   // Lazy-load so the hook itself stays minimal. Resolved across both tooling layouts — see LIB_CANDIDATES above.
   const patternsMod = await loadFirst();
@@ -183,7 +187,7 @@ async function scanEdit(changes, { legacy, dedupe }) {
       `  [quickfix-hook] WARN: quickfix-patterns.mjs not found in either tooling layout `
       + `(looked in: ${LIB_CANDIDATES.join(', ')}) — skipping scan\n`,
     );
-    return [];
+    return null;
   }
   const { matchPatterns, resolveAndClassify, loadSkippedPatternSet } = patternsMod;
   const sensitiveMod = await loadFirst(SENSITIVE_CANDIDATES);
@@ -192,12 +196,13 @@ async function scanEdit(changes, { legacy, dedupe }) {
   if (!classify && legacy && typeof resolveAndClassify === 'function') {
     classify = (list, opts) => list.map((c) => ({ ...resolveAndClassify(c.path, opts), path: c.path, changes: [c] }));
   }
-  if (!classify) {
+  let verdicts;
+  try { verdicts = classify?.(changes, { repoRoot: REPO_ROOT }); } catch { /* reported below */ }
+  if (!verdicts) {
     process.stderr.write('  [quickfix-hook] WARN: sensitive path resolver unavailable — skipping scan\n');
-    return [];
+    return null;
   }
-  const files = classify(changes, { repoRoot: REPO_ROOT })
-    .filter((f) => f.category !== 'sensitive' && f.changes.some(isScannable));
+  const files = verdicts.filter((f) => f.category !== 'sensitive' && f.changes.some(isScannable));
 
   // Adaptive-learning skip set, loaded once per invocation (a single read, no network). Empty when
   // LEARNING_DISABLE=1, LEARNING_QUICKFIX=off, or the cache is absent.
@@ -279,11 +284,13 @@ async function main() {
   const base = baseDir(payload, host);
   const absolute = (p) => (path.isAbsolute(p) ? p : path.resolve(base, p));
   const changes = event.changes.map((c) => ({ ...c, path: absolute(c.path), ...(c.from ? { from: absolute(c.from) } : {}) }));
-  const dedupe = host === 'copilot' || host === 'vscode-local';
-  const results = changes.some(isScannable) ? await scanEdit(changes, { legacy: !hostMod, dedupe }) : [];
+  const vsCode = host === 'copilot' || host === 'vscode-local';
+  const scanned = changes.some(isScannable) ? await scanEdit(changes, { legacy: !hostMod, dedupe: vsCode }) : [];
+  const results = scanned ?? [];
   if (results.length > 0) recordHits(results);
 
-  const systemMessage = composeMessage(results, event.complete);
+  // Claude Code has always been silent when a library is missing.
+  const systemMessage = composeMessage(results, event.complete && !(vsCode && scanned === null));
   if (!systemMessage) process.exit(0);
 
   // Use the write-callback: process.exit(0) can terminate before piped stdio fully flushes.

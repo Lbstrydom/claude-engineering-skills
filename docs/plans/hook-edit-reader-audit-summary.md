@@ -9,6 +9,7 @@
 | GPT 1, whole change | 4 / 17 / 0 | 14 accepted and fixed, 7 dismissed with reasons |
 | GPT 2, the fixes | 1 / 2 / 0 | one defect, raised twice, fixed; one medium refuted by measurement |
 | GPT 3, whole change | 2 / 3 / 0 | both highs withdrawn by GPT after a run in the real runtimes; the three mediums fixed |
+| GPT 4, whole change | 2 / 4 / 0 | both highs and two mediums fixed; two mediums repeat the ruling below |
 
 The last GPT round and the Gemini review ran on the commit that holds this file, so their results are in the pull request.
 
@@ -21,6 +22,9 @@ lets an unread VS Code edit pass in silence.
 
 **Repaired after round 3**: two time limits in tests no longer fail on a busy machine, and a retired-folder check that cannot load says so on
 stderr.
+
+**Repaired after round 4**: with a missing or outdated library, Copilot and Local now hear "NOT checked" on every edit; the prompt text
+reaches the queries on stdin, no longer on a command line that other users of the machine could list.
 
 **Dismissed while GPT still disagreed (medium)**: two hooks start programs through Node directly, not through
 `scripts/lib/child-process.mjs`. A hook must also run where the repo's libraries are missing, so hooks import only Node's own modules. Both
