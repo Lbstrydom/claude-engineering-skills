@@ -32,12 +32,27 @@ not help (obs 12-30).
 `node scripts/doctor.mjs --only machine/host-env` checks the shell it runs in and prints the block with real values. It
 changes nothing. Run in an ordinary terminal it judges that terminal, not the agent.
 
+## The Local chat needs a setting
+
+`code` = read from VS Code 1.151.1, not seen in the window. VS Code removes Local in February 2027.
+
+- The hooks in `.claude/settings.json` are off there by default: nothing ran (obs 12-31). Turn on `chat.useClaudeHooks`, trust the
+  folder and start a **new** chat; one already open stayed silent (obs 12-31).
+- In the ordinary chat window that one setting should be enough, because `chat.hookFilesLocations` already lists the Claude
+  files. The separate Agents window switches them off in that list, so it needs both (code; the test had both on).
+- This is your own setting, not something the bundle turns on: it also starts the hooks in your personal
+  `~/.claude/settings.json`.
+- **Matchers are ignored** (code): every hook runs for every tool call and must check the tool itself, as ours do.
+- Its tools are `create_file`, `run_in_terminal` and `apply_patch` (obs 12-31), and other edit tools (code). The hooks know them, and the
+  guard checks every file a patch names. The repaired hooks were run on the recorded events, not yet in the window.
+
 ## What a hook that cannot start does
 
 | Host | A hook that fails to start | A `PreToolUse` hook that times out |
 |---|---|---|
 | Claude Code | the action goes ahead with a "hook failed" notice. Exception: on Windows without Git Bash a shell-form `PreToolUse` hook BLOCKS unless `onFailure` says otherwise (doc) | goes ahead, same exception (doc) |
 | Copilot | a `PreToolUse` hook that exits non-zero DENIES the tool call (doc; obs 12-30: every edit and shell call was denied when `node` was not found). Other events log it and go on | goes ahead (doc) |
+| VS Code Local | the action goes ahead with a warning; only exit code 2 blocks (code) | goes ahead with a warning (code) |
 
 So a hook is not always harmless. Every hook this bundle registers therefore carries three launch forms:
 
@@ -60,14 +75,17 @@ event JSON, fails, and denies every matching tool call (obs 12-30).
 - obs 11-26: `.github/hooks` (`version: 1`) fired prompt, pre and post tool events; an empty tool-event `matcher` skipped that
   entry, which is why the 11-23 run captured prompts only.
 - obs 11-30: Bash, Read and a patch-string Edit. obs 12-05: `Write` as `{path, file_text}`, before and after the tool.
-- The hooks understand Bash and Write from committed fixtures. The Edit patch string, multi-file patches and unrecorded
-  variants are not understood, so those edits pass unchecked.
+- The hooks understand Bash and Write from committed fixtures. In the window, 2026-12-31, a Copilot chat's `apply_patch` changed a
+  synced `SKILL.md` and no hook answered (obs). The guard now reads every path the patch text names; that repair has not been
+  seen in the window. No hook reads a patch's content, so the quick-fix and syntax checks still skip those edits.
 
-## What was tested (2026-12-30, Windows 11)
+## What was tested (2026-12-30 and 31, Windows 11)
 
 - The Copilot runtime bundled with VS Code 1.151.1, driven through its SDK with a local stand-in model: ordinary edits and
   commands ran, a protected edit and a `grep` command were denied, and nothing was blocked with `node` missing or the
   variables removed.
 - Claude Code 2.1.318, and 2.1.353 from the VS Code extension, same method: the guard denied with the variables removed. On
   2.1.353 the old form also missed a protected edit after a `cd` into a subfolder; the new form did not.
-- Not tested: the VS Code window itself, a signed-in Copilot session, Windows without Git installed, macOS.
+- The VS Code window, 2026-12-31, Local chat only: see the Local section above.
+- The VS Code window, 2026-12-31, Copilot harness: one short look, before the patch repair above.
+- Not tested: the repaired hooks in the window, the Claude harness there, Windows without Git installed, macOS.

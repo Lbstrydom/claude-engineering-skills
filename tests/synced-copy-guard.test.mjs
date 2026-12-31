@@ -142,6 +142,10 @@ describe('synced-copy guard', () => {
       }
       assert.ok(run(consumer, 'scripts/.claude-skills/lib/brand-new.mjs', { tool: 'Write' }).denied);
     });
+    it('passes a NEW file in a synced skill folder on purpose: it is the consumer\'s own, and no sync overwrites it', () => {
+      assert.equal(run(consumer, '.claude/skills/plan/hook-check.md', { tool: 'Write' }).out, null);
+      assert.ok(run(consumer, 'scripts/.claude-skills/hook-check.mjs', { tool: 'Write' }).denied, 'the tooling folder is wholly upstream');
+    });
     it('refuses a synced skill', () => {
       assert.match(run(consumer, '.claude/skills/plan/SKILL.md').reason, /synced copy/);
     });
@@ -170,6 +174,55 @@ describe('synced-copy guard', () => {
     it('follows a linked directory into a protected folder', () => {
       fs.symlinkSync(path.join(consumer, 'scripts', '.claude-skills'), path.join(consumer, 'alias'), 'junction');
       assert.ok(run(consumer, 'alias/cross-skill.mjs').denied);
+    });
+  });
+
+  describe('VS Code chat tools', () => {
+    const SYNCED = '.claude/skills/plan/SKILL.md';
+    const patch = (...lines) => ({ input: ['*** Begin Patch', ...lines, '*** End Patch'].join('\n') });
+    const TOOLS = {
+      create_file: (p) => ({ filePath: p, content: 'x' }),
+      replace_string_in_file: (p) => ({ filePath: p, oldString: 'x', newString: 'y' }),
+      insert_edit_into_file: (p) => ({ filePath: p, code: 'y' }),
+      edit_notebook_file: (p) => ({ filePath: p, newCode: 'y' }),
+      multi_replace_string_in_file: (p) => ({ replacements: [{ filePath: 'src/app.mjs' }, { filePath: p }] }),
+      apply_patch: (p) => patch('*** Update File: src/app.mjs', '@@', '-x', '+y', `*** Update File: ${p}`, '@@', '-x', '+y'),
+    };
+    const local = (tool_name, tool_input, root = consumer) => run(root, 'unused', { stdin: JSON.stringify({
+      timestamp: 't', transcript_path: 't', hook_event_name: 'PreToolUse', tool_name, cwd: root, tool_input }) });
+    for (const [tool, input] of Object.entries(TOOLS)) {
+      it(`${tool}: refuses a synced copy, relative or absolute, and passes an ordinary file`, () => {
+        assert.ok(local(tool, input(SYNCED)).denied);
+        assert.ok(local(tool, input(path.join(consumer, ...SYNCED.split('/')))).denied);
+        assert.equal(local(tool, input('src/other.mjs')).out, null);
+      });
+    }
+    it('refuses a patch that moves a file onto a synced copy, and ignores a header that is only content', () => {
+      assert.ok(local('apply_patch', patch('*** Update File: src/app.mjs', `*** Move to: ${SYNCED}`)).denied);
+      assert.equal(local('apply_patch', patch('*** Update File: src/app.mjs', '@@', `+*** Update File: ${SYNCED}`)).out, null);
+    });
+    it('follows a patch path through a linked folder into a protected one', () => {
+      fs.symlinkSync(path.join(consumer, '.claude', 'skills', 'plan'), path.join(consumer, 'plan-link'), 'junction');
+      assert.ok(local('apply_patch', TOOLS.apply_patch('plan-link/SKILL.md')).denied);
+    });
+    it('a patch path that cannot be resolved is allowed, and says it was not checked', () => {
+      const r = local('apply_patch', TOOLS.apply_patch('bad\0name/x.md'));
+      assert.equal(r.denied, false);
+      assert.match(r.warning, /NOT checked/);
+    });
+    it('Copilot sends the same patch as an Edit whose input is the text itself: refused in its own shape', () => {
+      const copilotEdit = (text) => run(consumer, 'unused', { stdin: JSON.stringify({
+        hook_event_name: 'PreToolUse', session_id: 's', timestamp: 't', cwd: consumer, tool_use_id: 'u', tool_name: 'Edit', tool_input: text }) });
+      const r = copilotEdit(TOOLS.apply_patch(SYNCED).input);
+      assert.equal(r.out?.permissionDecision, 'deny');
+      assert.match(r.out.permissionDecisionReason, /skills\/plan\/SKILL\.md/);
+      assert.equal(copilotEdit(TOOLS.apply_patch('src/other.mjs').input).out, null);
+    });
+    it('with a broken host module an ordinary patch stays silent and a protected one warns', () => {
+      const root = makeConsumer('no-host-local');
+      write(root, 'scripts/.claude-skills/lib/hook-host.mjs', 'export const = ;');
+      assert.equal(local('apply_patch', TOOLS.apply_patch('src/other.mjs'), root).out, null);
+      assert.match(local('apply_patch', TOOLS.apply_patch(SYNCED), root).warning, /NOT checked/);
     });
   });
 

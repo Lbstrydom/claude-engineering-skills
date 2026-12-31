@@ -6,9 +6,10 @@
  * output contract differ from Claude Code's. Every hook asks this module; none
  * re-derives the host or re-parses a tool event.
  *
- * Three exports:
- *   - `detectHookHost(payload)`        -> 'claude-code' | 'copilot' | 'unknown'
+ * Four exports:
+ *   - `detectHookHost(payload)`        -> 'claude-code' | 'copilot' | 'vscode-local' | 'unknown'
  *   - `normaliseToolEvent(payload)`    -> `{kind:'file',...}` | `{kind:'shell',...}` | null
+ *   - `editedPaths(payload)`           -> every path an edit names, multi-file edits included
  *   - `formatHookOutput(host, event, kind, reason)` -> the stdout object, or null
  *
  * Two invariants that shape every line below:
@@ -20,15 +21,23 @@
  *      post-tool events, 2026-12-05, one session on VS Code 1.148.0). Other
  *      shapes, including the Edit patch string, still normalise to `null`.
  *
- * Multi-file tools (Copilot `apply_patch`) are deferred: `null`, so no hook sees a
- * partial patch and no path skips the sensitive-path check (INC-001). This module
+ * VS Code's Local harness (docs/plans/vscode-live-test-repairs.md) sends Claude's envelope PLUS a `timestamp`, and
+ * reads Claude's output shape, so only its tool names tell it apart. `create_file`, `run_in_terminal` and
+ * `apply_patch` are mapped from recorded events (2026-12-31, VS Code 1.151.1); the other edit tools from that
+ * version's own tool schemas. It ignores hook matchers, so every hook is started for every tool.
+ *
+ * Copilot's own patch tool arrives as an `Edit` whose `tool_input` IS the patch text (recorded 2026-11-30).
+ *
+ * Multi-file tools (both patch tools, `multi_replace_string_in_file`) normalise to `null`, so no hook sees a partial
+ * patch and no path skips the sensitive-path check (INC-001). `editedPaths` names their paths for a hook that
+ * judges paths only and reads no file. This module
  * returns a RAW `filePath`; the caller MUST run its sensitive-path short-circuit on
  * it before any read or scan.
  *
  * @module scripts/lib/hook-host
  */
 
-/** @typedef {'claude-code'|'copilot'|'unknown'} HookHost */
+/** @typedef {'claude-code'|'copilot'|'vscode-local'|'unknown'} HookHost */
 /**
  * @typedef {{kind:'file', op:'edit'|'write', filePath:string, text?:string}
  *   | {kind:'shell', shell:'bash'|'powershell', command:string}} ToolEvent
@@ -39,9 +48,31 @@
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const nonEmptyString = (v) => typeof v === 'string' && v.length > 0;
 
+/** Local's own tools: names neither Claude Code nor Copilot uses. Value: the edit's op and its text field. */
+const LOCAL_FILE_TOOLS = Object.freeze({
+  create_file: { op: 'write', text: 'content' },
+  replace_string_in_file: { op: 'edit', text: 'newString' },
+  insert_edit_into_file: { op: 'edit', text: 'code' },
+  edit_notebook_file: { op: 'edit', text: 'newCode' },
+});
+const LOCAL_SHELL_TOOL = 'run_in_terminal';
+const LOCAL_MULTI_REPLACE = 'multi_replace_string_in_file';
+/** Copilot has a tool of this name too, so it needs the envelope as well. */
+const PATCH_TOOL = 'apply_patch';
+/** A patch's file headers. Content lines start with a space, `+` or `-`, so they never match. */
+const PATCH_HEADER = /^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$/gm;
+
+function isLocalTool(payload) {
+  const name = payload.tool_name;
+  if (typeof name !== 'string') return false;
+  return Object.hasOwn(LOCAL_FILE_TOOLS, name) || name === LOCAL_SHELL_TOOL || name === LOCAL_MULTI_REPLACE
+    || (name === PATCH_TOOL && typeof payload.transcript_path === 'string');
+}
+
 /**
- * Classify the host from the documented envelope only.
+ * Classify the host from the documented envelope, and VS Code's Local harness from its tool names.
  *
+ * `vscode-local`: one of Local's own tools, or `apply_patch` with a string `transcript_path`.
  * `copilot`: a string `timestamp` and `hook_event_name`, and NO `transcript_path`.
  * `claude-code`: a string `transcript_path` (Claude Code's envelope carries it).
  * Anything else — a bare test payload, a malformed value, a third host — is
@@ -52,6 +83,7 @@ const nonEmptyString = (v) => typeof v === 'string' && v.length > 0;
  */
 export function detectHookHost(payload) {
   if (!isObject(payload)) return 'unknown';
+  if (isLocalTool(payload)) return 'vscode-local';
   const hasTranscript = Object.hasOwn(payload, 'transcript_path');
   if (typeof payload.transcript_path === 'string') return 'claude-code';
   if (
@@ -74,11 +106,14 @@ export function detectHookHost(payload) {
  * `filePath` is `file_path` or `filePath`. A variant missing a REQUIRED field
  * (`command`, `filePath`) is `null`; a missing optional `text` is not.
  * Copilot: recorded Bash uses `command`; recorded Write uses `path` and `file_text`.
+ * VS Code Local: `filePath` and a per-tool text field; the event does not name the shell, so it is
+ * read as the platform's default (PowerShell on Windows, a POSIX shell elsewhere).
  *
  * @param {unknown} payload parsed stdin JSON
+ * @param {{platform?: string}} [opts]
  * @returns {ToolEvent|null}
  */
-export function normaliseToolEvent(payload) {
+export function normaliseToolEvent(payload, { platform = process.platform } = {}) {
   if (!isObject(payload)) return null;
   const input = isObject(payload.tool_input) ? payload.tool_input : {};
   if (detectHookHost(payload) === 'copilot') {
@@ -94,7 +129,17 @@ export function normaliseToolEvent(payload) {
     }
     return null;
   }
+  if (Object.hasOwn(LOCAL_FILE_TOOLS, String(payload.tool_name))) {
+    if (!nonEmptyString(input.filePath)) return null;
+    const { op, text } = LOCAL_FILE_TOOLS[payload.tool_name];
+    const event = { kind: 'file', op, filePath: input.filePath };
+    return typeof input[text] === 'string' ? { ...event, text: input[text] } : event;
+  }
   switch (payload.tool_name) {
+    case LOCAL_SHELL_TOOL:
+      return nonEmptyString(input.command) && input.command.trim()
+        ? { kind: 'shell', shell: platform === 'win32' ? 'powershell' : 'bash', command: input.command }
+        : null;
     case 'Bash':
     case 'PowerShell':
       return nonEmptyString(input.command) && input.command.trim()
@@ -120,8 +165,31 @@ export function normaliseToolEvent(payload) {
   }
 }
 
+const patchPaths = (text) => (typeof text === 'string'
+  ? [...new Set([...text.matchAll(PATCH_HEADER)].map((m) => m[1].trim()).filter(Boolean))] : []);
+
 /**
- * Build the stdout object for a host. `claude-code` and `unknown` reproduce
+ * Every path an edit names, a move's target included; `[]` for anything that is not a recognised edit. For hooks that
+ * judge PATHS only: a multi-file edit still has no `normaliseToolEvent`, so nothing scans part of one.
+ *
+ * @param {unknown} payload parsed stdin JSON
+ * @returns {string[]} raw paths, in order, without repeats
+ */
+export function editedPaths(payload) {
+  if (!isObject(payload)) return [];
+  if (typeof payload.tool_input === 'string') return payload.tool_name === 'Edit' ? patchPaths(payload.tool_input) : [];
+  if (detectHookHost(payload) !== 'vscode-local' || ![PATCH_TOOL, LOCAL_MULTI_REPLACE].includes(payload.tool_name)) {
+    const event = normaliseToolEvent(payload);
+    return event?.kind === 'file' ? [event.filePath] : [];
+  }
+  const input = isObject(payload.tool_input) ? payload.tool_input : {};
+  if (payload.tool_name === PATCH_TOOL) return patchPaths(input.input);
+  const named = Array.isArray(input.replacements) ? input.replacements.map((r) => r?.filePath) : [];
+  return [...new Set(named.filter(nonEmptyString))];
+}
+
+/**
+ * Build the stdout object for a host. `claude-code`, `vscode-local` and `unknown` reproduce
  * today's envelopes byte for byte once the caller `JSON.stringify`s the result.
  *
  * @param {HookHost} host
