@@ -255,7 +255,7 @@
     "codeowners-utils": "^1.0.2",
     "dependency-cruiser": "^18.9.0",
     "dotenv": "18.0.10",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "openai": "7.65.0",
     "pg": "^8.23.1",
     "picomatch": "^4.0.7",
@@ -270,7 +270,7 @@
     "knip": "^6.49.0"
   },
   "overrides": {
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "qs": "6.16.2"
   }
 }
