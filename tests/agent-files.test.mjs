@@ -5,6 +5,7 @@ import path from 'node:path';
 import { LAYOUT_CONSTANTS, RETIRE_PREFIXES, sourceRelToDestRel, destRelToSourceRel } from '../scripts/lib/sync-path-map.mjs';
 import { bundleForRepo } from '../scripts/lib/sync-inventory.mjs';
 import { planGarbageCollection } from '../scripts/lib/sync-gc.mjs';
+import { computeEolPins } from '../scripts/lib/sync-eol-pins.mjs';
 
 // Coordinator and Worker agents (docs/plans/skills-on-vscode.md §2.4, A3 row 2): one folder for both hosts.
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -56,4 +57,9 @@ test('a retired ces agent is deleted if unedited and held if edited; a consumer 
   assert.deepEqual(plan.deletions, ['.claude/agents/ces-old.md']);
   assert.deepEqual(plan.divergedHeld, ['.claude/agents/ces-edited.md']);
   assert.ok(!plan.deletions.includes('.claude/agents/mine.md'));
+});
+
+test('every trackable destination in the bundle has a line-ending pin, so a consumer sync does not abort', () => {
+  const dests = bundleForRepo().files.map(sourceRelToDestRel);
+  assert.deepEqual(computeEolPins(dests).uncovered, []);
 });

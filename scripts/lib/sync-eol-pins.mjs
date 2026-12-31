@@ -62,6 +62,7 @@ export const ALWAYS_WRITTEN_DESTINATIONS = Object.freeze([RECEIPT_PATH]);
 export const EOL_PIN_GLOBS = Object.freeze([
   '.claude/skills/**',
   '.claude/hooks/**',
+  `${LAYOUT_CONSTANTS.AGENTS_DEST_PREFIX}*`,
   '.claude/settings.json',
   '.vscode/mcp.json',
   '.mcp.json',
