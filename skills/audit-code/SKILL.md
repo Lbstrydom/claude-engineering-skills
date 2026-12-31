@@ -20,7 +20,7 @@ description: |
 # Code Audit Loop
 
 > The last line is this skill's end marker (name between em-dashes); if missing, re-read `.claude/skills/audit-code/SKILL.md`.
-> After a compaction, find the step you were on; if its phase reference is not in your context, re-read it.
+> After a compaction, find your step; re-read its phase reference if it is not in your context.
 
 ## Usage
 
@@ -40,23 +40,23 @@ description: |
 ## Step 0 — Validate
 
 VS Code/long runs: `references/host-tools.md`.
-Check plan file, helpers, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure Claude or `ANTHROPIC_API_KEY`; none → warn, continue).
+Check plan, helpers, GPT route and Step 7's OWN route (`GEMINI_API_KEY`, Azure Claude or `ANTHROPIC_API_KEY`; none → warn, continue).
 **Unresolved prerequisite → `references/prerequisite-ladder.md`, never proceed as though it resolved** (`AUDIT_DEGRADED`/`AUDIT_NOT_RUN`).
 `SID=audit-code-$(node -e "process.stdout.write(Date.now()+'-'+process.pid)")`; a further round on the same change keeps it (`--round N+1 --ledger`).
 
 ## Step 0.5 — Symbol catalogue (--scope=full only)
 
-**Before it, read `references/symbol-catalogue.md`.** Never fail the run.
+**Read `references/symbol-catalogue.md` first.** Never fail the run.
 
 ## Step 1 — Scope
 
 **Before Steps 1–2, read `references/round-recipes.md`.**
 
-`diff` (**default**), `plan`, `full`. Switch only when asked or `git diff` is empty. Across an already-audited commit pass `--base <clusterStartRef>`, same range for the Gemini `--diff`.
+`diff` (**default**), `plan`, `full`. Switch if asked or `git diff` is empty. Past an audited commit pass `--base <clusterStartRef>`, same range for the Gemini `--diff`.
 
 ## Step 2 — Run Code Audit
 
-Round 1 — **pass the chosen `$SCOPE`; do not hardcode `diff` here**:
+Round 1 — **pass the chosen `$SCOPE`; do not hardcode `diff` here**. Unrelated changes in the tree: `--files`.
 
 ```bash
 SCOPE=diff   # or plan / full, as chosen in Step 1
@@ -92,7 +92,7 @@ node scripts/openai-audit.mjs code "$PLAN_FILE" --round $R --ledger .audit/$SID-
 
 Quality threshold: `HIGH == 0 && MEDIUM <= 2 && quickFix == 0`
 
-`nit` and pre-existing-not-reachable don't count. A new `_hash` resets stability.
+`nit` and unreachable pre-existing don't count. A new `_hash` resets stability.
 
 | Condition | Action |
 |---|---|
@@ -119,7 +119,7 @@ All findings, before Step 4. Dismissing one with `_priorRuling` needs `sameConce
 
 ## Step 3.5b — Outcomes
 
-Automatic; `[finalize] WARN`, non-Claude-Code or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**
+Automatic; `[finalize] WARN`, other hosts or cloud-off CI → `references/outcome-recording.md`. **`labelled: 0` with non-zero `total` is a failure to fix, never a pass.**
 
 ## Step 3.6 — Debt Capture
 

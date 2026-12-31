@@ -150,7 +150,7 @@ export function validateAuditRound({ mode, round, pastCapReason = null }) {
   if (reason.length < MIN_PAST_CAP_REASON_CHARS) {
     return refuse('PAST_CAP_REQUIRED', EXIT_CAPPED, true, caps,
       `${mode} audit round ${r} is past the soft cap (${caps.soft}, absolute ${caps.absolute}). `
-      + `Read the structural-or-stop card below and make the call. To continue anyway, re-run with `
+      + `This is not a failure and no result file is written: read the structural-or-stop card below and ask the user. To continue, re-run with `
       + `--past-cap "<why this round will converge, at least ${MIN_PAST_CAP_REASON_CHARS} characters>".`);
   }
   return { ok: true, round: r, pastCap: true, pastCapReason: reason, caps };

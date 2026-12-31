@@ -17,13 +17,15 @@ this step; its own remediation gate is Step R.
 | Mode | `hasClustering` | `--autonomous` | Action |
 |---|---|---|---|
 | FULL / SKIP_PLAN (plan generated/audited, not yet implemented) | no | no | **Pause** for the human (card below) |
-| FULL / SKIP_PLAN | no | **yes** | **Degenerate single-cluster autonomous** (whole plan as one unit) |
+| FULL / SKIP_PLAN | no | **yes** | **Degenerate single-cluster autonomous** (whole plan as one unit; audit with Step 3C's `cycle-cluster-scope.mjs … --audit`, never a bare `openai-audit.mjs code PLAN --scope diff`) |
 | FULL / SKIP_PLAN | yes | no | **Pause** + print cluster guidance; resume `--cluster <ID>` |
 | FULL / SKIP_PLAN | yes | **yes** | **Step 3C** clustered autonomous loop |
 | SKIP_TO_CODE (already implemented) | any | any | **Empty-diff guard first** (below); then **no gate** — go to Step 4 audit (per-cluster if `--cluster`, else union diff) |
 
 - **No §11 block + default (no `--autonomous`)** → `/cycle` **pauses here** for
   the human to implement; output the "paused at implementation gate" card below.
+- **One unit is still scoped.** Write the plan's declared files to the scope file and run Step 3C's audit block. A bare
+  `--scope diff` audits every uncommitted file in the folder, the plan's or not.
 - **Before acting on a §11 block or `--autonomous`**, read
   `cluster-gates.md` §Implementation gate bullets. With no §11 block,
   `--autonomous` runs the whole plan as one cluster, never a silent pause. With a

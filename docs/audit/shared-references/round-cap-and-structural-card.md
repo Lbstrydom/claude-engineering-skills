@@ -19,7 +19,8 @@ brief, no audit call (the automatic meta-review may make ONE reviewer call: `met
 | `code` | 6 | 8 |
 
 - **Within the soft cap**: runs as before. `--past-cap` on such a round is refused (`PAST_CAP_UNNEEDED`).
-- **Past the soft cap, up to the absolute cap**: refused with **exit 4 (`CAPPED`)** and the card below,
+- **Past the soft cap, up to the absolute cap**: refused with **exit 4 (`CAPPED`)** and the card below (a question for the
+  user, not a failure: no result file, nothing to dig out of the error log),
   until `--past-cap "<why this round will converge>"` (15+ characters) is given AND the card for that exact
   round exists on disk. The sequence is: the refusal builds the card, you read it, you re-run the same command
   with `--past-cap`. The reason and a card summary are recorded on the run (`audit_runs.past_cap_reason`,
