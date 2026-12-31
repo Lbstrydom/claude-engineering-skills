@@ -44,7 +44,8 @@ changes nothing. Run in an ordinary terminal it judges that terminal, not the ag
   `~/.claude/settings.json`.
 - **Matchers are ignored** (code): every hook runs for every tool call and must check the tool itself, as ours do.
 - Its tools are `create_file`, `run_in_terminal` and `apply_patch` (obs 12-31), and other edit tools (code). The hooks know them, and the
-  guard checks every file a patch names. The repaired hooks were run on the recorded events, not yet in the window.
+  guard checks every file a patch names. In the window the guard refused a protected edit, a harmless new
+  file went ahead, and the nudge refused a leading `grep` (obs 12-31).
 
 ## What a hook that cannot start does
 
@@ -87,5 +88,6 @@ event JSON, fails, and denies every matching tool call (obs 12-30).
 - Claude Code 2.1.318, and 2.1.353 from the VS Code extension, same method: the guard denied with the variables removed. On
   2.1.353 the old form also missed a protected edit after a `cd` into a subfolder; the new form did not.
 - The VS Code window, 2026-12-31, Local chat only: see the Local section above.
-- The VS Code window, 2026-12-31, Copilot harness: one short look, before the patch repair above.
-- Not tested: the repaired hooks in the window, the Claude harness there, Windows without Git installed, macOS.
+- The VS Code window, 2026-12-31, Copilot harness: the same three results as Local. `chat.useClaudeHooks` was on for both
+  runs, so whether Copilot needs it is not known. The nudge calls Copilot's PowerShell tool "Bash"; only the wording is off.
+- Not tested: the Claude harness in the window, Windows without Git installed, macOS.

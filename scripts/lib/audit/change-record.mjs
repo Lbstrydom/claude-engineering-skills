@@ -65,9 +65,11 @@ export function buildChangeRecord({ diffChanged, untrackedFiles, baseSha, allowI
   });
 
   // The bundle's own files are upstream's to audit. A fresh, uncommitted install put 151 migrations in one consumer's scope
-  // (2026-12-31). Without a usable ownership record the oracle claims nothing, so nothing is dropped.
+  // (2026-12-31). Without a usable ownership record only the audit's own scripts
+  // are dropped, by name, as before: a broken record is itself something to look at.
   const upstream = allowInfraScope ? null : createUpstreamOwnershipOracle(repoRoot, everyChanged);
-  const isInfra = (f) => upstream !== null && (isAuditInfraFile(f) || SYNC_BOOKKEEPING_FILES.includes(f) || upstream.isUpstreamOwned(f));
+  const isInfra = (f) => upstream !== null && (isAuditInfraFile(f) || upstream.isUpstreamOwned(f)
+    || (upstream.sources.includes('sync-sidecar') && SYNC_BOOKKEEPING_FILES.includes(f)));
   const infra = everyChanged.filter(isInfra);
   let candidates = everyChanged.filter((f) => !isInfra(f));
   if (infra.length > 0) {

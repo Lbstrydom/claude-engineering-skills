@@ -73,9 +73,9 @@ Side-channels (anytime):
 ## Using it in VS Code
 
 On 2026-12-31 the skills ran in a VS Code 1.151.1 window for the first time, in its **Local** chat: `/explain`, a full `/audit-plan`
-with GPT and Gemini, and the fleet pulse. The **Copilot** harness had one short look (skills and
-both CES agents listed, setup check passed); nobody has yet seen a skill run from start to finish there or in the
-**Claude** harness, so treat both as **untested**.
+with GPT and Gemini, and the fleet pulse. In the **Copilot** harness a `/fleet` coordinator and
+worker ran one small task end to end, and the hooks refused what they should; the other skills are **untested** there. The
+**Claude** harness is **untested**.
 
 1. **Pick a harness** in the chat's Session Target list: **Copilot** or **Claude**. It decides which instruction files load,
    not the model. Do not set up anything new for **Local**: VS Code removes it in February 2027. If you

@@ -485,8 +485,9 @@ you saw. "Denied by preToolUse hook (hook errored)" on an ordinary edit means a 
 
 **The Local chat.** VS Code removes it in February 2027, so test it only if you still use it. First turn on `chat.useClaudeHooks`
 and trust the folder, then start a NEW chat: one that was already open stays silent. Send the same four requests. Expected: the
-same, with the search tool named `grep_search`. On 2026-12-31 (VS Code 1.151.1) the events arrived there, but the hooks did not yet
-know that chat's tool names, so 2 and 3 went through; the repair has not been seen in the window.
+same, with the search tool named `grep_search`. On 2026-12-31 (VS Code 1.151.1) 2 and 3 first went through, because the hooks did not
+know that chat's tool names; after the repair both were refused, there and in Copilot. The editor's Run Prompt button opened a
+Copilot chat although Local was picked: use **Run Prompt in Current Chat** from its dropdown.
 
 ## 5.1 Does the coordinator pulse work? (ten minutes, no capture needed)
 

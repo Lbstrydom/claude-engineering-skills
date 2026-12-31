@@ -29,7 +29,8 @@
 
 ## Outcomes & Retrospective
 
-All eight faults are repaired. Not proven: the repaired hooks inside a VS Code window; which single setting switches Local's hooks on (read from
+All eight faults are repaired. The repaired hooks were then seen in the VS Code window, in Copilot and Local: a protected
+edit and a leading `grep` were refused, an ordinary new file went ahead. Not proven: whether Copilot needs `chat.useClaudeHooks`; which single setting switches Local's hooks on (read from
 the code, not isolated by a test); why the chat's terminal showed no output.
 
 ## Idempotence and Recovery

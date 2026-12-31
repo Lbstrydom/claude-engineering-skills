@@ -59,7 +59,10 @@ describe('--scope diff in a repo that received the bundle', () => {
   it('without an ownership record nothing is left out: absence is not a claim', () => {
     const saved = fs.readFileSync(path.join(repo, BOOKKEEPING[1]));
     write(BOOKKEEPING[1], '{ not json');
-    try { assert.ok(record().candidates.includes(OWNED[0])); } finally { fs.writeFileSync(path.join(repo, BOOKKEEPING[1]), saved); }
+    try {
+      const { candidates } = record();
+      for (const rel of [OWNED[0], ...BOOKKEEPING]) assert.ok(candidates.includes(rel), rel);
+    } finally { fs.writeFileSync(path.join(repo, BOOKKEEPING[1]), saved); }
   });
 });
 
