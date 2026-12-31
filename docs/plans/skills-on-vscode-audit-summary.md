@@ -35,3 +35,9 @@ Not run: any browser step inside VS Code (manual check B4).
 
 The consumer-refs baseline entry for the new reference's banner was approved by the repo owner.
 **Not run**: anything inside VS Code (manual checks B1 to B3).
+
+## PR 3 — first-time setup (2026-12-31)
+
+GPT round 1: PASS, one MEDIUM dismissed (the claim predates the change). Gemini round 1: blocked on a missing "untested" label and a heading, both fixed; round 2: approve.
+The diff is unchanged since that approval; only `origin/main` was merged in.
+**Not run**: anything inside VS Code.

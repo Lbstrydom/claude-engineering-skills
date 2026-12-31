@@ -26,6 +26,8 @@ description: |
 /harness-retro effect          — did an enforced fix reduce its failure?
 ```
 
+It reads Claude Code session files only. For Copilot chats it has nothing to read: say so and stop.
+
 > **Worktree preflight** — in a linked git worktree of a consumer repo the
 > gitignored `scripts/.claude-skills/` tree is absent (`git worktree add` does
 > not populate it), so commands that use it die on `MODULE_NOT_FOUND`. Run

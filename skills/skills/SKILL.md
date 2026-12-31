@@ -128,7 +128,7 @@ Explain WHY a piece of code is structured the way it is.
 
 ## When to use this vs. typing `/`
 
-- **Type `/` in Claude** — for autocomplete on a skill you already know
+- **Type `/` in the chat** — for autocomplete on a skill you already know
   the name of (fastest single-skill lookup)
 - **Run `/skills`** — when you want to discover what's available, refresh
   your memory on a skill's options, or share a quick reference with a
