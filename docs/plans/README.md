@@ -61,6 +61,7 @@ This is the list to read when asking "what is in flight?".
 | [pre-push gate cost, slice 2 — a cheaper branch-push test tier](./gate-cost-slice-2.md) | `In Progress` | stages 0 and 1 built; stage 2 approved and built for CES ONLY by ci-full-suite-actions.md, 2026-10-14; for… |
 | [handover names what it skipped, and gives every repo its own time](./handover-names-what-it-skipped.md) | `In Progress` |  |
 | [Harness Retro — promote recurring session failures into enforcement](./harness-retro.md) | `In Progress` |  |
+| [one edit reader for every hook, in every VS Code chat](./hook-edit-reader.md) | `In Progress` |  |
 | [Automatic meta step-back at the audit round cap (plan + code)](./meta-step-back-at-cap.md) | `Approved` |  |
 | [Model-eval harness instrument defects (debt 6b2c88f77144)](./model-eval-instrument-defects.md) | `Approved` |  |
 | [Own-model P0 — PR-derived work items (chip-launch, fleet-land and audit linkage under today's workflow)](./own-model-pr-derived-work-items.md) | `Draft` |  |
