@@ -414,12 +414,15 @@ describe('ux-lock-run CLI — a GitHub PR job must not make the checkout shallow
   };
   const PASSING_SPEC = `import { test } from 'playwright/test';\ntest('x', async () => {});\n`;
 
-  it('CONTROL: run directly with the PR job variables, the real Playwright does make a full checkout shallow', (t) => {
+  // Playwright 1.62.1 made it shallow here; 1.66.1 passes --depth=1 only in a checkout that is already shallow. The guard stays for
+  // consumers on an older one, and what it removes is asserted below on the event the child gets, whatever version is installed.
+  it('run directly with the PR job variables, the installed Playwright leaves a full checkout full', (t) => {
     const { checkout, prJobEnv, isShallow } = makeCheckout(t);
     assert.equal(isShallow(), 'false', 'precondition: the checkout starts with full history');
     fs.writeFileSync(path.join(checkout, 'x.spec.js'), PASSING_SPEC);
     const r = spawnSync(process.execPath, [resolvePlaywrightCli(repoRoot), 'test', 'x.spec.js', '--reporter=line'], { cwd: checkout, encoding: 'utf8', env: prJobEnv });
-    assert.equal(isShallow(), 'true', `Playwright no longer fetches with --depth=1: withoutPrBaseFetch can go. ${r.stdout}${r.stderr}`);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(isShallow(), 'false', `the installed Playwright makes a full checkout shallow again. ${r.stdout}${r.stderr}`);
   });
 
   it('the same job through ux-lock-run leaves the history complete', (t) => {
