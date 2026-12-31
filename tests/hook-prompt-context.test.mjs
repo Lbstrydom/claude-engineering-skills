@@ -124,7 +124,7 @@ describe('legacy-surface advisory per host', () => {
     const broken = run(hook, events.claude);
     assert.deepEqual([broken.status, broken.stdout], [0, '']);
     assert.match(broken.stderr, /could not load legacy-surfaces\.mjs/);
-    fs.rmSync(inspector, { force: true, maxRetries: 3, retryDelay: 50 });
+    fs.rmSync(inspector, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     const absent = run(hook, events.claude);
     assert.deepEqual([absent.status, absent.stdout, absent.stderr], [0, '', '']);
   });

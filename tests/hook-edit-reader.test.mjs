@@ -564,7 +564,7 @@ describe('a checker library that is missing, outdated or throws', () => {
       const root = install();
       const lib = path.join(root, 'scripts', '.claude-skills', 'lib', 'sensitive-paths.mjs');
       if (source) fs.writeFileSync(lib, source);
-      else fs.rmSync(lib, { force: true, maxRetries: 3, retryDelay: 50 });
+      else fs.rmSync(lib, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
       fs.writeFileSync(path.join(root, 'a.mjs'), BROKEN);
       const text = `*** Begin Patch\n*** Add File: a.mjs\n+${TRIGGER}\n*** End Patch`;
       for (const name of ['quickfix-scan', 'syntax-check']) {
