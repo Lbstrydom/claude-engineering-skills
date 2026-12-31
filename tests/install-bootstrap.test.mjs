@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { keyAdvice, sharedKeyNames } from '../install.mjs';
+import { keyAdvice, sharedKeyNames, unattendedKeyAdvice } from '../install.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(REPO_ROOT, 'install.mjs');
@@ -273,6 +273,20 @@ describe('key advice — shared keys are found by name, and no value is ever sho
     const wanted = /^Set OPENAI_API_KEY in ~\/\.audit-loop\.env .*or .*\.env$/;
     withHome(null, (home) => assert.match(advise(home), wanted));
     withHome('OPENAI_API_KEY=  \n', (home) => assert.match(advise(home), wanted));
+  });
+  test('a required key already set in the environment or the repo .env needs no advice to set it', () => {
+    withHome('GEMINI_API_KEY=x\n', (home) => {
+      for (const opts of [{ env: { OPENAI_API_KEY: 'x' } }, { env: {}, localText: 'OPENAI_API_KEY=x' }, { env: { OPENAI_API_KEY: 'x', AUDIT_LOOP_DISABLE_SHARED: '1' } }]) {
+        assert.doesNotMatch(keyAdvice(target, sharedKeyNames({ home, ...opts })), /Set |blank/, JSON.stringify(opts));
+      }
+    });
+  });
+  test('a repo .env that cannot be read is named, and never fails an install that has already synced', () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'install-env-'));
+    try {
+      fs.mkdirSync(path.join(repo, '.env'));
+      assert.match(unattendedKeyAdvice(repo), /\.env could not be read \(EISDIR\)/);
+    } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); }
   });
   test('switched off: the shared file is not offered, because nothing would read it', () => {
     withHome('OPENAI_API_KEY=x\n', (home) => {

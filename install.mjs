@@ -479,18 +479,20 @@ const SHARED_ENV_FILE = '~/.audit-loop.env';
  * Which KEYS an audit would take from the per-user shared env file. Names only: no value leaves this function. Runs before
  * dependencies exist, so it parses with Node, not dotenv, and follows the runtime loader's order (load-shared-env.mjs, held to
  * it by a test): the environment, then the repo's .env, then the shared file. A blank value in an earlier layer counts.
- * @returns {{names: string[], blank: string[], disabled: boolean, unreadable: string|null}}
+ * @returns {{names: string[], set: string[], blank: string[], disabled: boolean, unreadable: string|null}}
+ *   `set`: already has a value in an earlier layer; `names`: the shared file supplies it; `blank`: it would, but for a blank one
  */
 export function sharedKeyNames({ home = os.homedir(), env = process.env, localText = '' } = {}) {
   const local = parseEnv(localText);
   const earlier = (name) => env[name] ?? local[name];
-  const state = { names: [], blank: [], disabled: earlier('AUDIT_LOOP_DISABLE_SHARED') === '1', unreadable: null };
+  const set = KEYS.map((k) => k.name).filter((n) => (earlier(n) ?? '').trim() !== '');
+  const state = { names: [], set, blank: [], disabled: earlier('AUDIT_LOOP_DISABLE_SHARED') === '1', unreadable: null };
   if (state.disabled) return state;
   try {
     const parsed = parseEnv(fs.readFileSync(path.join(home, '.audit-loop.env'), 'utf-8'));
     const held = KEYS.map((k) => k.name).filter((n) => (parsed[n] ?? '').trim() !== '');
     state.blank = held.filter((n) => earlier(n)?.trim() === '');
-    state.names = held.filter((n) => !state.blank.includes(n));
+    state.names = held.filter((n) => earlier(n) === undefined);
   } catch (err) {
     if (err.code !== 'ENOENT') state.unreadable = err.code ?? 'error';
   }
@@ -498,9 +500,15 @@ export function sharedKeyNames({ home = os.homedir(), env = process.env, localTe
 }
 
 /** The key advice for an install that asks no questions. */
-export function keyAdvice(target, { names, blank, disabled, unreadable }) {
-  const missing = KEYS.filter((k) => k.req && !names.includes(k.name)).map((k) => k.name);
-  if (missing.length === 0) return `Keys: ${names.join(', ')} already in ${SHARED_ENV_FILE}, which every repo reads. Nothing to add.`;
+export function keyAdvice(target, { names, set, blank, disabled, unreadable }) {
+  const missing = KEYS.filter((k) => k.req && !names.includes(k.name) && !set.includes(k.name)).map((k) => k.name);
+  if (missing.length === 0) {
+    const from = [
+      names.length && `${names.join(', ')} already in ${SHARED_ENV_FILE}, which every repo reads`,
+      set.length && `${set.join(', ')} already set in the environment or the repo's .env`,
+    ].filter(Boolean);
+    return `Keys: ${from.join('; ')}. Nothing to add.`;
+  }
   const envFile = path.join(target, '.env');
   if (disabled) return `Set ${missing.join(', ')} in ${envFile} (AUDIT_LOOP_DISABLE_SHARED=1 switches ${SHARED_ENV_FILE} off)`;
   const hidden = missing.filter((n) => blank.includes(n));
@@ -510,6 +518,16 @@ export function keyAdvice(target, { names, blank, disabled, unreadable }) {
 }
 
 const readEnvFile = (envPath) => (fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '');
+
+/** {@link keyAdvice} for a repo. The sync is done by now, so an unreadable .env is reported, never thrown. */
+export function unattendedKeyAdvice(target) {
+  const envPath = path.join(target, '.env');
+  try {
+    return keyAdvice(target, sharedKeyNames({ localText: readEnvFile(envPath) }));
+  } catch (err) {
+    return `${envPath} could not be read (${err?.code ?? 'error'}), so which keys are set is unknown. Run: node scripts/.claude-skills/check-setup.mjs`;
+  }
+}
 
 async function collectKeys(target, ask) {
   console.log(`\n${B}API keys${X}`);
@@ -592,7 +610,7 @@ export async function bootstrap({
     onStep('migrate');
 
     if (!dryRun && interactive && ask) await collectKeys(target, ask);
-    else if (!dryRun) console.log(`\n${D}${keyAdvice(target, sharedKeyNames({ localText: readEnvFile(path.join(target, '.env')) }))}${X}`);
+    else if (!dryRun) console.log(`\n${D}${unattendedKeyAdvice(target)}${X}`);
 
     return bundleRoot;
   };

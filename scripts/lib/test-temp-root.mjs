@@ -38,6 +38,6 @@ export function removeRunDir(dir, { fsImpl = fs } = {}) {
     fsImpl.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
     return null;
   } catch (err) {
-    return `run-tests: could not remove this run's temp folder ${dir} (${err?.code ?? 'error'}); it can be deleted by hand.`;
+    return `run-tests: could not remove this run's temp folder ${path.basename(dir)} in the system temp folder (${err?.code ?? 'error'}); it can be deleted by hand.`;
   }
 }

@@ -59,8 +59,9 @@ describe('the run folder', () => {
     } finally { assert.equal(removeRunDir(dir), null); }
     assert.equal(fs.existsSync(dir), false);
   });
-  it('a removal that fails is a note naming the folder, never a throw', () => {
-    const note = removeRunDir('/x/tg-1', { fsImpl: { rmSync: () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } } });
-    assert.match(note, /\/x\/tg-1 \(EBUSY\)/);
+  it('a removal that fails is a note naming the folder without its full path, never a throw', () => {
+    const note = removeRunDir('/home/somebody/tg-1', { fsImpl: { rmSync: () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); } } });
+    assert.match(note, /tg-1 .*\(EBUSY\)/);
+    assert.doesNotMatch(note, /somebody/);
   });
 });

@@ -55,7 +55,7 @@ describe('runProbe', () => {
   it('a fix the probe worked out from its finding wins; an empty one falls back to the static fix', async () => {
     const probe = (fix) => ({ id: 'x/fix', title: 't', class: 'repo', fix: 'static', run: () => ({ status: 'warn', detail: 'd', fix }) });
     assert.equal((await runProbe(probe('from the finding'), {})).fix, 'from the finding');
-    for (const none of ['', undefined, 7]) assert.equal((await runProbe(probe(none), {})).fix, 'static');
+    for (const none of ['', '  ', undefined, 7]) assert.equal((await runProbe(probe(none), {})).fix, 'static');
   });
 
   it('catches a throwing probe body and reports status:error, never crashing', async () => {
