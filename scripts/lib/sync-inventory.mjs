@@ -356,6 +356,9 @@ const CLAUDE_CODE_FILES = [
   // Authoritative list is sync-to-repos.mjs; keep sync-inventory.mjs in lock-step.
   '.claude/hooks/install-cloud-deps.sh',
   '.claude/settings.json',
+  // Coordinator and Worker agents; Claude Code and VS Code Copilot both read this folder.
+  '.claude/agents/ces-coordinator.md',
+  '.claude/agents/ces-worker.md',
 ];
 
 // ── Repo configuration ─────────────────────────────────────────────────────

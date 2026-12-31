@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { planGarbageCollection, executeGarbageCollection } from '../scripts/lib/sync-gc.mjs';
-import { LAYOUT_CONSTANTS } from '../scripts/lib/sync-path-map.mjs';
+import { LAYOUT_CONSTANTS, RETIRE_PREFIXES } from '../scripts/lib/sync-path-map.mjs';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const PREFIX = LAYOUT_CONSTANTS.SKILLS_DEST_PREFIX;
@@ -65,7 +65,8 @@ describe('retiring a renamed synced skill', () => {
 
   it('the sync call site passes the skills prefix to gc, and asks the executor to prune empty folders', () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'sync-to-repos.mjs'), 'utf8');
-    assert.match(src, /retirePrefixes:\s*\[[^\]]*LAYOUT_CONSTANTS\.SKILLS_DEST_PREFIX[^\]]*\]/);
+    assert.match(src, /retirePrefixes: RETIRE_PREFIXES,/);
+    assert.ok(RETIRE_PREFIXES.includes(LAYOUT_CONSTANTS.SKILLS_DEST_PREFIX));
     assert.match(src, /pruneEmptyDirsUnder:\s*\[LAYOUT_CONSTANTS\.SKILLS_DEST_PREFIX\]/);
   });
 });
