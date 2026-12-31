@@ -193,7 +193,7 @@
     "visual-contract-doc:gate": "node scripts/check-visual-contract-doc-drift.mjs",
     "db:enrolment:gate": "node scripts/check-db-suite-enrolment.mjs",
     "db:suites:gate": "node scripts/db-suites-gate.mjs",
-    "knip": "node scripts/knip-gate.mjs --report",
+    "knip": "^6.59.0",
     "knip:gate": "node scripts/knip-gate.mjs",
     "size:ratchet:gate": "node scripts/file-size-ratchet.mjs",
     "budget:crossing:gate": "node scripts/budget-crossing-gate.mjs",
@@ -249,28 +249,28 @@
   "license": "MIT",
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",
-    "@babel/parser": "^8.0.0",
-    "@babel/traverse": "^8.1.4",
-    "@google/genai": "^3.6.1",
+    "@babel/parser": "^8.1.9",
+    "@babel/traverse": "^8.1.8",
+    "@google/genai": "^3.12.0",
     "codeowners-utils": "^1.0.2",
-    "dependency-cruiser": "^18.9.0",
+    "dependency-cruiser": "^18.9.1",
     "dotenv": "18.0.10",
-    "minimatch": "^11.0.25",
-    "openai": "7.65.0",
+    "minimatch": "^11.0.31",
+    "openai": "7.82.1",
     "pg": "^8.23.1",
     "picomatch": "^4.0.7",
-    "playwright": "^1.62.0",
+    "playwright": "^1.66.1",
     "proper-lockfile": "^4.1.2",
-    "ts-morph": "^28.0.0",
+    "ts-morph": "^29.1.1",
     "yaml": "^2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/core": "^10.3.0",
     "knip": "^6.49.0"
   },
   "overrides": {
-    "minimatch": "^11.0.25",
+    "minimatch": "^11.0.31",
     "qs": "6.16.2"
   }
 }

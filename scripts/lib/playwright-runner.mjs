@@ -151,7 +151,7 @@ function removeEventCopy(file) {
 
 /**
  * In a GitHub pull-request job Playwright (1.62.1, `gitDiff`) runs `git fetch origin <PR base sha> --depth=1` in the checkout,
- * which leaves a full clone shallow for every later step. It reads the sha only from the event payload, so the child gets a
+ * which leaves a full clone shallow for every later step (fixed by 1.66.1; kept for consumers on an older one). It reads the sha only from the event payload, so the child gets a
  * temporary copy of that payload without `pull_request.base.sha`. Everything else a config or spec may read stays:
  * `GITHUB_ACTIONS` and the rest of the event. The `captureGitInfo` option is config-file only, and overriding it would mean
  * replacing the consumer's config. If the event cannot be read, or the copy written, the child gets no event, never the sha.
