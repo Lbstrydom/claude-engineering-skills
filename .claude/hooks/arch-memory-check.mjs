@@ -148,14 +148,13 @@ function runQuery(cli, command, payload) {
       return;
     }
     const chunks = [];
-    let timer;
     const done = () => {
       clearTimeout(timer);
       // Not only on a timeout: a grandchild holding the pipe open must not keep this hook alive.
       child.stdout.destroy();
       resolve(Buffer.concat(chunks).toString('utf8'));
     };
-    timer = setTimeout(() => { child.kill('SIGKILL'); done(); }, queryTimeoutMs());
+    const timer = setTimeout(() => { child.kill('SIGKILL'); done(); }, queryTimeoutMs());
     child.stdout.on('data', (chunk) => chunks.push(chunk));
     child.on('error', done);
     child.on('close', done);
