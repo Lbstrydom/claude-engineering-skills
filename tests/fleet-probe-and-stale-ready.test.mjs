@@ -5,6 +5,7 @@
  *  - a ready mark on a branch ahead 0 of the base expires on its own, `land` leaves it out, `--include-stale` brings it back.
  */
 import { describe, it, after } from 'node:test';
+import { transact } from '../scripts/lib/fleet/registry.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -119,7 +120,13 @@ describe('a ready mark on a branch ahead 0 of the base is stale', () => {
     const s = setup({ fleetConfig: { mergeMethod: 'direct-squash', testCommand: { tiers: [{ name: 'default', command: ['node', '-e', 'process.exit(0)'] }] } } });
     git(['checkout', '-q', '-b', 'feat-z', 'main'], s.fx.repo); // no commit: ahead 0
     assert.equal(s.f(['claim', '--id', 'feat-z', '--intent', 'z', '--paths', 'z/**']).status, 0);
-    assert.equal(s.f(['ready', '--id', 'feat-z']).status, 0);
+    // `ready` refuses an empty branch, so the mark is written as an earlier one stands once the base has caught up.
+    const oid = git(['rev-parse', 'HEAD'], s.fx.repo);
+    const tx = transact(path.join(s.fx.repo, '.git', 'fleet'), (t) => {
+      const cur = t.sessions.find((x) => x.id === 'feat-z');
+      return t.writeSession({ ...cur, rev: cur.rev + 1, state: 'ready', ready: { oid, at: new Date().toISOString() } });
+    });
+    assert.equal(tx.ok, true);
     git(['checkout', '-q', 'main'], s.fx.repo);
     return s;
   }

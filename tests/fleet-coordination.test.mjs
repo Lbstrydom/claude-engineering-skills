@@ -219,6 +219,7 @@ describe('CLI — next, directives, footers, hold events, host ids', () => {
   it('a footer that cannot be derived never fails the verb', () => {
     const s = setup();
     const { wt } = s.chip('plain', 'e.txt');
+    commitFile(wt, 'e.txt', 'e\n');
     const r = s.f(['ready', '--json'], wt);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(Array.isArray(r.json.next));

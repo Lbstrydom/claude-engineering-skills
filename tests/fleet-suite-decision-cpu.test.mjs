@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from './helpers/git.mjs';
-import { cleanupFleetRoots } from './helpers/fleet-repo.mjs';
+import { cleanupFleetRoots, commitFile } from './helpers/fleet-repo.mjs';
 import { fleetDirOf, land, readyBranch, setup } from './helpers/fleet-cli-harness.mjs';
 import { world } from './helpers/fleet-lease-world.mjs';
 import { FULL_SUITE_LOG_LINE, parseFleetConfig } from '../scripts/lib/fleet/config.mjs';
@@ -71,6 +71,7 @@ describe('fullSuite: "train"', () => {
     const s = setup({ fleetConfig: { mergeMethod: 'direct-squash', testCommand: { tiers: [OK] } } });
     git(['checkout', '-q', '-b', 'feat', 'main'], s.fx.repo);
     assert.equal(s.f(['claim', '--id', 'feat', '--intent', 'x', '--paths', 'feat/**']).status, 0);
+    commitFile(s.fx.repo, 'feat/f.txt', 'f\n', 'f');
     assert.doesNotMatch(s.f(['next', '--id', 'feat']).stdout, /defers the full suite/);
     const ready = s.f(['ready', '--id', 'feat', '--json']);
     assert.equal(ready.json.fullSuite, 'session');
@@ -80,6 +81,7 @@ describe('fullSuite: "train"', () => {
     const s = setup({ fleetConfig: { fullSuite: 'train', testCommand: { tiers: [OK] } } });
     git(['checkout', '-q', '-b', 'feat', 'main'], s.fx.repo);
     assert.equal(s.f(['claim', '--id', 'feat', '--intent', 'x', '--paths', 'feat/**']).status, 0);
+    commitFile(s.fx.repo, 'feat/f.txt', 'f\n', 'f');
     const r = s.f(['ready', '--id', 'feat', '--json']);
     assert.equal(r.json.fullSuite, 'deferred-to-train');
     assert.match(r.json.text, /full suite: deferred to the train/);

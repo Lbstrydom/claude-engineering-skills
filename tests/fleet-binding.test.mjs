@@ -86,12 +86,10 @@ describe('claim binds the right branch (j) and --worktree (a)', () => {
   it('a claim whose id differs from the branch it binds WARNS; a matching one does not (control)', () => {
     const fx = makeFleetRepo(REPO);
     const env = envOf();
-    const wt = addWorktree(fx, 'feature-x');
     const wrong = runFleet(['claim', '--id', 'feature-x', '--intent', 'x', '--paths', 'x.txt'], { cwd: fx.repo, env });
     assert.equal(wrong.status, 0, wrong.stdout);
     assert.match(wrong.stdout, /warning: claim id feature-x is not its bound branch main/);
     assert.equal(session(fx, 'feature-x').source.branch, 'main', 'without --worktree the cwd\'s branch is still what gets bound');
-    assert.ok(wt);
     const matching = addWorktree(fx, 'match-me');
     const right = runFleet(['claim', '--intent', 'm', '--paths', 'm.txt'], { cwd: matching, env });
     assert.equal(right.status, 0, right.stdout);
