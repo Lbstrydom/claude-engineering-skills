@@ -23,6 +23,7 @@ import {
 import { valueAfterFlagAt } from '../scripts/ux-lock-run.mjs';
 import { gitFixtureEnv } from './helpers/fixtures.mjs';
 import { airGapDbUrl } from './helpers/air-gap.mjs';
+import { retrySync } from '../scripts/lib/retry-transient-fs.mjs';
 
 airGapDbUrl(); // the CLI cases below reach the recording step; none may touch the audit store
 
@@ -446,7 +447,7 @@ describe('runPlaywrightJson — the GitHub event the child gets', () => {
     const keys = ['GITHUB_ACTIONS', 'GITHUB_EVENT_PATH', 'TMPDIR', 'TEMP', 'TMP'];
     const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
     const restore = () => { for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } };
-    t.after(() => { restore(); fs.rmSync(dir, { recursive: true, force: true }); });
+    t.after(() => { restore(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
     Object.assign(process.env, { GITHUB_ACTIONS: 'true', GITHUB_EVENT_PATH: relative ? 'event.json' : event });
     if (breakTmp) { const none = path.join(dir, 'no-such-dir'); Object.assign(process.env, { TMPDIR: none, TEMP: none, TMP: none }); }
     if (eventIsMissing) process.env.GITHUB_EVENT_PATH = path.join(dir, 'gone.json');
@@ -473,7 +474,7 @@ describe('runPlaywrightJson — the GitHub event the child gets', () => {
     childSees(t, PR, {
       onSpawn: (env) => {
         const file = env.GITHUB_EVENT_PATH;
-        fs.rmSync(file);
+        retrySync(() => fs.rmSync(file));
         fs.mkdirSync(path.join(file, 'held'), { recursive: true });
         onStuck(file);
         if (throws) throw new Error('spawn blew up');
@@ -505,7 +506,7 @@ describe('runPlaywrightJson — the GitHub event the child gets', () => {
   for (const throws of [false, true]) {
     it(`a copy that cannot be removed does not replace the outcome of ${throws ? 'a spawn that threw' : 'the run'}`, (t) => {
       let stuck = null;
-      t.after(() => stuck && fs.rmSync(stuck, { recursive: true, force: true }));
+      t.after(() => stuck && fs.rmSync(stuck, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
       const result = runWithStuckCopy(t, (file) => { stuck = file; }, throws);
       assert.equal(result.status, throws ? RUN_STATUS.SPAWN_FAILED : RUN_STATUS.OK);
       assert.ok(fs.existsSync(stuck), 'precondition: the removal really failed');

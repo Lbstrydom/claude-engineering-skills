@@ -34,6 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { playwrightBootstrapHint } from './package-manager.mjs';
+import { retrySync } from './retry-transient-fs.mjs';
 
 /** Closed outcome status — also imported by tests to assert without spawning. */
 export const RUN_STATUS = Object.freeze({
@@ -142,7 +143,7 @@ export function resolvePlaywrightCli(repoRoot) {
 /** Remove the event copy. A failure is reported, never thrown: it must not replace the outcome of the run. */
 function removeEventCopy(file) {
   try {
-    fs.rmSync(file, { force: true });
+    retrySync(() => fs.rmSync(file, { force: true }));
   } catch (err) {
     process.stderr.write(`  [playwright-runner] could not remove the temporary event copy ${file}: ${err.code || err.message}\n`);
   }
