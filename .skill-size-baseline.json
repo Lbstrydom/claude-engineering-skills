@@ -3,7 +3,7 @@
   "limitChars": 12000,
   "toleranceChars": 200,
   "files": {
-    "docs/audit/shared-references/browser-tool-detection.md": 19953,
+    "docs/audit/shared-references/browser-tool-detection.md": 19237,
     "docs/audit/shared-references/gemini-gate.md": 18309,
     "docs/audit/shared-references/verification-discipline.md": 29244,
     "skills/audit-code/references/debt-capture.md": 12247,
