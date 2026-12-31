@@ -496,6 +496,7 @@ Companion `*-audit-summary.md` records. Exempt from the status vocabulary
 | [Audit summary — fleet-work-consumer-feedback-nov-2](./fleet-work-consumer-feedback-nov-2-audit-summary.md) |  |
 | [Audit Summary — gemini-gate-scope-fix](./gemini-gate-scope-fix-audit-summary.md) |  |
 | [Audit Summary — git-env-leak-sustainability](./git-env-leak-sustainability-audit-summary.md) |  |
+| [Audit summary: one edit reader for every hook](./hook-edit-reader-audit-summary.md) |  |
 | [Learning System v2 — Audit Summary](./learning-system-v2-audit-summary.md) |  |
 | [Audit Summary — Local Dashboard Subsystem](./local-dashboard-audit-summary.md) |  |
 | [Audit summary: npm swallowed sync flag guard](./npm-swallowed-sync-flag-guard-audit-summary.md) |  |
