@@ -336,8 +336,8 @@ export function readToolEvent(payload, { platform = process.platform } = {}) {
 }
 
 /**
- * Build the stdout object for a host. `claude-code`, `vscode-local` and `unknown` reproduce
- * today's envelopes byte for byte once the caller `JSON.stringify`s the result.
+ * Build the stdout object for a host. `claude-code`, `vscode-local` and `unknown` share one shape. There `systemMessage`
+ * reaches only the person and `hookSpecificOutput.additionalContext` only the model, so a `context` message carries both.
  *
  * @param {HookHost} host
  * @param {'PreToolUse'|'PostToolUse'} event
@@ -356,7 +356,7 @@ export function formatHookOutput(host, event, kind, reason) {
   }
   return isDeny
     ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }
-    : { systemMessage: reason };
+    : { systemMessage: reason, hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: reason } };
 }
 
 /**

@@ -441,7 +441,8 @@ Files: `scripts/lib/sync-inventory.mjs` (modify), `scripts/lib/sync-path-map.mjs
   - Only single-file `edit`/`str_replace_editor`/`create` are mapped, and only in Tier 2.
 - `formatHookOutput(host, event, kind, reason)` is the ONE signature. `event` is `PreToolUse` or `PostToolUse`, and
   `kind` is `deny` or `context`.
-  - For `claude-code` and `unknown` it reproduces today's envelope byte for byte.
+  - For `claude-code` and `unknown` it reproduces today's envelope byte for byte. Corrected 2026-12-31: the PostToolUse message now also carries
+    `hookSpecificOutput.additionalContext`, because `systemMessage` reaches only the person ([hook-edit-reader.md](hook-edit-reader.md)).
   - For `copilot` it emits the top-level `permissionDecision`/`permissionDecisionReason` or `additionalContext`.
   - Unit and caller tests are derived from these two schemas, including a shell event and a path-only syntax event.
 
@@ -469,9 +470,9 @@ Files: `scripts/lib/sync-inventory.mjs` (modify), `scripts/lib/sync-path-map.mjs
 |---|---|---|---|---|
 | `bash-grep-nudge.mjs` | PreToolUse | claude-code / unknown | `tool_name=='Bash'`, `tool_input.command` | unchanged: `{hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason}}` |
 | `bash-grep-nudge.mjs` | PreToolUse | copilot | `tool_name=='Bash'`, `tool_input.<recorded key>` ✱ | `{permissionDecision:'deny',permissionDecisionReason}` |
-| `quickfix-scan.mjs` | PostToolUse | claude-code / unknown | `Edit`→`new_string`, `Write`→`content`, path `file_path\|filePath` | unchanged `{systemMessage}` |
+| `quickfix-scan.mjs` | PostToolUse | claude-code / unknown | `Edit`→`new_string`, `Write`→`content`, path `file_path\|filePath` | `{systemMessage}`; since 2026-12-31 also `additionalContext` |
 | `quickfix-scan.mjs` | PostToolUse | copilot | `Write` → recorded text and path keys; `Edit` unmapped ✱ | `{additionalContext}` |
-| `syntax-check.mjs` | PostToolUse | claude-code / unknown | path as above | unchanged `{systemMessage}` |
+| `syntax-check.mjs` | PostToolUse | claude-code / unknown | path as above | `{systemMessage}`; since 2026-12-31 also `additionalContext` |
 | `syntax-check.mjs` | PostToolUse | copilot | recorded Write path key ✱ | `{additionalContext}` |
 | `arch-memory-check.sh` | UserPromptSubmit | claude-code / unknown | `prompt` (`:66`) | unchanged plain-text callout |
 | `arch-memory-check.sh` | UserPromptSubmit | copilot | `prompt` | none. Exit 0 before the embed and the RPC, plus one stderr line |
@@ -652,8 +653,8 @@ Files: `scripts/lib/fleet/archive.mjs` (modify), `scripts/lib/fleet/prune.mjs` (
 |---|---|---|---|
 | `arch-memory-check.sh` | **empty stdout**, **zero** stub calls, one stderr line | same | callout as today, one stub call |
 | `bash-grep-nudge.mjs` | **empty stdout**, exit 0 (deferred) | leading `rg` gives top-level `permissionDecision:"deny"`; a non-grep command gives empty stdout | byte-identical deny |
-| `quickfix-scan.mjs` | **empty stdout**, exit 0 (deferred) | a trigger edit gives top-level `additionalContext`; a clean edit gives empty stdout | byte-identical `systemMessage` |
-| `syntax-check.mjs` | **empty stdout**, exit 0 (deferred) | a broken `.mjs` gives top-level `additionalContext`; a valid one gives empty stdout | byte-identical |
+| `quickfix-scan.mjs` | **empty stdout**, exit 0 (deferred) | a trigger edit gives top-level `additionalContext`; a clean edit gives empty stdout | byte-identical `systemMessage` until 2026-12-31, then also `additionalContext` |
+| `syntax-check.mjs` | **empty stdout**, exit 0 (deferred) | a broken `.mjs` gives top-level `additionalContext`; a valid one gives empty stdout | byte-identical until 2026-12-31, then also `additionalContext` |
 
 **Proof plan** (`references/proof-oracle.md`):
 
@@ -661,7 +662,7 @@ Files: `scripts/lib/fleet/archive.mjs` (modify), `scripts/lib/fleet/prune.mjs` (
 |---|---|---|---|
 | Host detection | Red test: the Copilot fixture is classified `copilot`, which fails before the module exists. Control: the Claude fixture is classified `claude-code` | Both assertions green; the malformed fixture is `unknown` | The test names and the counts |
 | Arch-memory skip | Spawn the hook with the Copilot fixture and a stubbed `cross-skill` that records calls | Zero recorded calls for the Copilot fixture, one for the Claude fixture | The stub's call log |
-| Hook behaviour per hook × host × tier | Spawn each hook with each fixture and a stubbed `cross-skill` | See the matrix below; Claude stdout is byte-identical to the pre-change snapshot in every row | The test names, plus the diff of the snapshots |
+| Hook behaviour per hook × host × tier | Spawn each hook with each fixture and a stubbed `cross-skill` | See the matrix below; Claude stdout is byte-identical to the pre-change snapshot in every row (the two PostToolUse messages changed on 2026-12-31) | The test names, plus the diff of the snapshots |
 | `.mcp.json` sync ⚑ | A sync test on a temporary consumer that has its own server | The merged file holds both theirs and ours; the parity gate passes in the consumer | The test output |
 | Fleet strings | Existing `fleet-archive` and `fleet-prune` tests updated, red first against the old string | Green | The test names |
 | Stated quotes | `npm run gates:check` | Exit 0 | The command output |
