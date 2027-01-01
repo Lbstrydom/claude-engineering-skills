@@ -95,6 +95,15 @@ describe('check-model-freshness', () => {
   });
 
   describe('detectMissingFromStatic', () => {
+    it('Gemini: known element names and modality models are quiet, an unknown name is still flagged', () => {
+      const google = (extra) => detectMissingFromStatic({ openai: [], anthropic: [], google: [...STATIC_POOL.google, ...extra] })
+        .flatMap(f => f.missingIds);
+      assert.deepEqual(google(['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-helium', 'gemini-4-hydrogen', 'gemini-4-neon',
+        'gemini-3.5-transcribe', 'gemini-2.5-computer-use-preview-10-2025']), []);
+      assert.deepEqual(google(['gemini-4-neon', 'gemini-4-xenon', 'gemini-5-neon']), ['gemini-4-xenon', 'gemini-5-neon'],
+        'a new element or generation must reach a human');
+    });
+
     it('flags relevant live IDs that are genuinely newer than anything already covered', () => {
       // claude-opus-6-0 (major 6) is strictly newer than the pool's opus
       // entries (major 5, since claude-opus-5 landed 2026-09-01) — genuine

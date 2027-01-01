@@ -37,7 +37,7 @@ describe('model pricing — STATIC_POOL coverage (2026-09-23)', () => {
   });
 
   it('a gpt-6.2 id the LIVE catalog can hand out is priced on its own row (2026-11-20: latest-gpt → gpt-6.2-sol was unpriced)', () => {
-    // The pool test above reads STATIC_POOL, which a live catalog outranks: gpt-6.2-sol was never in it, so the
+    // The pool test above reads STATIC_POOL, which a live catalog outranks: gpt-6.2-sol was not in it then, so the
     // table could go without a row for it and every offline check stayed green. Inject the catalog the live path sees.
     try {
       setCatalog('openai', [...STATIC_POOL.openai, 'gpt-6.2-sol', 'gpt-6.2-astra']);
@@ -55,13 +55,15 @@ describe('model pricing — STATIC_POOL coverage (2026-09-23)', () => {
     }
   });
 
-  it('the user-facing claim that motivated the refresh: gpt-6-sol is cheaper than gpt-5.6-terra, and latest-gpt resolves to gpt-6.1-terra at half the 6.1-sol rate', () => {
+  it('the user-facing claim that motivated the refresh: gpt-6-sol is cheaper than gpt-5.6-terra, and latest-gpt resolves offline to gpt-6.2-sol at the same base rate', () => {
     _resetCatalogCache();
     const sol = priceFor('gpt-6-sol', { inputTokens: 1000 });
     const terra = priceFor('gpt-5.6-terra', { inputTokens: 1000 });
     assert.equal(sol.input, terra.input, '$2 in on both');
     assert.ok(sol.output < terra.output, `$${sol.output} out on gpt-6-sol vs $${terra.output} on gpt-5.6-terra`);
-    assert.equal(resolveModel('latest-gpt', { silent: true }), 'gpt-6.1-terra');
+    assert.equal(resolveModel('latest-gpt', { silent: true }), 'gpt-6.2-sol');
+    const sol62 = priceFor('gpt-6.2-sol', { inputTokens: 1000 });
+    assert.deepEqual([sol62.input, sol62.output], [sol.input, sol.output], 'gpt-6.2-sol keeps gpt-6-sol base rates');
     const sol61 = priceFor('gpt-6.1-sol', { inputTokens: 1000 });
     assert.deepEqual([sol61.input, sol61.output], [sol.input, sol.output], 'gpt-6.1-sol keeps gpt-6-sol base rates (2026-09-29)');
     const terra61 = priceFor('gpt-6.1-terra', { inputTokens: 1000 });
