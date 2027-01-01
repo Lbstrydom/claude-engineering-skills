@@ -45,6 +45,7 @@ import {
 import { toSarif } from './lib/claudemd/sarif-formatter.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { isKnownSpecialisedOpenAIVariant } from './lib/model-specialised.mjs';
+import { parseGeminiNamedModel } from './lib/gemini-named-models.mjs';
 
 const FILE = 'scripts/lib/model-resolver.mjs';
 
@@ -73,6 +74,16 @@ const PARSE_FN = {
   anthropic: parseClaudeModel,
   google: parseGeminiModel,
 };
+
+/**
+ * A Gemini id no `latest-*` sentinel can pick, and already known as such: a listed Gemini 4 element name
+ * (pin-only) or a modality model (`gemini-3.5-transcribe`). Adding one to STATIC_POOL would change nothing and
+ * would not clear the finding. A NEW element name or unfamiliar shape is not known, so it still gets flagged.
+ */
+function isKnownUnselectableGemini(id) {
+  return parseGeminiNamedModel(id) !== null
+    || isKnownSpecialisedOpenAIVariant(id.replace(/^gemini-[\d.]+-/, ''));
+}
 
 /**
  * The functional selection bucket a parsed id competes in — mirrors exactly
@@ -217,7 +228,7 @@ export function detectMissingFromStatic(liveCatalog) {
       // a human to notice, not vanish into "looks unfamiliar, ignore it."
       // Widening the parser for known legacy shapes (done 2026-07-14) is
       // the real fix; this is the backstop for shapes nobody's seen yet.
-      if (!p) return true;
+      if (!p) return !(provider === 'google' && isKnownUnselectableGemini(id));
       const key = bucketKeyFor(provider, p);
       // Excluded from every sentinel (an unrecognised variant reads as
       // specialised). Fail OPEN when it is newer than the best general model: it

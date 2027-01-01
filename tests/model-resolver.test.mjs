@@ -329,8 +329,8 @@ describe('resolveModel', () => {
     assert.equal(resolveModel('latest-opus'), 'claude-opus-6-0');
   });
 
-  it('offline (STATIC_POOL only): latest-gpt → gpt-6.1-terra, latest-gpt-mini → gpt-6-luna, latest-opus → claude-opus-5-6, latest-sonnet → claude-sonnet-5-6', () => {
-    assert.equal(resolveModel('latest-gpt'), 'gpt-6.1-terra');
+  it('offline (STATIC_POOL only): latest-gpt → gpt-6.2-sol, latest-gpt-mini → gpt-6-luna, latest-opus → claude-opus-5-6, latest-sonnet → claude-sonnet-5-6', () => {
+    assert.equal(resolveModel('latest-gpt'), 'gpt-6.2-sol');
     assert.equal(resolveModel('latest-gpt-mini'), 'gpt-6-luna');
     assert.equal(resolveModel('latest-opus'), 'claude-opus-5-6');
     assert.equal(resolveModel('latest-sonnet'), 'claude-sonnet-5-6');
@@ -338,15 +338,15 @@ describe('resolveModel', () => {
   });
 
   it('a live catalog listing astra BEFORE sol still resolves latest-gpt to sol — the incident shape (status.md 2026-09-20)', () => {
-    // A hypothetical 6.2 pair, strictly newer than the static head (gpt-6.1-terra
-    // since 2026-10-28), so the astra/sol tiebreak at major 6 is what decides.
-    setCatalog('openai', ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']);
-    assert.equal(resolveModel('latest-gpt'), 'gpt-6.2-sol');
+    // A hypothetical 6.9 pair, strictly newer than the static head (gpt-6.2-sol
+    // since 2027-01-01), so the astra/sol tiebreak at major 6 is what decides.
+    setCatalog('openai', ['gpt-6.9-astra', 'gpt-6.9-sol', 'gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']);
+    assert.equal(resolveModel('latest-gpt'), 'gpt-6.9-sol');
   });
 
   it('end-to-end: a live catalog one generation ahead of STATIC_POOL resolves latest-gpt to its balanced SKU and latest-gpt-mini to its lite SKU — regression for the sol/terra/luna naming + mini-generalization fixes together', () => {
     // A hypothetical GPT-7 in GPT-6's astra/sol/luna shape: it must be
-    // strictly newer than the static head (gpt-6-sol since 2026-09-23) for
+    // strictly newer than the static head (gpt-6.2-sol since 2027-01-01) for
     // the live entries to be the ones under test; the 5.6 fixture this used
     // to seed is now OLDER than the pool and merged-and-lost, correctly.
     setCatalog('openai', ['gpt-7-astra', 'gpt-7-sol', 'gpt-7-luna', 'gpt-5.6-terra', 'gpt-5.4-mini']);
