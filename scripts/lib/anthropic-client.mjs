@@ -77,6 +77,7 @@ const ClaudeCliErrorEnvelope = z.object({
 }).passthrough();
 
 import { VALID_BACKENDS, parseBackendName } from './claude-backend-name.mjs';
+import { sdkClientOptions } from './anthropic-sdk-options.mjs';
 
 /**
  * AWS Bedrock serves Claude through its own SDK and its own credential chain.
@@ -429,7 +430,7 @@ export async function createAnthropicClient(options = {}) {
   // baseURL override (Azure AI Foundry `anthropic` shape). Absent → public
   // api.anthropic.com (today's behaviour, unchanged). When a baseURL is set
   // AND an Azure key is present, the Foundry endpoint authenticates via the
-  // `api-key` header (the SDK's default `x-api-key` is insufficient there).
+  // `api-key` header (anthropic-sdk-options.mjs owns the per-route headers).
   // Normalised: the canonical default (harness-injected by e.g. Claude Code
   // desktop) reads as ABSENT — see CANONICAL_ANTHROPIC_URL above for the three
   // downstream consumers this protects (cli guard, backend coercion, Azure-key
@@ -561,33 +562,9 @@ export async function createAnthropicClient(options = {}) {
     if (!effectiveApiKey) {
       throw new Error('[anthropic-client] ANTHROPIC_API_KEY required for sdk backend');
     }
-    let anthropicOpts;
-    if (effectiveBaseURL && azureKey) {
-      // Both Azure Claude transports serve the NATIVE Anthropic API at
-      // `${baseURL}/v1/messages`; they differ ONLY in which header carries the
-      // credential. maxRetries: the SDK honours Retry-After on 429 (Azure's
-      // small quotas).
-      const { azureMaxRetries } = await import('./azure-throttle.mjs');
-      anthropicOpts = { baseURL: effectiveBaseURL, maxRetries: azureMaxRetries() };
-      if (azureAuthMode === 'api-key') {
-        // APIM subscription key. The SDK has no `api-key` option, so it is set
-        // as a default header. `apiKey` must ALSO be supplied — the SDK refuses
-        // to construct without one of apiKey/authToken ("Could not resolve
-        // authentication method"), and the resulting `x-api-key` is ignored by
-        // APIM. Bearer is rejected here with "Access denied due to missing
-        // subscription key" (measured 2026-08-13 against a live APIM front-end).
-        anthropicOpts.apiKey = azureKey;
-        anthropicOpts.defaultHeaders = { 'api-key': azureKey };
-      } else {
-        // Direct AI Foundry inference endpoint: `Authorization: Bearer <key>`.
-        // `authToken` is the SDK option that emits it (NOT x-api-key/api-key).
-        anthropicOpts.authToken = azureKey;
-      }
-    } else if (effectiveBaseURL) {
-      anthropicOpts = { apiKey: effectiveApiKey, baseURL: effectiveBaseURL };
-    } else {
-      anthropicOpts = { apiKey: effectiveApiKey };
-    }
+    const anthropicOpts = await sdkClientOptions({
+      baseURL: effectiveBaseURL, azureKey, apiKey: effectiveApiKey, authMode: azureAuthMode,
+    });
     // Test-only transport injection; undefined in production. The SDK binds its
     // transport at CONSTRUCTION, so a test cannot observe the emitted request by
     // patching `globalThis.fetch` afterwards — it has to be handed in here.

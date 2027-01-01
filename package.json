@@ -248,7 +248,7 @@
   "author": "Louis Strydom",
   "license": "MIT",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.128.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@babel/parser": "^8.1.9",
     "@babel/traverse": "^8.1.8",
     "@google/genai": "^3.12.0",

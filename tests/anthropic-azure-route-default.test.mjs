@@ -160,7 +160,7 @@ describe('3 — OFF Azure nothing changes (the opt-in invariant)', () => {
     process.env.ANTHROPIC_API_KEY = 'sk-ant-public';
     const req = await emit({});
     assert.match(req.url, /^https:\/\/api\.anthropic\.com\//);
-    assert.equal(req.headers['x-api-key'], 'sk-ant-public');
+    assert.equal(req.headers.authorization, 'Bearer sk-ant-public');
   });
 
   test('resolveClaudeRouteFromEnv is null without AZURE_OPENAI_ENDPOINT', () => {
@@ -187,7 +187,7 @@ describe('4 — azureRoute: null is the explicit public opt-out', () => {
     process.env.ANTHROPIC_API_KEY = 'sk-ant-public';
     const req = await emit({ azureRoute: null });
     assert.match(req.url, /^https:\/\/api\.anthropic\.com\//);
-    assert.equal(req.headers['x-api-key'], 'sk-ant-public');
+    assert.equal(req.headers.authorization, 'Bearer sk-ant-public');
   });
 
   test('an explicit route still wins over the environment', async () => {

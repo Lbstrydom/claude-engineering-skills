@@ -283,7 +283,7 @@ const AUTH = {
 
 /** Free look-ups of one model: they show whether a provider takes the key, and cost nothing. */
 const MODEL_LOOKUP = {
-  anthropic: (id) => ({ path: `/v1/models/${id}`, headers: { 'anthropic-version': '2023-06-01' } }),
+  anthropic: (id) => ({ path: `/v1/models/${id}`, headers: { 'anthropic-version': '2026-10-21' } }),
   openai: (id) => ({ path: `/v1/models/${id}`, headers: {} }),
   google: (id) => ({ path: `/v1beta/models/${id}`, headers: {} }),
 };
