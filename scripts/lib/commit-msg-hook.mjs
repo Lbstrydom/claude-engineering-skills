@@ -101,7 +101,10 @@ export function installCommitMsgHook(repo, { dryRun = false, uninstall = false }
       if (!dryRun) fs.unlinkSync(p.hook);
       return { ...result, action: dryRun ? 'would-uninstall' : 'uninstalled' };
     }
-    if (existing === COMMIT_MSG_HOOK) return result;
+    if (existing === COMMIT_MSG_HOOK) {
+      if (!dryRun) fs.chmodSync(p.hook, 0o755);   // repairs a lost executable bit, which git reads as "no hook"
+      return result;
+    }
     if (!dryRun) {
       fs.mkdirSync(path.dirname(p.hook), { recursive: true });
       fs.writeFileSync(p.hook, COMMIT_MSG_HOOK);
