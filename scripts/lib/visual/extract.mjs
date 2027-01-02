@@ -185,6 +185,7 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             const allNodes = [];
             let baseFullDomStats = null;
             let cellFailed = false;
+            const cellSeen = []; // merged only if the whole cell is accepted
             for (let gi = 0; gi < groups.length; gi++) {
               const g = groups[gi];
               let cell = { context, page, boot };
@@ -221,8 +222,7 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
               // Capture honesty: a declared surface that never produced content is unverifiable.
               for (const s of g.list) {
                 if (!res.capturedSurfaces.has(s.id)) unverifiable.add(s.id);
-                else if (res.unrendered[s.id]) unrendered.set(s.id, [...(unrendered.get(s.id) || []), { state: stateLabel, why: res.unrendered[s.id] }]);
-                else rendered.add(s.id);
+                else cellSeen.push([s.id, res.unrendered[s.id]]);
               }
               allNodes.push(...res.nodes);
               // each capture group carries ITS OWN upgrade state: a reach group is a different page state
@@ -230,6 +230,10 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
               if (!g.reach) baseFullDomStats = res.fullDomStats;
             }
             if (!cellFailed) {
+              for (const [id, why] of cellSeen) {
+                if (why) unrendered.set(id, [...(unrendered.get(id) || []), { state: stateLabel, why }]);
+                else rendered.add(id);
+              }
               // Finalize: compute stable node keys + provenance in Node context.
               const evidence = allNodes.map((n) => ({
                 ...n,

@@ -60,7 +60,7 @@ export function watchBoot(page) {
       return;
     }
     if (status >= 400) record(request, `HTTP ${status}`);
-    else if (status < 300 && request.resourceType() === 'script' && /^text\/html\b/i.test(response.headers()['content-type'] || '')) {
+    else if (status < 300 && request.resourceType() === 'script' && /^(text\/html|application\/xhtml\+xml)\b/i.test(response.headers()['content-type'] || '')) {
       record(request, 'served as text/html');
     }
   });

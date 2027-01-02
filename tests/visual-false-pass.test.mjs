@@ -111,11 +111,17 @@ const HIDDEN = {
   collapsed: '<div style="height:0;overflow:hidden"><div id="s"><p>x</p></div></div>',
   drawer: '<div id="s" style="position:fixed;top:0;left:0;width:200px;transform:translateX(-100%)"><p>x</p></div>',
   emptyShell: '<div id="s"><p style="display:none">x</p></div>',
+  clipPath: '<div style="clip-path:inset(100%)"><div id="s"><p>x</p></div></div>',
+  fixedInTransformedClip: '<div style="transform:translateZ(0);height:0;overflow:hidden"><div id="s"><p style="position:fixed;top:10px;left:10px">x</p></div></div>',
+  fixedDrawerInScroller: '<div style="height:100px;overflow:auto"><div id="s" style="position:fixed;top:0;left:-500px;width:200px"><p>x</p></div></div>',
+  rightDrawerOnClippedPage: '<style>body{overflow-x:hidden}</style><div id="s" style="position:absolute;top:0;left:10000px;width:200px"><p>x</p></div>',
 };
 const RENDERED = {
   contents: '<div id="s" style="display:contents"><p>x</p></div>',
   zeroBox: '<div id="s" style="width:0;height:0"><p style="position:absolute;width:100px">x</p></div>',
   belowFold: '<div style="height:3000px"></div><div id="s"><p>x</p></div>',
+  partlyClipped: '<div id="s" style="clip-path:inset(0 0 50% 0)"><p>x</p></div>',
+  reachableByScrollingRight: '<div id="s" style="position:absolute;left:3000px;width:200px"><p>x</p></div>',
   visibleChild: '<div id="s" style="visibility:hidden"><p style="visibility:visible">x</p></div>',
   fixedInClip: '<div style="height:0;overflow:hidden"><div id="s"><p style="position:fixed;top:10px;left:10px">x</p></div></div>',
 };
@@ -150,6 +156,13 @@ test('a reach surface whose root is still hidden after its steps is unverifiable
   const result = await extract(t, { '/': { body: page('<button id="go">go</button><div id="s" style="display:none"><p>x</p></div>') } },
     { version: 1, themes: [light], surfaces: [surface('s', '#s', { reach: [{ do: 'click', selector: '#go' }] })] });
   if (result) assert.deepEqual(result.unverifiableSurfaces, ['s']);
+});
+
+test('a capture discarded for a boot failure does not count as having rendered a surface', async (t) => {
+  const result = await extract(t, {
+    '/': { body: page(`<div id="s"><p>x</p></div><button id="go" onclick="document.documentElement.classList.contains('dark')||import('/lazy.js')">go</button><div id="late"><p>x</p></div>`, '<style>.dark #s{display:none}</style>') },
+  }, { version: 1, themes: [light, dark], surfaces: [surface('s', '#s'), surface('late', '#late', { reach: [{ do: 'click', selector: '#go' }] })] });
+  if (result) assert.ok(result.unverifiableSurfaces.includes('s'));
 });
 
 // ── The gate's exit code ──

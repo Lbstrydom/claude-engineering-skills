@@ -18,38 +18,60 @@
 export function findUnrenderedSurfaces(surfaces) {
   const overlap = (a1, a2, b1, b2) => Math.min(a2, b2) > Math.max(a1, b1);
 
-  // Wholly outside an overflow:hidden|clip ancestor (a collapsed panel, a carousel slide).
-  // Scroll containers are not clips: their content stays reachable.
-  const clippedAway = (el, r) => {
-    const position = getComputedStyle(el).position;
-    if (position === 'fixed') return false;
-    let escaping = position === 'absolute';
-    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
-      const cs = getComputedStyle(a);
-      if (cs.display === 'contents') continue;
-      if (escaping) {
-        if (cs.position === 'static' && cs.transform === 'none') continue;
-        escaping = false;
-      }
-      const ar = a.getBoundingClientRect();
-      if (/(hidden|clip)/.test(cs.overflowX) && !overlap(r.left, r.right, ar.left, ar.right)) return true;
-      if (/(hidden|clip)/.test(cs.overflowY) && !overlap(r.top, r.bottom, ar.top, ar.bottom)) return true;
-      if (cs.position === 'fixed') return false;
-      if (cs.position === 'absolute') escaping = true;
+  // `clip-path: inset()` that leaves no area (the visually-hidden idiom). Other shapes are not judged.
+  const insetToNothing = (el) => {
+    for (let a = el; a; a = a.parentElement) {
+      const m = /^inset\(([^)]*?)(?: round .*)?\)$/.exec(getComputedStyle(a).clipPath || '');
+      if (!m) continue;
+      const [top, right = top, bottom = top, left = right] = m[1].trim().split(/\s+/);
+      const pct = (v) => (v.endsWith('%') ? parseFloat(v) : 0);
+      if (pct(top) + pct(bottom) >= 100 || pct(left) + pct(right) >= 100) return true;
     }
     return false;
   };
 
-  // A closed drawer parked outside the page. Nothing inside a scroller is judged.
+  // A positioned element skips the clips below its containing block; a fixed one skips all
+  // of them unless a transformed ancestor contains it.
+  const contains = (cs, position) => cs.transform !== 'none' || (position === 'absolute' && cs.position !== 'static');
+
+  // Wholly outside an overflow:hidden|clip ancestor (a collapsed panel, a carousel slide).
+  // Scroll containers are not clips: their content stays reachable.
+  const clippedAway = (el, r) => {
+    const position = getComputedStyle(el).position;
+    let escaping = position === 'absolute' || position === 'fixed' ? position : null;
+    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.display === 'contents') continue;
+      if (escaping) {
+        if (!contains(cs, escaping)) continue;
+        escaping = null;
+      }
+      const ar = a.getBoundingClientRect();
+      if (/(hidden|clip)/.test(cs.overflowX) && !overlap(r.left, r.right, ar.left, ar.right)) return true;
+      if (/(hidden|clip)/.test(cs.overflowY) && !overlap(r.top, r.bottom, ar.top, ar.bottom)) return true;
+      if (cs.position === 'absolute' || cs.position === 'fixed') escaping = cs.position;
+    }
+    return false;
+  };
+
+  // A closed drawer parked outside the page. A fixed box is judged against the viewport;
+  // otherwise nothing inside a scroller is judged, and past the right or bottom edge only
+  // counts when the page itself cannot scroll there.
   const offScreen = (el, r) => {
     let fixed = false;
+    let scroller = false;
     for (let a = el; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a);
-      if (a !== el && /(auto|scroll)/.test(`${cs.overflowX} ${cs.overflowY}`)) return false;
+      if (a !== el && /(auto|scroll)/.test(`${cs.overflowX} ${cs.overflowY}`)) scroller = true;
       if (cs.position === 'fixed') fixed = true;
     }
-    if (fixed) return r.right <= 0 || r.bottom <= 0 || r.left >= window.innerWidth || r.top >= window.innerHeight;
-    return r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0;
+    const pastRight = r.left >= window.innerWidth;
+    const pastBottom = r.top >= window.innerHeight;
+    if (fixed) return r.right <= 0 || r.bottom <= 0 || pastRight || pastBottom;
+    if (scroller) return false;
+    if (r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0) return true;
+    const pageClips = (axis) => [document.documentElement, document.body].some((a) => /(hidden|clip)/.test(getComputedStyle(a)[axis]));
+    return (pastRight && pageClips('overflowX')) || (pastBottom && pageClips('overflowY'));
   };
 
   const visible = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true, checkVisibilityCSS: true, checkOpacity: true });
@@ -85,7 +107,7 @@ export function findUnrenderedSurfaces(surfaces) {
         while (owner && getComputedStyle(owner).display === 'contents') owner = owner.parentElement;
         if (!owner || !owner.checkVisibility({ opacityProperty: true, checkOpacity: true })) continue;
       } else {
-        if (!visible(el)) continue;
+        if (!visible(el) || insetToNothing(el)) continue;
         boxes = [el.getBoundingClientRect()];
       }
       for (const r of boxes) {
