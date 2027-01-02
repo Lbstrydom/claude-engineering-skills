@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classifyAttempts, classifyCheck, exitCodeFor, parseNameList, processPr, remediationLines, renderReport, runQueue, repoFromUrl } from '../scripts/lib/ci-merge.mjs';
 import { buildOptions, main, parseArgv } from '../scripts/ci-merge.mjs';
+import { readFileSync } from 'node:fs';
 import { oidOf as H } from './helpers/fixtures.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'ci-merge.mjs');
@@ -146,6 +147,23 @@ describe('merge state handling', () => {
     const r = await go(f, { repo: 'o/r' });
     assert.deepEqual(f.mergeCalls()[0], ['pr', 'merge', '7', '--repo', 'o/r', '--squash', '--match-head-commit', 'a'.repeat(40)]);
     assert.equal(r.mergeCommit, 'm'.repeat(40));
+  });
+  test('an AI co-author the default squash body would carry is replaced by a clean body, only where stripping is on', async () => {
+    const commits = { commits: [{ messageHeadline: 'h', messageBody: 'why\n\nCo-authored-by: Claude <noreply@anthropic.com>', authors: [] }], body: '', author: { login: 'o' } };
+    const api = () => ({ status: 0, stdout: 'COMMIT_MESSAGES\n', stderr: '' });
+    let body = null;
+    const f = fakeGh({ views: [view(), commits, merged()], api });
+    const gh = (args) => {
+      const i = args.indexOf('--body-file');
+      if (i !== -1) body = readFileSync(args[i + 1], 'utf8');
+      return f.gh(args);
+    };
+    const r = await processPr(7, { merge: true, settleMs: 0, repo: 'o/r' }, { gh, ...clock(), log: () => {}, stripAiCoAuthors: () => true });
+    assert.equal(r.verdict, 'merged');
+    assert.equal(body, 'why\n');
+    const off = fakeGh({ views: [view(), merged()] });
+    await go(off, { repo: 'o/r' });
+    assert.ok(!off.mergeCalls()[0].includes('--body-file'));
   });
   test('BEHIND -> update-branch -> re-wait on the NEW head -> merge with the new sha', async () => {
     const h1 = 'a'.repeat(40); const h2 = 'b'.repeat(40);

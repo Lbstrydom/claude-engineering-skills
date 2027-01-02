@@ -54,7 +54,7 @@ test('a message that would end up empty is left alone, so git does not abort', (
 
 // ── real git ────────────────────────────────────────────────────────────────
 const ENV = (() => {
-  const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' };
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: path.join(os.tmpdir(), 'ces-no-global-gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[k];
   return env;
 })();
@@ -64,7 +64,7 @@ const commit = (cwd, msg, ...extra) => git(cwd, 'commit', '--allow-empty', '-q',
 
 function makeRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ces coauthor '));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.name', 'T');
   git(dir, 'config', 'user.email', 't@example.com');
@@ -74,7 +74,7 @@ function makeRepo(t) {
 /** What a sync puts in a consumer: the script and its import closure. */
 function hydrate(dir) {
   const tool = path.join(dir, 'scripts', '.claude-skills');
-  for (const rel of ['commit-msg-strip.mjs', 'lib/ai-coauthor.mjs', 'lib/cli-entry.mjs']) {
+  for (const rel of ['commit-msg-strip.mjs', 'lib/ai-coauthor.mjs', 'lib/cli-entry.mjs', 'lib/help-guard-run.mjs', 'lib/help-guard.mjs']) {
     fs.mkdirSync(path.dirname(path.join(tool, rel)), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'scripts', rel), path.join(tool, rel));
   }
@@ -135,7 +135,7 @@ test("a consumer's own commit-msg hook is reported, never overwritten or removed
 test('a hooks folder shared outside the repo is reported, not written', (t) => {
   const dir = makeRepo(t);
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-hooks-'));
-  t.after(() => fs.rmSync(shared, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(shared, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
   git(dir, 'config', 'core.hooksPath', shared);
   assert.equal(installCommitMsgHook(repoEntry(dir)).action, 'skip');
   assert.deepEqual(fs.readdirSync(shared), []);
@@ -162,7 +162,7 @@ test('the helpers strip only where the hook is installed', (t) => {
 test("CES's own committed hook strips, and is executable in the index", (t) => {
   const dir = makeRepo(t);
   fs.mkdirSync(path.join(dir, 'scripts', 'lib'), { recursive: true });
-  for (const rel of ['commit-msg-strip.mjs', 'lib/ai-coauthor.mjs', 'lib/cli-entry.mjs']) {
+  for (const rel of ['commit-msg-strip.mjs', 'lib/ai-coauthor.mjs', 'lib/cli-entry.mjs', 'lib/help-guard-run.mjs', 'lib/help-guard.mjs']) {
     fs.copyFileSync(path.join(ROOT, 'scripts', rel), path.join(dir, 'scripts', rel));
   }
   fs.copyFileSync(path.join(ROOT, '.githooks', 'commit-msg'), path.join(dir, '.git', 'hooks', 'commit-msg'));

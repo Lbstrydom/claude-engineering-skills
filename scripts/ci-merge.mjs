@@ -43,6 +43,7 @@ import { ArgvError, assertKnownFlags, emit, finishAndExit } from './lib/cli-io.m
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
 import { ghEnvFor } from './lib/fleet/gh-account.mjs';
 import { DEFAULTS, exitCodeFor, parseNameList, renderReport, runQueue } from './lib/ci-merge.mjs';
+import { isStripHookInstalled } from './lib/commit-msg-hook.mjs';
 import { repoIdentity } from './lib/fleet/lease-cmd.mjs';
 import { LeaseConfigError, machineDir } from './lib/fleet/lease.mjs';
 import { LEASE_RUN_TOKEN_ENV, launcherWatch, runUnderLease } from './lib/fleet/lease-run.mjs';
@@ -170,6 +171,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     gh: deps.gh ?? makeGh({ ghBin: parsed.ghBin, env }),
     sleep: deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     now: deps.now ?? Date.now,
+    stripAiCoAuthors: deps.stripAiCoAuthors ?? (() => isStripHookInstalled(process.cwd())),
     log: deps.log ?? ((m) => process.stderr.write(`ci-merge: ${m}\n`)),
   };
   const job = () => runQueue(parsed.queue, { ...parsed.opts, repo: parsed.repo }, d);

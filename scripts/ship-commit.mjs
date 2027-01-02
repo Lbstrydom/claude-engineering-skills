@@ -67,6 +67,7 @@ import {
   formatTrailerBlock,
   parseMessageTrailers,
 } from './lib/commit-trailers.mjs';
+import { stripIfHooked } from './lib/commit-msg-hook.mjs';
 import { patchRangesEquivalent } from './lib/patch-equivalence.mjs';
 // ONE oracle for "is the store behind this checkout", shared with the pre-spend
 // refusal in openai-audit.mjs. It lived here as a private function until 2026-09-05,
@@ -887,7 +888,7 @@ async function main() {
   }
 
   // ---- compose + commit (input file stays immutable — Gemini G2) ----------
-  const finalMessage = composeFinalMessage(messageText, values);
+  const finalMessage = composeFinalMessage(stripIfHooked(messageText, repoRoot), values);   // --no-tests skips the commit-msg hook
   const tmpDir = path.join(repoRoot, '.claude', 'tmp');
   fs.mkdirSync(tmpDir, { recursive: true });
   const finalPath = path.join(tmpDir, `ship-commit-final-${process.pid}-${Date.now()}.txt`);
