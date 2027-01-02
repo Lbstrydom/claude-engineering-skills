@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeOutput } from './lib/file-io.mjs';
+import { finishAndExit } from './lib/cli-io.mjs';
 import { parseDevicesFlag } from './lib/device-presets.mjs';
 import {
   VISUAL_TOOL_VERSION, VISUAL_VERIFY_TOOL_VERSION, computeContractDigest, computeConfigDigest, BASELINE_FILE,
@@ -143,9 +144,11 @@ async function main() {
   // server must never be indistinguishable from a clean audit (shakedown pass-3 #2).
   if (!ext.perState.length) {
     const why = (ext.warnings && ext.warnings.length) ? ext.warnings.join('; ') : 'navigation failed for all device×theme cells';
-    process.stderr.write(`  [visual-audit] no states captured (${why}) — is ${args.verify} reachable? Reporting UNVERIFIED, not a clean pass.\n`);
+    process.stderr.write(`  [visual-audit] no states captured (${why}) — is ${args.verify} reachable and booting? Reporting UNVERIFIED, not a clean pass.\n`);
     process.exit(2);
   }
+  // Said here because a gate that exits 2 below never reaches the report.
+  for (const w of ext.warnings) process.stderr.write(`  [visual-audit] ${w}\n`);
 
   const liveFindings = assembleLiveFindings({ perState: ext.perState, allowedSet, tokenIndex, contract });
   // The static theme-safety lint is advisory in BOTH modes — include it here too.
@@ -326,6 +329,11 @@ async function main() {
   emit(args, out, renderHuman({ staticMode: false, url: args.verify, findings, scorecard, unverifiableSurfaces: ext.unverifiableSurfaces, statesCollected, warnings: ext.warnings, gateBlockers, blockers: blockingFindings }));
 
   if (args.gate && gateBlockers > 0) process.exit(1);
+  // No finding to block on, but the page was not styled as shipped: that is not a pass.
+  if (args.gate && ext.stylesheetFailures.length) {
+    process.stderr.write(`  [visual-audit] --gate: ${ext.stylesheetFailures.length} stylesheet(s) failed to load (${ext.stylesheetFailures.join('; ')}). UNVERIFIED, not a clean pass (exit 2).\n`);
+    await finishAndExit(2); // the report above is still in the pipe
+  }
   process.exit(0);
 }
 
