@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from './child-process.mjs';
-import { GIT_LOCAL_ENV_VARS } from './git-env-sanitize.mjs';
+import { sanitizeGitEnv } from './git-env-sanitize.mjs';
 import { stripAiCoAuthors } from './ai-coauthor.mjs';
 
 export const COMMIT_MSG_MARKER = '# managed-by: claude-engineering-skills commit-msg (AI co-author lines)';
@@ -33,8 +33,7 @@ exit 0
 `;
 
 function gitPaths(repoPath) {
-  const env = { ...process.env };
-  for (const k of GIT_LOCAL_ENV_VARS) delete env[k];
+  const env = sanitizeGitEnv(repoPath);
   try {
     const out = execFileSync('git', ['rev-parse', '--git-common-dir', '--git-path', 'hooks/commit-msg'], {
       cwd: repoPath, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
@@ -63,7 +62,11 @@ const inside = (child, parent) => {
 export function isStripHookInstalled(cwd) {
   const p = gitPaths(cwd);
   if (!p) return false;
-  try { return readOrNull(p.hook)?.includes(STRIP_SCRIPT) ?? false; } catch { return false; }
+  try {
+    // git ignores a hook that is not executable; Windows has no such bit.
+    if (process.platform !== 'win32') fs.accessSync(p.hook, fs.constants.X_OK);
+    return readOrNull(p.hook)?.includes(STRIP_SCRIPT) ?? false;
+  } catch { return false; }
 }
 
 /** The same strip for messages that skip hooks (`--no-verify`), only where the repo has the hook. */
