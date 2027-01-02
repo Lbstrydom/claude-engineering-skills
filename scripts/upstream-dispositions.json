@@ -355,6 +355,17 @@
     },
     {
       "schemaVersion": 1,
+      "issueId": "47058d48-4cf0-49f4-8658-672ac209a317",
+      "storeFingerprint": "d5a9d07b91225a93",
+      "state": "fixed",
+      "disposition": {
+        "kind": "test",
+        "value": "tests/visual-false-pass.test.mjs"
+      },
+      "recordedAt": "2027-01-02T09:57:02.761Z"
+    },
+    {
+      "schemaVersion": 1,
       "issueId": "477617f6-a79c-49fd-b71c-0662eb0dd2cf",
       "storeFingerprint": "d5a9d07b91225a93",
       "state": "fixed",
