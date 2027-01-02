@@ -1,0 +1,8 @@
+#!/bin/sh
+# Removes AI-assistant Co-authored-by lines (scripts/commit-msg-strip.mjs). Never blocks a commit.
+root=$(git rev-parse --show-toplevel 2>/dev/null)
+script="$root/scripts/commit-msg-strip.mjs"
+if [ -f "$script" ] && command -v node >/dev/null 2>&1; then
+  node "$script" "$1" || true
+fi
+exit 0
