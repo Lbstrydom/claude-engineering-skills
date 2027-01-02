@@ -1,14 +1,19 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classifyAttempts, classifyCheck, exitCodeFor, parseNameList, processPr, remediationLines, renderReport, runQueue, repoFromUrl } from '../scripts/lib/ci-merge.mjs';
-import { buildOptions, main, parseArgv } from '../scripts/ci-merge.mjs';
-import { readFileSync } from 'node:fs';
+import { buildOptions, main as ciMain, parseArgv } from '../scripts/ci-merge.mjs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import os from 'node:os';
 import { oidOf as H } from './helpers/fixtures.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'ci-merge.mjs');
+
+// `main()` asks the checkout it runs in whether the commit-msg hook is installed, so every call here says "off": the
+// result must not depend on the machine's hooks. The default wiring has its own test, in a repo it builds.
+const main = (argv, deps) => ciMain(argv, { stripAiCoAuthors: () => false, ...deps });
 
 const run = (name, conclusion = 'SUCCESS', status = 'COMPLETED') => ({ __typename: 'CheckRun', name, status, conclusion });
 const url = (n) => `https://github.com/o/r/pull/${n}`;
@@ -865,5 +870,27 @@ describe('merge train: the host-load gate (fleet-lease-host-load-aware)', () => 
     const r = spawnSync(process.execPath, [CLI, '--train', '--pr', `7@${H('1')}`, '--gh-bin', 'gh-that-does-not-exist'], { encoding: 'utf8', env: { ...process.env, FLEET_HOST_LOAD: 'sometimes' } });
     assert.equal(r.status, 2, r.stderr);
     assert.match(r.stderr, /FLEET_HOST_LOAD/);
+  });
+});
+
+describe('AI co-author stripping: main()\'s own wiring', () => {
+  test('with no injected switch, the hook in the repo it runs in decides whether a squash body is supplied', async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'ci-merge-hook-'));
+    const cwd = process.cwd();
+    const prevExit = process.exitCode;
+    t.after(() => { process.chdir(cwd); process.exitCode = prevExit; rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); });
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['config', 'core.hooksPath', '.git/hooks'], { cwd: dir });
+    process.chdir(dir);
+    const commits = { commits: [{ messageHeadline: 'h', messageBody: 'why\n\nCo-authored-by: Claude <noreply@anthropic.com>', authors: [] }], body: '', author: { login: 'o' } };
+    const api = () => ({ status: 0, stdout: 'COMMIT_MESSAGES\n', stderr: '' });
+    const merge = async (views) => {
+      const f = fakeGh({ views, api });
+      await ciMain(['--merge', '--pr', '7', '--repo', 'o/r', '--settle-sec', '1', '--poll-sec', '1'], { gh: f.gh, ...clock(), log: () => {}, env: {}, emit: () => {} });
+      return f.mergeCalls()[0];
+    };
+    assert.ok(!(await merge([view(), view(), merged()])).includes('--body-file'), 'no hook: GitHub composes the body');
+    writeFileSync(path.join(dir, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\nnode scripts/commit-msg-strip.mjs "$1"\n', { mode: 0o755 });
+    assert.ok((await merge([view(), view(), commits, merged()])).includes('--body-file'), 'hook installed: a clean body is supplied');
   });
 });
