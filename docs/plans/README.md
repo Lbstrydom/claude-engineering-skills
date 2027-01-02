@@ -85,7 +85,6 @@ This is the list to read when asking "what is in flight?".
 | [Solo-control external findings keyed by audit unit (debt e2500821a9ba)](./solo-control-unit-rekey.md) | `Draft` |  |
 | [Standing Queue Burndown — the three gates that fire on every ship](./standing-queue-burndown.md) | `In Progress` | Q3 RE-ADOPTED 2026-09-04; its own stated revisit condition (§4) is now met on both halves, so this plan… |
 | [Store writers — audit-population identity + optional repo scoping](./store-writer-repo-scoping-and-full-identity.md) | `Draft` |  |
-| [Strip AI co-author lines from commits](./strip-ai-coauthor-lines.md) | `In Progress` |  |
 | [structured line anchors on audit findings, so the T2 `reopenRate` signal becomes measurable](./structured-finding-lines.md) | `In Progress` | plan audited 2026-11-23 (3 GPT rounds, Gemini APPROVE); implementation autonomous, no push, no PR |
 | [the base-lag restore must not manufacture a divergence](./sync-refused-manifest-base.md) | `Approved` |  |
 | [sync-to-repos debt cluster (16 still-present defects)](./sync-to-repos-debt-cluster.md) | `Approved` |  |
@@ -419,6 +418,7 @@ source comments that no docs linter sees — stays valid.
 | [Global skill-surface shadow detection + capture-honesty and repo-scoping fixes](./skill-shadow-and-capture-honesty.md) | `Complete` | Clusters B, C, E implemented + audited; consolidated Gemini gate APPROVE (0 findings); V1 and V2 both… |
 | [Stage 0 Evidence-Relevance Split (Tiered-Recall Audit Pipeline)](./stage0-evidence-relevance-split.md) | `Complete` | implemented 2026-07-16; all 3 clusters landed via `/cycle --autonomous`. Plan-audit: 3 GPT rounds + 2 Gemini… |
 | [Census and gate the un-drained-exit class (`process.exit` after a stdout write)](./stdout-flush-drain-gate.md) | `Complete` | implemented 2026-09-04; 3 GPT rounds + deliberation (H2 `compromise`) + 5 Gemini gate passes… |
+| [Strip AI co-author lines from commits](./strip-ai-coauthor-lines.md) | `Complete` |  |
 | [Sustainability cleanup batch — god-module split + monolithic renderer decomp + refresh.mjs hardening](./sustainability-cleanup-batch.md) | `Complete` | WS1 (efca5ea), WS2 (13a0af9), WS3 (this commit) |
 | [symbol-index bugs — patches for arch:refresh --force + arch:duplicates thin-delegate](./symbol-index-bugs.md) | `Complete` | applied 2026-05-11 |
 | [Symbol-Index / Arch-Memory Pipeline Reliability Hardening](./symbol-index-pipeline-reliability-hardening.md) | `Complete` | all 5 execution clusters (A-E) built and audited via `/cycle --autonomous` on 2026-07-27; consolidated… |

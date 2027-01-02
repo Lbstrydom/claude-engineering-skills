@@ -1,6 +1,6 @@
 # Strip AI co-author lines from commits
 
-- **Status**: In Progress
+- **Status**: Complete
 - **Date**: 2027-01-02
 - **Scope**: backend
 
