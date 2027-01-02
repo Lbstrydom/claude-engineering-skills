@@ -348,6 +348,9 @@ describe('main-checkout derivation population', () => {
       + 'would restore the second spawn it removed.'],
     ['scripts/install-prepush-hook.mjs',
       'Emits a POSIX sh hook body into a consumer repo. It is bash, not JS — it cannot import a module.'],
+    ['scripts/lib/commit-msg-hook.mjs',
+      'Emits a POSIX sh commit-msg hook body into a consumer repo (bash cannot import a module), and needs the git COMMON '
+      + 'DIRECTORY itself to judge whether the effective hooks folder belongs to that repo - not the main checkout root.'],
     ['scripts/lib/fleet/git-facts.mjs',
       'Needs the git COMMON DIRECTORY itself — the shared registry lives inside it so every linked worktree '
       + 'sees one state — not the main checkout root. resolveMainRoot returns the root, and deriving the '

@@ -36,7 +36,8 @@ import { assertKnownFlags, ArgvError, finishAndExit } from './lib/cli-io.mjs';
 // The generated hook's static unset list IS this baseline — one list, not two.
 import { GIT_LOCAL_ENV_VARS } from './lib/git-env-sanitize.mjs';
 import { isInvokedAsScript } from './lib/cli-entry.mjs';
-import { PREPUSH_HOOK_VERSION, HOOK_MARKER, stampConsumerTarget } from './lib/prepush-hook-version.mjs';
+import { installCommitMsgHook } from './lib/commit-msg-hook.mjs';
+import { PREPUSH_HOOK_VERSION, HOOK_MARKER, stampConsumerTarget, isManagedHookText as isManagedHook } from './lib/prepush-hook-version.mjs';
 import { HYDRATION_BLOCK } from './lib/prepush-hydration-block.mjs';
 
 // Every accepted flag. `--target` and `--format` TAKE A VALUE (both the
@@ -47,16 +48,6 @@ const KNOWN_FLAGS = ['--dry-run', '--uninstall', '--target', '--format'];
 // (v2-v17, what each changed and why) is docs/reference/prepush-hook-changelog.md - moved out of this file at v17 (size ratchet).
 const HOOK_VERSION    = PREPUSH_HOOK_VERSION;
 const HOOK_VERSION_MARKER = `# hook-version: ${HOOK_VERSION}`;
-// Accept the legacy marker too so existing installs (pre-rename) can be
-// upgraded in place by `npm run hooks:install` without manual cleanup.
-const LEGACY_MARKERS  = [
-  '# managed-by: claude-audit-loop install-prepush-hook.mjs',
-];
-function isManagedHook(content) {
-  if (!content) return false;
-  if (content.includes(HOOK_MARKER)) return true;
-  return LEGACY_MARKERS.some(m => content.includes(m));
-}
 const HOOK_BODY = `#!/bin/sh
 ${HOOK_MARKER}
 ${HOOK_VERSION_MARKER}
@@ -967,8 +958,8 @@ function main() {
     return finishAndExit(1);
   }
 
-  const results = targetRepos.map(installInRepo);
-  const ok = results.every(r => r.error === null || r.action === 'skip');
+  const results = targetRepos.flatMap((r) => [installInRepo(r), installCommitMsgHook(r, { dryRun, uninstall })].filter(Boolean));
+  const ok = results.every(r => r.error === null || r.action === 'skip');   // 'failed' = commit-msg write error
 
   if (format === 'human') {
     for (const r of results) {

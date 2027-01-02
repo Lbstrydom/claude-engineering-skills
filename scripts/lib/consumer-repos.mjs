@@ -141,8 +141,8 @@ export const SOURCE_REPO_ROOT = (() => {
 // the worktree this module happens to be loaded from.
 const BASE_REPOS = [
   // wine's rule: its sync PRs are merged by the WCA coordinator, never auto-merged (wine#1380).
-  { name: 'wine-cellar-app', alias: 'wine', path: path.resolve(SIBLING_ANCHOR, '..', 'wine-cellar-app'), merge: 'manual' },
-  { name: 'ai-organiser',    alias: 'ai',   path: path.resolve(SIBLING_ANCHOR, '..', 'ai-organiser') },
+  { name: 'wine-cellar-app', alias: 'wine', path: path.resolve(SIBLING_ANCHOR, '..', 'wine-cellar-app'), merge: 'manual', stripAiCoAuthors: true },
+  { name: 'ai-organiser',    alias: 'ai',   path: path.resolve(SIBLING_ANCHOR, '..', 'ai-organiser'), stripAiCoAuthors: true },
 ];
 
 const LOCAL_REGISTRY_BASENAME = 'consumer-repos.local.json';
@@ -275,6 +275,8 @@ function loadLocalRepos() {
       }
       return {
         ...(e.merge !== undefined ? { merge: e.merge } : {}),
+        // Opt-in: `hooks:install` adds the commit-msg hook only where this is true (lib/commit-msg-hook.mjs).
+        ...(e.stripAiCoAuthors !== undefined ? { stripAiCoAuthors: e.stripAiCoAuthors === true } : {}),
         ...(telemetry ? { telemetry } : {}),
         name:  String(e.name),
         alias: String(e.alias),
@@ -324,7 +326,9 @@ function mergeRegistries(base, local) {
     if (hits.length > 1) refuse(`entry #${i} matches ${hits.length} registered consumers (${hits.map((b) => b.alias).join(', ')})`);
     const [b] = hits;
     if (b && repointed.has(b)) refuse(`entry #${i} repoints "${b.alias}", which an earlier local entry already repoints`);
-    const entry = (b && l.merge === undefined && b.merge !== undefined) ? { ...l, merge: b.merge } : l;
+    // A repoint inherits the base entry's policies unless it declares its own.
+    const inherited = Object.fromEntries(['merge', 'stripAiCoAuthors'].filter((k) => l[k] === undefined && b?.[k] !== undefined).map((k) => [k, b[k]]));
+    const entry = Object.keys(inherited).length ? { ...l, ...inherited } : l;
     if (b) { repointed.add(b); merged[merged.indexOf(b)] = entry; } else merged.push(entry);
   });
   assertAliasesValid(merged);

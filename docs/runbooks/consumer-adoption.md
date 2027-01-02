@@ -323,3 +323,25 @@ present on a fresh clone until you re-sync.
 ## Adopting affected-only pre-push tests (required CI on the same host)
 
 [push-gates.md](consumer-adoption/push-gates.md#adopting-affected-only-pre-push-tests-required-ci-on-the-same-host)
+
+## AI co-author lines (opt-in)
+
+A `commit-msg` hook can remove `Co-authored-by:` lines that name an AI assistant, whichever tool wrote the commit.
+Human co-authors, bots such as Dependabot and `AI-*` trailers stay. It never blocks a commit. The hook is the switch:
+`ship-commit` and `ci-merge` strip only where a `commit-msg` hook names `commit-msg-strip.mjs`. The public installer
+adds no hook.
+
+To turn it on for a sync target, set `"stripAiCoAuthors": true` on its entry in the gitignored local consumer registry
+(the built-in targets have it), then run from the source checkout:
+
+```powershell
+npm run hooks:install -- --target wine
+```
+
+The hook goes into the repo's effective hooks folder. A `commit-msg` hook of your own is left alone and reported, with
+the line to add to it. A hooks folder outside the repo (a global `core.hooksPath`) is not written. This repository
+carries its own `.githooks/commit-msg`.
+
+An agent that commits with an AI identity as the git author is outside the hook's reach; `ci-merge` still supplies a
+clean squash body for it.
+

@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import { execFileSync } from './child-process.mjs';
 import { GIT_LOCAL_ENV_VARS } from './git-env-sanitize.mjs';
+import { commitMsgEpilogueLines } from './commit-msg-hook.mjs';
 
 export const PREPUSH_HOOK_VERSION = 20;
 
@@ -70,7 +71,7 @@ export function hookEpilogueLines(repos, { inspect = inspectInstalledHook, expec
     else if (s.state === 'absent') lines.push(`${r.name}: no hook installed`);
     else if (s.state === 'not-inspected') lines.push(`${r.name}: hook not inspected (${s.why})`);
   }
-  return lines;
+  return [...lines, ...commitMsgEpilogueLines(repos)];
 }
 
 // The reinstall hint names the consumer the hook is installed INTO: stamped at install time from the configured consumer (a static,

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Removes AI-assistant Co-authored-by lines (scripts/commit-msg-strip.mjs). Never blocks a commit.
+root=$(git rev-parse --show-toplevel 2>/dev/null)
+script="$root/scripts/commit-msg-strip.mjs"
+# A linked worktree on a branch without the script uses the main checkout's.
+[ -f "$script" ] || script="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')/scripts/commit-msg-strip.mjs"
+if [ -f "$script" ] && command -v node >/dev/null 2>&1; then
+  node "$script" "$1" || true
+fi
+exit 0

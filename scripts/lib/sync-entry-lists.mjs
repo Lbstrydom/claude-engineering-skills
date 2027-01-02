@@ -108,6 +108,8 @@ export const CORE_ENTRY = [
   'scripts/worktree-hydration-check.mjs',
   // Delta verify (docs/plans/audit-delta-verify.md): /audit-code's cheap, honest verify of a small post-audit commit range.
   'scripts/audit-delta.mjs',
+  // The consumer `commit-msg` hook (lib/commit-msg-hook.mjs) runs it by path: removes AI co-author lines.
+  'scripts/commit-msg-strip.mjs',
   'scripts/explain-history.mjs',
   'scripts/skills-help.mjs',
   // One-shot fit-check diagnostic — labels each skill FITS/PARTIAL/MISMATCH
