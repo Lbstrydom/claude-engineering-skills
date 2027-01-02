@@ -50,9 +50,9 @@ is **not** in the baseline.
 
 ## Capture honesty (degrade, never false-fire)
 
-- A declared surface that is absent OR **present-but-empty** (a CSR skeleton that never
-  hydrated) is marked **`unverified`** — the scorecard shows 🟡 and no authoritative
-  finding fires for it.
+- A declared surface that is absent, **empty** (never hydrated), or **not rendered** in every
+  device×theme (hidden, clipped away, parked off screen) is **`unverified`** (🟡). Hidden
+  in only some is a warning.
 - A gradient/image/unresolvable backdrop → contrast is `unverified`, not `contrast_failure`.
 - CDP unavailable → the signifier tier degrades to `unverified`, never crashes.
 - `nodeBudget`/`interactiveBudget` exceeded → `unverified_due_to_budget` warning (no
@@ -78,6 +78,9 @@ The gate refuses to report a clean pass when it didn't actually evaluate anythin
   report a clean pass; use `--scope full` or a full-history checkout. (Previously a
   warn-then-exit-0 — the silent false-green this guard closes.)
 - **Zero states captured** (dead server) → exit 2 (above).
+- **App did not boot** (a same-origin script/module failed, or an uncaught error not purely
+  third-party) → that cell is missing: **exit 2**. A failed same-origin stylesheet → exit 2
+  if nothing else blocks.
 - **Partial capture matrix** (a device×theme cell failed — e.g. the dark capture
   timed out while light succeeded) → each missing cell is a structured
   `missingStates` entry + a per-cell warning in the verify result; the theme-pair
