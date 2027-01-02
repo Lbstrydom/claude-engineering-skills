@@ -27,6 +27,8 @@ import { resolveProvenance } from './provenance-resolver.mjs';
 import { playwrightInstallHint } from '../package-manager.mjs';
 import { buildPinInitScript, isDomFlip, readFlipState, probesDiffer } from './theme-flip.mjs';
 import { createSettleTracker, captureVerdict, SAMPLE_INTERVAL_MS, DEFAULT_SETTLE_MS } from './capture-settle.mjs';
+import { watchBoot } from './boot-monitor.mjs';
+import { findUnrenderedSurfaces } from './surface-rendered.mjs';
 
 /** Computed properties collected per node (union of what the four tiers read). */
 export const COLLECTED_PROPS = [
@@ -65,7 +67,7 @@ const ANIM_FREEZE_INIT = `(()=>{const inject=()=>{const s=document.createElement
  *   style/DOM fingerprint stability). A page that does not settle is unverified.
  * @param {number} [args.fullDomNodeBudget] - early-stop bound on EMITTED full-DOM
  *   text candidates (visit ceiling = 25×); clipping sets `captureStats.truncated`.
- * @returns {Promise<{ok:boolean, code?:string, reason?:string, perState?:object[], unverifiableSurfaces?:string[], warnings?:string[], missingStates?:Array<{device:string,theme:string,reason:string}>, expectedStates?:number}>}
+ * @returns {Promise<{ok:boolean, code?:string, reason?:string, perState?:object[], unverifiableSurfaces?:string[], warnings?:string[], missingStates?:Array<{device:string,theme:string,reason:string}>, expectedStates?:number, stylesheetFailures?:string[]}>}
  */
 export async function runExtract({ url, contract, devices, themeNames = null, storageState = null, timeoutMs = 30000, fullDom = false, fullDomNodeBudget = 4000, settleMs: settleMsArg = DEFAULT_SETTLE_MS }) {
   // A non-finite or non-positive budget would disable the bound (NaN deadline, 0 = no timeout).
@@ -85,6 +87,9 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
   let browser;
   const perState = [];
   const unverifiable = new Set();
+  const rendered = new Set();
+  const unrendered = new Map(); // surface id → the cells it had content in but was not on screen
+  const stylesheetFailures = new Set();
   const warnings = [];
   // Structured expected-vs-actual state accounting (audit B-R1-H1): a device×theme
   // cell that failed to capture must be a MACHINE-READABLE loss, not just a
@@ -148,9 +153,9 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             catch (err) { window.__vaLocalStorageSetFailed = (err && err.message) ? err.message : String(err); }
           }, { k: theme.apply.key, v: theme.apply.value });
         }
-        try { return { context, page: await context.newPage() }; } catch (err) { await context.close().catch(() => {}); throw err; }
+        try { const page = await context.newPage(); return { context, page, boot: watchBoot(page) }; } catch (err) { await context.close().catch(() => {}); throw err; }
         };
-        const { context, page } = await openCell();
+        const { context, page, boot } = await openCell();
         try {
           await page.goto(url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
           const themeApplied = await applyTheme(page, theme.apply);
@@ -182,7 +187,7 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
             let cellFailed = false;
             for (let gi = 0; gi < groups.length; gi++) {
               const g = groups[gi];
-              let cell = { context, page };
+              let cell = { context, page, boot };
               let res;
               try {
                 if (gi > 0) {
@@ -197,20 +202,28 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
                 res ||= await captureGroup(cell.page, cell.context, { group: g, theme, timeoutMs, settleMs, url, fullDom: g.reach ? false : fullDom, fullDomNodeBudget });
               } catch (err) {
                 res = { ok: false, reason: `surface ${g.list[0]?.id ?? 'base'}: ${(err && err.message) ? String(err.message).split('\n')[0] : String(err)}` };
-                if (!g.reach) throw err;
+                if (!g.reach && !cell.boot.read().bootFailure) throw err;
               } finally {
+                // Read on EVERY path: a reach step or settle that failed because a script did not load must say so.
+                const seen = cell?.boot.read();
+                for (const f of seen?.stylesheetFailures ?? []) stylesheetFailures.add(f);
+                if (seen?.bootFailure) res = { ok: false, reason: seen.bootFailure, bootFailed: true };
                 if (gi > 0 && cell) await cell.context.close().catch(() => {});
               }
               if (!res.ok) {
                 warnings.push(`${stateLabel}: ${res.reason}`);
-                if (g.reach) { for (const s of g.list) unverifiable.add(s.id); continue; }
+                if (g.reach && !res.bootFailed) { for (const s of g.list) unverifiable.add(s.id); continue; }
                 missingStates.push({ device: device.name, theme: theme.name, reason: res.reason });
                 cellFailed = true;
                 break;
               }
               if (!g.reach && res.flip && res.flip.probe) flipProbes.push({ theme: theme.name, probe: res.flip.probe });
               // Capture honesty: a declared surface that never produced content is unverifiable.
-              for (const s of g.list) if (!res.capturedSurfaces.has(s.id)) unverifiable.add(s.id);
+              for (const s of g.list) {
+                if (!res.capturedSurfaces.has(s.id)) unverifiable.add(s.id);
+                else if (res.unrendered[s.id]) unrendered.set(s.id, [...(unrendered.get(s.id) || []), { state: stateLabel, why: res.unrendered[s.id] }]);
+                else rendered.add(s.id);
+              }
               allNodes.push(...res.nodes);
               // each capture group carries ITS OWN upgrade state: a reach group is a different page state
               for (const n of res.nodes) n.undefinedElements = res.undefinedElements;
@@ -261,7 +274,15 @@ export async function runExtract({ url, contract, devices, themeNames = null, st
     await browser.close().catch(() => {});
   }
 
-  return { ok: true, perState, unverifiableSurfaces: [...unverifiable], warnings, missingStates, expectedStates: devices.length * effThemes.length };
+  // Hidden in SOME cells is legitimate (a theme- or device-conditional surface); hidden in all was never checked.
+  for (const [id, cells] of unrendered) {
+    const where = cells.map((c) => `${c.state} (${c.why})`).join(', ');
+    if (rendered.has(id)) warnings.push(`surface ${id}: not rendered in ${where} - verified from the other captures only`);
+    else { unverifiable.add(id); warnings.push(`surface ${id}: root matched but was not rendered in ${where} - unverifiable, never clean`); }
+  }
+  for (const f of stylesheetFailures) warnings.push(`failed to load: ${f}`);
+
+  return { ok: true, perState, unverifiableSurfaces: [...unverifiable], warnings, missingStates, expectedStates: devices.length * effThemes.length, stylesheetFailures: [...stylesheetFailures] };
 }
 
 /**
@@ -382,6 +403,7 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
   if (flip && isDomFlip(theme.apply) && (!flip.live || flip.exhausted)) {
     return { ok: false, reason: `theme "${theme.name}" flip was ${flip.live ? 'repeatedly reverted by the app (pin gave up)' : 'reverted by the app and could not be re-asserted'} — capture marked unverified, no theme findings emitted from it` };
   }
+  const unrendered = await page.evaluate(findUnrenderedSurfaces, surfaces.map(({ id, selector }) => ({ id, selector })));
   // CDP forcePseudoState per interactive node (bounded) + provenance for every contracted
   // node. fullDom nodes carry interactive:false/focusable:false and are skipped.
   await capturePseudoStates(context, page, nodes, surfaces);
@@ -390,7 +412,7 @@ async function captureGroup(page, context, { group, theme, url, timeoutMs, settl
   const judged = nodes.filter((n) => n.scope !== 'fullDom');
   const lost = judged.filter((n) => n.provenance === 'unavailable').length;
   if (judged.length > 0 && lost / judged.length > 0.5) return { ok: false, reason: `matched-declaration provenance unavailable for ${lost}/${judged.length} nodes (CDP) - token checks could not run, capture marked unverified` };
-  return { ok: true, nodes, capturedSurfaces, fullDomStats, flip, undefinedElements };
+  return { ok: true, nodes, capturedSurfaces, unrendered, fullDomStats, flip, undefinedElements };
 }
 
 /**
