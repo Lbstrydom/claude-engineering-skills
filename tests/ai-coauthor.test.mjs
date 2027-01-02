@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from '../scripts/lib/child-process.mjs';
 import { stripAiCoAuthors, isAiIdentity, squashBodyOverride } from '../scripts/lib/ai-coauthor.mjs';
 import { installCommitMsgHook, commitMsgEpilogueLines, stripIfHooked } from '../scripts/lib/commit-msg-hook.mjs';
 import { CONSUMER_REPOS } from '../scripts/lib/consumer-repos.mjs';
@@ -184,4 +184,43 @@ test('squash body: untouched when clean; rebuilt when a line or an AI author wou
   const aiAuthor = view([c('a', '', author('Claude', 'noreply@anthropic.com', null)), c('b', 'y', author('Pat', 'pat@example.com', 'pat'))]);
   assert.equal(squashBodyOverride(aiAuthor, 'COMMIT_MESSAGES'), '* a\n\n* b\n\ny\n\nCo-authored-by: Pat <pat@example.com>\n');
   assert.equal(squashBodyOverride(aiAuthor, 'PR_BODY'), 'pr text\n\nCo-authored-by: Pat <pat@example.com>\n');
+});
+
+test('squash body: an AI-only commit or PR body leaves no line behind; PR_BODY is judged on the PR body; prose does not drop a credit', () => {
+  const only = { commits: [c('a', CLAUDE, louis)], body: '', author: { login: 'owner' } };
+  assert.equal(squashBodyOverride(only, 'COMMIT_MESSAGES'), '');
+  const prOnly = { commits: [c('a', 'x', louis)], body: `pr\n\n${CLAUDE}`, author: { login: 'owner' } };
+  assert.equal(squashBodyOverride(prOnly, 'PR_BODY'), 'pr\n');
+  assert.equal(squashBodyOverride(prOnly, 'COMMIT_MESSAGES'), null);
+  const prose = { commits: [c('a', `ask <pat@example.com>\n\n${CLAUDE}`, author('Pat', 'pat@example.com', 'pat'))], author: { login: 'owner' } };
+  assert.equal(squashBodyOverride(prose, 'COMMIT_MESSAGES'), 'ask <pat@example.com>\n\nCo-authored-by: Pat <pat@example.com>\n');
+});
+
+test('a ";" comment does not count as message, so git is not left with an empty one', () => {
+  const msg = `${CLAUDE}\n; comment\n`;
+  assert.equal(stripAiCoAuthors(msg), msg);
+});
+
+test('the chain line and CES hook work from a linked worktree without the tooling', (t) => {
+  const dir = makeRepo(t);
+  hydrate(dir);
+  commit(dir, 'base');
+  const hook = path.join(dir, '.git', 'hooks', 'commit-msg');
+  fs.writeFileSync(hook, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const chain = installCommitMsgHook(repoEntry(dir)).error.split('add: ')[1];
+  fs.writeFileSync(hook, `#!/bin/sh\n${chain}\n`, { mode: 0o755 });
+  const wt = path.join(dir, 'wt');
+  git(dir, 'worktree', 'add', '-q', '-b', 'side', wt);
+  commit(wt, `chained\n\n${CLAUDE}`);
+  assert.equal(message(wt), 'chained');
+});
+
+test('a hooks folder that is a link to one outside the repo is not written', (t) => {
+  const dir = makeRepo(t);
+  const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'shared-hooks-'));
+  t.after(() => fs.rmSync(shared, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }));
+  fs.symlinkSync(shared, path.join(dir, 'linked-hooks'), 'junction');
+  git(dir, 'config', 'core.hooksPath', 'linked-hooks');
+  assert.equal(installCommitMsgHook(repoEntry(dir)).action, 'skip');
+  assert.deepEqual(fs.readdirSync(shared), []);
 });

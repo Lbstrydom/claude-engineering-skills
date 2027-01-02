@@ -161,6 +161,10 @@ describe('merge state handling', () => {
     const r = await processPr(7, { merge: true, settleMs: 0, repo: 'o/r' }, { gh, ...clock(), log: () => {}, stripAiCoAuthors: () => true });
     assert.equal(r.verdict, 'merged');
     assert.equal(body, 'why\n');
+    const broken = fakeGh({ views: [view(), commits], api: () => ({ status: 1, stdout: '', stderr: 'HTTP 502' }) });
+    const refused = await processPr(7, { merge: true, settleMs: 0, repo: 'o/r' }, { gh: broken.gh, ...clock(), log: () => {}, stripAiCoAuthors: () => true });
+    assert.equal(refused.reason, 'coauthor-check-failed');
+    assert.equal(broken.mergeCalls().length, 0);
     const off = fakeGh({ views: [view(), merged()] });
     await go(off, { repo: 'o/r' });
     assert.ok(!off.mergeCalls()[0].includes('--body-file'));

@@ -33,16 +33,18 @@ function isAiLine(line) {
   return !!m && isAiIdentity(m[1], m[2]);
 }
 
+const dropAiLines = (text) => String(text).split(/(?<=\n)/).filter((l) => !isAiLine(l)).join('');
+
 /**
- * Remove AI co-author lines; every other byte is kept. Returns the input unchanged when nothing but blank and `#`
- * lines would be left: git aborts an empty message, and this must never stop a commit.
+ * Remove AI co-author lines from a whole commit message; every other byte is kept. Returns the input unchanged when
+ * nothing but blank and comment (`#` or `;`) lines would be left: git aborts an empty message, and this must never
+ * stop a commit.
  */
 export function stripAiCoAuthors(text) {
   const source = String(text);
-  const lines = source.split(/(?<=\n)/);
-  const kept = lines.filter((l) => !isAiLine(l));
-  if (kept.length === lines.length) return source;
-  return kept.some((l) => l.trim() !== '' && !l.startsWith('#')) ? kept.join('') : source;
+  const kept = dropAiLines(source);
+  if (kept === source) return source;
+  return kept.split('\n').some((l) => l.trim() !== '' && !/^[#;]/.test(l)) ? kept : source;
 }
 
 /**
@@ -57,10 +59,12 @@ export function stripAiCoAuthors(text) {
 export function squashBodyOverride(view, setting) {
   const commits = view?.commits ?? [];
   const authors = commits.flatMap((c) => c.authors ?? []);
-  const raw = commits.map((c) => `${c.messageHeadline ?? ''}\n${c.messageBody ?? ''}`).join('\n');
-  if (stripAiCoAuthors(raw) === raw && !authors.some((a) => isAiIdentity(a.name, a.email))) return null;
+  // Judge what GitHub would use under this setting. Fragments may become empty: the subject carries the commit.
+  const source = setting === 'PR_BODY' ? [view?.body] : setting === 'BLANK' ? [] : commits.map((c) => c.messageBody);
+  const dirty = source.some((t) => dropAiLines(t ?? '') !== String(t ?? ''));
+  if (!dirty && !authors.some((a) => isAiIdentity(a.name, a.email))) return null;
 
-  const clean = (t) => stripAiCoAuthors(String(t ?? '').replace(/\r\n/g, '\n')).trim();
+  const clean = (t) => dropAiLines(String(t ?? '').replace(/\r\n/g, '\n')).trim();
   let body = '';
   if (setting === 'PR_BODY') body = clean(view.body);
   else if (setting !== 'BLANK') {
@@ -72,7 +76,8 @@ export function squashBodyOverride(view, setting) {
   const credits = new Map();
   for (const a of authors) {
     if (!a.email || isAiIdentity(a.name, a.email) || (a.login && a.login === view.author?.login)) continue;
-    if (!body.toLowerCase().includes(`<${a.email.toLowerCase()}>`)) credits.set(a.email.toLowerCase(), `Co-authored-by: ${a.name} <${a.email}>`);
+    const credited = body.split('\n').some((l) => LINE_RE.exec(l)?.[2].toLowerCase() === a.email.toLowerCase());
+    if (!credited) credits.set(a.email.toLowerCase(), `Co-authored-by: ${a.name} <${a.email}>`);
   }
   const parts = [body, [...credits.values()].join('\n')].filter(Boolean);
   return parts.length ? `${parts.join('\n\n')}\n` : '';

@@ -18,7 +18,15 @@ function main(file) {
     // latin1 maps every byte to one character and back, so an encoding git allows survives untouched.
     const before = fs.readFileSync(file, 'latin1');
     const after = stripAiCoAuthors(before);
-    if (after !== before) fs.writeFileSync(file, after, 'latin1');
+    if (after === before) return;
+    // Write beside it and rename: a write that fails half way must not leave git a truncated message.
+    const tmp = `${file}.strip-${process.pid}`;
+    try {
+      fs.writeFileSync(tmp, after, 'latin1');
+      fs.renameSync(tmp, file);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    }
   } catch (e) {
     process.stderr.write(`commit-msg-strip: message left as it was (${e.code ?? e.message})\n`);
   }

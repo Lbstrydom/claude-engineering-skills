@@ -98,11 +98,12 @@ export const DEFAULTS = Object.freeze({
 });
 
 /**
- * `--body-file` args when GitHub's default squash body would carry an AI co-author line, else nothing. Only where the
- * repo has the commit-msg hook (`d.stripAiCoAuthors`). A failed read leaves GitHub's default and says so.
+ * The squash body to pass when GitHub's default one would carry an AI co-author line: `{body: null}` keeps the
+ * default. Only where the repo has the commit-msg hook (`d.stripAiCoAuthors`). `{error}` when it could not be
+ * checked: merging then could put the line on the base branch, so the caller refuses.
  */
-function cleanSquashArgs(ref, repo, ghRepo, d) {
-  if (!d.stripAiCoAuthors?.()) return [];
+function cleanSquashBody(ref, repo, ghRepo, d) {
+  if (!d.stripAiCoAuthors?.()) return { body: null };
   try {
     const read = (args) => {
       const r = d.gh(args);
@@ -110,14 +111,22 @@ function cleanSquashArgs(ref, repo, ghRepo, d) {
       return r.stdout;
     };
     const view = JSON.parse(read(['pr', 'view', ...prArgs(ref, repo), '--json', 'commits,body,author']));
-    if (squashBodyOverride(view, 'COMMIT_MESSAGES') === null) return [];
     const setting = read(['api', `repos/${ghRepo}`, '--jq', '.squash_merge_commit_message']).trim();
-    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ci-merge-body-')), 'body.txt');
-    fs.writeFileSync(file, squashBodyOverride(view, setting));
-    return ['--body-file', file];
+    return { body: squashBodyOverride(view, setting) };
   } catch (e) {
-    d.log?.(`could not check the squash body for AI co-author lines (${e.message}); GitHub composes it`);
-    return [];
+    return { error: e.message };
+  }
+}
+
+/** Run `fn` with `--body-file` args holding `body` (none when null). A failed cleanup never replaces `fn`'s result. */
+function withBodyFile(body, fn) {
+  if (body === null) return fn([]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-merge-body-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'body.txt'), body);
+    return fn(['--body-file', path.join(dir, 'body.txt')]);
+  } finally {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }); } catch { /* a stray temp file is not a merge outcome */ }
   }
 }
 
@@ -444,9 +453,9 @@ export async function processPr(ref, options, d) {
       if (h.state === 'red') return finish('failed', 'failed-then-rerun', { head, failures: h.red, detail: `${h.red.join(', ')} failed on ${h.sha.slice(0, 8)} in an earlier attempt; a green rerun does not clear a red head` });
     }
 
-    const bodyArgs = cleanSquashArgs(ref, repo, repo ?? repoFromUrl(v.url ?? out.url), d);
-    const m = d.gh(['pr', 'merge', ...prArgs(ref, repo), '--squash', '--match-head-commit', head, ...bodyArgs]);
-    if (bodyArgs.length) fs.rmSync(path.dirname(bodyArgs[1]), { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    const squash = cleanSquashBody(ref, repo, repo ?? repoFromUrl(v.url ?? out.url), d);
+    if (squash.error) return finish('refused', 'coauthor-check-failed', { head, detail: `could not check the squash body for AI co-author lines (${squash.error}); retry` });
+    const m = withBodyFile(squash.body, (bodyArgs) => d.gh(['pr', 'merge', ...prArgs(ref, repo), '--squash', '--match-head-commit', head, ...bodyArgs]));
     if (m.error || m.status !== 0) {
       const err = String(m.stderr ?? m.error?.message ?? '').trim();
       return finish('refused', /head|match|expected/i.test(err) ? 'head-moved' : 'merge-rejected', { head, detail: err.split('\n')[0] });

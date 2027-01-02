@@ -13,7 +13,9 @@ import { stripAiCoAuthors } from './ai-coauthor.mjs';
 
 export const COMMIT_MSG_MARKER = '# managed-by: claude-engineering-skills commit-msg (AI co-author lines)';
 const STRIP_SCRIPT = 'commit-msg-strip.mjs';
-const CHAIN_LINE = `node scripts/.claude-skills/${STRIP_SCRIPT} "$1" || true`;
+// Git's own worktree list names the main checkout first, from any linked worktree.
+const MAIN_CHECKOUT = "$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')";
+const CHAIN_LINE = `node "${MAIN_CHECKOUT}/scripts/.claude-skills/${STRIP_SCRIPT}" "$1" || true`;
 
 // A linked worktree has no gitignored tooling of its own: fall back to the main checkout's copy.
 export const COMMIT_MSG_HOOK = `#!/bin/sh
@@ -22,8 +24,7 @@ ${COMMIT_MSG_MARKER}
 rel="scripts/.claude-skills/${STRIP_SCRIPT}"
 script="$(git rev-parse --show-toplevel 2>/dev/null)/$rel"
 if [ ! -f "$script" ]; then
-  main=$(cd "$(git rev-parse --git-common-dir 2>/dev/null)/.." 2>/dev/null && { pwd -W 2>/dev/null || pwd; })
-  script="$main/$rel"
+  script="${MAIN_CHECKOUT}/$rel"
 fi
 if [ -f "$script" ] && command -v node >/dev/null 2>&1; then
   node "$script" "$1" || true
@@ -44,6 +45,14 @@ function gitPaths(repoPath) {
 }
 
 const readOrNull = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
+
+/** The real path, following links, of a file that may not exist yet. */
+function realPath(p) {
+  try { return fs.realpathSync.native(p); } catch {
+    const up = path.dirname(p);
+    return up === p ? p : path.join(realPath(up), path.basename(p));
+  }
+}
 
 const inside = (child, parent) => {
   const rel = path.relative(parent, child);
@@ -73,8 +82,9 @@ export function installCommitMsgHook(repo, { dryRun = false, uninstall = false }
   if (!fs.existsSync(repo.path)) return skip('repo path does not exist');
   const p = gitPaths(repo.path);
   if (!p) return skip('git could not resolve the hooks folder');
-  // A global or system core.hooksPath is shared with repos that never opted in.
-  if (!inside(p.hook, p.common) && !inside(p.hook, path.resolve(repo.path))) {
+  // A global or system core.hooksPath is shared with repos that never opted in. Links are followed before judging.
+  const real = realPath(p.hook);
+  if (!inside(real, realPath(p.common)) && !inside(real, realPath(path.resolve(repo.path)))) {
     return skip(`the hooks folder is outside this repo (${path.dirname(p.hook)}); add to its commit-msg yourself: ${CHAIN_LINE}`);
   }
   try {
