@@ -57,20 +57,22 @@ export function findUnrenderedSurfaces(surfaces) {
     return false;
   };
 
-  // A closed drawer parked outside the page. A fixed box is judged against the viewport;
-  // otherwise nothing inside a scroller is judged, and past the right or bottom edge only
+  const outsideViewport = (r) => r.right <= 0 || r.bottom <= 0 || r.left >= window.innerWidth || r.top >= window.innerHeight;
+
+  // A closed drawer parked outside the page. Under `position: fixed` the viewport decides:
+  // judged on the fixed box itself when something inside it scrolls (the content is then
+  // reachable), else on the content's box. A scroller ABOVE the fixed box moves nothing.
+  // Otherwise nothing inside a scroller is judged, and past the right or bottom edge only
   // counts when the page itself cannot scroll there.
   const offScreen = (el, r) => {
-    let fixed = false;
     let scroller = false;
     for (let a = el; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a);
       if (a !== el && /(auto|scroll)/.test(`${cs.overflowX} ${cs.overflowY}`)) scroller = true;
-      if (cs.position === 'fixed') fixed = true;
+      if (cs.position === 'fixed') return outsideViewport(scroller ? a.getBoundingClientRect() : r);
     }
     const pastRight = r.left >= window.innerWidth;
     const pastBottom = r.top >= window.innerHeight;
-    if (fixed) return r.right <= 0 || r.bottom <= 0 || pastRight || pastBottom;
     if (scroller) return false;
     if (r.right + window.scrollX <= 0 || r.bottom + window.scrollY <= 0) return true;
     const pageClips = (axis) => [document.documentElement, document.body].some((a) => /(hidden|clip)/.test(getComputedStyle(a)[axis]));

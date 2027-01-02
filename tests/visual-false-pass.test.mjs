@@ -117,12 +117,14 @@ const HIDDEN = {
   clippedContentsText: '<div style="height:0;overflow:hidden"><div id="s" style="display:contents">hello<span style="display:none">x</span></div></div>',
   fixedInTransformedClip: '<div style="transform:translateZ(0);height:0;overflow:hidden"><div id="s"><p style="position:fixed;top:10px;left:10px">x</p></div></div>',
   fixedDrawerInScroller: '<div style="height:100px;overflow:auto"><div id="s" style="position:fixed;top:0;left:-500px;width:200px"><p>x</p></div></div>',
+  fixedDrawerWithScroller: '<div style="position:fixed;top:0;left:-500px;width:200px;height:100px;overflow:auto"><div style="height:900px"></div><div id="s"><p>x</p></div></div>',
   rightDrawerOnClippedPage: '<style>body{overflow-x:hidden}</style><div id="s" style="position:absolute;top:0;left:10000px;width:200px"><p>x</p></div>',
 };
 const RENDERED = {
   contents: '<div id="s" style="display:contents"><p>x</p></div>',
   zeroBox: '<div id="s" style="width:0;height:0"><p style="position:absolute;width:100px">x</p></div>',
   belowFold: '<div style="height:3000px"></div><div id="s"><p>x</p></div>',
+  belowFoldInFixedShell: '<div style="position:fixed;inset:0;overflow-y:auto"><div style="height:2000px"></div><div id="s"><p>x</p></div></div>',
   partlyClipped: '<div id="s" style="clip-path:inset(0 0 50% 0)"><p>x</p></div>',
   reachableByScrollingRight: '<div id="s" style="position:absolute;left:3000px;width:200px"><p>x</p></div>',
   visibleChild: '<div id="s" style="visibility:hidden"><p style="visibility:visible">x</p></div>',
