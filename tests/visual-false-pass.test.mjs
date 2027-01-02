@@ -76,7 +76,8 @@ for (const [name, routes, pattern] of [
 }
 
 test('a healthy app with harmless noise stays verified', async (t) => {
-  const result = await withServer({ '/t.js': js("throw new Error('tracker broke');") }, (third) => extract(t, {
+  // The tracker quotes the app's own URL in its message: attribution goes by stack frames.
+  const result = await withServer({ '/t.js': js("throw new Error('beacon to ' + location.href + ' broke');") }, (third) => extract(t, {
     '/': { body: page(`${MAIN}<img src="/gone.png">`, `<script src="http://127.0.0.1:1/analytics.js"></script><script src="${third}t.js"></script><script>fetch('/api/me')</script>`) },
   }));
   if (!result) return;
@@ -112,6 +113,8 @@ const HIDDEN = {
   drawer: '<div id="s" style="position:fixed;top:0;left:0;width:200px;transform:translateX(-100%)"><p>x</p></div>',
   emptyShell: '<div id="s"><p style="display:none">x</p></div>',
   clipPath: '<div style="clip-path:inset(100%)"><div id="s"><p>x</p></div></div>',
+  closedCircle: '<div id="s" style="clip-path:circle(0)"><p>x</p></div>',
+  clippedContentsText: '<div style="height:0;overflow:hidden"><div id="s" style="display:contents">hello<span style="display:none">x</span></div></div>',
   fixedInTransformedClip: '<div style="transform:translateZ(0);height:0;overflow:hidden"><div id="s"><p style="position:fixed;top:10px;left:10px">x</p></div></div>',
   fixedDrawerInScroller: '<div style="height:100px;overflow:auto"><div id="s" style="position:fixed;top:0;left:-500px;width:200px"><p>x</p></div></div>',
   rightDrawerOnClippedPage: '<style>body{overflow-x:hidden}</style><div id="s" style="position:absolute;top:0;left:10000px;width:200px"><p>x</p></div>',

@@ -18,10 +18,13 @@
 export function findUnrenderedSurfaces(surfaces) {
   const overlap = (a1, a2, b1, b2) => Math.min(a2, b2) > Math.max(a1, b1);
 
-  // `clip-path: inset()` that leaves no area (the visually-hidden idiom). Other shapes are not judged.
-  const insetToNothing = (el) => {
+  // `clip-path` that leaves no area: a closed `circle(0)`, or percentage `inset()` (the
+  // visually-hidden idiom). Other shapes and pixel insets are not judged.
+  const clippedToNothing = (el) => {
     for (let a = el; a; a = a.parentElement) {
-      const m = /^inset\(([^)]*?)(?: round .*)?\)$/.exec(getComputedStyle(a).clipPath || '');
+      const clip = getComputedStyle(a).clipPath || '';
+      if (/^circle\(0(px|%)?[ )]/.test(clip)) return true;
+      const m = /^inset\(([^)]*?)(?: round .*)?\)$/.exec(clip);
       if (!m) continue;
       const [top, right = top, bottom = top, left = right] = m[1].trim().split(/\s+/);
       const pct = (v) => (v.endsWith('%') ? parseFloat(v) : 0);
@@ -107,13 +110,15 @@ export function findUnrenderedSurfaces(surfaces) {
         while (owner && getComputedStyle(owner).display === 'contents') owner = owner.parentElement;
         if (!owner || !owner.checkVisibility({ opacityProperty: true, checkOpacity: true })) continue;
       } else {
-        if (!visible(el) || insetToNothing(el)) continue;
+        if (!visible(el)) continue;
         boxes = [el.getBoundingClientRect()];
       }
       for (const r of boxes) {
         if (r.width <= 0 || r.height <= 0) continue;
-        if (clippedAway(owner, r)) { seen = 'clipped away by an ancestor'; continue; }
-        if (offScreen(owner, r)) { seen = 'positioned off screen'; continue; }
+        if (clippedToNothing(el)) break;
+        // `el`, not `owner`: for display:contents text the parent itself may be the clip.
+        if (clippedAway(el, r)) { seen = 'clipped away by an ancestor'; continue; }
+        if (offScreen(el, r)) { seen = 'positioned off screen'; continue; }
         rendered = true;
         break;
       }

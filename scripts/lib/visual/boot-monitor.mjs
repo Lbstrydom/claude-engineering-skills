@@ -65,7 +65,9 @@ export function watchBoot(page) {
     }
   });
   page.on('pageerror', (error) => {
-    const urls = String(error?.stack || '').match(/\bhttps?:\/\/[^\s)]+/g) || [];
+    // Frames only: a URL quoted in the message says nothing about whose code threw.
+    const frames = String(error?.stack || '').split('\n').filter((line) => /^\s+at /.test(line)).join('\n');
+    const urls = frames.match(/\bhttps?:\/\/[^\s)]+/g) || [];
     const own = originOf(page.url());
     if (urls.length && !urls.some((u) => originOf(u) === own)) return;
     const message = String(error?.message || error).split('\n')[0];
